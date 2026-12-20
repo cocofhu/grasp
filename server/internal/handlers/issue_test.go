@@ -5,13 +5,14 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 )
 
 func TestDeletePreviewIssueNilService(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Issues = nil
-	if err := hn.db.Create(&models.Conversation{ID: "r", UserID: "admin"}).Error; err != nil {
+	if err := hn.db.Create(&conversationschema.Conversation{ID: "r", UserID: "admin"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	w := hn.do("DELETE", "/api/conversations/r/preview-issues/i1", nil)
@@ -22,7 +23,7 @@ func TestDeletePreviewIssueNilService(t *testing.T) {
 
 func TestPreviewIssueHandlers(t *testing.T) {
 	hn := newHarness(t)
-	session := models.Conversation{ID: "session-iss", UserID: "admin"}
+	session := conversationschema.Conversation{ID: "session-iss", UserID: "admin"}
 	if err := hn.db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +40,7 @@ func TestPreviewIssueHandlers(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("create: %d %s", w.Code, w.Body.String())
 	}
-	var created models.PreviewIssue
+	var created previewschema.PreviewIssue
 	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.ID == "" {
 		t.Fatalf("create body: %v %s", err, w.Body.String())
 	}
@@ -49,7 +50,7 @@ func TestPreviewIssueHandlers(t *testing.T) {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
 	var listed struct {
-		Issues []models.PreviewIssue `json:"issues"`
+		Issues []previewschema.PreviewIssue `json:"issues"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil || len(listed.Issues) != 1 {
 		t.Fatalf("list body: %v %s", err, w.Body.String())

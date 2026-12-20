@@ -3,13 +3,13 @@ package sandboxops
 import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // residentMCP resolves the MCP servers of a session resident. Launch and
 // reconnect must expose the same servers to the session and the config home.
-func residentMCP(agentMCP []sandbox.MCPServerSpec, agentEnv map[string]string, credentialReferences func() map[string]string, platform []sandbox.MCPServerSpec) []sandbox.MCPServerSpec {
+func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, credentialReferences func() map[string]string, platform []gateway.MCPServerSpec) []gateway.MCPServerSpec {
 	vars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(agentEnv))
 	if credentialReferences != nil {
 		// Credential references are scoped to user-authored MCP templates. Keep
@@ -28,16 +28,16 @@ type residentConfigHome struct {
 	Backend       clicatalog.Backend
 	WorkDir       string
 	SharedWorkDir string
-	MCP           []sandbox.MCPServerSpec
+	MCP           []gateway.MCPServerSpec
 	// Settings is the CodeBuddy settings.json overlay derived from the launch
 	// environment. A reconnect must pass the same overlay: the rebuilt tree
 	// replaces the live settings.json.
 	Settings map[string]any
 }
 
-func (h residentConfigHome) spec() sandbox.ConfigHomeSpec {
+func (h residentConfigHome) spec() gateway.ConfigHomeSpec {
 	backend := runtime.NormalizeBackend(string(h.Backend))
-	return sandbox.ConfigHomeSpec{
+	return gateway.ConfigHomeSpec{
 		BaseWorkDirSrc:  h.SharedWorkDir,
 		WorkDirSrc:      h.WorkDir,
 		MCP:             h.MCP,
@@ -50,5 +50,5 @@ func (h residentConfigHome) spec() sandbox.ConfigHomeSpec {
 
 // buildResidentConfigHome materializes the config home for a session resident.
 func buildResidentConfigHome(h residentConfigHome) (string, error) {
-	return sandbox.BuildConfigHome(h.spec())
+	return gateway.BuildConfigHome(h.spec())
 }

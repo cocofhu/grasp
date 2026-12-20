@@ -63,7 +63,7 @@ func TestArchitecture(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Seams == nil {
-		t.Fatal("modules.json: declare seams as an object")
+		t.Fatal("architecture.json: declare seams as an object")
 	}
 	var allowlist map[string]string
 	if err := readJSON(fsys, "internal/archguard/allowlist.json", &allowlist); err != nil {
@@ -78,6 +78,23 @@ func TestArchitecture(t *testing.T) {
 	}
 	for _, f := range violations {
 		t.Error(f)
+	}
+}
+
+// The declaration and registration of a table must have the same owner.
+// Sharing a DB row type via the platform package would bypass API boundaries.
+func TestTableDeclarationsBelongToTheirModules(t *testing.T) {
+	var m manifest
+	if err := readManifest(os.DirFS("../.."), &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range registeredTables() {
+		dir := strings.TrimSuffix(strings.TrimPrefix(table.typeID, coreImportPrefix), "."+table.name)
+		for name, mod := range m.Modules {
+			if slices.Contains(mod.Tables, table.name) && !slices.Contains(mod.Paths, dir) {
+				t.Errorf("table %s is declared in %s but belongs to %s", table.name, dir, name)
+			}
+		}
 	}
 }
 
@@ -103,7 +120,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 		t.Fatal(err)
 	}
 	owners, findings := m.resolve(fsys, files, tables)
-	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax |
+	mode := packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedSyntax |
 		packages.NeedTypes | packages.NeedTypesInfo
 	if len(m.Seams) != 0 {
 		mode |= packages.NeedModule
@@ -171,7 +188,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 			}
 			findings = append(findings, m.transactionFindings(filename, file, scan)...)
 			findings = append(findings, storageFieldFindings(filename, file, pkg.Fset, info)...)
-			m.inspectFileReferences(scan, filename, pkg.PkgPath, file, report, used)
+			m.inspectFileReferences(scan, filename, file, report, used)
 		}
 	}
 	findings = append(findings, m.unusedDependencies(used)...)
@@ -198,13 +215,9 @@ func (m manifest) testkitPackages(root string, pkgs []*packages.Package, owners 
 	return testkits
 }
 
-func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath string, file *ast.File, report func(finding), used usedDependencies) {
+func (m manifest) inspectFileReferences(scan transactionScan, filename string, file *ast.File, report func(finding), used usedDependencies) {
 	from, root, info, owners := scan.from, scan.root, scan.info, scan.owners
 	byType, bySQL := scan.byType, scan.bySQL
-	var definitions map[ast.Node]bool
-	if m.Modules[from].Layer == "platform" {
-		definitions = tableDefinitions(pkgPath, file, info, byType)
-	}
 	ast.Inspect(file, func(node ast.Node) bool {
 		var tableName string
 		switch n := node.(type) {
@@ -227,7 +240,7 @@ func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath 
 			if f, ok := connectionFinding(filename, declFile, obj); ok {
 				report(f)
 			}
-			if typeName, ok := obj.(*types.TypeName); ok && !definitions[n] {
+			if typeName, ok := obj.(*types.TypeName); ok {
 				tableName = byType[typeID(typeName.Type())]
 			}
 		case *ast.CallExpr:
@@ -242,49 +255,6 @@ func (m manifest) inspectFileReferences(scan transactionScan, filename, pkgPath 
 		}
 		return true
 	})
-}
-
-// Table declarations and the migration inventory belong to the legacy models
-// registry. Executable references from their methods still count.
-func tableDefinitions(pkg string, file *ast.File, info *types.Info, byType map[string]string) map[ast.Node]bool {
-	marked := make(map[ast.Node]bool)
-	mark := func(node ast.Node) {
-		ast.Inspect(node, func(n ast.Node) bool {
-			if n != nil {
-				marked[n] = true
-			}
-			return true
-		})
-	}
-	for _, declaration := range file.Decls {
-		switch decl := declaration.(type) {
-		case *ast.GenDecl:
-			for _, spec := range decl.Specs {
-				if typ, ok := spec.(*ast.TypeSpec); ok && byType[typeID(info.Defs[typ.Name].Type())] != "" {
-					mark(typ)
-				}
-			}
-		case *ast.FuncDecl:
-			markTableFunction(pkg, decl, info, byType, mark)
-		}
-	}
-	return marked
-}
-
-func markTableFunction(pkg string, decl *ast.FuncDecl, info *types.Info, byType map[string]string, mark func(ast.Node)) {
-	if decl.Recv != nil {
-		receiver := info.TypeOf(decl.Recv.List[0].Type)
-		if byType[typeID(receiver)] != "" {
-			mark(decl.Recv)
-		}
-	}
-	if pkg == "github.com/cocofhu/grasp/internal/models" && decl.Name.Name == "AllModels" {
-		for _, statement := range decl.Body.List {
-			if ret, ok := statement.(*ast.ReturnStmt); ok {
-				mark(ret)
-			}
-		}
-	}
 }
 
 func within(root, filename string) string {

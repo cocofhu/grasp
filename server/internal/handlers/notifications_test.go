@@ -14,12 +14,14 @@ import (
 	"gorm.io/gorm"
 
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
+	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
 )
 
 func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
@@ -30,9 +32,9 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
-		&models.NotificationRead{},
-		&models.NotificationBaseline{},
-		&models.Conversation{},
+		&notificationschema.NotificationRead{},
+		&notificationschema.NotificationBaseline{},
+		&conversationschema.Conversation{},
 		identityfixtures.SessionTable(),
 	); err != nil {
 		t.Fatal(err)
@@ -50,7 +52,7 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	r, db := setupNotificationHandler(t)
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	for i, session := range []models.Conversation{
+	for i, session := range []conversationschema.Conversation{
 		{ID: "r1", UserID: "alice", Title: "one", Status: models.ConversationStatusClosed},
 		{ID: "r2", UserID: "alice", Title: "two", Status: models.ConversationStatusError},
 		{ID: "r3", UserID: "bob", Title: "private", Status: models.ConversationStatusClosed},
@@ -60,7 +62,7 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),

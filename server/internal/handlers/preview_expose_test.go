@@ -9,18 +9,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/gorilla/websocket"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL string) (*harness, string, *models.Sandbox) {
+func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL string) (*harness, string, *sandboxschema.Sandbox) {
 	t.Helper()
 	hn := newHarness(t)
 	conns := []previewexpose.ConnSpec{
@@ -47,11 +50,11 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.r = router.New(hn.h, config.GetConfig)
 
 	project := "project"
-	row := models.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.Conversation{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&conversationschema.Conversation{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)
@@ -227,7 +230,7 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 	upstreamPort = "5173"
 
 	// 7. Generation mismatch returns 410 Gone.
-	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-1")).Update("name", sandboxtest.LocalID("e2b-sb-2")).Error; err != nil {
+	if err := hn.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-1")).Update("name", sandboxtest.LocalID("e2b-sb-2")).Error; err != nil {
 		t.Fatal(err)
 	}
 	staleReq := httptest.NewRequest(http.MethodGet, "/app/check", nil)
@@ -237,7 +240,7 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 	}
 
 	// 8. Non-running sandbox triggers EnsureRunningByName wake path (not blindly proxied).
-	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-2")).Update("name", sandboxtest.LocalID("e2b-sb-1")).Error; err != nil {
+	if err := hn.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-2")).Update("name", sandboxtest.LocalID("e2b-sb-1")).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.SetStatus(sandboxtest.LocalID("e2b-sb-1"), "stopped")

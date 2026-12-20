@@ -8,8 +8,9 @@ import (
 
 	"gorm.io/gorm"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestColdRestoreFinalCommitFailureKeepsAllocatedCapacity(t *testing.T) {
@@ -47,8 +48,8 @@ func TestColdConversationBridgeRetryDoesNotOverwriteRestoredWorkspace(t *testing
 	f.stop(t)
 	row := f.recovery(t)
 	// An idle-saved Conversation stays open and wakes on its next message.
-	f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning)
-	f.sbx.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error {
+	f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning)
+	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error {
 		return errors.New("bridge connection delayed")
 	}
 	if err := f.sbx.Wake(context.Background(), row.ID); err == nil {
@@ -57,7 +58,7 @@ func TestColdConversationBridgeRetryDoesNotOverwriteRestoredWorkspace(t *testing
 	if fresh := f.recovery(t); fresh.Status != "running" || len(f.exec.restoredArchives()) != 1 {
 		t.Fatal("completed restore was not retained for a delayed bridge")
 	}
-	f.sbx.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return nil }
+	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return nil }
 	if err := f.sbx.Wake(context.Background(), row.ID); err != nil {
 		t.Fatal(err)
 	}

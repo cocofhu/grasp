@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/installation"
 	installationapi "github.com/cocofhu/grasp/internal/installation/api"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func TestInstallationMissingRowReportsError(t *testing.T) {
@@ -17,10 +17,10 @@ func TestInstallationMissingRowReportsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := installation.New(db)
-	if ws, err := svc.Installation(); err != nil || ws.ID != models.InstallationID {
+	if ws, err := svc.Installation(); err != nil || ws.ID != installationschema.InstallationID {
 		t.Fatalf("%+v %v", ws, err)
 	}
-	if err = db.Delete(&models.InstallationProfile{}, "id = ?", models.InstallationID).Error; err != nil {
+	if err = db.Delete(&installationschema.InstallationProfile{}, "id = ?", installationschema.InstallationID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err = svc.Installation(); !errors.Is(err, installationapi.ErrInstallationMissing) {

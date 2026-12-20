@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 type sessionRemoval struct {
@@ -333,7 +333,7 @@ func checkWorkspaceRemovalAcrossControllers(t *testing.T, db *gorm.DB) {
 	// Hold the sandbox wake after preflight while another controller commits
 	// an admission. Use the same row lock as a real session publication.
 	waking, ready := make(chan struct{}), make(chan struct{})
-	remover := projects.New(db, f.repositories, func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+	remover := projects.New(db, f.repositories, func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
 		close(waking)
 		select {
 		case <-ctx.Done():

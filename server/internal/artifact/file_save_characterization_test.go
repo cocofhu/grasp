@@ -13,12 +13,13 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type fileSaveTrace struct {
@@ -33,7 +34,7 @@ func (trace *fileSaveTrace) Trace(_ context.Context, _ time.Time, sql func() (st
 	}
 }
 
-func (trace *fileSaveTrace) record(t *testing.T, label string, save func() (models.Artifact, error)) (models.Artifact, error, []string) {
+func (trace *fileSaveTrace) record(t *testing.T, label string, save func() (artifactschema.Artifact, error)) (artifactschema.Artifact, error, []string) {
 	t.Helper()
 	trace.statements = []string{}
 	row, err := save()
@@ -75,7 +76,7 @@ func withArtifactDatabases(t *testing.T, test func(*testing.T, config.DatabaseDr
 
 func seedFileSaveOwners(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := db.Create(&models.Conversation{ID: "trace-run", UserID: "owner"}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "trace-run", UserID: "owner"}).Error; err != nil {
 		t.Fatal(err)
 	}
 }
@@ -122,8 +123,8 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 	seedFileSaveOwners(t, db)
 	store := artifact.New(db, 0).Store
 	store.LockSession = conversation.NewRecords(db).LockSession
-	save := func(owner, contents string) func() (models.Artifact, error) {
-		return func() (models.Artifact, error) {
+	save := func(owner, contents string) func() (artifactschema.Artifact, error) {
+		return func() (artifactschema.Artifact, error) {
 			return store.SaveFile(t.Context(), owner, "trace.txt", strings.NewReader(contents))
 		}
 	}

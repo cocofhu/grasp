@@ -7,20 +7,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 )
 
 func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	db := newTestDB(t)
 	created := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
-	row := models.Sandbox{
+	row := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("retained-workspace"), Status: models.SandboxStatusStopped,
-		RecoveryPoints: []models.SandboxRecoveryPoint{
-			{Store: sandboxbackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-			{Store: sandboxbackup.KindLocal, Key: "failed", CreatedAt: created},
-			{Store: sandboxbackup.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
+		RecoveryPoints: []sandboxrecord.RecoveryPoint{
+			{Store: archive.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
+			{Store: archive.KindLocal, Key: "failed", CreatedAt: created},
+			{Store: archive.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
 		},
 	}
 	if err := db.Create(&row).Error; err != nil {
@@ -30,7 +32,7 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	var calls []string
 	store := recoveryPruneObserver{delete: func(_ context.Context, key string) error {
 		calls = append(calls, key)
-		var latest models.Sandbox
+		var latest sandboxschema.Sandbox
 		if err := db.First(&latest, row.ID).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -50,13 +52,13 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	if !slices.Equal(calls, []string{"failed", "already-pending"}) {
 		t.Fatalf("physical cleanup order was %v", calls)
 	}
-	var latest models.Sandbox
+	var latest sandboxschema.Sandbox
 	if err := db.First(&latest, row.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	want := []models.SandboxRecoveryPoint{
-		{Store: sandboxbackup.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-		{Store: sandboxbackup.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
+	want := []sandboxrecord.RecoveryPoint{
+		{Store: archive.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
+		{Store: archive.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
 	}
 	if !slices.Equal(latest.RecoveryPoints, want) || !slices.Equal(row.RecoveryPoints, want) {
 		t.Fatalf("retained archive state was %+v, persisted %+v", row.RecoveryPoints, latest.RecoveryPoints)
@@ -64,11 +66,11 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 }
 
 type recoveryPruneObserver struct {
-	sandboxbackup.Store
+	archive.Store
 	delete func(context.Context, string) error
 }
 
-func (r recoveryPruneObserver) Kind() string { return sandboxbackup.KindLocal }
+func (r recoveryPruneObserver) Kind() string { return archive.KindLocal }
 
 func (r recoveryPruneObserver) Delete(ctx context.Context, key string) error {
 	return r.delete(ctx, key)

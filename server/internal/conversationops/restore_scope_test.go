@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
@@ -18,13 +18,13 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := chatsession.NewPendingStore(db)
+	pending := turnqueue.NewPendingStore(db)
 	payload, err := json.Marshal(Turn{ID: "delivered", Text: "do once"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"paused", "closed", "unreadable"} {
-		if err := pending.Save(id, []chatsession.PendingTurn{{ID: id + "-row", Payload: payload, Started: true}}); err != nil {
+		if err := pending.Save(id, []turnqueue.PendingTurn{{ID: id + "-row", Payload: payload, Started: true}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 func TestDoNotReplayAmbiguousSteeringOrCorruptTurns(t *testing.T) {
 	start := time.Now()
 	rt := Runtime[struct{}]{ports: RuntimePorts[struct{}]{ResumeStart: func(string, string) (time.Time, error) { return start, nil }}}
-	turns, err := rt.interruptedTurns("one", []chatsession.PendingTurn{
+	turns, err := rt.interruptedTurns("one", []turnqueue.PendingTurn{
 		{Payload: []byte("broken")},
 		{Payload: []byte(`{"ID":"steer","SteerTargetID":"active"}`)},
 		{Payload: []byte(`{"ID":"active"}`), Started: true},
@@ -97,7 +97,7 @@ func TestDoNotReplayAmbiguousSteeringOrCorruptTurns(t *testing.T) {
 	}
 	unavailable := errors.New("unknown outcome")
 	rt.ports.ResumeStart = func(string, string) (time.Time, error) { return time.Time{}, unavailable }
-	if _, err := rt.interruptedTurns("one", []chatsession.PendingTurn{{Payload: []byte(`{"ID":"active"}`), Started: true}}); !errors.Is(err, unavailable) {
+	if _, err := rt.interruptedTurns("one", []turnqueue.PendingTurn{{Payload: []byte(`{"ID":"active"}`), Started: true}}); !errors.Is(err, unavailable) {
 		t.Fatal(err)
 	}
 }
@@ -107,8 +107,8 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := chatsession.NewPendingStore(db)
-	observed := []chatsession.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old"}`)}}
+	store := turnqueue.NewPendingStore(db)
+	observed := []turnqueue.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old"}`)}}
 	if err := store.Save("session", observed); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 		},
 		Settle: func(string, string, string) (bool, error) { return true, nil },
 	})
-	live := []chatsession.PendingTurn{{ID: "new", Payload: []byte(`{"ID":"new"}`)}}
+	live := []turnqueue.PendingTurn{{ID: "new", Payload: []byte(`{"ID":"new"}`)}}
 	if err := store.Save("session", live); err != nil {
 		t.Fatal(err)
 	}

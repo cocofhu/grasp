@@ -6,10 +6,12 @@ import (
 	"time"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
@@ -28,13 +30,13 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := "project-with-model"
-	sandbox := models.Sandbox{
+	sandbox := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-lifecycle"), ProjectID: &project, ProjectOwner: "admin",
 		Profile: "M4Conversation", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
-	session := models.Conversation{
+	session := conversationschema.Conversation{
 		ID: "with-model", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Conversation", AgentLanguage: "en",
 		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 		CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high",
@@ -42,16 +44,16 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 	}
 	seedM4HTTPRows(t, hn,
 		&session,
-		&models.Conversation{ID: "closed", UserID: "admin", AgentName: "Missing", Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: stamp},
-		&models.Conversation{ID: "no-resident", UserID: "admin", Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp},
+		&conversationschema.Conversation{ID: "closed", UserID: "admin", AgentName: "Missing", Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: stamp},
+		&conversationschema.Conversation{ID: "no-resident", UserID: "admin", Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp},
 	)
 	contract := newM4HTTPContract(t, hn)
 	base := "/api/conversations/"
 	contract.request("restart_active", http.MethodPost, base+"no-resident/restart", nil, http.StatusConflict)
 	contract.request("restart_agent_missing", http.MethodPost, base+"closed/restart", nil, http.StatusBadRequest)
-	load := func(id string) models.Conversation {
+	load := func(id string) conversationschema.Conversation {
 		t.Helper()
-		var row models.Conversation
+		var row conversationschema.Conversation
 		if err := hn.db.First(&row, "id = ?", id).Error; err != nil {
 			t.Fatal(err)
 		}

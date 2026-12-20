@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/filestore"
@@ -61,7 +62,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 	now := time.Now()
 	turnID := api.TurnID(ctx)
 	// Replace an existing same-named artifact within the session (idempotent writes).
-	var existing models.Artifact
+	var existing artifactschema.Artifact
 	err := db.Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
@@ -70,7 +71,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 		// Identical content within the same turn retains its revision. A
 		// different turn owns a different version even if the bytes match.
 		if existing.Content != content || existing.Kind != kind || existing.TurnID != turnID {
-			ver := models.ArtifactVersion{
+			ver := artifactschema.ArtifactVersion{
 				ArtifactID: existing.ID, SessionID: existing.SessionID, Revision: existing.Revision, Kind: existing.Kind,
 				SizeBytes: existing.SizeBytes, Content: existing.Content,
 				MimeType: existing.MimeType, SHA256: existing.SHA256,
@@ -98,7 +99,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 		return existing.ID, nil
 	}
 
-	a := models.Artifact{
+	a := artifactschema.Artifact{
 		ID: "art-" + uuid.NewString()[:8], SessionID: sessionID, Name: name, Kind: kind,
 		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, TurnID: turnID,
 	}
@@ -109,19 +110,19 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 }
 
 // GetRecord returns the full artifact row for a session+name lookup.
-func (s *ArtifactService) GetRecord(sessionID, name string) (models.Artifact, bool) {
+func (s *ArtifactService) GetRecord(sessionID, name string) (artifactschema.Artifact, bool) {
 	row, found, _ := s.lookupRecord(context.Background(), sessionID, name)
 	return row, found
 }
 
-func (s *ArtifactService) lookupRecord(ctx context.Context, sessionID, name string) (models.Artifact, bool, error) {
-	var a models.Artifact
+func (s *ArtifactService) lookupRecord(ctx context.Context, sessionID, name string) (artifactschema.Artifact, bool, error) {
+	var a artifactschema.Artifact
 	err := s.db.For(ctx).Where("session_id = ? AND name = ?", sessionID, name).First(&a).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.Artifact{}, false, nil
+		return artifactschema.Artifact{}, false, nil
 	}
 	if err != nil {
-		return models.Artifact{}, false, err
+		return artifactschema.Artifact{}, false, err
 	}
 	return a, true, nil
 }
@@ -143,7 +144,7 @@ func (s *ArtifactService) Get(sessionID, name string) (string, bool) {
 
 // List returns the session's artifact metadata (scoped to the session only).
 func (s *ArtifactService) List(sessionID string) []api.Info {
-	var arts []models.Artifact
+	var arts []artifactschema.Artifact
 	s.db.For(context.Background()).Where("session_id = ?", sessionID).Find(&arts)
 	out := make([]api.Info, 0, len(arts))
 	for _, a := range arts {
@@ -157,7 +158,7 @@ func (s *ArtifactService) Delete(sessionID, name string) error {
 	if sessionID == "" || name == "" {
 		return nil
 	}
-	var existing models.Artifact
+	var existing artifactschema.Artifact
 	db := s.db.For(context.Background())
 	if err := db.Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -178,10 +179,10 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 		return nil
 	}
 	db := s.db.For(context.Background())
-	if err := db.Where("session_id IN ?", sessionIDs).Delete(&models.ArtifactVersion{}).Error; err != nil {
+	if err := db.Where("session_id IN ?", sessionIDs).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
 		return err
 	}
-	return db.Delete(&models.Artifact{}, "session_id IN ?", sessionIDs).Error
+	return db.Delete(&artifactschema.Artifact{}, "session_id IN ?", sessionIDs).Error
 }
 
 // ArtifactFilter selects a user catalog.
@@ -217,8 +218,8 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 }
 
 // BySession returns products for a session already authorized by the caller.
-func (s *ArtifactService) BySession(id string) []models.Artifact {
-	var rows []models.Artifact
+func (s *ArtifactService) BySession(id string) []artifactschema.Artifact {
+	var rows []artifactschema.Artifact
 	s.db.For(context.Background()).Where("session_id = ?", id).
 		Omit("Content", "SessionTitle").Order("created_at, id").Find(&rows)
 	return rows
@@ -235,11 +236,11 @@ func (s *ArtifactService) Owned(ctx context.Context, id, userID string) bool {
 }
 
 // AllPage returns a page of artifacts plus total count.
-func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]models.Artifact, int64) {
+func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]artifactschema.Artifact, int64) {
 	base := s.allQuery(context.Background(), f)
 	var total int64
 	base.Count(&total)
-	var arts []models.Artifact
+	var arts []artifactschema.Artifact
 	offset := (page - 1) * pageSize
 	base.Order("artifacts.created_at desc").Limit(pageSize).Offset(offset).Scan(&arts)
 	return arts, total
@@ -247,11 +248,11 @@ func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]model
 
 // AllPageBySession pages by the most recent matching artifact, then loads
 // all products of each selected session, including non-matching siblings.
-func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int) ([]models.Artifact, int64) {
+func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int) ([]artifactschema.Artifact, int64) {
 	var total int64
 	s.allQuery(context.Background(), f).Distinct("artifacts.session_id").Count(&total)
 	if total == 0 || pageSize <= 0 {
-		return []models.Artifact{}, total
+		return []artifactschema.Artifact{}, total
 	}
 	offset := (page - 1) * pageSize
 	if offset < 0 {
@@ -270,7 +271,7 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 		Offset(offset).
 		Scan(&rows)
 	if len(rows) == 0 {
-		return []models.Artifact{}, total
+		return []artifactschema.Artifact{}, total
 	}
 
 	sessionIDs := make([]string, len(rows))
@@ -280,7 +281,7 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 
 	expand := f
 	expand.Q = ""
-	var arts []models.Artifact
+	var arts []artifactschema.Artifact
 	s.allQuery(context.Background(), expand).
 		Where("artifacts.session_id IN ?", sessionIDs).
 		Order("artifacts.created_at DESC, artifacts.id").
@@ -289,10 +290,10 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 }
 
 // Get loads one artifact by id (for download).
-func (s *ArtifactService) GetByID(id string) (models.Artifact, bool) {
-	var a models.Artifact
+func (s *ArtifactService) GetByID(id string) (artifactschema.Artifact, bool) {
+	var a artifactschema.Artifact
 	if err := s.db.For(context.Background()).First(&a, "id = ?", id).Error; err != nil {
-		return models.Artifact{}, false
+		return artifactschema.Artifact{}, false
 	}
 	return a, true
 }
@@ -307,10 +308,10 @@ func (s *ArtifactService) DeleteByID(id string) error {
 		if err := s.lockArtifactNamespace(context.Background(), tx, a.SessionID); err != nil {
 			return err
 		}
-		if err := tx.Where("artifact_id = ?", id).Delete(&models.ArtifactVersion{}).Error; err != nil {
+		if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
 			return err
 		}
-		return tx.Delete(&models.Artifact{}, "id = ?", id).Error
+		return tx.Delete(&artifactschema.Artifact{}, "id = ?", id).Error
 	})
 }
 
@@ -318,21 +319,21 @@ func (s *ArtifactService) deleteVersionsForArtifact(artifactID string) error {
 	if artifactID == "" {
 		return nil
 	}
-	return s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Delete(&models.ArtifactVersion{}).Error
+	return s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Delete(&artifactschema.ArtifactVersion{}).Error
 }
 
 // ListVersions returns archived snapshots for an artifact (no content).
-func (s *ArtifactService) ListVersions(artifactID string) []models.ArtifactVersion {
-	var vers []models.ArtifactVersion
+func (s *ArtifactService) ListVersions(artifactID string) []artifactschema.ArtifactVersion {
+	var vers []artifactschema.ArtifactVersion
 	s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Omit("Content").Order("revision").Find(&vers)
 	return vers
 }
 
 // GetVersion returns one archived snapshot including content.
-func (s *ArtifactService) GetVersion(artifactID string, revision int) (models.ArtifactVersion, bool) {
-	var v models.ArtifactVersion
+func (s *ArtifactService) GetVersion(artifactID string, revision int) (artifactschema.ArtifactVersion, bool) {
+	var v artifactschema.ArtifactVersion
 	if err := s.db.For(context.Background()).Where("artifact_id = ? AND revision = ?", artifactID, revision).First(&v).Error; err != nil {
-		return models.ArtifactVersion{}, false
+		return artifactschema.ArtifactVersion{}, false
 	}
 	return v, true
 }

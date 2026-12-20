@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/conversation/internal/store"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -83,8 +84,8 @@ type SessionLifecycle interface {
 }
 
 type Messages interface {
-	Messages(id, user string) ([]models.ConversationMessage, error)
-	ReadMessagePage(id, user, before string, limit int) ([]models.ConversationMessage, bool, error)
+	Messages(id, user string) ([]conversationschema.ConversationMessage, error)
+	ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error)
 	MessageHasAttachment(sessionID, messageID, ref string) bool
 	PreviewMessageAttachments(sessionID, messageID string) []models.PromptImage
 	AppendSystem(id string, key prompts.Key, args prompts.Args)

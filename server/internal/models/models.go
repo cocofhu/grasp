@@ -3,14 +3,11 @@ package models
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
-	"time"
 
 	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 // EnvEntry is one session-scoped sandbox OS environment variable (key/value + secret flag).
@@ -19,19 +16,6 @@ type EnvEntry struct {
 	Key    string `json:"key"`
 	Value  string `json:"value"`
 	Secret bool   `json:"secret,omitempty"`
-}
-
-// InstallationProfile stores installation-wide settings.
-type InstallationProfile struct {
-	ID          string `gorm:"primaryKey" json:"-"`
-	Name        string `gorm:"size:191" json:"name"`
-	Description string `json:"description"`
-	// UnknownModelDisplayName is an optional installation-level display alias for the
-	// 「未知/未分桶」token bucket. Empty means use the default label. Does not
-	// change persisted UsageByModel keys or merge with real model buckets.
-	UnknownModelDisplayName string    `json:"unknownModelDisplayName,omitempty"`
-	CreatedAt               time.Time `json:"createdAt"`
-	UpdatedAt               time.Time `json:"updatedAt"`
 }
 
 // TokenUsage is per-turn LLM token accounting (input/output/cache).
@@ -90,50 +74,6 @@ func CloneTokenUsage(src *TokenUsage) *TokenUsage {
 	}
 	cp := *src
 	return &cp
-}
-
-// Artifact is owned by a single session.
-type Artifact struct {
-	ID string `gorm:"primaryKey" json:"id"`
-
-	Name      string       `json:"name"`
-	Kind      ArtifactKind `json:"kind"`
-	SizeBytes int          `json:"sizeBytes"`
-	Content   string       `gorm:"serializer:filetext" json:"-"`
-	MimeType  string       `json:"mimeType,omitempty"`
-	SHA256    string       `json:"sha256,omitempty"`
-	SessionID string       `gorm:"index;size:191" json:"sessionId"`
-	TurnID    string       `gorm:"index;size:191" json:"-"`
-	// Imported files require authenticated access to the owning session.
-	PrivateFile bool      `json:"-"`
-	PathRef     string    `gorm:"-" json:"-"`
-	CreatedAt   time.Time `json:"createdAt"`
-	// UpdatedAt bumps on every Save upsert so clients can detect external edits
-	// (ETag / concurrency banners) without a content hash round-trip.
-	UpdatedAt time.Time `json:"updatedAt"`
-	// Revision counts same-name overwrites (1 on first write).
-	Revision int `gorm:"not null;default:1" json:"revision"`
-	// SessionTitle is populated by list queries using the session title (read-only).
-	SessionTitle string `gorm:"->;-:migration;column:session_title" json:"sessionTitle,omitempty"`
-}
-
-// ArtifactVersion is a superseded Artifact.Content snapshot. One row per
-// same-name overwrite; the live Artifact row is always the highest revision.
-type ArtifactVersion struct {
-	ID         uint   `gorm:"primaryKey" json:"-"`
-	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
-	SessionID  string `gorm:"index" json:"sessionId"`
-	TurnID     string `gorm:"index;size:191" json:"-"`
-
-	Revision  int          `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
-	Kind      ArtifactKind `json:"kind"`
-	SizeBytes int          `json:"sizeBytes"`
-	Content   string       `gorm:"serializer:filetext" json:"-"`
-	MimeType  string       `json:"mimeType,omitempty"`
-	SHA256    string       `json:"sha256,omitempty"`
-	PathRef   string       `gorm:"-" json:"-"`
-	// CreatedAt is when this version was superseded (the old row's UpdatedAt).
-	CreatedAt time.Time `json:"createdAt"`
 }
 
 const (
@@ -369,149 +309,3 @@ type SteerItem struct {
 	Text        string        `json:"text"`
 	Attachments []PromptImage `json:"attachments,omitempty"`
 }
-
-// Sandbox tracks one durable project allocation across guest replacements.
-type Sandbox struct {
-	// KeepAlive protects this project from automatic idle reclaim.
-	KeepAlive bool `gorm:"not null;default:false" json:"keepAlive"`
-	// The unique project binding survives host sleep and gateway ID changes.
-	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
-	ProjectOwner string  `gorm:"size:191" json:"-"`
-
-	// The fingerprint identifies which Git credentials were installed.
-	GitBindingsFingerprint string `json:"-"`
-	ID                     uint   `gorm:"primaryKey" json:"id"`
-	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
-	Profile                string `json:"profile"`
-
-	Status         SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
-	StartState     SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
-	Host           string            `json:"-"`
-	ACPPort        int               `json:"-"`
-	CodeServerPort int               `json:"-"`
-
-	// Repos holds initial repository bindings for the default workspace.
-	Repos []reporef.SessionRepo `gorm:"serializer:json" json:"-"`
-	Token string                `json:"-"`
-
-	// Error carries the startup failure reason when Status == "error".
-	Error string `json:"error,omitempty"`
-	// LastActiveAt records work in the project. List and health polls leave it unchanged.
-	LastActiveAt *time.Time `gorm:"index" json:"lastActiveAt,omitempty"`
-	// ModelActiveAt is when a model turn last ran or ended here, or when the
-	// environment became ready. Idle reclaim and memory trim count from it;
-	// pages, IDE, preview and terminal traffic never move it.
-	ModelActiveAt *time.Time `json:"modelActiveAt,omitempty"`
-	// RecoveryKind is "files" or "snapshot". RecoveryPoints are committed
-	// archives; pending object deletions remain durable until they succeed.
-	RecoveryKind SandboxRecoveryKind `json:"recoveryKind,omitempty"`
-	// RecoveryPhase distinguishes an unfinished archive from a verified save
-	// whose workload release must be retried idempotently after a restart.
-	RecoveryPhase  SandboxRecoveryPhase   `json:"-"`
-	RecoveryPoints []SandboxRecoveryPoint `gorm:"serializer:json" json:"-"`
-	CleanupPending bool                   `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`
-	DestroyAt      *time.Time             `gorm:"-" json:"destroyAt,omitempty"`
-	CreatedAt      time.Time              `json:"createdAt"`
-	UpdatedAt      time.Time              `json:"updatedAt"`
-}
-
-// SandboxRecoveryPoint is a successful workspace save. Deleting entries are
-// never selected for restore; their keys remain until physical cleanup succeeds.
-type SandboxRecoveryPoint struct {
-	Store     string    `json:"store"`
-	Key       string    `json:"key"`
-	SHA256    string    `json:"sha256"`
-	Size      int64     `json:"size"`
-	CreatedAt time.Time `json:"createdAt"`
-	Deleting  bool      `json:"deleting,omitempty"`
-}
-
-// SandboxLog is an archived snapshot of a sandbox container's stdout/stderr
-// (docker logs), captured just before the container is torn down so the raw
-// startup/exec output survives for post-mortem troubleshooting (e.g. a failed
-// git clone). Keyed by container name.
-type SandboxLog struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"size:191;uniqueIndex" json:"name"`   // docker container name
-	Content   string    `gorm:"serializer:filetext" json:"content"` // captured docker logs (tail-capped)
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-
-// Setting is a single UI-editable platform knob (key/value), forming a DB
-// override layer above the read-only config file. Value is a JSON-encoded
-// scalar so ints/bools/strings share one table. Only a small fixed set of keys
-// is used (platform scheduling params); see installation.SettingsService.
-type Setting struct {
-	Key       string    `gorm:"primaryKey" json:"key"`
-	Value     string    `json:"value"`
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-
-// SessionPreviewPort records a preview keyed by its chat MCP namespace.
-type SessionPreviewPort struct {
-	ID        uint   `gorm:"primaryKey" json:"id"`
-	SessionID string `gorm:"index:idx_preview_session,unique" json:"sessionId"`
-
-	Kind        PreviewPortKind `gorm:"default:port" json:"kind"`
-	Port        int             `json:"port"`
-	ExternalURL string          `json:"externalUrl,omitempty"`
-	Label       string          `json:"label,omitempty"`
-	ProxyURL    string          `json:"proxyUrl"`
-	SandboxName string          `json:"-"`
-	// Host is the resolved upstream base the proxy dials, e.g.
-	// "http://172.17.0.5:9090". Persisting it decouples the proxy read-path from
-	// the co-located sandbox manager so the preview proxy can later be split into
-	// a standalone service that only reads the DB (or a control-plane API).
-	Host    string `json:"-"`
-	Healthy bool   `json:"healthy"`
-	// InjectorPort is the published upstream when it differs from the app port.
-	InjectorPort int `json:"-"`
-	// ExposeStrategy records the resolved preview exposure strategy (direct / subdomain / none).
-	ExposeStrategy string `json:"-"`
-	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).
-	ExposeKey *string `gorm:"size:191;uniqueIndex:idx_preview_expose_key" json:"-"`
-	// KeepalivePID is the detached listener pid checked by DetachedListener
-	// during registration.
-	KeepalivePID int       `json:"keepalivePid,omitempty"`
-	RegisteredAt time.Time `json:"registeredAt"`
-}
-
-// PreviewIssue stores user feedback for a conversation. Selector, port and
-// screenshots are optional context captured from a preview.
-type PreviewIssue struct {
-	ID        string `gorm:"primaryKey" json:"id"`
-	SessionID string `gorm:"index" json:"sessionId"`
-
-	Body      string             `json:"body"`
-	Selector  string             `json:"selector,omitempty"`
-	Port      int                `json:"port,omitempty"`
-	Images    []PromptImage      `gorm:"serializer:filejson" json:"images,omitempty"`
-	Status    PreviewIssueStatus `json:"status"` // open | resolved
-	CreatedAt time.Time          `json:"createdAt"`
-}
-
-// AllModels assembles the tables for a fresh installation.
-func AllModels(ledgerTables, workspaceChangeTables, shareTables, identityTables, sshKeyTables, credentialTables, modelconfigTables, repositoryTables, sandboxTables, conversationTables []any) []any {
-	return slices.Concat([]any{
-		&InstallationProfile{},
-		&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{},
-	}, sandboxTables, []any{
-		&Setting{},
-	}, identityTables, workspaceChangeTables, []any{
-		&SessionPreviewPort{}, &PreviewIssue{},
-		&AuditEvent{},
-	}, credentialTables, modelconfigTables, shareTables, []any{
-		&NotificationRead{},
-		&NotificationBaseline{},
-	}, ledgerTables, repositoryTables, conversationTables, []any{
-		&ChatPendingTurn{},
-		&ChatReceipt{},
-	}, sshKeyTables)
-}
-
-// InstallationID is the primary key of the singleton installation row.
-const InstallationID = "default"
-
-// DefaultInstallationName is the display name of a new installation.
-const DefaultInstallationName = "Grasp"

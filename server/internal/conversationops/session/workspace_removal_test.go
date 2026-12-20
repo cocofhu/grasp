@@ -11,13 +11,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
-	s := NewConversationService(newTestDB(t), nil, nil, nil)
+	s := New(newTestDB(t), nil, nil, nil)
 	ids := []string{"target", "child"}
 	statuses := []models.ConversationStatus{models.ConversationStatusRunning, models.ConversationStatusStarting, models.ConversationStatusClosing,
 		models.ConversationStatusClosed, models.ConversationStatusError}
@@ -52,7 +55,7 @@ func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
 func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 	ctx := t.Context()
 	db := newTestDB(t)
-	s := NewConversationService(db, nil, nil, nil)
+	s := New(db, nil, nil, nil)
 	s.SetProjects(projects.New(db, nil, nil, nil), nil)
 	loc, err := s.projects.Resolve(ctx, "alice", testProject(t, s, nil), "")
 	if err != nil {
@@ -91,17 +94,17 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	ctx := t.Context()
 	db := newTestDB(t)
-	s := NewConversationService(db, nil, nil, nil)
+	s := New(db, nil, nil, nil)
 	const user, project, space, id = "alice", "work", "target", "retained"
 	row := conversationapi.Session{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: models.ConversationStatusClosed,
 		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ToolToken: "grant", ChatID: "binding"}
 	if err := s.CreateSessionWithKey(ctx, "reserved", &row); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.ConversationMessage{ID: "m", SessionID: id, Role: models.ConversationMessageRoleUser, Content: "saved text"}).Error; err != nil {
+	if err := db.Create(&conversationschema.ConversationMessage{ID: "m", SessionID: id, Role: models.ConversationMessageRoleUser, Content: "saved text"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.ChatReceipt{SessionID: id, RequestID: "request", TurnID: "m", Digest: "digest"}).Error; err != nil {
+	if err := db.Create(&turnqueueschema.ChatReceipt{SessionID: id, RequestID: "request", TurnID: "m", Digest: "digest"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, other := range []conversationapi.Session{
@@ -142,7 +145,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	if _, err := s.CreationSessionID(ctx, "reserved"); err == nil {
 		t.Fatal("deleted session key could be reused")
 	}
-	for _, model := range []any{&models.ConversationMessage{}, &models.ChatReceipt{}} {
+	for _, model := range []any{&conversationschema.ConversationMessage{}, &turnqueueschema.ChatReceipt{}} {
 		var count int64
 		if err := db.Model(model).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 0 {
 			t.Fatalf("left %d rows: %v", count, err)
@@ -150,7 +153,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	}
 }
 
-func assertRetiredHistoryReadable(t *testing.T, s *ConversationService, id, user string) {
+func assertRetiredHistoryReadable(t *testing.T, s *Service, id, user string) {
 	t.Helper()
 	view, err := s.Get(t.Context(), id, user)
 	if err != nil || view.Sandbox != nil || !view.WorkspaceDeleted {
@@ -173,7 +176,7 @@ func assertRetiredHistoryReadable(t *testing.T, s *ConversationService, id, user
 	}
 }
 
-func assertRetiredHistoryReadOnly(t *testing.T, s *ConversationService, id, user string) {
+func assertRetiredHistoryReadOnly(t *testing.T, s *Service, id, user string) {
 	t.Helper()
 	ctx := t.Context()
 	readOnly := func(err error) {
@@ -187,11 +190,11 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *ConversationService, id, user
 	readOnly(err)
 	_, err = s.Close(ctx, id, user)
 	readOnly(err)
-	_, err = s.SetCurrentModelSettings(ctx, id, user, nil, nil, nil)
+	_, err = s.SetCurrentModelRouteSettings(ctx, id, user, nil, nil, nil, nil)
 	readOnly(err)
 	_, err = s.Rename(id, user, "different")
 	readOnly(err)
-	_, err = s.QueueTurn(id, user, ConversationTurnInput{Text: "hello"})
+	_, err = s.QueueTurn(id, user, conversationopsapi.TurnInput{Text: "hello"})
 	readOnly(err)
 	readOnly(s.Cancel(id, user))
 }
@@ -199,20 +202,20 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *ConversationService, id, user
 func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing.T) {
 	ctx := t.Context()
 	db := newTestDB(t)
-	s := NewConversationService(db, nil, nil, nil)
+	s := New(db, nil, nil, nil)
 	ids := []string{"first", "second"}
 	for _, id := range ids {
 		session := conversationapi.Session{ID: id, UserID: "user", ProjectID: "project", SpaceID: id, Status: models.ConversationStatusError}
 		if err := s.CreateSessionWithKey(ctx, "key-"+id, &session); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&models.ConversationMessage{ID: "m-" + id, SessionID: id, Content: "hello"}).Error; err != nil {
+		if err := db.Create(&conversationschema.ConversationMessage{ID: "m-" + id, SessionID: id, Content: "hello"}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	set := func(status models.ConversationStatus) {
 		t.Helper()
-		if err := db.Model(&models.Conversation{}).Where("id = ?", "second").Update("status", status).Error; err != nil {
+		if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "second").Update("status", status).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -255,7 +258,7 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 }
 
 func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
-	s := NewConversationService(newTestDB(t), nil, nil, nil)
+	s := New(newTestDB(t), nil, nil, nil)
 	live := conversationapi.Session{ID: "active", UserID: "alice", ProjectID: "other", SpaceID: "other", Status: models.ConversationStatusRunning}
 	if err := s.CreateSession(&live); err != nil {
 		t.Fatal(err)

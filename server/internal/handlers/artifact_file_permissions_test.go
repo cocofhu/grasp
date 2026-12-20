@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
 	h := newHarness(t)
-	if err := h.db.Create(&models.Conversation{ID: "binary-pack", UserID: "admin", CreatedAt: time.Now()}).Error; err != nil {
+	if err := h.db.Create(&conversationschema.Conversation{ID: "binary-pack", UserID: "admin", CreatedAt: time.Now()}).Error; err != nil {
 		t.Fatal(err)
 	}
 	body := []byte{0, 255, 1, 0, 22, 44}

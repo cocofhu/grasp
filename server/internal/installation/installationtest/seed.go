@@ -6,14 +6,14 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 // SeedProfile initializes a fixture database, or changes its existing installation profile.
 func SeedProfile(db *gorm.DB, name, description string) error {
 	now := time.Now()
-	row := models.InstallationProfile{
-		ID:          models.InstallationID,
+	row := installationschema.InstallationProfile{
+		ID:          installationschema.InstallationID,
 		Name:        name,
 		Description: description,
 		CreatedAt:   now,

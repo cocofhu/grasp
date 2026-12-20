@@ -10,15 +10,16 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/router"
-
-	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
-	"github.com/gorilla/websocket"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // g4.1: production paths registered by router.New(). /sandbox-vnc/:id/ws is
@@ -90,7 +91,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 
 func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
 	defer platform.Close()
 	var calls atomic.Int32
@@ -112,11 +113,11 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, owner := range []string{"other-user", "admin"} {
-		session := models.Conversation{ID: "conversation-clipboard-" + owner, UserID: owner, AgentName: "a", Status: models.ConversationStatusRunning}
+		session := conversationschema.Conversation{ID: "conversation-clipboard-" + owner, UserID: owner, AgentName: "a", Status: models.ConversationStatusRunning}
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := models.Sandbox{Name: sandboxtest.LocalID(session.ID), Host: host, ACPPort: port, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
+		row := sandboxschema.Sandbox{Name: sandboxtest.LocalID(session.ID), Host: host, ACPPort: port, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

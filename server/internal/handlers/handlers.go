@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
@@ -26,7 +27,6 @@ import (
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
 // ProjectRoutes adds route registration at the HTTP boundary. Applications
@@ -38,23 +38,24 @@ type ProjectRoutes interface {
 
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
-	Ping           func(context.Context) error
-	Projects       ProjectRoutes
-	Maintenance    func(context.Context, bool) (map[string]any, error)
-	Installation   ports.Installation
-	Reporting      reportinghttp.TokenStats
-	Arts           api.Service
-	Agents         agentapi.Profiles
-	AgentWorkspace agentapi.Workspace
-	SharedAgent    agentapi.SharedSettings
-	Dash           reportinghttp.Dashboard
-	Sbx            ports.Sandbox
-	Changes        changesapi.Reader
-	Plugins        *plugin.Host // the router serves the routes the selected plugins register
-	MCP            ports.MCP
-	Repositories   repositoryapi.Repositories
-	Conversation   ports.Conversation
-	Preview        registryapi.Access
+	Ping             func(context.Context) error
+	Projects         ProjectRoutes
+	Maintenance      func(context.Context, bool) (map[string]any, error)
+	Installation     ports.Installation
+	Reporting        reportinghttp.TokenStats
+	Arts             api.Service
+	Agents           agentapi.Profiles
+	AgentWorkspace   agentapi.Workspace
+	SharedAgent      agentapi.SharedSettings
+	Dash             reportinghttp.Dashboard
+	Sbx              ports.Sandbox
+	Changes          changesapi.Reader
+	Plugins          *plugin.Host // the router serves the routes the selected plugins register
+	MCP              ports.MCP
+	Repositories     repositoryapi.Repositories
+	Conversation     ports.Conversation
+	ConversationRefs ports.ConversationReferences
+	Preview          registryapi.Access
 
 	Issues              registryapi.Feedback
 	Notifications       notificationapi.Service

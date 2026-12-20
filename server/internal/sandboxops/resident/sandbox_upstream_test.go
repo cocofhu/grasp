@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestACPAndIDEUpstream(t *testing.T) {
@@ -21,7 +21,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 		t.Fatal("missing row IDE")
 	}
 
-	row := models.Sandbox{
+	row := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("up-sb"), ProjectID: new("up-sb"), ProjectOwner: "alice", Status: "running",
 		Host: "10.0.0.8", ACPPort: 34567, CodeServerPort: 8080,
 		Token: "tok",
@@ -46,14 +46,14 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 
 	// no code-server port
-	row2 := models.Sandbox{Name: sandboxtest.LocalID("up-sb2"), ProjectID: new("up-sb2"), ProjectOwner: "alice", Status: "running", ACPPort: 1}
+	row2 := sandboxschema.Sandbox{Name: sandboxtest.LocalID("up-sb2"), ProjectID: new("up-sb2"), ProjectOwner: "alice", Status: "running", ACPPort: 1}
 	db.Create(&row2)
 	if _, err := s.IDEUpstream(ctx, row2.ID); err == nil {
 		t.Fatal("expected no code-server error")
 	}
 
 	// Fallback to persisted Host when gateway has no ide endpoint
-	row3 := models.Sandbox{
+	row3 := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("up-sb3"), ProjectID: new("up-sb3"), ProjectOwner: "alice", Status: "running",
 		Host: "192.168.1.9", CodeServerPort: 9090,
 	}

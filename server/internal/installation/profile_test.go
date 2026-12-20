@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/installation"
 	"github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/installation/installationtest"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func TestInstallationProfileReader(t *testing.T) {
@@ -23,11 +23,11 @@ func TestInstallationProfileReader(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = sqlDB.Close() })
-			if err = db.Delete(&models.InstallationProfile{}, "id = ?", models.InstallationID).Error; err != nil {
+			if err = db.Delete(&installationschema.InstallationProfile{}, "id = ?", installationschema.InstallationID).Error; err != nil {
 				t.Fatal(err)
 			}
 			if profile != nil {
-				if err = db.Create(&models.InstallationProfile{
+				if err = db.Create(&installationschema.InstallationProfile{
 					ID: profile.ID, Name: profile.Name, Description: profile.Description,
 					UnknownModelDisplayName: profile.UnknownModelDisplayName,
 					CreatedAt:               profile.CreatedAt, UpdatedAt: profile.UpdatedAt,

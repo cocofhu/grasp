@@ -3,7 +3,7 @@ package resident
 import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
@@ -25,13 +25,13 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 	}
 }
 
-func launchMCPInput(in []agentapi.MCPServer) []sandbox.MCPServerSpec {
+func launchMCPInput(in []agentapi.MCPServer) []gateway.MCPServerSpec {
 	if in == nil {
 		return nil
 	}
-	out := make([]sandbox.MCPServerSpec, len(in))
+	out := make([]gateway.MCPServerSpec, len(in))
 	for i, server := range in {
-		out[i] = sandbox.MCPServerSpec(server)
+		out[i] = gateway.MCPServerSpec(server)
 	}
 	return out
 }

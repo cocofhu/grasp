@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
@@ -56,8 +56,8 @@ func TestOpenSQLiteBacksUpExistingDBAndKeepsThree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p models.InstallationProfile
-	if err := restored.First(&p, "id = ?", models.InstallationID).Error; err != nil {
+	var p installationschema.InstallationProfile
+	if err := restored.First(&p, "id = ?", installationschema.InstallationID).Error; err != nil {
 		t.Fatalf("backup must contain data: %v", err)
 	}
 }
@@ -67,16 +67,16 @@ func TestEnsureWorkspaceSeedsSingletonIdempotently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.InstallationProfile{}).Where("id = ?", models.InstallationID).
+	if err := db.Model(&installationschema.InstallationProfile{}).Where("id = ?", installationschema.InstallationID).
 		Update("name", "Renamed").Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := serverschema.SeedInstallation(db); err != nil {
 		t.Fatal(err)
 	}
-	var ws []models.InstallationProfile
+	var ws []installationschema.InstallationProfile
 	db.Find(&ws)
-	if len(ws) != 1 || ws[0].ID != models.InstallationID || ws[0].Name != "Renamed" {
+	if len(ws) != 1 || ws[0].ID != installationschema.InstallationID || ws[0].Name != "Renamed" {
 		t.Fatalf("workspace seed must keep the existing singleton, got %+v", ws)
 	}
 }

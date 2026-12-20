@@ -35,7 +35,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 )
 
 const (

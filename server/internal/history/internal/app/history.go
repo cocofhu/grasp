@@ -9,17 +9,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-
-	"github.com/rs/zerolog/log"
 )
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.
@@ -280,8 +280,8 @@ func conversationMessage(l lang.Tag, row transcript.Message) mcp.ConversationHis
 
 // replyOf folds a reply's persisted frames. A steer the turn joined has no
 // message row of its own; these frames are its only record.
-func replyOf(l lang.Tag, events []json.RawMessage) *sandbox.Reply {
-	reply := sandbox.NewReply(l)
+func replyOf(l lang.Tag, events []json.RawMessage) *gateway.Reply {
+	reply := gateway.NewReply(l)
 	for _, raw := range events {
 		reply.Add(raw)
 	}
@@ -301,7 +301,7 @@ func historyContent(l lang.Tag, text string, annotations []models.ReactAnnotatio
 
 // conversationTools reads a reply's tool calls as the transcript showed them,
 // with an excerpt of the output of failed ones (never inline image bytes).
-func conversationTools(reply *sandbox.Reply) []mcp.ConversationHistoryToolResult {
+func conversationTools(reply *gateway.Reply) []mcp.ConversationHistoryToolResult {
 	var tools []mcp.ConversationHistoryToolResult
 	for _, tc := range reply.Tools() {
 		if tc.ID == "" || isHistoryRead(tc) {
@@ -323,7 +323,7 @@ func conversationTools(reply *sandbox.Reply) []mcp.ConversationHistoryToolResult
 // carry nothing new, and listing them would make every page of a long
 // conversation larger than the last. A call through a generic tool runner is
 // known by its page, which Output may have truncated into invalid JSON.
-func isHistoryRead(tc sandbox.ReplyTool) bool {
+func isHistoryRead(tc gateway.ReplyTool) bool {
 	title := strings.ToLower(tc.Title)
 	return strings.Contains(title, "get_history") || strings.Contains(title, "read_reference") ||
 		strings.Contains(tc.Output, `"history_version"`) && strings.Contains(tc.Output, `"conversationId"`)

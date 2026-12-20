@@ -6,7 +6,8 @@
     "internal/audit",
     "internal/audit/api",
     "internal/audit/internal/app",
-    "internal/audit/internal/store"
+    "internal/audit/internal/store",
+    "internal/audit/schema"
   ],
   "routes": [
     "/api/installation/audit"

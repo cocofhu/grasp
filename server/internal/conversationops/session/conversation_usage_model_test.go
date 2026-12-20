@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -39,7 +40,7 @@ func TestConversationLedgersUsageUnderTheTurnModel(t *testing.T) {
 			if entry.Source != models.TokenLedgerSourceConversation || entry.ModelKey != tc.want || entry.ModelSource != tc.source || entry.InputTokens != 7 || entry.OutputTokens != 3 {
 				t.Fatalf("ledger = %+v, want model %q", entry, tc.want)
 			}
-			var msgs []models.ConversationMessage
+			var msgs []conversationschema.ConversationMessage
 			waitFor(t, "conversation reply", func() bool {
 				msgs, _ = conversation.Messages(v.ID, "alice")
 				return len(msgs) == 2

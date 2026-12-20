@@ -12,11 +12,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func serviceRepoLookup(repositories ...repositoryapi.Repository) func(string) (name, email, credentialID string, ok bool) {
@@ -48,8 +48,8 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	previous := config.GetConfig()
 	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://control.example"}})
 	defer config.StoreConfig(previous)
-	store := sandbox.NewBundleStore()
-	s.mgr = sandbox.NewManager(ds.fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
+	store := gateway.NewBundleStore()
+	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-stage", repos)
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	if err := s.WaitReady(t.Context(), row.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	var saved models.Sandbox
+	var saved sandboxschema.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	if env["GIT_REPOS"] != "web|https://github.com/team/web.git,api|https://github.com/team/api.git" {
 		t.Fatalf("GIT_REPOS = %q", env["GIT_REPOS"])
 	}
-	if authors := sandbox.DecodeRepoAuthors(env[sandbox.EnvRepoAuthors]); len(authors) != 1 || authors["web"] != [2]string{"Bot", "bot@example.com"} {
+	if authors := gateway.DecodeRepoAuthors(env[gateway.EnvRepoAuthors]); len(authors) != 1 || authors["web"] != [2]string{"Bot", "bot@example.com"} {
 		t.Fatalf("authors = %+v", authors)
 	}
 	part := strings.Split(strings.Split(env["SANDBOX_INJECT"], ",")[0], "|")[0]
@@ -125,7 +125,7 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	if err := s.WaitReady(t.Context(), row.ID, nil); err == nil {
 		t.Fatal("unexpected success")
 	}
-	var saved models.Sandbox
+	var saved sandboxschema.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil {
 		t.Fatal(err)
 	}

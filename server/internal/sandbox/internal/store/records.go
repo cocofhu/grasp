@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 type Records struct{ db database.Handle }
@@ -19,11 +20,9 @@ func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(d
 // connection preserves the supplied GORM session for operations without a request context.
 func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
 
-func Tables() []any { return []any{&models.Sandbox{}, &models.SandboxLog{}} }
-
 // Get loads the persisted sandbox without consulting the gateway.
 func (s *Records) Get(id uint) (*sandboxrecord.Resident, error) {
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	if err := s.connection().First(&row, id).Error; err != nil {
 		return nil, err
 	}
@@ -38,7 +37,7 @@ func (s *Records) DataPlanePassword(name string) string {
 	if name == "" {
 		return ""
 	}
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	if err := s.connection().Select("token").Where("name = ?", name).First(&row).Error; err != nil {
 		return ""
 	}
@@ -46,7 +45,7 @@ func (s *Records) DataPlanePassword(name string) string {
 }
 
 func (s *Records) ByName(name string) (*sandboxrecord.Resident, error) {
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	if err := s.connection().Where("name = ?", name).First(&row).Error; err != nil {
 		return nil, err
 	}
@@ -59,7 +58,7 @@ func (s *Records) List() ([]sandboxrecord.Resident, error) {
 }
 
 func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
-	var rows []models.Sandbox
+	var rows []sandboxschema.Sandbox
 	err := q.Find(&rows).Error
 	if rows == nil {
 		return nil, err
@@ -72,7 +71,7 @@ func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
 }
 
 func (s *Records) IDByName(name string) uint {
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	if s.connection().Select("id").Where("name = ?", name).First(&row).Error != nil {
 		return 0
 	}
@@ -80,13 +79,13 @@ func (s *Records) IDByName(name string) uint {
 }
 
 func (s *Records) Touch(id uint, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status NOT IN ?", id,
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status NOT IN ?", id,
 		[]string{string(models.SandboxStatusSaving), string(models.SandboxStatusStopped), string(models.SandboxStatusDeleting)}).
 		Update("last_active_at", at).Error
 }
 
 func (s *Records) MarkModelActivity(id uint, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status <> ?", id, models.SandboxStatusDeleting).
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status <> ?", id, models.SandboxStatusDeleting).
 		Updates(map[string]any{"model_active_at": at, "last_active_at": at}).Error
 }
 
@@ -97,7 +96,7 @@ func (s *Records) SetKeepAlive(ctx context.Context, id uint, on bool, now time.T
 	if !on {
 		values["model_active_at"] = now
 	}
-	result := s.db.For(ctx).WithContext(ctx).Model(&models.Sandbox{}).
+	result := s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
 		Where(projectBinding).Where("id = ? AND cleanup_pending = ? AND status <> ?", id, false, models.SandboxStatusDeleting).
 		Updates(values)
 	if result.Error != nil {
@@ -110,15 +109,15 @@ func (s *Records) SetKeepAlive(ctx context.Context, id uint, on bool, now time.T
 }
 
 func (s *Records) BeginRemoval(id uint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
 		"cleanup_pending": true, "status": models.SandboxStatusDeleting,
 	}).Error
 }
 
 func (s *Records) MarkReleased(id uint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("status", models.SandboxStatusStopped).Error
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("status", models.SandboxStatusStopped).Error
 }
 
 func (s *Records) Delete(id uint) error {
-	return s.connection().Delete(&models.Sandbox{}, id).Error
+	return s.connection().Delete(&sandboxschema.Sandbox{}, id).Error
 }

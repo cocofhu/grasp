@@ -37,7 +37,7 @@ tags:
   - name: notification
     description: Session notifications and account-specific read state
 
-  - name: workspacechanges
+  - name: changes
     description: Session workspace snapshots and file changes
 
   - name: share

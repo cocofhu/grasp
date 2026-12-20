@@ -11,12 +11,14 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/conversationops/selection"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/modelselection"
 	"github.com/cocofhu/grasp/internal/repositories"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) {
@@ -46,8 +48,8 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 	if err := conversationFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	conversation := NewConversationService(db, nil, base.agents, repositories.New(db, nil, nil))
-	row := models.Conversation{
+	conversation := New(db, nil, base.agents, repositories.New(db, nil, nil))
+	row := conversationschema.Conversation{
 		ID: "notified-settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 		CurrentModelID: "aux", AppliedModelID: "aux",
@@ -55,7 +57,7 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	var viewers []<-chan chatsession.Event
+	var viewers []<-chan turnqueue.Event
 	for range 2 {
 		viewer, stop, err := conversation.Subscribe(row.ID, "alice", -1, "")
 		if err != nil {
@@ -153,8 +155,8 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 		t.Fatal(err)
 	}
 	// No sandbox is needed to exercise API selection and persisted routing.
-	conversation := NewConversationService(db, nil, base.agents, repositories.New(db, nil, nil))
-	row := models.Conversation{
+	conversation := New(db, nil, base.agents, repositories.New(db, nil, nil))
+	row := conversationschema.Conversation{
 		ID: "qualified-route", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 	}
@@ -173,14 +175,14 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 	}
 	// Omitted configuration stays on the selected group, rather than returning
 	// to the Agent default when only the model or effort changes.
-	view, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", new("aux"), nil, nil)
+	view, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, new("aux"), nil, nil)
 	if err != nil || view.CurrentConfigurationID != other.ID || view.CurrentModelID != "aux" {
 		t.Fatalf("model-only selection lost group: %+v %v", view, err)
 	}
 	if err := db.Model(&other).Update("state", "disabled").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conversation.SetCurrentModelSettings(ctx, row.ID, "alice", new(""), nil, nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, new(""), nil, nil); err == nil {
 		t.Fatal("disabled selected group was accepted")
 	}
 	current, _ := conversation.Require(row.ID, "alice")
@@ -208,15 +210,15 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 
 func TestConversationKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	base, _, _, db := newConversationFixture(t, 0, 3)
-	old := models.Conversation{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	old := conversationschema.Conversation{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
 	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
-	explicit := models.Conversation{ID: "already-qualified", UserID: "alice", AgentName: "agentA", InitialConfigurationID: "explicit-opening", CurrentConfigurationID: "explicit-current", AppliedConfigurationID: "explicit-applied"}
+	explicit := conversationschema.Conversation{ID: "already-qualified", UserID: "alice", AgentName: "agentA", InitialConfigurationID: "explicit-opening", CurrentConfigurationID: "explicit-current", AppliedConfigurationID: "explicit-applied"}
 	if err := db.Create(&explicit).Error; err != nil {
 		t.Fatal(err)
 	}
-	conversation := NewConversationService(db, nil, base.agents, repositories.New(db, nil, nil))
+	conversation := New(db, nil, base.agents, repositories.New(db, nil, nil))
 	pinned, err := conversation.Require(old.ID, "alice")
 	if err != nil || pinned.InitialConfigurationID != "sandbox-fixture" || pinned.CurrentConfigurationID != "sandbox-fixture" || pinned.AppliedConfigurationID != "sandbox-fixture" {
 		t.Fatalf("stored route changed: %+v %v", pinned, err)
@@ -253,7 +255,7 @@ func TestConversationConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGro
 		t.Fatal(err)
 	}
 	agent := agentapi.Agent{AcpBackend: "cursor", Layout: agentapi.AgentLayout{ConfigRoot: profile.DefaultConfigRootForBackend("cursor")}, ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "default", ConfigurationIDs: []string{"default", configuration.ID}}}
-	selected, err := modelselection.SelectConfiguration(db, agent, configuration.ID)
+	selected, err := selection.SelectConfiguration(modelcatalog.NewSelection(db), agent, configuration.ID)
 	if err != nil || selected.AcpBackend != "codex" || selected.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("codex") || len(selected.ModelBinding.ConfigurationIDs) != 0 {
 		t.Fatalf("execution route: %+v %v", selected, err)
 	}
@@ -261,26 +263,26 @@ func TestConversationConfigurationSelectionKeepsCustomLayoutAndRejectsInvalidGro
 		t.Fatal("selection mutated source Agent")
 	}
 	agent.Layout.ConfigRoot = "/custom/config"
-	selected, err = modelselection.SelectConfiguration(db, agent, configuration.ID)
+	selected, err = selection.SelectConfiguration(modelcatalog.NewSelection(db), agent, configuration.ID)
 	if err != nil || selected.Layout.ConfigRoot != "/custom/config" {
 		t.Fatalf("custom config root lost: %+v %v", selected, err)
 	}
-	if _, err := modelselection.SelectConfiguration(db, agentapi.Agent{}, configuration.ID); err == nil {
+	if _, err := selection.SelectConfiguration(modelcatalog.NewSelection(db), agentapi.Agent{}, configuration.ID); err == nil {
 		t.Fatal("unconfigured Agent accepted")
 	}
 	if err := db.Delete(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := modelselection.SelectConfiguration(db, agent, configuration.ID); err == nil {
+	if _, err := selection.SelectConfiguration(modelcatalog.NewSelection(db), agent, configuration.ID); err == nil {
 		t.Fatal("deleted model group accepted")
 	}
 	var se *ConversationError
-	if _, err := modelselection.SelectConfiguration(db, agent, "not-bound"); !errors.As(err, &se) {
+	if _, err := selection.SelectConfiguration(modelcatalog.NewSelection(db), agent, "not-bound"); !errors.As(err, &se) {
 		t.Fatalf("selection lacks actionable error: %v", err)
 	}
 }
 
-func expectViewerSelection(t *testing.T, viewers []<-chan chatsession.Event, group, model, backend, effort, pendingChange string, choices []string) {
+func expectViewerSelection(t *testing.T, viewers []<-chan turnqueue.Event, group, model, backend, effort, pendingChange string, choices []string) {
 	t.Helper()
 	for _, viewer := range viewers {
 		select {

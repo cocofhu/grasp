@@ -9,11 +9,12 @@ import (
 	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestConversationRestorePreservesDeliveredFiles(t *testing.T) {
@@ -31,7 +32,7 @@ func TestConversationRestorePreservesDeliveredFiles(t *testing.T) {
 func checkRestoredDelivery(t *testing.T, finished bool) {
 	t.Helper()
 	old, _, _, db := newConversationFixture(t, 0, 2)
-	row := models.Conversation{ID: "delivery", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "delivery", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := []chatsession.PendingTurn{{ID: id, Started: true, Payload: raw}}
+	pending := []turnqueue.PendingTurn{{ID: id, Started: true, Payload: raw}}
 	if err := old.runtime.PendingStore().Save(row.ID, pending); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 			t.Fatal(err)
 		}
 	}
-	restarted := NewConversationService(db, old.sbx, old.agents, old.repositories)
+	restarted := New(db, old.sbx, old.agents, old.repositories)
 	restarted.SetChatterForTest(newRestoreChat(false))
 	if !finished {
 		checkInterruptedDeliveryRollback(t, restarted, db, row)
@@ -90,7 +91,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 }
 
 // Fail the second write. Neither side of the turn can become terminal alone.
-func checkInterruptedDeliveryRollback(t *testing.T, svc *ConversationService, db *gorm.DB, row models.Conversation) {
+func checkInterruptedDeliveryRollback(t *testing.T, svc *Service, db *gorm.DB, row conversationschema.Conversation) {
 	t.Helper()
 	writes := 0
 	err := db.Callback().Update().Before("gorm:update").Register("test:fail-user-settlement", func(tx *gorm.DB) {

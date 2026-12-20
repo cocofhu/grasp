@@ -24,7 +24,7 @@ watch(() => user.value?.username, () => {
   maxSandboxes.value = 15
 }, { flush: 'sync' })
 
-/** Matches ConversationService title truncation (Unicode code points); explicit rename must reject past this. */
+/** Matches the session title limit in Unicode code points. Explicit renames reject longer titles. */
 export const CONVERSATION_TITLE_MAX = 60
 
 /** Open sessions, including those still closing. */

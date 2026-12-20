@@ -1,4 +1,4 @@
-// Package schema contributes the project tables to the server migration list.
+// Package schema declares the project and workspace tables for a fresh installation.
 package schema
 
 import "github.com/cocofhu/grasp/internal/projects/internal/store"

@@ -8,15 +8,15 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 )
 
-func (s *Service) SetBackupStore(store sandboxbackup.Store) { s.backups = store }
+func (s *Service) SetBackupStore(store archive.Store) { s.backups = store }
 func (s *Service) SetBackupKeep(keep int) {
 	if keep < 1 {
 		keep = 1
@@ -30,16 +30,16 @@ func (s *Service) keepRecoveryPoints() int {
 	return 1
 }
 
-func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
+func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
 	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID))
 }
 
-func (s *Service) verifyRecoveryPoint(ctx context.Context, point models.SandboxRecoveryPoint) error {
+func (s *Service) verifyRecoveryPoint(ctx context.Context, point sandboxrecord.RecoveryPoint) error {
 	return s.archives.Verify(ctx, point)
 }
 
-func (s *Service) writeRecoveryPoints(id uint) func([]models.SandboxRecoveryPoint) error {
-	return func(points []models.SandboxRecoveryPoint) error {
+func (s *Service) writeRecoveryPoints(id uint) func([]sandboxrecord.RecoveryPoint) error {
+	return func(points []sandboxrecord.RecoveryPoint) error {
 		return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(id, points)
 	}
 }
@@ -49,7 +49,7 @@ func (s *Service) pruneRecoveryPoints(ctx context.Context, row *sandboxrecord.Re
 }
 
 func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.Resident, cause error) {
-	if errors.Is(cause, sandbox.ErrPausePending) {
+	if errors.Is(cause, gateway.ErrPausePending) {
 		return // The existing release intent will confirm the same pause.
 	}
 	status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
@@ -68,7 +68,7 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.RecoveryPhase, next, message)
 }
 
-func (s *Service) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point models.SandboxRecoveryPoint) error {
+func (s *Service) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point sandboxrecord.RecoveryPoint) error {
 	return s.archives.Restore(ctx, extract, point)
 }
 
@@ -84,7 +84,7 @@ func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 	return used || s.conversationBusy != nil && s.conversationBusy(row.ID)
 }
 
-func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, idleSince time.Time, automatic bool) error {
+func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, automatic bool) error {
 	fresh, err := s.Get(row.ID)
 	if err != nil {
 		return err

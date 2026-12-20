@@ -15,7 +15,7 @@ Persist usage reports for actual Agent operations, save events and receipts, and
 - `TokenUsageReport`
 <!-- END GENERATED: owned tables -->
 
-The SQL tables are `token_usage_events` and `token_usage_reports`. Their definitions are in `internal/store`. The composition root registers them in the original order using [`schema.Tables`](schema/schema.go).
+The SQL tables are `token_usage_events` and `token_usage_reports`. Their definitions are in `internal/store`. The composition root registers them using [`schema.Tables`](schema/schema.go).
 
 ## Public API
 

@@ -4,8 +4,10 @@ import (
 	"context"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestInterruptedReleaseRetriesPendingGatewayBeforeRestore(t *testing.T) {
@@ -13,7 +15,7 @@ func TestInterruptedReleaseRetriesPendingGatewayBeforeRestore(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			f := newStopFixture(t)
 			row := f.recovery(t)
-			f.fg.Driver, f.fg.FailStop = sandbox.Driver(driver), true
+			f.fg.Driver, f.fg.FailStop = gateway.Driver(driver), true
 			stops := 0
 			f.fg.OnStop = func() { stops++; f.fg.SetStatus(row.Name, "pending") }
 			if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
@@ -50,7 +52,7 @@ func TestInterruptedArchiveCannotUseOlderPointToAuthorizeRelease(t *testing.T) {
 	f.stop(t)
 	row := f.recovery(t)
 	// There is a valid older backup, but a newer archive did not finish.
-	f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{"status": "saving", "recovery_phase": "archiving"})
+	f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{"status": "saving", "recovery_phase": "archiving"})
 	f.fg.SetStatus(row.Name, "pending")
 	stops := 0
 	f.fg.OnStop = func() { stops++ }
@@ -70,7 +72,7 @@ func TestConversationWakeFailureKeepsReleaseIntentRetryable(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			f := newStopFixture(t)
 			row := f.recovery(t)
-			f.fg.Driver, f.fg.FailStop = sandbox.Driver(driver), true
+			f.fg.Driver, f.fg.FailStop = gateway.Driver(driver), true
 			stops := 0
 			f.fg.OnStop = func() { stops++; f.fg.SetStatus(row.Name, "pending") }
 			if err := f.sbx.Reclaim(context.Background(), row.ID); err == nil {
@@ -106,7 +108,7 @@ func TestReleaseIntentSurvivesErrorStatus(t *testing.T) {
 	}
 	// A failed stop can change presentation state without changing the durable
 	// release phase. A restart must still finish that exact operation.
-	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Update("status", "error").Error; err != nil {
+	if err := f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).Update("status", "error").Error; err != nil {
 		t.Fatal(err)
 	}
 	f.fg.FailStop = false
@@ -119,7 +121,7 @@ func TestReleaseIntentSurvivesErrorStatus(t *testing.T) {
 func TestRecoveryDoesNotSuspendProjectForOneClosingSession(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
-	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
 		t.Fatal(err)
 	}
 	f.sbx.RetryRecoveryCleanup(t.Context())

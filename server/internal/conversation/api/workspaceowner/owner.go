@@ -5,11 +5,11 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 )
 
 // Lock selects the Conversation row for update in the caller's transaction.
 func Lock(tx *gorm.DB, id string) error {
-	return tx.Model(&models.Conversation{}).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", id).
+	return tx.Model(&conversationschema.Conversation{}).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", id).
 		Take(&struct{ ID string }{}).Error
 }

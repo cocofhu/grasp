@@ -9,20 +9,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"gorm.io/gorm"
 
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/conversationops/references"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/history"
-
-	"unicode"
-
 	"github.com/cocofhu/grasp/internal/history/historytest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/prompts"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
@@ -43,7 +43,7 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	}
 	svc, db, sb := conversationHistoryFixture(t)
 	title := say("订单页面", "Order page")
-	if err := db.Model(&models.Conversation{}).Where("id = ?", sb.SessionID).Update("title", title).Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Update("title", title).Error; err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 28, 9, 0, 0, 0, time.Local)
@@ -61,20 +61,20 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		{ID: "ref-g", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#7", URL: "https://github.com/acme/web/issues/7"},
 		{ID: "ref-x", Kind: models.ReferenceKindConversation, Target: "gone", Title: say("已删会话", "Deleted chat")},
 	}
-	rows := []models.ConversationMessage{
+	rows := []conversationschema.ConversationMessage{
 		{ID: "u0", Role: "user", Content: say("按钮圆角 19px，金额使用人民币", "Buttons use a 19px radius, prices in CNY"), References: refs},
 		{ID: "a0", Role: "assistant", Content: say("已完成首页", "Home page done")},
 		{ID: "u1", Role: "user", Content: say("改用蓝色主题", "Switch to the blue theme"), Images: []models.PromptImage{{Ref: "blob:img1", Name: "mock.png", MimeType: "image/png", SizeBytes: 10}}},
 	}
 	for i := 0; i < 8; i++ {
-		rows = append(rows, models.ConversationMessage{ID: fmt.Sprintf("f%d", i), Role: "assistant", Content: fmt.Sprintf(say("进度 %d", "Progress %d"), i)})
+		rows = append(rows, conversationschema.ConversationMessage{ID: fmt.Sprintf("f%d", i), Role: "assistant", Content: fmt.Sprintf(say("进度 %d", "Progress %d"), i)})
 	}
 	rows = append(rows,
-		models.ConversationMessage{ID: "u3", Role: "user", Content: say("附上设计稿", "Design attached"), Images: []models.PromptImage{{Ref: "blob:big", Name: "design.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
-		models.ConversationMessage{ID: "a2", Role: "assistant", Content: strings.Repeat(say("旧回复", "old"), 3000)},
-		models.ConversationMessage{ID: "a1", Role: "assistant", Content: strings.Repeat(say("长回复", "lng"), 3000) + say("尾部", "end"), Events: append(append([]json.RawMessage{}, steers...), tools...),
+		conversationschema.ConversationMessage{ID: "u3", Role: "user", Content: say("附上设计稿", "Design attached"), Images: []models.PromptImage{{Ref: "blob:big", Name: "design.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
+		conversationschema.ConversationMessage{ID: "a2", Role: "assistant", Content: strings.Repeat(say("旧回复", "old"), 3000)},
+		conversationschema.ConversationMessage{ID: "a1", Role: "assistant", Content: strings.Repeat(say("长回复", "lng"), 3000) + say("尾部", "end"), Events: append(append([]json.RawMessage{}, steers...), tools...),
 			Status: "failed", Error: say("工具异常", "tool error")},
-		models.ConversationMessage{ID: "u2", Role: "user", Content: say("本轮输入", "this turn")},
+		conversationschema.ConversationMessage{ID: "u2", Role: "user", Content: say("本轮输入", "this turn")},
 	)
 	for i := range rows {
 		rows[i].SessionID, rows[i].CreatedAt = sb.SessionID, at.Add(time.Duration(i)*time.Second)
@@ -82,8 +82,8 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 			t.Fatal(err)
 		}
 	}
-	conversation := &ConversationService{conversationRows: newConversationRows(db)}
-	plugintest.UseReferences(t, db, conversation)
+	conversation := New(db, nil, nil, nil)
+	plugintest.UseReferences(t, db, conversation.References)
 	out := map[string]string{}
 	render := func(name string, compact bool) {
 		text, _, err := conversation.contextPreambleChecked(l, sb.SessionID, "u2", "<header>\n", "", compact)
@@ -100,29 +100,29 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		t.Fatal(err)
 	}
 	out["summary"] = page.Summary
-	ledger := make([]models.ConversationMessage, 12)
+	ledger := make([]conversationschema.ConversationMessage, 12)
 	for i := range ledger {
-		ledger[i] = models.ConversationMessage{ID: fmt.Sprintf("l%02d", i), Role: "user", Content: strings.Repeat(say("约束", "rq"), 150)}
+		ledger[i] = conversationschema.ConversationMessage{ID: fmt.Sprintf("l%02d", i), Role: "user", Content: strings.Repeat(say("约束", "rq"), 150)}
 	}
 	out["summary_ledger_overflow"] = historytest.RenderSummary(l, title, conversationrecords.ProjectInstructions(ledger))
 	out["summary_empty"] = emptySummary(t, l, title, "")
 	out["summary_new_context"] = emptySummary(t, l, title, "ctx-2")
 	out["steers_overflow"] = historytest.RenderSteers(l, []string{say("第一条补充", "first addition"), strings.Repeat(say("长", "x"), 300), say("第三条", "third")}, 200)
 
-	other := models.Conversation{ID: "other", UserID: "alice", Title: say("支付会话", "Payments")}
+	other := conversationschema.Conversation{ID: "other", UserID: "alice", Title: say("支付会话", "Payments")}
 	if err := db.Create(&other).Error; err != nil {
 		t.Fatal(err)
 	}
-	anchor := models.ConversationMessage{ID: "o1", SessionID: "other", Role: "user", Content: say("支付走微信", "Pay with WeChat"), CreatedAt: at}
+	anchor := conversationschema.ConversationMessage{ID: "o1", SessionID: "other", Role: "user", Content: say("支付走微信", "Pay with WeChat"), CreatedAt: at}
 	if err := db.Create(&anchor).Error; err != nil {
 		t.Fatal(err)
 	}
-	long := models.Conversation{ID: "long", UserID: "alice", Title: say("长会话", "Long")}
+	long := conversationschema.Conversation{ID: "long", UserID: "alice", Title: say("长会话", "Long")}
 	if err := db.Create(&long).Error; err != nil {
 		t.Fatal(err)
 	}
 	for i, content := range []string{say("早期要求", "early asks"), say("中期要求", "middle ask"), strings.Repeat(say("细", "d"), 3000)} {
-		row := models.ConversationMessage{ID: fmt.Sprintf("long-session-message-%02d-0123456789abcdef", i), SessionID: "long", Role: "user", Content: content, CreatedAt: at.Add(time.Duration(i) * time.Second)}
+		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("long-session-message-%02d-0123456789abcdef", i), SessionID: "long", Role: "user", Content: content, CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -142,9 +142,9 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		{ID: "r11", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#10", Access: models.ReferenceAccessDenied, Error: say("GitHub 404：仓库不可见或编号不存在", "GitHub 404")},
 		{ID: "r12", Kind: models.ReferenceKindConversation, Target: "long", Title: say("长会话", "Long"), Anchor: "long-session-message-02-0123456789abcdef", Messages: 3},
 	}
-	out["reference_block"] = conversation.renderReferenceBlock(l, block)
-	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindConversation, Target: "other", Title: strings.Repeat(say("长", "x"), referenceBlockBudget), Anchor: "o1"}}
-	out["reference_block_full"] = conversation.renderReferenceBlock(l, full)
+	out["reference_block"] = conversation.References.RenderBlock(l, block)
+	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindConversation, Target: "other", Title: strings.Repeat(say("长", "x"), references.BlockBudget), Anchor: "o1"}}
+	out["reference_block_full"] = conversation.References.RenderBlock(l, full)
 	out["reference_hints"] = refapi.GitHubHint(l, block[7]) + "\n---\n" + refapi.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
 
 	out["turn_texts"] = strings.Join(conversationTurnTexts(l), "\n---\n")
@@ -155,7 +155,7 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 	t.Helper()
 	svc, db, sb := conversationHistoryFixture(t)
-	if err := db.Model(&models.Conversation{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
 		t.Fatal(err)
 	}
 	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})

@@ -11,9 +11,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
@@ -88,11 +89,11 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
 	var count int64
-	db.Model(&models.ArtifactDelivery{}).Count(&count)
+	db.Model(&artifactschema.ArtifactDelivery{}).Count(&count)
 	if count != 1 {
 		t.Fatalf("delivery count=%d", count)
 	}
-	var message models.ConversationMessage
+	var message conversationschema.ConversationMessage
 	if err = db.First(&message, "id = ?", "reply:human-1").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if _, err = s.SendFile(ctx, "conversation-session", "new.pdf", "", "late"); err == nil {
 		t.Fatal("late import attached to another turn")
 	}
-	db.Model(&models.ArtifactDelivery{}).Count(&count)
+	db.Model(&artifactschema.ArtifactDelivery{}).Count(&count)
 	if count != 1 {
 		t.Fatalf("late delivery count=%d", count)
 	}

@@ -10,11 +10,11 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
@@ -22,11 +22,11 @@ var _ sandboxops.ProjectRuntime = (*Service)(nil)
 
 type sessionBridge struct {
 	sandboxID uint
-	client    *sandbox.ACPClient
+	client    *gateway.ACPClient
 }
 
 // SessionClient is only used for operations on an already-authorized session.
-func (s *Service) SessionClient(sessionID string) *sandbox.ACPClient {
+func (s *Service) SessionClient(sessionID string) *gateway.ACPClient {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if b := s.chats[sessionID]; b != nil {
@@ -37,7 +37,7 @@ func (s *Service) SessionClient(sessionID string) *sandbox.ACPClient {
 
 // detachSession only unlinks the selected incarnation. A delayed cleanup
 // callback must not tear down a replacement chat with the same session ID.
-func (s *Service) detachSession(id string, client *sandbox.ACPClient) {
+func (s *Service) detachSession(id string, client *gateway.ACPClient) {
 	s.mu.Lock()
 	b := s.chats[id]
 	if b == nil || b.client != client {
@@ -54,7 +54,7 @@ func (s *Service) detachSession(id string, client *sandbox.ACPClient) {
 
 func (s *Service) disconnectSessions(sandboxID uint) {
 	s.mu.Lock()
-	keys := make(map[string]*sandbox.ACPClient)
+	keys := make(map[string]*gateway.ACPClient)
 	for id, b := range s.chats {
 		if b.sandboxID == sandboxID {
 			keys[id] = b.client
@@ -79,7 +79,7 @@ func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.
 
 // authorizedChat attaches to an existing guest only. The caller holds this
 // chat's lifecycle lock, so a close cannot pass admission concurrently.
-func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent) (*sandbox.Sandbox, error) {
+func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent) (*gateway.Sandbox, error) {
 	if current, err := s.sessions.ChatBinding(ctx, row.ID); err != nil || current != row || !current.Running || agent.Name != row.AgentName {
 		return nil, errors.New("agent session no longer current")
 	}
@@ -101,7 +101,7 @@ func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBi
 	return sb, nil
 }
 
-func (s *Service) trackChat(row conversationapi.ChatBinding, client *sandbox.ACPClient) {
+func (s *Service) trackChat(row conversationapi.ChatBinding, client *gateway.ACPClient) {
 	s.mu.Lock()
 	if s.chats == nil {
 		s.chats = make(map[string]*sessionBridge)
@@ -122,7 +122,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if err != nil {
 		return nil, err
 	}
-	var platform []sandbox.MCPServerSpec
+	var platform []gateway.MCPServerSpec
 	if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
 		platform = sandboxops.PlatformMCP(s.mcpEndpoint, row.ID, row.ToolToken)
 	}
@@ -141,7 +141,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if agent.Capabilities != nil {
 		grants = agent.Capabilities.Tools
 	}
-	if err := sandbox.ConfigureImageUpload(spec.ConfigHome, platform, grants); err != nil {
+	if err := gateway.ConfigureImageUpload(spec.ConfigHome, platform, grants); err != nil {
 		return nil, err
 	}
 	// Stage the complete configuration atomically on the session runtime.
@@ -169,7 +169,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 		}
 	}
 	if s.chatLogins != nil {
-		s.chatLogins.RegisterChat(row.ChatID, sb, prepared.CodexCredentialID, prepared.Backend, sandbox.ChatConfigRoot(row.ChatID, spec.ConfigRoot), prepared.CodexVersion)
+		s.chatLogins.RegisterChat(row.ChatID, sb, prepared.CodexCredentialID, prepared.Backend, gateway.ChatConfigRoot(row.ChatID, spec.ConfigRoot), prepared.CodexVersion)
 	}
 	s.trackChat(row, client)
 	// The owner could have cancelled while provider initialization was in flight.
@@ -191,13 +191,13 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 		return nil, nil, errors.New("agent session expired")
 	}
 	defer s.MarkModelActivity(row.SandboxID)
-	send := func() (*sandbox.ChatResult, error) {
+	send := func() (*gateway.ChatResult, error) {
 		client.WithExecution(execution)
 		result, err := client.ChatStream(ctx, text, images, onEvent)
 		recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
 		return result, err
 	}
-	var result *sandbox.ChatResult
+	var result *gateway.ChatResult
 	var err error
 	if s.chatLogins != nil {
 		result, err = s.chatLogins.ChatTurn(ctx, row.ChatID, send)
@@ -215,14 +215,14 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 	}
 	client, err := s.reconnectChat(ctx, row, agent, execution)
 	if err != nil {
-		return nil, nil, errors.Join(sandbox.ErrResumePending, err)
+		return nil, nil, errors.Join(gateway.ErrResumePending, err)
 	}
 	defer s.MarkModelActivity(row.SandboxID)
 	result, err := client.ResumeTurn(ctx, turnID, onEvent)
-	if errors.Is(err, sandbox.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, sandbox.ErrTurnUnavailable) &&
-		(result == nil || result.Interrupted && result.StopReason == sandbox.ACPStopUnset) {
+	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnUnavailable) &&
+		(result == nil || result.Interrupted && result.StopReason == gateway.ACPStopUnset) {
 		s.detachSession(row.ID, client)
-		return nil, nil, errors.Join(sandbox.ErrResumePending, err)
+		return nil, nil, errors.Join(gateway.ErrResumePending, err)
 	}
 	if err != nil {
 		s.detachSession(row.ID, client)
@@ -233,7 +233,7 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 
 // Keep the chat available for cancellation and steering while waiting. Only
 // admission is serialized. An in-progress turn must never block CloseChat.
-func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *models.ChatExecution) (*sandbox.ACPClient, error) {
+func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *models.ChatExecution) (*gateway.ACPClient, error) {
 	unlock, err := s.lockChat(ctx, row.ID)
 	if err != nil {
 		return nil, err

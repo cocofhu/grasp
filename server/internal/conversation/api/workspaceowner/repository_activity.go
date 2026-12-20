@@ -5,20 +5,21 @@ import (
 
 	"gorm.io/gorm"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // ActiveRepositorySessions lists sessions still holding a sandbox for the repository.
 // A session counts when the id is in its frozen repository list.
-func ActiveRepositorySessions(db *gorm.DB, id string) ([]models.Conversation, error) {
+func ActiveRepositorySessions(db *gorm.DB, id string) ([]conversationschema.Conversation, error) {
 	id = strings.TrimSpace(id)
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	err := db.Where("status IN ?", []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
 		Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	out := make([]models.Conversation, 0)
+	out := make([]conversationschema.Conversation, 0)
 	for i := range rows {
 		if sessionUsesRepository(&rows[i], id) {
 			out = append(out, rows[i])
@@ -27,7 +28,7 @@ func ActiveRepositorySessions(db *gorm.DB, id string) ([]models.Conversation, er
 	return out, nil
 }
 
-func sessionUsesRepository(row *models.Conversation, id string) bool {
+func sessionUsesRepository(row *conversationschema.Conversation, id string) bool {
 	if id == "" {
 		return false
 	}

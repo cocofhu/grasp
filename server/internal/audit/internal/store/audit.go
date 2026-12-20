@@ -10,6 +10,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/audit/api"
+	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -21,7 +23,7 @@ type Store struct{ db database.Handle }
 func New(db *gorm.DB) *Store { return &Store{db: database.NewHandle(db)} }
 
 func (s *Store) Insert(event api.Event, createdAt time.Time) error {
-	row := models.AuditEvent{
+	row := auditschema.AuditEvent{
 		ID: event.ID, OccurredAt: event.OccurredAt, Actor: event.Actor,
 		Unattributable: event.Unattributable, CallerKind: models.CallerKind(event.CallerKind),
 		Action: event.Action, ResourceType: event.ResourceType, ResourceID: event.ResourceID,
@@ -31,7 +33,7 @@ func (s *Store) Insert(event api.Event, createdAt time.Time) error {
 	return s.db.For(context.Background()).Create(&row).Error
 }
 
-func events(rows []models.AuditEvent) []api.Event {
+func events(rows []auditschema.AuditEvent) []api.Event {
 	out := make([]api.Event, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, api.Event{
@@ -61,7 +63,7 @@ func (s *Store) ListPage(f api.Filter) ([]api.Event, int64, error) {
 		return nil, 0, fmt.Errorf("audit unavailable")
 	}
 	db := s.db.For(context.Background())
-	q := s.applyFilter(db.Model(&models.AuditEvent{}), f)
+	q := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f)
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -77,8 +79,8 @@ func (s *Store) ListPage(f api.Filter) ([]api.Event, int64, error) {
 	if size > 100 {
 		size = 100
 	}
-	var items []models.AuditEvent
-	err := s.applyFilter(db.Model(&models.AuditEvent{}), f).
+	var items []auditschema.AuditEvent
+	err := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
 		Order("occurred_at desc, id desc").
 		Offset((page - 1) * size).
 		Limit(size).
@@ -96,19 +98,19 @@ func (s *Store) CountStats(f api.Filter) (api.Stats, error) {
 		return empty, fmt.Errorf("audit unavailable")
 	}
 	db := s.db.For(context.Background())
-	base := s.applyFilter(db.Model(&models.AuditEvent{}), f)
+	base := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f)
 	var total int64
 	if err := base.Count(&total).Error; err != nil {
 		return empty, err
 	}
 	var mcp int64
-	if err := s.applyFilter(db.Model(&models.AuditEvent{}), f).
+	if err := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
 		Where("action = ? OR action"+auditLikeClause(db), models.AuditActionMCPCall, "mcp.%").
 		Count(&mcp).Error; err != nil {
 		return empty, err
 	}
 	var fail int64
-	if err := s.applyFilter(db.Model(&models.AuditEvent{}), f).
+	if err := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
 		Where("outcome = ?", models.AuditOutcomeFail).
 		Count(&fail).Error; err != nil {
 		return empty, err
@@ -124,8 +126,8 @@ func (s *Store) ListAllMatching(f api.Filter, limit int) ([]api.Event, error) {
 	if limit <= 0 || limit > 5000 {
 		limit = 5000
 	}
-	var items []models.AuditEvent
-	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), f).
+	var items []auditschema.AuditEvent
+	err := s.applyFilter(s.db.For(context.Background()).Model(&auditschema.AuditEvent{}), f).
 		Order("occurred_at desc, id desc").
 		Limit(limit).
 		Find(&items).Error
@@ -164,9 +166,9 @@ func (s *Store) ListFacets(f api.Filter) (api.Facets, error) {
 }
 
 func (s *Store) listFacetSessions(base api.Filter) ([]api.FacetSession, error) {
-	var events []models.AuditEvent
+	var events []auditschema.AuditEvent
 	// Newest-first scan then de-dupe: avoids dialect issues with MAX()+Scan into time.Time.
-	err := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), base).
+	err := s.applyFilter(s.db.For(context.Background()).Model(&auditschema.AuditEvent{}), base).
 		Where("session_id <> ''").
 		Select("session_id, occurred_at").
 		Order("occurred_at desc").
@@ -191,7 +193,7 @@ func (s *Store) listFacetSessions(base api.Filter) ([]api.FacetSession, error) {
 }
 
 func shortSessionID(id string) string {
-	id = strings.TrimPrefix(id, models.ConversationPrefix)
+	id = strings.TrimPrefix(id, conversationwire.IDPrefix)
 	return id[:min(len(id), 8)]
 }
 
@@ -200,10 +202,10 @@ func (s *Store) sessionFacetOutcome(base api.Filter, sessionID string) (failed, 
 	f.SessionID = sessionID
 	var mcp, fail int64
 	db := s.db.For(context.Background())
-	_ = s.applyFilter(db.Model(&models.AuditEvent{}), f).
+	_ = s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
 		Where("action = ? OR action"+auditLikeClause(db), models.AuditActionMCPCall, "mcp.%").
 		Count(&mcp).Error
-	_ = s.applyFilter(db.Model(&models.AuditEvent{}), f).
+	_ = s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
 		Where("outcome = ?", models.AuditOutcomeFail).
 		Count(&fail).Error
 	return fail > 0, mcp > 0
@@ -215,7 +217,7 @@ func (s *Store) listFacetResources(f api.Filter) ([]api.FacetResource, error) {
 		ResourceID   string
 	}
 	var rows []resRow
-	resQ := s.applyFilter(s.db.For(context.Background()).Model(&models.AuditEvent{}), f).
+	resQ := s.applyFilter(s.db.For(context.Background()).Model(&auditschema.AuditEvent{}), f).
 		Where("resource_type <> '' OR resource_id <> ''").
 		Select("resource_type, resource_id").
 		Group("resource_type, resource_id").

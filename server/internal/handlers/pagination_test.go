@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 )
 
 func TestParsePaginationValidation(t *testing.T) {
@@ -54,7 +54,7 @@ func TestPaginatedResponseNilSlice(t *testing.T) {
 	if out["items"] == nil {
 		t.Fatal("items should be empty slice")
 	}
-	var runs []models.Conversation
+	var runs []conversationschema.Conversation
 	out2 := paginatedResponse(runs, 0, 1, 20)
 	if out2["hasMore"] != false {
 		t.Fatal("hasMore")

@@ -13,7 +13,9 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -150,7 +152,7 @@ func (f *deliveryFixture) send(label, caption string, wantErr error, wantPublica
 func (f *deliveryFixture) assertReceipts(db *gorm.DB, turnID string, want int64) {
 	f.t.Helper()
 	var n int64
-	err := db.Model(&models.ArtifactDelivery{}).Where("turn_id = ?", turnID).Count(&n).Error
+	err := db.Model(&artifactschema.ArtifactDelivery{}).Where("turn_id = ?", turnID).Count(&n).Error
 	if err != nil || n != want {
 		f.t.Errorf("turn %q receipt count = %d, want %d (error %v)", turnID, n, want, err)
 	}
@@ -159,7 +161,7 @@ func (f *deliveryFixture) assertReceipts(db *gorm.DB, turnID string, want int64)
 func (f *deliveryFixture) checkConversationDelivery() {
 	f.t.Helper()
 	oldFile := models.ArtifactAttachment{ArtifactID: "old-artifact", Revision: 1, Name: "old.txt", Kind: models.ArtifactKindText}
-	old := models.ConversationMessage{ID: "reply:conversation-existing", SessionID: "conversation-session", TurnID: "conversation-existing", ContextID: "old-context",
+	old := conversationschema.ConversationMessage{ID: "reply:conversation-existing", SessionID: "conversation-session", TurnID: "conversation-existing", ContextID: "old-context",
 		Role: models.ConversationMessageRoleAssistant, Content: "existing reply", Files: []models.ArtifactAttachment{oldFile}}
 	if err := f.db.Create(&old).Error; err != nil {
 		f.t.Fatal(err)
@@ -189,7 +191,7 @@ func (f *deliveryFixture) checkConversationDelivery() {
 	f.turn = api.Turn{SessionID: old.SessionID, TurnID: "conversation-new", ContextID: "new-context"}
 	f.send("conversation-new-rollback", "original", failure, false, insertReceipt, selectReply, updateReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	if err := f.db.First(&reply, "id = ?", "reply:"+f.turn.TurnID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		f.t.Fatalf("new reply after rollback: %+v, %v", reply, err)
 	}
@@ -211,7 +213,7 @@ func (f *deliveryFixture) checkConversationDelivery() {
 
 func (f *deliveryFixture) assertReply(id, contextID, content string, files ...models.ArtifactAttachment) {
 	f.t.Helper()
-	var row models.ConversationMessage
+	var row conversationschema.ConversationMessage
 	if err := f.db.First(&row, "id = ?", id).Error; err != nil {
 		f.t.Fatal(err)
 	}

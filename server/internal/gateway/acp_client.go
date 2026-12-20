@@ -1,0 +1,100 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/gateway/acp"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+// The gateway client uses the bridge package for the ACP data plane. These
+// aliases keep its existing client, frame, and error types at the call sites.
+type (
+	ACPClient             = acp.ACPClient
+	ACPCommand            = acp.ACPCommand
+	ACPPlan               = acp.ACPPlan
+	ACPPlanEntry          = acp.ACPPlanEntry
+	ACPSessionUpdate      = acp.ACPSessionUpdate
+	ACPStopReason         = acp.ACPStopReason
+	ACPToolCall           = acp.ACPToolCall
+	BridgeSession         = acp.BridgeSession
+	BridgeState           = acp.BridgeState
+	ChatHTTPError         = acp.ChatHTTPError
+	ChatModelOption       = acp.ChatModelOption
+	ChatModelSettings     = acp.ChatModelSettings
+	ChatResult            = acp.ChatResult
+	ChatSegment           = acp.ChatSegment
+	ChatStep              = acp.ChatStep
+	DesktopClipboardState = acp.DesktopClipboardState
+	DesktopStatus         = acp.DesktopStatus
+	Liveness              = acp.Liveness
+	Reply                 = acp.Reply
+	ReplyTool             = acp.ReplyTool
+	SteerStatus           = acp.SteerStatus
+)
+
+const (
+	ACPStopUnset     = acp.ACPStopUnset
+	ACPStopEndTurn   = acp.ACPStopEndTurn
+	ACPStopRefusal   = acp.ACPStopRefusal
+	MaxTimelineSteps = acp.MaxTimelineSteps
+	SteerDelivered   = acp.SteerDelivered
+	SteerDeclined    = acp.SteerDeclined
+	SteerUnsupported = acp.SteerUnsupported
+	SteerNoTurn      = acp.SteerNoTurn
+	SteerFailed      = acp.SteerFailed
+)
+
+var (
+	ErrResumePending      = acp.ErrResumePending
+	ErrTurnUnavailable    = acp.ErrTurnUnavailable
+	ErrConnClosed         = acp.ErrConnClosed
+	ErrChatIdle           = acp.ErrChatIdle
+	ErrAgentStuck         = acp.ErrAgentStuck
+	ErrSandboxTurnTimeout = acp.ErrSandboxTurnTimeout
+)
+
+// WithCancelOnResume restricts a saved cancellation to its original operation.
+func WithCancelOnResume(ctx context.Context) context.Context { return acp.WithCancelOnResume(ctx) }
+
+// WithTurnID correlates a stored user message with its bridge operation.
+func WithTurnID(ctx context.Context, id string) context.Context {
+	return acp.WithTurnID(ctx, id)
+}
+
+// NewACPClient prepares a sandbox bridge client. Connect opens the connection.
+func NewACPClient(host string, port int) *ACPClient {
+	return acp.NewACPClient(host, port)
+}
+
+// WaitForACPReady waits for the bridge to serve an authenticated ACP session.
+func WaitForACPReady(ctx context.Context, host string, port int, password string, maxWait time.Duration) error {
+	return acp.WaitForACPReady(ctx, host, port, password, maxWait)
+}
+
+func GetChatModelSettings(ctx context.Context, host string, port int, password string) (ChatModelSettings, error) {
+	return acp.GetChatModelSettings(ctx, host, port, password)
+}
+
+func GetDesktopStatus(ctx context.Context, host string, port int, password string) (DesktopStatus, error) {
+	return acp.GetDesktopStatus(ctx, host, port, password)
+}
+
+func SetDesktopControl(ctx context.Context, host string, port int, password, holder, client string) (DesktopStatus, error) {
+	return acp.SetDesktopControl(ctx, host, port, password, holder, client)
+}
+
+func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
+	return acp.AggregateFrames(l, frames)
+}
+
+func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
+	return acp.MergeAttemptUsage(previous, current)
+}
+
+func NewReply(l lang.Tag) *Reply {
+	return acp.NewReply(l)
+}

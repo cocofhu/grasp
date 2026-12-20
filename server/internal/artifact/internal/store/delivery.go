@@ -5,17 +5,17 @@ import (
 
 	"gorm.io/gorm/clause"
 
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // DeliveryReceipt holds the receipt prepared for a single delivery attempt.
 type DeliveryReceipt struct {
 	db  database.Handle
-	row *models.ArtifactDelivery
+	row *artifactschema.ArtifactDelivery
 }
 
-func NewDeliveryReceipt(db database.Handle, row *models.ArtifactDelivery) *DeliveryReceipt {
+func NewDeliveryReceipt(db database.Handle, row *artifactschema.ArtifactDelivery) *DeliveryReceipt {
 	return &DeliveryReceipt{db: db, row: row}
 }
 

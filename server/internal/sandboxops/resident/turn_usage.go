@@ -3,7 +3,7 @@ package resident
 import (
 	"context"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/api/usageinput"
 )
@@ -12,13 +12,13 @@ import (
 // preview visitors). The operation id keeps replays and Codex login
 // retries to one report each; a turn without one is still recorded once.
 // Failed and stopped turns consumed tokens too.
-func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.Entry, result *sandbox.ChatResult, err error) {
+func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.Entry, result *gateway.ChatResult, err error) {
 	if result == nil {
 		return
 	}
 	e.ID, e.At = result.OpID, result.EndedAt
 	// Only an identified operation can later be replaced by its final report.
-	e.Partial = result.OpID != "" && (result.StopReason == sandbox.ACPStopUnset || result.UsagePartial)
+	e.Partial = result.OpID != "" && (result.StopReason == gateway.ACPStopUnset || result.UsagePartial)
 	e.Status = ledgerapi.Status(result.UsageStatus(err))
 	e.Usage, e.ByModel = usageinput.Measurements(result.Usage, result.UsageByModel)
 	if ledger != nil {

@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	conversationopshttp "github.com/cocofhu/grasp/internal/conversationops/httpapi"
-	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -73,7 +72,7 @@ func (h *Handlers) CreateConversation(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in sessionapp.ConversationCreateInput
+	var in conversationopsapi.CreateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
@@ -264,7 +263,7 @@ func (h *Handlers) ConversationReferenceScope(c *gin.Context) {
 		c.Abort()
 		return
 	}
-	scope, err := h.Conversation.SessionReferenceScope(c.Param("id"), user)
+	scope, err := h.ConversationRefs.SessionReferenceScope(c.Param("id"), user)
 	useReferenceScope(c, scope, err, writeError)
 }
 
@@ -280,7 +279,7 @@ func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
 	if raw := c.Query("repositories"); raw != "" {
 		repositories = strings.Split(raw, ",")
 	}
-	scope, err := h.Conversation.LaunchReferenceScope(user, c.Query("agent"), repositories)
+	scope, err := h.ConversationRefs.LaunchReferenceScope(user, c.Query("agent"), repositories)
 	useReferenceScope(c, scope, err, writeError)
 }
 
@@ -304,7 +303,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var body sessionapp.ConversationTurnInput
+	var body conversationopsapi.TurnInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return

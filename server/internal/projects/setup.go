@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // ConfigureSetup stores commands in the owner's project, never in a global
@@ -47,9 +47,9 @@ func (s *Service) ConfigureSetup(ctx context.Context, user, projectID string, in
 
 // Never infer Git readiness from the state of a repository command. A session
 // can start as soon as its checkouts are safe, even while dependencies install.
-func (s *Service) planSetup(ctx context.Context, project store.Project, t *store.TaskSpace, r *api.Repo, sb *sandboxgw.Sandbox) {
+func (s *Service) planSetup(ctx context.Context, project store.Project, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout) {
 	tree, err := treeOf(project, *t, *r)
-	var result sandboxgw.SetupResult
+	var result worktree.SetupResult
 	if err == nil {
 		result, err = sb.PopulateWorktree(ctx, tree)
 	}
@@ -170,7 +170,7 @@ func (s *Service) setupStep(ctx context.Context, user, projectID, spaceID, repos
 func (s *Service) runSetup(user, projectID, spaceID, repository string, started time.Time) {
 	ctx, cancel := context.WithDeadline(s.setupCtx, started.Add(6*time.Minute))
 	defer cancel()
-	var tree sandboxgw.Worktree
+	var tree worktree.Tree
 	var project store.Project
 	var treeErr error
 	err := s.setupStep(ctx, user, projectID, spaceID, repository, started, api.SetupQueued, func(currentProject store.Project, t store.TaskSpace, r *api.Repo) {
@@ -181,12 +181,12 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, started 
 	if err != nil {
 		return
 	}
-	var result sandboxgw.SetupResult
+	var result worktree.SetupResult
 	script := project.SetupScripts[repository]
 	if treeErr != nil {
 		err = treeErr
 	} else if script != "" {
-		var sb *sandboxgw.Sandbox
+		var sb worktree.Checkout
 		var release func()
 		sb, release, err = s.open(ctx, project)
 		if err == nil {

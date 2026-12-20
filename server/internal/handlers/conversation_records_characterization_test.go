@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -19,16 +21,16 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&models.Conversation{ID: "records-failed", UserID: "admin", Title: "Failed", AgentName: "records-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "records-failed", UserID: "admin", Title: "Failed", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.ConversationStatusError, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
 			EnvSources: map[string]string{"REPOSITORY_Z": "repository", "CREDENTIAL": "credential", "REPOSITORY_A": "repository", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
-		&models.Conversation{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
-		&models.Conversation{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent", AgentLanguage: "en",
 			Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&models.Conversation{ID: "records-foreign", UserID: "another", Title: "Foreign", AgentName: "records-agent", Status: models.ConversationStatusError,
+		&conversationschema.Conversation{ID: "records-foreign", UserID: "another", Title: "Foreign", AgentName: "records-agent", Status: models.ConversationStatusError,
 			CreatedAt: stamp, UpdatedAt: stamp},
-		&models.ConversationMessage{ID: "records-closed-message", SessionID: "records-closed", Role: models.ConversationMessageRoleUser,
+		&conversationschema.ConversationMessage{ID: "records-closed-message", SessionID: "records-closed", Role: models.ConversationMessageRoleUser,
 			Content: "Existing history", CreatedAt: stamp},
 	)
 	const sessions = "/api/conversations"
@@ -41,6 +43,13 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 	var project struct{ ID string }
 	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &project) != nil || project.ID == "" {
 		t.Fatalf("create project: %d %s", res.Code, res.Body.String())
+	}
+	for _, id := range []string{"  ", strings.Repeat("x", 129)} {
+		response := hn.do(http.MethodPost, sessions, map[string]string{"agentName": "no-records-agent", "projectId": project.ID, "requestId": id})
+		var body struct{ Code string }
+		if response.Code != http.StatusBadRequest || json.Unmarshal(response.Body.Bytes(), &body) != nil || body.Code != "invalid_request_body" {
+			t.Fatalf("invalid conversation request ID returned %d %s", response.Code, response.Body.String())
+		}
 	}
 	c.request("create_missing_agent", http.MethodPost, sessions, map[string]any{"projectId": project.ID, "agentName": "no-records-agent"}, http.StatusBadRequest)
 	bad := httptest.NewRequest(http.MethodPost, sessions, nil)
@@ -58,7 +67,7 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 	c.request("delete_foreign", http.MethodDelete, sessions+"/records-foreign", nil, http.StatusNotFound)
 	c.request("delete_closed", http.MethodDelete, closed, nil, http.StatusOK)
 	c.request("delete_again", http.MethodDelete, closed, nil, http.StatusNotFound)
-	var oldMessage models.ConversationMessage
+	var oldMessage conversationschema.ConversationMessage
 	if err := hn.db.First(&oldMessage, "id = ?", "records-closed-message").Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("deleted session retained its old message: %v", err)
 	}

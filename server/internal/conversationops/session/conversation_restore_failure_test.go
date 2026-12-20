@@ -8,9 +8,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
 func TestConversationRestoreKeepsUnreadableWork(t *testing.T) {
@@ -24,20 +26,20 @@ func TestConversationRestoreKeepsUnreadableWork(t *testing.T) {
 func checkConversationRestoreFailure(t *testing.T, failure string) {
 	t.Helper()
 	old, _, _, db := newConversationFixture(t, 0, 3)
-	row := models.Conversation{ID: "conversation-failure", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "conversation-failure", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	const id = "accepted"
 	payload, _ := json.Marshal(&conversationTurn{ID: id, Text: "first"})
-	if err := old.runtime.PendingStore().Save(row.ID, []chatsession.PendingTurn{{ID: id, Started: true, Payload: payload}}); err != nil {
+	if err := old.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{{ID: id, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.ConversationMessage{ID: id, SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "first"}).Error; err != nil {
+	if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "first"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	recoverStorage := injectConversationRestoreFailure(t, db, failure)
-	svc := NewConversationService(db, old.sbx, old.agents, old.repositories)
+	svc := New(db, old.sbx, old.agents, old.repositories)
 	svc.SetChatterForTest(newRestoreChat(false))
 	if failure == "clear" {
 		if err := svc.Cancel(row.ID, row.UserID); err == nil {
@@ -89,15 +91,15 @@ func injectConversationRestoreFailure(t *testing.T, db *gorm.DB, failure string)
 			return
 		}
 		switch tx.Statement.Dest.(type) {
-		case *[]models.ChatPendingTurn:
+		case *[]turnqueueschema.ChatPendingTurn:
 			if failure == "scan" {
 				_ = tx.AddError(fault)
 			}
-		case *models.Conversation:
+		case *conversationschema.Conversation:
 			if failure == "session" {
 				_ = tx.AddError(fault)
 			}
-		case *models.ConversationMessage:
+		case *conversationschema.ConversationMessage:
 			if failure == "transcript" {
 				_ = tx.AddError(fault)
 			}
@@ -107,7 +109,7 @@ func injectConversationRestoreFailure(t *testing.T, db *gorm.DB, failure string)
 		t.Fatal(err)
 	}
 	if err := db.Callback().Create().Before("gorm:create").Register("test:settle-queue", func(tx *gorm.DB) {
-		if _, ok := tx.Statement.Dest.(*models.ConversationMessage); ok && broken.Load() && failure == "settlement" {
+		if _, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && broken.Load() && failure == "settlement" {
 			_ = tx.AddError(fault)
 		}
 	}); err != nil {

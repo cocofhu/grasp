@@ -6,11 +6,13 @@ import (
 	"time"
 
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-func seedWaitingChats(t *testing.T, s *ConversationService, sandboxID uint) func(string, models.ConversationStatus) {
+func seedWaitingChats(t *testing.T, s *Service, sandboxID uint) func(string, models.ConversationStatus) {
 	t.Helper()
 	for _, id := range []string{"a", "b", "closed"} {
 		row := conversationapi.Session{ID: id, ChatID: id, UserID: "alice", AgentName: "agentA", ProjectID: "shop", SandboxID: sandboxID, Status: models.ConversationStatusStarting}
@@ -40,25 +42,25 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 		{name: "missing", missing: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, svc, gateway, db := newConversationFixture(t, 0, 1)
-			reservation := models.Sandbox{ProjectID: new("shop"), ProjectOwner: "alice", Name: "reservation", Status: models.SandboxStatusPulling}
+			s, svc, testGateway, db := newConversationFixture(t, 0, 1)
+			reservation := sandboxschema.Sandbox{ProjectID: new("shop"), ProjectOwner: "alice", Name: "reservation", Status: models.SandboxStatusPulling}
 			if err := db.Create(&reservation).Error; err != nil {
 				t.Fatal(err)
 			}
 			check := seedWaitingChats(t, s, reservation.ID)
 			if !tc.missing {
-				gateway.Seed("allocated")
-				gateway.SetLabel("allocated", sandbox.CorrelationNameKey(), reservation.Name)
+				testGateway.Seed("allocated")
+				testGateway.SetLabel("allocated", gateway.CorrelationNameKey(), reservation.Name)
 			}
-			gateway.FailStatus = tc.transient
+			testGateway.FailStatus = tc.transient
 			svc.ReconcileOnStartup(t.Context())
 			if tc.transient {
 				check("a", models.ConversationStatusStarting)
-				gateway.FailStatus = false
-				gateway.FailGet = true
+				testGateway.FailStatus = false
+				testGateway.FailGet = true
 				svc.RecoverProjectSandboxes(t.Context())
 				check("b", models.ConversationStatusStarting)
-				gateway.FailGet = false
+				testGateway.FailGet = false
 				svc.RecoverProjectSandboxes(t.Context())
 			}
 			check("closed", models.ConversationStatusClosed)
@@ -81,11 +83,11 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 
 func TestRestartAfterResidentCommitBeforeSessionNotification(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 1)
-	reservation := models.Sandbox{ProjectID: new("project"), ProjectOwner: "alice", Name: "allocated", Status: models.SandboxStatusRunning}
+	reservation := sandboxschema.Sandbox{ProjectID: new("project"), ProjectOwner: "alice", Name: "allocated", Status: models.SandboxStatusRunning}
 	if err := db.Create(&reservation).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: "first", UserID: "alice", AgentName: "agentA", SandboxID: reservation.ID, Status: models.ConversationStatusStarting}
+	row := conversationschema.Conversation{ID: "first", UserID: "alice", AgentName: "agentA", SandboxID: reservation.ID, Status: models.ConversationStatusStarting}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

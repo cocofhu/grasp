@@ -5,10 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
+	changeshttp "github.com/cocofhu/grasp/internal/changes/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-	changeshttp "github.com/cocofhu/grasp/internal/workspacechanges/httpapi"
 )
 
 func (h *Handlers) ConversationWorkspaceChanges(c *gin.Context) {
@@ -25,7 +25,7 @@ func (h *Handlers) ConversationWorkspaceChanges(c *gin.Context) {
 		writeError(c, changesapi.ErrUnavailable)
 		return
 	}
-	h.serveWorkspaceChanges(c, changes.SpaceScope(session.SpaceID, session.ID, session.Repos), true)
+	h.serveWorkspaceChanges(c, capture.SpaceScope(session.SpaceID, session.ID, session.Repos), true)
 }
 
 func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope, live bool) {

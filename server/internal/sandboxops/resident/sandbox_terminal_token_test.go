@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestOpenTerminalPassesSandboxToken(t *testing.T) {
@@ -17,7 +17,7 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 	const token = "terminal-sandbox-token"
-	row := &models.Sandbox{ProjectOwner: "alice", ProjectID: new("terminal"), Name: sandboxtest.LocalID("grasp-sb-term-tok"), Status: "running", Token: token}
+	row := &sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: new("terminal"), Name: sandboxtest.LocalID("grasp-sb-term-tok"), Status: "running", Token: token}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 
 	var mu sync.Mutex
 	var seen []string
-	restore := sandbox.SetDataPlaneAuthObserver(func(p string) {
+	restore := gateway.SetDataPlaneAuthObserver(func(p string) {
 		mu.Lock()
 		seen = append(seen, p)
 		mu.Unlock()

@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func conversationChunk(opID, kind, text string) json.RawMessage {
@@ -55,8 +56,8 @@ func foldConversationFrames(frames []json.RawMessage) *acpchunk.EventLog {
 	return &l
 }
 
-func conversationReplyOf(frames []json.RawMessage) *sandbox.Reply {
-	r := sandbox.NewReply(lang.EN)
+func conversationReplyOf(frames []json.RawMessage) *gateway.Reply {
+	r := gateway.NewReply(lang.EN)
 	for _, f := range frames {
 		r.Add(f)
 	}
@@ -70,7 +71,7 @@ func TestConversationEventLogFoldsChunksWithoutChangingTheReply(t *testing.T) {
 	if len(saved) > 30 {
 		t.Fatalf("saved %d frames for %d streamed", len(saved), len(raw))
 	}
-	if got, want := sandbox.AggregateFrames(lang.EN, saved), sandbox.AggregateFrames(lang.EN, raw); !reflect.DeepEqual(got, want) {
+	if got, want := gateway.AggregateFrames(lang.EN, saved), gateway.AggregateFrames(lang.EN, raw); !reflect.DeepEqual(got, want) {
 		t.Fatalf("aggregate differs:\n got %+v\nwant %+v", got, want)
 	}
 	got, want := conversationReplyOf(saved), conversationReplyOf(raw)
@@ -136,7 +137,7 @@ func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	waitFor(t, "assistant reply", func() bool {
 		msgs, _ := conversation.Messages(view.ID, "alice")
 		for _, m := range msgs {

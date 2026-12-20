@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
-
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/gorilla/websocket"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestM4SandboxTerminalHandshakeContract(t *testing.T) {
@@ -48,7 +48,7 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 			t.Fatalf("anonymous %s: status=%d body=%q", route, w.Code, w.Body.String())
 		}
 	}
-	store := sandbox.NewBundleStore()
+	store := gateway.NewBundleStore()
 	payload := []byte("m4-config-home-fixture\n")
 	id, token := store.Put(payload, time.Minute)
 	hn.h.InjectBundles = store
@@ -95,7 +95,7 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	const name = "m4-transport-proxy"
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
-	seedM4HTTPRows(t, hn, &models.Sandbox{
+	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: sandboxtest.LocalID(name),
 		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
 	})

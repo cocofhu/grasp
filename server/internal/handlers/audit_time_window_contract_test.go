@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -22,7 +23,7 @@ func TestM4AuditTimeWindowPresets(t *testing.T) {
 		{id: "month", age: 10 * 24 * time.Hour},
 		{id: "old", age: 45 * 24 * time.Hour},
 	} {
-		seedM4HTTPRows(t, hn, &models.AuditEvent{
+		seedM4HTTPRows(t, hn, &auditschema.AuditEvent{
 			ID: row.id, OccurredAt: now.Add(-row.age), Actor: "admin", CallerKind: models.CallerKindMember,
 			Action: models.AuditActionInstallationConfig, ResourceType: "installation", ResourceID: row.id,
 			Outcome: models.AuditOutcomeOK,

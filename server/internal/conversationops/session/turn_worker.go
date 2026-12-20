@@ -1,0 +1,312 @@
+package session
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/acpchunk"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	"github.com/cocofhu/grasp/internal/conversationops"
+	"github.com/cocofhu/grasp/internal/conversationops/selection"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/turnqueue"
+)
+
+// waitSandbox blocks until the session's sandbox is running. A failed wake is
+// retried: the provider may finish resuming after the gateway call timed out.
+func (c *conversationChat) waitSandbox(ctx context.Context) (uint, *conversationapi.Session, error) {
+	s := c.svc
+	wakeFailures := 0
+	for {
+		row, err := s.Load(c.id)
+		if err != nil {
+			return 0, nil, err
+		}
+		if err := conversationSandboxSessionError(row); err != nil {
+			return 0, nil, err
+		}
+		if row.SandboxID != 0 {
+			if row.Status == models.ConversationStatusRunning {
+				if err := s.sbx.Wake(ctx, row.SandboxID); err != nil {
+					wakeFailures++
+					if !c.retrySandboxWake(ctx, err, wakeFailures) {
+						return 0, nil, err
+					}
+					continue
+				}
+			}
+			if err := s.sbx.WaitReady(ctx, row.SandboxID, nil); err != nil {
+				return 0, nil, err
+			}
+			if row.Status == models.ConversationStatusRunning {
+				return row.SandboxID, row, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return 0, nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (c *conversationChat) retrySandboxWake(ctx context.Context, err error, failures int) bool {
+	if failures >= conversationWakeAttempts || ctx.Err() != nil || errors.Is(err, gateway.ErrPausePending) {
+		return false
+	}
+	log.Warn().Err(err).Str("session", c.id).Int("attempt", failures).Msg("conversation sandbox wake failed; retrying")
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(conversationWakeRetryDelay):
+		return true
+	}
+}
+
+func conversationSandboxSessionError(row *conversationapi.Session) error {
+	l := row.Language()
+	switch row.Status {
+	case models.ConversationStatusClosed, models.ConversationStatusClosing:
+		return errors.New(prompts.Text(l, prompts.ConversationClosed, nil))
+	case models.ConversationStatusError:
+		if row.Error != "" {
+			return errors.New(row.Error)
+		}
+		return errors.New(prompts.Text(l, prompts.ConversationSandboxStartFailed, nil))
+	case models.ConversationStatusStarting, models.ConversationStatusRunning:
+	}
+	return nil
+}
+
+// execute runs one queued turn on the turnqueue worker: save the user
+// message, prepare the sandbox and model, build the prompt, call the Agent and
+// save the result. The bool reports a turn stopped by its context.
+func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bool, error) {
+	if !q.ResumeStartedAt.IsZero() {
+		return c.resumeTurn(ctx, q)
+	}
+	return conversationops.ExecuteTurn(gateway.WithTurnID(ctx, q.ID), q, conversationops.ExecutionSteps[conversationTurnPrep]{
+		ContextCommand: c.executeContextCommand,
+		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
+			if q.HandoffContextID != nil {
+				return conversationops.SavedTurn{ID: q.ID, ContextID: *q.HandoffContextID}, nil
+			}
+			row, err := c.svc.SaveUserMessage(c.id, conversationturn.UserTurn{
+				Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
+				PreviewShared: q.PreviewShared, References: q.References,
+			}, started, c.svc.References.Pin)
+			return conversationops.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
+		},
+		PreparationFailed: func(ctx context.Context, user conversationops.SavedTurn, started time.Time, err error) {
+			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText, q.Claim)
+		},
+		Prepare: c.prepareTurn,
+		BuildInput: func(q *conversationTurn, refs []models.MessageReference, prep conversationTurnPrep) conversationops.TurnInput {
+			return c.svc.buildTurnInput(c.id, q, refs, prep)
+		},
+		BeginChanges: c.svc.beginWorkspaceChanges,
+		RunAgent: func(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
+			if in.Err == nil {
+				// Preparation can outlive our controller. Verify ownership before
+				// every dispatch and clear the handoff marker in the same edit.
+				dispatch := *q
+				dispatch.HandoffContextID = nil
+				in.Err = c.sess.CheckpointActive(&dispatch)
+			}
+			return c.runAgent(ctx, prep, in)
+		},
+		SaveResult: func(id string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
+			if errors.Is(out.Err, turnqueue.ErrQueueReplaced) {
+				return out.Err
+			}
+			return c.saveResult(id, started, prep, in, out, q.Claim)
+		},
+	})
+}
+
+func (c *conversationChat) saveResult(turnID string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput, claim string) error {
+	return c.svc.SaveTurnResult(c.id, turnID, started, conversationturn.TurnResult{
+		Claim:     claim,
+		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
+		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
+		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
+		Failed: out.Err != nil, ResetContext: in.ResetContext,
+	}, c.svc.deliveredTurnFiles)
+}
+
+// resumeTurn observes one durable operation on the existing bridge. It must
+// never rebuild the prompt, write another input or configure a new provider.
+func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) (bool, error) {
+	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
+		stopped, err := c.observeTurn(ctx, q)
+		if !retryObservation(err) {
+			return stopped, err
+		}
+		log.Warn().Err(err).Str("session", c.id).Dur("retry", delay).Msg("reconnecting to existing sandbox operation")
+		// A cancellation whose acknowledgement was lost remains pending.
+		// Reconnect without reusing the cancelled transport context.
+		time.Sleep(delay)
+	}
+}
+
+func retryObservation(err error) bool {
+	return errors.Is(err, gateway.ErrResumePending) || errors.Is(err, gateway.ErrConnClosed) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn) (bool, error) {
+	s := c.svc
+	row, err := s.Load(c.id)
+	if err != nil {
+		return false, errors.Join(gateway.ErrResumePending, err)
+	}
+	if row.Status != models.ConversationStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
+		_, err = s.SettleOwnedTurn(c.id, q.ID, q.Claim)
+		return true, err
+	}
+	applied := *row
+	applied.CurrentConfigurationID = row.AppliedConfigurationID
+	applied.CurrentModelID = row.AppliedModelID
+	applied.CurrentReasoningEffort = row.AppliedReasoningEffort
+	applied.CurrentServiceTier = row.AppliedServiceTier
+	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
+	c.mu.Lock()
+	c.reply = gateway.Reply{}
+	c.events = acpchunk.EventLog{}
+	c.sandboxID, c.execution = row.SandboxID, prep.execution
+	c.mu.Unlock()
+	c.setPhase(ConversationPhaseRunning)
+	in := conversationops.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
+	observing := ctx
+	if q.CancelOnResume || ctx.Err() != nil {
+		observing = gateway.WithCancelOnResume(context.WithoutCancel(ctx))
+	}
+	out := c.runAgent(observing, prep, in)
+	if retryObservation(out.Err) {
+		return false, out.Err
+	}
+	if errors.Is(out.Err, gateway.ErrTurnUnavailable) {
+		_, err = s.SettleOwnedTurn(c.id, q.ID, q.Claim)
+		return true, err
+	}
+	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
+		out.Status = models.ConversationMessageStatusStopped
+		out.ErrorText = prompts.Text(row.Language(), prompts.StatusTurnStopped, nil)
+	}
+	if err = c.saveResult(q.ID, q.ResumeStartedAt, prep, in, out, q.Claim); err != nil {
+		return ctx.Err() != nil, err
+	}
+	return out.Status == models.ConversationMessageStatusStopped, out.Err
+}
+
+// conversationTurnPrep is what preparing a turn settled: the running sandbox, the
+// session row read after any concurrent switch, and the applied model.
+type conversationTurnPrep struct {
+	resumeID  string
+	sandboxID uint
+	row       *conversationapi.Session
+	// switched reports that alignment restarted the coding agent.
+	switched bool
+	// noticeBefore is the model notice an earlier turn left in place.
+	noticeBefore string
+	execution    *models.ChatExecution
+}
+
+// prepareTurn waits for the sandbox, applies the session's model and publishes
+// the execution snapshot. stopped is meaningful only with an error.
+func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, started time.Time) (prep conversationTurnPrep, stopped bool, err error) {
+	s := c.svc
+	pctx, pcancel := context.WithTimeout(ctx, conversationPrepareTimeout)
+	sandboxID, _, err := c.waitSandbox(pctx)
+	pcancel()
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return prep, false, err
+	}
+	// Read again so a switch made while the sandbox was booting, or while an
+	// earlier turn was still generating, is the one this turn applies.
+	row, err := s.Load(c.id)
+	if err != nil {
+		return prep, false, err
+	}
+	c.mu.Lock()
+	c.sandboxID = sandboxID
+	c.mu.Unlock()
+	c.setPhase(ConversationPhaseRunning)
+
+	prep = conversationTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
+	prep.execution = s.newTurnExecution(ctx, row, started)
+	if s.chat == nil {
+		a, err := s.selection.Agent(row)
+		if err != nil {
+			return prep, false, err
+		}
+		if prep.execution == nil {
+			return prep, false, errors.New("no selected session model")
+		}
+		effort := prep.execution.ReasoningEffort
+		sources, err := s.env.BindChat(ctx, conversation.BindingFor(row), a, effort)
+		if err != nil {
+			return prep, ctx.Err() != nil, err
+		}
+		s.SaveOpeningEnvironment(row.ID, sources)
+		prep.switched = selection.ModelID(row) != selection.AppliedModelID(row) || selection.ConfigurationID(row) != selection.AppliedConfigurationID(row) || effort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
+		if err := s.RememberAppliedRoute(row.ID, selection.ConfigurationID(row), selection.ModelID(row), effort, row.CurrentServiceTier); err != nil {
+			return prep, false, err
+		}
+	}
+	if prep.switched {
+		// The switch reconnected the agent, which may steer differently.
+		c.publishPhase()
+	}
+	c.mu.Lock()
+	c.execution = prep.execution
+	c.mu.Unlock()
+	if prep.execution != nil {
+		c.publishExecution(turnID, prep.execution)
+	}
+	return prep, false, nil
+}
+
+func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
+	s := c.svc
+	chat := func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+		if s.chat != nil {
+			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
+		}
+		if prep.resumeID != "" {
+			a, err := s.selection.Agent(prep.row)
+			if err != nil {
+				return nil, nil, err
+			}
+			return s.env.ResumeTurn(ctx, conversation.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+		}
+		return s.env.RunChat(ctx, conversation.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
+	}
+	askSessionID, takeAsks := func(uint) string { return c.id }, s.takeConversationAsks
+	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
+		AskSessionID: askSessionID,
+		TakeAsks:     takeAsks,
+		Chat:         chat,
+		DrainReply: func() (string, []json.RawMessage) {
+			c.mu.Lock()
+			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()
+			c.events = acpchunk.EventLog{}
+			c.mu.Unlock()
+			return text, frames
+		},
+		Language:    func() lang.Tag { return prep.row.Language() },
+		FailureText: func(err error) string { return prompts.StoredFailureText(prep.row.Language(), err) },
+	})
+}

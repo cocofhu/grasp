@@ -17,8 +17,8 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // RestoreTarget is the stored state needed to decide when to restore a queue.
@@ -30,7 +30,7 @@ type RestoreTarget struct {
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
 	NewChat      func(id string) *C
-	QueueOf      func(*C) *chatsession.Session[*Turn]
+	QueueOf      func(*C) *turnqueue.Session[*Turn]
 	ChatReady    func() bool
 	IngestImages func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
 	LoadSession  func(string) (RestoreTarget, error)
@@ -46,9 +46,9 @@ type Runtime[C any] struct {
 	mu      *sync.Mutex
 	chats   map[string]*C
 	ports   RuntimePorts[C]
-	pending *chatsession.PendingStore
+	pending *turnqueue.PendingStore
 
-	admissions chatsession.Registry[*sessionAdmission]
+	admissions turnqueue.Registry[*sessionAdmission]
 
 	// Only protect recovery metadata. Never wait for a session, database
 	// or sandbox while holding this lock.
@@ -61,7 +61,7 @@ type Runtime[C any] struct {
 }
 
 // NewRuntime records the previous process's pending queues before new turns can enter.
-func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
+func NewRuntime[C any](mu *sync.Mutex, pending *turnqueue.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
 	r.deferredRestores = make(map[string]bool)
 	if _, keys, err := r.loadConversationQueues(); err == nil {
@@ -76,7 +76,7 @@ func NewRuntime[C any](mu *sync.Mutex, pending *chatsession.PendingStore, ports 
 }
 
 // PendingStore is the persistence store used by each of this runtime's workers.
-func (r *Runtime[C]) PendingStore() *chatsession.PendingStore { return r.pending }
+func (r *Runtime[C]) PendingStore() *turnqueue.PendingStore { return r.pending }
 
 // Lookup returns the existing chat without creating a worker.
 func (r *Runtime[C]) Lookup(id string) *C {
@@ -237,14 +237,14 @@ func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(co
 	if err != nil {
 		return err
 	}
-	entry := chatsession.PendingTurn{ID: turn.ID, Payload: payload, RequestID: turn.ClientMessageID, Digest: turn.RequestDigest}
+	entry := turnqueue.PendingTurn{ID: turn.ID, Payload: payload, RequestID: turn.ClientMessageID, Digest: turn.RequestDigest}
 	if err := publish(func(ctx context.Context) error {
 		return r.pending.SaveFirst(ctx, id, entry)
 	}); err != nil {
 		return err
 	}
 	turn.Claim = uuid.NewString()
-	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved([]*Turn{turn}, []chatsession.PendingTurn{entry})
+	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved([]*Turn{turn}, []turnqueue.PendingTurn{entry})
 	return nil
 }
 
@@ -334,7 +334,7 @@ func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
 
 // A transient read can affect either the pre-admission scan or the startup
 // restore. Retry only the read, never replay an already restored live FIFO.
-func (r *Runtime[C]) loadConversationQueues() (map[string][]chatsession.PendingTurn, []string, error) {
+func (r *Runtime[C]) loadConversationQueues() (map[string][]turnqueue.PendingTurn, []string, error) {
 	sessions, keys, err := r.pending.Load()
 	for retry := 1; err != nil && retry < 3; retry++ {
 		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
@@ -343,7 +343,7 @@ func (r *Runtime[C]) loadConversationQueues() (map[string][]chatsession.PendingT
 	return sessions, keys, err
 }
 
-func (r *Runtime[C]) restoreSession(id string, stored []chatsession.PendingTurn) {
+func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
 	// A concurrent recovery or cancellation can win after the snapshot.
@@ -381,7 +381,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []chatsession.PendingTurn)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")
 }
 
-func (r *Runtime[C]) interruptedTurns(id string, stored []chatsession.PendingTurn) ([]*Turn, error) {
+func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn) ([]*Turn, error) {
 	var turns []*Turn
 	for _, t := range stored {
 		var q Turn
@@ -507,7 +507,7 @@ func (r *Runtime[C]) ClearDeferred(id string) error {
 // No local worker remains to save a final status for these inputs.
 func stopUnfinished(bool, []byte) (bool, error) { return true, nil }
 
-func (r *Runtime[C]) clearDeferredLocked(id string, policy chatsession.ClearPolicy, observed []chatsession.PendingTurn) error {
+func (r *Runtime[C]) clearDeferredLocked(id string, policy turnqueue.ClearPolicy, observed []turnqueue.PendingTurn) error {
 	store := r.pending
 	if observed != nil {
 		// The startup scan can predate an enqueue in another controller.
@@ -516,7 +516,7 @@ func (r *Runtime[C]) clearDeferredLocked(id string, policy chatsession.ClearPoli
 		store.Expect(observed)
 	}
 	if err := store.Clear(id, policy); err != nil {
-		if errors.Is(err, chatsession.ErrQueueReplaced) {
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
 			r.finishRecovery(id)
 			return nil
 		}
@@ -541,7 +541,7 @@ func (r *Runtime[C]) finishRecovery(id string) {
 }
 
 // Subscribe delivers the current queue state, then the requested replay and live events.
-func Subscribe(queue *chatsession.Session[*Turn], stream *chatsession.Stream, after int, live func(map[string]any, bool), session func(map[string]any)) (<-chan chatsession.Event, func()) {
+func Subscribe(queue *turnqueue.Session[*Turn], stream *turnqueue.Stream, after int, live func(map[string]any, bool), session func(map[string]any)) (<-chan turnqueue.Event, func()) {
 	return stream.Subscribe(func() (map[string]any, bool) {
 		snapshot := queue.Snapshot()
 		state := snapshot.QueueState()

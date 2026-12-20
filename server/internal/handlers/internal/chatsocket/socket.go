@@ -8,9 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 const (
@@ -25,9 +25,9 @@ type Socket struct {
 	ExpiresAt   time.Time
 	SandboxID   uint
 	Tickers     *shutdown.Tickers
-	Events      <-chan chatsession.Event
+	Events      <-chan turnqueue.Event
 	Unsubscribe func()
-	Pump        func(*websocket.Conn, <-chan chatsession.Event, func(any) error, <-chan time.Time, <-chan struct{})
+	Pump        func(*websocket.Conn, <-chan turnqueue.Event, func(any) error, <-chan time.Time, <-chan struct{})
 	Write       func(*websocket.Conn, any) error
 	Cancel      func(turnID string) error
 }

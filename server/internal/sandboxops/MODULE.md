@@ -18,11 +18,14 @@ None.
 
 [ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP configuration](launch_mcp.go) binds the platform tools to the authorized conversation. Preview language is read by session ID.
 
+The [archive store](archive/store.go) saves compressed workspaces on disk or in an S3-compatible bucket. [Recovery](recovery_archive.go) records, verifies and prunes restore points. The size limit counts retained worktrees. Closing one chat never archives its shared sandbox.
+
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `artifact`
+- `changes`
 - `conversation`
 - `installation`
 - `mcp`
@@ -30,7 +33,6 @@ None.
 - `runtime`
 - `sandbox`
 - `tokenledger`
-- `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

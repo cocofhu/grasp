@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
@@ -18,49 +20,49 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	conversation, db, gh, id := referenceFixture(t)
 	ctx := context.Background()
-	if err := db.Create(&models.Conversation{ID: "bob1", UserID: "bob", Title: "bob 的", Status: models.ConversationStatusClosed}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "bob1", UserID: "bob", Title: "bob 的", Status: models.ConversationStatusClosed}).Error; err != nil {
 		t.Fatal(err)
 	}
-	scope := ReferenceScope("alice", " agentA ", []reporef.SessionRepo{{RepoURL: "https://github.com/acme/web.git"}, {RepoURL: " "}})
+	scope := references.Scope("alice", " agentA ", []reporef.SessionRepo{{RepoURL: "https://github.com/acme/web.git"}, {RepoURL: " "}})
 	if scope.AgentName != "agentA" || len(scope.Repos) != 1 {
 		t.Fatalf("scope: %+v", scope)
 	}
-	res, err := conversation.SearchScopedReferences(ctx, scope, ReferenceSearchQuery{Lane: "conversation"})
+	res, err := conversation.References.SearchScopedReferences(ctx, scope, refapi.SearchQuery{Lane: "conversation"})
 	items := res.Items.([]conversationwire.ConversationCandidate)
 	if err != nil || len(items) != 1 || items[0].Target != id {
 		t.Fatalf("own sessions only: %+v %v", items, err)
 	}
-	res, err = conversation.SearchScopedReferences(ctx, scope, ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, err = conversation.References.SearchScopedReferences(ctx, scope, refapi.SearchQuery{Lane: "github", Query: "bug"})
 	if err != nil || res.Error != nil || res.Source != "search" {
 		t.Fatalf("github lane: %+v %v", res, err)
 	}
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to selected repo: %q", q)
 	}
-	res, _ = conversation.SearchScopedReferences(ctx, ReferenceScope("alice", "agentA", nil), ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, _ = conversation.References.SearchScopedReferences(ctx, references.Scope("alice", "agentA", nil), refapi.SearchQuery{Lane: "github", Query: "bug"})
 	if res.Source != "none" || res.Hint == "" {
 		t.Fatalf("no repos: %+v", res)
 	}
 
-	refs, err := prepareFixtureReferences(conversation, ctx, scope, []ReferenceInput{{Kind: "conversation", Target: id}, {Kind: "github_pr", Target: "acme/web#7"}})
+	refs, err := prepareFixtureReferences(conversation, ctx, scope, []refapi.ReferenceInput{{Kind: "conversation", Target: id}, {Kind: "github_pr", Target: "acme/web#7"}})
 	if err != nil || len(refs) != 2 || refs[0].UserID != "alice" || refs[1].UserID != "alice" || refs[0].ID == "" {
 		t.Fatalf("prepared: %+v %v", refs, err)
 	}
 	var se *ConversationError
-	if _, err := prepareFixtureReferences(conversation, ctx, scope, []ReferenceInput{{Kind: "conversation", Target: "bob1"}}); !errors.As(err, &se) || se.Code != "reference_session_not_found" {
+	if _, err := prepareFixtureReferences(conversation, ctx, scope, []refapi.ReferenceInput{{Kind: "conversation", Target: "bob1"}}); !errors.As(err, &se) || se.Code != "reference_session_not_found" {
 		t.Fatalf("foreign session: %v", err)
 	}
-	var many []ReferenceInput
+	var many []refapi.ReferenceInput
 	for i := 0; i < 6; i++ {
-		many = append(many, ReferenceInput{Kind: "github_issue", Target: fmt.Sprintf("acme/web#%d", i+1)})
+		many = append(many, refapi.ReferenceInput{Kind: "github_issue", Target: fmt.Sprintf("acme/web#%d", i+1)})
 	}
 	if _, err := prepareFixtureReferences(conversation, ctx, scope, many); !errors.As(err, &se) || se.Code != "reference_limit" {
 		t.Fatalf("limit: %v", err)
 	}
 }
 
-func prepareFixtureReferences(s *ConversationService, ctx context.Context, scope refapi.Scope, inputs []ReferenceInput) ([]models.MessageReference, error) {
-	refs, err := s.references().Prepare(ctx, scope, inputs)
+func prepareFixtureReferences(s *Service, ctx context.Context, scope refapi.Scope, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
+	refs, err := s.References.PrepareScoped(ctx, scope, inputs)
 	if err != nil {
 		return nil, err
 	}

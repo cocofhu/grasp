@@ -35,8 +35,8 @@ None.
 
 ## In-process state
 
-Client caching and throttling follow ConversationService. The existing composers manage search caching, cancellation, pagination, counts, and selection markers.
+The conversation composers manage search caching, cancellation, pagination, counts, and selection markers.
 
 ## Tests
 
-Run `go test ./...` in `plugins/reference/server/` for plugin contracts and `go test ./internal/services ./internal/handlers ./internal/mcp/...` in the core `server/` for the existing entry points. Shared contracts cover source lifecycles and delegated parameters. HTTP characterizations and existing tests cover scope limits across entry points, GitHub queries, read pagination, bound artifact revisions, and bilingual messages. The frontend picker, clipboard, drag-and-drop, display, and browser tests use the same entry points.
+Run `go test ./...` in `plugins/reference/server/` for plugin contracts and `go test ./internal/conversationops/... ./internal/handlers ./internal/mcp/...` in the core `server/` for the HTTP and tool entry points. Shared contracts cover source lifecycles and delegated parameters. HTTP characterizations and existing tests cover scope limits across entry points, GitHub queries, read pagination, bound artifact revisions, and bilingual messages. The frontend picker, clipboard, drag-and-drop, display, and browser tests use the same entry points.

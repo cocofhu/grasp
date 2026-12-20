@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -15,15 +16,15 @@ func TestM4ConversationHTTPContract(t *testing.T) {
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	closedAt := stamp.Add(time.Hour)
 	seedM4HTTPRows(t, hn,
-		&models.Conversation{ID: "conversation-running", UserID: "admin", Title: "Running session", AgentName: "fixture-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "conversation-running", UserID: "admin", Title: "Running session", AgentName: "fixture-agent", AgentLanguage: "en",
 			Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp.Add(2 * time.Hour), LastActiveAt: &stamp},
-		&models.Conversation{ID: "conversation-closed", UserID: "admin", Title: "Closed session", AgentName: "fixture-agent",
+		&conversationschema.Conversation{ID: "conversation-closed", UserID: "admin", Title: "Closed session", AgentName: "fixture-agent",
 			Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: closedAt, ClosedAt: &closedAt},
-		&models.Conversation{ID: "conversation-foreign", UserID: "other-user", Title: "Foreign session", AgentName: "fixture-agent",
+		&conversationschema.Conversation{ID: "conversation-foreign", UserID: "other-user", Title: "Foreign session", AgentName: "fixture-agent",
 			Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp.Add(3 * time.Hour)},
-		&models.ConversationMessage{ID: "message-a", SessionID: "conversation-running", TurnID: "turn-a", Role: models.ConversationMessageRoleUser,
+		&conversationschema.ConversationMessage{ID: "message-a", SessionID: "conversation-running", TurnID: "turn-a", Role: models.ConversationMessageRoleUser,
 			Content: "Show the plan.", CreatedAt: stamp},
-		&models.ConversationMessage{ID: "message-b", SessionID: "conversation-running", TurnID: "turn-a", Role: models.ConversationMessageRoleAssistant,
+		&conversationschema.ConversationMessage{ID: "message-b", SessionID: "conversation-running", TurnID: "turn-a", Role: models.ConversationMessageRoleAssistant,
 			Content: "First review the draft.", CreatedAt: stamp.Add(time.Minute)},
 	)
 	c := newM4HTTPContract(t, hn)
@@ -43,7 +44,7 @@ func TestM4ConversationHTTPContract(t *testing.T) {
 	c.request("messages_empty_page", http.MethodGet, closed+"/messages?limit=1", nil, http.StatusOK)
 	c.request("rename_empty", http.MethodPatch, running, map[string]string{"title": "  "}, http.StatusBadRequest)
 	c.request("rename", http.MethodPatch, running, map[string]string{"title": "  Retitled session  "}, http.StatusOK)
-	var row models.Conversation
+	var row conversationschema.Conversation
 	if err := hn.db.First(&row, "id = ?", "conversation-running").Error; err != nil || row.Title != "Retitled session" || row.Status != models.ConversationStatusRunning {
 		t.Fatalf("persisted Conversation rename title=%q status=%q error=%v", row.Title, row.Status, err)
 	}

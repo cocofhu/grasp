@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -20,14 +21,14 @@ func NewFileDeliveryReplies(db *gorm.DB) *FileDeliveryReplies {
 
 func (s *FileDeliveryReplies) AppendDeliveryToReply(ctx context.Context, sessionID, turnID, contextID string, file artifactapi.Attachment) error {
 	db := s.db.For(ctx)
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	id := "reply:" + turnID
 	err := db.Where("id = ?", id).First(&reply).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		reply = models.ConversationMessage{ID: id, SessionID: sessionID, Role: models.ConversationMessageRoleAssistant, TurnID: turnID, ContextID: contextID, CreatedAt: time.Now()}
+		reply = conversationschema.ConversationMessage{ID: id, SessionID: sessionID, Role: models.ConversationMessageRoleAssistant, TurnID: turnID, ContextID: contextID, CreatedAt: time.Now()}
 	}
 	reply.Files = append(reply.Files, models.ArtifactAttachment{
 		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name, Kind: models.ArtifactKind(file.Kind),

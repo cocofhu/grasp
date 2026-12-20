@@ -16,8 +16,7 @@
   ],
   "tables": [],
   "deps": [
-    "chatsession",
-    "modelconfig",
-    "workspacechanges"
+    "turnqueue",
+    "modelconfig"
   ]
 }

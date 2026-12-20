@@ -5,18 +5,18 @@ import (
 	"net/http"
 	"testing"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/installation"
 	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 	h := newHarness(t)
 	for _, status := range []models.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
-		row := models.Sandbox{Name: string(status), Status: status, ProjectID: new(string(status)), ProjectOwner: "admin"}
+		row := sandboxschema.Sandbox{Name: string(status), Status: status, ProjectID: new(string(status)), ProjectOwner: "admin"}
 		if err := h.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 	if w.Code != http.StatusOK || result.Used != 4 || result.Limit != 2 {
 		t.Fatalf("unexpected shared capacity: %d %s", w.Code, w.Body)
 	}
-	if err := h.db.Migrator().DropTable(&models.Sandbox{}); err != nil {
+	if err := h.db.Migrator().DropTable(&sandboxschema.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
 	if w := h.do(http.MethodGet, "/api/sandboxes/capacity", nil); w.Code != http.StatusInternalServerError {

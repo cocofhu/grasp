@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func TestInstallationSettings(t *testing.T) {
 	h := newHarness(t)
 	w := h.do("GET", "/api/installation", nil)
-	if w.Code != 200 || jsonField(w.Body.String(), "name") != models.DefaultInstallationName {
+	if w.Code != 200 || jsonField(w.Body.String(), "name") != installationschema.DefaultInstallationName {
 		t.Fatal(w.Body.String())
 	}
 	w = h.do("PUT", "/api/installation", map[string]any{"name": "Installation", "description": "updated", "variables": []map[string]any{{"name": "TOKEN", "type": "string", "value": "ignored"}}})

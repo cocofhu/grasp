@@ -6,23 +6,25 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
 	projectID := testProject(t, s, nil)
-	if _, err := s.Create(t.Context(), "alice", ConversationCreateInput{AgentName: "agentA"}); err == nil {
+	if _, err := s.Create(t.Context(), "alice", conversationopsapi.CreateInput{AgentName: "agentA"}); err == nil {
 		t.Fatal("started without selecting a project")
 	}
 	s.projects = &partialSpace{Service: s.projects}
-	source := &models.Conversation{ID: "source", ProjectID: "unrelated", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	source := &conversationschema.Conversation{ID: "source", ProjectID: "unrelated", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
 	if err := db.Create(source).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []ConversationCreateInput{
+	for _, bad := range []conversationopsapi.CreateInput{
 		{RequestID: " "},
 		{RequestID: strings.Repeat("r", 129)},
 		{ProjectID: "missing"},
@@ -46,7 +48,7 @@ func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 		}
 	}
 	s.SetProjects(nil, nil)
-	if _, err := s.Create(t.Context(), "alice", ConversationCreateInput{AgentName: "agentA"}); err == nil {
+	if _, err := s.Create(t.Context(), "alice", conversationopsapi.CreateInput{AgentName: "agentA"}); err == nil {
 		t.Fatal("started without a project")
 	}
 	if sessions, guests := counts(t, db); sessions != 1 || guests != 0 {
@@ -56,12 +58,12 @@ func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 
 func TestProjectMissingGuestDetachesOnlyItsOpenSessions(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
-	other := &models.Sandbox{Name: "present", ProjectID: new("other"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
+	other := &sandboxschema.Sandbox{Name: "present", ProjectID: new("other"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
 	if err := db.Create(other).Error; err != nil {
 		t.Fatal(err)
 	}
 	missing := other.ID + 1
-	for _, row := range []models.Conversation{
+	for _, row := range []conversationschema.Conversation{
 		{ID: "starting", SandboxID: missing, Status: models.ConversationStatusStarting},
 		{ID: "running", SandboxID: missing, Status: models.ConversationStatusRunning},
 		{ID: "closed", SandboxID: missing, Status: models.ConversationStatusClosed},
@@ -92,11 +94,11 @@ func TestProjectMissingGuestDetachesOnlyItsOpenSessions(t *testing.T) {
 
 func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
-	sb := models.Sandbox{Name: "paused", ProjectOwner: "alice", ProjectID: new("linked"), Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: "paused", ProjectOwner: "alice", ProjectID: new("linked"), Status: models.SandboxStatusRunning}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: "paused", AgentName: "agentA", UserID: "alice", SandboxID: sb.ID, ProjectID: "linked", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "paused", AgentName: "agentA", UserID: "alice", SandboxID: sb.ID, ProjectID: "linked", Status: models.ConversationStatusRunning}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +107,7 @@ func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeStream()
-	if e := <-ch; e.Event != chatsession.EventQueueState {
+	if e := <-ch; e.Event != turnqueue.EventQueueState {
 		t.Fatal("missing status snapshot")
 	}
 	s.onSandboxPaused(sb.ID)
@@ -138,7 +140,7 @@ func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 func TestProjectTurnReceiptCannotBeReboundOrReadByAnotherOwner(t *testing.T) {
 	s, source := readySource(t)
 	s.SetChatterForTest(newRestoreChat(false))
-	req := ConversationTurnInput{ClientMessageID: uuid.NewString(), Text: "review"}
+	req := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review"}
 	read := func(user string) (conversationopsapi.Receipt, error) {
 		return s.MessageReceipt(t.Context(), source.ID, user, req.ClientMessageID)
 	}

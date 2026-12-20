@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/installation/api"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 const TokenPricingSettingKey = "token_pricing"
@@ -25,29 +25,29 @@ func (s Store) Configured() bool { return s.db.For(context.Background()) != nil 
 
 func (s Store) Context() context.Context { return s.db.For(context.Background()).Statement.Context }
 
-func (s Store) ReadInstallation() (models.InstallationProfile, error) {
-	var row models.InstallationProfile
-	if err := s.db.For(context.Background()).First(&row, "id = ?", models.InstallationID).Error; err != nil {
+func (s Store) ReadInstallation() (installationschema.InstallationProfile, error) {
+	var row installationschema.InstallationProfile
+	if err := s.db.For(context.Background()).First(&row, "id = ?", installationschema.InstallationID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return models.InstallationProfile{}, api.ErrInstallationMissing
+			return installationschema.InstallationProfile{}, api.ErrInstallationMissing
 		}
-		return models.InstallationProfile{}, err
+		return installationschema.InstallationProfile{}, err
 	}
 	return row, nil
 }
 
-func (s Store) SaveInstallation(row *models.InstallationProfile) error {
+func (s Store) SaveInstallation(row *installationschema.InstallationProfile) error {
 	return s.db.For(context.Background()).Save(row).Error
 }
 
 func (s Store) ReadSetting(key string) (string, error) {
-	var row models.Setting
+	var row installationschema.Setting
 	err := s.db.For(context.Background()).First(&row, map[string]any{"key": key}).Error
 	return row.Value, err
 }
 
 func (s Store) SaveSetting(key, value string) error {
-	return s.db.For(context.Background()).Save(&models.Setting{Key: key, Value: value, UpdatedAt: time.Now()}).Error
+	return s.db.For(context.Background()).Save(&installationschema.Setting{Key: key, Value: value, UpdatedAt: time.Now()}).Error
 }
 
 func (s Store) SettingsTransaction(write func(Store) error) error {
@@ -61,8 +61,8 @@ func (s Store) ReadTokenPricingSetting() (string, time.Time, bool) {
 	if db == nil {
 		return "", time.Time{}, false
 	}
-	var row models.Setting
-	if err := db.Where(&models.Setting{Key: TokenPricingSettingKey}).Limit(1).Find(&row).Error; err != nil || row.Key == "" {
+	var row installationschema.Setting
+	if err := db.Where(&installationschema.Setting{Key: TokenPricingSettingKey}).Limit(1).Find(&row).Error; err != nil || row.Key == "" {
 		return "", time.Time{}, false
 	}
 	return row.Value, row.UpdatedAt, true

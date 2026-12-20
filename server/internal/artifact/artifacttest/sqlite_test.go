@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/artifact"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -23,7 +24,7 @@ func TestSQLiteContract(t *testing.T) {
 			}
 		})
 		for id, status := range map[string]models.ConversationStatus{activeSession: models.ConversationStatusRunning, closedSession: models.ConversationStatusClosed} {
-			if err := db.Create(&models.Conversation{ID: id, UserID: "owner", Status: status}).Error; err != nil {
+			if err := db.Create(&conversationschema.Conversation{ID: id, UserID: "owner", Status: status}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}

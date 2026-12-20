@@ -18,12 +18,12 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -45,11 +45,11 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
 	sbx := resident.New(db, mgr, agents, mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API())), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{db: db, clipboard: make(chan string, 1)}
-	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.NewConversationService(db, nil, agents, nil)}
+	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.New(db, nil, agents, nil)}
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
 		if u := c.GetHeader("X-Test-User"); u != "" {
@@ -98,7 +98,7 @@ func (f *desktopFixture) bridge(t *testing.T) (string, int) {
 	return host, port
 }
 
-func (f *desktopFixture) sandbox(t *testing.T, row models.Sandbox) uint {
+func (f *desktopFixture) sandbox(t *testing.T, row sandboxschema.Sandbox) uint {
 	t.Helper()
 	host, port := f.bridge(t)
 	row.ProjectOwner, row.ProjectID = "alice", new("desktop-"+strconv.Itoa(port))
@@ -136,7 +136,7 @@ func TestListMCPPresets(t *testing.T) {
 
 func TestSandboxDesktopStatusAndControl(t *testing.T) {
 	f := newDesktopFixture(t)
-	id := utoa(f.sandbox(t, models.Sandbox{}))
+	id := utoa(f.sandbox(t, sandboxschema.Sandbox{}))
 
 	w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "alice", "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"mode":"desktop"`) {
@@ -161,8 +161,8 @@ func TestSandboxDesktopStatusAndControl(t *testing.T) {
 
 func TestSandboxDesktopRejects(t *testing.T) {
 	f := newDesktopFixture(t)
-	stopped := utoa(f.sandbox(t, models.Sandbox{Status: "stopped"}))
-	running := utoa(f.sandbox(t, models.Sandbox{}))
+	stopped := utoa(f.sandbox(t, sandboxschema.Sandbox{Status: "stopped"}))
+	running := utoa(f.sandbox(t, sandboxschema.Sandbox{}))
 	cases := []struct {
 		method, path, body string
 		code               int
@@ -195,7 +195,7 @@ func TestSandboxDesktopRejects(t *testing.T) {
 func TestSandboxDesktopProjectOwnerOnly(t *testing.T) {
 	f := newDesktopFixture(t)
 
-	id := utoa(f.sandbox(t, models.Sandbox{}))
+	id := utoa(f.sandbox(t, sandboxschema.Sandbox{}))
 
 	if w := f.do(http.MethodGet, "/api/sandboxes/"+id+"/desktop", "bob", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("other user status %d", w.Code)
@@ -214,7 +214,7 @@ func TestSandboxDesktopProjectOwnerOnly(t *testing.T) {
 func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	f := newDesktopFixture(t)
 
-	id := f.sandbox(t, models.Sandbox{})
+	id := f.sandbox(t, sandboxschema.Sandbox{})
 	row, err := f.h.Sbx.ConnectionRecord(id)
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 		t.Fatal("owner did not receive a VNC clipboard writer")
 	}
 	state, err := write(t.Context(), "沙箱 🙂")
-	if err != nil || state != (sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}) {
+	if err != nil || state != (gateway.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}) {
 		t.Fatalf("clipboard write: %+v, %v", state, err)
 	}
 	select {
@@ -239,13 +239,13 @@ func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	default:
 		t.Fatal("owner's write did not reach the sandbox")
 	}
-	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("project_owner", "bob").Error; err != nil {
+	if err := f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("project_owner", "bob").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := write(t.Context(), "expired ownership"); err == nil || len(f.clipboard) != 0 {
 		t.Fatalf("writer must reject after the project owner changes, got %v", err)
 	}
-	if _, err := opts.clipboardState(t.Context(), sandbox.DesktopClipboardState{}); err == nil {
+	if _, err := opts.clipboardState(t.Context(), gateway.DesktopClipboardState{}); err == nil {
 		t.Fatal("clipboard state must reject after the project owner changes")
 	}
 	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{}, "alice").setClipboard != nil {

@@ -11,26 +11,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
-
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-
-	preview "github.com/cocofhu/grasp/internal/preview"
+	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/opencodecatalog"
+	preview "github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/router"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"gorm.io/gorm"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 const (
@@ -253,11 +253,11 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	}))
 	t.Cleanup(bridge.Close)
 	address := bridge.Listener.Addr().(*net.TCPAddr)
-	sandbox := models.Sandbox{Name: sandboxtest.LocalID("catalog-conversation-sandbox"), ProjectID: &project, ProjectOwner: "admin",
+	sandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("catalog-conversation-sandbox"), ProjectID: &project, ProjectOwner: "admin",
 		Profile: visitWireAgent, Status: models.SandboxStatusRunning,
 		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
-	seedM4HTTPRows(t, hn, &models.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
 		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning})
 
 	preview := hn.h.Preview.(*preview.Service)

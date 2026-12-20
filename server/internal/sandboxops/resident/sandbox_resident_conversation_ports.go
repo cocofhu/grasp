@@ -4,9 +4,9 @@ import (
 	"context"
 	"io"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/gateway"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
 // SetConversationSandboxDestroyHook notifies every conversation attached to a removed project sandbox.
@@ -53,7 +53,7 @@ func (s *Service) invokeConversationDestroyHook(id uint) {
 var ErrConversationSandboxGone = sandboxapi.ErrConversationSandboxGone
 
 // conversationHandle returns an SSH handle to a running project sandbox.
-func (s *Service) conversationHandle(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
+func (s *Service) conversationHandle(ctx context.Context, id uint) (*gateway.Sandbox, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return nil, err
@@ -69,10 +69,10 @@ func (s *Service) conversationHandle(ctx context.Context, id uint) (*sandbox.San
 // residentRecoveryArchives performs archive I/O while Sandbox holds the lock
 // and owns the record callback.
 type residentRecoveryArchives interface {
-	Save(context.Context, uint, *[]models.SandboxRecoveryPoint, func(context.Context) (io.ReadCloser, error), func([]models.SandboxRecoveryPoint) error) error
-	Verify(context.Context, models.SandboxRecoveryPoint) error
-	Prune(context.Context, *[]models.SandboxRecoveryPoint, int, func([]models.SandboxRecoveryPoint) error) error
-	Restore(context.Context, func(context.Context, io.Reader) error, models.SandboxRecoveryPoint) error
+	Save(context.Context, uint, *[]sandboxrecord.RecoveryPoint, func(context.Context) (io.ReadCloser, error), func([]sandboxrecord.RecoveryPoint) error) error
+	Verify(context.Context, sandboxrecord.RecoveryPoint) error
+	Prune(context.Context, *[]sandboxrecord.RecoveryPoint, int, func([]sandboxrecord.RecoveryPoint) error) error
+	Restore(context.Context, func(context.Context, io.Reader) error, sandboxrecord.RecoveryPoint) error
 }
 
 func (s *Service) invokeConversationRecoveredHook(id uint) {

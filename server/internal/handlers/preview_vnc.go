@@ -17,8 +17,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // vncClientMsg is the JSON control envelope over the VNC preview socket.
@@ -59,8 +59,8 @@ type vncClientMsg struct {
 	Shift  bool                  `json:"shift"`  // apply Ctrl+Shift+V
 }
 
-type vncClipboardStateReader func(context.Context, sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error)
-type vncClipboardWriter func(context.Context, string) (sandbox.DesktopClipboardState, error)
+type vncClipboardStateReader func(context.Context, gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error)
+type vncClipboardWriter func(context.Context, string) (gateway.DesktopClipboardState, error)
 
 // desktopVNCOptions adapts the one sandbox desktop proxy to a caller.
 type desktopVNCOptions struct {
@@ -254,10 +254,10 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 type vncClipboardObservation struct {
 	ctx    context.Context
 	read   vncClipboardStateReader
-	latest sandbox.DesktopClipboardState
+	latest gateway.DesktopClipboardState
 	sample *vncClipboardSnapshot
 	id     int
-	before sandbox.DesktopClipboardState
+	before gateway.DesktopClipboardState
 
 	awaitingWriteBaseline bool // A local write may own the clipboard, but its revision is unknown.
 }
@@ -265,7 +265,7 @@ type vncClipboardObservation struct {
 type vncClipboardSnapshot struct {
 	ready  chan struct{}
 	cancel context.CancelFunc
-	state  sandbox.DesktopClipboardState
+	state  gateway.DesktopClipboardState
 }
 
 type vncClipboardPasteSource string
@@ -292,14 +292,14 @@ func (o *vncClipboardObservation) refresh() {
 	if o.sample != nil {
 		o.sample.cancel()
 	}
-	o.id, o.before = 0, sandbox.DesktopClipboardState{}
+	o.id, o.before = 0, gateway.DesktopClipboardState{}
 	ctx, cancel := context.WithTimeout(o.ctx, vncClipboardStateTimeout)
 	sample := &vncClipboardSnapshot{ready: make(chan struct{}), cancel: cancel}
 	o.sample = sample
 	go func() {
 		defer close(sample.ready)
 		defer cancel()
-		state, err := o.read(ctx, sandbox.DesktopClipboardState{})
+		state, err := o.read(ctx, gateway.DesktopClipboardState{})
 		if err == nil {
 			sample.state = state
 		}
@@ -323,12 +323,12 @@ func (o *vncClipboardObservation) acceptReadySnapshot() {
 
 // setBaseline discards pre-existing watches and in-flight snapshots. Only the
 // socket reader updates latest, so a cancelled sample cannot replace this state.
-func (o *vncClipboardObservation) setBaseline(state sandbox.DesktopClipboardState) {
+func (o *vncClipboardObservation) setBaseline(state gateway.DesktopClipboardState) {
 	if o.sample != nil {
 		o.sample.cancel()
 		o.sample = nil
 	}
-	o.id, o.before = 0, sandbox.DesktopClipboardState{}
+	o.id, o.before = 0, gateway.DesktopClipboardState{}
 	o.latest = state
 }
 
@@ -361,7 +361,7 @@ func (o *vncClipboardObservation) pasteSource(id int) vncClipboardPasteSource {
 		return vncClipboardPasteLocal
 	}
 	before := o.before
-	o.setBaseline(sandbox.DesktopClipboardState{})
+	o.setBaseline(gateway.DesktopClipboardState{})
 	ctx, cancel := context.WithTimeout(o.ctx, vncClipboardStateTimeout)
 	defer cancel()
 	after, err := o.read(ctx, before)
@@ -401,7 +401,7 @@ func (o *vncClipboardObservation) write(upstream *websocket.Conn, setText vncCli
 	// A lost response can still mean the sandbox took ownership. Invalidate
 	// outstanding watches and sample a new baseline before allowing a copy.
 	if err != nil || state.Generation == "" {
-		o.setBaseline(sandbox.DesktopClipboardState{})
+		o.setBaseline(gateway.DesktopClipboardState{})
 		o.awaitingWriteBaseline = true
 		o.refresh()
 		return true

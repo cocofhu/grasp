@@ -8,12 +8,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // A project keeps its resident ID across allocation attempts. The candidate's
 // reservation name prevents a delayed reconciliation from settling a new one.
 func (s *Records) initialStart(id uint, reservation string) *gorm.DB {
-	return s.db.For(context.Background()).Model(&models.Sandbox{}).
+	return s.db.For(context.Background()).Model(&sandboxschema.Sandbox{}).
 		Where("id = ? AND name = ? AND cleanup_pending = ?", id, reservation, false).
 		Where("status IN ? OR (status = ? AND start_state = ?)", []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}, models.SandboxStatusError, models.SandboxStartChecking)
 }

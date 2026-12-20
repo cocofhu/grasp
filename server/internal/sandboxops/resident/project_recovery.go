@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // Wake restores the project and verifies bridge readiness for all its chats.
@@ -24,7 +24,7 @@ func (s *Service) Wake(ctx context.Context, id uint) error {
 	defer unlock()
 	sb, _, err := s.ensureRunningLocked(ctx, id)
 	if err != nil {
-		if errors.Is(err, sandbox.ErrPausePending) {
+		if errors.Is(err, gateway.ErrPausePending) {
 			return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot", nil)
 		}
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
@@ -39,14 +39,14 @@ func (s *Service) Wake(ctx context.Context, id uint) error {
 	return nil
 }
 
-func (s *Service) waitProjectBridge(ctx context.Context, sb *sandbox.Sandbox) error {
+func (s *Service) waitProjectBridge(ctx context.Context, sb *gateway.Sandbox) error {
 	if sb == nil {
 		return errors.New("project guest is unavailable")
 	}
 	if s.conversationBridgeReady != nil {
 		return s.conversationBridgeReady(ctx, sb)
 	}
-	return sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second)
+	return gateway.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second)
 }
 
 // RecoverProjectSandboxes retries durable queued work. Saved projects with no

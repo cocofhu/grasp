@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 )
 
 func TestConversationPreviewCancelTargetsCurrentTurnAndPreservesPolicy(t *testing.T) {
@@ -13,7 +15,7 @@ func TestConversationPreviewCancelTargetsCurrentTurnAndPreservesPolicy(t *testin
 	conversation, _, _, _ := newConversationFixture(t, port, 3)
 	gate := newGateChat(true)
 	conversation.SetChatterForTest(gate)
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

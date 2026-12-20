@@ -16,7 +16,7 @@
     "internal/notification/httpapi",
     "internal/reporting/httpapi",
     "internal/router",
-    "internal/workspacechanges/httpapi"
+    "internal/changes/httpapi"
   ],
   "routes": [
     "/",
@@ -32,7 +32,7 @@
     "artifact",
     "audit",
     "browser",
-    "chatsession",
+    "turnqueue",
     "credential",
     "identity",
     "mcp",
@@ -49,6 +49,6 @@
     "conversation",
     "conversationops",
     "installation",
-    "workspacechanges"
+    "changes"
   ]
 }

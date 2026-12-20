@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // Occupied counts compute slots that have not been released by the provider.
@@ -16,16 +17,16 @@ func (s *Records) Occupied() (int64, error) {
 
 func (s *Records) CountOccupied(ctx context.Context) (int64, error) {
 	var used int64
-	err := s.db.For(ctx).Model(&models.Sandbox{}).Where("status <> ? AND start_state <> ?", models.SandboxStatusStopped, models.SandboxStartReleased).Count(&used).Error
+	err := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("status <> ? AND start_state <> ?", models.SandboxStatusStopped, models.SandboxStartReleased).Count(&used).Error
 	return used, err
 }
 
 func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error {
-	return s.db.For(ctx).Create((*models.Sandbox)(resident)).Error
+	return s.db.For(ctx).Create((*sandboxschema.Sandbox)(resident)).Error
 }
 
 func (s *Records) ReservationStatus(ctx context.Context, id uint) (models.SandboxStatus, error) {
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	err := s.db.For(ctx).First(&row, id).Error
 	return row.Status, err
 }
@@ -35,7 +36,7 @@ func (s *Records) ReserveRecovery(id uint) error {
 }
 
 func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) error {
-	result := s.db.For(ctx).Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
+	result := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
 		Updates(map[string]any{"status": models.SandboxStatusResuming, "updated_at": time.Now()})
 	if result.Error != nil {
 		return result.Error
@@ -47,6 +48,6 @@ func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) err
 }
 
 func (s *Records) ReleaseRecovery(id uint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
 		Update("status", models.SandboxStatusStopped).Error
 }

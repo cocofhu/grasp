@@ -4,27 +4,28 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func (s *Records) ReloadSession(row *api.Session) error {
-	return s.connection().First((*models.Conversation)(row), "id = ?", row.ID).Error
+	return s.connection().First((*conversationschema.Conversation)(row), "id = ?", row.ID).Error
 }
 
 func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
-	s.connection().Model(&models.Conversation{ID: id}).Select("EnvSources").
-		Updates(&models.Conversation{EnvSources: sources})
+	s.connection().Model(&conversationschema.Conversation{ID: id}).Select("EnvSources").
+		Updates(&conversationschema.Conversation{EnvSources: sources})
 }
 
 func (s *Records) MarkResidentReady(id string, sandboxID uint) bool {
-	result := s.connection().Model(&models.Conversation{}).
+	result := s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND status = ?", id, sandboxID, models.ConversationStatusStarting).
 		Updates(map[string]any{"status": models.ConversationStatusRunning, "error": ""})
 	return result.RowsAffected > 0
 }
 
 func (s *Records) MarkResidentStartFailed(id string, sandboxID uint, message string) bool {
-	result := s.connection().Model(&models.Conversation{}).
+	result := s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND status IN ?", id, sandboxID,
 			[]models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
 		Updates(map[string]any{"status": models.ConversationStatusError, "error": message})
@@ -35,7 +36,7 @@ func (s *Records) MarkResidentStartFailed(id string, sandboxID uint, message str
 func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error {
 	updates := appliedRoute(configuration, model, effort, tier)
 	updates["sandbox_id"], updates["status"], updates["error"] = sandboxID, models.ConversationStatusStarting, ""
-	result := s.connection().Model(&models.Conversation{}).Where("id = ?", id).Updates(updates)
+	result := s.connection().Model(&conversationschema.Conversation{}).Where("id = ?", id).Updates(updates)
 	if result.Error == nil && result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
@@ -43,31 +44,31 @@ func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, 
 }
 
 func (s *Records) SessionsWithResidentStatus(sandboxID uint, status models.ConversationStatus) []api.Session {
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	s.connection().Where("sandbox_id = ? AND status = ?", sandboxID, status).Find(&rows)
 	return sessionsFromRows(rows)
 }
 
 func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models.ConversationStatus) []api.Session {
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	s.connection().Where("sandbox_id = ? AND status IN ?", sandboxID, statuses).Find(&rows)
 	return sessionsFromRows(rows)
 }
 
 func (s *Records) StartingOrRunningWithResident() []api.Session {
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	s.connection().Where("status IN ? AND sandbox_id <> 0", []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).Find(&rows)
 	return sessionsFromRows(rows)
 }
 
 func (s *Records) MarkResidentRecovered(id string) bool {
-	result := s.connection().Model(&models.Conversation{}).Where("id = ? AND status = ?", id, models.ConversationStatusStarting).
+	result := s.connection().Model(&conversationschema.Conversation{}).Where("id = ? AND status = ?", id, models.ConversationStatusStarting).
 		Updates(map[string]any{"status": models.ConversationStatusRunning, "error": ""})
 	return result.Error == nil && result.RowsAffected > 0
 }
 
 func (s *Records) MarkResidentGone(id string, sandboxID uint, message string) bool {
-	result := s.connection().Model(&models.Conversation{}).
+	result := s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND status IN ?", id, sandboxID,
 			[]models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
 		Updates(map[string]any{"status": models.ConversationStatusError, "sandbox_id": 0, "error": message})

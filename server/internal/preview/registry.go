@@ -13,31 +13,37 @@ import (
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxstorage "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
 
 // Service persists active preview registrations and resolves their upstreams.
 type Service struct {
-	db   *gorm.DB
-	mgr  *sandbox.Manager
-	opts Options
+	db       *gorm.DB
+	mgr      *gateway.Manager
+	opts     Options
+	bindings previewRecords
 }
 
 // Options supplies the owners of preview inputs and optional desktop support.
 type Options struct {
 	Agents agentapi.Getter
 
-	Sandboxes      sandboxapi.PreviewRecords
+	Sessions       conversationapi.PreviewSessions
 	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
 }
 
 // New opens preview registrations on the application's database connection.
-func New(db *gorm.DB, mgr *sandbox.Manager, opts Options) *Service {
-	return &Service{db: db, mgr: mgr, opts: opts}
+func New(db *gorm.DB, mgr *gateway.Manager, opts Options) *Service {
+	return &Service{db: db, mgr: mgr, opts: opts, bindings: previewRecords{
+		sessions: opts.Sessions, residents: sandboxstorage.NewRecords(db),
+	}}
 }
 
 // SetAgentsForTest replaces the Agent reader for test fixtures that exercise catalog changes.
@@ -48,7 +54,7 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	if k := strings.TrimSpace(rec.ExposeKey); k != "" {
 		exposeKey = &k
 	}
-	row := models.SessionPreviewPort{
+	row := previewschema.SessionPreviewPort{
 		SessionID: rec.SessionID,
 		Kind:      rec.Kind, Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
 		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName, Host: rec.Host, InjectorPort: rec.InjectorPort,
@@ -64,7 +70,7 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		selector := tx.Where("session_id = ?", rec.SessionID)
-		if err := selector.Delete(&models.SessionPreviewPort{}).Error; err != nil {
+		if err := selector.Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&row).Error
@@ -100,7 +106,7 @@ func (s *Service) PreviewByExposeKey(key string) (*previewapi.PreviewPort, error
 }
 
 func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
-	var row models.SessionPreviewPort
+	var row previewschema.SessionPreviewPort
 	err := q.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -122,7 +128,7 @@ func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
 }
 
 func (s *Service) UpdatePreviewHealth(sessionID string, port int, healthy bool) error {
-	return s.db.Model(&models.SessionPreviewPort{}).
+	return s.db.Model(&previewschema.SessionPreviewPort{}).
 		Where("session_id = ? AND port = ?", sessionID, port).
 		Update("healthy", healthy).Error
 }
@@ -131,7 +137,7 @@ func (s *Service) UpdatePreviewHealth(sessionID string, port int, healthy bool) 
 // requests (or a split-out proxy service) can dial it without re-resolving the
 // container IP through the sandbox manager.
 func (s *Service) UpdatePreviewHost(sessionID string, port int, host string) error {
-	return s.db.Model(&models.SessionPreviewPort{}).
+	return s.db.Model(&previewschema.SessionPreviewPort{}).
 		Where("session_id = ? AND port = ?", sessionID, port).
 		Update("host", host).Error
 }
@@ -154,24 +160,24 @@ func (s *Service) SandboxForSession(sessionID string) (string, bool) {
 
 // PreviewSandbox resolves the current sandbox of a session.
 func (s *Service) PreviewSandbox(sessionID string) (sandboxapi.PreviewBinding, bool) {
-	if s.opts.Sandboxes == nil || sessionID == "" {
+	if s.bindings.sessions == nil || sessionID == "" {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	row, _, ok := s.opts.Sandboxes.Session(sessionID)
+	row, _, ok := s.bindings.Session(sessionID)
 	return row, ok && strings.TrimSpace(row.Name) != ""
 }
 
 // ConversationPreviewSession checks the current Conversation sandbox against its owner.
 func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi.PreviewBinding, bool) {
-	if s.opts.Sandboxes == nil {
+	if s.bindings.sessions == nil {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	return s.opts.Sandboxes.OwnedConversation(sessionID, user)
+	return s.bindings.OwnedConversation(sessionID, user)
 }
 
 // PinConversationArtifact updates the pin for the current Conversation sandbox.
 func (s *Service) PinConversationArtifact(sessionID, name string) error {
-	return s.opts.Sandboxes.PinConversationArtifact(sessionID, name)
+	return s.bindings.PinConversationArtifact(sessionID, name)
 }
 
 // ConversationMCPBinding resolves a running Conversation's sandbox, Agent capabilities
@@ -179,10 +185,10 @@ func (s *Service) PinConversationArtifact(sessionID, name string) error {
 // session binding and the persisted Agent must exist.
 // Nil capabilities preserve basic artifact access without granting Agent tools.
 func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, lang.Tag, bool) {
-	if s.opts.Sandboxes == nil {
+	if s.bindings.sessions == nil {
 		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
 	}
-	row, language, ok := s.opts.Sandboxes.Session(sessionID)
+	row, language, ok := s.bindings.Session(sessionID)
 	if !ok || s.opts.Agents == nil {
 		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
 	}

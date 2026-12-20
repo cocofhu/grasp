@@ -4,18 +4,17 @@ import (
 	"testing"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 func TestPickGitHubToken(t *testing.T) {
-	creds := []sandbox.GitCredential{
+	creds := []gateway.GitCredential{
 		{Kind: "ssh", Scope: "github.com", Secret: "ssh"},
-		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "https://gitlab.com", Secret: "gitlab"},
-		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "", Secret: "host"},
-		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "github.com", Secret: "host2"},
-		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "https://github.com/acme/web.git", Secret: "repo"},
-		{Kind: sandbox.RepoCredentialGitHubHTTPS, Scope: "://bad", Secret: "bad"},
+		{Kind: gateway.RepoCredentialGitHubHTTPS, Scope: "https://gitlab.com", Secret: "gitlab"},
+		{Kind: gateway.RepoCredentialGitHubHTTPS, Scope: "", Secret: "host"},
+		{Kind: gateway.RepoCredentialGitHubHTTPS, Scope: "github.com", Secret: "host2"},
+		{Kind: gateway.RepoCredentialGitHubHTTPS, Scope: "https://github.com/acme/web.git", Secret: "repo"},
+		{Kind: gateway.RepoCredentialGitHubHTTPS, Scope: "://bad", Secret: "bad"},
 	}
 	if got := hostingapi.PickGitHubToken(creds, "ACME", "Web"); got != "repo" {
 		t.Fatalf("repo scope: %q", got)

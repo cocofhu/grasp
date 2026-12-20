@@ -101,7 +101,9 @@
                 type: string
               projectId: {type: string}
               spaceId: {type: string}
-              requestId: {type: string}
+              requestId:
+                type: string
+                description: An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request.
               initialModelId:
                 type: string
               initialConfigurationId:
@@ -126,7 +128,7 @@
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '409':
-        description: The Conversation cannot be admitted with current sandbox capacity.
+        description: The creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted.
         content:
           application/json:
             schema:

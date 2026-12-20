@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/internal/app"
-	"github.com/cocofhu/grasp/internal/models"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 )
 
 type serviceAdapter struct {
@@ -112,7 +112,7 @@ func (s serviceAdapter) List(_ context.Context, sessionID string) []api.Info {
 	return s.store.List(sessionID)
 }
 
-func artifacts(rows []models.Artifact) []api.Artifact {
+func artifacts(rows []artifactschema.Artifact) []api.Artifact {
 	if rows == nil {
 		return nil
 	}
@@ -123,7 +123,7 @@ func artifacts(rows []models.Artifact) []api.Artifact {
 	return out
 }
 
-func version(row models.ArtifactVersion) api.Version {
+func version(row artifactschema.ArtifactVersion) api.Version {
 	return api.Version{
 		ID: row.ID, ArtifactID: row.ArtifactID, SessionID: row.SessionID, Revision: row.Revision, Kind: string(row.Kind), SizeBytes: row.SizeBytes, Content: row.Content,
 		MimeType: row.MimeType, SHA256: row.SHA256, PathRef: row.PathRef, CreatedAt: row.CreatedAt,

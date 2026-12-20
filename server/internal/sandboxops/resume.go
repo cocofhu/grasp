@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // Resumer reconnects an existing workload or restores the latest saved point.
 type Resumer struct {
-	Gateway func() *sandbox.Manager
+	Gateway func() *gateway.Manager
 }
 
-func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.ResumeTarget, prepare func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error) {
+func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.ResumeTarget, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
 	status, err := r.Gateway().ProbeStatus(ctx, target.Name)
 	if err != nil {
 		return nil, false, err
@@ -51,7 +51,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 	return r.resumeSavedOrStopped(ctx, target, status, prepare)
 }
 
-func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.ResumeTarget, status string, prepare func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error) {
+func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.ResumeTarget, status string, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
 	files, snapshot := target.SavedFiles, target.SavedSnapshot
 	if target.DetectRecovery {
 		kind, err := r.Gateway().RecoveryKind(ctx, target.Name)
@@ -70,7 +70,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 			return nil, false, err
 		}
 	}
-	var prepared *sandbox.Spec
+	var prepared *gateway.Spec
 	if files && hasPoint && status != string(models.SandboxObservationRunning) {
 		spec, err := prepare()
 		if err != nil {
@@ -88,7 +88,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	// After the call starts, the guest may occupy capacity even if the reply
 	// or the final record update fails.
 	keepReservation = true
-	var sb *sandbox.Sandbox
+	var sb *gateway.Sandbox
 	if status == string(models.SandboxObservationRunning) {
 		sb, err = r.Gateway().AttachNoEnsure(ctx, target.Name)
 	} else if prepared != nil {
@@ -107,7 +107,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	if err == nil && target.Validate != nil {
 		err = target.Validate(ctx, sb)
 	}
-	if errors.Is(err, sandbox.ErrPausePending) {
+	if errors.Is(err, gateway.ErrPausePending) {
 		keepReservation = false // the provider is still saving, no resume admitted
 		return nil, false, err
 	}

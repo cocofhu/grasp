@@ -10,8 +10,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 )
 
@@ -27,20 +29,20 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 	const sessionID = "record-embed-session"
 	project := "record-embed-project"
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
-	sb := &models.Sandbox{
+	sb := &sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("record-embed-box"), ProjectID: &project, ProjectOwner: "admin",
 		Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
-	seedM4HTTPRows(t, hn, &models.Conversation{
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
 		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", ProjectID: project, SpaceID: "root",
 		Status: models.ConversationStatusRunning, Title: "Embedded", AgentLanguage: "en",
 		CreatedAt: now, UpdatedAt: now,
 	})
-	seedM4HTTPRows(t, hn, &models.ConversationMessage{
+	seedM4HTTPRows(t, hn, &conversationschema.ConversationMessage{
 		ID: "saved-user", SessionID: sessionID, Role: models.ConversationMessageRoleUser,
 		Content: "Original prompt", CreatedAt: now,
-	}, &models.ConversationMessage{
+	}, &conversationschema.ConversationMessage{
 		ID: "saved-reply", SessionID: sessionID, TurnID: "saved-user",
 		Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK,
 		Content: "Original reply", CreatedAt: now.Add(time.Second), DurationMs: 45,

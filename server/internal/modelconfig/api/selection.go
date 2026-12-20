@@ -12,7 +12,7 @@ import (
 )
 
 // Selection validates a model choice using the installation catalog, without
-// requiring a running session or persisting a per-visit override.
+// starting a session or saving an override.
 type Selection struct {
 	Configuration func(string) (modelrouting.Configuration, error)
 	Connection    func(string) (modelrouting.Connection, error)

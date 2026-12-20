@@ -7,9 +7,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/repositories"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func repositoryErrCode(err error) apperr.Code {

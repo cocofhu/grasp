@@ -3,24 +3,24 @@ package resident
 import (
 	"context"
 
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 type workspaceCapture interface {
-	Archive(context.Context, uint, *sandbox.Sandbox)
+	Archive(context.Context, uint, *gateway.Sandbox)
 	Resolve(context.Context, changesapi.Scope, string) (*sandboxrecord.WorkspaceResident, error)
 	Refresh(context.Context, changesapi.Scope, string) error
 }
 
-func (s *Service) SetWorkspaceChanges(changes changes.BindCapture) {
+func (s *Service) SetWorkspaceChanges(changes capture.BindCapture) {
 	s.changes = changes
 }
 
-func (s *Service) archiveWorkspaceChanges(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) {
+func (s *Service) archiveWorkspaceChanges(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) {
 	if row.Status == models.SandboxStatusRunning {
 		s.workspaceCapture.Archive(ctx, row.ID, sb)
 	}

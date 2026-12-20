@@ -8,17 +8,17 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestCodexLiveTurnUnregisteredRunsOnce(t *testing.T) {
 	residents := sandboxops.NewCodexResidents(runtime.NewCodexLoginHub(nil))
 	calls := 0
-	_, _ = residents.ChatTurn(context.Background(), "7", func() (*sandbox.ChatResult, error) {
+	_, _ = residents.ChatTurn(context.Background(), "7", func() (*gateway.ChatResult, error) {
 		calls++
-		return &sandbox.ChatResult{Failed: true, ErrorText: "401 Unauthorized"}, nil
+		return &gateway.ChatResult{Failed: true, ErrorText: "401 Unauthorized"}, nil
 	})
 	if calls != 1 {
 		t.Fatalf("calls=%d", calls)
@@ -35,13 +35,13 @@ func TestCodexLiveTurnRenewsAndRetriesOnce(t *testing.T) {
 	fx.hub.Register(fx.id, "chat:7", file, "/root/.codex/auth.json", version)
 	residents := sandboxops.NewCodexResidents(fx.hub)
 	calls := 0
-	refused := &sandbox.ChatResult{Failed: true, ErrorText: "unexpected status 401 Unauthorized: Missing bearer, url: https://api.openai.com/v1/responses"}
-	res, err := residents.ChatTurn(context.Background(), "7", func() (*sandbox.ChatResult, error) {
+	refused := &gateway.ChatResult{Failed: true, ErrorText: "unexpected status 401 Unauthorized: Missing bearer, url: https://api.openai.com/v1/responses"}
+	res, err := residents.ChatTurn(context.Background(), "7", func() (*gateway.ChatResult, error) {
 		calls++
 		if calls == 1 {
 			return refused, nil
 		}
-		return &sandbox.ChatResult{}, nil
+		return &gateway.ChatResult{}, nil
 	})
 	if err != nil || res.Failed || calls != 2 || fx.api.Calls() != 1 {
 		t.Fatalf("calls=%d refreshes=%d err=%v", calls, fx.api.Calls(), err)
@@ -51,7 +51,7 @@ func TestCodexLiveTurnRenewsAndRetriesOnce(t *testing.T) {
 
 	// Still refused after the renewal: no second retry.
 	calls = 0
-	res, _ = residents.ChatTurn(context.Background(), "7", func() (*sandbox.ChatResult, error) {
+	res, _ = residents.ChatTurn(context.Background(), "7", func() (*gateway.ChatResult, error) {
 		calls++
 		return refused, nil
 	})
@@ -63,7 +63,7 @@ func TestCodexLiveTurnRenewsAndRetriesOnce(t *testing.T) {
 		f.Status, f.Body = http.StatusUnauthorized, `{"error":"invalid_grant"}`
 	})
 	calls = 0
-	_, _ = residents.ChatTurn(context.Background(), "7", func() (*sandbox.ChatResult, error) {
+	_, _ = residents.ChatTurn(context.Background(), "7", func() (*gateway.ChatResult, error) {
 		calls++
 		return refused, nil
 	})
@@ -82,9 +82,9 @@ func TestCodexLiveTurnCancellationStopsAfterRefusal(t *testing.T) {
 	residents := sandboxops.NewCodexResidents(fx.hub)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	refused := &sandbox.ChatResult{Failed: true, ErrorText: "unexpected status 401 Unauthorized: Missing bearer, url: https://api.openai.com/v1/responses"}
+	refused := &gateway.ChatResult{Failed: true, ErrorText: "unexpected status 401 Unauthorized: Missing bearer, url: https://api.openai.com/v1/responses"}
 	calls := 0
-	got, err := residents.ChatTurn(ctx, "7", func() (*sandbox.ChatResult, error) {
+	got, err := residents.ChatTurn(ctx, "7", func() (*gateway.ChatResult, error) {
 		calls++
 		cancel()
 		return refused, nil

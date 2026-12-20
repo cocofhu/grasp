@@ -11,23 +11,23 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
+	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 )
 
 // RecoveryArchives coordinates archive objects with the Sandbox record's saved
 // recovery points. The caller holds the per-resident lock.
 type RecoveryArchives struct {
-	Store func() sandboxbackup.Store
+	Store func() archive.Store
 }
 
-func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]models.SandboxRecoveryPoint,
-	archive func(context.Context) (io.ReadCloser, error), persist func([]models.SandboxRecoveryPoint) error) error {
+func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]sandboxrecord.RecoveryPoint,
+	archive func(context.Context) (io.ReadCloser, error), persist func([]sandboxrecord.RecoveryPoint) error) error {
 	key := fmt.Sprintf("sandboxes/%d/%s.tar.gz", id, uuid.NewString())
 	// Write the cleanup key before creating the archive so that a failed
 	// database commit leaves the object tracked for cleanup.
-	point := models.SandboxRecoveryPoint{Store: a.Store().Kind(), Key: key, CreatedAt: time.Now(), Deleting: true}
-	*points = append([]models.SandboxRecoveryPoint{point}, *points...)
+	point := sandboxrecord.RecoveryPoint{Store: a.Store().Kind(), Key: key, CreatedAt: time.Now(), Deleting: true}
+	*points = append([]sandboxrecord.RecoveryPoint{point}, *points...)
 	if err := persist(*points); err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]models.Sa
 	return persist(*points)
 }
 
-func (a RecoveryArchives) Verify(ctx context.Context, point models.SandboxRecoveryPoint) error {
+func (a RecoveryArchives) Verify(ctx context.Context, point sandboxrecord.RecoveryPoint) error {
 	if a.Store() == nil || point.Store != a.Store().Kind() {
 		return errors.New("recovery point storage is unavailable")
 	}
@@ -72,8 +72,8 @@ func (a RecoveryArchives) Verify(ctx context.Context, point models.SandboxRecove
 	return nil
 }
 
-func (a RecoveryArchives) Prune(ctx context.Context, points *[]models.SandboxRecoveryPoint, keep int,
-	persist func([]models.SandboxRecoveryPoint) error) error {
+func (a RecoveryArchives) Prune(ctx context.Context, points *[]sandboxrecord.RecoveryPoint, keep int,
+	persist func([]sandboxrecord.RecoveryPoint) error) error {
 	successful := 0
 	for i := range *points {
 		p := &(*points)[i]
@@ -87,7 +87,7 @@ func (a RecoveryArchives) Prune(ctx context.Context, points *[]models.SandboxRec
 	if err := persist(*points); err != nil {
 		return err
 	}
-	remaining := make([]models.SandboxRecoveryPoint, 0, len(*points))
+	remaining := make([]sandboxrecord.RecoveryPoint, 0, len(*points))
 	var failures []error
 	for _, point := range *points {
 		if !point.Deleting {
@@ -112,7 +112,7 @@ func (a RecoveryArchives) Prune(ctx context.Context, points *[]models.SandboxRec
 }
 
 func (a RecoveryArchives) Restore(ctx context.Context, extract func(context.Context, io.Reader) error,
-	point models.SandboxRecoveryPoint) error {
+	point sandboxrecord.RecoveryPoint) error {
 	rc, err := a.Store().Open(ctx, point.Key)
 	if err != nil {
 		return err

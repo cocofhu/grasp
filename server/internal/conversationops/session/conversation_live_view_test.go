@@ -8,16 +8,18 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // A sandbox whose gateway probes hang (guest out of memory, relay timing out)
 // must not keep the saved session from loading.
 func TestConversationGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	var probes, cancelled atomic.Int32
-	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	testGateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		probes.Add(1)
 		select {
 		case <-r.Context().Done():
@@ -25,19 +27,19 @@ func TestConversationGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 		case <-time.After(30 * time.Second):
 		}
 	}))
-	defer gateway.Close()
-	conversation, _, _, db, _ := newConversationFixtureWithManager(t, 0, 3, func(*sandboxtest.FakeGateway) *sandbox.Manager {
-		return sandbox.NewManager(sandboxtest.Client(gateway.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	defer testGateway.Close()
+	conversation, _, _, db, _ := newConversationFixtureWithManager(t, 0, 3, func(*sandboxtest.FakeGateway) *gateway.Manager {
+		return gateway.NewManager(sandboxtest.Client(testGateway.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	})
 	budget := conversationLiveViewBudget
 	conversationLiveViewBudget = 100 * time.Millisecond
 	defer func() { conversationLiveViewBudget = budget }()
 
-	box := models.Sandbox{Name: sandboxtest.LocalID("overloaded"), Status: "running", CodeServerPort: 8744}
+	box := sandboxschema.Sandbox{Name: sandboxtest.LocalID("overloaded"), Status: "running", CodeServerPort: 8744}
 	if err := db.Create(&box).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: "overloaded", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: box.ID}
+	row := conversationschema.Conversation{ID: "overloaded", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: box.ID}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

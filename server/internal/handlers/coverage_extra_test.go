@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestGetSessionPreview(t *testing.T) {
@@ -27,7 +27,7 @@ func TestGetSessionPreview(t *testing.T) {
 		ProxyURL: "/preview/chat1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	})
 
-	seedM4HTTPRows(t, hn, &models.Conversation{ID: "chat1", UserID: "admin"}, &models.Conversation{ID: "missing", UserID: "admin"}, &models.Conversation{ID: "foreign", UserID: "other"})
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: "chat1", UserID: "admin"}, &conversationschema.Conversation{ID: "missing", UserID: "admin"}, &conversationschema.Conversation{ID: "foreign", UserID: "other"})
 	if res := hn.do("GET", "/api/conversations/foreign/preview", nil); res.Code != http.StatusNotFound {
 		t.Fatalf("foreign preview: %d", res.Code)
 	}
@@ -85,7 +85,7 @@ func TestSandboxInject(t *testing.T) {
 		t.Fatalf("nil store: %d", w.Code)
 	}
 
-	store := sandbox.NewBundleStore()
+	store := gateway.NewBundleStore()
 	id, token := store.Put([]byte("tarball"), time.Minute)
 
 	hn.h.InjectBundles = store

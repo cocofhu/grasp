@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -107,7 +107,7 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 
 func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	h := NewHost(&memStore{})
-	sessionID := models.ConversationPrefix + "en"
+	sessionID := conversationwire.IDPrefix + "en"
 	token := grantScope(h, sessionID)
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)

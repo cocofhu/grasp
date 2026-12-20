@@ -3,12 +3,13 @@ package handlers_test
 import (
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"gorm.io/gorm"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
 )
 
 func enableAdmin(t *testing.T, db *gorm.DB) {
@@ -31,7 +32,7 @@ func seedAgent(t *testing.T, hn *harness, name string) {
 
 func seedArtifactOwner(t *testing.T, db *gorm.DB, id string) {
 	t.Helper()
-	row := models.Conversation{ID: id, UserID: "admin", Title: "fixture", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: id, UserID: "admin", Title: "fixture", Status: models.ConversationStatusRunning}
 	if err := db.FirstOrCreate(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}

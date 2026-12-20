@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
@@ -15,7 +16,7 @@ import (
 
 func TestConversationModelEndpointPreservesOmittedModelForEffortOnly(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
 	configuration := modelconfigtest.Configuration{ID: "conversation-codex", Name: "Conversation model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.1-sol", AuxiliaryModelIDs: []string{"gpt-6-astra"}}}
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
@@ -23,7 +24,7 @@ func TestConversationModelEndpointPreservesOmittedModelForEffortOnly(t *testing.
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	row := &models.Conversation{ID: "conversation-effort", UserID: "admin", AgentName: "Conversation", Status: models.ConversationStatusRunning, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high"}
+	row := &conversationschema.Conversation{ID: "conversation-effort", UserID: "admin", AgentName: "Conversation", Status: models.ConversationStatusRunning, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high"}
 	if err := hn.db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,8 @@
     "internal/artifact/api",
     "internal/artifact/api/queries",
     "internal/artifact/internal/app",
-    "internal/artifact/internal/store"
+    "internal/artifact/internal/store",
+    "internal/artifact/schema"
   ],
   "routes": [
     "/api/artifacts",

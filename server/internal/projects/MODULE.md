@@ -22,7 +22,7 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 - [api](api) declares identifiers, request and response values, and the
   authenticated operations for callers. [schema](schema) provides the owned
-  tables to the migration registry.
+  tables to the fresh installation registry. The [worktree contracts](../worktree/worktree.go) restrict a lease to checkout, setup, Git review, merge and removal. Recovery can only validate trees and refresh Git credentials.
 - List is read-only. Only CreateProject adds a project and its root workspace.
 - Resolve requires a project ID. It returns relative directories and separates
   project clone inputs from the workspace's selected repositories. Callers

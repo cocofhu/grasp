@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 )
 
 // Issues persists human feedback from the authenticated preview UI.
@@ -38,7 +39,7 @@ func (s *Issues) Create(sessionID, body, selector string, port int, images []pre
 		return previewapi.Issue{}, fmt.Errorf("ingest attachments: %w", err)
 	}
 
-	issue := models.PreviewIssue{
+	issue := previewschema.PreviewIssue{
 		ID: "iss-" + uuid.NewString()[:8], SessionID: sessionID,
 
 		Body: body, Selector: selector, Port: port, Images: attachments,
@@ -52,12 +53,12 @@ func (s *Issues) Create(sessionID, body, selector string, port int, images []pre
 
 // ListBySession returns issues for a single session (oldest first) for the UI.
 func (s *Issues) ListBySession(sessionID string) []previewapi.Issue {
-	var rows []models.PreviewIssue
+	var rows []previewschema.PreviewIssue
 	s.db.Where("session_id = ?", sessionID).Order("created_at asc").Find(&rows)
 	return issueValues(rows)
 }
 
-func issueValues(rows []models.PreviewIssue) []previewapi.Issue {
+func issueValues(rows []previewschema.PreviewIssue) []previewapi.Issue {
 	if rows == nil {
 		return nil
 	}
@@ -68,7 +69,7 @@ func issueValues(rows []models.PreviewIssue) []previewapi.Issue {
 	return out
 }
 
-func issueValue(row models.PreviewIssue) previewapi.Issue {
+func issueValue(row previewschema.PreviewIssue) previewapi.Issue {
 	var attachments []previewapi.IssueImage
 	if row.Images != nil {
 		attachments = make([]previewapi.IssueImage, len(row.Images))
@@ -88,5 +89,5 @@ func issueValue(row models.PreviewIssue) previewapi.Issue {
 // reported problem from the UI).
 func (s *Issues) Delete(sessionID, id string) error {
 	return s.db.Where("session_id = ? AND id = ?", sessionID, id).
-		Delete(&models.PreviewIssue{}).Error
+		Delete(&previewschema.PreviewIssue{}).Error
 }

@@ -11,13 +11,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
-
-// Tables lists conversation tables in production migration order.
-func Tables() []any {
-	return []any{&models.Conversation{}, &models.ConversationCreationKey{}, &models.ConversationMessage{}}
-}
 
 // CreateSession persists a session without an external request key.
 func (s *Records) CreateSession(row *api.Session) error {
@@ -28,20 +24,20 @@ func (s *Records) CreateSession(row *api.Session) error {
 func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api.Session) error {
 	db := s.db.For(ctx).WithContext(ctx)
 	if key == "" {
-		return db.Create((*models.Conversation)(row)).Error
+		return db.Create((*conversationschema.Conversation)(row)).Error
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&models.ConversationCreationKey{Digest: key, SessionID: &row.ID}).Error; err != nil {
+		if err := tx.Create(&conversationschema.ConversationCreationKey{Digest: key, SessionID: &row.ID}).Error; err != nil {
 			return err
 		}
-		return tx.Create((*models.Conversation)(row)).Error
+		return tx.Create((*conversationschema.Conversation)(row)).Error
 	})
 }
 
 // LockHandoffSource guards publication against a concurrent stop, restart
 // or token rotation. The caller holds the transaction until FIFO admission.
 func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) error {
-	var row models.Conversation
+	var row conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("tool_token", "status", "workspace_deleted").
 		Where("id = ? AND user_id = ? AND project_id = ?", source.ID, source.UserID, source.ProjectID).Take(&row).Error
@@ -57,7 +53,7 @@ func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) er
 
 // CreationSessionID returns an empty ID only for a previously unseen request.
 func (s *Records) CreationSessionID(ctx context.Context, key string) (string, error) {
-	var row models.ConversationCreationKey
+	var row conversationschema.ConversationCreationKey
 	err := s.db.For(ctx).WithContext(ctx).Where("digest = ?", key).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", nil
@@ -72,7 +68,7 @@ func (s *Records) CreationSessionID(ctx context.Context, key string) (string, er
 }
 
 func (s *Records) UpdateTitle(id, title string) error {
-	return s.connection().Model(&models.Conversation{}).Where("id = ? AND workspace_deleted = ?", id, false).Update("title", title).Error
+	return s.connection().Model(&conversationschema.Conversation{}).Where("id = ? AND workspace_deleted = ?", id, false).Update("title", title).Error
 }
 
 // DeleteSessionRows keeps the key reserved and rolls back all deletions if
@@ -85,17 +81,17 @@ func (s *Records) DeleteSessionRows(ctx context.Context, row *api.Session, delet
 
 func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, deleteChanges func(context.Context, *gorm.DB, string) error) error {
 	id := row.ID
-	deleted := tx.Where("id = ? AND status = ? AND chat_version = ?", id, row.Status, row.ChatVersion).Delete(&models.Conversation{})
+	deleted := tx.Where("id = ? AND status = ? AND chat_version = ?", id, row.Status, row.ChatVersion).Delete(&conversationschema.Conversation{})
 	if deleted.Error != nil {
 		return deleted.Error
 	}
 	if deleted.RowsAffected != 1 {
 		return apperr.New(http.StatusConflict, apperr.RequestConflict, "session changed during deletion", nil)
 	}
-	if err := tx.Model(&models.ConversationCreationKey{}).Where("session_id = ?", id).Update("session_id", nil).Error; err != nil {
+	if err := tx.Model(&conversationschema.ConversationCreationKey{}).Where("session_id = ?", id).Update("session_id", nil).Error; err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.ConversationMessage{}, "session_id = ?", id).Error; err != nil {
+	if err := tx.Delete(&conversationschema.ConversationMessage{}, "session_id = ?", id).Error; err != nil {
 		return err
 	}
 	return deleteChanges(ctx, tx, id)

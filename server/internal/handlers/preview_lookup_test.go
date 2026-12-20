@@ -13,12 +13,12 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/preview/previewtest"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -35,7 +35,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 		"session": "10.0.0.5:34567",
 		"3000":    "10.0.0.5:3000",
 	})
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
@@ -47,7 +47,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 		Host: "http://10.0.0.5:3000", SandboxName: sandboxtest.LocalID("sb1"), Healthy: true,
 		RegisteredAt: time.Now(),
 	})
-	_ = db.Create(&models.Sandbox{
+	_ = db.Create(&sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("sb1"), Status: "running",
 	}).Error
 
@@ -77,7 +77,7 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))

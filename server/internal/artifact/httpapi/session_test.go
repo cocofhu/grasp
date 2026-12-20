@@ -15,8 +15,8 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Every resource URL is user-controlled, including file IDs, revision IDs
@@ -29,7 +29,7 @@ func TestCatalogIsolation(t *testing.T) {
 	var otherID string
 	for _, owner := range []string{"alice", "bob"} {
 		sessionID := "chat-" + owner
-		row := models.Conversation{ID: sessionID, UserID: owner, Title: owner + " title"}
+		row := conversationschema.Conversation{ID: sessionID, UserID: owner, Title: owner + " title"}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

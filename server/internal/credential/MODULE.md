@@ -6,7 +6,7 @@ Agents and models.
 
 ## Responsibilities
 
-Credential owns installation credential validation, encrypted persistence, device authorization sessions, and explicitly selected credentials used at runtime. Database registration uses the original position of `credentials`.
+Credential owns installation credential validation, encrypted persistence, device authorization sessions, and explicitly selected credentials used at runtime. The [schema](schema/schema.go) registers the credentials table at installation.
 
 [`httpapi`](httpapi/device_routes.go) serves GitHub and Codex device login. The application HTTP layer supplies the signed-in owner, audit attribution and shared credential error mapping. Device services return the masked credential view for a completed poll.
 
@@ -20,7 +20,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 
 - `api` provides credential inputs and redacted views, projections for model resolution, and Codex renewal records. The runtime resolution port decrypts the selected value internally.
 - `api/device` provides service interfaces, results, session states, and errors for both device authorization flows.
-- Application orchestration schedules Codex login renewal. Credential supplies the original read and compare-and-swap save operations. Sandbox refresh and notification follow their original order.
+- Application orchestration schedules Codex login renewal. Credential provides reads and compare-and-swap writes. Successful renewal triggers sandbox refresh and notification.
 
 ## Allowed dependencies
 

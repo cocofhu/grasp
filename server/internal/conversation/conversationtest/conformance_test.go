@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -90,7 +91,7 @@ func openSQLiteRecords(t *testing.T, seed Seed) Records {
 		}
 	}
 	for _, message := range seed.Messages {
-		row := models.ConversationMessage{
+		row := conversationschema.ConversationMessage{
 			ID: message.ID, SessionID: message.SessionID, Role: models.ConversationMessageRole(message.Role),
 			Content: message.Content, CreatedAt: message.CreatedAt,
 		}

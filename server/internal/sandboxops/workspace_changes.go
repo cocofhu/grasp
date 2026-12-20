@@ -7,31 +7,31 @@ import (
 
 	"gorm.io/gorm"
 
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // WorkspaceChanges connects directory comparisons to their project resident.
 type WorkspaceChanges struct {
 	Records  sandboxrecords.Records
 	Sessions conversationapi.ProjectSessions
-	Bind     func() changes.BindCapture
-	Attach   func(context.Context, uint) (*sandbox.Sandbox, error)
+	Bind     func() capture.BindCapture
+	Attach   func(context.Context, uint) (*gateway.Sandbox, error)
 }
 
-func (p WorkspaceChanges) capture(sb *sandbox.Sandbox, dir string) changesapi.Capture {
+func (p WorkspaceChanges) capture(sb *gateway.Sandbox, dir string) changesapi.Capture {
 	copy := *sb
 	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, dir)
 	return p.Bind().For(&copy)
 }
 
-func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sandbox) {
+func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *gateway.Sandbox) {
 	if p.Bind() == nil {
 		return
 	}
@@ -49,7 +49,7 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *sandbox.Sand
 				return err
 			}
 		}
-		p.capture(sb, dir).Finish(ctx, changes.SpaceScope(spaceID, "", repos))
+		p.capture(sb, dir).Finish(ctx, capture.SpaceScope(spaceID, "", repos))
 		return nil
 	})
 }

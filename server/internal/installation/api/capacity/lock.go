@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 // Lock serializes sandbox admission across control-plane processes.
@@ -25,5 +25,5 @@ func NewLock(db *gorm.DB) *Lock {
 func (l *Lock) Acquire(ctx context.Context) error {
 	return l.db.For(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "key"}},
 		DoUpdates: clause.Assignments(map[string]any{"updated_at": time.Now()}),
-	}).Create(&models.Setting{Key: "internal.sandbox_capacity_lock", UpdatedAt: time.Now()}).Error
+	}).Create(&installationschema.Setting{Key: "internal.sandbox_capacity_lock", UpdatedAt: time.Now()}).Error
 }

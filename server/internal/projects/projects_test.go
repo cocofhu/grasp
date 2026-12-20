@@ -23,12 +23,13 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/schema"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 type repositories map[string]*repositoryapi.Repository
@@ -223,7 +224,7 @@ type fixture struct {
 	db           *gorm.DB
 	workspace    string
 	config       string
-	sb           *sandboxgw.Sandbox
+	sb           *gateway.Sandbox
 	repositories repositories
 	acquire      api.Acquire
 	service      *projects.Service
@@ -267,7 +268,7 @@ func newFixture(t *testing.T, initial ...string) *fixture {
 func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 	t.Helper()
 	f := &fixture{t: t, db: db, workspace: t.TempDir(), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
-	f.sb = &sandboxgw.Sandbox{WorkspaceDir: f.workspace}
+	f.sb = &gateway.Sandbox{WorkspaceDir: f.workspace}
 	write(t, f.config, "[user]\n\tname = test\n\temail = test@example.invalid\n")
 	// Use actual git and the embedded transport script, with all network and
 	// user-level Git configuration redirected to disposable local repositories.
@@ -284,7 +285,7 @@ func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 		f.repositories[name] = &repositoryapi.Repository{ID: name, Name: name, RepoDirName: name, RepoURL: url, DefaultBranch: "main",
 			CommitName: "Tester", CommitEmail: "tester@example.invalid"}
 	}
-	t.Cleanup(sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(gateway.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			return nil, fmt.Errorf("unexpected command %s", command)
 		}
@@ -293,7 +294,7 @@ func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
 		return cmd.CombinedOutput()
 	}))
-	f.acquire = func(_ context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+	f.acquire = func(_ context.Context, user, project string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
 		if user != "alice" || project != f.root.ID || len(repos) != len(initial) {
 			return nil, nil, fmt.Errorf("unexpected acquire %s %s", project, user)
 		}
@@ -397,7 +398,7 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.workspace = moved
-	f.sb = &sandboxgw.Sandbox{WorkspaceDir: moved}
+	f.sb = &gateway.Sandbox{WorkspaceDir: moved}
 	if err := svc.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
 		t.Fatalf("repair: %v", err)
 	}
@@ -553,7 +554,7 @@ func TestRetryAfterUncertainDelivery(t *testing.T) {
 	write(t, filepath.Join(web, "local"), "unsaved")
 	// Repeat the same guest operation after a lost SSH response. No work
 	// tree, branch or file is replaced even if the source has moved.
-	result, err := f.sb.PrepareWorktree(t.Context(), sandboxgw.CheckoutInput{Worktree: sandboxgw.Worktree{SpaceID: child.ID,
+	result, err := f.sb.PrepareWorktree(t.Context(), worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: child.ID,
 		RepoDir: "web", URL: f.repositories["web"].RepoURL, Branch: "work"}})
 	if err != nil || result.Error != "" || result.BaseSHA != base || read(t, filepath.Join(web, "price.txt")) != "150\n" ||
 		read(t, filepath.Join(web, "local")) != "unsaved" {
@@ -688,7 +689,7 @@ func TestRestoredCopyDoesNotModifyOriginalAndChecksParentIdentity(t *testing.T) 
 		t.Fatal(err)
 	}
 	f.workspace = restored
-	f.sb = &sandboxgw.Sandbox{WorkspaceDir: restored}
+	f.sb = &gateway.Sandbox{WorkspaceDir: restored}
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
@@ -717,7 +718,7 @@ func TestLateCheckoutCannotRecreateRemovedMember(t *testing.T) {
 			f := newFixture(t, "web", "api")
 			f.service.SetWorkspaceSessions(new(sessionRemoval))
 			var id string
-			wait := func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+			wait := func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
 				list, err := f.service.List(ctx, user)
 				if err != nil {
 					t.Fatal(err)

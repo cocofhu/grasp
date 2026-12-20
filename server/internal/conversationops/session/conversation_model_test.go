@@ -10,18 +10,20 @@ import (
 	"time"
 
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestChatRoutesAreIndependentOfOpeningSelection(t *testing.T) {
 	row := &conversationapi.Session{InitialModelID: "aux", InitialConfigurationID: "opening"}
-	if chatModelID(row) != "" || appliedChatModelID(row) != "" || chatConfigurationID(row) != "" || appliedChatConfigurationID(row) != "" {
+	if selection.ModelID(row) != "" || selection.AppliedModelID(row) != "" || selection.ConfigurationID(row) != "" || selection.AppliedConfigurationID(row) != "" {
 		t.Fatal("an explicit default inherited the opening route")
 	}
 	row.CurrentConfigurationID, row.CurrentModelID = "next", "new"
 	row.AppliedConfigurationID, row.AppliedModelID = "running", "active"
-	if chatConfigurationID(row) != "next" || chatModelID(row) != "new" || appliedChatConfigurationID(row) != "running" || appliedChatModelID(row) != "active" {
+	if selection.ConfigurationID(row) != "next" || selection.ModelID(row) != "new" || selection.AppliedConfigurationID(row) != "running" || selection.AppliedModelID(row) != "active" {
 		t.Fatal("the next turn changed the active route")
 	}
 }
@@ -37,14 +39,14 @@ func TestConversationSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	if err := db.First(&beforeCfg, "id = ?", "sandbox-fixture").Error; err != nil {
 		t.Fatal(err)
 	}
-	row := &models.Conversation{
+	row := &conversationschema.Conversation{
 		ID: "s-model", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
 		InitialModelID: "aux", CurrentModelID: "aux",
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, err := conversation.SetCurrentModelSettings(context.Background(), row.ID, "alice", new("nope"), nil, nil)
+	_, err := conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, new("nope"), nil, nil)
 	var se *ConversationError
 	if !errors.As(err, &se) || se.Code != "model_not_in_configuration" {
 		t.Fatalf("outside model: %v", err)
@@ -64,7 +66,7 @@ func TestConversationSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	if !reflect.DeepEqual(beforeCfg.Binding, afterCfg.Binding) {
 		t.Fatalf("model configuration changed: %+v", afterCfg.Binding)
 	}
-	if _, err := conversation.SetCurrentModelSettings(context.Background(), row.ID, "alice", new("aux2"), nil, nil); err != nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, new("aux2"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = conversation.Require(row.ID, "alice")
@@ -74,7 +76,7 @@ func TestConversationSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	if err := db.Model(row).Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conversation.SetCurrentModelSettings(context.Background(), row.ID, "alice", new("aux"), nil, nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, new("aux"), nil, nil); err == nil {
 		t.Fatal("closed session must reject a model change")
 	}
 }

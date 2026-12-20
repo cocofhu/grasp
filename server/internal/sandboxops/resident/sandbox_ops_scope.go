@@ -6,26 +6,26 @@ import (
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // New builds the service.
-func New(db *gorm.DB, mgr *sandbox.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
+func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
 	s.sessions = conversation.ProjectSessions(db)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
-	s.archives = sandboxops.RecoveryArchives{Store: func() sandboxbackup.Store { return s.backups }}
+	s.archives = sandboxops.RecoveryArchives{Store: func() archive.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.workspaceCapture = sandboxops.WorkspaceChanges{
-		Records: sandboxRows, Sessions: s.sessions, Bind: func() changes.BindCapture { return s.changes }, Attach: s.conversationHandle,
+		Records: sandboxRows, Sessions: s.sessions, Bind: func() capture.BindCapture { return s.changes }, Attach: s.conversationHandle,
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeConversationPausedHook,

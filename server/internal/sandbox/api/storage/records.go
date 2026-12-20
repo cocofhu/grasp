@@ -22,7 +22,7 @@ type Records interface {
 	Archives
 	Recovery
 	Residents
-	SessionRecovery
+	Reconciliation
 }
 
 func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
@@ -68,7 +68,7 @@ type Startup interface {
 type Archives interface {
 	ReadArchive(name string) (string, error)
 	SaveArchive(name, content string) error
-	SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error
+	SaveRecoveryPoints(id uint, points []sandboxrecord.RecoveryPoint) error
 	BeginSave(id uint, kind models.SandboxRecoveryKind) error
 	MarkReleasing(id uint) error
 	StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error
@@ -96,8 +96,8 @@ type Residents interface {
 	RecordPaused(id uint, name string) bool
 }
 
-type SessionRecovery interface {
-	RecordConversationRecovered(id uint, name string, endpoint sandboxapi.ResidentEndpoint) error
-	RecordConversationRecoveryFailure(id uint, message string) error
+type Reconciliation interface {
+	ReconnectResident(id uint, observed, name string, endpoint sandboxapi.ResidentEndpoint) (bool, error)
+	FailReconnect(id uint, observed, message string) (bool, error)
 	RecordBridgePending(id uint, message string)
 }

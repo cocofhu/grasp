@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 func main() {
@@ -23,11 +23,11 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 
-	if err := sandbox.WaitForACPReady(ctx, "127.0.0.1", port, "", 60*time.Second); err != nil {
+	if err := gateway.WaitForACPReady(ctx, "127.0.0.1", port, "", 60*time.Second); err != nil {
 		fmt.Println("not ready:", err)
 		os.Exit(1)
 	}
-	c := sandbox.NewACPClient("127.0.0.1", port).WithSession("/root/workspace", nil)
+	c := gateway.NewACPClient("127.0.0.1", port).WithSession("/root/workspace", nil)
 	if err := c.Connect(ctx); err != nil {
 		fmt.Println("connect:", err)
 		os.Exit(1)

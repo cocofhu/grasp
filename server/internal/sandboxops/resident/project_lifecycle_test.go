@@ -11,9 +11,12 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 func TestProjectAllocationRetriesOnlyFailedStarts(t *testing.T) {
@@ -38,11 +41,15 @@ func TestProjectAllocationRetriesOnlyFailedStarts(t *testing.T) {
 	if id != row.ID {
 		t.Fatal("new allocation for failed start")
 	}
-	sb, release, err := svc.AcquireProject(ctx, "alice", "project", nil)
+	client, release, err := svc.AcquireProject(ctx, "alice", "project", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	release()
+	sb, ok := client.(*gateway.Sandbox)
+	if !ok {
+		t.Fatalf("unexpected project client %T", client)
+	}
 	if sb.WorkspaceDir != svc.WorkspaceDir() || sb.Password == "" || sb.Password == row.Token {
 		t.Fatal("retry did not rotate guest secret or preserve workspace")
 	}
@@ -53,7 +60,7 @@ func TestProjectAllocationRetriesOnlyFailedStarts(t *testing.T) {
 	if _, err = svc.ProjectSandbox(ctx, "bob", "project", nil); err == nil {
 		t.Fatal("different owner could access project")
 	}
-	if err = db.Model(&models.Sandbox{}).Where("id = ?", id).Update("cleanup_pending", true).Error; err != nil {
+	if err = db.Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("cleanup_pending", true).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err = svc.ProjectSandbox(ctx, "alice", "project", nil); err == nil {
@@ -74,9 +81,9 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &agentcapabilities.AgentCapabilities{Tools: []string{agentcapabilities.ToolAgentHandoff}}}
-	makeChat := func(name string) models.Conversation {
+	makeChat := func(name string) conversationschema.Conversation {
 		t.Helper()
-		row := models.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.ConversationStatusRunning}
+		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.ConversationStatusRunning}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +180,7 @@ func TestProjectBridgeRejectsMisboundDirectories(t *testing.T) {
 func TestProjectValidatorRunsBeforePublishingRecovery(t *testing.T) {
 	f := newStopFixture(t)
 	saved := f.stop(t)
-	f.sbx.SetProjectValidator(func(_ context.Context, user, project string, sb *sandbox.Sandbox) error {
+	f.sbx.SetProjectValidator(func(_ context.Context, user, project string, sb worktree.Validator) error {
 		if user != "alice" || project != saved.ProjectID || sb == nil {
 			t.Fatal("invalid restore target")
 		}
@@ -195,7 +202,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	svc := newSandboxService(t, db, ds)
 	seed := func(name string, status models.SandboxStatus) uint {
 		t.Helper()
-		row := models.Sandbox{Name: name, ProjectID: &name, ProjectOwner: "alice", Status: status}
+		row := sandboxschema.Sandbox{Name: name, ProjectID: &name, ProjectOwner: "alice", Status: status}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +212,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	paused := seed(sandboxtest.LocalID("paused"), models.SandboxStatusStopped)
 	failed := seed("failed", models.SandboxStatusCreating)
 	ds.setStatus("guest", "running")
-	ds.fg.SetLabel("guest", sandbox.CorrelationNameKey(), "reservation")
+	ds.fg.SetLabel("guest", gateway.CorrelationNameKey(), "reservation")
 	ds.setStatus("paused", "exited")
 	svc.ReconcileOnStartup(t.Context())
 	row, err := svc.Get(reserved)
@@ -240,7 +247,7 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 		t.Fatal("last recovery point could be pruned")
 	}
 	saved := f.stop(t)
-	f.sbx.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("still starting") }
+	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("still starting") }
 	if err := f.sbx.Wake(ctx, saved.SandboxID); err == nil {
 		t.Fatal("reported a ready bridge after failure")
 	}
@@ -271,18 +278,22 @@ func TestProjectReadinessFailureCanBeRetriedWithoutAnAgent(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
-	svc.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("bridge unavailable") }
+	svc.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("bridge unavailable") }
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	if _, _, err := svc.AcquireProject(ctx, "alice", "project", nil); err == nil {
 		t.Fatal("opened a failed guest")
 	}
 	svc = newSandboxService(t, db, &dockerState{})
-	sb, release, err := svc.AcquireProject(ctx, "alice", "project", nil)
+	client, release, err := svc.AcquireProject(ctx, "alice", "project", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
+	sb, ok := client.(*gateway.Sandbox)
+	if !ok {
+		t.Fatalf("unexpected project client %T", client)
+	}
 	if sb.Password == "" || sb.WorkspaceDir == "" {
 		t.Fatal("retried without guest credentials or cwd")
 	}

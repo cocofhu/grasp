@@ -9,6 +9,8 @@ import (
 	"time"
 
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -25,7 +27,7 @@ func TestConversationMessagePageWalksBackByTurn(t *testing.T) {
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	conversation.SetChatterForTest(newGateChat(false))
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +36,7 @@ func TestConversationMessagePageWalksBackByTurn(t *testing.T) {
 	// u1 a1 u2 a2 u3 a3 s4: three turns and a system row.
 	u, a := models.ConversationMessageRoleUser, models.ConversationMessageRoleAssistant
 	for i, role := range []models.ConversationMessageRole{u, a, u, a, u, a, models.ConversationMessageRoleSystem} {
-		row := models.ConversationMessage{ID: fmt.Sprintf("m%d", i), SessionID: view.ID, Role: role, Content: string(role), CreatedAt: at.Add(time.Duration(i) * time.Minute)}
+		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("m%d", i), SessionID: view.ID, Role: role, Content: string(role), CreatedAt: at.Add(time.Duration(i) * time.Minute)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -74,13 +76,13 @@ func TestConversationReadsPreserveSavedTimeline(t *testing.T) {
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	conversation.SetChatterForTest(newGateChat(false))
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
 	events := []json.RawMessage{conversationChunk("g2", "agent_message_chunk", "Hel"), conversationChunk("g2", "agent_message_chunk", "lo")}
-	row := models.ConversationMessage{ID: "reply:g2", SessionID: view.ID, TurnID: "g2", Role: models.ConversationMessageRoleAssistant, Content: "Hello", Events: events}
+	row := conversationschema.ConversationMessage{ID: "reply:g2", SessionID: view.ID, TurnID: "g2", Role: models.ConversationMessageRoleAssistant, Content: "Hello", Events: events}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

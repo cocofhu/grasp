@@ -1,0 +1,60 @@
+/conversations/{id}/changes:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+  get:
+    operationId: listConversationWorkspaceChanges
+    tags: [changes]
+    summary: List workspace changes for an owned Conversation
+    security:
+      - {InstallationSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerConversationMissing'}
+      '409': {$ref: '#/components/responses/WorkspaceChangesBlocked'}
+      '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}
+/conversations/{id}/changes/refresh:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+  post:
+    operationId: refreshConversationWorkspaceChanges
+    tags: [changes]
+    summary: Refresh workspace changes for an owned Conversation
+    security:
+      - {InstallationSession: []}
+    parameters:
+      - {$ref: '#/components/parameters/WorkspaceChangesWorkspaceQuery'}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesViewResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/WorkspaceChangesOwnerConversationMissing'}
+      '409': {$ref: '#/components/responses/WorkspaceChangesBlocked'}
+      '503': {$ref: '#/components/responses/WorkspaceChangesRefreshUnavailable'}
+/conversations/{id}/changes/{snapshotId}/files/{fileId}:
+  parameters:
+    - {$ref: '#/components/parameters/WorkspaceChangesOwnerID'}
+    - {$ref: '#/components/parameters/WorkspaceChangesSnapshotID'}
+    - {$ref: '#/components/parameters/WorkspaceChangesFileID'}
+  get:
+    operationId: getConversationWorkspaceChangeFile
+    tags: [changes]
+    summary: Read a snapshot's file change for an owned Conversation
+    security:
+      - {InstallationSession: []}
+    responses:
+      '200': {$ref: '#/components/responses/WorkspaceChangesFileResponse'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: Missing or inaccessible owner (session_not_found), snapshot, or file (workspace_change_not_found).
+        headers:
+          Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: workspace_change_not_found, message: workspace change not found}
+      '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}

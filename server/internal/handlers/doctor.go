@@ -14,11 +14,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 const (
@@ -73,8 +73,8 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 	switch c.Request.Method {
 	case http.MethodPost:
 		password := uuid.NewString()
-		sb, err := h.Sbx.Manager().Create(c.Request.Context(), sandbox.Spec{
-			Env:    map[string]string{sandbox.BridgePasswordEnv: password},
+		sb, err := h.Sbx.Manager().Create(c.Request.Context(), gateway.Spec{
+			Env:    map[string]string{gateway.BridgePasswordEnv: password},
 			Labels: map[string]string{"approving.doctor": "true"},
 		})
 		if err != nil {

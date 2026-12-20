@@ -3,11 +3,11 @@ package ports
 import (
 	"context"
 
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
 // Sandbox serves sandbox connections, observations, and lifecycle commands.
@@ -34,7 +34,7 @@ type SandboxCommands interface {
 	SetKeepAlive(ctx context.Context, id uint, on bool) error
 	Wake(ctx context.Context, id uint) error
 	CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error)
-	EnsureRunning(ctx context.Context, id uint) (*sandboxgw.Sandbox, bool, error)
+	EnsureRunning(ctx context.Context, id uint) (*gateway.Sandbox, bool, error)
 	EnsureRunningByName(ctx context.Context, name string) error
 	Stop(ctx context.Context, id uint) error
 }
@@ -43,16 +43,16 @@ type SandboxCommands interface {
 type SandboxConnections interface {
 	ACPUpstream(ctx context.Context, id uint) (string, error)
 	IDEUpstream(ctx context.Context, id uint) (string, error)
-	Manager() *sandboxgw.Manager
-	OpenTerminal(ctx context.Context, id uint) (*sandboxgw.SSHTerminal, error)
+	Manager() *gateway.Manager
+	OpenTerminal(ctx context.Context, id uint) (*gateway.SSHTerminal, error)
 }
 
 // SandboxDesktop reads and updates a sandbox desktop.
 type SandboxDesktop interface {
-	DesktopClipboardState(ctx context.Context, id uint, session *sandboxgw.BridgeSession, after sandboxgw.DesktopClipboardState) (sandboxgw.DesktopClipboardState, error)
-	DesktopStatus(ctx context.Context, id uint) (sandboxgw.DesktopStatus, error)
-	SetDesktopClipboard(ctx context.Context, id uint, session *sandboxgw.BridgeSession, text string) (sandboxgw.DesktopClipboardState, error)
-	SetDesktopControl(ctx context.Context, id uint, holder string, client string) (sandboxgw.DesktopStatus, error)
+	DesktopClipboardState(ctx context.Context, id uint, session *gateway.BridgeSession, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error)
+	DesktopStatus(ctx context.Context, id uint) (gateway.DesktopStatus, error)
+	SetDesktopClipboard(ctx context.Context, id uint, session *gateway.BridgeSession, text string) (gateway.DesktopClipboardState, error)
+	SetDesktopControl(ctx context.Context, id uint, holder string, client string) (gateway.DesktopStatus, error)
 }
 
 // SandboxLogs reads live and archived sandbox logs.

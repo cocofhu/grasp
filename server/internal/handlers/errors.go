@@ -10,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/chatsession"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -20,6 +19,7 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 var (
@@ -34,13 +34,13 @@ var serviceErrorCodes = []struct {
 	err  error
 	code apperr.Code
 }{
-	{chatsession.ErrItemIDRequired, apperr.QueueItemIDRequired},
-	{chatsession.ErrItemIDsRequired, apperr.QueueOrderRequired},
-	{chatsession.ErrRemoveActive, apperr.QueueItemCannotRemove},
-	{chatsession.ErrItemCountMismatch, apperr.QueueOrderIncomplete},
-	{chatsession.ErrDuplicateItemID, apperr.QueueOrderDuplicate},
-	{chatsession.ErrNotFound, apperr.TurnNotFound},
-	{chatsession.ErrItemActive, apperr.QueueItemActive},
+	{turnqueue.ErrItemIDRequired, apperr.QueueItemIDRequired},
+	{turnqueue.ErrItemIDsRequired, apperr.QueueOrderRequired},
+	{turnqueue.ErrRemoveActive, apperr.QueueItemCannotRemove},
+	{turnqueue.ErrItemCountMismatch, apperr.QueueOrderIncomplete},
+	{turnqueue.ErrDuplicateItemID, apperr.QueueOrderDuplicate},
+	{turnqueue.ErrNotFound, apperr.TurnNotFound},
+	{turnqueue.ErrItemActive, apperr.QueueItemActive},
 	{artifactapi.ErrNotFound, apperr.ArtifactRecordNotFound},
 	{profile.ErrInvalidAgentName, apperr.AgentNameInvalid},
 	{profile.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},

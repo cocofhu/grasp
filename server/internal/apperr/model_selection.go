@@ -1,6 +1,14 @@
 package apperr
 
-import "net/http"
+import (
+	"fmt"
+	"net/http"
+)
+
+// NewAgentNotFound reports a missing catalog entry to session and handoff callers.
+func NewAgentNotFound(name string) *Error {
+	return New(http.StatusBadRequest, AgentNotFound, fmt.Sprintf("agent %q not found", name), map[string]any{"agent": name})
+}
 
 // NewModelNotInConfiguration reports a rejected model selection.
 func NewModelNotInConfiguration() *Error {

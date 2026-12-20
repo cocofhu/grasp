@@ -8,9 +8,9 @@ import (
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 const (
@@ -70,24 +70,24 @@ type QueueHooks struct {
 	BeforeTurn   func(*Turn, <-chan struct{})
 	CancelTurn   func()
 	SteerTarget  func() (sandboxID uint, running bool)
-	Backend      func() any
+	Steer        func(context.Context, uint, string, []models.PromptImage, func() bool) turnqueue.SteerResult
 }
 
 // NewQueue builds the single FIFO and replay stream for a Conversation.
-func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, hooks QueueHooks) (*chatsession.Session[*Turn], *chatsession.Stream) {
-	stream := chatsession.NewFoldingStream(streamBuffer, acpchunk.Folder{})
+func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hooks QueueHooks) (*turnqueue.Session[*Turn], *turnqueue.Stream) {
+	stream := turnqueue.NewFoldingStream(streamBuffer, acpchunk.Folder{})
 	pending = pending.Fenced()
-	cfg := chatsession.Config[*Turn]{
+	cfg := turnqueue.Config[*Turn]{
 		ExpectSnapshot: pending.Expect,
 		Capacity:       queueCapacity,
 		Full:           apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil),
 		Language:       language,
-		View: func(q *Turn) chatsession.ItemView {
-			return chatsession.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
+		View: func(q *Turn) turnqueue.ItemView {
+			return turnqueue.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 		},
 		Execute:       hooks.Execute,
 		Publish:       hooks.Publish,
-		Persist:       chatsession.Persister(pending, id, func(q *Turn) string { return q.ID }),
+		Persist:       turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
 		ValidateOrder: validateTurnOrder,
 		MarkCancel: func(q *Turn) (*Turn, bool) {
 			if q.ResumeStartedAt.IsZero() {
@@ -113,23 +113,23 @@ func NewQueue(id string, language lang.Tag, pending *chatsession.PendingStore, h
 		},
 		BeforeTurn: hooks.BeforeTurn,
 		CancelTurn: hooks.CancelTurn,
-		SteerTurn: func(ctx context.Context, active, q *Turn, claim func(*Turn) bool) chatsession.SteerResult {
+		SteerTurn: func(ctx context.Context, active, q *Turn, claim func(*Turn) bool) turnqueue.SteerResult {
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.
 			if !running {
-				return chatsession.SteerDeferred
+				return turnqueue.SteerDeferred
 			}
-			if !q.joinsRunningTurn() {
-				return chatsession.SteerRejected
+			if hooks.Steer == nil || !q.joinsRunningTurn() {
+				return turnqueue.SteerRejected
 			}
-			return steerSandboxTurn(ctx, hooks.Backend(), sid, q.Text, q.Images, func() bool {
+			return hooks.Steer(ctx, sid, q.Text, q.Images, func() bool {
 				marked := *q
 				marked.SteerTargetID = active.ID
 				return claim(&marked)
 			})
 		},
 	}
-	return chatsession.New(cfg), stream
+	return turnqueue.New(cfg), stream
 }
 
 // ReceiptKey attaches the admission key only to direct user submissions.

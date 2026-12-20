@@ -7,9 +7,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
 	"gorm.io/gorm"
+
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func TestConversationPreviewTranscriptKeepsLiveProcessBeforeTextAndQueue(t *testing.T) {
@@ -18,7 +20,7 @@ func TestConversationPreviewTranscriptKeepsLiveProcessBeforeTextAndQueue(t *test
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	gate := newGateChat(true)
 	conversation.SetChatterForTest(gate)
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func TestConversationPreviewTranscriptKeepsLiveProcessBeforeTextAndQueue(t *test
 	if got := conversation.PreviewPending(view.ID); len(got) != 2 || got[0].Content != "second queued" || got[1].Content != "first queued" {
 		t.Fatalf("public queue lost the server order: %+v", got)
 	}
-	if err := db.Create(&models.ConversationMessage{ID: "saved-reply", SessionID: view.ID, Role: "assistant", Content: "Saved"}).Error; err != nil {
+	if err := db.Create(&conversationschema.ConversationMessage{ID: "saved-reply", SessionID: view.ID, Role: "assistant", Content: "Saved"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	rows, _, err = conversation.PreviewTranscript(view.ID, "alice")

@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 func TestFailedProjectReservationReleasesAndReacquiresCapacity(t *testing.T) {
@@ -81,11 +81,11 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	check()
 	ds.fg.FailList = false
 	ds.fg.SetStatus("actual", "pending")
-	ds.fg.SetLabel("actual", sandbox.CorrelationNameKey(), row.Name)
+	ds.fg.SetLabel("actual", gateway.CorrelationNameKey(), row.Name)
 	svc.RecoverProjectSandboxes(t.Context())
 	check()
 	ds.fg.SetStatus("actual", "running")
-	svc.conversationBridgeReady = func(context.Context, *sandbox.Sandbox) error { return errors.New("preparing") }
+	svc.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("preparing") }
 	svc.RecoverProjectSandboxes(t.Context())
 	check()
 	svc.conversationBridgeReady = bridgeAlwaysReady
@@ -183,7 +183,7 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 			}
 			ds.fg.Driver = "e2b"
 			ds.fg.SetStatus(actual, "stopped")
-			ds.fg.SetLabel(actual, sandbox.CorrelationNameKey(), row.Name)
+			ds.fg.SetLabel(actual, gateway.CorrelationNameKey(), row.Name)
 			svc.ReconcileOnStartup(ctx)
 			svc.RecoverProjectSandboxes(ctx)
 			if cap, err := svc.Capacity(); err != nil || cap.Used != 0 {

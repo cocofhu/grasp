@@ -11,8 +11,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // TestConversationQueueEditsSurviveRestart mirrors TestConversationQueuedTurnsSurviveRestart.
@@ -50,7 +51,7 @@ func TestConversationQueueEditsSurviveRestart(t *testing.T) {
 			if failNext.Load() {
 				t.Fatal("write fault was not injected")
 			}
-			if tc.fail && !errors.Is(reported, chatsession.ErrPendingSave) || !tc.fail && reported != nil {
+			if tc.fail && !errors.Is(reported, turnqueue.ErrPendingSave) || !tc.fail && reported != nil {
 				t.Fatalf("unexpected error after queue edit: %v", reported)
 			}
 			assertQueueAfterRestart(t, conversation, db, id, tc.want)
@@ -58,7 +59,7 @@ func TestConversationQueueEditsSurviveRestart(t *testing.T) {
 	}
 }
 
-func assertQueueAfterRestart(t *testing.T, conversation *ConversationService, db *gorm.DB, id string, want int) {
+func assertQueueAfterRestart(t *testing.T, conversation *Service, db *gorm.DB, id string, want int) {
 	t.Helper()
 	total, started := pendingTurnCount(t, conversation, id)
 	q := conversation.findQueue(id)
@@ -71,10 +72,10 @@ func assertQueueAfterRestart(t *testing.T, conversation *ConversationService, db
 	}
 }
 
-func restoredQueuePrompts(t *testing.T, conversation *ConversationService, db *gorm.DB, id string) []string {
+func restoredQueuePrompts(t *testing.T, conversation *Service, db *gorm.DB, id string) []string {
 	t.Helper()
 	// No later mutation in the old process can repair the snapshot.
-	restarted := NewConversationService(db, conversation.sbx, conversation.agents, conversation.repositories)
+	restarted := New(db, conversation.sbx, conversation.agents, conversation.repositories)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
 	restarted.RestoreQueuedTurns()
@@ -84,7 +85,7 @@ func restoredQueuePrompts(t *testing.T, conversation *ConversationService, db *g
 	return after.seen()
 }
 
-func blockedConversationForQueueEdit(t *testing.T) (*ConversationService, *gorm.DB, string, *atomic.Bool) {
+func blockedConversationForQueueEdit(t *testing.T) (*Service, *gorm.DB, string, *atomic.Bool) {
 	t.Helper()
 	var failNext atomic.Bool
 	before := newRestoreChat(true)
@@ -103,7 +104,7 @@ func blockedConversationForQueueEdit(t *testing.T) (*ConversationService, *gorm.
 	return conversation, db, id, &failNext
 }
 
-func newConversationForQueueEdit(t *testing.T, before conversationChatter, failSave func() bool) (*ConversationService, *gorm.DB, string) {
+func newConversationForQueueEdit(t *testing.T, before conversationChatter, failSave func() bool) (*Service, *gorm.DB, string) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
@@ -116,7 +117,7 @@ func newConversationForQueueEdit(t *testing.T, before conversationChatter, failS
 	}); err != nil {
 		t.Fatal(err)
 	}
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestDirectTurnRetiresAfterControllerReplacement(t *testing.T) {
 			if phase == "preparing" {
 				residents = gate
 			}
-			old := NewConversationService(s.db, residents, s.agents, s.repositories)
+			old := New(s.db, residents, s.agents, s.repositories)
 			old.SetProjects(s.projects, s.env)
 			chat := newRestoreChat(true)
 			old.SetChatterForTest(chat)

@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 )
 
-// Tables returns the two identity table groups in their original migration order.
+// Tables returns the account and SSH key tables for a fresh installation.
 func Tables() (identityTables, sshKeyTables []any) {
 	return []any{&store.Installation{}, &store.Account{}, &store.Session{}},
 		[]any{&store.UserSSHKey{}}

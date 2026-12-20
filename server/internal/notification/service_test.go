@@ -10,9 +10,11 @@ import (
 	"gorm.io/gorm"
 
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/notification/api"
+	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
 )
 
 func setupNotificationDB(t *testing.T) *gorm.DB {
@@ -22,9 +24,9 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
-		&models.NotificationRead{},
-		&models.NotificationBaseline{},
-		&models.Conversation{},
+		&notificationschema.NotificationRead{},
+		&notificationschema.NotificationBaseline{},
+		&conversationschema.Conversation{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +35,7 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 
 func seedTerminalSession(t *testing.T, db *gorm.DB, id string, status models.ConversationStatus, title string, started time.Time, durSec int) {
 	t.Helper()
-	if err := db.Create(&models.Conversation{
+	if err := db.Create(&conversationschema.Conversation{
 		ID: id, UserID: "alice", Title: title, Status: status, CreatedAt: started, UpdatedAt: started.Add(time.Duration(durSec) * time.Second),
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -75,7 +77,7 @@ func TestNotificationListFirstAccessHistoryRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var b1, b2 models.NotificationBaseline
+	var b1, b2 notificationschema.NotificationBaseline
 	if err := db.First(&b1, "username = ?", "alice").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +99,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
 	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Hour), 1)
 
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -126,7 +128,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int64
-	db.Model(&models.NotificationRead{}).Where("username = ? AND session_id = ?", "alice", "a").Count(&n)
+	db.Model(&notificationschema.NotificationRead{}).Where("username = ? AND session_id = ?", "alice", "a").Count(&n)
 	if n != 1 {
 		t.Fatalf("idempotent insert grew rows: %d", n)
 	}
@@ -158,7 +160,7 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 		}
 	}
 	var bobReads int64
-	db.Model(&models.NotificationRead{}).Where("username = ?", "bob").Count(&bobReads)
+	db.Model(&notificationschema.NotificationRead{}).Where("username = ?", "bob").Count(&bobReads)
 	if bobReads != 0 {
 		t.Fatalf("bob inherited alice reads: %d", bobReads)
 	}
@@ -170,7 +172,7 @@ func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
 	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Minute), 1)
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -191,19 +193,19 @@ func TestNotificationMarkAllReadScansPool(t *testing.T) {
 		}
 	}
 	var n int64
-	db.Model(&models.NotificationRead{}).Where("username = ?", "alice").Count(&n)
+	db.Model(&notificationschema.NotificationRead{}).Where("username = ?", "alice").Count(&n)
 	if n != 2 {
 		t.Fatalf("expected 2 read rows, got %d", n)
 	}
 
 	// Empty-pool mark-all must not delete existing rows.
-	if err := db.Where("1 = 1").Delete(&models.Conversation{}).Error; err != nil {
+	if err := db.Where("1 = 1").Delete(&conversationschema.Conversation{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.MarkAllRead("alice"); err != nil {
 		t.Fatal(err)
 	}
-	db.Model(&models.NotificationRead{}).Where("username = ?", "alice").Count(&n)
+	db.Model(&notificationschema.NotificationRead{}).Where("username = ?", "alice").Count(&n)
 	if n != 2 {
 		t.Fatalf("empty mark-all cleared rows: %d", n)
 	}
@@ -216,7 +218,7 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db1.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Conversation{}); err != nil {
+	if err := db1.AutoMigrate(&notificationschema.NotificationRead{}, &notificationschema.NotificationBaseline{}, &conversationschema.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
 	svc1 := notification.New(db1, conversation.NewRecords(db1))
@@ -231,11 +233,11 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db2.AutoMigrate(&models.NotificationRead{}, &models.NotificationBaseline{}, &models.Conversation{}); err != nil {
+	if err := db2.AutoMigrate(&notificationschema.NotificationRead{}, &notificationschema.NotificationBaseline{}, &conversationschema.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
 	var n int64
-	db2.Model(&models.NotificationRead{}).Where("username = ? AND session_id = ?", "alice", "persist-me").Count(&n)
+	db2.Model(&notificationschema.NotificationRead{}).Where("username = ? AND session_id = ?", "alice", "persist-me").Count(&n)
 	if n != 1 {
 		t.Fatalf("after reopen rows=%d", n)
 	}
@@ -260,7 +262,7 @@ func TestNotificationListPageBeyondFifty(t *testing.T) {
 		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
 			start.Add(time.Duration(i)*time.Minute), 30)
 	}
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -300,7 +302,7 @@ func TestNotificationListPageFilterAndCounts(t *testing.T) {
 	seedTerminalSession(t, db, "a", "closed", "A", start, 1)
 	seedTerminalSession(t, db, "b", "error", "B", start.Add(time.Minute), 1)
 	seedTerminalSession(t, db, "c", "closed", "C", start.Add(2*time.Minute), 1)
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -336,7 +338,7 @@ func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 		seedTerminalSession(t, db, fmt.Sprintf("session-%02d", i), "closed", fmt.Sprintf("N%d", i),
 			start.Add(time.Duration(i)*time.Minute), 30)
 	}
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -364,7 +366,7 @@ func TestNotificationMarkAllReadBeyondPool(t *testing.T) {
 		}
 	}
 	var n int64
-	db.Model(&models.NotificationRead{}).Where("username = ?", "alice").Count(&n)
+	db.Model(&notificationschema.NotificationRead{}).Where("username = ?", "alice").Count(&n)
 	if n != 60 {
 		t.Fatalf("read rows=%d want 60", n)
 	}
@@ -378,7 +380,7 @@ func TestNotificationListSortsByFinishedDesc(t *testing.T) {
 	bStart := time.Date(2026, 8, 10, 13, 0, 0, 0, time.UTC)
 	seedTerminalSession(t, db, "a", "closed", "A", aStart, 3600)
 	seedTerminalSession(t, db, "b", "error", "B", bStart, 60)
-	if err := db.Create(&models.NotificationBaseline{
+	if err := db.Create(&notificationschema.NotificationBaseline{
 		Username:  "alice",
 		EnabledAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),

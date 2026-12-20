@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
-
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
-func chatSubscriptionWSPair(t *testing.T, ch <-chan chatsession.Event, write func(any) error) (*websocket.Conn, <-chan struct{}) {
+func chatSubscriptionWSPair(t *testing.T, ch <-chan turnqueue.Event, write func(any) error) (*websocket.Conn, <-chan struct{}) {
 	t.Helper()
 	pumpDone := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,9 +58,9 @@ func requirePumpedSocketClosed(t *testing.T, conn *websocket.Conn, pumpDone <-ch
 }
 
 func TestPumpChatSubscriptionClosesWebSocket(t *testing.T) {
-	ch := make(chan chatsession.Event, 1)
+	ch := make(chan turnqueue.Event, 1)
 	conn, pumpDone := chatSubscriptionWSPair(t, ch, nil)
-	ch <- chatsession.Event{Type: chatsession.FrameSession, Event: chatsession.EventTurnDone, Payload: map[string]any{"interrupted": false}}
+	ch <- turnqueue.Event{Type: turnqueue.FrameSession, Event: turnqueue.EventTurnDone, Payload: map[string]any{"interrupted": false}}
 
 	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
 	_, data, err := conn.ReadMessage()
@@ -71,7 +71,7 @@ func TestPumpChatSubscriptionClosesWebSocket(t *testing.T) {
 	if err := json.Unmarshal(data, &frame); err != nil {
 		t.Fatalf("decode forwarded frame: %v", err)
 	}
-	if frame["event"] != chatsession.EventTurnDone || frame["interrupted"] != false {
+	if frame["event"] != turnqueue.EventTurnDone || frame["interrupted"] != false {
 		t.Fatalf("forwarded frame = %#v", frame)
 	}
 
@@ -80,8 +80,8 @@ func TestPumpChatSubscriptionClosesWebSocket(t *testing.T) {
 }
 
 func TestPumpSubscriptionCloseWhileWriteBlocked(t *testing.T) {
-	ch := make(chan chatsession.Event, 1)
-	ch <- chatsession.Event{Type: chatsession.FrameSession, Event: chatsession.EventTurnDone, Payload: map[string]any{}}
+	ch := make(chan turnqueue.Event, 1)
+	ch <- turnqueue.Event{Type: turnqueue.FrameSession, Event: turnqueue.EventTurnDone, Payload: map[string]any{}}
 	writeEntered := make(chan struct{})
 	unblockWrite := make(chan struct{})
 	conn, pumpDone := chatSubscriptionWSPair(t, ch, func(any) error {
@@ -115,8 +115,8 @@ func TestPumpSubscriptionCloseWhileWriteBlocked(t *testing.T) {
 }
 
 func TestPumpChatSubscriptionWriteFailureClosesWebSocket(t *testing.T) {
-	ch := make(chan chatsession.Event, 1)
-	ch <- chatsession.Event{Type: chatsession.FrameSession, Event: chatsession.EventError, Payload: map[string]any{}}
+	ch := make(chan turnqueue.Event, 1)
+	ch <- turnqueue.Event{Type: turnqueue.FrameSession, Event: turnqueue.EventError, Payload: map[string]any{}}
 	writeCalled := make(chan any, 1)
 	writeErr := errors.New("injected write failure")
 	conn, pumpDone := chatSubscriptionWSPair(t, ch, func(v any) error {
@@ -128,7 +128,7 @@ func TestPumpChatSubscriptionWriteFailureClosesWebSocket(t *testing.T) {
 	select {
 	case v := <-writeCalled:
 		frame, ok := v.(map[string]any)
-		if !ok || frame["event"] != chatsession.EventError {
+		if !ok || frame["event"] != turnqueue.EventError {
 			t.Fatalf("written frame = %#v", v)
 		}
 	default:

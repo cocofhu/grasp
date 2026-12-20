@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
@@ -15,10 +16,11 @@ import (
 func TestConversationReferenceEndpoints(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
-	conversation := sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
-	hn.useReferences(t, conversation)
+	conversation := sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	hn.useReferences(t, conversation.References)
+	hn.h.ConversationRefs = conversation.References
 	hn.h.Conversation = conversation
-	for _, row := range []models.Conversation{
+	for _, row := range []conversationschema.Conversation{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: models.ConversationStatusRunning},
 		{ID: "old", UserID: "admin", Title: "登录重构", Status: models.ConversationStatusClosed},
 		{ID: "bob", UserID: "bob", Title: "登录 bob", Status: models.ConversationStatusClosed},

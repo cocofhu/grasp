@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sessionstate"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/sessionstate"
 )
 
 const raw = "starting"
@@ -26,7 +28,7 @@ func usesErrorCodes() {
 	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)
 }
 
-func usesEnums(chat models.Conversation, tool struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
+func usesEnums(chat conversationschema.Conversation, tool struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
 	_ = chat.Status == "running" // want
 	switch chat.Status {
 	case "error": // want
@@ -77,7 +79,7 @@ type sampleRow struct {
 	Name   string
 }
 
-func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, chat models.Conversation, request *http.Request) {
+func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, chat conversationschema.Conversation, request *http.Request) {
 	type runStatus = models.ConversationStatus
 	var status runStatus = models.ConversationStatusRunning
 	_ = (row.Status) == string(status) // want

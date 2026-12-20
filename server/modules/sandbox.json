@@ -21,7 +21,5 @@
     "Sandbox",
     "SandboxLog"
   ],
-  "deps": [
-    "conversation"
-  ]
+  "deps": []
 }

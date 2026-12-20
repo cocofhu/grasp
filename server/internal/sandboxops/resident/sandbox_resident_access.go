@@ -4,10 +4,10 @@ import (
 	"context"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // EffectiveAgent applies the current shared settings to an execution snapshot.
@@ -21,11 +21,11 @@ func (s *Service) LockRecovery(ctx context.Context, id uint) (func(), error) {
 }
 
 // AttachResident returns the existing live guest without waking it.
-func (s *Service) AttachResident(ctx context.Context, id uint) (*sandbox.Sandbox, error) {
+func (s *Service) AttachResident(ctx context.Context, id uint) (*gateway.Sandbox, error) {
 	return s.conversationHandle(ctx, id)
 }
 
-func (s *Service) WorkspaceCaptureBinder() changes.BindCapture {
+func (s *Service) WorkspaceCaptureBinder() capture.BindCapture {
 	return s.changes
 }
 

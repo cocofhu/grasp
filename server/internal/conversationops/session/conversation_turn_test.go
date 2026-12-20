@@ -9,6 +9,9 @@ import (
 
 	"gorm.io/gorm"
 
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -27,12 +30,12 @@ func (c *deliveringChat) ChatWithTimeout(_ context.Context, _ uint, text string,
 	c.prompts = append(c.prompts, text)
 	n := len(c.prompts)
 	c.mu.Unlock()
-	var msg models.ConversationMessage
+	var msg conversationschema.ConversationMessage
 	if err := c.db.Where("session_id = ? AND role = ?", c.sessionID, "user").Order("created_at desc, id desc").First(&msg).Error; err != nil {
 		return nil, nil, err
 	}
 	if n == 1 {
-		c.db.Create(&models.ArtifactDelivery{
+		c.db.Create(&artifactschema.ArtifactDelivery{
 			ID: "d-" + msg.ID, SessionID: c.sessionID, TurnID: msg.ID,
 			ArtifactAttachment: models.ArtifactAttachment{ArtifactID: "a1", Revision: 1, Name: "report.md", Kind: "markdown", SizeBytes: 3},
 		})
@@ -51,9 +54,9 @@ func (c *deliveringChat) prompt(i int) string {
 	return c.prompts[i]
 }
 
-func conversationReply(t *testing.T, db *gorm.DB, turnID string) (models.ConversationMessage, bool) {
+func conversationReply(t *testing.T, db *gorm.DB, turnID string) (conversationschema.ConversationMessage, bool) {
 	t.Helper()
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	err := db.Where("id = ?", "reply:"+turnID).First(&reply).Error
 	return reply, err == nil
 }
@@ -64,7 +67,7 @@ func TestConversationTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
-	v, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	v, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +80,7 @@ func TestConversationTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	if _, err := conversation.SendWithReferences(v.ID, "alice", "send me the report", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	var user models.ConversationMessage
+	var user conversationschema.ConversationMessage
 	waitFor(t, "reply saved", func() bool {
 		if db.Where("session_id = ? AND role = ?", v.ID, "user").First(&user).Error != nil {
 			return false
@@ -95,7 +98,7 @@ func TestConversationTurnDoesNotReplayEarlierMessages(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
-	v, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	v, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +107,7 @@ func TestConversationTurnDoesNotReplayEarlierMessages(t *testing.T) {
 		return err == nil && row.Status == models.ConversationStatusRunning
 	})
 	earlier := time.Now().Add(-time.Minute)
-	for _, m := range []models.ConversationMessage{
+	for _, m := range []conversationschema.ConversationMessage{
 		{ID: "m-old-user", SessionID: v.ID, Role: "user", Content: "build the login page", Status: "ok", CreatedAt: earlier},
 		{ID: "reply:m-old-user", TurnID: "m-old-user", SessionID: v.ID, Role: "assistant", Content: "done", Status: "ok", CreatedAt: earlier.Add(time.Second)},
 	} {
@@ -139,7 +142,7 @@ func TestConversationTurnUsesTheSessionLanguage(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
-	v, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	v, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +151,7 @@ func TestConversationTurnUsesTheSessionLanguage(t *testing.T) {
 		return err == nil && row.Status == models.ConversationStatusRunning
 	})
 	earlier := time.Now().Add(-time.Minute)
-	for _, m := range []models.ConversationMessage{
+	for _, m := range []conversationschema.ConversationMessage{
 		{ID: "m-old-user", SessionID: v.ID, Role: "user", Content: "build the login page", Status: "ok", CreatedAt: earlier},
 		{ID: "reply:m-old-user", TurnID: "m-old-user", SessionID: v.ID, Role: "assistant", Content: "done", Status: "ok", CreatedAt: earlier.Add(time.Second)},
 	} {
@@ -156,7 +159,7 @@ func TestConversationTurnUsesTheSessionLanguage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Model(&models.Conversation{}).Where("id = ?", v.ID).Updates(map[string]any{"agent_language": string(lang.EN)}).Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", v.ID).Updates(map[string]any{"agent_language": string(lang.EN)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	chat := &deliveringChat{db: db, sessionID: v.ID}
@@ -215,7 +218,7 @@ func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int64
-	if err := s.db.Model(&models.ConversationMessage{}).Where("session_id = ?", row.ID).Count(&n).Error; err != nil || n != 0 {
+	if err := s.db.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", row.ID).Count(&n).Error; err != nil || n != 0 {
 		t.Fatalf("deleted transcript returned: %v %d", err, n)
 	}
 }

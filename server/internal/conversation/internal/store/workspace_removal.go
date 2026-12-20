@@ -9,13 +9,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // WorkspaceSessions reads every matching session, including those older than
 // the sidebar's page limit. No work directory or sandbox ID is used as a key.
 func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error) {
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "space_id", "title", "status", "chat_version", "workspace_deleted").
 		Where("user_id = ? AND project_id = ? AND space_id IN ?", user, projectID, ids).
 		Order("id").Find(&rows).Error
@@ -37,7 +38,7 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, r
 			if row.WorkspaceDeleted {
 				continue
 			}
-			change := tx.Model(&models.Conversation{}).
+			change := tx.Model(&conversationschema.Conversation{}).
 				Where("id = ? AND status = ? AND chat_version = ?", row.ID, row.Status, row.ChatVersion).
 				UpdateColumns(map[string]any{
 					"workspace_deleted": true, "status": models.ConversationStatusClosed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", time.Now()),

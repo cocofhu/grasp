@@ -11,10 +11,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codehosting"
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // These transport and guest errors can leave a checkout without a confirmed receipt.
@@ -270,7 +271,7 @@ func applyRetryPick(member *api.Repo, pick api.RetryPick) {
 // Only uncertain checkouts need a sandbox read. A confirmed branch or base
 // error remains excludable offline. Never orphan files after a lost reply.
 func (s *Service) checkAbsent(ctx context.Context, project store.Project, t store.TaskSpace, selected map[string]bool) error {
-	var checks []sandboxgw.CheckoutInput
+	var checks []worktree.CheckoutInput
 	for _, member := range t.Repos {
 		if !selected[member.RepositoryID] {
 			continue
@@ -281,7 +282,7 @@ func (s *Service) checkAbsent(ctx context.Context, project store.Project, t stor
 			if err != nil {
 				return err
 			}
-			checks = append(checks, sandboxgw.CheckoutInput{Worktree: tree, AutoBranch: member.AutoBranch, BaseRef: member.BaseRef})
+			checks = append(checks, worktree.CheckoutInput{Tree: tree, AutoBranch: member.AutoBranch, BaseRef: member.BaseRef})
 		}
 	}
 	if len(checks) == 0 {
@@ -305,7 +306,7 @@ func unavailable() error {
 	return apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox unavailable", nil)
 }
 
-func (s *Service) open(ctx context.Context, project store.Project) (*sandboxgw.Sandbox, func(), error) {
+func (s *Service) open(ctx context.Context, project store.Project) (worktree.Client, func(), error) {
 	if s.acquire == nil {
 		return nil, nil, unavailable()
 	}
@@ -342,8 +343,8 @@ func installed(spaces []store.TaskSpace) map[string]bool {
 
 // New repositories need Git credentials even when the sandbox is already
 // running. Never re-prime the whole sandbox to provision one more repository.
-func (s *Service) refreshGit(ctx context.Context, project store.Project, sb *sandboxgw.Sandbox, ready map[string]bool, candidate string) error {
-	var credentials []sandboxgw.GitCredential
+func (s *Service) refreshGit(ctx context.Context, project store.Project, sb worktree.Credentials, ready map[string]bool, candidate string) error {
+	var credentials []hostingapi.GitCredential
 	for _, base := range project.Repos {
 		if !ready[base.RepositoryID] && base.RepositoryID != candidate {
 			continue
@@ -394,7 +395,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 	defer release()
 	if len(t.Repos) == 0 {
 		err := s.store.Checkout(ctx, t, func() {
-			result, err := sb.PrepareWorktree(ctx, sandboxgw.CheckoutInput{Worktree: sandboxgw.Worktree{SpaceID: t.ID}})
+			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}})
 			t.Ready = err == nil && result.Error == ""
 		})
 		return spaceView(*t), err
@@ -416,7 +417,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			err = s.refreshGit(ctx, project, sb, ready, r.RepositoryID)
 		}
 		if err := s.store.Checkout(ctx, t, func() {
-			var result sandboxgw.CheckoutResult
+			var result worktree.CheckoutResult
 			if err == nil {
 				result, err = sb.PrepareWorktree(ctx, input)
 			}
@@ -438,7 +439,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 	return spaceView(*t), nil
 }
 
-func applyCheckoutResult(r *api.Repo, result sandboxgw.CheckoutResult) {
+func applyCheckoutResult(r *api.Repo, result worktree.CheckoutResult) {
 	r.Error = result.Error
 	if result.BaseSHA != "" {
 		r.BaseSHA = result.BaseSHA
@@ -463,24 +464,24 @@ func markUnconfirmed(t *store.TaskSpace, retry map[string]bool) {
 	}
 }
 
-func (s *Service) checkout(project store.Project, parent, t store.TaskSpace, member api.Repo) (sandboxgw.CheckoutInput, error) {
+func (s *Service) checkout(project store.Project, parent, t store.TaskSpace, member api.Repo) (worktree.CheckoutInput, error) {
 	tree, err := treeOf(project, t, member)
 	if err != nil {
-		return sandboxgw.CheckoutInput{}, err
+		return worktree.CheckoutInput{}, err
 	}
 	repository, err := s.repositories.Get(member.RepositoryID)
 	if err != nil {
-		return sandboxgw.CheckoutInput{}, err
+		return worktree.CheckoutInput{}, err
 	}
 	if repository.RepoURL != tree.URL {
-		return sandboxgw.CheckoutInput{}, conflict("repository location changed")
+		return worktree.CheckoutInput{}, conflict("repository location changed")
 	}
-	input := sandboxgw.CheckoutInput{Worktree: tree, BaseRef: member.BaseRef, AutoBranch: member.AutoBranch, DefaultBranch: repository.DefaultBranch}
+	input := worktree.CheckoutInput{Tree: tree, BaseRef: member.BaseRef, AutoBranch: member.AutoBranch, DefaultBranch: repository.DefaultBranch}
 	if origin := findRepo(parent, member.RepositoryID); origin != nil && origin.Ready {
 		if parent.ID != project.DefaultSpaceID {
 			tree, err := treeOf(project, parent, *origin)
 			if err != nil {
-				return sandboxgw.CheckoutInput{}, err
+				return worktree.CheckoutInput{}, err
 			}
 			input.From = &tree
 		}

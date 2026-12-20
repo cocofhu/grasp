@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
+
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestM4ConversationSocketContract(t *testing.T) {
@@ -369,19 +371,19 @@ func (c *m4ConversationSocketChatter) ChatWithTimeout(ctx context.Context, _ uin
 
 func (*m4ConversationSocketChatter) Cancel(uint) {}
 
-func seedSocketProject(t *testing.T, hn *harness) models.Conversation {
+func seedSocketProject(t *testing.T, hn *harness) conversationschema.Conversation {
 	acp, port := sandboxtest.ACPServer(t)
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port
 	project := "project-m4-conversation-socket-session"
-	sandbox := models.Sandbox{
+	sandbox := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-socket"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
-	session := models.Conversation{ID: "m4-conversation-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.ConversationStatusRunning}
-	seedM4HTTPRows(t, hn, &session, &models.Conversation{ID: "wrong-owner", UserID: "different-user", Status: models.ConversationStatusRunning})
+	session := conversationschema.Conversation{ID: "m4-conversation-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.ConversationStatusRunning}
+	seedM4HTTPRows(t, hn, &session, &conversationschema.Conversation{ID: "wrong-owner", UserID: "different-user", Status: models.ConversationStatusRunning})
 	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
 	return session
 }

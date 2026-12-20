@@ -6,11 +6,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 func (s *Records) terminalSessions(user string) *gorm.DB {
-	return s.db.For(context.Background()).Model(&models.Conversation{}).
+	return s.db.For(context.Background()).Model(&conversationschema.Conversation{}).
 		Where("user_id = ? AND status IN ?", user, []models.ConversationStatus{models.ConversationStatusClosed, models.ConversationStatusError})
 }
 

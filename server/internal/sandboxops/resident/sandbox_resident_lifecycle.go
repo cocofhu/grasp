@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
-func chatUsageResult(chatCtx context.Context, client *sandbox.ACPClient, result *sandbox.ChatResult, err error) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result *gateway.ChatResult, err error) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	if result == nil {
 		return nil, nil, err
 	}
@@ -22,10 +22,10 @@ func chatUsageResult(chatCtx context.Context, client *sandbox.ACPClient, result 
 	// nil error for callers that inspect Interrupted; this usage-only API must
 	// surface an unexpected interruption before discarding that flag. Explicit
 	// cancellation and terminal timeout outcomes retain their existing handling.
-	if err == nil && result.Interrupted && result.StopReason == sandbox.ACPStopUnset && chatCtx.Err() == nil {
+	if err == nil && result.Interrupted && result.StopReason == gateway.ACPStopUnset && chatCtx.Err() == nil {
 		var closed error
 		if !client.IsConnected() {
-			closed = sandbox.ErrConnClosed
+			closed = gateway.ErrConnClosed
 		}
 		if failure := strings.TrimSpace(result.ErrorText); failure == "" {
 			err = prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": closed})
@@ -43,7 +43,7 @@ func chatUsageResult(chatCtx context.Context, client *sandbox.ACPClient, result 
 		switch failure := strings.TrimSpace(result.ErrorText); {
 		case failure != "":
 			err = errors.New(failure)
-		case result.StopReason == sandbox.ACPStopRefusal:
+		case result.StopReason == gateway.ACPStopRefusal:
 			err = prompts.NewError(prompts.StatusTurnRefused, nil)
 		default:
 			err = prompts.NewError(prompts.StatusTurnFailed, nil)

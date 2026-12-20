@@ -52,3 +52,10 @@ func (c *AgentCapabilities) Clone() *AgentCapabilities {
 	}
 	return &AgentCapabilities{Tools: slices.Clone(c.Tools)}
 }
+
+// GraspDesktopBin is where the runtime bundle installs grasp-desktop inside a
+// sandbox. Absolute so CLIs started without the profile PATH still find it.
+const GraspDesktopBin = "/opt/grasp-runtime/current/bin/grasp-desktop"
+
+// GraspToolMCP is reserved for the authenticated conversation endpoint.
+const GraspToolMCP = "grasp-tool"

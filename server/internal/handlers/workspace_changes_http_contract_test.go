@@ -14,12 +14,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/changes/changestest"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-	"github.com/cocofhu/grasp/internal/workspacechanges/workspacechangestest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 const changesPrivateCache = "private, no-store"
@@ -52,12 +55,12 @@ func seedWorkspaceChangesContractRows(t *testing.T, hn *harness, rows ...any) {
 	for _, row := range rows {
 		var err error
 		switch row := row.(type) {
-		case *workspacechangestest.Baseline:
-			err = workspacechangestest.CreateBaseline(hn.db, row)
-		case *workspacechangestest.Snapshot:
-			err = workspacechangestest.CreateSnapshot(hn.db, row)
-		case *workspacechangestest.Content:
-			err = workspacechangestest.CreateContent(hn.db, row)
+		case *changestest.Baseline:
+			err = changestest.CreateBaseline(hn.db, row)
+		case *changestest.Snapshot:
+			err = changestest.CreateSnapshot(hn.db, row)
+		case *changestest.Content:
+			err = changestest.CreateContent(hn.db, row)
 		default:
 			err = hn.db.Create(row).Error
 		}
@@ -88,13 +91,13 @@ func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
 		t.Fatal(err)
 	}
 	var req struct {
-		Operation    string                       `json:"operation"`
-		Repositories []sandbox.WorkspaceTreeQuery `json:"repositories"`
+		Operation    string           `json:"operation"`
+		Repositories []worktree.Query `json:"repositories"`
 	}
 	if err := json.Unmarshal(raw, &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.Operation != "capture" || len(req.Repositories) != 1 || req.Repositories[0] != (sandbox.WorkspaceTreeQuery{Directory: "repository"}) {
+	if req.Operation != "capture" || len(req.Repositories) != 1 || req.Repositories[0] != (worktree.Query{Directory: "repository"}) {
 		t.Fatalf("unexpected refresh capture request: %+v", req)
 	}
 }
@@ -103,51 +106,51 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	t.Helper()
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	repos := []reporef.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
-	trees := map[string]workspacechangestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
+	trees := map[string]changestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
 	project := "project"
-	conversationSandbox := models.Sandbox{Name: sandboxtest.LocalID("conversation-checkout"), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
+	conversationSandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-checkout"), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
 	seedWorkspaceChangesContractRows(t, hn, &conversationSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
-		&models.Conversation{ID: "changes-conversation", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
-		&models.Conversation{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
-		&models.Conversation{ID: "child", UserID: "admin", ProjectID: project, SpaceID: "child", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
-		&models.Conversation{ID: "empty", UserID: "admin", ProjectID: project, SpaceID: "empty", Status: models.ConversationStatusRunning},
-		&models.Conversation{ID: "changes-hidden", UserID: "other-account", ProjectID: "other", SpaceID: "other", Repos: repos, Status: models.ConversationStatusRunning},
-		&workspacechangestest.Baseline{SpaceID: "shared", Trees: trees},
+		&conversationschema.Conversation{ID: "changes-conversation", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "child", UserID: "admin", ProjectID: project, SpaceID: "child", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "empty", UserID: "admin", ProjectID: project, SpaceID: "empty", Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "changes-hidden", UserID: "other-account", ProjectID: "other", SpaceID: "other", Repos: repos, Status: models.ConversationStatusRunning},
+		&changestest.Baseline{SpaceID: "shared", Trees: trees},
 	)
 	hn.fg.Seed(conversationSandbox.Name)
 
 	linesAdded, linesDeleted := 2, 0
-	repository := workspacechangestest.Repository{
+	repository := changestest.Repository{
 		Name: "Repository", Directory: "repository", Branch: "topic", BaseBranch: "main",
 		BaseSHA: "base-head", HeadSHA: "new-head", From: "base-tree", To: "new-tree",
 		Added: linesAdded, Deleted: linesDeleted, FileCount: 2,
-		Files: []workspacechangestest.Path{
+		Files: []changestest.Path{
 			{ID: "changed-text", Path: "docs/after.md", PreviousPath: "docs/before.md", Status: models.WorkspaceChangeStatusRenamed,
 				Added: &linesAdded, Deleted: &linesDeleted, HasPatch: true, HasBefore: true, HasAfter: true},
 			{ID: "changed-binary", Path: "assets/binary.dat", Status: models.WorkspaceChangeStatusModified},
 		},
 	}
-	conversation := workspacechangestest.Snapshot{
+	conversation := changestest.Snapshot{
 		ID: "conversation-current", SpaceID: "shared",
-		Workspace: "shared", CapturedAt: stamp, Repos: []workspacechangestest.Repository{repository},
+		Workspace: "shared", CapturedAt: stamp, Repos: []changestest.Repository{repository},
 	}
 	seedWorkspaceChangesContractRows(t, hn, &conversation,
-		&workspacechangestest.Content{SnapshotID: conversation.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+conversation\n"), After: []byte("conversation\n")},
+		&changestest.Content{SnapshotID: conversation.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+conversation\n"), After: []byte("conversation\n")},
 	)
 }
 
 func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
-	module := workspacechangestest.NewModule(hn.db)
+	module := changestest.NewModule(hn.db)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Bind)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0
 	captureFailed := false
-	t.Cleanup(sandbox.SetExecHook(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
+	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			t.Fatalf("unexpected sandbox command: %s", command)
 		}

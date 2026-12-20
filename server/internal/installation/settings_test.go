@@ -10,8 +10,8 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/installation/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 type fakeSbxTuner struct {
@@ -54,10 +54,10 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if sbx.max != 8 || sbx.idleTTL != 45*time.Minute {
 		t.Fatalf("apply: sbx=%+v", sbx)
 	}
-	if got := sandbox.DefaultMemoryMB(); got != 12288 {
+	if got := gateway.DefaultMemoryMB(); got != 12288 {
 		t.Fatalf("sandbox memory default: got %d, want 12288", got)
 	}
-	if got := sandbox.AgentIdleTimeout(); got != 30*time.Minute {
+	if got := gateway.AgentIdleTimeout(); got != 30*time.Minute {
 		t.Fatalf("agent idle: got %s, want 30m", got)
 	}
 	late := NewSettingsService(db, nil, config.GetConfig)
@@ -86,7 +86,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.apply()
-	if sandbox.DefaultMemoryMB() != 0 {
+	if gateway.DefaultMemoryMB() != 0 {
 		t.Fatal("saved zero did not clear the memory override on update and restart")
 	}
 
@@ -98,8 +98,8 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MemoryMB: 4096}})
-	before := sandbox.DefaultMemoryMB()
-	t.Cleanup(func() { sandbox.SetDefaultMemoryMB(before) })
+	before := gateway.DefaultMemoryMB()
+	t.Cleanup(func() { gateway.SetDefaultMemoryMB(before) })
 	t.Setenv("GRASP_SANDBOX_MEMORY_MB", "4096")
 	svc := NewSettingsService(db, nil, config.GetConfig)
 	items := svc.Effective()
@@ -118,7 +118,7 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	if _, err := svc.UpdateWithBrand(map[string]int{api.KeySandboxMemoryMB: 8192}, api.BrandPatch{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := sandbox.DefaultMemoryMB(); got != 4096 {
+	if got := gateway.DefaultMemoryMB(); got != 4096 {
 		t.Fatalf("apply should keep env value, got %d", got)
 	}
 }
@@ -137,7 +137,7 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 		}
 	}
 	svc.apply()
-	if got := sandbox.AgentIdleTimeout(); got != 90*time.Second {
+	if got := gateway.AgentIdleTimeout(); got != 90*time.Second {
 		t.Fatalf("agent idle: got %s, want 90s", got)
 	}
 }
@@ -148,10 +148,10 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "")
-	previousIdle, previousMemory := sandbox.AgentIdleTimeout(), sandbox.DefaultMemoryMB()
+	previousIdle, previousMemory := gateway.AgentIdleTimeout(), gateway.DefaultMemoryMB()
 	t.Cleanup(func() {
-		sandbox.SetAgentIdleTimeout(previousIdle)
-		sandbox.SetDefaultMemoryMB(previousMemory)
+		gateway.SetAgentIdleTimeout(previousIdle)
+		gateway.SetDefaultMemoryMB(previousMemory)
 	})
 
 	current := &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}}
@@ -164,7 +164,7 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 		t.Fatalf("reloaded agent idle: got %d minutes, want 3", got)
 	}
 	svc.apply()
-	if got := sandbox.AgentIdleTimeout(); got != 137*time.Second {
+	if got := gateway.AgentIdleTimeout(); got != 137*time.Second {
 		t.Fatalf("applied agent idle: got %s, want 137s", got)
 	}
 }

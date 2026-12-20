@@ -15,10 +15,12 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
@@ -29,10 +31,10 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := "deliveries"
-	sb := models.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
 	token := mcp.NewToken()
-	seedArtifactContractRows(t, h, &models.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
+	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
 		ProjectID: project, SpaceID: "root", Status: models.ConversationStatusRunning, SandboxID: sb.ID})
 	arts := artifact.New(h.db, 0).Store
 	arts.LockSession = conversation.NewRecords(h.db).LockSession
@@ -113,7 +115,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if _, isErr, _ = call("send_artifact", map[string]any{"artifact_id": "missing"}, token); !isErr {
 		t.Fatal("sent unknown artifact")
 	}
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 {
 		t.Fatalf("reply=%+v err=%v", reply, err)
 	}

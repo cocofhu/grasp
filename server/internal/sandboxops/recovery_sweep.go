@@ -3,12 +3,12 @@ package sandboxops
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // RecoverySweep operates on saved cleanup and recovery intent after a restart
@@ -19,7 +19,7 @@ type RecoverySweep struct {
 	Destroy func(context.Context, uint) error
 	Paused  func(uint)
 	Load    func(uint) (RecoveryState, error)
-	Gateway func() *sandbox.Manager
+	Gateway func() *gateway.Manager
 	Keep    func() int
 	Lock    func(context.Context, uint) (func(), error)
 	Prune   func(context.Context, uint)

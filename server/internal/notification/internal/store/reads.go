@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
+	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
 )
 
 type Store struct{ db database.Handle }
@@ -18,7 +18,7 @@ type Store struct{ db database.Handle }
 func New(db *gorm.DB) Store { return Store{db: database.NewHandle(db)} }
 
 func (s Store) InsertRead(username, sessionID string) error {
-	row := models.NotificationRead{
+	row := notificationschema.NotificationRead{
 		Username:  username,
 		SessionID: sessionID,
 		ReadAt:    time.Now().UTC(),
@@ -31,7 +31,7 @@ func (s Store) InsertRead(username, sessionID string) error {
 
 func (s Store) EnsureBaseline(username string) (time.Time, error) {
 	db := s.db.For(context.Background())
-	var row models.NotificationBaseline
+	var row notificationschema.NotificationBaseline
 	err := db.Where("username = ?", username).First(&row).Error
 	if err == nil {
 		return row.EnabledAt, nil
@@ -40,7 +40,7 @@ func (s Store) EnsureBaseline(username string) (time.Time, error) {
 		return time.Time{}, err
 	}
 	now := time.Now().UTC()
-	row = models.NotificationBaseline{
+	row = notificationschema.NotificationBaseline{
 		Username:  username,
 		EnabledAt: now,
 		CreatedAt: now,
@@ -59,7 +59,7 @@ func (s Store) ReadSet(username string, sessionIDs []string) (map[string]struct{
 	if len(sessionIDs) == 0 {
 		return out, nil
 	}
-	var rows []models.NotificationRead
+	var rows []notificationschema.NotificationRead
 	if err := s.db.For(context.Background()).Where("username = ? AND session_id IN ?", username, sessionIDs).Find(&rows).Error; err != nil {
 		return nil, err
 	}

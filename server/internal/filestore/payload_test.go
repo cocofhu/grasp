@@ -8,10 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
+	"github.com/cocofhu/grasp/internal/filestore"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
 func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {
@@ -38,11 +41,11 @@ func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {
 
 func TestBinaryPendingPayloadAndInvalidStoredReferences(t *testing.T) {
 	db := fileDB(t)
-	if err := db.AutoMigrate(&models.ChatPendingTurn{}, &models.AuditEvent{}); err != nil {
+	if err := db.AutoMigrate(&turnqueueschema.ChatPendingTurn{}, &auditschema.AuditEvent{}); err != nil {
 		t.Fatal(err)
 	}
 	payload := []byte{0, 255, 1, 9, 0}
-	row := models.ChatPendingTurn{ID: "pending-file", Payload: payload}
+	row := turnqueueschema.ChatPendingTurn{ID: "pending-file", Payload: payload}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +53,7 @@ func TestBinaryPendingPayloadAndInvalidStoredReferences(t *testing.T) {
 	if err := db.Table("chat_pending_turns").Select("payload").Where("id = ?", row.ID).Row().Scan(&stored); err != nil || !filestore.IsRef(stored) {
 		t.Fatalf("SQL=%q err=%v", stored, err)
 	}
-	var got models.ChatPendingTurn
+	var got turnqueueschema.ChatPendingTurn
 	if err := db.First(&got, "id = ?", row.ID).Error; err != nil || !bytes.Equal(got.Payload, payload) {
 		t.Fatalf("payload=%v err=%v", got.Payload, err)
 	}
@@ -78,24 +81,24 @@ func TestReferencesSurviveRestartAndCannotBeInjectedByImageInput(t *testing.T) {
 		return db
 	}
 	db := open()
-	if err := db.AutoMigrate(&models.Artifact{}); err != nil {
+	if err := db.AutoMigrate(&artifactschema.Artifact{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.Artifact{ID: "text", Kind: "text", Content: "retained bytes"}).Error; err != nil {
+	if err := db.Create(&artifactschema.Artifact{ID: "text", Kind: "text", Content: "retained bytes"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var ref string
 	if err := db.Table("artifacts").Select("content").Where("id = ?", "text").Row().Scan(&ref); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.Artifact{ID: "injected", Kind: "image", Content: ref}).Error; err == nil {
+	if err := db.Create(&artifactschema.Artifact{ID: "injected", Kind: "image", Content: ref}).Error; err == nil {
 		t.Fatal("untrusted image input selected a stored object")
 	}
 	sqlDB, _ := db.DB()
 	_ = sqlDB.Close()
 	db = open()
 	t.Cleanup(func() { conn, _ := db.DB(); _ = conn.Close() })
-	var got models.Artifact
+	var got artifactschema.Artifact
 	if err := db.First(&got, "id = ?", "text").Error; err != nil || got.Content != "retained bytes" {
 		t.Fatalf("reopened=%+v err=%v", got, err)
 	}

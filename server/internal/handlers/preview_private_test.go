@@ -8,10 +8,12 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
@@ -22,11 +24,11 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	project := "project"
-	row := models.Sandbox{Name: sandboxtest.LocalID("private-sandbox"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("private-sandbox"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&models.Conversation{ID: "private-session", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&conversationschema.Conversation{ID: "private-session", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)
@@ -84,7 +86,7 @@ func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) 
 	}
 
 	upstreamPort = "5174"
-	if err := hn.db.Model(&models.Sandbox{}).Where("name = ?", sandboxtest.LocalID("private-sandbox")).Update("name", sandboxtest.LocalID("next-generation")).Error; err != nil {
+	if err := hn.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", sandboxtest.LocalID("private-sandbox")).Update("name", sandboxtest.LocalID("next-generation")).Error; err != nil {
 		t.Fatal(err)
 	}
 	if w := serve(hn, httptest.NewRequest(http.MethodGet, "/preview/private-session/5174/", nil)); w.Code != http.StatusGone {

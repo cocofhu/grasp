@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
 func TestSafeRepoName(t *testing.T) {
@@ -28,7 +28,7 @@ func TestRepoNameFromURL(t *testing.T) {
 		"":                                "",
 	}
 	for in, want := range cases {
-		if got := sandbox.RepoNameFromURL(in); got != want {
+		if got := reporef.RepoNameFromURL(in); got != want {
 			t.Errorf("RepoNameFromURL(%q) = %q, want %q", in, got, want)
 		}
 	}

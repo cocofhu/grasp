@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/models"
@@ -59,18 +60,18 @@ func artifactFileKind(name, media string) models.ArtifactKind {
 
 // SaveFile imports bytes from an already-authorized sandbox. File paths never
 // come from the client when serving a download; only the owning record does.
-func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (models.Artifact, error) {
+func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (artifactschema.Artifact, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
-		return models.Artifact{}, errors.New("invalid artifact name")
+		return artifactschema.Artifact{}, errors.New("invalid artifact name")
 	}
 	if sessionID == "" {
-		return models.Artifact{}, errors.New("file does not belong to this session")
+		return artifactschema.Artifact{}, errors.New("file does not belong to this session")
 	}
 	db := s.db.For(ctx)
 	store, err := filestore.FromDB(db)
 	if err != nil {
-		return models.Artifact{}, err
+		return artifactschema.Artifact{}, err
 	}
 	buffer := bufio.NewReader(reader)
 	header, _ := buffer.Peek(512)
@@ -97,16 +98,16 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 	}
 	ref, size, err := store.PutBounded(ctx, buffer, encoding, s.maxFileBytes)
 	if err != nil {
-		return models.Artifact{}, err
+		return artifactschema.Artifact{}, err
 	}
 	_, digest, _ := filestore.Parse(ref)
 	turnID := api.TurnID(ctx)
-	var out models.Artifact
+	var out artifactschema.Artifact
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
 			return err
 		}
-		var existing models.Artifact
+		var existing artifactschema.Artifact
 		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
 		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
 			return findErr
@@ -124,7 +125,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 				out = existing
 				return nil
 			}
-			version := models.ArtifactVersion{ArtifactID: existing.ID, SessionID: sessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
+			version := artifactschema.ArtifactVersion{ArtifactID: existing.ID, SessionID: sessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
 			version.TurnID = existing.TurnID
 			if existing.PathRef != "" {
 				version.Content = existing.PathRef
@@ -135,7 +136,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 			existing.Revision++
 			out = existing
 		} else {
-			out = models.Artifact{ID: "art-" + uuid.NewString(), SessionID: sessionID, Name: name, Revision: 1, CreatedAt: now}
+			out = artifactschema.Artifact{ID: "art-" + uuid.NewString(), SessionID: sessionID, Name: name, Revision: 1, CreatedAt: now}
 		}
 		out.Kind, out.Content, out.PathRef = kind, ref, ref
 		out.TurnID = turnID
@@ -149,7 +150,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 
 // ArtifactFile includes a seekable stream for Range/HEAD/If-Range serving.
 type ArtifactFile struct {
-	Artifact models.Artifact
+	Artifact artifactschema.Artifact
 	Reader   io.ReadSeekCloser
 	MimeType string
 	SHA256   string
@@ -160,7 +161,7 @@ type ArtifactFile struct {
 func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int) (ArtifactFile, error) {
 	db := s.db.For(ctx)
 	var row struct {
-		models.Artifact
+		artifactschema.Artifact
 		Stored string `gorm:"column:content"`
 	}
 	if err := db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
@@ -168,7 +169,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 	}
 	if revision > 0 && revision != row.Revision {
 		var version struct {
-			models.ArtifactVersion
+			artifactschema.ArtifactVersion
 			Stored string `gorm:"column:content"`
 		}
 		if err := db.WithContext(ctx).Table("artifact_versions").Where("artifact_id = ? AND revision = ?", id, revision).Take(&version).Error; err != nil {

@@ -8,6 +8,7 @@ import (
 
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
@@ -19,7 +20,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	}
 	release := sync.OnceFunc(unlock)
 	defer release()
-	in := ConversationTurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []ReferenceInput{}}
+	in := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []refapi.ReferenceInput{}}
 	read := func() conversationopsapi.Receipt {
 		got, err := s.MessageReceipt(t.Context(), row.ID, row.UserID, in.ClientMessageID)
 		if err != nil {
@@ -32,7 +33,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 		err      error
 	}
 	results := make(chan admission, 2)
-	submit := func(input ConversationTurnInput) {
+	submit := func(input conversationopsapi.TurnInput) {
 		response, err := s.QueueTurn(row.ID, row.UserID, input)
 		results <- admission{response, err}
 	}

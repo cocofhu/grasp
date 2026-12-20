@@ -13,8 +13,9 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func fileDB(t *testing.T) *gorm.DB {
@@ -26,7 +27,7 @@ func fileDB(t *testing.T) *gorm.DB {
 	if err = filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&models.Artifact{}, &models.ArtifactVersion{}, &models.ConversationMessage{}); err != nil {
+	if err = db.AutoMigrate(&artifactschema.Artifact{}, &artifactschema.ArtifactVersion{}, &conversationschema.ConversationMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -86,7 +87,7 @@ func TestStoreImmutableBytesAndValidation(t *testing.T) {
 func TestPayloadsOnlyPersistReferencesAndKeepReadSemantics(t *testing.T) {
 	db := fileDB(t)
 	body := "<html>文件正文</html>\n"
-	a := models.Artifact{ID: "a", Name: "page.html", Kind: "html", Content: body, Revision: 3}
+	a := artifactschema.Artifact{ID: "a", Name: "page.html", Kind: "html", Content: body, Revision: 3}
 	if err := db.Create(&a).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestPayloadsOnlyPersistReferencesAndKeepReadSemantics(t *testing.T) {
 	if !filestore.IsRef(stored) || strings.Contains(stored, "html>") {
 		t.Fatalf("SQL contains body: %q", stored)
 	}
-	var got models.Artifact
+	var got artifactschema.Artifact
 	if err := db.First(&got, "id = ?", a.ID).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -111,14 +112,14 @@ func TestImageBytesAndVersionsRoundTrip(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	image := []byte("\x89PNG\r\n\x1a\nimage bytes")
 	encoded := base64.StdEncoding.EncodeToString(image)
-	item := models.Artifact{ID: "image", Name: "shot.png", Kind: "image", Content: encoded, Revision: 7, UpdatedAt: at}
-	version := models.ArtifactVersion{ArtifactID: "image", SessionID: "writer", Kind: "image", Content: encoded, Revision: 2, CreatedAt: at}
+	item := artifactschema.Artifact{ID: "image", Name: "shot.png", Kind: "image", Content: encoded, Revision: 7, UpdatedAt: at}
+	version := artifactschema.ArtifactVersion{ArtifactID: "image", SessionID: "writer", Kind: "image", Content: encoded, Revision: 2, CreatedAt: at}
 	for _, value := range []any{&item, &version} {
 		if err := db.Create(value).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	var got models.Artifact
+	var got artifactschema.Artifact
 	if err := db.Take(&got, "id = ?", item.ID).Error; err != nil || got.Content != encoded || got.Revision != 7 || !got.UpdatedAt.Equal(at) {
 		t.Fatalf("image record=%+v err=%v", got, err)
 	}
@@ -127,7 +128,7 @@ func TestImageBytesAndVersionsRoundTrip(t *testing.T) {
 	if err != nil || !bytes.Equal(raw, image) {
 		t.Fatalf("image bytes=%q err=%v", raw, err)
 	}
-	var stored models.ArtifactVersion
+	var stored artifactschema.ArtifactVersion
 	if err = db.First(&stored).Error; err != nil || stored.Content != encoded || stored.Revision != 2 || stored.SessionID != "writer" || !stored.CreatedAt.Equal(at) {
 		t.Fatalf("version=%+v err=%v", stored, err)
 	}

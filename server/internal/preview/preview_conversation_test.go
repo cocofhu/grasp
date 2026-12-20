@@ -13,40 +13,54 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	preview "github.com/cocofhu/grasp/internal/preview"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
 	"github.com/cocofhu/grasp/internal/previewexpose"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {
 	for _, tc := range []previewAccessCase{
 		{name: "shared resident", wantLookup: true, wantDirect: true, wantBinding: true},
-		{name: "wrong project owner", change: func(sb *models.Sandbox, _ *models.Conversation, _ *agentapi.Agent) { sb.ProjectOwner = "other" }},
-		{name: "unnamed sandbox", change: func(sb *models.Sandbox, _ *models.Conversation, _ *agentapi.Agent) { sb.Name = "" }},
+		{name: "wrong project owner", change: func(sb *sandboxschema.Sandbox, _ *conversationschema.Conversation, _ *agentapi.Agent) {
+			sb.ProjectOwner = "other"
+		}},
+		{name: "unnamed sandbox", change: func(sb *sandboxschema.Sandbox, _ *conversationschema.Conversation, _ *agentapi.Agent) { sb.Name = "" }},
 		{name: "missing session", noSession: true},
-		{name: "previous restart generation", change: func(_ *models.Sandbox, session *models.Conversation, _ *agentapi.Agent) { session.SandboxID++ }},
-		{name: "wrong session", change: func(sb *models.Sandbox, _ *models.Conversation, _ *agentapi.Agent) { sb.ProjectID = nil }},
-		{name: "wrong agent", change: func(_ *models.Sandbox, session *models.Conversation, _ *agentapi.Agent) {
+		{name: "previous restart generation", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
+			session.SandboxID++
+		}},
+		{name: "wrong session", change: func(sb *sandboxschema.Sandbox, _ *conversationschema.Conversation, _ *agentapi.Agent) {
+			sb.ProjectID = nil
+		}},
+		{name: "wrong agent", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
 			session.AgentName = "other-agent"
 		}, wantLookup: true},
-		{name: "closed session", change: func(_ *models.Sandbox, session *models.Conversation, _ *agentapi.Agent) {
+		{name: "closed session", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
 			session.Status = models.ConversationStatusClosed
 		}},
-		{name: "starting session", change: func(_ *models.Sandbox, session *models.Conversation, _ *agentapi.Agent) {
+		{name: "starting session", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
 			session.Status = models.ConversationStatusStarting
 		}},
-		{name: "failed session", change: func(_ *models.Sandbox, session *models.Conversation, _ *agentapi.Agent) {
+		{name: "failed session", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
 			session.Status = models.ConversationStatusError
 		}},
-		{name: "other project", change: func(_ *models.Sandbox, session *models.Conversation, _ *agentapi.Agent) { session.ProjectID = "other" }},
-		{name: "no preview grant", change: func(_ *models.Sandbox, _ *models.Conversation, agent *agentapi.Agent) { agent.Capabilities.Tools = nil }, wantLookup: true, wantBinding: true},
-		{name: "nil capabilities", change: func(_ *models.Sandbox, _ *models.Conversation, agent *agentapi.Agent) { agent.Capabilities = nil }, wantLookup: true, wantBinding: true},
+		{name: "other project", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
+			session.ProjectID = "other"
+		}},
+		{name: "no preview grant", change: func(_ *sandboxschema.Sandbox, _ *conversationschema.Conversation, agent *agentapi.Agent) {
+			agent.Capabilities.Tools = nil
+		}, wantLookup: true, wantBinding: true},
+		{name: "nil capabilities", change: func(_ *sandboxschema.Sandbox, _ *conversationschema.Conversation, agent *agentapi.Agent) {
+			agent.Capabilities = nil
+		}, wantLookup: true, wantBinding: true},
 		{name: "deleted agent", noAgent: true, wantLookup: true},
 		{name: "missing catalog", noCatalog: true, wantLookup: true},
 	} {
@@ -58,12 +72,12 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	project := "shared"
-	sb := models.Sandbox{Name: "shared", ProjectID: &project, ProjectOwner: "owner", Status: "running"}
+	sb := sandboxschema.Sandbox{Name: "shared", ProjectID: &project, ProjectOwner: "owner", Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"chat-a", "chat-b"} {
-		session := models.Conversation{ID: id, ProjectID: project, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: models.ConversationStatusRunning, WorkDir: id}
+		session := conversationschema.Conversation{ID: id, ProjectID: project, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: models.ConversationStatusRunning, WorkDir: id}
 		if err := db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +89,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 		t.Fatal("foreign owner")
 	}
 	for _, id := range []string{"chat-a", "chat-b"} {
-		var session models.Conversation
+		var session conversationschema.Conversation
 		if err := db.Take(&session, "id = ?", id).Error; err != nil || session.PreviewArtifact != id+".html" {
 			t.Fatalf("wrong pin %q: %v", session.PreviewArtifact, err)
 		}
@@ -83,7 +97,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 			t.Fatalf("wrong binding %+v", binding)
 		}
 	}
-	if err := db.Migrator().DropTable(&models.Sandbox{}); err != nil {
+	if err := db.Migrator().DropTable(&sandboxschema.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := svc.ConversationPreviewSession("chat-a", "owner"); ok {
@@ -114,7 +128,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "18081": app.Listener.Addr().String()})
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
 	svc.SetAgentsForTest(agents)
 	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
@@ -132,15 +146,15 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	project := "f"
 	token := mcp.NewToken()
 	host.SetActiveSession(sessionID, agent.Capabilities.Clone(), "")
-	sb := models.Sandbox{Name: sandboxtest.LocalID("sb-conversation"), Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
+	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-conversation"), Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var switched, checked bool
-	t.Cleanup(sandbox.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		script, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, err
@@ -190,7 +204,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 
 type previewAccessCase struct {
 	name        string
-	change      func(*models.Sandbox, *models.Conversation, *agentapi.Agent)
+	change      func(*sandboxschema.Sandbox, *conversationschema.Conversation, *agentapi.Agent)
 	noSession   bool
 	noAgent     bool
 	noCatalog   bool
@@ -207,8 +221,8 @@ func (tc previewAccessCase) check(t *testing.T) {
 		Tools: []string{models.ToolSetPreview},
 	}}
 	project := "f"
-	sb := models.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
-	session := models.Conversation{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	sb := sandboxschema.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
+	session := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	if tc.change != nil {
 		tc.change(&sb, &session, &agent)
 	}

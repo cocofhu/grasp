@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
@@ -15,12 +16,12 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // SetProjectValidator wires the Git owner into cold restore before the first
 // command can run on the new guest.
-func (s *Service) SetProjectValidator(validate func(context.Context, string, string, *sandbox.Sandbox) error) {
+func (s *Service) SetProjectValidator(validate func(context.Context, string, string, worktree.Validator) error) {
 	s.validateWorkspace = validate
 }
 
@@ -47,7 +48,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return row, nil
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: sandbox.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating}
+		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
 				return existing, nil
@@ -56,7 +57,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		}
 	} else {
 		previous := row.Name
-		row.Name, row.Token, row.Status = sandbox.NewContainerName(), mcp.NewToken(), models.SandboxStatusCreating
+		row.Name, row.Token, row.Status = gateway.NewContainerName(), mcp.NewToken(), models.SandboxStatusCreating
 		row.StartState, row.Error = models.SandboxStartNormal, ""
 		if err := s.admitSandbox(func(txCtx context.Context) error {
 			return records.RetryProjectStart(txCtx, previous, row)
@@ -68,23 +69,23 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 	return row, nil
 }
 
-func (s *Service) projectSpec(row *sandboxrecord.Resident, recovering bool) (sandbox.Spec, error) {
+func (s *Service) projectSpec(row *sandboxrecord.Resident, recovering bool) (gateway.Spec, error) {
 	env := maps.Clone(s.env)
 	if env == nil {
 		env = map[string]string{}
 	}
-	sandbox.ApplyPasswords(env, row.Token)
+	gateway.ApplyPasswords(env, row.Token)
 	repos, catalog := runtime.CloneReposWithRepositoryAuth(row.Repos, nil, s.repository)
 	creds, err := runtime.ResolveRepoCredentials(catalog, s.gitCredential)
 	if err != nil {
-		return sandbox.Spec{}, err
+		return gateway.Spec{}, err
 	}
 	// Recovery restores even dirty working trees from a complete archive.
 	delete(env, "GIT_REPOS")
 	if !recovering {
-		sandbox.ApplyRepoEnv(env, repos)
+		gateway.ApplyRepoEnv(env, repos)
 	}
-	spec := sandbox.Spec{Name: row.Name, Env: env, GitCredentials: creds}
+	spec := gateway.Spec{Name: row.Name, Env: env, GitCredentials: creds}
 	return spec.ForProject(), nil
 }
 
@@ -134,7 +135,7 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 
 // AcquireProject serializes recovery, then pins the guest while callers
 // perform Git or setup work. Other chats can enter during a long script.
-func (s *Service) AcquireProject(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandbox.Sandbox, func(), error) {
+func (s *Service) AcquireProject(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
 	row, err := s.ProjectSandbox(ctx, user, projectID, repos)
 	if err != nil {
 		return nil, nil, err

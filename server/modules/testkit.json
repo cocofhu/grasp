@@ -23,11 +23,11 @@
     "internal/previewexpose/previewexposetest",
     "internal/repositories/repositorytest",
     "internal/runtime/adaptertest",
-    "internal/sandboxgw/sandboxtest",
+    "internal/gateway/sandboxtest",
     "internal/share/sharetest",
     "internal/conversation/conversationtest",
     "internal/tokenledger/ledgertest",
-    "internal/workspacechanges/workspacechangestest"
+    "internal/changes/changestest"
   ],
   "tables": [],
   "deps": []

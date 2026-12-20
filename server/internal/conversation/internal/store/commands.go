@@ -8,13 +8,14 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // WriteContextChange persists the next native restart and transcript marker together.
 func (s *Records) WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row models.Conversation
+		var row conversationschema.Conversation
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_id").
 			Where("id = ? AND status IN ?", sessionID, []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).Take(&row).Error; err != nil {
 			return err
@@ -26,10 +27,10 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 			row.ContextID = change.TurnID
 			updates["context_id"] = row.ContextID
 		}
-		if err := tx.Model(&models.Conversation{}).Where("id = ?", sessionID).Updates(updates).Error; err != nil {
+		if err := tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).Updates(updates).Error; err != nil {
 			return err
 		}
-		return tx.Create(&models.ConversationMessage{
+		return tx.Create(&conversationschema.ConversationMessage{
 			ID: change.TurnID, TurnID: change.TurnID, SessionID: sessionID, ContextID: row.ContextID, Role: models.ConversationMessageRoleSystem,
 			Content: change.Text, Status: status,
 		}).Error

@@ -14,6 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -34,7 +35,7 @@ func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) 
 // CountActiveForPlatform counts opening sessions and sessions with an executing turn.
 func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 	var count int64
-	err := s.db.For(ctx).WithContext(ctx).Model(&models.Conversation{}).
+	err := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.session_id = conversations.id AND pending.started = ?))",
 			models.ConversationStatusStarting, models.ConversationStatusRunning, true).
 		Count(&count).Error
@@ -42,7 +43,7 @@ func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 }
 
 func (s *Records) Load(id string) (*api.Session, error) {
-	var row models.Conversation
+	var row conversationschema.Conversation
 	if err := s.connection().Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperr.New(http.StatusNotFound, apperr.SessionNotFound, "conversation not found", nil)
@@ -67,7 +68,7 @@ func (s *Records) Require(id, user string) (*api.Session, error) {
 // SessionLanguage returns the saved language, defaulting independently of the
 // reads that require a session owner.
 func (s *Records) SessionLanguage(id string) lang.Tag {
-	var row models.Conversation
+	var row conversationschema.Conversation
 	if id == "" || s.connection().Select("agent_language").First(&row, "id = ?", id).Error != nil {
 		return lang.Default
 	}
@@ -75,11 +76,11 @@ func (s *Records) SessionLanguage(id string) lang.Tag {
 }
 
 // Messages returns the persisted history in order.
-func (s *Records) Messages(id, user string) ([]models.ConversationMessage, error) {
+func (s *Records) Messages(id, user string) ([]conversationschema.ConversationMessage, error) {
 	if _, err := s.Require(id, user); err != nil {
 		return nil, err
 	}
-	var rows []models.ConversationMessage
+	var rows []conversationschema.ConversationMessage
 	err := s.connection().Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
 	return rows, err
 }
@@ -88,21 +89,21 @@ func (s *Records) Messages(id, user string) ([]models.ConversationMessage, error
 // (the latest ones when before is empty). A page does not open on a reply
 // whose user message is older, so a turn stays on one page. An unknown before
 // has nothing older.
-func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]models.ConversationMessage, bool, error) {
-	empty := []models.ConversationMessage{}
+func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error) {
+	empty := []conversationschema.ConversationMessage{}
 	if _, err := s.Require(id, user); err != nil {
 		return empty, false, err
 	}
 	limit = min(max(limit, 2), conversationMessagePageMax)
 	q := s.connection().Where("session_id = ?", id)
 	if before != "" {
-		var anchor models.ConversationMessage
+		var anchor conversationschema.ConversationMessage
 		if err := s.connection().Select("id", "created_at").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
 			return empty, false, err
 		}
 		q = q.Where("created_at < ? OR (created_at = ? AND id < ?)", anchor.CreatedAt, anchor.CreatedAt, anchor.ID)
 	}
-	var rows []models.ConversationMessage
+	var rows []conversationschema.ConversationMessage
 	if err := q.Order("created_at desc, id desc").Limit(limit + 1).Find(&rows).Error; err != nil {
 		return empty, false, err
 	}
@@ -123,7 +124,7 @@ const conversationMessagePageMax = 100
 // MessageHasAttachment checks the attachment against the specific persisted
 // message in the caller's already authorized Conversation.
 func (s *Records) MessageHasAttachment(sessionID, messageID, ref string) bool {
-	var message models.ConversationMessage
+	var message conversationschema.ConversationMessage
 	if s.connection().Select("images").Where("session_id = ? AND id = ?", sessionID, messageID).First(&message).Error != nil {
 		return false
 	}
@@ -137,7 +138,7 @@ func (s *Records) MessageHasAttachment(sessionID, messageID, ref string) bool {
 
 // PreviewMessageAttachments reads attachments explicitly submitted to the shared chat.
 func (s *Records) PreviewMessageAttachments(sessionID, messageID string) []models.PromptImage {
-	var message models.ConversationMessage
+	var message conversationschema.ConversationMessage
 	if s.connection().Select("images").Where("session_id = ? AND id = ? AND preview_shared = ?", sessionID, messageID, true).First(&message).Error != nil {
 		return nil
 	}
@@ -180,7 +181,7 @@ func conversationSourceRank(src envauth.EnvSource) int {
 
 // AppendSystem records a platform notice in the session's language.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := models.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(s.SessionLanguage(id), key, args)}
+	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(s.SessionLanguage(id), key, args)}
 	if err := s.connection().Create(&msg).Error; err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("conversation system message persist failed")
 	}
@@ -188,7 +189,7 @@ func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
 
 func (s *Records) messageCount(id string) int64 {
 	var count int64
-	s.connection().Model(&models.ConversationMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&count)
+	s.connection().Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&count)
 	return count
 }
 
@@ -204,15 +205,15 @@ func (s *Records) ListOwned(user string, activeOnly bool) ([]api.Session, error)
 		q = q.Where("status IN ?", active)
 	} else {
 		// MySQL needs a derived table around a limited IN subquery.
-		recent := db.Model(&models.Conversation{}).Select("id").Where("user_id = ? AND status NOT IN ?", user, active).Order("updated_at DESC, id").Limit(200)
+		recent := db.Model(&conversationschema.Conversation{}).Select("id").Where("user_id = ? AND status NOT IN ?", user, active).Order("updated_at DESC, id").Limit(200)
 		q = q.Where("(status IN ? OR id IN (?))", active, db.Table("(?) AS history", recent).Select("id"))
 	}
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	err := q.Order("updated_at DESC, id").Find(&rows).Error
 	return sessionsFromRows(rows), err
 }
 
-func sessionsFromRows(rows []models.Conversation) []api.Session {
+func sessionsFromRows(rows []conversationschema.Conversation) []api.Session {
 	if rows == nil {
 		return nil
 	}

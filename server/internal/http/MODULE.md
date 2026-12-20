@@ -25,7 +25,7 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `artifact`
 - `audit`
 - `browser`
-- `chatsession`
+- `changes`
 - `conversation`
 - `conversationops`
 - `credential`
@@ -43,7 +43,7 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `sandbox`
 - `sandboxops`
 - `share`
-- `workspacechanges`
+- `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

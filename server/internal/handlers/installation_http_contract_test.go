@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/gateway"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/installation"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func TestM4InstallationSettingsHTTPContract(t *testing.T) {
@@ -21,10 +21,10 @@ func TestM4InstallationSettingsHTTPContract(t *testing.T) {
 	for _, key := range []string{"GRASP_SANDBOX_MEMORY_MB", "GRASP_CHAT_IDLE_SEC"} {
 		t.Setenv(key, "")
 	}
-	memoryLimit, idleTimeout := sandboxgw.DefaultMemoryMB(), sandboxgw.AgentIdleTimeout()
+	memoryLimit, idleTimeout := gateway.DefaultMemoryMB(), gateway.AgentIdleTimeout()
 	t.Cleanup(func() {
-		sandboxgw.SetDefaultMemoryMB(memoryLimit)
-		sandboxgw.SetAgentIdleTimeout(idleTimeout)
+		gateway.SetDefaultMemoryMB(memoryLimit)
+		gateway.SetAgentIdleTimeout(idleTimeout)
 	})
 	cfg := &config.Config{
 		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1201},
@@ -69,19 +69,19 @@ func TestM4InstallationSettingsHTTPContract(t *testing.T) {
 		"max_sandboxes": 8, "agent_idle_timeout_minutes": 5, "sandbox_memory_mb": 0,
 		"brand_product_name": " Acme ", "brand_home_subtitle": " Studio ",
 	}, http.StatusOK)
-	if idle := sandboxgw.AgentIdleTimeout(); idle != 1201*time.Second || sandboxgw.DefaultMemoryMB() != 0 {
-		t.Fatalf("runtime defaults after settings update: idle=%s memory=%d", idle, sandboxgw.DefaultMemoryMB())
+	if idle := gateway.AgentIdleTimeout(); idle != 1201*time.Second || gateway.DefaultMemoryMB() != 0 {
+		t.Fatalf("runtime defaults after settings update: idle=%s memory=%d", idle, gateway.DefaultMemoryMB())
 	}
 	var lockedRows int64
-	if err := hn.db.Model(&models.Setting{}).Where(map[string]any{"key": "agent_idle_timeout_minutes"}).Count(&lockedRows).Error; err != nil || lockedRows != 0 {
+	if err := hn.db.Model(&installationschema.Setting{}).Where(map[string]any{"key": "agent_idle_timeout_minutes"}).Count(&lockedRows).Error; err != nil || lockedRows != 0 {
 		t.Fatalf("env-locked value written: rows=%d err=%v", lockedRows, err)
 	}
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "")
 	contract.request("empty_brand_and_db_idle", http.MethodPut, path, map[string]any{"brand_product_name": "   ", "agent_idle_timeout_minutes": 25}, http.StatusOK)
-	if idle := sandboxgw.AgentIdleTimeout(); idle != 25*time.Minute {
+	if idle := gateway.AgentIdleTimeout(); idle != 25*time.Minute {
 		t.Fatalf("runtime DB idle timeout = %s", idle)
 	}
-	if err := hn.db.Model(&models.Setting{}).Where(map[string]any{"key": "agent_idle_timeout_minutes"}).Update("value", "invalid db value").Error; err != nil {
+	if err := hn.db.Model(&installationschema.Setting{}).Where(map[string]any{"key": "agent_idle_timeout_minutes"}).Update("value", "invalid db value").Error; err != nil {
 		t.Fatal(err)
 	}
 	contract.request("invalid_db_value_falls_back", http.MethodGet, path, nil, http.StatusOK)

@@ -5,7 +5,8 @@
   "paths": [
     "internal/notification",
     "internal/notification/api",
-    "internal/notification/internal/store"
+    "internal/notification/internal/store",
+    "internal/notification/schema"
   ],
   "routes": [
     "/api/notifications"

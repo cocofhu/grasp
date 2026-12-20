@@ -6,11 +6,11 @@ import (
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/conversation/internal/store"
-	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 )
 
 // ProjectInstructions selects the user instruction fields for history assembly.
-func ProjectInstructions(rows []models.ConversationMessage) []conversationturn.Instruction {
+func ProjectInstructions(rows []conversationschema.ConversationMessage) []conversationturn.Instruction {
 	return store.ProjectInstructions(rows)
 }
 

@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestM4SandboxHTTPContract(t *testing.T) {
@@ -17,11 +18,11 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("list_empty", http.MethodGet, sandboxes, nil, http.StatusOK)
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&models.Sandbox{ID: 101, ProjectID: new("project-101"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-live"), Profile: "fixture-agent", Status: models.SandboxStatusRunning,
+		&sandboxschema.Sandbox{ID: 101, ProjectID: new("project-101"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-live"), Profile: "fixture-agent", Status: models.SandboxStatusRunning,
 			ACPPort: 4170, CodeServerPort: 4171, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&models.Sandbox{ID: 102, ProjectID: new("project-102"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-archived"), Profile: "fixture-agent", Status: models.SandboxStatusStopped,
+		&sandboxschema.Sandbox{ID: 102, ProjectID: new("project-102"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-archived"), Profile: "fixture-agent", Status: models.SandboxStatusStopped,
 			CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
-		&models.SandboxLog{Name: sandboxtest.LocalID("m4-archived"), Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
+		&sandboxschema.SandboxLog{Name: sandboxtest.LocalID("m4-archived"), Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
 	)
 	hn.fg.Seed("m4-live")
 	hn.fg.SetEndpoints("m4-live", map[string]string{
@@ -45,7 +46,7 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 func TestSandboxLogDistinguishesEmptyAndUnavailable(t *testing.T) {
 	hn := newHarness(t)
 	name := sandboxtest.LocalID("no-archive")
-	seedM4HTTPRows(t, hn, &models.Sandbox{ID: 103, Name: name, ProjectID: new("log-test"), ProjectOwner: "admin", Status: models.SandboxStatusStopped})
+	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{ID: 103, Name: name, ProjectID: new("log-test"), ProjectOwner: "admin", Status: models.SandboxStatusStopped})
 	fetch := func(status int) map[string]any {
 		t.Helper()
 		w := hn.do(http.MethodGet, "/api/sandboxes/103/log", nil)
@@ -68,7 +69,7 @@ func TestSandboxLogDistinguishesEmptyAndUnavailable(t *testing.T) {
 	hn.fg.FailStatus = true
 	checkFailure()
 	hn.fg.FailStatus = false
-	if err := hn.db.Migrator().DropTable(&models.SandboxLog{}); err != nil {
+	if err := hn.db.Migrator().DropTable(&sandboxschema.SandboxLog{}); err != nil {
 		t.Fatal(err)
 	}
 	checkFailure()

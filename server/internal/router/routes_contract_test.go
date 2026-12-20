@@ -13,7 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/projects"
+	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/config"
@@ -21,8 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/cocofhu/grasp/internal/projects"
 )
 
 func TestRoutesContract(t *testing.T) {
@@ -61,6 +61,10 @@ func TestRoutesContract(t *testing.T) {
 	operations, err := openAPIOperations(bundleOpenAPI(t, "../../openapi"))
 	if err != nil {
 		t.Fatalf("openapi: %v", err)
+	}
+	// Check the complete contract before filtering routes for optional plugins.
+	for _, prefix := range unusedRoutePrefixes(operations, prefixes) {
+		t.Errorf("module %s declares an unused route prefix %q", prefixes[prefix], prefix)
 	}
 	var allowlist map[string]string
 	if err := json.Unmarshal(readContractFile(t, "route_allowlist.json"), &allowlist); err != nil {
@@ -190,9 +194,32 @@ func ginRoutePaths(path string) (shape, normalized string) {
 }
 
 func routeOwner(shape string, prefixes map[string]string) string {
+	return prefixes[matchingPrefix(shape, prefixes)]
+}
+
+// A parent prefix that is shadowed by more specific prefixes is unused.
+func unusedRoutePrefixes(operations map[string][]string, prefixes map[string]string) []string {
+	unused := maps.Clone(prefixes)
+	for key := range operations {
+		_, path, _ := strings.Cut(key, " ")
+		shape := openAPIPathParameter.ReplaceAllString(path, ":")
+		delete(unused, matchingPrefix(shape, prefixes))
+	}
+	return slices.Sorted(maps.Keys(unused))
+}
+
+func TestUnusedRoutePrefixes(t *testing.T) {
+	prefixes := map[string]string{"/api/items": "catalog", "/api/items/:/history": "history", "/api/items/:/archive": "catalog", "/api/items/:/archive/all": "catalog"}
+	operations := map[string][]string{"GET /api/items/{id}/history": {"history"}, "PUT /api/items/{id}/archive/all": {"catalog"}}
+	if got, want := unusedRoutePrefixes(operations, prefixes), []string{"/api/items", "/api/items/:/archive"}; !slices.Equal(got, want) {
+		t.Fatalf("unused prefixes = %v, want %v", got, want)
+	}
+}
+
+func matchingPrefix(shape string, prefixes map[string]string) string {
 	for shape != "" {
-		if owner := prefixes[shape]; owner != "" {
-			return owner
+		if prefixes[shape] != "" {
+			return shape
 		}
 		shape = shape[:strings.LastIndexByte(shape, '/')]
 	}

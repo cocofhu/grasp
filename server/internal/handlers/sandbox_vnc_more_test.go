@@ -12,10 +12,10 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
@@ -27,7 +27,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
@@ -66,7 +66,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	}
 
 	// Empty name row → not found
-	row := models.Sandbox{Name: "", ProjectID: new("vnc"), ProjectOwner: "alice", Status: "running"}
+	row := sandboxschema.Sandbox{Name: "", ProjectID: new("vnc"), ProjectOwner: "alice", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

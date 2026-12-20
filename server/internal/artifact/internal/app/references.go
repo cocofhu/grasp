@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 )
 
 const artifactReferencePageSize = 20
@@ -21,7 +21,7 @@ func (s *ArtifactService) SearchArtifactReferences(ctx context.Context, userID, 
 		return result, nil
 	}
 	offset := (page - 1) * artifactReferencePageSize
-	var rows []models.Artifact
+	var rows []artifactschema.Artifact
 	if err := base.Order("artifacts.updated_at DESC, artifacts.id DESC").Offset(offset).Limit(artifactReferencePageSize).Scan(&rows).Error; err != nil {
 		return api.ReferencePage{}, err
 	}
@@ -36,13 +36,13 @@ func (s *ArtifactService) SearchArtifactReferences(ctx context.Context, userID, 
 }
 
 func (s *ArtifactService) ArtifactReferenceRecord(ctx context.Context, userID, id string) (api.Artifact, error) {
-	var row models.Artifact
+	var row artifactschema.Artifact
 	err := s.allQuery(ctx, ArtifactFilter{UserID: userID}).WithContext(ctx).Select("artifacts.id, artifacts.name,artifacts.revision").Where("artifacts.id = ?", id).Take(&row).Error
 	return ToArtifact(row), err
 }
 
 func (s *ArtifactService) HasArtifactRevision(ctx context.Context, id string, revision int) (bool, error) {
 	var count int64
-	err := s.db.For(ctx).WithContext(ctx).Model(&models.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", id, revision).Count(&count).Error
+	err := s.db.For(ctx).WithContext(ctx).Model(&artifactschema.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", id, revision).Count(&count).Error
 	return count != 0, err
 }

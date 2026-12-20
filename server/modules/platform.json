@@ -1,7 +1,7 @@
 {
   "layer": "platform",
   "context": "平台基础",
-  "summary": "基础设施与过渡期共享数据类型",
+  "summary": "配置、存储、通信协议与共享基础类型",
   "paths": [
     "internal/acpchunk",
     "internal/agentcapabilities",
@@ -43,10 +43,10 @@
     "internal/repositories/api/reporef",
     "internal/sessionstate",
     "internal/shutdown",
-    "internal/sandboxbackup",
     "internal/sshkey",
     "internal/textutil",
-    "internal/version"
+    "internal/version",
+    "internal/worktree"
   ],
   "tables": [],
   "deps": []

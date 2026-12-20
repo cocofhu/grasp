@@ -3,8 +3,8 @@ package sandboxops
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 type logRecords interface {
@@ -31,7 +31,7 @@ func ReadSandboxLog(ctx context.Context, id uint, records logRecords, workloads 
 	content, err = records.ReadSandboxArchivedLog(name)
 	// A saved log is still usable while the gateway is unavailable. Without it,
 	// only a definitive missing guest means there is no log source.
-	if err != nil && probeErr != nil && !sandboxgw.GatewayRecordMissing(probeErr) {
+	if err != nil && probeErr != nil && !gateway.GatewayRecordMissing(probeErr) {
 		return "", false, probeErr
 	}
 	return content, false, err

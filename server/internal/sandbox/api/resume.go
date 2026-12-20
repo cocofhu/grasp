@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 // ErrConversationSandboxGone identifies a missing workload with no saved file recovery.
@@ -27,7 +27,7 @@ type ResidentEndpoint struct {
 
 // ResumeTarget uses the original record under the existing per-resident lock.
 type ResumeTarget struct {
-	Validate        func(context.Context, *sandbox.Sandbox) error
+	Validate        func(context.Context, *gateway.Sandbox) error
 	Name, Password  string
 	RecordedRunning bool
 	InterruptedSave bool

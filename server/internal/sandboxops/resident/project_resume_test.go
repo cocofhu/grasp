@@ -14,8 +14,8 @@ import (
 	"github.com/gorilla/websocket"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // A reconnect receives a snapshot even if the model finished while the
@@ -75,7 +75,7 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 	if err := observe(""); err == nil {
 		t.Fatal("empty operation admitted")
 	}
-	if err := observe("missing"); !errors.Is(err, sandbox.ErrTurnUnavailable) || f.sbx.SessionClient(row.ID) != nil {
+	if err := observe("missing"); !errors.Is(err, gateway.ErrTurnUnavailable) || f.sbx.SessionClient(row.ID) != nil {
 		t.Fatalf("missing operation: %v", err)
 	}
 	if err := observe("known"); err != nil {

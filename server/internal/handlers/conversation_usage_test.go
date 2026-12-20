@@ -5,14 +5,16 @@ import (
 	"net/http"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, nil)
-	for _, row := range []models.Sandbox{
+	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
+	for _, row := range []sandboxschema.Sandbox{
 		{Name: "own-usage", Status: "running", ProjectID: new("own-project"), ProjectOwner: "admin"},
 		{Name: "other-usage", Status: "running", ProjectID: new("other-project"), ProjectOwner: "someone-else"},
 	} {
@@ -20,7 +22,7 @@ func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, row := range []models.Conversation{
+	for _, row := range []conversationschema.Conversation{
 		{ID: "own-usage", UserID: "admin", Status: models.ConversationStatusRunning},
 		{ID: "other-usage", UserID: "someone-else", Status: models.ConversationStatusRunning},
 	} {

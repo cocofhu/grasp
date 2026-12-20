@@ -4,14 +4,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
-	"github.com/cocofhu/grasp/internal/filestore"
-	"github.com/cocofhu/grasp/internal/models"
-
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/filestore"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 type persistenceAgents map[string]agentapi.Agent
@@ -30,7 +31,7 @@ func persistenceDB(t *testing.T) *gorm.DB {
 	if err := filestore.Attach(db, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.Sandbox{}, &models.Conversation{}, &models.ConversationMessage{}, &models.Artifact{}, &models.ArtifactVersion{}); err != nil {
+	if err := db.AutoMigrate(&sandboxschema.Sandbox{}, &conversationschema.Conversation{}, &conversationschema.ConversationMessage{}, &artifactschema.Artifact{}, &artifactschema.ArtifactVersion{}); err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, err := db.DB()

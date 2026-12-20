@@ -6,7 +6,7 @@ import (
 )
 
 // SessionRecord reads the saved session after checking its owner.
-func (s *ConversationService) SessionRecord(id, user string) (conversationapi.SessionRecord, error) {
+func (s *Service) SessionRecord(id, user string) (conversationapi.SessionRecord, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return conversationapi.SessionRecord{}, err
@@ -15,16 +15,16 @@ func (s *ConversationService) SessionRecord(id, user string) (conversationapi.Se
 }
 
 // PreviewModelContext reads the saved route and available tiers from one session.
-func (s *ConversationService) PreviewModelContext(id, user string) (conversationapi.SessionRecord, []string, error) {
+func (s *Service) PreviewModelContext(id, user string) (conversationapi.SessionRecord, []string, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return conversationapi.SessionRecord{}, nil, err
 	}
-	return conversation.PresentSession(row), s.ServiceTiers(row), nil
+	return conversation.PresentSession(row), s.selection.ServiceTiers(row), nil
 }
 
 // SandboxResources keeps the artifact pin scoped to the owned conversation.
-func (s *ConversationService) SandboxResources(id, user string) (conversationapi.SandboxResources, error) {
+func (s *Service) SandboxResources(id, user string) (conversationapi.SandboxResources, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return conversationapi.SandboxResources{}, err
@@ -39,7 +39,7 @@ func (s *ConversationService) SandboxResources(id, user string) (conversationapi
 }
 
 // RenameSession changes the title and returns the resulting session view.
-func (s *ConversationService) RenameSession(id, user, title string) (conversationapi.SessionRecord, error) {
+func (s *Service) RenameSession(id, user, title string) (conversationapi.SessionRecord, error) {
 	row, err := s.Rename(id, user, title)
 	if err != nil {
 		return conversationapi.SessionRecord{}, err
@@ -48,7 +48,7 @@ func (s *ConversationService) RenameSession(id, user, title string) (conversatio
 }
 
 // MessagePage returns a bounded window of saved messages, oldest first.
-func (s *ConversationService) MessagePage(id, user, before string, limit int) (conversationapi.MessagePage, error) {
+func (s *Service) MessagePage(id, user, before string, limit int) (conversationapi.MessagePage, error) {
 	rows, more, err := s.ReadMessagePage(id, user, before, limit)
 	if err != nil {
 		return conversationapi.MessagePage{}, err

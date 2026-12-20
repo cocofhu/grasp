@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
@@ -14,8 +14,8 @@ func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ws models.InstallationProfile
-	if err := db.First(&ws, "id = ?", models.InstallationID).Error; err != nil {
+	var ws installationschema.InstallationProfile
+	if err := db.First(&ws, "id = ?", installationschema.InstallationID).Error; err != nil {
 		t.Fatalf("workspace not seeded: %v", err)
 	}
 	_ = database.CloseGormForTest(db)
@@ -24,7 +24,7 @@ func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	var n int64
-	db.Model(&models.InstallationProfile{}).Count(&n)
+	db.Model(&installationschema.InstallationProfile{}).Count(&n)
 	if n != 1 {
 		t.Fatalf("want 1 workspace, got %d", n)
 	}

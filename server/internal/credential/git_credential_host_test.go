@@ -8,14 +8,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
@@ -47,7 +46,7 @@ func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
 		t.Fatal("Git resolver used stale host or secret metadata")
 	}
 	after, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{{Repo: "r", URL: "http://git.internal:8080/team/r.git", CredentialID: key.ID}}, s.ResolveGitValue)
-	if err != nil || len(after) != 1 || after[0].Scope != key.Host+"/team/r" || sandbox.SpecFingerprint(sandbox.Spec{GitCredentials: before}) == sandbox.SpecFingerprint(sandbox.Spec{GitCredentials: after}) {
+	if err != nil || len(after) != 1 || after[0].Scope != key.Host+"/team/r" || gateway.SpecFingerprint(gateway.Spec{GitCredentials: before}) == gateway.SpecFingerprint(gateway.Spec{GitCredentials: after}) {
 		t.Fatal("host edit did not reach the sandbox catalog or authorization fingerprint")
 	}
 	views, err := s.List()

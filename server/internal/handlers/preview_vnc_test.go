@@ -16,7 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/browser"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 type vncRecPage struct {
@@ -70,21 +70,21 @@ func TestVncReadyURLPrefersPageURL(t *testing.T) {
 }
 
 func TestVncClipboardSourceWithBaseline(t *testing.T) {
-	baseline := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
+	baseline := gateway.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
 	for _, tc := range []struct {
 		name  string
-		after sandbox.DesktopClipboardState
+		after gateway.DesktopClipboardState
 		want  vncClipboardPasteSource
 	}{
 		{"terminal interrupt", baseline, vncClipboardPasteLocal},
-		{"copy in the same generation", sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}, vncClipboardPasteRemote},
-		{"lost owner", sandbox.DesktopClipboardState{Generation: "x11", Revision: 8}, vncClipboardPasteLocal},
-		{"new display with an owner", sandbox.DesktopClipboardState{Generation: "new", Revision: 9, Owned: true}, vncClipboardPasteRemoteOnce},
+		{"copy in the same generation", gateway.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}, vncClipboardPasteRemote},
+		{"lost owner", gateway.DesktopClipboardState{Generation: "x11", Revision: 8}, vncClipboardPasteLocal},
+		{"new display with an owner", gateway.DesktopClipboardState{Generation: "new", Revision: 9, Owned: true}, vncClipboardPasteRemoteOnce},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observations := 0
-			read := func(_ context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
-				if after == (sandbox.DesktopClipboardState{}) {
+			read := func(_ context.Context, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
+				if after == (gateway.DesktopClipboardState{}) {
 					observations++
 					return baseline, nil
 				}
@@ -110,17 +110,17 @@ func TestVncClipboardSourceWithBaseline(t *testing.T) {
 func TestVncClipboardWatchDoesNotBlockDesktopInput(t *testing.T) {
 	for _, copyOnInput := range []bool{true, false} {
 		t.Run(fmt.Sprintf("copy=%t", copyOnInput), func(t *testing.T) {
-			state := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
+			state := gateway.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
 			sampling, allowSample := make(chan struct{}), make(chan struct{})
 			firstSample := true
-			clipboard := newVncClipboardObservation(t.Context(), func(ctx context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+			clipboard := newVncClipboardObservation(t.Context(), func(ctx context.Context, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
 				if after.Generation == "" {
 					if !firstSample {
 						close(sampling)
 						select {
 						case <-allowSample:
 						case <-ctx.Done():
-							return sandbox.DesktopClipboardState{}, ctx.Err()
+							return gateway.DesktopClipboardState{}, ctx.Err()
 						}
 					}
 					firstSample = false
@@ -160,11 +160,11 @@ func TestVncClipboardWatchDoesNotBlockDesktopInput(t *testing.T) {
 }
 
 func TestVncClipboardWatchImmediatelyAfterWrite(t *testing.T) {
-	old := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
-	state := sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
+	old := gateway.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
+	state := gateway.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
 	// A takeover snapshot started before the local paste and finishes late.
 	sampling, release := make(chan struct{}), make(chan struct{})
-	obs := newVncClipboardObservation(t.Context(), func(_ context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+	obs := newVncClipboardObservation(t.Context(), func(_ context.Context, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
 		if after.Generation == "" {
 			close(sampling)
 			<-release
@@ -176,7 +176,7 @@ func TestVncClipboardWatchImmediatelyAfterWrite(t *testing.T) {
 	pending := obs.sample
 	obs.latest = old
 	obs.watch(1)
-	obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
+	obs.write(nil, func(context.Context, string) (gateway.DesktopClipboardState, error) {
 		return state, nil
 	}, vncClientMsg{Text: "first local text"}, func(any) {})
 	close(release)
@@ -203,13 +203,13 @@ func TestVncClipboardWatchAfterLostWriteResponse(t *testing.T) {
 		{"first sample fails", true, context.DeadlineExceeded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			previous := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
-			current := sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
+			previous := gateway.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
+			current := gateway.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
 			samples := make(chan error, 1)
 			obs := &vncClipboardObservation{
 				ctx:    t.Context(),
 				latest: previous,
-				read: func(ctx context.Context, before sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+				read: func(ctx context.Context, before gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
 					if before.Generation != "" {
 						return current, nil
 					}
@@ -217,13 +217,13 @@ func TestVncClipboardWatchAfterLostWriteResponse(t *testing.T) {
 					case err := <-samples:
 						return current, err
 					case <-ctx.Done():
-						return sandbox.DesktopClipboardState{}, ctx.Err()
+						return gateway.DesktopClipboardState{}, ctx.Err()
 					}
 				},
 			}
 			obs.watch(1)
-			obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
-				return sandbox.DesktopClipboardState{}, context.DeadlineExceeded
+			obs.write(nil, func(context.Context, string) (gateway.DesktopClipboardState, error) {
+				return gateway.DesktopClipboardState{}, context.DeadlineExceeded
 			}, vncClientMsg{Text: "first local text"}, func(msg any) {
 				if msg.(gin.H)["ok"] != false {
 					t.Fatalf("lost response acknowledged as successful: %v", msg)
@@ -254,23 +254,23 @@ func TestVncClipboardWatchAfterLostWriteResponse(t *testing.T) {
 }
 
 func TestVncClipboardSourceWithoutBaseline(t *testing.T) {
-	unowned := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7}
-	owned := sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
+	unowned := gateway.DesktopClipboardState{Generation: "x11", Revision: 7}
+	owned := gateway.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}
 	for _, tc := range []struct {
 		name         string
-		first, later sandbox.DesktopClipboardState
+		first, later gateway.DesktopClipboardState
 		err          error
 		want         vncClipboardPasteSource
 	}{
 		{"existing owner", owned, owned, nil, vncClipboardPasteRemoteOnce},
 		{"copy still in flight", unowned, owned, nil, vncClipboardPasteRemoteOnce},
 		{"clipboard stays empty", unowned, unowned, nil, vncClipboardPasteLocal},
-		{"clipboard state timed out", sandbox.DesktopClipboardState{}, sandbox.DesktopClipboardState{}, context.DeadlineExceeded, vncClipboardPasteLocal},
+		{"clipboard state timed out", gateway.DesktopClipboardState{}, gateway.DesktopClipboardState{}, context.DeadlineExceeded, vncClipboardPasteLocal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clipboard := &vncClipboardObservation{
 				ctx: t.Context(),
-				read: func(_ context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+				read: func(_ context.Context, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
 					if after.Generation != "" {
 						return tc.later, tc.err
 					}
@@ -288,9 +288,9 @@ func TestVncClipboardSourceWithoutBaseline(t *testing.T) {
 func TestVncClipboardProbeFailureDiscardsOldBaseline(t *testing.T) {
 	clipboard := &vncClipboardObservation{
 		ctx:    t.Context(),
-		latest: sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true},
-		read: func(context.Context, sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
-			return sandbox.DesktopClipboardState{}, context.DeadlineExceeded
+		latest: gateway.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true},
+		read: func(context.Context, gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
+			return gateway.DesktopClipboardState{}, context.DeadlineExceeded
 		},
 	}
 	clipboard.watch(1)
@@ -304,8 +304,8 @@ func TestVncClipboardProbeFailureDiscardsOldBaseline(t *testing.T) {
 }
 
 func TestVncClipboardRefreshesBaselineOnTakeover(t *testing.T) {
-	state := sandbox.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
-	clipboard := newVncClipboardObservation(t.Context(), func(_ context.Context, _ sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+	state := gateway.DesktopClipboardState{Generation: "x11", Revision: 7, Owned: true}
+	clipboard := newVncClipboardObservation(t.Context(), func(_ context.Context, _ gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
 		return state, nil
 	})
 	<-clipboard.sample.ready
@@ -348,27 +348,27 @@ func TestVncClipboardPastesAfterTextIsSet(t *testing.T) {
 	var result gin.H
 	obs := &vncClipboardObservation{ctx: t.Context()}
 	reply := func(msg any) { result = msg.(gin.H) }
-	if !obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
-		return sandbox.DesktopClipboardState{}, errors.New("desktop unavailable")
+	if !obs.write(nil, func(context.Context, string) (gateway.DesktopClipboardState, error) {
+		return gateway.DesktopClipboardState{}, errors.New("desktop unavailable")
 	}, msg, reply) || result["ok"] != false {
 		t.Fatalf("failed write: %v", result)
 	}
-	if !obs.write(nil, func(context.Context, string) (sandbox.DesktopClipboardState, error) {
-		return sandbox.DesktopClipboardState{}, &sandbox.ChatHTTPError{StatusCode: http.StatusNotFound}
+	if !obs.write(nil, func(context.Context, string) (gateway.DesktopClipboardState, error) {
+		return gateway.DesktopClipboardState{}, &gateway.ChatHTTPError{StatusCode: http.StatusNotFound}
 	}, msg, reply) || result["ok"] != false || result["code"] != nil {
 		t.Fatalf("missing clipboard endpoint: %v", result)
 	}
 	copyOnly := msg
 	copyOnly.Paste = false
-	if !obs.write(nil, func(_ context.Context, text string) (sandbox.DesktopClipboardState, error) {
+	if !obs.write(nil, func(_ context.Context, text string) (gateway.DesktopClipboardState, error) {
 		clipboard = text
-		return sandbox.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}, nil
+		return gateway.DesktopClipboardState{Generation: "x11", Revision: 8, Owned: true}, nil
 	}, copyOnly, reply) || result["ok"] != true || clipboard != msg.Text {
 		t.Fatalf("copy only: clipboard=%q result=%v", clipboard, result)
 	}
-	if !obs.write(conn, func(_ context.Context, text string) (sandbox.DesktopClipboardState, error) {
+	if !obs.write(conn, func(_ context.Context, text string) (gateway.DesktopClipboardState, error) {
 		clipboard = text
-		return sandbox.DesktopClipboardState{Generation: "x11", Revision: 9, Owned: true}, nil
+		return gateway.DesktopClipboardState{Generation: "x11", Revision: 9, Owned: true}, nil
 	}, msg, reply) || result["ok"] != true || result["id"] != 2 || clipboard != msg.Text {
 		t.Fatalf("clipboard=%q result=%v", clipboard, result)
 	}

@@ -1,10 +1,10 @@
-package workspacechanges
+package changes
 
 import (
 	"testing"
 
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
 	"github.com/cocofhu/grasp/internal/plugin"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
 )
 
 func TestPluginEnablesWorkspaceChanges(t *testing.T) {

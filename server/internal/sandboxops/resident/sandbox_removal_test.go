@@ -7,8 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
@@ -16,7 +17,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	const sessionID = "delete-failure"
-	row := &models.Sandbox{
+	row := &sandboxschema.Sandbox{
 		Name:   sandboxtest.LocalID("grasp-sb-delete-failure"),
 		Status: models.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: new("shop"),
 	}
@@ -42,7 +43,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	if err := s.Destroy(context.Background(), row.ID); !errors.Is(err, deleteErr) {
 		t.Fatalf("destroy error = %v, want %v", err, deleteErr)
 	}
-	var saved models.Sandbox
+	var saved sandboxschema.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil || saved.Status != models.SandboxStatusStopped || !saved.CleanupPending {
 		t.Fatalf("released record: status=%q cleanup=%v err=%v", saved.Status, saved.CleanupPending, err)
 	}

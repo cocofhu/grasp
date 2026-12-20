@@ -13,13 +13,15 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 )
 
-func fixtureBinding(row *models.Conversation) api.ChatBinding {
+func fixtureBinding(row *conversationschema.Conversation) api.ChatBinding {
 	return storage.BindingFor((*api.Session)(row))
 }
 
@@ -37,7 +39,7 @@ type workspaceExec struct {
 
 func (w *workspaceExec) install(t *testing.T) {
 	t.Helper()
-	t.Cleanup(sandbox.SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		switch {
@@ -80,7 +82,7 @@ type stopFixture struct {
 	fg    *sandboxtest.FakeGateway
 	db    *gorm.DB
 	exec  *workspaceExec
-	store sandboxbackup.Store
+	store archive.Store
 	id    string
 }
 
@@ -89,7 +91,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	sbx := newSandboxService(t, db, ds)
-	store, err := sandboxbackup.NewLocal(t.TempDir(), 1<<20)
+	store, err := archive.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,34 +99,34 @@ func newStopFixture(t *testing.T) *stopFixture {
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
 	exec.install(t)
 	projectID := "project"
-	row := models.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
+	row := sandboxschema.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", ACPPort: 34567}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	chat := models.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: models.ConversationStatusRunning}
+	chat := conversationschema.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: models.ConversationStatusRunning}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}
 	return &stopFixture{sbx: sbx, fg: ds.fg, db: db, exec: exec, store: store, id: chat.ID}
 }
 
-func (f *stopFixture) row(t *testing.T) models.Conversation {
+func (f *stopFixture) row(t *testing.T) conversationschema.Conversation {
 	t.Helper()
-	var row models.Conversation
+	var row conversationschema.Conversation
 	if err := f.db.First(&row, "id = ?", f.id).Error; err != nil {
 		t.Fatal(err)
 	}
 	return row
 }
 
-func (f *stopFixture) waitStatus(t *testing.T, status models.ConversationStatus) models.Conversation {
+func (f *stopFixture) waitStatus(t *testing.T, status models.ConversationStatus) conversationschema.Conversation {
 	t.Helper()
 	waitFor(t, "session "+string(status), func() bool { return f.row(t).Status == status })
 	return f.row(t)
 }
 
-func (f *stopFixture) stop(t *testing.T) models.Conversation {
+func (f *stopFixture) stop(t *testing.T) conversationschema.Conversation {
 	t.Helper()
 	if err := f.sbx.Stop(t.Context(), f.row(t).SandboxID); err != nil {
 		t.Fatal(err)
@@ -140,7 +142,7 @@ func (f *stopFixture) resume(t *testing.T) {
 	if err := f.sbx.Wake(t.Context(), f.row(t).SandboxID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning).Error; err != nil {
 		t.Fatal(err)
 	}
 }
@@ -152,13 +154,13 @@ func (f *stopFixture) keepAlive(t *testing.T, on bool) {
 	}
 }
 
-func (f *stopFixture) recovery(t *testing.T) *models.Sandbox {
+func (f *stopFixture) recovery(t *testing.T) *sandboxschema.Sandbox {
 	t.Helper()
 	row, err := f.sbx.Get(f.row(t).SandboxID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return (*models.Sandbox)(row)
+	return (*sandboxschema.Sandbox)(row)
 }
 
 func TestChatRejectsStaleModelGroupWithSameModelName(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/gorilla/websocket"
+
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // wsURL converts an http(s) test-server URL + path into a ws:// dial URL.
@@ -18,8 +18,8 @@ func wsURL(base, path string) string {
 
 func TestSandboxTerminalWS(t *testing.T) {
 	h := newHarness(t)
-	h.db.Create(&models.Sandbox{Name: "grasp-sb-tw", ProjectID: new("terminal"), ProjectOwner: "admin", Status: "stopped"})
-	var row models.Sandbox
+	h.db.Create(&sandboxschema.Sandbox{Name: "grasp-sb-tw", ProjectID: new("terminal"), ProjectOwner: "admin", Status: "stopped"})
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", "grasp-sb-tw").First(&row)
 
 	srv := httptest.NewServer(h.r)

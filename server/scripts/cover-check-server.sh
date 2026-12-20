@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Server coverage gate: core unit-testable packages
-# (identity/authcore and HTTP / agentcapabilities / config / crypto / textutil / logging / models / shutdown / router / mcp / chatsession).
+# (identity/authcore and HTTP / agentcapabilities / config / crypto / textutil / logging / models / shutdown / router / mcp / turnqueue).
 # Excludes handlers/services/sandbox/runtime/database/browser/cmd
 # (integration/IO surfaces covered via go test ./... and e2e subsets).
 set -euo pipefail
@@ -21,7 +21,7 @@ PKGS=(
   ./internal/shutdown
   ./internal/router
   ./internal/mcp/...
-  ./internal/chatsession
+  ./internal/turnqueue
 )
 LIST="$(go list "${PKGS[@]}" | paste -sd, -)"
 go test "${PKGS[@]}" -count=1 -timeout 20m -coverpkg="$LIST" -coverprofile="$COVER"

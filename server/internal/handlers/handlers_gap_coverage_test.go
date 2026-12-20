@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type errReader struct{}
@@ -87,7 +87,7 @@ func TestListArtifactsPaged(t *testing.T) {
 	h := newHarness(t)
 	now := time.Now()
 	seedArtifactOwner(t, h.db, "chat-artifacts-paged")
-	h.db.Create(&models.Artifact{ID: "art-page", SessionID: "chat-artifacts-paged", Name: "a.md", Kind: "markdown", CreatedAt: now})
+	h.db.Create(&artifactschema.Artifact{ID: "art-page", SessionID: "chat-artifacts-paged", Name: "a.md", Kind: "markdown", CreatedAt: now})
 
 	if w := h.do(http.MethodGet, "/api/artifacts?page=1&pageSize=5", nil); w.Code != http.StatusOK {
 		t.Fatalf("paged artifacts: %d %s", w.Code, w.Body.String())

@@ -5,7 +5,7 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-func (s *ConversationService) onSandboxRecovered(sandboxID uint) {
+func (s *Service) onSandboxRecovered(sandboxID uint) {
 	sb, err := s.sbx.Get(sandboxID)
 	if err != nil || (sb.Status != models.SandboxStatusRunning && sb.Status != models.SandboxStatusError) {
 		return
@@ -33,7 +33,7 @@ func (s *ConversationService) onSandboxRecovered(sandboxID uint) {
 
 // onSandboxPaused tells open pages once that a running resident was paused by
 // the provider; the next recovery clears the mark and publishes again.
-func (s *ConversationService) onSandboxPaused(sandboxID uint) {
+func (s *Service) onSandboxPaused(sandboxID uint) {
 	if !s.setSandboxPaused(sandboxID, true) {
 		return
 	}
@@ -44,7 +44,7 @@ func (s *ConversationService) onSandboxPaused(sandboxID uint) {
 }
 
 // setSandboxPaused records the paused mark and reports whether it changed.
-func (s *ConversationService) setSandboxPaused(sandboxID uint, paused bool) bool {
+func (s *Service) setSandboxPaused(sandboxID uint, paused bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.pausedSandboxes == nil {
@@ -61,7 +61,7 @@ func (s *ConversationService) setSandboxPaused(sandboxID uint, paused bool) bool
 	return true
 }
 
-func (s *ConversationService) publishRunningStatus(sandboxID uint) {
+func (s *Service) publishRunningStatus(sandboxID uint) {
 	rows := s.SessionsWithResidentStatus(sandboxID, models.ConversationStatusRunning)
 	for _, row := range rows {
 		s.publishStatus(row.ID)
@@ -69,7 +69,7 @@ func (s *ConversationService) publishRunningStatus(sandboxID uint) {
 }
 
 // onSandboxGone marks sessions whose sandbox was destroyed outside Close.
-func (s *ConversationService) onSandboxGone(sandboxID uint) {
+func (s *Service) onSandboxGone(sandboxID uint) {
 	rows := s.SessionsWithResidentStatuses(sandboxID, []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning})
 	for _, r := range rows {
 		message := prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)
@@ -86,7 +86,7 @@ func (s *ConversationService) onSandboxGone(sandboxID uint) {
 
 // ReconcileSandboxReferences repairs dangling bindings left by older startup
 // reconciliation, even when there is no sandbox row left to invoke its hook.
-func (s *ConversationService) ReconcileSandboxReferences() {
+func (s *Service) ReconcileSandboxReferences() {
 	rows := s.StartingOrRunningWithResident()
 	for _, row := range rows {
 		exists, err := s.residentRecords.HasResident(row.SandboxID)

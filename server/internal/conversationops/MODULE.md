@@ -1,4 +1,4 @@
-# Conversation flow
+# Conversation operations
 
 ## Context
 
@@ -7,6 +7,12 @@ Conversation and sessions.
 ## Responsibilities
 
 The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
+
+The [session service](session/service.go) wires together three independent use cases.
+
+- [Model selection](selection/resolver.go) validates initial settings and changes to the next turn against read-only catalog data. Live reasoning options only apply to the selected chat and model.
+- [References](references/service.go) restricts search to authorized sessions and repositories, pins user selections, and renders the context for a turn.
+- [Handoff](handoff/tools.go) verifies workspace grants and accepts an explicit task. [Admission](handoff/admission.go) commits the first turn with the receiving conversation.
 
 One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
 
@@ -26,15 +32,15 @@ None.
 
 The workspace removal preview returns the IDs, workspace IDs and titles of every selected conversation owned by the caller, across all statuses and beyond the sidebar page limit.
 
-The browser and preview drawer use the same authenticated turn and cancellation operations. Each ordinary enqueue returns a server-assigned message ID. The browser also supports receipt lookup by client request ID. The chat socket honors an event sequence only when the supplied stream ID matches its current stream. The transcript endpoint always returns a page of messages and a history cursor can only address the caller’s own conversation. The [session service](session/sandbox_conversation.go) and [workspace tools](session/workspace_tools.go) call storage through the Conversation module.
+The browser and preview drawer use the same authenticated turn and cancellation operations. Each ordinary enqueue returns a server-assigned message ID. The browser also supports receipt lookup by client request ID. The chat socket honors an event sequence only when the supplied stream ID matches its current stream. The transcript endpoint always returns a page of messages and a history cursor can only address the caller’s own conversation. The [creation and turn inputs](api/inputs.go) are shared by HTTP and handoff. The session service writes records through the Conversation module.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `artifact`
+- `changes`
 - `chatcmd`
-- `chatsession`
 - `conversation`
 - `history`
 - `modelconfig`
@@ -45,7 +51,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 - `runtime`
 - `sandbox`
 - `sandboxops`
-- `workspacechanges`
+- `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
@@ -54,7 +60,7 @@ A worker must own the saved turn before it can persist input, dispatch to the ag
 
 The admitted handoff stays first until it starts or is withdrawn. Its stored context ID marks the input as awaiting dispatch, even while the worker prepares the sandbox. The worker clears this marker in a durable active checkpoint before calling the agent. Recovery can restart preparation for an unfinished input with the marker. After the checkpoint, it only reconnects or settles the existing operation.
 
-An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/conversation_record_queries.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first user message, FIFO entry and receipt together. The FIFO entry identifies the stored input even when its context ID is empty. A worker restoring a waiting handoff reuses that row and dispatches the prompt once. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same project can run independently.
+An MCP request ID is scoped to its source conversation and tool. If omitted, identical inputs deduplicate by content. The session creation key binds the complete request, including its prompt. The [session publication transaction](session/records.go) rechecks the workspace, locks the source conversation and writes the new conversation, creation key, first user message, FIFO entry and receipt together. The FIFO entry identifies the stored input even when its context ID is empty. A worker restoring a waiting handoff reuses that row and dispatches the prompt once. Only the caller that commits its own session ID starts the receiving worker. A failed write leaves the session list unchanged. Startup recovery can load any committed first turn that has yet to run. The only content sent is the explicit prompt of up to 2,048 Unicode code points. Source history, references, attachments, and terminal output stay out of the handoff. The receiver’s reply stays in its own conversation. Concurrent conversations in the same project can run independently.
 
 ## In-process state
 

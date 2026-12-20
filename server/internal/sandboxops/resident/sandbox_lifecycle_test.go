@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -177,7 +178,7 @@ func TestProjectPolicyAndWakeDoNotRequireAnOpenChat(t *testing.T) {
 	if err := f.sbx.SetKeepAlive(ctx, id, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Where("sandbox_id = ?", id).Delete(&models.Conversation{}).Error; err != nil {
+	if err := f.db.Where("sandbox_id = ?", id).Delete(&conversationschema.Conversation{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.Stop(ctx, id); err != nil {

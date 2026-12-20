@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // CodexResidents connects resident sandbox login copies to the shared Hub.
@@ -32,7 +32,7 @@ func (c *CodexResidents) Install(backend clicatalog.Backend, home, body string, 
 
 // RegisterApplied records the installed copy for pushes from the original Hub.
 // An empty version means the sandbox's copy is unknown.
-func (c *CodexResidents) register(key string, sb *sandbox.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
+func (c *CodexResidents) register(key string, sb *gateway.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
 	path := codexLiveAuthPath(backend, configRoot)
 	if credentialID == "" || path == "" || sb == nil {
 		c.hub.Unregister(key)
@@ -42,7 +42,7 @@ func (c *CodexResidents) register(key string, sb *sandbox.Sandbox, credentialID 
 }
 
 // AfterAttach binds a known registration or derives the login for a cold attach.
-func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error) {
+func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*gateway.ChatResult, error)) (*gateway.ChatResult, error) {
 	hub := c.hub
 	if !hub.Registered(key) {
 		return send()
@@ -59,10 +59,10 @@ func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*san
 		return result, err
 	}
 	retried, retryErr := send()
-	return sandbox.MergeAttemptUsage(result, retried), retryErr
+	return gateway.MergeAttemptUsage(result, retried), retryErr
 }
 
-func liveCodexRefused(result *sandbox.ChatResult, err error) bool {
+func liveCodexRefused(result *gateway.ChatResult, err error) bool {
 	errorText, failed := "", false
 	if result != nil {
 		errorText, failed = result.ErrorText, result.Failed
@@ -70,10 +70,10 @@ func liveCodexRefused(result *sandbox.ChatResult, err error) bool {
 	return runtime.CodexTurnAuthRejected(err, errorText, failed)
 }
 
-func (c *CodexResidents) RegisterChat(id string, sb *sandbox.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
+func (c *CodexResidents) RegisterChat(id string, sb *gateway.Sandbox, credentialID string, backend clicatalog.Backend, configRoot, version string) {
 	c.register("chat:"+id, sb, credentialID, backend, configRoot, version)
 }
 func (c *CodexResidents) ForgetChat(id string) { c.hub.Unregister("chat:" + id) }
-func (c *CodexResidents) ChatTurn(ctx context.Context, id string, send func() (*sandbox.ChatResult, error)) (*sandbox.ChatResult, error) {
+func (c *CodexResidents) ChatTurn(ctx context.Context, id string, send func() (*gateway.ChatResult, error)) (*gateway.ChatResult, error) {
 	return c.turn(ctx, "chat:"+id, send)
 }

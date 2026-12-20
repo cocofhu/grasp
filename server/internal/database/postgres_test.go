@@ -6,19 +6,23 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/conversationops/references"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {
@@ -70,7 +74,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 
 			t.Run("conversation references", func(t *testing.T) {
 				plugintest.Requires(t, "reference")
-				sessions := []models.Conversation{
+				sessions := []conversationschema.Conversation{
 					{ID: "wanted", UserID: "alice", Title: "CLI_100% report"},
 					{ID: "wildcard", UserID: "alice", Title: "CLIX1000 report"},
 					{ID: "other-user", UserID: "bob", Title: "CLI_100% report"},
@@ -78,11 +82,11 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if err := db.Create(&sessions).Error; err != nil {
 					t.Fatal(err)
 				}
-				conversation := sessionapp.NewConversationService(db, nil, nil, nil)
-				plugintest.UseReferences(t, db, conversation)
-				scope := sessionapp.ReferenceScope("alice", "", nil)
-				results, err := conversation.SearchScopedReferences(t.Context(), scope,
-					sessionapp.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
+				conversation := sessionapp.New(db, nil, nil, nil)
+				plugintest.UseReferences(t, db, conversation.References)
+				scope := references.Scope("alice", "", nil)
+				results, err := conversation.References.SearchScopedReferences(t.Context(), scope,
+					refapi.SearchQuery{Lane: "conversation", Query: "cli_100%"})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -112,10 +116,10 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			})
 
 			t.Run("artifacts", func(t *testing.T) {
-				if err := db.Create(&[]models.Conversation{{ID: "art", UserID: "alice"}, {ID: "private", UserID: "bob"}}).Error; err != nil {
+				if err := db.Create(&[]conversationschema.Conversation{{ID: "art", UserID: "alice"}, {ID: "private", UserID: "bob"}}).Error; err != nil {
 					t.Fatal(err)
 				}
-				artifacts := []models.Artifact{
+				artifacts := []artifactschema.Artifact{
 					{ID: "report", SessionID: "art", Name: "Report.md"},
 					{ID: "foreign", SessionID: "private", Name: "Private.md"},
 				}
@@ -127,7 +131,7 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 				if total != 1 || len(items) != 1 || items[0].ID != "report" {
 					t.Errorf("artifact list: total=%d items=%+v", total, items)
 				}
-				localized := []models.Artifact{
+				localized := []artifactschema.Artifact{
 					{ID: "upper", SessionID: "art", Name: "Ébauche.md"},
 					{ID: "lower", SessionID: "art", Name: "ébauche.md"},
 				}

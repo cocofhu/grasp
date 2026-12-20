@@ -9,16 +9,19 @@ import (
 	"testing"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/gorilla/websocket"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
-	"github.com/gorilla/websocket"
 )
 
 func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
@@ -36,11 +39,11 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	const sessionID = "conversation-embed-session"
 	project := "embed"
-	sb := models.Sandbox{Name: sandboxtest.LocalID("conversation-embed-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: "running"}
+	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-embed-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: sessionID, UserID: "admin", ProjectID: project, SpaceID: "root", AgentName: "conversation-preview-agent", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: sessionID, UserID: "admin", ProjectID: project, SpaceID: "root", AgentName: "conversation-preview-agent", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +53,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	for id, owner := range map[string]string{"history": sessionID, "unrelated-history": "unrelated-session"} {
-		if err := hn.db.Create(&models.ConversationMessage{
+		if err := hn.db.Create(&conversationschema.ConversationMessage{
 			ID: id, SessionID: owner, Role: "user", Content: "existing Conversation history",
 			Images: []models.PromptImage{{Ref: attachment.String()}},
 		}).Error; err != nil {
@@ -65,7 +68,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	token := issueOwnedEmbedToken(t, hn, &row)
 	path := "/embed-api/conversations/" + sessionID
 	requireConversationEmbedArtifacts(t, hn, path, sessionID, token)
-	sibling := models.Conversation{ID: "sibling", UserID: "admin", AgentName: row.AgentName, ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	sibling := conversationschema.Conversation{ID: "sibling", UserID: "admin", AgentName: row.AgentName, ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	seedM4HTTPRows(t, hn, &sibling)
 	for _, sub := range []string{"/messages", "/artifacts"} {
 		if w := hn.doEmbed(http.MethodGet, "/embed-api/conversations/"+sibling.ID+sub, nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
@@ -98,7 +101,7 @@ func requireConversationEmbedArtifacts(t *testing.T, hn *harness, path, sessionI
 	emptyArtifacts := hn.doEmbed(http.MethodGet, artifactsPath, nil, bearerHeader(token))
 	requireArtifactContract(t, emptyArtifacts, "embed_empty", http.StatusOK)
 	stamp := artifactContractStamp
-	seedArtifactContractRows(t, hn, &models.Artifact{
+	seedArtifactContractRows(t, hn, &artifactschema.Artifact{
 		ID: "embedded-note", SessionID: sessionID, Name: "note.txt", Kind: models.ArtifactKindText, Content: "hidden payload", SizeBytes: 14,
 		CreatedAt: stamp, UpdatedAt: stamp,
 	})
@@ -119,13 +122,13 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 
 	project := "original-project"
-	sb := models.Sandbox{
+	sb := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("original-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	session := models.Conversation{
+	session := conversationschema.Conversation{
 		ID: "conversation-preview-session", UserID: "admin", ProjectID: project, SpaceID: "root", AgentName: "conversation-agent", SandboxID: sb.ID, Status: models.ConversationStatusRunning,
 	}
 	if err := hn.db.Create(&session).Error; err != nil {
@@ -173,7 +176,7 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 	if err := hn.db.Model(&sb).Update("project_id", nil).Error; err != nil {
 		t.Fatal(err)
 	}
-	replacement := models.Sandbox{
+	replacement := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("replacement-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&replacement).Error; err != nil {
@@ -253,7 +256,7 @@ func requireConversationEmbedHistory(t *testing.T, hn *harness, path, token, att
 
 }
 
-func issueOwnedEmbedToken(t *testing.T, hn *harness, row *models.Conversation) string {
+func issueOwnedEmbedToken(t *testing.T, hn *harness, row *conversationschema.Conversation) string {
 	t.Helper()
 	sessionID := row.ID
 	ticketPath := "/api/conversations/" + sessionID + "/embed-ticket"

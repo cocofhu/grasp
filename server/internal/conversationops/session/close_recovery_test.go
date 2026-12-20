@@ -12,7 +12,9 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestRetryReleaseOfRevokedChat(t *testing.T) {
@@ -56,7 +58,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	ctx := t.Context()
 	port, check := flakyReleaseBridge(t)
 	s, _, _, db := newConversationFixture(t, port, 1)
-	opened, err := s.Create(ctx, "alice", ConversationCreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
+	opened, err := s.Create(ctx, "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +72,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	}
 	pending := assertReleasePending(t, s, id)
 	if recoverOnStartup {
-		next := NewConversationService(db, s.sbx, s.agents, s.repositories)
+		next := New(db, s.sbx, s.agents, s.repositories)
 		next.SetProjects(s.projects, s.env)
 		next.RecoverSessions(ctx)
 		next.RecoverSessions(ctx)
@@ -90,7 +92,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	check(row.ChatID)
 }
 
-func assertReleasePending(t *testing.T, s *ConversationService, id string) *conversationapi.Session {
+func assertReleasePending(t *testing.T, s *Service, id string) *conversationapi.Session {
 	t.Helper()
 	pending, err := s.Load(id)
 	if err != nil || pending.Status != models.ConversationStatusClosing || pending.ToolToken != "" || pending.ClosedAt != nil || pending.Error == "" {
@@ -142,7 +144,7 @@ func TestOldCloseCannotReleaseRestartedConversation(t *testing.T) {
 func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 	s, source := readySource(t)
 	ctx := t.Context()
-	in := ConversationCreateInput{ProjectID: source.ProjectID, RequestID: "first", AgentName: "agentA", Title: "original"}
+	in := conversationopsapi.CreateInput{ProjectID: source.ProjectID, RequestID: "first", AgentName: "agentA", Title: "original"}
 	opened, err := s.Create(ctx, source.UserID, in)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +182,7 @@ func TestCleanupCompletesWhenResidentAlreadyGone(t *testing.T) {
 	if err := s.changeChat(t.Context(), row, &pending); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.Delete(&models.Sandbox{}, row.SandboxID).Error; err != nil {
+	if err := s.db.Delete(&sandboxschema.Sandbox{}, row.SandboxID).Error; err != nil {
 		t.Fatal(err)
 	}
 	s.RecoverSessions(t.Context())

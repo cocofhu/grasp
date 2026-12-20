@@ -3,13 +3,13 @@ package ports
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // Conversation exposes session commands and views needed by the HTTP transport.
@@ -20,13 +20,12 @@ type Conversation interface {
 	ConversationTurnQueue
 	ConversationPreview
 	ConversationModels
-	ConversationReferences
 }
 
 // Conversations manages owned Conversations and their metadata.
 type Conversations interface {
 	ActiveRepositorySessionCount(ctx context.Context, id string) (int, error)
-	Create(ctx context.Context, user string, in session.ConversationCreateInput) (*session.ConversationView, error)
+	Create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*session.ConversationView, error)
 	Delete(ctx context.Context, id string, user string) error
 	Get(ctx context.Context, id string, user string) (*session.ConversationView, error)
 	List(ctx context.Context, user string, status string) ([]session.ConversationView, error)
@@ -48,17 +47,17 @@ type ConversationTranscript interface {
 	Env(id string, user string) ([]conversationapi.EnvEntry, error)
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
 	MessagePage(id string, user string, before string, limit int) (conversationapi.MessagePage, error)
-	Subscribe(id string, user string, afterSeq int, streamID string) (<-chan chatsession.Event, func(), error)
+	Subscribe(id string, user string, afterSeq int, streamID string) (<-chan turnqueue.Event, func(), error)
 }
 
 // ConversationTurnQueue submits and controls the owner’s queued turns.
 type ConversationTurnQueue interface {
 	MessageReceipt(context.Context, string, string, string) (conversationopsapi.Receipt, error)
 	Cancel(id string, user string) error
-	QueueTurn(id, user string, input session.ConversationTurnInput) (conversationopsapi.TurnWaiting, error)
+	QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error)
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error
-	SteerQueued(ctx context.Context, id string, user string, turnID string) (chatsession.SteerOutcome, error)
+	SteerQueued(ctx context.Context, id string, user string, turnID string) (turnqueue.SteerOutcome, error)
 }
 
 // ConversationPreview serves the session chat shown in app previews.

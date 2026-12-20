@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 // expireModelIdle moves the sandbox's model idle interval past the TTL.
@@ -16,7 +17,7 @@ func expireModelIdle(t *testing.T, s *SandboxService, id uint) time.Time {
 	s.mu.Lock()
 	delete(s.modelActive, id)
 	s.mu.Unlock()
-	if err := s.db.Model(&models.Sandbox{}).Where("id = ?", id).Update("model_active_at", old).Error; err != nil {
+	if err := s.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("model_active_at", old).Error; err != nil {
 		t.Fatal(err)
 	}
 	return old
@@ -82,7 +83,7 @@ func TestFailedSaveCannotOverwriteStillRunningWorkspace(t *testing.T) {
 	// The archive is durable, but the provider never stopped the original VM
 	// and its status endpoint was unavailable while the save failed.
 	f.fg.SetStatus(row.Name, "running")
-	f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Update("status", "saving")
+	f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).Update("status", "saving")
 	if _, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID); err != nil || !warm {
 		t.Fatalf("original guest not retained: warm=%v err=%v", warm, err)
 	}

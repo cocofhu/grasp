@@ -4,6 +4,7 @@
   "summary": "共用沙箱生命周期的编排与接线",
   "paths": [
     "internal/sandboxops",
+    "internal/sandboxops/archive",
     "internal/sandboxops/resident"
   ],
   "tables": [],
@@ -17,6 +18,6 @@
     "conversation",
     "tokenledger",
     "installation",
-    "workspacechanges"
+    "changes"
   ]
 }

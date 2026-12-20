@@ -10,19 +10,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestConversationSteerRequiresDurableIntent(t *testing.T) {
-	chat := &steerChat{gateChat: newGateChat(true), status: sandbox.SteerDeclined}
+	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDeclined}
 	var fail atomic.Bool
 	conversation, db, id := newConversationForQueueEdit(t, chat, func() bool { return fail.Swap(false) })
 	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat)
 	fail.Store(true)
 	out, err := conversation.SteerQueued(t.Context(), id, "alice", two)
-	if !errors.Is(err, chatsession.ErrPendingSave) || out != chatsession.SteerOutcomeUnset || len(chat.steered()) != 0 {
+	if !errors.Is(err, turnqueue.ErrPendingSave) || out != turnqueue.SteerOutcomeUnset || len(chat.steered()) != 0 {
 		t.Fatalf("steer = %q %v; offered = %v", out, err, chat.steered())
 	}
 	view := conversation.findQueue(id).View()
@@ -37,46 +37,46 @@ func TestConversationSteerRequiresDurableIntent(t *testing.T) {
 type heldSteerChat struct {
 	*gateChat
 	offered chan string
-	reply   chan sandbox.SteerStatus
+	reply   chan gateway.SteerStatus
 }
 
-func (c *heldSteerChat) Steer(ctx context.Context, _ uint, text string, _ []models.PromptImage) (sandbox.SteerStatus, error) {
+func (c *heldSteerChat) Steer(ctx context.Context, _ uint, text string, _ []models.PromptImage) (gateway.SteerStatus, error) {
 	c.offered <- text
 	select {
 	case result := <-c.reply:
 		return result, nil
 	case <-ctx.Done():
-		return sandbox.SteerFailed, ctx.Err()
+		return gateway.SteerFailed, ctx.Err()
 	}
 }
 
 type steerRecoveryCase struct {
 	name     string
-	status   sandbox.SteerStatus
+	status   gateway.SteerStatus
 	failures int32
-	outcome  chatsession.SteerOutcome
+	outcome  turnqueue.SteerOutcome
 	want     []string
 }
 
 func TestConversationSteerRecoveryAcrossQueueEdits(t *testing.T) {
 	for _, tc := range []steerRecoveryCase{
-		{"joined", sandbox.SteerDelivered, 0, chatsession.SteerOutcomeJoined, []string{"three"}},
-		{"failed joined cleanup", sandbox.SteerDelivered, 3, chatsession.SteerOutcomeJoined, []string{"three"}},
-		{"declined", sandbox.SteerDeclined, 0, chatsession.SteerOutcomeQueued, []string{"two", "three"}},
-		{"rejected and promotion failed", sandbox.SteerUnsupported, 1, chatsession.SteerOutcomeUnset, []string{"three", "two"}},
+		{"joined", gateway.SteerDelivered, 0, turnqueue.SteerOutcomeJoined, []string{"three"}},
+		{"failed joined cleanup", gateway.SteerDelivered, 3, turnqueue.SteerOutcomeJoined, []string{"three"}},
+		{"declined", gateway.SteerDeclined, 0, turnqueue.SteerOutcomeQueued, []string{"two", "three"}},
+		{"rejected and promotion failed", gateway.SteerUnsupported, 1, turnqueue.SteerOutcomeUnset, []string{"three", "two"}},
 	} {
 		t.Run(tc.name, tc.run)
 	}
 }
 
 func (tc steerRecoveryCase) run(t *testing.T) {
-	chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 1), reply: make(chan sandbox.SteerStatus, 1)}
+	chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 1), reply: make(chan gateway.SteerStatus, 1)}
 	var failures atomic.Int32
 	conversation, db, id := newConversationForQueueEdit(t, chat, func() bool { return failures.Load() > 0 && failures.Add(-1) >= 0 })
 	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat)
 	queue := conversation.findQueue(id)
 	before := queue.View()
-	var outcome chatsession.SteerOutcome
+	var outcome turnqueue.SteerOutcome
 	var err error
 	done := make(chan struct{})
 	go func() {
@@ -92,7 +92,7 @@ func (tc steerRecoveryCase) run(t *testing.T) {
 		t.Fatal("no offer")
 	}
 	assertStoredSteerTarget(t, conversation, id, two, before.Active.ID)
-	if err := conversation.RemoveQueued(id, "alice", two); err != chatsession.ErrRemoveActive {
+	if err := conversation.RemoveQueued(id, "alice", two); err != turnqueue.ErrRemoveActive {
 		t.Fatalf("withdrawing a claimed input: %v", err)
 	}
 	if before.Pending[0].SteerTargetID != "" {
@@ -115,13 +115,13 @@ func (tc steerRecoveryCase) run(t *testing.T) {
 		t.Fatal("steer did not settle")
 	}
 	var wantErr error
-	if tc.outcome == chatsession.SteerOutcomeUnset {
-		wantErr = chatsession.ErrPendingSave
+	if tc.outcome == turnqueue.SteerOutcomeUnset {
+		wantErr = turnqueue.ErrPendingSave
 	}
 	if !errors.Is(err, wantErr) || outcome != tc.outcome || failures.Load() != 0 {
 		t.Fatalf("steer=%q %v failures left=%d", outcome, err, failures.Load())
 	}
-	if tc.status == sandbox.SteerDelivered && tc.failures > 0 {
+	if tc.status == gateway.SteerDelivered && tc.failures > 0 {
 		assertStoredSteerTarget(t, conversation, id, two, before.Active.ID)
 	}
 	var live []string
@@ -137,7 +137,7 @@ func (tc steerRecoveryCase) run(t *testing.T) {
 	assertRestoredPrompts(t, restoredQueuePrompts(t, conversation, db, id), tc.want)
 }
 
-func assertStoredSteerTarget(t *testing.T, conversation *ConversationService, id, itemID, targetID string) {
+func assertStoredSteerTarget(t *testing.T, conversation *Service, id, itemID, targetID string) {
 	t.Helper()
 	sessions, _, err := conversation.runtime.PendingStore().Load()
 	if err != nil {

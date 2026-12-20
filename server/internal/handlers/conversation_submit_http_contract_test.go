@@ -7,25 +7,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
 	const recoverID = "m4-conversation-submit-recover"
-	oldQueue := chatsession.NewPendingStore(hn.db)
-	if err := oldQueue.Save(recoverID, []chatsession.PendingTurn{{ID: "old-pending", Payload: json.RawMessage(`{"Text":"original"}`)}}); err != nil {
+	oldQueue := turnqueue.NewPendingStore(hn.db)
+	if err := oldQueue.Save(recoverID, []turnqueue.PendingTurn{{ID: "old-pending", Payload: json.RawMessage(`{"Text":"original"}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	conversation := sessionapp.NewConversationService(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	conversation := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	conversation.SetProjects(hn.h.Projects, hn.sandboxService())
-	hn.useReferences(t, conversation)
+	hn.useReferences(t, conversation.References)
+	hn.h.ConversationRefs = conversation.References
 	hn.h.Conversation = conversation
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	chat := &m4ConversationSubmitChatter{
@@ -37,18 +40,18 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port
 	project := "project-m4-conversation-submit-session"
-	sbx := models.Sandbox{
+	sbx := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-submit"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sbx)
 	hn.fg.Seed(sbx.Name)
-	session := models.Conversation{ID: "m4-conversation-submit-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: models.ConversationStatusRunning}
+	session := conversationschema.Conversation{ID: "m4-conversation-submit-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: models.ConversationStatusRunning}
 	seedM4HTTPRows(t, hn, &session,
-		&models.Conversation{ID: "closing", UserID: "admin", Status: models.ConversationStatusClosing},
-		&models.Conversation{ID: "closed", UserID: "admin", Status: models.ConversationStatusClosed},
-		&models.Conversation{ID: "private", UserID: "other", Status: models.ConversationStatusRunning},
-		&models.Conversation{ID: recoverID, UserID: "admin", Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "closing", UserID: "admin", Status: models.ConversationStatusClosing},
+		&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: models.ConversationStatusClosed},
+		&conversationschema.Conversation{ID: "private", UserID: "other", Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: recoverID, UserID: "admin", Status: models.ConversationStatusRunning},
 	)
 	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
 	contract := newM4HTTPContract(t, hn)
@@ -114,7 +117,7 @@ type m4ConversationSubmitChatter struct {
 	steered chan string
 }
 
-func (c *m4ConversationSubmitChatter) Steer(_ context.Context, _ uint, text string, _ []models.PromptImage) (sandboxgw.SteerStatus, error) {
+func (c *m4ConversationSubmitChatter) Steer(_ context.Context, _ uint, text string, _ []models.PromptImage) (gateway.SteerStatus, error) {
 	c.steered <- text
-	return sandboxgw.SteerDelivered, nil
+	return gateway.SteerDelivered, nil
 }

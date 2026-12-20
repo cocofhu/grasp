@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
@@ -34,7 +36,7 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Create(&models.Artifact{ID: "restart", Kind: "markdown", Content: "persistent report"}).Error; err != nil {
+	if err = db.Create(&artifactschema.Artifact{ID: "restart", Kind: "markdown", Content: "persistent report"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	_ = database.Close(db)
@@ -43,7 +45,7 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	var artifact models.Artifact
+	var artifact artifactschema.Artifact
 	if err = db.First(&artifact, "id = ?", "restart").Error; err != nil || artifact.Content != "persistent report" {
 		t.Fatalf("reopen=%+v err=%v", artifact, err)
 	}
@@ -60,7 +62,7 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 			t.Errorf("table missing for %T", m)
 		}
 	}
-	if err := db.Create(&models.Conversation{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatalf("insert into cloned schema: %v", err)
 	}
 }
@@ -71,7 +73,7 @@ func TestOpenMemory(t *testing.T) {
 		t.Fatalf("open memory: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasTable(&models.Conversation{}) {
+	if !db.Migrator().HasTable(&conversationschema.Conversation{}) {
 		t.Fatal("session table missing in memory db")
 	}
 }
@@ -83,7 +85,7 @@ func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 		t.Fatalf("open with query: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasTable(&models.Conversation{}) {
+	if !db.Migrator().HasTable(&conversationschema.Conversation{}) {
 		t.Fatal("migrate failed for dsn with query")
 	}
 	// An unwritable path surfaces an open error rather than panicking.
@@ -110,7 +112,7 @@ func TestOpenSQLiteDriver(t *testing.T) {
 		t.Fatalf("open sqlite via Open: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if !db.Migrator().HasTable(&models.Conversation{}) {
+	if !db.Migrator().HasTable(&conversationschema.Conversation{}) {
 		t.Fatal("session table missing")
 	}
 }

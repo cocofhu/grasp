@@ -3,7 +3,7 @@ package schema
 
 import "github.com/cocofhu/grasp/internal/tokenledger/internal/store"
 
-// Tables returns the ledger's database models in migration order.
+// Tables returns the ledger's database models for a fresh installation.
 func Tables() []any {
 	return []any{&store.TokenUsageEvent{}, &store.TokenUsageReport{}}
 }

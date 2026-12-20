@@ -30,9 +30,5 @@ sandbox-gateway/scripts/**
 
 # 文档缩小上下文；但 go:embed 依赖的 .md 必须进镜像
 **/*.md
-!server/internal/sandboxgw/confighome/skills_embed/
-!server/internal/sandboxgw/confighome/skills_embed/**/*.md
-!server/internal/services/first_install_embed/
-!server/internal/services/first_install_embed/**/*.md
 !server/internal/agentcatalog/internal/app/team_embed/
 !server/internal/agentcatalog/internal/app/team_embed/**/*.md

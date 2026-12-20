@@ -18,10 +18,10 @@ import (
 	"github.com/cocofhu/grasp/internal/filestore"
 	"github.com/cocofhu/grasp/internal/installation"
 	"github.com/cocofhu/grasp/internal/installation/installationtest"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding/api"
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
@@ -51,7 +51,7 @@ func TestTeamBootstrap_CreatesRoster(t *testing.T) {
 	}
 	root := t.TempDir()
 	skills := agentcatalogtest.New(filepath.Join(root, "profiles"))
-	if err := db.Create(&models.InstallationProfile{ID: models.InstallationID, Name: models.DefaultInstallationName}).Error; err != nil {
+	if err := db.Create(&installationschema.InstallationProfile{ID: installationschema.InstallationID, Name: installationschema.DefaultInstallationName}).Error; err != nil {
 		t.Fatal(err)
 	}
 	team := NewTeamService(installation.New(db), skills, nil)
@@ -124,7 +124,7 @@ func TestCreateAgentFromTemplate_Conflict(t *testing.T) {
 	}
 	root := t.TempDir()
 	skills := agentcatalogtest.New(filepath.Join(root, "profiles"))
-	if err := db.Create(&models.InstallationProfile{ID: models.InstallationID, Name: models.DefaultInstallationName}).Error; err != nil {
+	if err := db.Create(&installationschema.InstallationProfile{ID: installationschema.InstallationID, Name: installationschema.DefaultInstallationName}).Error; err != nil {
 		t.Fatal(err)
 	}
 	team := NewTeamService(installation.New(db), skills, nil)

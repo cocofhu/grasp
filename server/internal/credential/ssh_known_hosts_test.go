@@ -7,11 +7,10 @@ import (
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func knownHostsPtr(s string) *string { return &s }
@@ -60,7 +59,7 @@ func TestSSHKeyCredentialStoresKnownHosts(t *testing.T) {
 		t.Fatalf("clear known hosts = %+v, %v", updated, err)
 	}
 	rows, err := runtime.ResolveRepoCredentials([]runtime.RepoCredential{{Repo: "r", URL: "git@a.example:team/r.git", CredentialID: created.ID}}, s.ResolveGitValue)
-	if err != nil || len(rows) != 1 || rows[0].Kind != sandbox.RepoCredentialSSH || rows[0].KnownHosts != "" || rows[0].Secret != "rotated-key" {
+	if err != nil || len(rows) != 1 || rows[0].Kind != gateway.RepoCredentialSSH || rows[0].KnownHosts != "" || rows[0].Secret != "rotated-key" {
 		t.Fatalf("cleared known hosts still injected: %+v, %v", rows, err)
 	}
 

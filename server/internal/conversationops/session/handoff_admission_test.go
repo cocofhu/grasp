@@ -8,8 +8,10 @@ import (
 
 	"gorm.io/gorm"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/models"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
 func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) {
@@ -40,7 +42,7 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 
 	const prompt = "review"
 	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
-	out, err := s.WorkspaceTool(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+	out, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
 	waitFor(t, "failed handoff idle", func() bool { return s.ActiveCount() == 0 })
 	if err == nil || out != "" {
 		t.Fatalf("handoff accepted a missing user message: %q, %v", out, err)
@@ -53,7 +55,7 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 	if err := s.db.Exec("DROP TRIGGER reject_handoff").Error; err != nil {
 		t.Fatal(err)
 	}
-	restarted := NewConversationService(s.db, s.sbx, s.agents, s.repositories)
+	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(chat)
 	restarted.RestoreQueuedTurns()
@@ -76,7 +78,7 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 	// Stop at the first worker acquisition, after the real transaction has
 	// committed and before the queue can mark the turn as started.
 	crash := errors.New("process exit before dispatch")
-	publisher := &ConversationService{conversationRows: s.conversationRows, sbx: s.sbx, agents: s.agents, projects: s.projects, env: s.env}
+	publisher := &Service{selection: s.selection, conversationRows: s.conversationRows, sbx: s.sbx, agents: s.agents, projects: s.projects, env: s.env}
 	publisher.runtime = conversationops.NewRuntime(&publisher.mu, s.runtime.PendingStore(), conversationops.RuntimePorts[conversationChat]{
 		ChatReady: func() bool { return true },
 		NewChat:   func(string) *conversationChat { panic(crash) },
@@ -91,7 +93,7 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 		}()
 		runWorkspaceTool(t, publisher, source, "agent_handoff", args)
 	}()
-	var user models.ConversationMessage
+	var user conversationschema.ConversationMessage
 	if err := s.db.Where("role = ?", models.ConversationMessageRoleUser).Take(&user).Error; err != nil || user.Content != prompt {
 		t.Fatalf("missing committed prompt: %v, %v", user, err)
 	}
@@ -99,7 +101,7 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 		t.Fatalf("expected one waiting turn, got %d turns, %d started", total, started)
 	}
 
-	restarted := NewConversationService(s.db, s.sbx, s.agents, s.repositories)
+	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	chat := newRestoreChat(false)
 	restarted.SetChatterForTest(chat)
@@ -120,7 +122,7 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 	s.SetChatterForTest(chat)
 	var injected atomic.Bool
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:fail-dispatch", func(tx *gorm.DB) {
-		rows, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn)
+		rows, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn)
 		if !ok || len(*rows) != 1 || !(*rows)[0].Started {
 			return
 		}
@@ -144,7 +146,7 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 	}
 }
 
-func assertCompletedHandoff(t *testing.T, s *ConversationService, target, owner, prompt string, seen []string) {
+func assertCompletedHandoff(t *testing.T, s *Service, target, owner, prompt string, seen []string) {
 	t.Helper()
 	assertSettledHandoffRows(t, s.db, 1)
 	if len(seen) != 1 || seen[0] != prompt {
@@ -167,9 +169,9 @@ func assertSettledHandoffRows(t *testing.T, db *gorm.DB, targets int64) {
 		}
 	}
 	// Only the source session and its creation key predate the handoff.
-	check(&models.Conversation{}, 1+targets)
-	check(&models.ConversationCreationKey{}, 1+targets)
-	check(&models.ConversationMessage{}, 2*targets)
-	check(&models.ChatPendingTurn{}, 0)
-	check(&models.ChatReceipt{}, targets)
+	check(&conversationschema.Conversation{}, 1+targets)
+	check(&conversationschema.ConversationCreationKey{}, 1+targets)
+	check(&conversationschema.ConversationMessage{}, 2*targets)
+	check(&turnqueueschema.ChatPendingTurn{}, 0)
+	check(&turnqueueschema.ChatReceipt{}, targets)
 }

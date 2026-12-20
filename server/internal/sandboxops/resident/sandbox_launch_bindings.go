@@ -1,9 +1,9 @@
 package resident
 
 import (
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
-func gitBindingsFingerprint(credentials []sandbox.GitCredential) string {
-	return sandbox.SpecFingerprint(sandbox.Spec{GitCredentials: credentials})
+func gitBindingsFingerprint(credentials []gateway.GitCredential) string {
+	return gateway.SpecFingerprint(gateway.Spec{GitCredentials: credentials})
 }

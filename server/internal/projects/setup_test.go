@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 func (f *fixture) configure(script string) {
@@ -126,13 +127,13 @@ func TestStopCancelsSetupAndWaitsForSandboxRelease(t *testing.T) {
 	started, cancelled := make(chan struct{}), make(chan struct{})
 	unblock, released := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
-	acquire := func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error) {
+	acquire := func(ctx context.Context, user, project string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
 		// The first lease prepares the checkout. Only intercept the setup
 		// command on the second lease, after the checkout is ready.
 		if calls.Add(1) != 2 {
 			return f.acquire(ctx, user, project, repos)
 		}
-		restore := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+		restore := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
 			close(started)
 			select {
 			case <-ctx.Done():

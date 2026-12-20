@@ -11,9 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/projects/api"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
@@ -33,8 +34,8 @@ func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
 	if repeated := f.create(in); repeated.ID != child.ID || repeated.Repos[0].Branch != "qa-fix-3" {
 		t.Fatalf("repeated creation: %+v", repeated)
 	}
-	receipt, err := f.sb.PrepareWorktree(t.Context(), sandboxgw.CheckoutInput{
-		Worktree:   sandboxgw.Worktree{SpaceID: child.ID, RepoDir: "web", URL: f.repositories["web"].RepoURL, Branch: "qa-fix"},
+	receipt, err := f.sb.PrepareWorktree(t.Context(), worktree.CheckoutInput{
+		Tree:       worktree.Tree{SpaceID: child.ID, RepoDir: "web", URL: f.repositories["web"].RepoURL, Branch: "qa-fix"},
 		AutoBranch: true,
 	})
 	if err != nil || receipt.Error != "" || receipt.Branch != "qa-fix-3" || receipt.BaseSHA != main {
@@ -164,7 +165,7 @@ func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
 	for _, lose := range []int{1, 2} {
 		f := newFixture(t, "web", "api")
 		calls := 0
-		reset := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+		reset := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, "python3", "-s")
 			cmd.Stdin = stdin
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
@@ -218,7 +219,7 @@ func TestInterruptedRetryCannotOrphanCheckout(t *testing.T) {
 			// commit its receipt. The previous failure no longer proves absence.
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			restore := sandboxgw.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+			restore := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 				cmd := exec.CommandContext(ctx, "python3", "-s")
 				cmd.Stdin = stdin
 				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")

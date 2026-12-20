@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -28,14 +29,14 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	first := time.Date(2025, 2, 3, 4, 5, 6, 0, time.UTC)
 	latest := first.Add(time.Hour)
 	seedM4HTTPRows(t, hn,
-		&models.AuditEvent{ID: "aud-a", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
+		&auditschema.AuditEvent{ID: "aud-a", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
 			Action: "session.start", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: models.AuditOutcomeOK, Summary: "started"},
-		&models.AuditEvent{ID: "aud-b", OccurredAt: latest, Actor: "remote", CallerKind: models.CallerKindExternal,
+		&auditschema.AuditEvent{ID: "aud-b", OccurredAt: latest, Actor: "remote", CallerKind: models.CallerKindExternal,
 			Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "read_file", SessionID: "chat-a", Outcome: models.AuditOutcomeFail,
 			Summary: "read audit fixture", Payload: map[string]any{"token": "****", "details": map[string]any{"n": 2}}},
-		&models.AuditEvent{ID: "aud-c", OccurredAt: latest, Actor: "system", Unattributable: true, CallerKind: models.CallerKindSystem,
+		&auditschema.AuditEvent{ID: "aud-c", OccurredAt: latest, Actor: "system", Unattributable: true, CallerKind: models.CallerKindSystem,
 			Action: "session.cancelled", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: models.AuditOutcomeOK},
-		&models.AuditEvent{ID: "aud-d", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
+		&auditschema.AuditEvent{ID: "aud-d", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
 			Action: models.AuditActionInstallationConfig, ResourceID: "unclassified", Outcome: models.AuditOutcomeOK, Payload: map[string]any{}},
 	)
 	contract.request("first_page", http.MethodGet, audit+"?time=all&pageSize=2", nil, 200)
@@ -80,7 +81,7 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	contract.request("denied_export", http.MethodGet, export, nil, 403)
 	hn.h.CanViewAudit = nil
 
-	var exported []models.AuditEvent
+	var exported []auditschema.AuditEvent
 	if err := hn.db.Where("action = ?", models.AuditActionAuditExport).Order("occurred_at asc, id asc").Find(&exported).Error; err != nil {
 		t.Fatal(err)
 	}

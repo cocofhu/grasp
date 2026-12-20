@@ -18,6 +18,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/artifact"
@@ -26,6 +30,9 @@ import (
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/internal/changes"
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
@@ -36,6 +43,7 @@ import (
 	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/identity"
@@ -59,24 +67,15 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/runtime"
-	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/tokenledger"
-	"github.com/cocofhu/grasp/internal/workspacechanges"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
-	"github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
-
-	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 const (
@@ -133,7 +132,7 @@ func main() {
 	if err != nil || installationID == "" {
 		log.Fatal().Err(err).Msg("load Grasp installation identity")
 	}
-	sbxGateway, err := sandbox.NewConfiguredGatewayClient(cfg.Sandbox)
+	sbxGateway, err := gateway.NewConfiguredGatewayClient(cfg.Sandbox)
 	if err != nil {
 		log.Fatal().Err(err).Msg("invalid sandbox gateway configuration")
 	}
@@ -179,10 +178,10 @@ func main() {
 	host.Start()
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
-	injectStore := sandbox.NewBundleStore()
+	injectStore := gateway.NewBundleStore()
 	// Grasp's in-sandbox runtime (scripts + backend + preview-inject), served
 	// to new sandboxes at start and pushed to running ones (EnsureRuntime).
-	runtimeBundle := sandbox.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
+	runtimeBundle := gateway.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
 	if _, _, err := runtimeBundle.Current(); err != nil {
 		log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")
 	}
@@ -237,10 +236,10 @@ func main() {
 	sharedAgentSvc := agentcatalog.NewShared(agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot), resolveModelConfiguration)
 	// The catalog provides model choices; saved model configurations determine execution.
 	openCodeCatalog := opencodecatalog.New(cfg.Sandbox.OpenCodeCatalogURL)
-	sshKeyPath := sandbox.DataPlaneKeyPath(cfg.SecretsKeyFile())
-	sandbox.SetDataPlaneKeyFile(sshKeyPath)
+	sshKeyPath := gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
+	gateway.SetDataPlaneKeyFile(sshKeyPath)
 	log.Info().Str("path", sshKeyPath).Msg("data-plane ssh key file")
-	changes := workspacechanges.New(db, cfg.Storage.MaxFileBytes, workspacechanges.Owners{
+	changes := changes.New(db, cfg.Storage.MaxFileBytes, changes.Owners{
 		LockSpace: projects.LockSpace,
 		Members:   workspaceChangeMembers,
 	})
@@ -282,7 +281,7 @@ func main() {
 
 	// Where per-sandbox ConfigHome trees are staged before gateway bundleUrl /
 	// SSH inject. Empty → OS temp dir (see config.Sandbox.WorkDir).
-	sandbox.HomeBaseDir = cfg.Sandbox.WorkDir
+	gateway.HomeBaseDir = cfg.Sandbox.WorkDir
 
 	agentSvc := agentcatalog.New(cfg.Engine.ProfilesRoot, agentcatalog.Options{
 		Shared: sharedAgentSvc, ValidateCapabilities: agentcapabilities.Validate,
@@ -294,7 +293,7 @@ func main() {
 	})
 	agentSvc.Start()
 
-	sbxMgr := sandbox.NewManager(sbxGateway, sandbox.ManagerOptions{
+	sbxMgr := gateway.NewManager(sbxGateway, gateway.ManagerOptions{
 		InstallationID:    installationID,
 		WorkspaceDir:      "/root/workspace",
 		InstallHelpers:    true,
@@ -335,10 +334,10 @@ func main() {
 	// missing sandbox and retire its chats.
 	projectSvc := projects.New(db, repositorySvc, sbxSvc.AcquireProject, sbxSvc.GitCredentialResolver())
 	sbxSvc.SetProjectValidator(projectSvc.Validate)
-	conversationSvc := sessionapp.NewConversationService(db, sbxSvc, agentSvc, repositorySvc)
+	conversationSvc := sessionapp.New(db, sbxSvc, agentSvc, repositorySvc)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbxSvc)
-	host.SetWorkspaceTool(conversationSvc.WorkspaceTool)
+	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.
@@ -346,13 +345,13 @@ func main() {
 	registerCapabilities(
 		func() error { return artifactapi.References.Provide(plugins, artifact.References(db)) },
 		func() error {
-			return hostingapi.GitHubReferenceCapability.Provide(plugins, conversationSvc.GitHubReferences())
+			return hostingapi.GitHubReferenceCapability.Provide(plugins, conversationSvc.References.GitHubReferences())
 		},
 		func() error {
 			return conversationapi.References.Provide(plugins, conversation.ReferenceIndex(conversationSvc.Records))
 		},
 		func() error {
-			return conversationapi.ReferenceHistory.Provide(plugins, conversationSvc.ReferenceReader(conversationHistory))
+			return conversationapi.ReferenceHistory.Provide(plugins, conversationSvc.References.ReferenceReader(conversationHistory))
 		},
 	)
 	if err := plugins.Load(featurePlugins()...); err != nil {
@@ -365,12 +364,12 @@ func main() {
 	}
 	sbxSvc.SetWorkspaceChanges(captureChanges)
 	references := refapi.Bind(plugins)
-	conversationSvc.UseReferences(references)
+	conversationSvc.References.UseReferences(references)
 	conversationHistory.UseReferences(references)
 	settingsSvc.Bind(sbxSvc)
 	conversationSvc.Records.Start()
 	conversationSvc.SetBlobStore(blobStore)
-	sandboxBackups, err := sandboxbackup.New(cfg.SandboxBackup)
+	sandboxBackups, err := archive.New(cfg.SandboxBackup)
 	if err != nil {
 		log.Fatal().Err(err).Msg("sandbox backup storage")
 	}
@@ -398,10 +397,8 @@ func main() {
 	browserSvc.Start()
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
-	sandboxModule := sandboxmodule.New(db, conversation.NewRecords(db))
-	sandboxModule.Start()
 	previewSvc := preview.New(db, sbxMgr, preview.Options{
-		Agents: agentSvc, Sandboxes: sandboxModule.PreviewRecords,
+		Agents: agentSvc, Sessions: conversation.NewRecords(db),
 		ShowDesktopURL: browserSvc.ShowURL,
 	})
 	previewSvc.Start()
@@ -463,7 +460,7 @@ func main() {
 		Issues:         issueSvc,
 		Notifications:  notificationSvc,
 		MCP:            host,
-		Repositories:   repositorySvc, Projects: projectSvc, Conversation: conversationSvc,
+		Repositories:   repositorySvc, Projects: projectSvc, Conversation: conversationSvc, ConversationRefs: conversationSvc.References,
 		Settings:            settingsSvc,
 		Shutdown:            coord,
 		Auth:                authHTTP,
@@ -587,7 +584,6 @@ func main() {
 	authHTTP.Stop()
 	notificationSvc.Stop()
 	previewSvc.Stop()
-	sandboxModule.Stop()
 	conversationSvc.Records.Stop()
 	agentSvc.Stop()
 	host.Stop()
@@ -627,7 +623,7 @@ func secretsKeyFallback(cfg *config.Config) string {
 
 // logSandboxGatewayEnvironment reports the image the gateway owns, since it is
 // no longer part of the Grasp configuration. Failure is informational only.
-func waitSandboxGatewayReady(cfg *config.Config, gw *sandbox.GatewayClient) {
+func waitSandboxGatewayReady(cfg *config.Config, gw *gateway.GatewayClient) {
 	if cfg.Sandbox.UsesGatewayTransport() {
 		log.Info().Msg("waiting for sandbox gateway transport readiness")
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
@@ -653,7 +649,7 @@ func waitSandboxGatewayReady(cfg *config.Config, gw *sandbox.GatewayClient) {
 	}
 }
 
-func logSandboxGatewayEnvironment(gw *sandbox.GatewayClient) {
+func logSandboxGatewayEnvironment(gw *gateway.GatewayClient) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	defer gw.DiscoverDrivers(ctx)

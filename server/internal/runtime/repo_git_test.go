@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/gateway"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 func repoGitTestValue(id string) (GitCredentialValue, bool) {
@@ -34,7 +34,7 @@ func TestResolveRepoCredentialsScopesEachRepository(t *testing.T) {
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("rows = %+v, %v", rows, err)
 	}
-	if rows[0].ID != "repo:web" || rows[0].Scope != "https://github.com/team/web" || rows[0].Kind != sandbox.RepoCredentialGitHubHTTPS {
+	if rows[0].ID != "repo:web" || rows[0].Scope != "https://github.com/team/web" || rows[0].Kind != gateway.RepoCredentialGitHubHTTPS {
 		t.Fatalf("web = %+v", rows[0])
 	}
 	if rows[0].Login != "octocat" || rows[2].Login != "" {
@@ -43,7 +43,7 @@ func TestResolveRepoCredentialsScopesEachRepository(t *testing.T) {
 	if rows[1].ID != "repo:api" || rows[1].Scope != "https://github.com/team/api" || rows[1].Secret != "gh-secret" {
 		t.Fatalf("one credential shared by two repositories = %+v", rows[1])
 	}
-	if rows[2].Kind != sandbox.RepoCredentialSSH || rows[2].KnownHosts == "" || !strings.HasPrefix(rows[2].Scope, "ssh://") && !strings.Contains(rows[2].Scope, "github.com") {
+	if rows[2].Kind != gateway.RepoCredentialSSH || rows[2].KnownHosts == "" || !strings.HasPrefix(rows[2].Scope, "ssh://") && !strings.Contains(rows[2].Scope, "github.com") {
 		t.Fatalf("ssh = %+v", rows[2])
 	}
 }

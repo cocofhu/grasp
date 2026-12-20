@@ -25,6 +25,7 @@ None.
 - `artifact`
 - `audit`
 - `browser`
+- `changes`
 - `codexlogin`
 - `conversation`
 - `conversationops`
@@ -49,12 +50,12 @@ None.
 - `share`
 - `sshgateway`
 - `tokenledger`
-- `workspacechanges`
+- `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The ordered schema registry preserves existing migration positions. Production wiring selects the existing feature and tool projections.
+The [schema registry](../serverschema/schema.go) collects the tables declared by each owning module. A fresh installation creates them and runs the identity and installation seeds. Restart verifies the stored schema and the database catalog.
 
 ## In-process state
 

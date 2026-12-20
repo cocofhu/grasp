@@ -10,7 +10,7 @@ import (
 )
 
 func TestConversationCommandValidation(t *testing.T) {
-	conversation := &ConversationService{}
+	conversation := &Service{}
 	for _, tc := range []struct {
 		turn  conversationTurn
 		code  apperr.Code

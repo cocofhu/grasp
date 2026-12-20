@@ -5,9 +5,11 @@
   "paths": [
     "internal/conversationops",
     "internal/conversationops/api",
+    "internal/conversationops/handoff",
     "internal/conversationops/httpapi",
-    "internal/conversationops/session",
-    "internal/modelselection"
+    "internal/conversationops/references",
+    "internal/conversationops/selection",
+    "internal/conversationops/session"
   ],
   "routes": [
     "/api/conversations/:id/chat",
@@ -16,10 +18,7 @@
     "/api/conversations/:id/queue",
     "/api/conversations/:id/receipts/:clientMessageId",
     "/api/conversations/:id/restart",
-    "/api/conversations/:id/resume",
-    "/api/conversations/:id/stop",
     "/api/conversations/:id/turns",
-    "/api/conversations/:id/wake",
     "/embed-api/conversations/:sessionId/chat",
     "/embed-api/conversations/:sessionId/model",
     "/embed-api/conversations/:sessionId/queue",
@@ -31,7 +30,7 @@
     "agentcatalog",
     "artifact",
     "chatcmd",
-    "chatsession",
+    "turnqueue",
     "history",
     "modelconfig",
     "repositories",
@@ -41,6 +40,6 @@
     "sandbox",
     "sandboxops",
     "conversation",
-    "workspacechanges"
+    "changes"
   ]
 }

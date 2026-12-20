@@ -6,19 +6,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 )
 
 func TestDownloadArtifactImageDecode(t *testing.T) {
 	h := newHarness(t)
-	seedArtifactContractRows(t, h, &models.Conversation{ID: "r1", UserID: "admin"})
+	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "r1", UserID: "admin"})
 	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 	b64 := base64.StdEncoding.EncodeToString(pngMagic)
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "img1", SessionID: "r1", Name: "shot.png", Kind: "image",
 		Content: b64, CreatedAt: time.Now(),
 	})
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "md1", SessionID: "r1", Name: "doc.md", Kind: "markdown",
 		Content: "hello", CreatedAt: time.Now(),
 	})
@@ -45,13 +46,13 @@ func TestDownloadArtifactImageDecode(t *testing.T) {
 
 func TestArtifactContentPreservesImageReference(t *testing.T) {
 	h := newHarness(t)
-	seedArtifactContractRows(t, h, &models.Conversation{ID: "r1", UserID: "admin"})
+	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "r1", UserID: "admin"})
 	shotB64 := base64.StdEncoding.EncodeToString([]byte{0x89, 0x50, 0x4e, 0x47})
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "shot", SessionID: "r1", Name: "capture.png", Kind: "image", Content: shotB64,
 	})
 	raw := `{"summary":"ok","screenshots":[{"artifact":"capture.png","caption":"home"}]}`
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "tr", SessionID: "r1", Name: "report.json", Kind: "json", Content: raw,
 	})
 
@@ -80,7 +81,7 @@ func TestArtifactContentPreservesImageReference(t *testing.T) {
 		t.Fatal("ArtifactContent must not inject inline data")
 	}
 
-	var stored models.Artifact
+	var stored artifactschema.Artifact
 	h.db.First(&stored, "id = ?", "tr")
 	if stored.Content != raw {
 		t.Fatalf("stored content was modified")

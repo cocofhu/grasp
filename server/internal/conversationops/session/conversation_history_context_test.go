@@ -7,25 +7,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/plugintest"
+	"gorm.io/gorm"
 
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/history"
-
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/history/historytest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"gorm.io/gorm"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.PreviewBinding) {
 	t.Helper()
 	db := newTestDB(t)
-	sb := models.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
-	session := models.Conversation{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
+	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
+	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandb
 func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) {
 	_, db, sb := conversationHistoryFixture(t)
 	for i := 0; i < 42; i++ {
-		row := models.ConversationMessage{ID: fmt.Sprintf("msg-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("进度%d", i), CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
+		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("msg-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("进度%d", i), CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
 		if i == 0 {
 			row.Role, row.Content = "user", "按钮圆角19px，金额使用人民币"
 		}
@@ -58,7 +58,7 @@ func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	conversation := &ConversationService{conversationRows: newConversationRows(db)}
+	conversation := New(db, nil, nil, nil)
 	pre := conversation.contextPreamble(sb.SessionID, "msg-41", "工作区保留\n")
 	for _, required := range []string{"圆角19px", "最新进度尾部必须保留", "get_history", "工具异常已有结果"} {
 		if !strings.Contains(pre, required) {
@@ -73,7 +73,7 @@ func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) 
 func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	_, db, sb := conversationHistoryFixture(t)
 	at := time.Date(2026, 11, 6, 1, 0, 0, 0, time.UTC)
-	rows := []models.ConversationMessage{
+	rows := []conversationschema.ConversationMessage{
 		{ID: "old", Role: "user", Content: "组织下语言 给我一段类似这样的", Images: []models.PromptImage{{Ref: "blob:892fe2a4", Name: "IMG_6293.png", MimeType: "image/png", SizeBytes: 10}}},
 		{ID: "big", Role: "user", Content: "大文件", Images: []models.PromptImage{{Ref: "blob:huge", Name: "huge.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
 		{ID: "now", Role: "user", Content: "你看看图片内容啊", Images: []models.PromptImage{{Ref: "blob:current", Name: "now.png", MimeType: "image/png"}}},
@@ -84,7 +84,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	conversation := &ConversationService{conversationRows: newConversationRows(db)}
+	conversation := New(db, nil, nil, nil)
 	pre, history, err := conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	if strings.Contains(pre, "blob:current") {
 		t.Fatalf("current turn's attachment leaked into history: %s", pre)
 	}
-	if err := db.Model(&models.ConversationMessage{}).Where("id = ?", "big").Update("images", []models.PromptImage{}).Error; err != nil {
+	if err := db.Model(&conversationschema.ConversationMessage{}).Where("id = ?", "big").Update("images", []models.PromptImage{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, history, _ = conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
@@ -110,7 +110,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 func TestContextPreambleReplaysSteers(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"顺便加上测试"}}`)
-	rows := []models.ConversationMessage{
+	rows := []conversationschema.ConversationMessage{
 		{ID: "u1", SessionID: sb.SessionID, Role: "user", Content: "实现登录", CreatedAt: time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)},
 		{ID: "reply:u1", SessionID: sb.SessionID, Role: "assistant", Content: "登录和测试都完成了", Events: []json.RawMessage{steer}, CreatedAt: time.Date(2026, 10, 28, 1, 0, 1, 0, time.UTC)},
 	}
@@ -119,7 +119,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pre, _, err := (&ConversationService{conversationRows: newConversationRows(db)}).contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
+	pre, _, err := (New(db, nil, nil, nil)).contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
@@ -135,7 +135,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	for i := 0; i < 30; i++ {
-		row := models.ConversationMessage{ID: fmt.Sprintf("correction-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: "后续工具进度", CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
+		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("correction-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: "后续工具进度", CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
 		if i < 5 {
 			row.Role = "user"
 			row.Content = fmt.Sprintf("早期要求%d，使用 Vue", i)
@@ -148,7 +148,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	conversation := &ConversationService{conversationRows: newConversationRows(db)}
+	conversation := New(db, nil, nil, nil)
 	pre, _, err := conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
@@ -157,9 +157,9 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	if err != nil || !strings.Contains(page.Summary, "改用 React，取消支付功能") {
 		t.Fatalf("summary lost correction: %+v %v", page, err)
 	}
-	var users []models.ConversationMessage
+	var users []conversationschema.ConversationMessage
 	for i := 0; i < 20; i++ {
-		users = append(users, models.ConversationMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
+		users = append(users, conversationschema.ConversationMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
 	ledger := historytest.RenderInstructions(lang.ZH, conversationrecords.ProjectInstructions(users), 3000)
 	if !strings.Contains(ledger, "条用户消息未装入") || !strings.Contains(ledger, "[用户要求 · 19]") {

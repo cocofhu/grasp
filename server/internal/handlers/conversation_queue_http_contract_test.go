@@ -8,15 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
-
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // recordQueuedTurn checks the generated ID before normalizing it in a snapshot.
@@ -41,13 +42,13 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port
 	project := "project-m4-conversation-queue-session"
-	sandbox := models.Sandbox{
+	sandbox := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-queue"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
-	session := models.Conversation{
+	session := conversationschema.Conversation{
 		ID: "m4-conversation-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.ConversationStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &session)
@@ -123,7 +124,7 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	contract.assertGolden("conversation_m4_queue_contract.json")
 }
 
-func expectM4ConversationQueueIDs(t *testing.T, events <-chan chatsession.Event) (string, string, string) {
+func expectM4ConversationQueueIDs(t *testing.T, events <-chan turnqueue.Event) (string, string, string) {
 	t.Helper()
 	var state map[string]any
 	select {
@@ -146,7 +147,7 @@ func expectM4ConversationQueueIDs(t *testing.T, events <-chan chatsession.Event)
 	return activeID, firstID, secondID
 }
 
-func expectM4ConversationQueueInterrupted(t *testing.T, events <-chan chatsession.Event) {
+func expectM4ConversationQueueInterrupted(t *testing.T, events <-chan turnqueue.Event) {
 	t.Helper()
 	deadline := time.NewTimer(3 * time.Second)
 	defer deadline.Stop()
@@ -194,6 +195,6 @@ func (c *m4ConversationQueueChatter) ChatWithTimeout(ctx context.Context, _ uint
 
 func (*m4ConversationQueueChatter) Cancel(uint) {}
 
-func (*m4ConversationQueueChatter) Steer(context.Context, uint, string, []models.PromptImage) (sandboxgw.SteerStatus, error) {
-	return sandboxgw.SteerDeclined, nil
+func (*m4ConversationQueueChatter) Steer(context.Context, uint, string, []models.PromptImage) (gateway.SteerStatus, error) {
+	return gateway.SteerDeclined, nil
 }

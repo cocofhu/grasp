@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // SandboxVNC is the one VNC address of a sandbox: /sandbox-vnc/:sandboxId/ws.
@@ -27,17 +27,17 @@ func (h *Handlers) desktopClipboardOptions(row *sandboxapi.ConnectionRecord, use
 	if !h.canWriteSandboxClipboard(row, username) {
 		return desktopVNCOptions{}
 	}
-	var session sandbox.BridgeSession
+	var session gateway.BridgeSession
 	return desktopVNCOptions{
-		setClipboard: func(ctx context.Context, text string) (sandbox.DesktopClipboardState, error) {
+		setClipboard: func(ctx context.Context, text string) (gateway.DesktopClipboardState, error) {
 			if !h.canWriteSandboxClipboard(row, username) {
-				return sandbox.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
+				return gateway.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
 			}
 			return h.Sbx.SetDesktopClipboard(ctx, row.ID, &session, text)
 		},
-		clipboardState: func(ctx context.Context, after sandbox.DesktopClipboardState) (sandbox.DesktopClipboardState, error) {
+		clipboardState: func(ctx context.Context, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
 			if !h.canWriteSandboxClipboard(row, username) {
-				return sandbox.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
+				return gateway.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
 			}
 			return h.Sbx.DesktopClipboardState(ctx, row.ID, &session, after)
 		},

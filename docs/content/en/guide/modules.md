@@ -9,25 +9,19 @@ keywords: [modules, packages, server/internal, conversationops, runtime, sandbox
 
 This page walks through Grasp by code module. For the overall split and connection directions, see [Architecture](/en/guide/architecture/). The diagram runs left to right from the web front end through the four server layers to sandbox-gateway and the in-sandbox backend. Solid lines show calls and dependencies; the dashed line shows sandboxes calling back to the control plane.
 
-
 ## Dependency rules {#rules}
 
 - The server is organized as platform, domain, app (orchestration), entry and composition root layers. Dependencies point downward, and dependencies within a layer are declared in the module's `deps` in `server/modules/<module>.json`. Domain modules own their tables and business rules, app modules run cross-module use cases, and the entry layer parses requests, authenticates and converts protocols. `testkit` is for tests only.
-- The server owns dialogue state. The front end draws what `chatsession` pushes and rebuilds from the server after reconnecting; pages do not guess turn outcomes.
+- The server owns dialogue state. The front end draws what `turnqueue` pushes and rebuilds from the server after reconnecting; pages do not guess turn outcomes.
 - The sandbox backend is layered too: `handler` holds no queue, `service` does not know CLI protocols, and a new agent transport only touches `provider`.
 
 Cross-module transactions belong in app-layer units of work registered in `server/architecture.json`. Module stores use `database.Handle` to access the caller's transaction. The guard identifies participating modules from table types passed to GORM methods, table struct literals, GORM `Table` names, and calls that pass the transaction or a `database.WithTx` context to another module. Reading fields from a caller-supplied record does not add a participant. The check has two blind spots. It does not expand helpers in the same module or parse table names in `Exec` or `Raw` SQL.
 
-Guards check these boundaries; the compiler does not. Three gaps remain, and new code should not copy them:
-
-- Calls into another module should go through its `api` package, but some existing code still imports other modules' implementation packages.
-- `database.Handle.Connection()` returns the raw handle outside the caller's transaction and still has existing callers. Use `Handle.For(ctx)` to join a transaction.
-- `api` types are designed to be transport-neutral, but no test yet verifies that they round-trip through JSON.
+Each module defines and registers its own tables. `serverschema.Tables` collects them at startup. The architecture checks verify the declaring package and reject gateway imports, including indirect paths, from projects, Git comparisons, queue operations, model selection, references and handoff. A session adapter connects these operations to the resident sandbox.
 
 ### HTTP contracts {#http-contract}
 
-
-Document new routes in OpenAPI when registering them. When documenting existing routes during a module migration, remove their entries from `server/internal/router/route_allowlist.json`. JSON snapshots cover WebSocket frames and SSE events.
+Register routes in OpenAPI and declare their owning prefix in the module manifest. The route test compares method and path pairs, applies the longest matching prefix, and rejects prefixes that own no operation. JSON snapshots cover WebSocket and SSE messages.
 
 ### Capability seams {#seams}
 
@@ -65,12 +59,15 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 
 ### Orchestration and sessions {#server-orchestration}
 
-The `repositories` module stores Git repository settings. The `projects` module manages workspaces, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per project and binds native chats. `conversation` stores conversations and source IDs, `conversationops` opens sessions and dispatches tasks, `chatsession` owns queues and delivery receipts, and `mcp` verifies tool grants.
-
+The `repositories` module stores Git repository settings. The `projects` module manages workspaces, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per project and binds native chats. `conversation` stores conversations and source IDs, `conversationops` opens sessions and dispatches tasks, `turnqueue` owns queues and delivery receipts, and `mcp` verifies tool grants.
 
 | Package | Responsibility |
 | --- | --- |
-| `chatsession` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancellation, and the control frames clients use to rebuild dialogue state after reconnecting. A browser disconnect never fails a turn |
+| `conversationops/session` | Owns conversation creation, chat lifecycle and the running worker |
+| `conversationops/selection` | Validates the next model, reasoning effort and service tier |
+| `conversationops/references` | Resolves authorized search scopes and pins references for a turn |
+| `conversationops/handoff` | Checks workspace grants and commits the first task in the target conversation |
+| `turnqueue` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancellation, and the control frames clients use to rebuild dialogue state after reconnecting. A browser disconnect never fails a turn |
 | `chatcmd` | Platform agent chat commands |
 | `mcp` | Issues a tool endpoint and token for each session and limits artifact access to that session |
 | `runtime` | Builds launch configuration, prompts and handoffs, resolves model bindings and prepares Codex and repository credentials |
@@ -82,11 +79,12 @@ The `repositories` module stores Git repository settings. The `projects` module 
 
 | Package | Responsibility |
 | --- | --- |
-| `sandboxgw` | Gateway, WSP and SSH clients for the server; see the next table |
-| `workspacechanges` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
-| `sandboxbackup` | Workspace archive storage for stopped sandboxes: an S3-compatible bucket when configured, otherwise a local directory |
+| `gateway` | Connects the server to the sandbox gateway, WSP and SSH |
+| `worktree` | Defines the operations available to a checkout lease or a Git snapshot reader |
+| `changes` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
+| `sandboxops/archive` | Stores compressed workspace archives locally or in an S3-compatible bucket for sandbox recovery |
 
-The gateway client lives in `internal/sandboxgw`.
+The gateway client lives in `internal/gateway`.
 
 | File | Role |
 | --- | --- |
@@ -98,12 +96,13 @@ The gateway client lives in `internal/sandboxgw`.
 | `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
 | `workspace_archive.go` | Streams workspace archives and restores as gzip tar, excluding regenerable dependency and cache directories |
 | `idle_activity.go`, `memory_trim.go` | Tells whether a model turn is still running in the sandbox, for idle reclaim; returns idle memory on E2B |
-| `reprime.go` | Re-initializes a running shared sandbox for a new spec |
+| `worktree.go`, `workspace_changes.go` | Run checkout operations and compare Git snapshots for a leased project directory |
 
 ### Data and foundation {#server-foundation}
 
 | Package | Responsibility |
 | --- | --- |
+| `models` | Provides shared values such as prompt images and token usage. Each module defines its own tables |
 | `database` | Opens SQLite, MySQL or PostgreSQL, initializes the schema on first installation and verifies it on restart |
 | `filestore`, `blob` | File storage outside the database. `filestore` owns content-addressed references; `blob` stores attachments behind `blob:{id}` references. A reference is never an authorization credential |
 | `crypto`, `envauth` | Encrypted credential storage keyed by `security.secrets_key`; the credential environment variable names for each coding tool |

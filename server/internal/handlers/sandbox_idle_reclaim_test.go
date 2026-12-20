@@ -6,35 +6,37 @@ import (
 	"strconv"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 	for _, tc := range []struct {
-		driver sandbox.Driver
+		driver gateway.Driver
 		kind   models.SandboxRecoveryKind
 		exempt bool
 	}{
-		{sandbox.DriverDocker, models.SandboxRecoveryKindFiles, true},
-		{sandbox.DriverKubernetes, models.SandboxRecoveryKindFiles, true},
-		{sandbox.DriverE2B, models.SandboxRecoveryKindSnapshot, false},
+		{gateway.DriverDocker, models.SandboxRecoveryKindFiles, true},
+		{gateway.DriverKubernetes, models.SandboxRecoveryKindFiles, true},
+		{gateway.DriverE2B, models.SandboxRecoveryKindSnapshot, false},
 	} {
 		t.Run(string(tc.driver), func(t *testing.T) {
 			h := newHarness(t)
 
-			h.h.Conversation = sessionapp.NewConversationService(h.db, h.sandboxService(), h.h.Agents, nil)
+			h.h.Conversation = sessionapp.New(h.db, h.sandboxService(), h.h.Agents, nil)
 			h.fg.Driver = tc.driver
 
-			residents := []models.Sandbox{
+			residents := []sandboxschema.Sandbox{
 				{Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, ProjectID: new("notes"), ProjectOwner: "admin"},
 			}
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)
 			}
-			sessions := []models.Conversation{
+			sessions := []conversationschema.Conversation{
 				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: models.ConversationStatusStarting},
 				{ID: "active", UserID: "admin", Status: models.ConversationStatusRunning, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
 			}

@@ -11,13 +11,16 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/turnqueue"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
-func pendingTurnCount(t *testing.T, conversation *ConversationService, id string) (total int, started int) {
+func pendingTurnCount(t *testing.T, conversation *Service, id string) (total int, started int) {
 	t.Helper()
 	sessions, _, err := conversation.runtime.PendingStore().Load()
 	if err != nil {
@@ -37,7 +40,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 	defer acp.Close()
 	conversation, sbx, gateway, db := newConversationFixture(t, port, 3)
 	insertConversationModelConfig(t, db)
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +69,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 	}
 
 	// A new service on the same database stands in for the next process.
-	restarted := NewConversationService(db, sbx, conversation.agents, conversation.repositories)
+	restarted := New(db, sbx, conversation.agents, conversation.repositories)
 	restarted.SetProjects(conversation.projects, sbx)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
@@ -135,25 +138,25 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 
 func TestConversationRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T) {
 	conversation, _, _, db := newConversationFixture(t, 0, 3)
-	row := models.Conversation{ID: "conversation-restore-1", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "conversation-restore-1", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(&conversationTurn{ID: "turn-unwritten", Text: "never written"})
-	if err := conversation.runtime.PendingStore().Save(row.ID, []chatsession.PendingTurn{{ID: "turn-unwritten", Started: true, Payload: payload}}); err != nil {
+	if err := conversation.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{{ID: "turn-unwritten", Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
 	// Lose one ordinary queue read at each startup stage.
 	var failNext atomic.Bool
 	failNext.Store(true)
 	if err := db.Callback().Query().Before("gorm:query").Register("interrupt-pending-read", func(tx *gorm.DB) {
-		if _, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn); ok && failNext.Swap(false) {
+		if _, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn); ok && failNext.Swap(false) {
 			_ = tx.AddError(errors.New("pending queue unavailable"))
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	conversation = NewConversationService(db, conversation.sbx, conversation.agents, conversation.repositories)
+	conversation = New(db, conversation.sbx, conversation.agents, conversation.repositories)
 	if failNext.Swap(true) {
 		t.Fatal("missing initial scan")
 	}
@@ -166,14 +169,14 @@ func TestConversationRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T)
 	}
 	defer c.sess.Cancel(true)
 	waitFor(t, "unwritten turn runs", func() bool {
-		var user models.ConversationMessage
+		var user conversationschema.ConversationMessage
 		return db.First(&user, "id = ?", "turn-unwritten").Error == nil && user.Content == "never written"
 	})
 }
 
 func TestConversationRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 	conversation, _, _, db := newConversationFixture(t, 0, 3)
-	for _, s := range []models.Conversation{
+	for _, s := range []conversationschema.Conversation{
 		{ID: "conversation-closed", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusClosed},
 		{ID: "conversation-error", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusError},
 	} {
@@ -183,11 +186,11 @@ func TestConversationRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 	}
 	payload, _ := json.Marshal(&conversationTurn{ID: "q", Text: "queued"})
 	for _, id := range []string{"conversation-closed", "conversation-error", "conversation-deleted"} {
-		if err := conversation.runtime.PendingStore().Save(id, []chatsession.PendingTurn{{ID: id + "-q", Payload: payload}}); err != nil {
+		if err := conversation.runtime.PendingStore().Save(id, []turnqueue.PendingTurn{{ID: id + "-q", Payload: payload}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	conversation = NewConversationService(db, conversation.sbx, conversation.agents, conversation.repositories)
+	conversation = New(db, conversation.sbx, conversation.agents, conversation.repositories)
 	conversation.SetChatterForTest(newRestoreChat(false))
 	conversation.RestoreQueuedTurns()
 	for _, id := range []string{"conversation-closed", "conversation-error", "conversation-deleted"} {
@@ -205,7 +208,7 @@ func TestConversationStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	insertConversationModelConfig(t, db)
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}

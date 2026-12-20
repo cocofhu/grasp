@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories"
@@ -11,8 +12,8 @@ import (
 
 func TestConversationSteerEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
-	if err := hn.db.Create(&models.Conversation{ID: "closed", UserID: "admin", Status: models.ConversationStatusClosed}).Error; err != nil {
+	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	if err := hn.db.Create(&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: models.ConversationStatusClosed}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/api/conversations/missing/queue/t1/steer", "/api/conversations/closed/queue/t1/steer"} {

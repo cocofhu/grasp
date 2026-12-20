@@ -8,13 +8,15 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/browser"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	preview "github.com/cocofhu/grasp/internal/preview"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestPreviewServiceCRUD(t *testing.T) {
@@ -149,7 +151,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-prev"))
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	bsvc := browser.New(&previewSbxExec{}, browser.Config{})
 	bsvc.SetReadyProbe(func(context.Context, string, string) bool { return true })
 	svc := previewtest.New(db, mgr, preview.Options{ShowDesktopURL: bsvc.ShowURL})
@@ -187,11 +189,11 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	}
 
 	project := "f"
-	row := models.Sandbox{Name: sandboxtest.LocalID("sb-prev"), ProjectID: &project, ProjectOwner: "user", Status: "running"}
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-prev"), ProjectID: &project, ProjectOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&models.Conversation{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
 		t.Fatal(err)
 	}
 	name, ok := svc.SandboxForSession("session")

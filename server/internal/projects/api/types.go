@@ -6,7 +6,7 @@ import (
 
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // Catalog supplies authorized clone descriptors. Repositories retain ownership of
@@ -24,7 +24,7 @@ type RepositoryReferences interface {
 
 // Acquire wakes a project's sandbox for a Git operation and temporarily inhibits
 // idle reclamation. The caller releases the lease even on partial failures.
-type Acquire func(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandboxgw.Sandbox, func(), error)
+type Acquire func(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error)
 
 // Service exposes operations shared by authenticated requests and workspace
 // tools. No caller supplies an absolute directory or an arbitrary Git URL.
@@ -32,7 +32,7 @@ type Service interface {
 	Resolve(ctx context.Context, user, projectID, spaceID string) (Location, error)
 	LockSession(ctx context.Context, user string, location Location) error
 	CreateSpace(ctx context.Context, user, projectID string, in SpaceInput) (Space, error)
-	Validate(ctx context.Context, user, projectID string, sandbox *sandboxgw.Sandbox) error
+	Validate(ctx context.Context, user, projectID string, sandbox worktree.Validator) error
 	List(ctx context.Context, user string) ([]Project, error)
 }
 

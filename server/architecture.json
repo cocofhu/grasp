@@ -7,14 +7,14 @@
     "root"
   ],
   "unitsOfWork": [
-    "internal/chatsession/pending.go#PendingStore.Save",
+    "internal/turnqueue/pending.go#PendingStore.Save",
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
     "internal/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
     "internal/sandboxops/admission.go#Admission.Create",
     "internal/sandboxops/admission.go#Admission.Reserve",
     "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",
-    "internal/conversationops/session/conversation_record_queries.go#ConversationService.publishSession"
+    "internal/conversationops/session/records.go#Service.publishSession"
   ],
   "seams": {
     "agent-backends": {

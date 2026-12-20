@@ -5,8 +5,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // RepoCredential is the authorization a repository grants for its own clone
@@ -20,8 +20,8 @@ type RepoCredential struct {
 // ResolveRepoCredentials resolves each repository's credential, scoped to that
 // repository's URL. A missing or revoked credential is an error; another
 // account is never substituted.
-func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) ([]sandbox.GitCredential, error) {
-	out := make([]sandbox.GitCredential, 0, len(repos))
+func ResolveRepoCredentials(repos []RepoCredential, resolve GitCredentialFunc) ([]gateway.GitCredential, error) {
+	out := make([]gateway.GitCredential, 0, len(repos))
 	for _, repo := range repos {
 		id := strings.TrimSpace(repo.CredentialID)
 		if id == "" {

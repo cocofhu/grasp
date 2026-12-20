@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
-func admissionStore(t *testing.T) *chatsession.PendingStore {
+func admissionStore(t *testing.T) *turnqueue.PendingStore {
 	t.Helper()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "admission.db"))
 	if err != nil {
@@ -27,10 +27,10 @@ func admissionStore(t *testing.T) *chatsession.PendingStore {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return chatsession.NewPendingStore(db)
+	return turnqueue.NewPendingStore(db)
 }
 
-type admissionQueue = chatsession.Session[*Turn]
+type admissionQueue = turnqueue.Session[*Turn]
 
 // Pause a slow operation until the other session has committed and read
 // its own receipt. Timeouts are only deadlock guards.
@@ -42,7 +42,7 @@ func TestIndependentSessionAdmission(t *testing.T) {
 	}
 }
 
-func blockedAdmissionRuntime(pending *chatsession.PendingStore, op string, block func()) *Runtime[admissionQueue] {
+func blockedAdmissionRuntime(pending *turnqueue.PendingStore, op string, block func()) *Runtime[admissionQueue] {
 	return NewRuntime(&sync.Mutex{}, pending, RuntimePorts[admissionQueue]{
 		ChatReady: func() bool { return true },
 		QueueOf:   func(q *admissionQueue) *admissionQueue { return q },
@@ -73,7 +73,7 @@ func checkIndependentAdmission(t *testing.T, op string) {
 	t.Helper()
 	pending := admissionStore(t)
 	if op == "recovery" {
-		if err := pending.Save("slow", []chatsession.PendingTurn{{ID: "old", Payload: []byte(`{"ID":"old"}`)}}); err != nil {
+		if err := pending.Save("slow", []turnqueue.PendingTurn{{ID: "old", Payload: []byte(`{"ID":"old"}`)}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -163,7 +163,7 @@ func TestCancellationWinsOverStaleScan(t *testing.T) {
 	// before cancellation, but publish the result afterwards.
 	rt.clearedBeforeScan = make(map[string]bool)
 	const id = "canceled"
-	if err := pending.Save(id, []chatsession.PendingTurn{{ID: "turn", Payload: []byte(`{"ID":"turn"}`)}}); err != nil {
+	if err := pending.Save(id, []turnqueue.PendingTurn{{ID: "turn", Payload: []byte(`{"ID":"turn"}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	rows, keys, err := pending.Load()

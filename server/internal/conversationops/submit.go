@@ -27,10 +27,15 @@ type Submitter struct {
 	Enqueue           func(string, *Turn) (int, error)
 }
 
+// SessionClosed reports a command addressed to a closed session.
+func SessionClosed() error {
+	return apperr.New(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first", nil)
+}
+
 // CheckSessionStatus rejects inactive sessions before agent selection or submission.
 func CheckSessionStatus(status models.ConversationStatus) error {
 	if status == models.ConversationStatusClosed {
-		return apperr.New(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first", nil)
+		return SessionClosed()
 	}
 	if status == models.ConversationStatusError {
 		return apperr.New(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session", nil)

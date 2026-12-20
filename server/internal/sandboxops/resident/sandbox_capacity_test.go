@@ -12,9 +12,9 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -114,7 +114,7 @@ func TestSharedCapacityConcurrentProjects(t *testing.T) {
 func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
-	row := models.Sandbox{Name: "restore", Status: "stopped"}
+	row := sandboxschema.Sandbox{Name: "restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
-	if err := db.Migrator().DropTable(&models.Sandbox{}); err != nil {
+	if err := db.Migrator().DropTable(&sandboxschema.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Capacity(); err == nil {
@@ -162,7 +162,7 @@ func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	db := newTestDB(t)
 	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
-	row := models.Sandbox{Name: "incomplete-restore", Status: "stopped"}
+	row := sandboxschema.Sandbox{Name: "incomplete-restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

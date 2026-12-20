@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/conversation/internal/store"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -26,7 +27,7 @@ func projectRecords(t *testing.T) *store.Records {
 		t.Fatal(err)
 	}
 	for _, entry := range []struct{ id, user, project, space string }{{"a", "u", "project", "parent"}, {"b", "u", "project", "parent"}, {"c", "u", "project", "child"}, {"other", "v", "project", "foreign"}, {"unrelated", "u", "another", "outside"}} {
-		row := models.Conversation{ID: entry.id, UserID: entry.user, Status: models.ConversationStatusRunning, ProjectID: entry.project, SpaceID: entry.space, WorkDir: "/workspace/" + entry.space, SandboxID: 7, Repos: []reporef.SessionRepo{{}}}
+		row := conversationschema.Conversation{ID: entry.id, UserID: entry.user, Status: models.ConversationStatusRunning, ProjectID: entry.project, SpaceID: entry.space, WorkDir: "/workspace/" + entry.space, SandboxID: 7, Repos: []reporef.SessionRepo{{}}}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -125,10 +126,10 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 	}
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	if err := db.Create(&models.Conversation{ID: "a", UserID: "alice"}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "a", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows := []models.ConversationMessage{
+	rows := []conversationschema.ConversationMessage{
 		{ID: "turn", SessionID: "a", Role: models.ConversationMessageRoleUser, CreatedAt: now},
 		{ID: "attachment", SessionID: "a", TurnID: "turn", Role: models.ConversationMessageRoleAssistant},
 		{ID: "peer", SessionID: "b", TurnID: "turn", Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK},
@@ -192,7 +193,7 @@ func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := store.NewRecords(db)
-	row := models.Conversation{ID: "gone", UserID: "alice", Status: models.ConversationStatusClosed}
+	row := conversationschema.Conversation{ID: "gone", UserID: "alice", Status: models.ConversationStatusClosed}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +203,7 @@ func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
 			return nil, db.Delete(&row).Error
 		})
 	var count int64
-	if err := db.Model(&models.ConversationMessage{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 || saved == nil {
+	if err := db.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 || saved == nil {
 		t.Fatalf("late reply survived deletion: count=%d save=%v query=%v", count, saved, err)
 	}
 }
@@ -213,11 +214,11 @@ func TestRecoverySettlesOnlyMatchingTurnIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
-	if err := db.Create(&models.Conversation{ID: "s", UserID: "alice"}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "s", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	at := time.Now()
-	rows := []models.ConversationMessage{
+	rows := []conversationschema.ConversationMessage{
 		{ID: "pending", SessionID: "s", Role: models.ConversationMessageRoleUser, CreatedAt: at},
 		{ID: "unrelated", SessionID: "s", Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK, CreatedAt: at},
 	}

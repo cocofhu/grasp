@@ -5,15 +5,15 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := artifact.New(db, 0).Store
 	sessionID := "run-vis"
-	db.Create(&models.Conversation{ID: sessionID, UserID: "alice"})
+	db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "alice"})
 	for _, name := range []string{"research.json", "feedback_index.json", "feedback.clarify.c1.i1.json", "plan.json"} {
 		if _, err := svc.Save(sessionID, name, "json", `{"name":"`+name+`"}`); err != nil {
 			t.Fatal(err)

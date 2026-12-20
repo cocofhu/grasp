@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
@@ -24,7 +26,7 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			var once sync.Once
 			unblock := func() { once.Do(func() { close(release) }) }
 			var proxy *httptest.Server
-			conversation, sbx, _, db, _ := newConversationFixtureWithManager(t, port, 3, func(gateway *sandboxtest.FakeGateway) *sandbox.Manager {
+			conversation, sbx, _, db, _ := newConversationFixtureWithManager(t, port, 3, func(testGateway *sandboxtest.FakeGateway) *gateway.Manager {
 				proxy = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Method == http.MethodPost && r.URL.Path == "/api/v1/sandboxes" {
 						close(creating)
@@ -34,9 +36,9 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 							return
 						}
 					}
-					gateway.Server.Config.Handler.ServeHTTP(w, r)
+					testGateway.Server.Config.Handler.ServeHTTP(w, r)
 				}))
-				return sandbox.NewManager(sandboxtest.Client(proxy.URL, ""), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+				return gateway.NewManager(sandboxtest.Client(proxy.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 			})
 			defer proxy.Close()
 			defer unblock()
@@ -59,7 +61,7 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("gateway create did not start")
 			}
-			if err := db.Model(&models.Sandbox{}).Where("id = ?", view.SandboxID).Update("status", status).Error; err != nil {
+			if err := db.Model(&sandboxschema.Sandbox{}).Where("id = ?", view.SandboxID).Update("status", status).Error; err != nil {
 				t.Fatal(err)
 			}
 			waitFor(t, "first message persisted while preparing", func() bool {
@@ -87,7 +89,7 @@ func TestConversationPreparationFailurePersistsReply(t *testing.T) {
 	for _, status := range []string{"failed", "stopped"} {
 		t.Run(status, func(t *testing.T) {
 			conversation, _, _, db := newConversationFixture(t, 0, 3)
-			row := models.Conversation{ID: "preparing", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusError, Error: "sandbox startup failed"}
+			row := conversationschema.Conversation{ID: "preparing", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusError, Error: "sandbox startup failed"}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if status == "stopped" {
@@ -99,7 +101,7 @@ func TestConversationPreparationFailurePersistsReply(t *testing.T) {
 			}
 			chat := &conversationChat{svc: conversation, id: row.ID}
 			turn := &conversationTurn{ID: "first-turn", Claim: "worker", Text: "evaluate this plan"}
-			persist := chatsession.Persister(conversation.runtime.PendingStore(), row.ID, func(q *conversationTurn) string { return q.ID })
+			persist := turnqueue.Persister(conversation.runtime.PendingStore(), row.ID, func(q *conversationTurn) string { return q.ID })
 			if err := persist(turn, true, nil); err != nil {
 				t.Fatal(err)
 			}

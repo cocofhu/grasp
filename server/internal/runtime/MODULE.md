@@ -21,9 +21,8 @@ The [Agent backend seam](api/SEAM.md) defines adapter contracts. Session service
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `chatsession`
 - `modelconfig`
-- `workspacechanges`
+- `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

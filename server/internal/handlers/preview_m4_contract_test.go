@@ -6,15 +6,16 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
+	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 )
 
 func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	hn := newHarness(t)
 	stamp := time.Date(2025, time.January, 2, 12, 0, 0, 0, time.UTC)
 	const sessionID = "m4-preview"
-	seedM4HTTPRows(t, hn, &models.Conversation{ID: sessionID, UserID: "admin"}, &models.Conversation{ID: "other", UserID: "admin"})
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin"}, &conversationschema.Conversation{ID: "other", UserID: "admin"})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
@@ -44,7 +45,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	contract.request("issue_bad_json", http.MethodPost, issues, "invalid object", http.StatusBadRequest)
 	contract.request("issue_session_missing", http.MethodPost, "/api/conversations/missing/preview-issues", map[string]string{"body": "note"}, http.StatusNotFound)
 	var missingCount int64
-	if err := hn.db.Model(&models.PreviewIssue{}).Where("session_id = ?", "missing").Count(&missingCount).Error; err != nil || missingCount != 0 {
+	if err := hn.db.Model(&previewschema.PreviewIssue{}).Where("session_id = ?", "missing").Count(&missingCount).Error; err != nil || missingCount != 0 {
 		t.Fatalf("feedback rows for missing session = %d, err = %v", missingCount, err)
 	}
 	before := time.Now()
@@ -60,7 +61,7 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	if id == "" {
 		t.Fatal("created issue id is empty")
 	}
-	var row models.PreviewIssue
+	var row previewschema.PreviewIssue
 	if err := hn.db.First(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}

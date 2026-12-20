@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 func TestSubstHelpers(t *testing.T) {
@@ -24,7 +25,7 @@ func TestSubstHelpers(t *testing.T) {
 }
 
 func TestMCPServersJSONWrapsBrowserMCP(t *testing.T) {
-	raw := MCPServersJSON([]sandbox.MCPServerSpec{{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"--browser-url=http://127.0.0.1:9222"}}})
+	raw := MCPServersJSON([]gateway.MCPServerSpec{{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"--browser-url=http://127.0.0.1:9222"}}})
 	var servers []struct {
 		Command string   `json:"command"`
 		Args    []string `json:"args"`
@@ -32,7 +33,7 @@ func TestMCPServersJSONWrapsBrowserMCP(t *testing.T) {
 	if err := json.Unmarshal(raw, &servers); err != nil {
 		t.Fatal(err)
 	}
-	if len(servers) != 1 || servers[0].Command != sandbox.GraspDesktopBin || len(servers[0].Args) != 4 || servers[0].Args[0] != "browser-mcp" || servers[0].Args[1] != "--" || servers[0].Args[2] != "chrome-devtools-mcp" || servers[0].Args[3] != "--browser-url=http://127.0.0.1:9222" {
+	if len(servers) != 1 || servers[0].Command != agentcapabilities.GraspDesktopBin || len(servers[0].Args) != 4 || servers[0].Args[0] != "browser-mcp" || servers[0].Args[1] != "--" || servers[0].Args[2] != "chrome-devtools-mcp" || servers[0].Args[3] != "--browser-url=http://127.0.0.1:9222" {
 		t.Fatalf("servers = %+v", servers)
 	}
 }

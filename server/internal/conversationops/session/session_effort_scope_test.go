@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
@@ -23,32 +24,32 @@ func TestSessionOpenCodeVariantRemainsPinnedToItsModel(t *testing.T) {
 	if err := conversationFixtureAgentCatalog(svc).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: "custom-effort", UserID: "alice", AgentName: agent.Name, Status: models.ConversationStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
+	row := conversationschema.Conversation{ID: "custom-effort", UserID: "alice", AgentName: agent.Name, Status: models.ConversationStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetCurrentModelSettings(t.Context(), row.ID, row.UserID, nil, new("high"), nil); err == nil {
+	if _, err := svc.SetCurrentModelRouteSettings(t.Context(), row.ID, row.UserID, nil, nil, new("high"), nil); err == nil {
 		t.Fatal("session overrode a custom model variant")
 	}
-	view, err := svc.SetCurrentModelSettings(t.Context(), row.ID, row.UserID, nil, new(""), nil)
+	view, err := svc.SetCurrentModelRouteSettings(t.Context(), row.ID, row.UserID, nil, nil, new(""), nil)
 	if err != nil || view.CurrentReasoningEffort != "turbo" || len(view.ReasoningEfforts) != 0 {
 		t.Fatalf("clearing the setting dropped the pinned variant: %+v %v", view, err)
 	}
-	if got, locked := svc.lockedEffort(agent, "outside"); locked || got != "" || svc.reasoningEfforts(agent, "outside") != nil {
+	if got, locked := svc.selection.LockedEffort(agent, "outside"); locked || got != "" || svc.selection.ReasoningEfforts(agent, "outside") != nil {
 		t.Fatal("pinned level leaked to an unconfigured model")
 	}
 	cfg.Binding.ToolSettings.ModelEfforts[model] = "high"
 	if err := db.Save(&cfg).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, locked := svc.lockedEffort(agent, model); locked {
+	if _, locked := svc.selection.LockedEffort(agent, model); locked {
 		t.Fatal("standard choice locked the session")
 	}
 	cfg.Binding.ToolSettings.ModelEfforts[model] = "invalid variant"
 	if err := db.Save(&cfg).Error; err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.configuredOpenCodeEffort(agent, model); got != "" {
+	if got := svc.selection.ConfiguredOpenCodeEffort(agent, model); got != "" {
 		t.Fatalf("accepted invalid effort %q", got)
 	}
 }
@@ -62,10 +63,10 @@ func TestLiveEffortRejectsStaleProviderAndModelBindings(t *testing.T) {
 	row := &conversationapi.Session{ID: "stale", AgentName: agent.Name, SandboxID: 9, Status: models.ConversationStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
 	assertUnavailable := func(model string) {
 		t.Helper()
-		if choices := svc.liveReasoningEfforts(t.Context(), row, agent, model); choices != nil {
+		if choices := svc.selection.LiveReasoningEfforts(t.Context(), row, agent, model); choices != nil {
 			t.Fatalf("unavailable model %q returned live choices %v", model, choices)
 		}
-		if svc.validateSessionReasoningEffort(t.Context(), row, agent, model, "custom") == nil {
+		if svc.selection.ValidateSessionEffort(t.Context(), row, agent, model, "custom") == nil {
 			t.Fatal("invalid model selection accepted an effort")
 		}
 	}
@@ -89,14 +90,14 @@ func TestLiveEffortRejectsStaleProviderAndModelBindings(t *testing.T) {
 
 func TestSessionEffortChangeRequiresAnAvailableAgent(t *testing.T) {
 	svc, _, _, db := newConversationFixture(t, 0, 3)
-	for _, row := range []models.Conversation{
+	for _, row := range []conversationschema.Conversation{
 		{ID: "unavailable", AgentName: "agentA", UserID: "alice", Status: models.ConversationStatusError},
 		{ID: "missing", AgentName: "gone", UserID: "alice", Status: models.ConversationStatusRunning},
 	} {
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.SetCurrentModelSettings(t.Context(), row.ID, row.UserID, nil, new("high"), nil); err == nil {
+		if _, err := svc.SetCurrentModelRouteSettings(t.Context(), row.ID, row.UserID, nil, nil, new("high"), nil); err == nil {
 			t.Fatalf("%s session changed effort", row.ID)
 		}
 		saved, err := svc.Require(row.ID, row.UserID)

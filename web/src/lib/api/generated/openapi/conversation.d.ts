@@ -297,6 +297,7 @@ export interface operations {
                     title?: string;
                     projectId: string;
                     spaceId?: string;
+                    /** @description An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request. */
                     requestId?: string;
                     initialModelId?: string;
                     initialConfigurationId?: string;
@@ -325,7 +326,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
-            /** @description The Conversation cannot be admitted with current sandbox capacity. */
+            /** @description The creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted. */
             409: {
                 headers: {
                     [name: string]: unknown;

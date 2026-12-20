@@ -3,7 +3,7 @@ package schema
 
 import "github.com/cocofhu/grasp/internal/share/internal/store"
 
-// Tables returns the share database models in migration order.
+// Tables returns the share database models for a fresh installation.
 func Tables() []any {
 	return []any{
 		&store.EmbedTicket{},

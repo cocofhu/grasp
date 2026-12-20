@@ -1,4 +1,4 @@
-// Package schema supplies the credential table for server migrations.
+// Package schema declares the credential table for a fresh installation.
 package schema
 
 import "github.com/cocofhu/grasp/internal/credential/internal/store"

@@ -8,9 +8,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
 // The HTTP listener accepts cancellation before the startup sweep has a worker
@@ -58,10 +60,10 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 	}
 }
 
-func savedHandoffForCancel(t *testing.T, marker *string, status models.ConversationMessageStatus) (*ConversationService, *api.Session, string) {
+func savedHandoffForCancel(t *testing.T, marker *string, status models.ConversationMessageStatus) (*Service, *api.Session, string) {
 	t.Helper()
 	s, row := readySource(t)
-	msg := models.ConversationMessage{ID: "first", SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "review", Status: status}
+	msg := conversationschema.ConversationMessage{ID: "first", SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "review", Status: status}
 	if err := s.db.Create(&msg).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +71,12 @@ func savedHandoffForCancel(t *testing.T, marker *string, status models.Conversat
 	if err != nil {
 		t.Fatal(err)
 	}
-	active := chatsession.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
-	if err := s.runtime.PendingStore().Save(row.ID, []chatsession.PendingTurn{active}); err != nil {
+	active := turnqueue.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
+	if err := s.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{active}); err != nil {
 		t.Fatal(err)
 	}
 
-	restarted := NewConversationService(s.db, s.sbx, s.agents, s.repositories)
+	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	return restarted, row, msg.ID
 }
@@ -92,12 +94,12 @@ func TestHandoffCancelBeforeDispatch(t *testing.T) {
 	}
 }
 
-func startBlockedHandoff(t *testing.T, s *ConversationService, source *api.Session) string {
+func startBlockedHandoff(t *testing.T, s *Service, source *api.Session) string {
 	t.Helper()
 	setGrants(t, s, "agent_handoff")
 	var blocked atomic.Bool
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:block-dispatch", func(tx *gorm.DB) {
-		rows, ok := tx.Statement.Dest.(*[]models.ChatPendingTurn)
+		rows, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn)
 		if ok && len(*rows) > 0 && (*rows)[0].Started {
 			blocked.Store(true)
 			_ = tx.AddError(errors.New("cannot mark turn started"))

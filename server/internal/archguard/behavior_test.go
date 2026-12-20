@@ -25,6 +25,7 @@ func TestArchitectureSample(t *testing.T) {
 	}
 	got := inspect(t, root, m, tables, "./internal/...")
 	want := []string{
+		"internal/base/model.go: module foundation uses table ForeignLog owned by beta; go through that module's API [tables: foundation -> ForeignLog]",
 		"internal/services/alpha.go: declare dependency alpha -> beta in modules.json",
 		"internal/services/alpha.go: declare dependency alpha -> flow in modules.json",
 		"internal/services/alpha.go: module alpha (domain) uses flow (app); move the orchestration to the higher layer [layers: alpha -> flow]",

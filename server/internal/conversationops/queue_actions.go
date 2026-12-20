@@ -6,13 +6,13 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/chatsession"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // QueueActions edits a session's current worker when it exists.
 type QueueActions struct {
 	RequireOwner  func(id, user string) error
-	Lookup        func(id string) *chatsession.Session[*Turn]
+	Lookup        func(id string) *turnqueue.Session[*Turn]
 	ClearDeferred func(id string) error
 }
 
@@ -70,21 +70,21 @@ func (q QueueActions) Remove(id, user, turnID string) error {
 }
 
 // Steer tries to deliver the pending turn to the running agent.
-func (q QueueActions) Steer(ctx context.Context, id, user, turnID string) (chatsession.SteerOutcome, error) {
+func (q QueueActions) Steer(ctx context.Context, id, user, turnID string) (turnqueue.SteerOutcome, error) {
 	if err := q.RequireOwner(id, user); err != nil {
-		return chatsession.SteerOutcomeUnset, err
+		return turnqueue.SteerOutcomeUnset, err
 	}
 	queue := q.Lookup(id)
 	if queue == nil {
-		return chatsession.SteerOutcomeUnset, queuedTurnNotFound()
+		return turnqueue.SteerOutcomeUnset, queuedTurnNotFound()
 	}
 	out, err := queue.Steer(ctx, turnID)
 	switch {
-	case errors.Is(err, chatsession.ErrItemActive):
+	case errors.Is(err, turnqueue.ErrItemActive):
 		// It started on its own meanwhile; that is what steering asked for.
-		return chatsession.SteerOutcomeNext, nil
-	case errors.Is(err, chatsession.ErrNotFound):
-		return chatsession.SteerOutcomeUnset, queuedTurnNotFound()
+		return turnqueue.SteerOutcomeNext, nil
+	case errors.Is(err, turnqueue.ErrNotFound):
+		return turnqueue.SteerOutcomeUnset, queuedTurnNotFound()
 	}
 	return out, err
 }

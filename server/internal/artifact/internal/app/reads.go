@@ -6,6 +6,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -22,7 +23,7 @@ func (q Reads) ConversationDeliveries(ctx context.Context, sessionID, turnID str
 }
 
 func readAttachments(query *gorm.DB) ([]api.Attachment, error) {
-	var rows []models.ArtifactDelivery
+	var rows []artifactschema.ArtifactDelivery
 	err := query.Order("created_at,id").Find(&rows).Error
 	out := make([]api.Attachment, 0, len(rows))
 	for _, row := range rows {
@@ -31,7 +32,7 @@ func readAttachments(query *gorm.DB) ([]api.Attachment, error) {
 	return out, err
 }
 
-func ToArtifact(row models.Artifact) api.Artifact {
+func ToArtifact(row artifactschema.Artifact) api.Artifact {
 	return api.Artifact{
 		ID:   row.ID,
 		Name: row.Name, Kind: string(row.Kind),

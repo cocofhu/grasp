@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 )
 
 func TestRenameAgentBranches(t *testing.T) {
@@ -48,7 +48,7 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 	if _, err := hn.h.Arts.Save(context.Background(), "chat-et", "report.md", "json", content); err != nil {
 		t.Fatal(err)
 	}
-	var art models.Artifact
+	var art artifactschema.Artifact
 	if err := hn.db.Where("session_id = ? AND name = ?", "chat-et", "report.md").First(&art).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestArtifactVersionListAndContent(t *testing.T) {
 	if _, err := hn.h.Arts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
-	var art models.Artifact
+	var art artifactschema.Artifact
 	if err := hn.db.Where("session_id = ? AND name = ?", "chat-ver", "report.md").First(&art).Error; err != nil {
 		t.Fatal(err)
 	}

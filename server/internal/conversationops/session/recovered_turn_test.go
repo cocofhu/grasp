@@ -12,13 +12,15 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/chatsession"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // The observer cannot start a prompt. Holding the bridge open lets the test
@@ -43,14 +45,14 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.Ch
 	}
 }
 
-func savedGuestOperation(t *testing.T, result error, reset string) (*ConversationService, models.Conversation, *recoveringGuest) {
+func savedGuestOperation(t *testing.T, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
 	t.Helper()
 	old, sbx, _, db := newConversationFixture(t, 0, 3)
-	guest := models.Sandbox{Name: "shared", ProjectID: new("project"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
+	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: new("project"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
+	row := conversationschema.Conversation{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
 		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: models.ConversationStatusRunning,
 		AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
@@ -62,7 +64,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Conversatio
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := old.runtime.PendingStore().Save(row.ID, []chatsession.PendingTurn{{ID: turnID, Started: true, Payload: payload}}); err != nil {
+	if err := old.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{{ID: turnID, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: turnID, Text: "prepare report"}, time.Now(), nil); err != nil {
@@ -73,14 +75,14 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Conversatio
 		t.Fatal(err)
 	}
 	g := &recoveringGuest{ProjectRuntime: sbx, entered: make(chan string, 1), proceed: make(chan struct{}), result: result}
-	restarted := NewConversationService(db, old.sbx, old.agents, old.repositories)
+	restarted := New(db, old.sbx, old.agents, old.repositories)
 	restarted.SetProjects(old.projects, g)
 	return restarted, row, g
 }
 
 func TestRecoveredGuestOperation(t *testing.T) {
 	t.Run("live", func(t *testing.T) { checkRecoveredGuest(t, nil) })
-	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, sandbox.ErrTurnUnavailable) })
+	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, gateway.ErrTurnUnavailable) })
 }
 
 func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
@@ -156,7 +158,7 @@ func checkRecoveredGuest(t *testing.T, result error) {
 	}
 }
 
-func checkRecoveredScope(t *testing.T, svc *ConversationService, row models.Conversation, live bool) {
+func checkRecoveredScope(t *testing.T, svc *Service, row conversationschema.Conversation, live bool) {
 	t.Helper()
 	turn, err := svc.CurrentArtifactTurn(row.ID)
 	if err != nil || turn.SessionID != row.ID || turn.TurnID != "request" || turn.SandboxID != row.SandboxID || turn.ContextID != row.ContextID {
@@ -183,7 +185,7 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 		t.Errorf("preview returned a queue for an inactive session")
 	}
 	for _, update := range []map[string]any{{"project_id": "other"}, {"project_id": row.ProjectID, "sandbox_id": 0}, {"status": models.ConversationStatusClosed}} {
-		if err := svc.db.Model(&models.Conversation{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {
+		if err := svc.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.CurrentArtifactTurn(row.ID); err == nil {
@@ -201,7 +203,7 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 	}{
 		{"new", models.ContextCommandNew, false, nil, ""},
 		{"compact", models.ContextCommandCompact, false, nil, ""},
-		{"failed", models.ContextCommandCompact, false, sandbox.ErrTurnUnavailable, models.ContextCommandCompact},
+		{"failed", models.ContextCommandCompact, false, gateway.ErrTurnUnavailable, models.ContextCommandCompact},
 		{"newer compact", models.ContextCommandCompact, true, nil, models.ContextCommandCompact},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -241,7 +243,7 @@ type retryGuest struct {
 func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	g.attempts++
 	if g.attempts == 1 {
-		return nil, nil, sandbox.ErrConnClosed
+		return nil, nil, gateway.ErrConnClosed
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
 }
@@ -277,20 +279,20 @@ func TestResumeRetriesWithSameOperation(t *testing.T) {
 
 type lostCancelAckGuest struct {
 	*recoveringGuest
-	client *sandbox.ACPClient
+	client *gateway.ACPClient
 	first  bool
 }
 
-func (g *lostCancelAckGuest) SessionClient(string) *sandbox.ACPClient { return g.client }
+func (g *lostCancelAckGuest) SessionClient(string) *gateway.ACPClient { return g.client }
 func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	if g.first {
 		g.first = false
 		g.entered <- id
 		select {
 		case <-ctx.Done():
-			return nil, nil, sandbox.ErrResumePending
+			return nil, nil, gateway.ErrResumePending
 		case <-g.proceed:
-			return nil, nil, sandbox.ErrTurnUnavailable
+			return nil, nil, gateway.ErrTurnUnavailable
 		}
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
@@ -300,8 +302,8 @@ func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
 	s, row, g := savedGuestOperation(t, context.Canceled, "")
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
-	client := new(sandbox.ACPClient)
-	client.SeedBridgeForTest(sandbox.BridgeState{}, "", "g-request")
+	client := new(gateway.ACPClient)
+	client.SeedBridgeForTest(gateway.BridgeState{}, "", "g-request")
 	s.env = &lostCancelAckGuest{recoveringGuest: g, client: client, first: true}
 	s.RestoreQueuedTurns()
 	waitFor(t, "operation attached", func() bool { return len(g.entered) == 1 })
@@ -340,7 +342,7 @@ func TestStoppedRecoverySettlesOnlyUnfinishedGuestReplies(t *testing.T) {
 			userStatus := models.ConversationMessageStatusStopped
 			if status == models.ConversationMessageStatusOK {
 				userStatus = models.ConversationMessageStatusUnset
-				if err := svc.db.Model(&models.ConversationMessage{}).Where("id = ?", "reply:request").Update("status", status).Error; err != nil {
+				if err := svc.db.Model(&conversationschema.ConversationMessage{}).Where("id = ?", "reply:request").Update("status", status).Error; err != nil {
 					t.Fatal(err)
 				}
 			}

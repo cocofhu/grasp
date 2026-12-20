@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestMessageReceiptAcrossReplays(t *testing.T) {
@@ -20,8 +20,8 @@ func TestMessageReceiptAcrossReplays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := chatsession.NewPendingStore(db)
-	type queue = chatsession.Session[*Turn]
+	pending := turnqueue.NewPendingStore(db)
+	type queue = turnqueue.Session[*Turn]
 	var executions atomic.Int32
 	done := make(chan string, 4)
 	rt := NewRuntime(&sync.Mutex{}, pending, RuntimePorts[queue]{
@@ -88,7 +88,7 @@ func TestMessageReceiptAcrossReplays(t *testing.T) {
 	if executions.Load() != 2 {
 		t.Fatalf("executions %d", executions.Load())
 	}
-	restored := chatsession.NewPendingStore(db)
+	restored := turnqueue.NewPendingStore(db)
 	for _, tt := range []struct{ id, want string }{{"s1", first}, {"s3", ""}} {
 		accepted, e := restored.Receipt(t.Context(), tt.id, requestID, "")
 		if e != nil || accepted != tt.want {
@@ -102,13 +102,13 @@ func TestReceiptIsAtomicWithQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := chatsession.NewPendingStore(db)
-	attempt := chatsession.PendingTurn{ID: "turn", RequestID: "a", Digest: "test", Payload: []byte("{}")}
-	if err := p.Save("s1", []chatsession.PendingTurn{attempt}); err != nil {
+	p := turnqueue.NewPendingStore(db)
+	attempt := turnqueue.PendingTurn{ID: "turn", RequestID: "a", Digest: "test", Payload: []byte("{}")}
+	if err := p.Save("s1", []turnqueue.PendingTurn{attempt}); err != nil {
 		t.Fatal(err)
 	}
 	// Deliberately collide on the queue row after the new receipt insert.
-	if err := p.Save("s2", []chatsession.PendingTurn{attempt}); err == nil {
+	if err := p.Save("s2", []turnqueue.PendingTurn{attempt}); err == nil {
 		t.Fatal("expected collision")
 	}
 	if id, err := p.Receipt(t.Context(), "s2", "a", "test"); id != "" || err != nil {

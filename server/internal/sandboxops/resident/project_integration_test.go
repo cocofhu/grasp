@@ -21,15 +21,16 @@ import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 )
 
 type integrationRepos map[string]*repositoryapi.Repository
@@ -81,7 +82,7 @@ func TestProjectIntegration(t *testing.T) {
 		r.Binding.ModelID = "gpt-5"
 		return r, nil
 	}}
-	store, err := sandboxbackup.NewLocal(t.TempDir(), 100<<20)
+	store, err := archive.NewLocal(t.TempDir(), 100<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +95,12 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	svc, fs := open()
 	id, loc := createNestedWorkspace(t, ctx, svc, fs, manager)
-	chat := func(name string, backend clicatalog.Backend) models.Conversation {
+	chat := func(name string, backend clicatalog.Backend) conversationschema.Conversation {
 		agent := agentapi.Agent{Name: name, AcpBackend: backend, ModelBinding: sandboxtest.FixtureModelBinding()}
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		c := models.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: models.ConversationStatusRunning, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
+		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: models.ConversationStatusRunning, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +123,7 @@ func TestProjectIntegration(t *testing.T) {
 	verifyColdProject(t, ctx, svc, id, loc, open)
 }
 
-func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *projects.Service, manager *sandbox.Manager) (uint, projectapi.Location) {
+func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *projects.Service, manager *gateway.Manager) (uint, projectapi.Location) {
 	t.Helper()
 	root, err := fs.CreateProject(ctx, "alice", projectapi.ProjectInput{RequestID: uuid.NewString(), Name: "shop", Repos: []reporef.RepoChoice{{RepositoryID: "web"}, {RepositoryID: "api"}}})
 	if err != nil {
@@ -163,11 +164,11 @@ func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *
 	return id, loc
 }
 
-func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b models.Conversation) {
+func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b conversationschema.Conversation) {
 	t.Helper()
-	turn := func(c models.Conversation, step string) error {
+	turn := func(c conversationschema.Conversation, step string) error {
 		var events strings.Builder
-		_, _, err := svc.RunChat(sandbox.WithTurnID(ctx, step), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := svc.RunChat(gateway.WithTurnID(ctx, step), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
 		if err != nil {
 			return err
 		}
@@ -240,7 +241,7 @@ func assertConcurrentProjectStart(t *testing.T, svc *Service, projectID string, 
 	return ids[0]
 }
 
-func projectGateway(t *testing.T) (*sandbox.Manager, integrationRepos) {
+func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
@@ -270,7 +271,7 @@ func projectGateway(t *testing.T) (*sandbox.Manager, integrationRepos) {
 		git(filepath.Join(base, name+".git"), "update-server-info")
 		repos[name] = &repositoryapi.Repository{ID: name, Name: name, RepoDirName: name, DefaultBranch: "main", RepoURL: advertise + "/" + name + ".git"}
 	}
-	inject := sandbox.NewBundleStore()
+	inject := gateway.NewBundleStore()
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.Dir(base)))
 	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +281,7 @@ func projectGateway(t *testing.T) (*sandbox.Manager, integrationRepos) {
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	gw := sandboxtest.Client(os.Getenv("GRASP_LIVE_GATEWAY"), os.Getenv("SANDBOX_GATEWAY_API_KEY"))
-	mgr := sandbox.NewManager(gw, sandbox.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: advertise, Runtime: sandbox.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
+	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: advertise, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }
 

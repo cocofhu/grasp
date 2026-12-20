@@ -5,14 +5,13 @@ import (
 	"errors"
 	"testing"
 
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	sandboxmodule "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	changesapi "github.com/cocofhu/grasp/internal/workspacechanges/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 type capturedChanges struct {
@@ -50,7 +49,10 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 		}
 	}
 	got := &capturedChanges{}
-	f.sbx.SetWorkspaceChanges(func(sb *sandbox.Sandbox) changesapi.Capture { got.dirs = append(got.dirs, sb.WorkspaceDir); return got })
+	f.sbx.SetWorkspaceChanges(func(checkout worktree.Snapshots) changesapi.Capture {
+		got.dirs = append(got.dirs, checkout.(*gateway.Sandbox).WorkspaceDir)
+		return got
+	})
 	guest, err := f.sbx.Get(row.SandboxID)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +66,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 			t.Fatalf("snapshot leaked owner %+v", scope)
 		}
 	}
-	scope := changes.SpaceScope("other-space", "child", row.Repos)
+	scope := capture.SpaceScope("other-space", "child", row.Repos)
 	if err := f.sbx.RefreshWorkspaceChanges(ctx, scope, scope.SpaceID); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 	for _, bad := range []struct{ session, space, query string }{
 		{"foreign", "hidden", "hidden"}, {"missing", "other-space", "other-space"}, {"child", "other-space", "default"}, {"child", "default", ""},
 	} {
-		if _, err := f.sbx.WorkspaceForChanges(ctx, changes.SpaceScope(bad.space, bad.session, nil), bad.query); !errors.Is(err, changesapi.ErrUnavailable) {
+		if _, err := f.sbx.WorkspaceForChanges(ctx, capture.SpaceScope(bad.space, bad.session, nil), bad.query); !errors.Is(err, changesapi.ErrUnavailable) {
 			t.Fatalf("redirected snapshot %v: %v", bad, err)
 		}
 	}
@@ -84,9 +86,6 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
 	records := sandboxrecords.NewRecords(f.db)
-	module := sandboxmodule.New(f.db, conversation.NewRecords(f.db))
-	module.Start()
-	defer module.Stop()
 	if ok, err := records.HasResident(row.SandboxID); err != nil || !ok {
 		t.Fatalf("lost resident %v", err)
 	}
@@ -105,16 +104,16 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 }
 
 func TestProjectTurnFailurePreservesUsageAndDisconnectReason(t *testing.T) {
-	disconnected := sandbox.NewACPClient("127.0.0.1", 1)
-	for _, result := range []*sandbox.ChatResult{
-		{Interrupted: true}, {Interrupted: true, ErrorText: "unexpected close"}, {Failed: true, StopReason: sandbox.ACPStopRefusal}, {Failed: true}, {Failed: true, ErrorText: "model unavailable"},
+	disconnected := gateway.NewACPClient("127.0.0.1", 1)
+	for _, result := range []*gateway.ChatResult{
+		{Interrupted: true}, {Interrupted: true, ErrorText: "unexpected close"}, {Failed: true, StopReason: gateway.ACPStopRefusal}, {Failed: true}, {Failed: true, ErrorText: "model unavailable"},
 	} {
 		result.Usage = &models.TokenUsage{InputTokens: 5}
 		usage, _, err := chatUsageResult(t.Context(), disconnected, result, nil)
 		if err == nil || usage == nil || usage.InputTokens != 5 || usage == result.Usage {
 			t.Fatalf("result=%+v usage=%+v err=%v", result, usage, err)
 		}
-		if result.Interrupted && !errors.Is(err, sandbox.ErrConnClosed) {
+		if result.Interrupted && !errors.Is(err, gateway.ErrConnClosed) {
 			t.Fatalf("missing cause: %v", err)
 		}
 	}

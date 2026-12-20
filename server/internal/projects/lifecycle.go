@@ -8,7 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // SetWorkspaceSessions wires the conversation owner before serving requests.
@@ -66,7 +66,7 @@ func (s *Service) SetVisibility(ctx context.Context, user, projectID, spaceID st
 type removalPlan struct {
 	spaces []store.TaskSpace
 	ids    []string
-	trees  []sandboxgw.WorkspaceRemoval
+	trees  []worktree.Removal
 	key    string
 	retry  bool
 }
@@ -134,7 +134,7 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 		return plan, err
 	}
 	for _, t := range plan.spaces {
-		space := sandboxgw.WorkspaceRemoval{SpaceID: t.ID, Trees: []sandboxgw.Worktree{}}
+		space := worktree.Removal{SpaceID: t.ID, Trees: []worktree.Tree{}}
 		for _, member := range t.Repos {
 			if setupActive(member) {
 				return plan, conflict("workspace setup is still active")

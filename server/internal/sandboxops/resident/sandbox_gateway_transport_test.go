@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testing.T) {
@@ -30,14 +30,14 @@ func TestGatewayTransportRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "workspaceDir": "/root/workspace", "endpoints": map[string]string{"session": "192.0.2.200:8765", "ide": "192.0.2.200:8744"}})
 	}))
 	t.Cleanup(server.Close)
-	g, err := sandbox.NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "synthetic-key", Transport: "gateway"}}})
+	g, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Gateways: []config.GatewayConnectionConfig{{ID: "local", URL: server.URL, APIKey: "synthetic-key", Transport: "gateway"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
-	s.mgr = sandbox.NewManager(g, sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	row := models.Sandbox{ProjectOwner: "alice", ProjectID: new("transport"), Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
+	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	row := sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: new("transport"), Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

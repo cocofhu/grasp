@@ -1,0 +1,106 @@
+// Package worktree defines the Git operations available on a leased project checkout.
+package worktree
+
+import (
+	"context"
+
+	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+)
+
+type Credentials interface {
+	RefreshProjectGit(context.Context, []hostingapi.GitCredential) error
+}
+
+// Validator checks recovered trees and refreshes credentials for their remotes.
+type Validator interface {
+	Credentials
+	ValidateWorktrees(context.Context, []Tree) error
+}
+
+type Checkout interface {
+	Credentials
+	PrepareWorktree(context.Context, CheckoutInput) (CheckoutResult, error)
+	CheckoutReceipt(context.Context, CheckoutInput) (CheckoutResult, error)
+	PopulateWorktree(context.Context, Tree) (SetupResult, error)
+	RunWorktreeSetup(context.Context, Tree, string) (SetupResult, error)
+}
+
+type Changes interface {
+	ReviewWorktree(context.Context, Pair) (Review, error)
+	MergeWorktree(context.Context, Pair, Review) (MergeResult, error)
+	RemoveWorktrees(context.Context, []Removal, bool) error
+}
+
+// Client is valid only for the lifetime of the project lease.
+type Client interface {
+	Checkout
+	Changes
+}
+
+// Tree identifies a trusted checkout under the sandbox workspace. The
+// empty space ID designates the base clone, never a synthetic worktree.
+type Tree struct {
+	SpaceID string `json:"space"`
+	RepoDir string `json:"repo"`
+	URL     string `json:"url"`
+	Branch  string `json:"branch"`
+	BaseSHA string `json:"base"`
+}
+
+type CheckoutInput struct {
+	Tree
+	From          *Tree  `json:"from"`
+	AllowClone    bool   `json:"allowClone"`
+	BaseRef       string `json:"ref"`
+	AutoBranch    bool   `json:"autoBranch"`
+	NewRepo       bool   `json:"newRepo"`
+	DefaultBranch string `json:"defaultBranch"`
+	CommitName    string `json:"commitName"`
+	CommitEmail   string `json:"commitEmail"`
+}
+
+type CheckoutResult struct {
+	BaseSHA   string   `json:"base"`
+	Branch    string   `json:"branch"`
+	Skipped   []string `json:"skipped"`
+	Truncated bool     `json:"truncated"`
+	Error     string   `json:"error"`
+}
+
+type Pair struct {
+	Source      Tree `json:"source"`
+	Target      Tree `json:"target"`
+	SummaryOnly bool `json:"summaryOnly,omitempty"`
+}
+
+type Review struct {
+	HeadSHA      string `json:"headSha"`
+	TargetSHA    string `json:"targetSha"`
+	Branch       string `json:"branch"`
+	TargetBranch string `json:"targetBranch"`
+	Dirty        bool   `json:"dirty"`
+	TargetDirty  bool   `json:"targetDirty"`
+	Conflict     bool   `json:"conflict"`
+	Mergeable    bool   `json:"mergeable"`
+	Truncated    bool   `json:"truncated"`
+	Diff         string `json:"diff"`
+}
+
+type MergeResult struct {
+	SHA      string `json:"sha"`
+	Conflict bool   `json:"conflict"`
+}
+
+type SetupResult struct {
+	Copied int    `json:"copied"`
+	Log    string `json:"log"`
+	Failed bool   `json:"failed"`
+}
+
+// Removal only lists verified members of a workspace. Anything else
+// present in its directory is user data and prevents removal.
+type Removal struct {
+	SpaceID      string `json:"space"`
+	Trees        []Tree `json:"trees"`
+	AllowMissing bool   `json:"allowMissing"`
+}

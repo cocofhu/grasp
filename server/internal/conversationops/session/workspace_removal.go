@@ -7,15 +7,15 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
 )
 
 // requireWritable leaves saved history and individual deletion available
 // while preventing any action from starting a new worker in a removed tree.
-func (s *ConversationService) requireWritable(id, user string) (*conversationapi.Session, error) {
+func (s *Service) requireWritable(id, user string) (*conversationapi.Session, error) {
 	row, err := s.Require(id, user)
 	if err == nil && row.WorkspaceDeleted {
 		return nil, conversationErr(http.StatusConflict, apperr.WorkspaceUnavailable, "workspace was deleted")
@@ -23,7 +23,7 @@ func (s *ConversationService) requireWritable(id, user string) (*conversationapi
 	return row, err
 }
 
-func (s *ConversationService) checkSessionIdle(id string) error {
+func (s *Service) checkSessionIdle(id string) error {
 	if s.runtime.ConversationRecoveryPending(id) {
 		return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still recovering")
 	}
@@ -33,7 +33,7 @@ func (s *ConversationService) checkSessionIdle(id string) error {
 	return nil
 }
 
-func (s *ConversationService) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]conversationapi.Session, error) {
+func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]conversationapi.Session, error) {
 	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return nil, err
@@ -53,7 +53,7 @@ func (s *ConversationService) inactiveWorkspaceSessions(ctx context.Context, use
 
 // PreviewWorkspaceSessions projects only the fields needed for confirmation.
 // Include every status regardless of the sidebar's search and pagination.
-func (s *ConversationService) PreviewWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]projectapi.RemovalSession, error) {
+func (s *Service) PreviewWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]projectapi.RemovalSession, error) {
 	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return nil, err
@@ -66,12 +66,12 @@ func (s *ConversationService) PreviewWorkspaceSessions(ctx context.Context, user
 }
 
 // CheckWorkspaceSessions never stops a conversation on the user's behalf.
-func (s *ConversationService) CheckWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) error {
+func (s *Service) CheckWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) error {
 	_, err := s.inactiveWorkspaceSessions(ctx, user, projectID, ids)
 	return err
 }
 
-func (s *ConversationService) RetireWorkspaceSessions(ctx context.Context, user, projectID string, ids []string, remove bool) error {
+func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID string, ids []string, remove bool) error {
 	rows, err := s.inactiveWorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {
 		return err
@@ -89,7 +89,7 @@ func (s *ConversationService) RetireWorkspaceSessions(ctx context.Context, user,
 		}
 	}
 	if err := s.RetireWorkspaceRows(ctx, rows, remove, deleteSessionChanges, func(tx *gorm.DB) error {
-		return changes.RetireSpaces(tx, expired)
+		return capture.RetireSpaces(tx, expired)
 	}); err != nil {
 		return err
 	}

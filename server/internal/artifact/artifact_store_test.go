@@ -6,13 +6,13 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestArtifactService(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	db.Create(&models.Conversation{ID: "r1", UserID: "alice"})
+	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	s := artifact.New(db, 0).Store
 
 	id, err := s.Save("r1", "doc", "markdown", "hello")
@@ -82,7 +82,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	}
 
 	// Same-name Save after hard delete creates a new id.
-	db.Create(&models.Conversation{ID: "r-rewrite", UserID: "alice"})
+	db.Create(&conversationschema.Conversation{ID: "r-rewrite", UserID: "alice"})
 	oldID, err := s.Save("r-rewrite", "doc", "text", "v1")
 	if err != nil {
 		t.Fatal(err)

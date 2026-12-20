@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 type executionSnapshotChat struct {
@@ -41,7 +43,7 @@ func TestConversationExecutionSnapshotSurvivesSelectionChangesAndFailures(t *tes
 	}
 }
 
-func readTurnExecution(t *testing.T, frames <-chan chatsession.Event) *models.ChatExecution {
+func readTurnExecution(t *testing.T, frames <-chan turnqueue.Event) *models.ChatExecution {
 	t.Helper()
 	var execution *models.ChatExecution
 	deadline := time.After(3 * time.Second)
@@ -63,11 +65,11 @@ func readTurnExecution(t *testing.T, frames <-chan chatsession.Event) *models.Ch
 
 func TestMessageWithoutModelRunHasNoExecution(t *testing.T) {
 	db := newTestDB(t)
-	message := models.ConversationMessage{ID: "no-execution", SessionID: "manual", Role: "user", Content: "input"}
+	message := conversationschema.ConversationMessage{ID: "no-execution", SessionID: "manual", Role: "user", Content: "input"}
 	if err := db.Create(&message).Error; err != nil {
 		t.Fatal(err)
 	}
-	var loaded models.ConversationMessage
+	var loaded conversationschema.ConversationMessage
 	if err := db.First(&loaded, "id = ?", message.ID).Error; err != nil || loaded.Execution != nil {
 		t.Fatal("message acquired unexpected execution metadata")
 	}
@@ -80,7 +82,7 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	insertConversationModelConfig(t, db)
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	// Create saves the sandbox ID that the ready callback uses to find the session.
 	close(bound)
 	if err != nil {
@@ -109,7 +111,7 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 	execution := readTurnExecution(t, frames)
 	// This selection is for the following turn. It must not relabel the
 	// active response or change its reload representation.
-	if _, err := conversation.SetCurrentModelSettings(context.Background(), view.ID, "alice", new("aux2"), nil, nil); err != nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(context.Background(), view.ID, "alice", nil, new("aux2"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	replayed, unReplay, err := conversation.Subscribe(view.ID, "alice", 0, "")
@@ -118,7 +120,7 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 	}
 	first := <-replayed
 	unReplay()
-	if first.Event != chatsession.EventQueueState || !reflect.DeepEqual(first.Payload["execution"], execution) {
+	if first.Event != turnqueue.EventQueueState || !reflect.DeepEqual(first.Payload["execution"], execution) {
 		t.Fatal("active reconnect snapshot lost the original execution")
 	}
 	if status == "stopped" {
@@ -128,9 +130,9 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 	} else {
 		close(gate.release)
 	}
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	waitFor(t, "persisted execution snapshot", func() bool {
-		var messages []models.ConversationMessage
+		var messages []conversationschema.ConversationMessage
 		messages, _ = conversation.Messages(view.ID, "alice")
 		for _, message := range messages {
 			if message.Role == "assistant" {
@@ -146,7 +148,7 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 	if err := db.Model(&modelconfigtest.Configuration{}).Where("id = ?", "sandbox-fixture").Update("backend", "claude_code").Error; err != nil {
 		t.Fatal(err)
 	}
-	var reloaded models.ConversationMessage
+	var reloaded conversationschema.ConversationMessage
 	if err := db.First(&reloaded, "id = ?", reply.ID).Error; err != nil || !reflect.DeepEqual(reloaded.Execution, execution) {
 		t.Fatal("later configuration edit relabeled the saved execution")
 	}

@@ -12,11 +12,11 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
@@ -65,12 +65,12 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 	return host, port, password, nil
 }
 
-func (s *Service) ChatModelSettings(ctx context.Context, id uint) (sandbox.ChatModelSettings, error) {
+func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatModelSettings, error) {
 	host, port, password, err := s.acpConnection(ctx, id)
 	if err != nil {
-		return sandbox.ChatModelSettings{}, err
+		return gateway.ChatModelSettings{}, err
 	}
-	return sandbox.GetChatModelSettings(ctx, host, port, password)
+	return gateway.GetChatModelSettings(ctx, host, port, password)
 }
 
 // ACPUpstream returns the reachable "host:port" for the sandbox ACP bridge
@@ -444,7 +444,7 @@ func (s *Service) lookupGatewayLifecycleStatus(ctx context.Context, nameOrID str
 	if err != nil {
 		return ""
 	}
-	key := sandbox.CorrelationNameKey()
+	key := gateway.CorrelationNameKey()
 	for i := range all {
 		if all[i].Labels[key] == nameOrID {
 			return strings.TrimSpace(string(all[i].Status))

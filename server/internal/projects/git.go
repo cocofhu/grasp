@@ -5,15 +5,15 @@ import (
 
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
-	"github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
-func treeOf(project store.Project, space store.TaskSpace, member api.Repo) (sandboxgw.Worktree, error) {
+func treeOf(project store.Project, space store.TaskSpace, member api.Repo) (worktree.Tree, error) {
 	base, ok := baseOf(project, member.RepositoryID)
 	if !ok || base.RepoDirName != member.RepoDirName {
-		return sandboxgw.Worktree{}, conflict("unknown repository")
+		return worktree.Tree{}, conflict("unknown repository")
 	}
-	tree := sandboxgw.Worktree{RepoDir: base.RepoDirName, URL: base.RepoURL, Branch: member.Branch, BaseSHA: member.BaseSHA}
+	tree := worktree.Tree{RepoDir: base.RepoDirName, URL: base.RepoURL, Branch: member.Branch, BaseSHA: member.BaseSHA}
 	if space.ID != project.DefaultSpaceID {
 		tree.SpaceID = space.ID
 	}
@@ -22,7 +22,7 @@ func treeOf(project store.Project, space store.TaskSpace, member api.Repo) (sand
 
 // Validate checks every successful checkout, including successful members of
 // partial groups. It never clones or checks out over recovered changes.
-func (s *Service) Validate(ctx context.Context, user, projectID string, sb *sandboxgw.Sandbox) error {
+func (s *Service) Validate(ctx context.Context, user, projectID string, sb worktree.Validator) error {
 	if sb == nil {
 		return unavailable()
 	}
@@ -34,14 +34,14 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb *sand
 	if err != nil {
 		return err
 	}
-	var checks []sandboxgw.Worktree
+	var checks []worktree.Tree
 	for _, sp := range spaces {
 		// An interrupted removal can have already removed some members.
 		if sp.RemovalID != "" {
 			continue
 		}
 		if len(sp.Repos) == 0 && sp.Ready && sp.ID != project.DefaultSpaceID {
-			checks = append(checks, sandboxgw.Worktree{SpaceID: sp.ID})
+			checks = append(checks, worktree.Tree{SpaceID: sp.ID})
 		}
 		for _, member := range sp.Repos {
 			if !member.Ready {
@@ -68,14 +68,14 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb *sand
 	return nil
 }
 
-func (s *Service) pair(ctx context.Context, project store.Project, spaceID string, in api.ReviewInput) (sandboxgw.WorktreePair, error) {
-	var pair sandboxgw.WorktreePair
+func (s *Service) pair(ctx context.Context, project store.Project, spaceID string, in api.ReviewInput) (worktree.Pair, error) {
+	var pair worktree.Pair
 	if spaceID == "" || spaceID == project.DefaultSpaceID || in.TargetID == "" || spaceID == in.TargetID || in.RepositoryID == "" {
 		return pair, invalid("select a different target for the repository")
 	}
 	for _, item := range []struct {
 		id   string
-		dest *sandboxgw.Worktree
+		dest *worktree.Tree
 	}{{spaceID, &pair.Source}, {in.TargetID, &pair.Target}} {
 		sp, err := s.space(ctx, project, item.id)
 		if err != nil {
@@ -135,7 +135,7 @@ func (s *Service) Merge(ctx context.Context, user, projectID, spaceID string, in
 		return api.MergeResult{}, err
 	}
 	defer release()
-	out, err := sb.MergeWorktree(ctx, pair, sandboxgw.WorktreeReview{HeadSHA: in.HeadSHA, TargetSHA: in.TargetSHA, Branch: in.Branch, TargetBranch: in.TargetBranch})
+	out, err := sb.MergeWorktree(ctx, pair, worktree.Review{HeadSHA: in.HeadSHA, TargetSHA: in.TargetSHA, Branch: in.Branch, TargetBranch: in.TargetBranch})
 	if err != nil {
 		return api.MergeResult{}, conflict("cannot merge. Check both working trees and review again")
 	}

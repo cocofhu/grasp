@@ -12,14 +12,15 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -55,7 +56,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandbox.NewBundleStore(), InjectAdvertise: "http://control.example"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: "http://control.example"})
 	skillsRoot := t.TempDir()
 	skills := agentcatalogtest.New(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
@@ -75,7 +76,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 
 func installRecoveryStorage(t *testing.T, s *SandboxService) {
 	t.Helper()
-	store, err := sandboxbackup.NewLocal(t.TempDir(), 1<<20)
+	store, err := archive.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,12 +85,12 @@ func installRecoveryStorage(t *testing.T, s *SandboxService) {
 }
 
 // bridgeAlwaysReady stands in for a resumed guest whose bridge already serves.
-func bridgeAlwaysReady(context.Context, *sandbox.Sandbox) error { return nil }
+func bridgeAlwaysReady(context.Context, *gateway.Sandbox) error { return nil }
 
 func TestSandboxServiceDefaults(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	skills := agentcatalogtest.New(t.TempDir())
 	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	// Zero options -> defaults filled in.
@@ -112,7 +113,7 @@ func TestSandboxListGetView(t *testing.T) {
 		t.Fatal("getview missing should error")
 	}
 
-	row := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-t1"), Status: "running", ACPPort: 1, CodeServerPort: 2}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-t1"), Status: "running", ACPPort: 1, CodeServerPort: 2}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	ds.fg.SetEndpoints(row.Name, map[string]string{
@@ -188,7 +189,7 @@ func TestSandboxGetViewEndpointsDegrade(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	row := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ep-fail"), Status: "running"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ep-fail"), Status: "running"}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	ds.fg.FailGet = true
@@ -214,9 +215,9 @@ func TestSandboxListBatchStatuses(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	running := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-run"), Status: "running"}
-	exited := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ex"), Status: "stopped"}
-	missing := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-gone"), Status: "running"}
+	running := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-run"), Status: "running"}
+	exited := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ex"), Status: "stopped"}
+	missing := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-gone"), Status: "running"}
 	db.Create(running)
 	db.Create(exited)
 	db.Create(missing)
@@ -266,8 +267,8 @@ func TestSandboxListDockerFailureDegrades(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	db.Create(&models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), Status: "running"})
-	db.Create(&models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), Status: "running"})
 
 	list, err := s.List(ctx)
 	if err != nil {
@@ -292,7 +293,7 @@ func TestSandboxListFiftyBatchOnce(t *testing.T) {
 	const n = 50
 	for i := 0; i < n; i++ {
 		name := fmt.Sprintf("grasp-sb-perf-%02d", i)
-		db.Create(&models.Sandbox{Name: name, Status: "running"})
+		db.Create(&sandboxschema.Sandbox{Name: name, Status: "running"})
 		ds.setStatus(name, "running")
 	}
 
@@ -323,24 +324,24 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 	installRecoveryStorage(t, s)
 	ctx := context.Background()
 
-	r1 := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), Status: "running"}
+	r1 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), Status: "running"}
 	db.Create(r1)
 	ds.setStatus(r1.Name, "running")
 	if err := s.Stop(ctx, r1.ID); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	var got models.Sandbox
+	var got sandboxschema.Sandbox
 	db.First(&got, r1.ID)
 	if got.Status != "stopped" {
 		t.Fatalf("stopped status = %s", got.Status)
 	}
 
-	r2 := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), Status: "running"}
+	r2 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), Status: "running"}
 	db.Create(r2)
 	if err := s.Destroy(ctx, r2.ID); err != nil {
 		t.Fatalf("destroy: %v", err)
 	}
-	if err := db.First(&models.Sandbox{}, r2.ID).Error; err != gorm.ErrRecordNotFound {
+	if err := db.First(&sandboxschema.Sandbox{}, r2.ID).Error; err != gorm.ErrRecordNotFound {
 		t.Fatal("destroyed row should be gone")
 	}
 	if e := s.Stop(ctx, 999); e == nil {
@@ -352,7 +353,7 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 
 	// CleanupIdle saves only the running project, ignoring unowned guests.
 	projectID := "bulk"
-	db.Create(&models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-c"), ProjectID: &projectID, ProjectOwner: "alice", Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-c"), ProjectID: &projectID, ProjectOwner: "alice", Status: "running"})
 	ds.setStatus("grasp-sb-c", "running")
 	result, err := s.CleanupIdle(ctx, "alice")
 	if err != nil || result.Stopped != 1 || result.Failed != 0 || result.Skipped != 0 {
@@ -368,16 +369,16 @@ func TestSandboxSweeper(t *testing.T) {
 	ctx := context.Background()
 
 	past := time.Now().Add(-time.Hour)
-	db.Create(&models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-old"), Status: "running", LastActiveAt: &past})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-old"), Status: "running", LastActiveAt: &past})
 	ds.setStatus("grasp-sb-old", "running")
-	db.Create(&models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-keep"), Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-keep"), Status: "running"})
 	s.sweepOnce(ctx)
 	var n int64
-	db.Model(&models.Sandbox{}).Count(&n)
+	db.Model(&sandboxschema.Sandbox{}).Count(&n)
 	if n != 2 {
 		t.Fatalf("sweeper removed durable recovery row: %d", n)
 	}
-	var kept models.Sandbox
+	var kept sandboxschema.Sandbox
 	db.Where("name = ?", sandboxtest.LocalID("grasp-sb-old")).First(&kept)
 	if kept.Status != "running" || len(kept.RecoveryPoints) != 0 {
 		t.Fatalf("idle Docker sandbox was reclaimed: %+v", kept)
@@ -396,13 +397,13 @@ func TestSandboxReconcileRetainsStoppedRecovery(t *testing.T) {
 	ctx := context.Background()
 
 	const name = "gw-stopped-project"
-	row := models.Sandbox{Name: name, ProjectID: new("saved-project"), ProjectOwner: "alice", Status: models.SandboxStatusStopped}
+	row := sandboxschema.Sandbox{Name: name, ProjectID: new("saved-project"), ProjectOwner: "alice", Status: models.SandboxStatusStopped}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ds.setStatus(name, "stopped")
 	s.ReconcileOnStartup(ctx)
-	if err := db.Where("name = ?", name).First(&models.Sandbox{}).Error; err != nil || !ds.fg.Has(name) {
+	if err := db.Where("name = ?", name).First(&sandboxschema.Sandbox{}).Error; err != nil || !ds.fg.Has(name) {
 		t.Fatal("project recovery point was deleted on restart")
 	}
 }
@@ -413,13 +414,13 @@ func TestSandboxACPConnection(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	row := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), Status: "running", Host: "127.0.0.1", ACPPort: 8765, Token: "test-password"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), Status: "running", Host: "127.0.0.1", ACPPort: 8765, Token: "test-password"}
 	db.Create(row)
 	if host, port, token, err := s.acpConnection(ctx, row.ID); err != nil || host != "127.0.0.1" || port != 8765 || token != row.Token {
 		t.Fatalf("persisted connection: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
 	}
 	// No cached host/port and the container is not running.
-	dead := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), Status: "stopped"}
+	dead := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), Status: "stopped"}
 	db.Create(dead)
 	if _, _, err := s.acpHostPort(ctx, dead.ID); err == nil {
 		t.Fatal("dead sandbox should error")
@@ -437,7 +438,7 @@ func TestSandboxAcpHostPortAttach(t *testing.T) {
 
 	// A row with no cached host/port but a running container -> acpHostPort
 	// attaches to derive the port.
-	row := &models.Sandbox{Name: sandboxtest.LocalID("grasp-sb-attach"), Status: "running"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-attach"), Status: "running"}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	if host, port, err := s.acpHostPort(ctx, row.ID); err != nil || host == "" || port == 0 {
@@ -446,7 +447,7 @@ func TestSandboxAcpHostPortAttach(t *testing.T) {
 }
 
 func TestFilterAgentPlatformMCPDropsDuplicates(t *testing.T) {
-	specs := sandboxops.FilterAgentMCP(sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
+	specs := sandboxops.FilterAgentMCP(sandboxops.ResolveAgentMCP([]gateway.MCPServerSpec{
 		{Name: "grasp-tool", URL: "${GRASP_ARTIFACT_URL}"},
 		{Name: "duplicate", URL: "http://grasp/mcp/sessions/a"},
 		{Name: "git", URL: "https://example.com/mcp/git"},
@@ -465,14 +466,14 @@ func TestResolveAgentMCPSubstitutesMergedEnv(t *testing.T) {
 		"LOG_CENTER_TOKEN":     "secret-from-shared",
 		"GRASP_ARTIFACT_TOKEN": "evil",
 	})
-	specs := sandboxops.ResolveAgentMCP([]sandbox.MCPServerSpec{
+	specs := sandboxops.ResolveAgentMCP([]gateway.MCPServerSpec{
 		{Name: "server-log", URL: "https://logs.example/mcp", Headers: map[string]string{"Authorization": "Bearer ${LOG_CENTER_TOKEN}"}},
 		{Name: "grasp-tool", URL: "${GRASP_ARTIFACT_URL}", Headers: map[string]string{"Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"}},
 	}, vars)
 	if len(specs) != 2 {
 		t.Fatalf("specs=%d", len(specs))
 	}
-	byName := map[string]sandbox.MCPServerSpec{}
+	byName := map[string]gateway.MCPServerSpec{}
 	for _, sp := range specs {
 		byName[sp.Name] = sp
 	}
@@ -497,6 +498,6 @@ func TestSandboxServiceSetters(t *testing.T) {
 	}
 }
 
-func residentRecord(row *models.Sandbox) *sandboxrecord.Resident {
+func residentRecord(row *sandboxschema.Sandbox) *sandboxrecord.Resident {
 	return (*sandboxrecord.Resident)(row)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/models"
@@ -112,7 +113,7 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 			t.Fatalf("repository audit event %d = %+v, want %+v", i, event, want)
 		}
 	}
-	if err := hn.db.Migrator().DropTable(&models.Conversation{}); err != nil {
+	if err := hn.db.Migrator().DropTable(&conversationschema.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
 	contract.request("activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusInternalServerError)
@@ -127,10 +128,10 @@ func assertM4RepositoryRemoval(t *testing.T, hn *harness, contract *m4HTTPContra
 	t.Helper()
 	frozen := reporef.SessionRepo{Position: 0, RepositoryID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", RepoDirName: "recent", Branch: "pinned"}
 	seedM4HTTPRows(t, hn,
-		&models.Conversation{ID: "repository-starting", UserID: "another", Status: models.ConversationStatusStarting, Repos: []reporef.SessionRepo{frozen}},
-		&models.Conversation{ID: "repository-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{frozen, frozen}},
-		&models.Conversation{ID: "repository-closed", UserID: "admin", Status: models.ConversationStatusClosed, Repos: []reporef.SessionRepo{frozen}},
-		&models.Conversation{ID: "repository-other-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{{RepositoryID: other}}},
+		&conversationschema.Conversation{ID: "repository-starting", UserID: "another", Status: models.ConversationStatusStarting, Repos: []reporef.SessionRepo{frozen}},
+		&conversationschema.Conversation{ID: "repository-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{frozen, frozen}},
+		&conversationschema.Conversation{ID: "repository-closed", UserID: "admin", Status: models.ConversationStatusClosed, Repos: []reporef.SessionRepo{frozen}},
+		&conversationschema.Conversation{ID: "repository-other-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{{RepositoryID: other}}},
 	)
 	recentPath := path + "/" + recent
 	active := contract.request("active_detail", http.MethodGet, recentPath, nil, http.StatusOK).(map[string]any)
@@ -148,7 +149,7 @@ func assertM4RepositoryRemoval(t *testing.T, hn *harness, contract *m4HTTPContra
 	}
 	contract.request("delete", http.MethodDelete, recentPath, nil, http.StatusOK)
 	contract.request("deleted_detail", http.MethodGet, recentPath, nil, http.StatusNotFound)
-	var conversation models.Conversation
+	var conversation conversationschema.Conversation
 	if err := hn.db.First(&conversation, "id = ?", "repository-starting").Error; err != nil {
 		t.Fatal(err)
 	}

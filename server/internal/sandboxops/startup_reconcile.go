@@ -4,19 +4,19 @@ import (
 	"context"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // StartupReconciler observes project-owned guests. A process restart is never
 // authority to delete a checkout or to wake a sleeping project.
 type StartupReconciler struct {
 	Records sandboxrecords.Records
-	Gateway func() *sandbox.Manager
-	Ready   func(context.Context, *sandbox.Sandbox) error
+	Gateway func() *gateway.Manager
+	Ready   func(context.Context, *gateway.Sandbox) error
 	Settled func(uint)
 }
 
@@ -70,11 +70,11 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 	if err != nil {
 		return
 	}
-	actual := map[string]*sandbox.GWSandbox{}
+	actual := map[string]*gateway.GWSandbox{}
 	for i := range guests {
 		guest := &guests[i]
 		actual[guest.ID] = guest
-		if alias := guest.Labels[sandbox.CorrelationNameKey()]; alias != "" {
+		if alias := guest.Labels[gateway.CorrelationNameKey()]; alias != "" {
 			actual[alias] = guest
 		}
 	}
@@ -95,7 +95,7 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 	}
 }
 
-func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, row *sandboxrecord.Resident, guest *sandbox.GWSandbox) bool {
+func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, row *sandboxrecord.Resident, guest *gateway.GWSandbox) bool {
 	checking := row.StartState == models.SandboxStartChecking
 	if guest == nil {
 		if !checking {
@@ -126,7 +126,8 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, ro
 	case string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
 		reason := "guest status: " + status
 		if !checking {
-			return s.Records.RecordConversationRecoveryFailure(row.ID, reason) == nil
+			changed, err := s.Records.FailReconnect(row.ID, row.Name, reason)
+			return err == nil && changed
 		}
 		released := status == string(models.SandboxObservationNotFound)
 		if !released && row.Status == models.SandboxStatusError {
@@ -138,14 +139,15 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *sandbox.Manager, ro
 	return false
 }
 
-func (s StartupReconciler) attach(ctx context.Context, mgr *sandbox.Manager, row *sandboxrecord.Resident, name string) bool {
+func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row *sandboxrecord.Resident, name string) bool {
 	sb, err := mgr.AttachNoEnsure(ctx, name)
 	if err != nil {
 		return false
 	}
 	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
 	if row.StartState != models.SandboxStartChecking {
-		return s.Records.RecordConversationRecovered(row.ID, name, endpoint) == nil
+		changed, err := s.Records.ReconnectResident(row.ID, row.Name, name, endpoint)
+		return err == nil && changed
 	}
 	// A running provider guest may still be preparing its checkout.
 	if s.Ready != nil {

@@ -9,12 +9,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // LaunchAgent contains the resolved Agent configuration for this preparation.
@@ -24,13 +24,13 @@ type LaunchAgent struct {
 	Env                      map[string]string
 	CredentialBindings       map[string]*string
 	Capabilities             *models.AgentCapabilities
-	MCP                      []sandbox.MCPServerSpec
+	MCP                      []gateway.MCPServerSpec
 	ConfigRoot, WorkspaceDir string
 }
 
 type LaunchRequest struct {
 	Profile                                            string
-	PlatformMCP                                        []sandbox.MCPServerSpec
+	PlatformMCP                                        []gateway.MCPServerSpec
 	Agent                                              LaunchAgent
 	Language                                           lang.Tag
 	InitialChatModel                                   string
@@ -103,7 +103,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*sandboxapi.PreparedLaunch, error) 
 		in.OnEnv(track.sources)
 	}
 
-	spec := sandbox.Spec{
+	spec := gateway.Spec{
 		Env:          env,
 		ConfigHome:   home,
 		ConfigRoot:   configRoot,

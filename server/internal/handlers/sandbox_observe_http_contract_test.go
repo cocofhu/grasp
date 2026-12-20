@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func m4DesktopBridge(t *testing.T, statusResponse string) string {
@@ -51,7 +52,7 @@ func seedM4Desktop(t *testing.T, hn *harness, id uint, state models.SandboxStatu
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedM4HTTPRows(t, hn, &models.Sandbox{
+	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-desktop-" + strconv.FormatUint(uint64(id), 10)), Host: host, ACPPort: acpPort,
 		Status: state, Token: "m4-desktop-fixture-password",
 	})

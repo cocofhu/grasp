@@ -5,20 +5,21 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // PendingChatCloses retains the incarnation, not just the session ID, so a
 // delayed retry cannot terminate a conversation that has since been restarted.
 func (s *Records) PendingChatCloses(ctx context.Context) ([]api.Session, error) {
-	var rows []models.Conversation
+	var rows []conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).
 		Where("status = ?", models.ConversationStatusClosing).Order("updated_at, id").Find(&rows).Error
 	return sessionsFromRows(rows), err
 }
 
 func (s *Records) SaveConversationCloseError(row *api.Session, message string) error {
-	return s.connection().Model(&models.Conversation{}).
+	return s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, models.ConversationStatusClosing).
 		Update("error", message).Error
 }
@@ -35,7 +36,7 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 	if next.Status == models.ConversationStatusClosed {
 		values["closed_at"] = now
 	}
-	result := s.db.For(ctx).WithContext(ctx).Model(&models.Conversation{}).
+	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
 		Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
 	if result.Error != nil || result.RowsAffected != 1 {

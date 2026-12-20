@@ -25,7 +25,6 @@ RepositoryLifecycle.RemoveRepository and CredentialRemoval.RemoveCredential impl
 - `modelconfig`
 - `projects`
 - `repositories`
-- `workspacechanges`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

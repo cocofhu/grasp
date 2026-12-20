@@ -8,26 +8,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // steerChat is a gateChat whose running turn answers steers with status. A
 // delivered steer ends the turn, as an agent finishing its answer would.
 type steerChat struct {
 	*gateChat
-	status sandbox.SteerStatus
+	status gateway.SteerStatus
 	err    error
 	mu     sync.Mutex
 	steers []string
 }
 
-func (c *steerChat) Steer(_ context.Context, _ uint, text string, _ []models.PromptImage) (sandbox.SteerStatus, error) {
+func (c *steerChat) Steer(_ context.Context, _ uint, text string, _ []models.PromptImage) (gateway.SteerStatus, error) {
 	c.mu.Lock()
 	c.steers = append(c.steers, text)
 	c.mu.Unlock()
-	if c.err == nil && c.status == sandbox.SteerDelivered {
+	if c.err == nil && c.status == gateway.SteerDelivered {
 		c.release()
 	}
 	return c.status, c.err
@@ -39,12 +41,12 @@ func (c *steerChat) steered() []string {
 	return append([]string(nil), c.steers...)
 }
 
-func startSteerConversation(t *testing.T, chat conversationChatter) (*ConversationService, string) {
+func startSteerConversation(t *testing.T, chat conversationChatter) (*Service, string) {
 	t.Helper()
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	conversation, _, _, _ := newConversationFixture(t, port, 3)
-	v, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	v, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +59,7 @@ func startSteerConversation(t *testing.T, chat conversationChatter) (*Conversati
 }
 
 // queueBehindRunningTurn starts "one" and queues "two"; it returns two's id.
-func queueBehindRunningTurn(t *testing.T, conversation *ConversationService, id string, gate *gateChat, picks ...models.ReactAnnotation) string {
+func queueBehindRunningTurn(t *testing.T, conversation *Service, id string, gate *gateChat, picks ...models.ReactAnnotation) string {
 	t.Helper()
 	if _, err := conversation.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
 		t.Fatal(err)
@@ -74,12 +76,12 @@ func queueBehindRunningTurn(t *testing.T, conversation *ConversationService, id 
 }
 
 func TestConversationSteerJoinsRunningTurn(t *testing.T) {
-	chat := &steerChat{gateChat: newGateChat(true), status: sandbox.SteerDelivered}
+	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	conversation, id := startSteerConversation(t, chat)
 	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat)
 
 	out, err := conversation.SteerQueued(context.Background(), id, "alice", two)
-	if err != nil || out != chatsession.SteerOutcomeJoined {
+	if err != nil || out != turnqueue.SteerOutcomeJoined {
 		t.Fatalf("steer = %q %v", out, err)
 	}
 	if got := chat.steered(); len(got) != 1 || got[0] != "two" {
@@ -93,7 +95,7 @@ func TestConversationSteerJoinsRunningTurn(t *testing.T) {
 
 func TestConversationSteerFallsBackToInterrupt(t *testing.T) {
 	for name, chat := range map[string]conversationChatter{
-		"unsupported": &steerChat{gateChat: newGateChat(true), status: sandbox.SteerUnsupported},
+		"unsupported": &steerChat{gateChat: newGateChat(true), status: gateway.SteerUnsupported},
 		"no steerer":  newGateChat(true),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -104,7 +106,7 @@ func TestConversationSteerFallsBackToInterrupt(t *testing.T) {
 			conversation, id := startSteerConversation(t, chat)
 			two := queueBehindRunningTurn(t, conversation, id, gate)
 			out, err := conversation.SteerQueued(context.Background(), id, "alice", two)
-			if err != nil || out != chatsession.SteerOutcomeNext {
+			if err != nil || out != turnqueue.SteerOutcomeNext {
 				t.Fatalf("steer = %q %v", out, err)
 			}
 			waitFor(t, "second turn ran", func() bool { return gate.count() == 2 && conversation.lookup(id).sess.Ready() })
@@ -119,14 +121,14 @@ func TestConversationSteerFallsBackToInterrupt(t *testing.T) {
 // turn instead of interrupting it: that turn's work is not thrown away.
 func TestConversationSteerDeclinedWaitsForTheRunningTurn(t *testing.T) {
 	for name, chat := range map[string]*steerChat{
-		"declined": {gateChat: newGateChat(true), status: sandbox.SteerDeclined},
-		"failed":   {gateChat: newGateChat(true), status: sandbox.SteerFailed, err: errors.New("broken pipe")},
+		"declined": {gateChat: newGateChat(true), status: gateway.SteerDeclined},
+		"failed":   {gateChat: newGateChat(true), status: gateway.SteerFailed, err: errors.New("broken pipe")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			conversation, id := startSteerConversation(t, chat)
 			two := queueBehindRunningTurn(t, conversation, id, chat.gateChat)
 			out, err := conversation.SteerQueued(context.Background(), id, "alice", two)
-			if err != nil || out != chatsession.SteerOutcomeQueued {
+			if err != nil || out != turnqueue.SteerOutcomeQueued {
 				t.Fatalf("steer = %q %v", out, err)
 			}
 			sess := conversation.lookup(id).sess
@@ -134,7 +136,7 @@ func TestConversationSteerDeclinedWaitsForTheRunningTurn(t *testing.T) {
 				t.Fatal("a declined steer must not interrupt the running turn")
 			}
 			items := sess.Snapshot().Items
-			if len(items) != 1 || items[0]["id"] != two || items[0]["steer"] != string(chatsession.SteerMarkQueued) {
+			if len(items) != 1 || items[0]["id"] != two || items[0]["steer"] != string(turnqueue.SteerMarkQueued) {
 				t.Fatalf("queue = %v", items)
 			}
 			chat.release()
@@ -147,10 +149,10 @@ func TestConversationSteerDeclinedWaitsForTheRunningTurn(t *testing.T) {
 }
 
 func TestConversationSteerKeepsPreparedInputAsOwnTurn(t *testing.T) {
-	chat := &steerChat{gateChat: newGateChat(true), status: sandbox.SteerDelivered}
+	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	conversation, id := startSteerConversation(t, chat)
 	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat, models.ReactAnnotation{Selector: "#a", Label: "button", URL: "http://localhost/"})
-	if out, err := conversation.SteerQueued(context.Background(), id, "alice", two); err != nil || out != chatsession.SteerOutcomeNext {
+	if out, err := conversation.SteerQueued(context.Background(), id, "alice", two); err != nil || out != turnqueue.SteerOutcomeNext {
 		t.Fatalf("steer = %q %v", out, err)
 	}
 	if got := chat.steered(); len(got) != 0 {
@@ -160,7 +162,7 @@ func TestConversationSteerKeepsPreparedInputAsOwnTurn(t *testing.T) {
 }
 
 func TestConversationSteerWaitsForAPreparingTurn(t *testing.T) {
-	chat := &steerChat{gateChat: newGateChat(true), status: sandbox.SteerDelivered}
+	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	conversation, id := startSteerConversation(t, chat)
 	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat)
 	c := conversation.lookup(id)
@@ -168,7 +170,7 @@ func TestConversationSteerWaitsForAPreparingTurn(t *testing.T) {
 	c.phase = ConversationPhasePreparing
 	c.mu.Unlock()
 
-	if out, err := conversation.SteerQueued(context.Background(), id, "alice", two); err != nil || out != chatsession.SteerOutcomeNext {
+	if out, err := conversation.SteerQueued(context.Background(), id, "alice", two); err != nil || out != turnqueue.SteerOutcomeNext {
 		t.Fatalf("steer = %q %v", out, err)
 	}
 	if got := chat.steered(); len(got) != 0 {
@@ -177,7 +179,7 @@ func TestConversationSteerWaitsForAPreparingTurn(t *testing.T) {
 	chat.release()
 	waitFor(t, "second turn ran", func() bool { return chat.count() == 2 && c.sess.Ready() })
 	var stopped int64
-	conversation.db.Model(&models.ConversationMessage{}).Where("session_id = ? AND status = ?", id, "stopped").Count(&stopped)
+	conversation.db.Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND status = ?", id, "stopped").Count(&stopped)
 	if stopped != 0 {
 		t.Fatalf("steering must not interrupt a preparing turn: %d stopped", stopped)
 	}
@@ -207,7 +209,7 @@ func TestConversationStoppedTurnKeepsPartialReplyAsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "session idle", func() bool { return conversation.lookup(id).sess.Ready() })
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	if err := conversation.db.Where("session_id = ? AND role = ?", id, "assistant").First(&reply).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -217,23 +219,23 @@ func TestConversationStoppedTurnKeepsPartialReplyAsStopped(t *testing.T) {
 }
 
 func TestConversationSteerByAssignedMessageID(t *testing.T) {
-	chat := &steerChat{gateChat: newGateChat(true), status: sandbox.SteerDelivered}
+	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	conversation, id := startSteerConversation(t, chat)
 	if _, err := conversation.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "first turn running", func() bool { return chat.started() })
-	steer := func(text string) (chatsession.SteerOutcome, error) {
-		queued, err := conversation.QueueTurn(id, "alice", ConversationTurnInput{Text: text, Steer: true})
+	steer := func(text string) (turnqueue.SteerOutcome, error) {
+		queued, err := conversation.QueueTurn(id, "alice", conversationopsapi.TurnInput{Text: text, Steer: true})
 		if err != nil || queued.UserMsgID == "" {
 			t.Fatalf("queue %q = %+v %v", text, queued, err)
 		}
 		return conversation.SteerQueued(t.Context(), id, "alice", queued.UserMsgID)
 	}
-	if out, err := steer("now"); err != nil || out != chatsession.SteerOutcomeJoined {
+	if out, err := steer("now"); err != nil || out != turnqueue.SteerOutcomeJoined {
 		t.Fatalf("send and steer = %q %v", out, err)
 	}
-	if _, err := conversation.QueueTurn(id, "bob", ConversationTurnInput{Text: "x", Steer: true}); err == nil {
+	if _, err := conversation.QueueTurn(id, "bob", conversationopsapi.TurnInput{Text: "x", Steer: true}); err == nil {
 		t.Fatal("another user's session")
 	}
 	if _, err := conversation.SteerQueued(context.Background(), id, "alice", "missing"); err == nil {

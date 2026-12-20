@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -30,7 +32,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	conversation, _, _, _, host := newConversationFixtureWithHost(t, port, 3)
-	view, err := conversation.Create(context.Background(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +53,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	if _, err := conversation.SendWithReferences(view.ID, "alice", "set up storage", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	var reply models.ConversationMessage
+	var reply conversationschema.ConversationMessage
 	waitFor(t, "persisted reply", func() bool {
 		messages, _ := conversation.Messages(view.ID, "alice")
 		for _, m := range messages {

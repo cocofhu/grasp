@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 const sandboxSaveTimeout = 60 * time.Minute
 
 // Reclaimer prepares and releases a workspace while Sandbox holds its resident lock.
 type Reclaimer struct {
-	Gateway func() *sandbox.Manager
+	Gateway func() *gateway.Manager
 	Keep    func() int
 }
 

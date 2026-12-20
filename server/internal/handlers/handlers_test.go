@@ -30,6 +30,8 @@ import (
 	credential "github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/identity"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
@@ -42,7 +44,6 @@ import (
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/onboarding"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	preview "github.com/cocofhu/grasp/internal/preview"
@@ -52,8 +53,7 @@ import (
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/router"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
@@ -71,7 +71,7 @@ type harness struct {
 	artifactStore          mcp.Store
 	cookie                 string
 	fg                     *sandboxtest.FakeGateway
-	mgr                    *sandbox.Manager
+	mgr                    *gateway.Manager
 	onboardingCredentials  *credential.Service
 	onboardingRepositories *repositories.Service
 }
@@ -80,8 +80,8 @@ type harness struct {
 
 func (hn *harness) sandboxService() *resident.Service { return hn.h.Sbx.(*resident.Service) }
 
-func (hn *harness) conversationService() *sessionapp.ConversationService {
-	return hn.h.Conversation.(*sessionapp.ConversationService)
+func (hn *harness) conversationService() *sessionapp.Service {
+	return hn.h.Conversation.(*sessionapp.Service)
 }
 
 func (hn *harness) credentials() *credential.Service { return hn.h.Credentials.(*credential.Service) }
@@ -90,7 +90,7 @@ func (hn *harness) shutdownCoordinator() *shutdown.Coordinator {
 	return hn.h.Shutdown.(*shutdown.Coordinator)
 }
 
-func newPreviewFixture(db *gorm.DB, mgr *sandbox.Manager) *preview.Service {
+func newPreviewFixture(db *gorm.DB, mgr *gateway.Manager) *preview.Service {
 	return previewtest.New(db, mgr, preview.Options{})
 }
 
@@ -116,7 +116,7 @@ func newHarness(t *testing.T) *harness {
 	profilesRoot := t.TempDir()
 	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(db, mgr, skills, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
@@ -143,17 +143,17 @@ func newHarness(t *testing.T) *harness {
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
 	sbx.SetProjectValidator(projectSvc.Validate)
-	conversationSvc := sessionapp.NewConversationService(db, sbx, skills, onboardingRepositories)
+	conversationSvc := sessionapp.New(db, sbx, skills, onboardingRepositories)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbx)
-	host.SetWorkspaceTool(conversationSvc.WorkspaceTool)
+	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
 	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
+	}, Repositories: onboardingRepositories, Conversation: conversationSvc, ConversationRefs: conversationSvc.References, Projects: projectSvc,
 		Installation:   installationSvc,
 		Reporting:      reporting.New(db),
 		Arts:           artifactModule.API(),
@@ -434,8 +434,8 @@ func TestSandboxEndpoints(t *testing.T) {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
 	// Seed a stopped sandbox and exercise stop/log endpoints.
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-h1"), Status: "stopped"})
-	var row models.Sandbox
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-h1"), Status: "stopped"})
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sandboxtest.LocalID("grasp-sb-h1")).First(&row)
 	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 404 {
 		t.Fatalf("log missing: %d", w.Code)
@@ -466,8 +466,8 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-p1"), Status: "running"})
-	var row models.Sandbox
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-p1"), Status: "running"})
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sandboxtest.LocalID("grasp-sb-p1")).First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
 		t.Fatalf("proxy no cs: %d", w.Code)
@@ -496,8 +496,8 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Status: "running", CodeServerPort: port, ACPPort: port})
-	var row models.Sandbox
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Status: "running", CodeServerPort: port, ACPPort: port})
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
 	// The reverse proxy needs a real ResponseWriter (Flusher/Hijacker), so run
@@ -555,11 +555,11 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Status: "running",
 		CodeServerPort: port, ACPPort: port, Token: "tok-secret",
 	})
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
 	srv := httptest.NewServer(h.r)
@@ -613,11 +613,11 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 		"session": wantACP,
 		"ssh":     "10.42.9.9:22",
 	})
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Status: "running",
 		Host: "10.42.9.10", CodeServerPort: port, ACPPort: port,
 	})
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
 	ctx := context.Background()
@@ -669,11 +669,11 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 		"session": dialACP,
 		"ssh":     "127.0.0.1:1",
 	})
-	h.db.Create(&models.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Status: "running",
 		Host: "127.0.0.1", CodeServerPort: 1, ACPPort: 1,
 	})
-	var row models.Sandbox
+	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
 	srv := httptest.NewServer(h.r)

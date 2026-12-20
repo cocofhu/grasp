@@ -31,7 +31,7 @@ func TestCancelIsDurableBeforeOldWorkerExits(t *testing.T) {
 	s, source := readySource(t)
 	setGrants(t, s, "agent_handoff")
 	gate := &handoffPreparationGate{ConversationResidents: s.sbx, release: make(chan struct{})}
-	old := NewConversationService(s.db, gate, s.agents, s.repositories)
+	old := New(s.db, gate, s.agents, s.repositories)
 	old.SetProjects(s.projects, s.env)
 	old.SetChatterForTest(newRestoreChat(false))
 	target := runWorkspaceTool(t, old, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "cancel now"})
@@ -63,7 +63,7 @@ func TestCancelIsDurableBeforeOldWorkerExits(t *testing.T) {
 	if err := old.Cancel(id, source.UserID); err != nil {
 		t.Fatal(err)
 	}
-	restarted := NewConversationService(s.db, s.sbx, s.agents, s.repositories)
+	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
@@ -97,7 +97,7 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 	if !dispatched {
 		residents = gate
 	}
-	old := NewConversationService(s.db, residents, s.agents, s.repositories)
+	old := New(s.db, residents, s.agents, s.repositories)
 	old.SetProjects(s.projects, s.env)
 	before := newRestoreChat(true)
 	old.SetChatterForTest(before)
@@ -138,7 +138,7 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 		}
 	}
 
-	restarted := NewConversationService(s.db, s.sbx, s.agents, s.repositories)
+	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
@@ -177,7 +177,7 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	s, source := readySource(t)
 	setGrants(t, s, "agent_handoff")
 	gate := &pausedHandoff{s.sbx, make(chan struct{}), make(chan struct{})}
-	old := NewConversationService(s.db, gate, s.agents, s.repositories)
+	old := New(s.db, gate, s.agents, s.repositories)
 	old.SetProjects(s.projects, s.env)
 	before, after := newRestoreChat(false), newRestoreChat(true)
 	old.SetChatterForTest(before)
@@ -193,7 +193,7 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 			return false
 		}
 	})
-	restarted := NewConversationService(s.db, s.sbx, s.agents, s.repositories)
+	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(after)
 	resumed := sync.OnceFunc(func() { close(after.release) })

@@ -15,11 +15,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func reasoningPeerAddr(t *testing.T, peer *httptest.Server) (string, int) {
@@ -80,11 +83,11 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	sandboxRow := models.Sandbox{Name: sandboxtest.LocalID("live-dsh"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
+	sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("live-dsh"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
 	if err := conversation.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: "live-reasoning", ChatID: "live-dsh-chat", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: sandboxRow.ID,
+	row := conversationschema.Conversation{ID: "live-reasoning", ChatID: "live-dsh-chat", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: sandboxRow.ID,
 		InitialConfigurationID: configuration.ID, CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID}
 	if err := conversation.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -94,12 +97,12 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err != nil || !reflect.DeepEqual(view.ReasoningEfforts, []string{"quiet", "deep"}) {
 		t.Fatalf("missing negotiated choices: %+v %v", view, err)
 	}
-	view, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("deep"), nil)
+	view, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("deep"), nil)
 	if err != nil || view.CurrentModelID != "" || view.CurrentReasoningEffort != "deep" || posts != 0 {
 		t.Fatalf("effort-only changed model or applied too early: %+v posts=%d err=%v", view, posts, err)
 	}
 	selected = "not-configured"
-	if _, err := conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("quiet"), nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("quiet"), nil); err == nil {
 		t.Fatal("live options from another model were accepted")
 	}
 	selected = ""
@@ -111,7 +114,7 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err != nil || !reflect.DeepEqual(view.ReasoningEfforts, []string{"quiet", "deep"}) {
 		t.Fatalf("stale metadata replaced live choices: %+v %v", view, err)
 	}
-	if _, err := conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("invented"), nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("invented"), nil); err == nil {
 		t.Fatal("stale metadata granted a non-advertised effort")
 	}
 	available = []string{}
@@ -119,7 +122,7 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err != nil || view.ReasoningEfforts == nil || len(view.ReasoningEfforts) != 0 {
 		t.Fatalf("empty live capability must override stale metadata: %+v %v", view, err)
 	}
-	if _, err := conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("quiet"), nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("quiet"), nil); err == nil {
 		t.Fatal("empty live capabilities did not block effort")
 	}
 	available = []string{"quiet", "deep"}
@@ -132,7 +135,7 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err != nil || len(view.ReasoningEfforts) != 0 {
 		t.Fatalf("explicit non-reasoning capability ignored: %+v %v", view, err)
 	}
-	if _, err := conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("quiet"), nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("quiet"), nil); err == nil {
 		t.Fatal("live options overrode explicit non-support")
 	}
 }
@@ -167,11 +170,11 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 			if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			sandboxRow := models.Sandbox{Name: sandboxtest.LocalID("old-live-route"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
+			sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("old-live-route"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}
-			row := models.Conversation{ID: "target-reasoning", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: sandboxRow.ID,
+			row := conversationschema.Conversation{ID: "target-reasoning", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: sandboxRow.ID,
 				InitialConfigurationID: current.ID, CurrentConfigurationID: current.ID, AppliedConfigurationID: current.ID}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
@@ -184,7 +187,7 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 	}
 }
 
-func prepareConversationEfforts(t *testing.T, conversation *ConversationService) {
+func prepareConversationEfforts(t *testing.T, conversation *Service) {
 	t.Helper()
 	connection := modelrouting.Connection{ID: "effort-connection", State: "active", ProviderID: "fixture", Protocol: modelrouting.ProtocolResponses, Models: []modelrouting.Model{
 		{ID: "primary", ReasoningEfforts: []string{"low", "high"}},
@@ -215,28 +218,28 @@ func TestConversationReasoningChoicesValidateWithoutChangingAgent(t *testing.T) 
 	conversation, _, _, _ := newConversationFixture(t, 0, 3)
 	prepareConversationEfforts(t, conversation)
 	before, _ := conversation.agents.Get("agentA")
-	row := &models.Conversation{ID: "settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, CurrentModelID: "aux", CurrentReasoningEffort: "high"}
+	row := &conversationschema.Conversation{ID: "settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, CurrentModelID: "aux", CurrentReasoningEffort: "high"}
 	if err := conversation.db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	view, err := conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("ultra"), nil)
+	view, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("ultra"), nil)
 	if err != nil || view.CurrentModelID != "aux" || view.CurrentReasoningEffort != "ultra" || !reflect.DeepEqual(view.ReasoningEfforts, []string{"high", "ultra"}) {
 		t.Fatalf("effort-only: view=%+v err=%v", view, err)
 	}
-	view, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", effortPointer("primary"), nil, nil)
+	view, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, effortPointer("primary"), nil, nil)
 	if err != nil || view.CurrentModelID != "" || view.CurrentReasoningEffort != "" {
 		t.Fatalf("incompatible effort must reset: view=%+v err=%v", view, err)
 	}
-	view, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer("high"), nil)
+	view, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer("high"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", effortPointer("aux"), nil, nil)
+	view, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, effortPointer("aux"), nil, nil)
 	if err != nil || view.CurrentReasoningEffort != "high" {
 		t.Fatalf("compatible effort lost: %+v %v", view, err)
 	}
-	_, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", effortPointer("fixed"), effortPointer("ultra"), nil)
+	_, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, effortPointer("fixed"), effortPointer("ultra"), nil)
 	var inputErr *ConversationError
 	if !errors.As(err, &inputErr) || inputErr.Code != "reasoning_effort_unavailable" {
 		t.Fatalf("unadvertised effort accepted: %v", err)
@@ -245,7 +248,7 @@ func TestConversationReasoningChoicesValidateWithoutChangingAgent(t *testing.T) 
 	if got.CurrentModelID != "aux" || got.CurrentReasoningEffort != "high" {
 		t.Fatalf("invalid request wrote settings: %+v", got)
 	}
-	view, err = conversation.SetCurrentModelSettings(ctx, row.ID, "alice", nil, effortPointer(""), nil)
+	view, err = conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, effortPointer(""), nil)
 	if err != nil || view.CurrentModelID != "aux" || view.CurrentReasoningEffort != "" {
 		t.Fatalf("explicit reset: %+v %v", view, err)
 	}
@@ -262,15 +265,15 @@ func TestConversationCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *
 	prepareConversationEfforts(t, conversation)
 	projectID := testProject(t, conversation, nil)
 	ctx := context.Background()
-	if _, err := conversation.Create(ctx, "alice", ConversationCreateInput{ProjectID: projectID, AgentName: "agentA", ReasoningEffort: "ultra"}); err == nil {
+	if _, err := conversation.Create(ctx, "alice", conversationopsapi.CreateInput{ProjectID: projectID, AgentName: "agentA", ReasoningEffort: "ultra"}); err == nil {
 		t.Fatal("invalid primary effort accepted")
 	}
 	var count int64
-	conversation.db.Model(&models.Conversation{}).Count(&count)
+	conversation.db.Model(&conversationschema.Conversation{}).Count(&count)
 	if count != 0 {
 		t.Fatal("invalid effort created a session")
 	}
-	view, err := conversation.Create(ctx, "alice", ConversationCreateInput{ProjectID: projectID, AgentName: "agentA", InitialModelID: "aux", ReasoningEffort: "ultra"})
+	view, err := conversation.Create(ctx, "alice", conversationopsapi.CreateInput{ProjectID: projectID, AgentName: "agentA", InitialModelID: "aux", ReasoningEffort: "ultra"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +294,7 @@ func TestConversationCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *
 	if _, err := conversation.Close(ctx, view.ID, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	reset, err := conversation.Create(ctx, "alice", ConversationCreateInput{ProjectID: projectID, AgentName: "agentA"})
+	reset, err := conversation.Create(ctx, "alice", conversationopsapi.CreateInput{ProjectID: projectID, AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,35 +357,35 @@ func TestOpenCodeSessionUsesTheSavedVariantWithoutWritingBack(t *testing.T) {
 	if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	if got := conversation.configuredOpenCodeEffort(agent, ""); got != "high" {
+	if got := conversation.selection.ConfiguredOpenCodeEffort(agent, ""); got != "high" {
 		t.Fatalf("empty session request did not start from the saved variant: %q", got)
 	}
-	efforts := conversation.reasoningEfforts(agent, "opencode/gpt-5.5")
+	efforts := conversation.selection.ReasoningEfforts(agent, "opencode/gpt-5.5")
 	if !reflect.DeepEqual(efforts, []string{"none", "low", "medium", "high", "xhigh"}) {
 		t.Fatalf("official menu: %v", efforts)
 	}
-	if err := conversation.validateReasoningEffort(agent, "opencode/gpt-5.5", ""); err != nil {
+	if err := conversation.selection.ValidateEffort(agent, "opencode/gpt-5.5", ""); err != nil {
 		t.Fatal(err)
 	}
 	configuration.Binding.ToolSettings.ModelEfforts["opencode/gpt-5.5"] = "turbo"
 	if err := conversation.db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	efforts = conversation.reasoningEfforts(agent, "opencode/gpt-5.5")
+	efforts = conversation.selection.ReasoningEfforts(agent, "opencode/gpt-5.5")
 	if len(efforts) != 0 {
 		t.Fatalf("custom level should hide the chat menu: %v", efforts)
 	}
-	if err := conversation.validateReasoningEffort(agent, "opencode/gpt-5.5", "turbo"); err != nil {
+	if err := conversation.selection.ValidateEffort(agent, "opencode/gpt-5.5", "turbo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := conversation.validateReasoningEffort(agent, "opencode/gpt-5.5", "high"); err == nil {
+	if err := conversation.selection.ValidateEffort(agent, "opencode/gpt-5.5", "high"); err == nil {
 		t.Fatal("chat selected a documented level while the model is fixed")
 	}
-	if err := conversation.validateReasoningEffort(agent, "opencode/gpt-5.5", "not a variant"); err == nil {
+	if err := conversation.selection.ValidateEffort(agent, "opencode/gpt-5.5", "not a variant"); err == nil {
 		t.Fatal("an invented session variant was accepted")
 	}
 	agent.AcpBackend = "cursor"
-	if conversation.configuredOpenCodeEffort(agent, "") != "" || conversation.reasoningEfforts(agent, "opencode/gpt-5.5") != nil {
+	if conversation.selection.ConfiguredOpenCodeEffort(agent, "") != "" || conversation.selection.ReasoningEfforts(agent, "opencode/gpt-5.5") != nil {
 		t.Fatal("another coding tool received OpenCode variants")
 	}
 }

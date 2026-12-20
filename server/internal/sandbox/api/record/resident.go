@@ -27,18 +27,18 @@ type Resident struct {
 	ACPPort        int                      `json:"-"`
 	CodeServerPort int                      `json:"-"`
 
-	Repos          []reporef.SessionRepo         `json:"-"`
-	Token          string                        `json:"-"`
-	Error          string                        `json:"error,omitempty"`
-	LastActiveAt   *time.Time                    `json:"lastActiveAt,omitempty"`
-	ModelActiveAt  *time.Time                    `json:"modelActiveAt,omitempty"`
-	RecoveryKind   models.SandboxRecoveryKind    `json:"recoveryKind,omitempty"`
-	RecoveryPhase  models.SandboxRecoveryPhase   `json:"-"`
-	RecoveryPoints []models.SandboxRecoveryPoint `json:"-"`
-	CleanupPending bool                          `json:"cleanupPending,omitempty"`
-	DestroyAt      *time.Time                    `json:"destroyAt,omitempty"`
-	CreatedAt      time.Time                     `json:"createdAt"`
-	UpdatedAt      time.Time                     `json:"updatedAt"`
+	Repos          []reporef.SessionRepo       `json:"-"`
+	Token          string                      `json:"-"`
+	Error          string                      `json:"error,omitempty"`
+	LastActiveAt   *time.Time                  `json:"lastActiveAt,omitempty"`
+	ModelActiveAt  *time.Time                  `json:"modelActiveAt,omitempty"`
+	RecoveryKind   models.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
+	RecoveryPhase  models.SandboxRecoveryPhase `json:"-"`
+	RecoveryPoints []RecoveryPoint             `json:"-"`
+	CleanupPending bool                        `json:"cleanupPending,omitempty"`
+	DestroyAt      *time.Time                  `json:"destroyAt,omitempty"`
+	CreatedAt      time.Time                   `json:"createdAt"`
+	UpdatedAt      time.Time                   `json:"updatedAt"`
 }
 
 // HasProject requires both pieces of the persistent project binding.
@@ -52,11 +52,22 @@ func (row *Resident) OwnedBy(user string) bool {
 }
 
 // LatestRecoveryPoint returns the newest point that remains available to restore.
-func (row Resident) LatestRecoveryPoint() (models.SandboxRecoveryPoint, bool) {
+func (row Resident) LatestRecoveryPoint() (RecoveryPoint, bool) {
 	for _, p := range row.RecoveryPoints {
 		if !p.Deleting {
 			return p, true
 		}
 	}
-	return models.SandboxRecoveryPoint{}, false
+	return RecoveryPoint{}, false
+}
+
+// RecoveryPoint is a successful workspace save. Deleting entries are
+// never selected for restore; their keys remain until physical cleanup succeeds.
+type RecoveryPoint struct {
+	Store     string    `json:"store"`
+	Key       string    `json:"key"`
+	SHA256    string    `json:"sha256"`
+	Size      int64     `json:"size"`
+	CreatedAt time.Time `json:"createdAt"`
+	Deleting  bool      `json:"deleting,omitempty"`
 }

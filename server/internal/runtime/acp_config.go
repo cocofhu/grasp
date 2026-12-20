@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 // MergeEnvIntoTemplateVars copies base, then adds env keys that are not already
@@ -66,12 +66,12 @@ func SubstSlice(s []string, vars map[string]string) []string {
 
 // MCPServersJSON builds the ACP session/new mcpServers array from resolved
 // specs. Returns nil when no spec has a URL or command.
-func MCPServersJSON(specs []sandbox.MCPServerSpec) json.RawMessage {
+func MCPServersJSON(specs []gateway.MCPServerSpec) json.RawMessage {
 	if len(specs) == 0 {
 		return nil
 	}
 	servers := make([]map[string]any, 0, len(specs))
-	for _, m := range sandbox.FollowBrowserMCP(specs) {
+	for _, m := range gateway.FollowBrowserMCP(specs) {
 		switch {
 		case m.URL != "":
 			// type:http required by Claude Code / CodeBuddy; url-only is skipped.

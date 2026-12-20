@@ -3,6 +3,7 @@ package storage
 import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/api/usageinput"
 )
@@ -22,7 +23,7 @@ func PresentSession(row *api.Session) api.SessionRecord {
 
 // PresentMessages selects the transcript's wire fields, including existing nil
 // and empty slice representations.
-func PresentMessages(rows []models.ConversationMessage) []api.Message {
+func PresentMessages(rows []conversationschema.ConversationMessage) []api.Message {
 	if rows == nil {
 		return nil
 	}

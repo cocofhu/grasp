@@ -1,6 +1,6 @@
 package api
 
-import "github.com/cocofhu/grasp/internal/chatsession"
+import "github.com/cocofhu/grasp/internal/turnqueue"
 
 // QueueAcknowledged is the existing acknowledgement for a queue edit.
 type QueueAcknowledged struct {
@@ -14,5 +14,5 @@ type QueueOrder struct {
 
 // QueueSteered reports how the active worker handled the requested turn.
 type QueueSteered struct {
-	Steer chatsession.SteerOutcome `json:"steer"`
+	Steer turnqueue.SteerOutcome `json:"steer"`
 }

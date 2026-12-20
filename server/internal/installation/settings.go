@@ -12,9 +12,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/installation/internal/store"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // SandboxTuner is the slice of the sandbox service the settings layer drives.
@@ -205,12 +205,12 @@ func (s *SettingsService) apply() {
 		s.sbx.SetIdleTTL(time.Duration(m[api.KeySandboxIdleTTLMin]) * time.Minute)
 		s.sbx.SetMaxSandboxes(m[api.KeyMaxSandboxes])
 	}
-	sandbox.SetDefaultMemoryMB(m[api.KeySandboxMemoryMB])
+	gateway.SetDefaultMemoryMB(m[api.KeySandboxMemoryMB])
 	if idleFromCfg {
 		// The config value is in seconds; keep it exact.
-		sandbox.SetAgentIdleTimeout(s.getConfig().ChatIdleTimeout())
+		gateway.SetAgentIdleTimeout(s.getConfig().ChatIdleTimeout())
 	} else {
-		sandbox.SetAgentIdleTimeout(time.Duration(m[api.KeyAgentIdleMin]) * time.Minute)
+		gateway.SetAgentIdleTimeout(time.Duration(m[api.KeyAgentIdleMin]) * time.Minute)
 	}
 }
 

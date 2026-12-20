@@ -4,15 +4,16 @@ import (
 	"context"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestSandboxReclaimKeepsOriginalGuestWhenReleasePointIsMissing(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
-	row := &models.Sandbox{
+	row := &sandboxschema.Sandbox{
 		Name:   sandboxtest.LocalID("grasp-sb-release-missing"),
 		Status: models.SandboxStatusSaving, RecoveryKind: models.SandboxRecoveryKindFiles,
 		RecoveryPhase: models.SandboxRecoveryPhaseReleasing,
@@ -28,7 +29,7 @@ func TestSandboxReclaimKeepsOriginalGuestWhenReleasePointIsMissing(t *testing.T)
 	if got := s.Manager().Status(ctx, row.Name); got != string(models.SandboxObservationRunning) {
 		t.Fatalf("original guest status = %q", got)
 	}
-	var saved models.Sandbox
+	var saved sandboxschema.Sandbox
 	if err := db.First(&saved, row.ID).Error; err != nil || saved.Status != models.SandboxStatusSaving || saved.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
 		t.Fatalf("release intent changed: status=%q phase=%q err=%v", saved.Status, saved.RecoveryPhase, err)
 	}

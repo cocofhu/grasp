@@ -4,16 +4,16 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // Remover coordinates releasing the workload and removing its Sandbox record.
 type Remover struct {
 	LockResident     func(context.Context, uint) (func(), error)
 	Load             func(uint) (sandboxapi.Removal, error)
-	Gateway          func() *sandbox.Manager
+	Gateway          func() *gateway.Manager
 	WorkloadReleased func(string) bool
 }
 

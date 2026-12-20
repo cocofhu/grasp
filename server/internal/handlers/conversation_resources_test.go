@@ -8,15 +8,18 @@ import (
 	"testing"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.NewConversationService(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetArtifactPreviewHook(preview.PinConversationArtifact)
@@ -27,11 +30,11 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	const sessionID = "current"
 	token := mcp.NewToken()
 	hn.host.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview, models.ToolSetPreview}}, "")
-	sb := models.Sandbox{Name: "current-sandbox", ProjectID: new("current-project"), ProjectOwner: "admin", Token: "guest", Status: "running"}
+	sb := sandboxschema.Sandbox{Name: "current-sandbox", ProjectID: new("current-project"), ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Conversation{ID: sessionID, UserID: "admin", ProjectID: *sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: sessionID, UserID: "admin", ProjectID: *sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +72,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	var resources struct {
 		SessionID       string
 		PreviewArtifact string
-		Artifacts       []models.Artifact
+		Artifacts       []artifactschema.Artifact
 		Preview         *mcp.PreviewPort
 	}
 	res := hn.do(http.MethodGet, path, nil)

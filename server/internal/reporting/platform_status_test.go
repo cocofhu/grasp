@@ -6,10 +6,12 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/installation/installationtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
@@ -151,7 +153,7 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := []models.Conversation{
+	sessions := []conversationschema.Conversation{
 		{ID: "conversation-starting", Status: models.ConversationStatusStarting},
 		{ID: "conversation-running-a", Status: models.ConversationStatusRunning},
 		{ID: "conversation-running-b", Status: models.ConversationStatusRunning},
@@ -161,7 +163,7 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 	if err := db.Create(&sessions).Error; err != nil {
 		t.Fatal(err)
 	}
-	turns := []models.ChatPendingTurn{
+	turns := []turnqueueschema.ChatPendingTurn{
 		{ID: "turn-a", SessionID: "conversation-running-a", Position: 0, Started: true},
 		{ID: "turn-closed", SessionID: "conversation-closed", Position: 0, Started: true},
 		{ID: "turn-waiting", SessionID: "conversation-running-b", Position: 1, Started: false},
@@ -183,14 +185,14 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 	}
 	// Starting and busy running-a count; idle running-b with only a queued turn does not.
 	assertCounts(2)
-	if err := db.Create(&models.ChatPendingTurn{ID: "turn-b", SessionID: "conversation-running-b", Position: 0, Started: true}).Error; err != nil {
+	if err := db.Create(&turnqueueschema.ChatPendingTurn{ID: "turn-b", SessionID: "conversation-running-b", Position: 0, Started: true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	assertCounts(3)
-	if err := db.Model(&models.Conversation{}).Where("id = ?", "conversation-starting").Update("status", models.ConversationStatusClosed).Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "conversation-starting").Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&models.Conversation{}).Where("id = ?", "conversation-running-a").Update("status", models.ConversationStatusError).Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "conversation-running-a").Update("status", models.ConversationStatusError).Error; err != nil {
 		t.Fatal(err)
 	}
 	assertCounts(1)

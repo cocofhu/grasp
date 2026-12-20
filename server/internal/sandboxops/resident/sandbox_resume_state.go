@@ -7,17 +7,17 @@ import (
 	"io"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
 
 // EnsureRunning restores the newest successful point before publishing a
 // running environment. It never falls back to an older point on corruption.
-func (s *Service) EnsureRunning(ctx context.Context, id uint) (*sandbox.Sandbox, bool, error) {
+func (s *Service) EnsureRunning(ctx context.Context, id uint) (*gateway.Sandbox, bool, error) {
 	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
 		return nil, false, err
@@ -26,7 +26,7 @@ func (s *Service) EnsureRunning(ctx context.Context, id uint) (*sandbox.Sandbox,
 	return s.ensureRunningLocked(ctx, id)
 }
 
-func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sandbox, bool, error) {
+func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sandbox, bool, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return nil, false, err
@@ -46,7 +46,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 		}
 		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
 	}
-	return s.resumeGuest(ctx, s.resumeTarget(id, row), func() (sandbox.Spec, error) {
+	return s.resumeGuest(ctx, s.resumeTarget(id, row), func() (gateway.Spec, error) {
 		return s.prepareRecoveryInputs(row)
 	})
 }
@@ -54,7 +54,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxapi.ResumeTarget{
-		Validate: func(ctx context.Context, sb *sandbox.Sandbox) error {
+		Validate: func(ctx context.Context, sb *gateway.Sandbox) error {
 			if row.ProjectID == nil || s.validateWorkspace == nil {
 				return nil
 			}

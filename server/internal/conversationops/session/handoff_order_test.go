@@ -8,7 +8,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/chatsession"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) {
@@ -18,7 +19,7 @@ func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) 
 	owner := source.UserID
 	enqueue := func(text string) string {
 		t.Helper()
-		out, err := s.QueueTurn(id, owner, ConversationTurnInput{ClientMessageID: uuid.NewString(), Text: text})
+		out, err := s.QueueTurn(id, owner, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,7 +48,7 @@ func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) 
 	if err := s.ReorderQueued(id, owner, []string{second, third}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.SteerQueued(t.Context(), id, owner, third); err != nil || out != chatsession.SteerOutcomeNext {
+	if out, err := s.SteerQueued(t.Context(), id, owner, third); err != nil || out != turnqueue.SteerOutcomeNext {
 		t.Fatalf("ordinary steer after withdrawal: %q, %v", out, err)
 	}
 	checkHandoffOrder(t, s, id, third, second)
@@ -57,7 +58,7 @@ func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) 
 	checkHandoffOrder(t, s, id)
 }
 
-func checkHandoffOrder(t *testing.T, s *ConversationService, id string, want ...string) {
+func checkHandoffOrder(t *testing.T, s *Service, id string, want ...string) {
 	t.Helper()
 	live := s.findQueue(id).View().Pending
 	stored, _, err := s.runtime.PendingStore().Load()

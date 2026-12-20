@@ -13,6 +13,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/artifact/internal/store"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -32,7 +33,7 @@ func (s *ArtifactService) NewDelivery(open func(context.Context, string, string)
 	return &ArtifactDeliveryService{db: s.db, commit: commit, Arts: s, OpenSource: open}
 }
 
-func attachmentOf(a models.Artifact) models.ArtifactAttachment {
+func attachmentOf(a artifactschema.Artifact) models.ArtifactAttachment {
 	rev := a.Revision
 	return models.ArtifactAttachment{ArtifactID: a.ID, Revision: rev, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes}
 }
@@ -121,7 +122,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string,
 	}
 	a.Caption = caption
 	key := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%d", sessionID, turn.TurnID, a.ArtifactID, a.Revision)))
-	row := models.ArtifactDelivery{ID: "delivery-" + hex.EncodeToString(key[:]), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
+	row := artifactschema.ArtifactDelivery{ID: "delivery-" + hex.EncodeToString(key[:]), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
 	receipt := store.NewDeliveryReceipt(s.db, &row)
 	target := api.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID,
 		ContextID: turn.ContextID}

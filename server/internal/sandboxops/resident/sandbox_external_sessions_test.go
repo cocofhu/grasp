@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestExternalSessionCountAndIdempotentRelease(t *testing.T) {
@@ -132,7 +134,7 @@ func TestManualStopSucceedsWhenTheLastIDEDisconnectsDuringSave(t *testing.T) {
 func TestSSHProjectOwnerIgnoresSessionStatus(t *testing.T) {
 	f := newStopFixture(t)
 	id := f.recovery(t).ID
-	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosed).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.AuthorizeSSH("alice", id); err != nil {
@@ -166,7 +168,7 @@ func TestDialSSHWaitsForAnIdleSaveHoldingTheRecoveryLock(t *testing.T) {
 func TestConnectionRequiresProjectBinding(t *testing.T) {
 	db := newTestDB(t)
 	s := newSandboxService(t, db, &dockerState{})
-	for _, row := range []models.Sandbox{
+	for _, row := range []sandboxschema.Sandbox{
 		{Name: "missing-project", ProjectOwner: "alice"},
 		{Name: "empty-project", ProjectID: new(""), ProjectOwner: "alice"},
 		{Name: "missing-owner", ProjectID: new("shop")},

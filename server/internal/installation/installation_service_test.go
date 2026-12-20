@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/installation"
 	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/installation/installationtest"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -18,11 +19,11 @@ func TestInstallationSeededOnEmptyDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p models.InstallationProfile
-	if err := db.Where("id = ?", models.InstallationID).First(&p).Error; err != nil {
+	var p installationschema.InstallationProfile
+	if err := db.Where("id = ?", installationschema.InstallationID).First(&p).Error; err != nil {
 		t.Fatalf("installation missing: %v", err)
 	}
-	if p.Name != models.DefaultInstallationName {
+	if p.Name != installationschema.DefaultInstallationName {
 		t.Fatalf("name = %q", p.Name)
 	}
 }

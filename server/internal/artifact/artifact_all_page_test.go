@@ -8,15 +8,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestArtifactAllPage(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	arts := artifact.New(db, 0).Store
-	db.Create(&models.Conversation{ID: "r-art", UserID: "alice", Title: "Session Title"})
+	db.Create(&conversationschema.Conversation{ID: "r-art", UserID: "alice", Title: "Session Title"})
 	id, err := arts.Save("r-art", "a.md", "markdown", "hi")
 	if err != nil {
 		t.Fatal(err)
@@ -54,18 +55,18 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	now := time.Now()
 
 	// Three sessions for Alice; chat-new has two artifacts (newest latestAt).
-	db.Create(&models.Conversation{ID: "chat-old", UserID: "alice", Title: "Old Session"})
-	db.Create(&models.Conversation{ID: "chat-mid", UserID: "alice", Title: "Mid Session"})
-	db.Create(&models.Conversation{ID: "chat-new", UserID: "alice", Title: "New Session"})
-	db.Create(&models.Conversation{ID: "chat-other", UserID: "bob", Title: "Other session"})
-	db.Create(&models.Conversation{ID: "chat-loose", UserID: "charlie", Title: "Loose"})
+	db.Create(&conversationschema.Conversation{ID: "chat-old", UserID: "alice", Title: "Old Session"})
+	db.Create(&conversationschema.Conversation{ID: "chat-mid", UserID: "alice", Title: "Mid Session"})
+	db.Create(&conversationschema.Conversation{ID: "chat-new", UserID: "alice", Title: "New Session"})
+	db.Create(&conversationschema.Conversation{ID: "chat-other", UserID: "bob", Title: "Other session"})
+	db.Create(&conversationschema.Conversation{ID: "chat-loose", UserID: "charlie", Title: "Loose"})
 
-	db.Create(&models.Artifact{ID: "a-old", SessionID: "chat-old", Name: "old.md", CreatedAt: now.Add(-3 * time.Hour)})
-	db.Create(&models.Artifact{ID: "a-mid", SessionID: "chat-mid", Name: "mid.md", CreatedAt: now.Add(-2 * time.Hour)})
-	db.Create(&models.Artifact{ID: "a-new1", SessionID: "chat-new", Name: "plan.json", CreatedAt: now.Add(-time.Hour)})
-	db.Create(&models.Artifact{ID: "a-new2", SessionID: "chat-new", Name: "research.json", CreatedAt: now})
-	db.Create(&models.Artifact{ID: "a-other", SessionID: "chat-other", Name: "other.md", CreatedAt: now})
-	db.Create(&models.Artifact{ID: "a-loose", SessionID: "chat-loose", Name: "loose.md", CreatedAt: now})
+	db.Create(&artifactschema.Artifact{ID: "a-old", SessionID: "chat-old", Name: "old.md", CreatedAt: now.Add(-3 * time.Hour)})
+	db.Create(&artifactschema.Artifact{ID: "a-mid", SessionID: "chat-mid", Name: "mid.md", CreatedAt: now.Add(-2 * time.Hour)})
+	db.Create(&artifactschema.Artifact{ID: "a-new1", SessionID: "chat-new", Name: "plan.json", CreatedAt: now.Add(-time.Hour)})
+	db.Create(&artifactschema.Artifact{ID: "a-new2", SessionID: "chat-new", Name: "research.json", CreatedAt: now})
+	db.Create(&artifactschema.Artifact{ID: "a-other", SessionID: "chat-other", Name: "other.md", CreatedAt: now})
+	db.Create(&artifactschema.Artifact{ID: "a-loose", SessionID: "chat-loose", Name: "loose.md", CreatedAt: now})
 
 	// Page size 2 sessions: newest two are chat-new + chat-mid; total session count = 3 for Alice.
 	page1, total := arts.AllPageBySession(artifactapi.Filter{UserID: "alice"}, 1, 2)
@@ -144,7 +145,7 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	}
 }
 
-func uniqueSessionIDs(arts []models.Artifact) []string {
+func uniqueSessionIDs(arts []artifactschema.Artifact) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, a := range arts {
@@ -156,7 +157,7 @@ func uniqueSessionIDs(arts []models.Artifact) []string {
 	return out
 }
 
-func artifactNames(arts []models.Artifact) []string {
+func artifactNames(arts []artifactschema.Artifact) []string {
 	out := make([]string, len(arts))
 	for i, a := range arts {
 		out[i] = a.Name
@@ -170,7 +171,7 @@ func TestArtifactSessionSearch(t *testing.T) {
 		catalog := artifact.New(db, 0).API()
 		for _, owner := range []string{"alice", "bob"} {
 			id := "chat-" + owner
-			if err := db.Create(&models.Conversation{ID: id, UserID: owner, Title: "Check 50%"}).Error; err != nil {
+			if err := db.Create(&conversationschema.Conversation{ID: id, UserID: owner, Title: "Check 50%"}).Error; err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range []string{"report_v1.page.html", "report-v1.page.html"} {

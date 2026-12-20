@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )
 
 func freshAuth(t *testing.T) (*Service, *gorm.DB) {
@@ -222,7 +222,7 @@ func checkDatabaseSetupAndRestart(t *testing.T, cfg config.DatabaseConfig) {
 	if adopted, err := databasetest.OpenWithFiles(cfg, root); err == nil || adopted != nil {
 		t.Fatal("reopened a divergent database")
 	}
-	if reopened.Migrator().HasColumn(&models.InstallationProfile{}, "description") || !restarted.IsAdmin(t.Context(), "owner") {
+	if reopened.Migrator().HasColumn(&installationschema.InstallationProfile{}, "description") || !restarted.IsAdmin(t.Context(), "owner") {
 		t.Fatal("refusing the database changed its schema or administrator")
 	}
 }

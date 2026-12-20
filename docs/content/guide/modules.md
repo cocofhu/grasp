@@ -9,14 +9,13 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules/` 中各模块的清单和 `server/architecture.json` 为准。
 
-
 ## 依赖规则 {#rules}
 
 - 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `server/modules/<模块>.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
-- 对话状态以服务端为准。前端只按 `chatsession` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
+- 对话状态以服务端为准。前端只按 `turnqueue` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
 - 沙箱 backend 也按层分开：`handler` 不持有队列，`service` 不关心具体 CLI 协议，新增 Agent 传输方式只改 `provider` 一层。
 
-`server/internal/archguard` 读取 `server/modules/` 中每个模块的清单和 `server/architecture.json`。存量白名单的每项都记录保留原因和清理它的 issue，条目失效时要删除。
+`server/internal/archguard` 读取 `server/modules/` 中每个模块的清单和 `server/architecture.json`。表定义、依赖和事务边界都由测试校验。
 
 | # | 检查 | 约束 |
 | --- | --- | --- |
@@ -25,26 +24,21 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | 3 | 声明依赖与无环 | 对平台层以上的模块依赖必须登记，登记的依赖必须在生产代码中实际使用。领域模块之间、编排模块之间都不能形成依赖环。 |
 | 4 | 表归属 | 只有所有者可以直接使用表类型或在 GORM `Table(...)` 调用中使用表名。 |
 | 5 | 事务边界（#1474） | 跨模块事务由编排层的工作单元负责，登记在 `unitsOfWork`，通过同一个事务调用各模块的 API。 |
-| 6 | 包大小 | 一个 Go 包最多 6,000 行非测试代码，已有的大包按白名单保留当前上限。 |
+| 6 | 包大小 | 一个 Go 包最多 6,000 行非测试代码。 |
 | 7 | 契约宽度（#1469） | 模块 `api` 包最多导出 40 个标识符。 |
 | 8 | 扩展点（#1491） | 提供者只依赖本扩展点的定义和平台层。只有组合根和所属模块可以导入提供者，登记只放在组合根或所属模块的 `module.go`。 |
-| 9 | 只通过 `api` 调用（#1653） | 组合根和测试支撑以外的模块，引用领域模块时只能使用对方的 `api` 包。存量引用登记在白名单中，只减不增。 |
-| 10 | 原始连接（#1653） | `internal/database` 以外不得新增 `database.Handle.Connection()` 调用，加入调用方事务时使用 `Handle.For(ctx)`。存量调用登记在白名单中。 |
+| 9 | 只通过 `api` 调用（#1653） | 组合根和测试支撑以外的模块，引用领域模块时只能使用对方的 `api` 包。 |
+| 10 | 原始连接（#1653） | `internal/database` 以外不得新增 `database.Handle.Connection()` 调用，加入调用方事务时使用 `Handle.For(ctx)`。 |
 
 事务检查从 GORM 闭包的表类型参数、表结构字面量、`Table` 的表名，以及传给其他模块的事务对象或 `database.WithTx` 上下文确定参与模块。模块内部存储通过 `database.Handle` 获取调用方事务。检查有两个盲区：它不会展开同模块辅助函数，也不会解析 `Exec` 或 `Raw` 中的 SQL 表名。读取调用方传入的结构体字段不会增加参与模块。
 
 表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。
 
-这些边界由守卫检查，不由编译器保证。目前还有三处与规则不一致，新代码不要沿用：
-
-- 跨模块调用应通过对方的 `api` 包，但仍有存量代码直接引用其他模块的实现包。
-- `database.Handle.Connection()` 返回不加入调用方事务的原始连接，仍有存量调用。需要加入事务时使用 `Handle.For(ctx)`。
-- `api` 包的类型按与传输方式无关的原则设计，但还没有测试验证它们能经 JSON 往返。
+`serverschema.Tables` 汇集各模块注册的表，架构检查会核对每张表的声明包和所属模块。项目、Git 改动、队列、模型选择、引用查找和交接只能使用各自所需的接口。直接或间接导入网关客户端都会触发检查。
 
 ### HTTP 契约 {#http-contract}
 
-
-新增路由时一并补齐 OpenAPI。随模块迁移补齐既有接口时，删除 `server/internal/router/route_allowlist.json` 中对应的条目。WebSocket 帧和 SSE 事件继续由 JSON 快照固定。
+新增路由时同步填写 OpenAPI 和模块清单中的前缀。契约测试比对请求方法与路径，按最长前缀确定归属。没有匹配任何接口的前缀会触发检查。WebSocket 帧和 SSE 事件由 JSON 快照固定。
 
 ### 能力扩展点 {#seams}
 
@@ -80,12 +74,16 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 ### 编排与会话层 {#server-orchestration}
 
-`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`conversation` 保存会话与来源编号，`conversationops` 负责创建会话和派发交接任务，`chatsession` 维护消息队列与回执。`mcp` 按会话检查工具授权。
-
+`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`conversation` 保存会话与来源编号，`conversationops` 负责创建会话和派发交接任务，`turnqueue` 维护消息队列与回执。`mcp` 按会话检查工具授权。
 
 | 包 | 职责 |
 | --- | --- |
-| `chatsession` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
+| `conversationops/session` | 创建会话、管理会话生命周期并连接正在运行的聊天进程 |
+| `conversationops/selection` | 校验下一轮的模型、推理强度和服务档位 |
+| `conversationops/references` | 解析有权访问的会话和仓库，为当前回合固定引用内容 |
+| `conversationops/handoff` | 检查工作区工具授权，原子提交目标会话和首个任务 |
+| `sandboxops/archive` | 将工作区归档存入本地目录或 S3 兼容存储，供项目沙箱恢复 |
+| `turnqueue` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
 | `chatcmd` | 平台提供的 Agent 对话命令 |
 | `runtime` | 生成 Agent 启动配置、提示词和交接内容，解析模型绑定、Codex 登录和仓库凭据 |
 | `sandboxops` | 启动、重连和回收项目沙箱，读取实时与归档日志 |
@@ -99,10 +97,11 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | --- | --- |
 | `share` | 为登录用户的预览抽屉签发一次性票据并管理嵌入会话 |
 | `modelconfig`、`credential` | `modelconfig/api/modelrouting` 定义模型连接、绑定与路由，`modelconfig/api/toolpolicy` 校验工具能力。模型 API、Git、MCP 与工具共用凭据库。 |
-| `conversation`、`sandbox`（`services`） | 会话和消息，以及沙箱状态、容量、绑定和日志 |
+| `conversation`、`sandbox` | 会话和消息，以及沙箱状态、容量、绑定和日志 |
+| `changes` | 保存 Git 基线和快照，比较工作区的文件改动，同一目录下的会话共享结果 |
 | `artifact`、`preview` | 管理产物版本与交付、应用预览及问题记录 |
 | `tokenledger` | 只追加的 Token 用量账本，供统计页和顶栏读取 |
-| `agentcatalog`、`installation`、`repositories`、`audit`、`notification`（`services`） | Agent 定义、平台信息与设置、Git 仓库、审计事件和通知状态 |
+| `agentcatalog`、`installation`、`repositories`、`audit`、`notification` | Agent 定义、平台信息与设置、Git 仓库、审计事件和通知状态 |
 
 `share` 管理 `EmbedTicket` 和 `EmbedSession`，抽屉凭据绑定当前会话。
 
@@ -110,18 +109,18 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 | 包 | 职责 |
 | --- | --- |
-| `sandboxgw` | 控制面调用网关、WSP 和 SSH 的客户端 |
+| `gateway` | 控制面调用网关、WSP 和 SSH 的客户端 |
 | `previewexpose` | 计算应用预览暴露策略，包括直连、通配子域名反向代理和关闭 |
-| `sandboxbackup` | 已停止沙箱的工作区归档存储，支持使用 S3 兼容存储或本地目录 |
 | `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
-| `models` | 暂存共享表结构及类型定义。每张表归清单中的领域或编排模块，表结构随模块化迁入 |
+| `models` | 提供图片、用量等共享值类型。业务表由各模块定义 |
+| `worktree` | 定义 Git 签出、校验、合并、移除与快照接口 |
 | `database` | 打开 SQLite、MySQL 或 PostgreSQL，首次安装时初始化表结构，重启时校验数据库 |
 | `filestore`、`blob` | 数据库之外的文件存储。`filestore` 管理按内容寻址的引用，`blob` 保存附件并提供 `blob:{id}` 引用 |
 | `crypto`、`envauth` | 凭据加密设施及编码工具对应的凭据环境变量名 |
 | `config` | YAML 配置与热加载，优先级为环境变量、配置文件、代码默认值 |
 | `logging`、`shutdown`、`textutil`、`version` | JSON 日志、排空状态、脱敏与截断、版本号 |
 
-`acpchunk` 作为无会话状态的 ACP 帧处理代码登记在平台层。`services/enums.go` 暂时与 `models` 同属平台模块，里面的固定值类型由 #1472 随业务代码拆分。
+`acpchunk` 负责处理 ACP 数据帧。网关客户端位于 `internal/gateway`。
 
 #### 沙箱客户端 {#server-sandbox}
 
@@ -135,7 +134,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
 | `workspace_archive.go` | 以 gzip tar 流式归档和恢复工作区，排除可重建的依赖和缓存目录 |
 | `idle_activity.go`、`memory_trim.go` | 判断沙箱内是否仍有模型回合在执行，用于空闲回收；E2B 空闲内存归还 |
-| `reprime.go` | 在运行中的共享沙箱上按新规格重新初始化环境 |
+| `worktree.go`、`workspace_changes.go` | 操作项目工作树，捕获和比较 Git 快照 |
 
 ### 组合根和命令 {#server-commands}
 

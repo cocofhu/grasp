@@ -53,14 +53,15 @@ linters:
             - "${config-path}/server/internal/previewexpose/*.go"
             - "${config-path}/server/internal/prompts/*.go"
             - "${config-path}/server/internal/repositories/api/reporef/*.go"
-            - "${config-path}/server/internal/sandboxgw/*.go"
-            - "${config-path}/server/internal/sandboxgw/acp/*.go"
-            - "${config-path}/server/internal/sandboxgw/confighome/*.go"
+            - "${config-path}/server/internal/gateway/*.go"
+            - "${config-path}/server/internal/gateway/acp/*.go"
+            - "${config-path}/server/internal/gateway/confighome/*.go"
             - "${config-path}/server/internal/conversationops/session/enums.go"
             - "${config-path}/server/internal/shutdown/*.go"
-            - "${config-path}/server/internal/sandboxbackup/*.go"
+            - "${config-path}/server/internal/sandboxops/archive/*.go"
             - "${config-path}/server/internal/textutil/*.go"
             - "${config-path}/server/internal/version/*.go"
+            - "${config-path}/server/internal/worktree/*.go"
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.
@@ -68,7 +69,7 @@ linters:
               desc: Platform code cannot depend on the browser entry point.
             - pkg: github.com/cocofhu/grasp/internal/chatcmd
               desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/chatsession
+            - pkg: github.com/cocofhu/grasp/internal/turnqueue
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/internal/share
               desc: Platform code cannot depend on the share module.
@@ -90,8 +91,8 @@ linters:
               desc: Platform code cannot depend on the SSH entry point.
             - pkg: github.com/cocofhu/grasp/internal/tokenledger
               desc: Platform code cannot depend on the tokenledger module.
-            - pkg: github.com/cocofhu/grasp/internal/workspacechanges
-              desc: Platform code cannot depend on the workspacechanges module.
+            - pkg: github.com/cocofhu/grasp/internal/changes
+              desc: Platform code cannot depend on the changes module.
         contracts-are-transport-neutral:
           list-mode: lax
           files:

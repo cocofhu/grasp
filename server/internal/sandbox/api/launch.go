@@ -2,13 +2,13 @@ package api
 
 import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/gateway"
 )
 
 // PreparedLaunch holds one conversation configuration until its worker accepts it.
 type PreparedLaunch struct {
-	Spec                            sandbox.Spec
-	MCP                             []sandbox.MCPServerSpec
+	Spec                            gateway.Spec
+	MCP                             []gateway.MCPServerSpec
 	Backend                         clicatalog.Backend
 	CodexCredentialID, CodexVersion string
 }

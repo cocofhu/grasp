@@ -4,13 +4,14 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
 // SavedTurnStates reads only identity and status, independent of the loaded
 // transcript page. An attachment placeholder is not a completed reply.
 func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []string) (map[string]api.TurnState, error) {
-	var rows []models.ConversationMessage
+	var rows []conversationschema.ConversationMessage
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "role", "turn_id", "status").
 		Where("session_id = ? AND ((role <> ? AND id IN ?) OR (role = ? AND turn_id IN ?))",
 			sessionID, models.ConversationMessageRoleAssistant, ids, models.ConversationMessageRoleAssistant, ids).

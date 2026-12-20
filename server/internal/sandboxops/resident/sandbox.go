@@ -9,17 +9,18 @@ import (
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/internal/sandboxbackup"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	changes "github.com/cocofhu/grasp/internal/workspacechanges/api/capture"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 type sessionScope interface {
@@ -37,15 +38,15 @@ type Service struct {
 	chatLocks               sync.Map
 	sessions                conversationapi.ProjectSessions
 	chats                   map[string]*sessionBridge
-	validateWorkspace       func(context.Context, string, string, *sandbox.Sandbox) error
+	validateWorkspace       func(context.Context, string, string, worktree.Validator) error
 	db                      *gorm.DB
-	mgr                     *sandbox.Manager
+	mgr                     *gateway.Manager
 	skills                  agentapi.RuntimeProfiles
 	tools                   sessionScope
 	removeResident          func(context.Context, uint) error
 	reclaimWithGuest        func(context.Context, sandboxapi.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxapi.ReclaimRelease, func(context.Context) error) error
-	resumeGuest             func(context.Context, sandboxapi.ResumeTarget, func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error)
+	resumeGuest             func(context.Context, sandboxapi.ResumeTarget, func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
 	mcpEndpoint             string
 	env                     map[string]string
@@ -59,12 +60,12 @@ type Service struct {
 	max              atomic.Int64
 	capacityMu       sync.Mutex
 	admission        sandboxAdmission
-	backups          sandboxbackup.Store
+	backups          archive.Store
 	archives         residentRecoveryArchives
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper
 	startup          startupReconciler
-	changes          changes.BindCapture
+	changes          capture.BindCapture
 	workspaceCapture workspaceCapture
 	backupKeep       atomic.Int64
 	conversationBusy func(uint) bool
@@ -92,7 +93,7 @@ type Service struct {
 	// recoveryKinds caches each sandbox's gateway recovery kind for the sweeper.
 	recoveryKinds map[uint]models.SandboxRecoveryKind
 	// conversationBridgeReady defaults to sandbox.WaitForACPReady; tests replace it.
-	conversationBridgeReady func(context.Context, *sandbox.Sandbox) error
+	conversationBridgeReady func(context.Context, *gateway.Sandbox) error
 }
 
 // Options configures the service.
@@ -105,7 +106,7 @@ type Options struct {
 	IdleTTL time.Duration
 	Max     int
 	// BridgeReady may provide the bridge readiness probe used during recovery.
-	BridgeReady func(context.Context, *sandbox.Sandbox) error
+	BridgeReady func(context.Context, *gateway.Sandbox) error
 	// MemoryTrim returns idle E2B guests' page cache to the host pool.
 	MemoryTrim MemoryTrimPolicy
 	// CredentialReferences resolves ${credential:<id>} values for MCP
@@ -120,7 +121,7 @@ type Options struct {
 	Repository func(id string) (name, email, credentialID string, ok bool)
 }
 
-func newSandboxState(db *gorm.DB, mgr *sandbox.Manager, skills agentapi.RuntimeProfiles, opts Options, ledger ledgerapi.Writer) *Service {
+func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, opts Options, ledger ledgerapi.Writer) *Service {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -153,7 +154,7 @@ func (s *Service) IdleTTL() time.Duration { return time.Duration(s.idleTTL.Load(
 func (s *Service) MaxSandboxes() int      { return int(s.max.Load()) }
 
 // Manager exposes the underlying sandbox manager for probes and data-plane access.
-func (s *Service) Manager() *sandbox.Manager { return s.mgr }
+func (s *Service) Manager() *gateway.Manager { return s.mgr }
 
 func (s *Service) SetIdleTTL(ttl time.Duration) {
 	if ttl > 0 {

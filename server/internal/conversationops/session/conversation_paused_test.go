@@ -5,22 +5,24 @@ import (
 	"testing"
 	"time"
 
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 type pausedTurnFixture struct {
 	gateway      *sandboxtest.FakeGateway
 	svc          *SandboxService
-	conversation *ConversationService
-	row          models.Sandbox
+	conversation *Service
+	row          sandboxschema.Sandbox
 	sessionID    string
 }
 
 func newPausedTurnFixture(t *testing.T, status models.ConversationStatus) pausedTurnFixture {
 	t.Helper()
 	conversation, svc, gateway, db := newConversationFixture(t, 0, 2)
-	view, err := conversation.Create(t.Context(), "alice", ConversationCreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
+	view, err := conversation.Create(t.Context(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +31,7 @@ func newPausedTurnFixture(t *testing.T, status models.ConversationStatus) paused
 	if err != nil {
 		t.Fatal(err)
 	}
-	var box models.Sandbox
+	var box sandboxschema.Sandbox
 	if err := db.First(&box, c.SandboxID).Error; err != nil {
 		t.Fatal(err)
 	}

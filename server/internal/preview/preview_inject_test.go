@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/mcp"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
-	"github.com/cocofhu/grasp/internal/sandboxgw/sandboxtest"
 )
 
 // PreviewService must satisfy mcp's optional injector-switch interface, or
@@ -46,11 +46,11 @@ func TestSwitchInjectUpstreamRunsMarkedScript(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-sw"))
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := New(db, mgr, Options{})
 
 	var saw string
-	restore := sandbox.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	restore := gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		b, _ := io.ReadAll(stdin)
 		saw = string(b)
 		return []byte("result=ok preview_port=18081 upstream=5173\n"), nil
@@ -75,10 +75,10 @@ func TestSwitchInjectUpstreamErrors(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-sw"))
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := New(db, mgr, Options{})
 
-	restore := sandbox.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	restore := gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		return []byte("result=invalid preview_port=18081\n"), errors.New("Process exited with status 2")
 	})
 	t.Cleanup(restore)
@@ -92,7 +92,7 @@ func TestProbeInjectUpstreamChecksHeader(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-pi"))
-	mgr := sandbox.NewManager(fg.Client(), sandbox.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := New(db, mgr, Options{})
 
 	served := "5173"

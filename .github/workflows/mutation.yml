@@ -31,11 +31,11 @@ jobs:
             --output-statuses lc --output "$report_dir/gremlins.json" \
             --threshold-efficacy 70 --threshold-mcover 65 \
             ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr \
-            ./internal/credential/internal/app ./internal/share/internal/links ./internal/workspacechanges \
+            ./internal/credential/internal/app ./internal/share/internal/links ./internal/changes \
             2>&1 | tee "$report_dir/gremlins.log" || status=$?
           {
             printf '# Weekly Go mutation testing\n\n'
-            printf 'Packages: filestore, filestore/local, blob, apperr, credential/internal/app, share/internal/links and workspacechanges.\n\n'
+            printf 'Packages: filestore, filestore/local, blob, apperr, credential/internal/app, share/internal/links and changes.\n\n'
             printf 'Thresholds: test efficacy 70%%, mutant coverage 65%%.\n\n'
             printf '```text\n'
             cat "$report_dir/gremlins.log"

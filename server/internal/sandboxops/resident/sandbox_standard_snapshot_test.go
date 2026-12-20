@@ -5,8 +5,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestSnapshotWakeUsesNativeRecoveryWithoutAnotherSave(t *testing.T) {
@@ -22,14 +24,14 @@ func TestSnapshotWakeUsesNativeRecoveryWithoutAnotherSave(t *testing.T) {
 			row := f.recovery(t)
 			f.fg.Driver, f.fg.FailStop = "e2b", true
 			f.fg.SetStatus(row.Name, tc.providerStatus)
-			if err := f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{
+			if err := f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{
 				"status": tc.status, "recovery_kind": tc.kind,
 			}).Error; err != nil {
 				t.Fatal(err)
 			}
 			var stops, starts atomic.Int32
 			f.fg.OnStop = func() { stops.Add(1) }
-			f.fg.OnStart = func(sandbox.GWStartOptions) { starts.Add(1) }
+			f.fg.OnStart = func(gateway.GWStartOptions) { starts.Add(1) }
 			sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
 			if err != nil || !warm || sb == nil || sb.ID != row.Name || sb.Password != row.Token {
 				t.Fatalf("snapshot recovery changed identity or failed: sandbox=%+v warm=%v err=%v", sb, warm, err)
@@ -52,7 +54,7 @@ func TestInterruptedSnapshotResumeObservesPauseWithoutCreatingSnapshot(t *testin
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.FailStop = "e2b", true
 	f.fg.SetStatus(row.Name, "stopped")
-	if err := f.db.Model(&models.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{
+	if err := f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).Updates(map[string]any{
 		"status": "resuming", "recovery_kind": "snapshot",
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -72,7 +74,7 @@ func TestConfirmedPendingPauseKeepsConversationSaving(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.PausePending = "e2b", true
-	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.Reclaim(t.Context(), row.ID); err == nil {
@@ -104,7 +106,7 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.FailStop = "e2b", true
 	f.fg.OnStop = func() { f.fg.SetStatus(row.Name, "stopped") }
-	if err := f.db.Model(&models.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.Reclaim(t.Context(), row.ID); err == nil {

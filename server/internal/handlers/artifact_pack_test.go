@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 )
 
 func TestPackSessionArtifacts(t *testing.T) {
@@ -20,19 +21,19 @@ func TestPackSessionArtifacts(t *testing.T) {
 	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 	b64 := base64.StdEncoding.EncodeToString(pngMagic)
 
-	h.db.Create(&models.Conversation{
+	h.db.Create(&conversationschema.Conversation{
 		ID: "session-pack-1", UserID: "admin",
 		Title: "给产物页加打包下载", CreatedAt: now,
 	})
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "art-pack-md", SessionID: "session-pack-1",
 		Name: "plan.json", Kind: "json", Content: `{"ok":true}`, SizeBytes: 10, CreatedAt: now,
 	})
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "art-pack-img", SessionID: "session-pack-1",
 		Name: "shot.png", Kind: "image", Content: b64, SizeBytes: len(b64), CreatedAt: now.Add(time.Second),
 	})
-	h.db.Create(&models.Artifact{
+	h.db.Create(&artifactschema.Artifact{
 		ID: "art-pack-evil", SessionID: "session-pack-1",
 		Name: "../escape/report.md", Kind: "markdown", Content: "safe", SizeBytes: 4, CreatedAt: now.Add(2 * time.Second),
 	})
@@ -77,7 +78,7 @@ func TestPackSessionArtifacts(t *testing.T) {
 	})
 
 	t.Run("empty chat still 200 zip", func(t *testing.T) {
-		h.db.Create(&models.Conversation{
+		h.db.Create(&conversationschema.Conversation{
 			ID: "session-pack-empty", UserID: "admin", CreatedAt: now,
 		})
 		w := h.do("GET", "/api/conversations/session-pack-empty/artifacts/pack", nil)

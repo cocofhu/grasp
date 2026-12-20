@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/installation/api"
 	"github.com/cocofhu/grasp/internal/installation/internal/store"
-	"github.com/cocofhu/grasp/internal/models"
+	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
 )
@@ -65,7 +65,7 @@ func (s *Service) Update(patch api.InstallationPatch) (api.Profile, error) {
 	return profile(row), nil
 }
 
-func profile(row models.InstallationProfile) api.Profile {
+func profile(row installationschema.InstallationProfile) api.Profile {
 	return api.Profile{
 		ID: row.ID, Name: row.Name, Description: row.Description,
 		UnknownModelDisplayName: row.UnknownModelDisplayName,

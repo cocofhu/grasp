@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
 func TestProjectSandboxHasNoDeletionRoute(t *testing.T) {
 	h := newHarness(t)
-	seedM4HTTPRows(t, h, &models.Sandbox{ID: 301, Name: "saved", ProjectID: new("saved"), ProjectOwner: "admin", Status: models.SandboxStatusStopped})
+	seedM4HTTPRows(t, h, &sandboxschema.Sandbox{ID: 301, Name: "saved", ProjectID: new("saved"), ProjectOwner: "admin", Status: models.SandboxStatusStopped})
 	for _, path := range []string{"/api/sandboxes/301", "/api/sandboxes/999"} {
 		if w := h.do(http.MethodDelete, path, nil); w.Code != http.StatusNotFound {
 			t.Fatalf("DELETE %s: %d", path, w.Code)
@@ -23,7 +24,7 @@ func TestProjectSandboxHasNoDeletionRoute(t *testing.T) {
 
 func TestProjectSandboxConcealsOtherUsersGuests(t *testing.T) {
 	h := newHarness(t)
-	row := models.Sandbox{ID: 302, Name: "private-guest", ProjectID: new("private"), ProjectOwner: "bob", Status: models.SandboxStatusRunning, Token: "unshared"}
+	row := sandboxschema.Sandbox{ID: 302, Name: "private-guest", ProjectID: new("private"), ProjectOwner: "bob", Status: models.SandboxStatusRunning, Token: "unshared"}
 	seedM4HTTPRows(t, h, &row)
 	for _, suffix := range []string{"", "/desktop", "/terminal", "/log", "/stop"} {
 		method := http.MethodGet

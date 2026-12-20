@@ -17,7 +17,7 @@ Modelconfig manages installation model connections, model configurations, bindin
 - `ModelConnection`
 <!-- END GENERATED: owned tables -->
 
-- `internal/store` owns `model_connections` and `model_configurations`. `schema` registers both tables in their original positions after credentials. Only the store records carry GORM tags. The application converts them to public values at the store boundary.
+- `internal/store` owns `model_connections` and `model_configurations`. The module registers both tables through `schema.Tables`. Only the store records carry GORM tags. The application converts them to public values at the store boundary.
 
 ## Public API
 
