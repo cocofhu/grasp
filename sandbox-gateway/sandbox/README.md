@@ -76,7 +76,7 @@ sandbox/
 ├── IMAGE_LEVEL         # 镜像能力版本号，写入 /etc/grasp-image-level；运行时包 MANIFEST 的 min_image
 ├── go.mod / go.sum / .gitignore                       # ACP 桥接服务（module: backend）
 ├── cmd/backend/        # 服务入口
-├── internal/           # acp(ACP 协议传输层) + backend(...) + previewinject + service/handler/router/...
+├── internal/           # acp(ACP 协议传输层) + backend(...) + service/handler/router/...
 ├── web/                # 前端静态资源（进运行时包）
 ├── scripts/            # grasp-bootstrap.sh（打进镜像）；startup.sh / services.sh / memory-cap.sh / vnc-preview.sh / claude-env.sh（进运行时包）
 ├── docs/               # PROTOCOL.md / ARCHITECTURE.md / BACKEND.md

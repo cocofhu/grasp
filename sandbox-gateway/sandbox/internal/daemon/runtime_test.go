@@ -109,3 +109,33 @@ func TestNoPartialRegistration(t *testing.T) {
 		t.Fatal("credential remains in child environment")
 	}
 }
+
+func TestEditorUsesPrivateWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	workspace := filepath.Join(root, "project")
+	if err := os.Mkdir(workspace, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workspace)
+	t.Setenv("WORKSPACE_DIR", workspace)
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	report := filepath.Join(root, "started")
+	t.Setenv("EDITOR_TEST_REPORT", report)
+	const fake = `#!/bin/sh
+for last do :; done
+printf '%s\n%s\n' "$PWD" "$last" > "$EDITOR_TEST_REPORT"
+`
+	if err := os.WriteFile(filepath.Join(root, "code-server"), []byte(fake), 0700); err != nil {
+		t.Fatal(err)
+	}
+	e := editor{ctx: t.Context(), dir: root}
+	socket, err := e.start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wg.Wait()
+	got, err := os.ReadFile(report)
+	if err != nil || string(got) != filepath.Dir(socket)+"\n"+workspace+"\n" {
+		t.Fatalf("editor cwd and workspace = %q, err=%v", got, err)
+	}
+}

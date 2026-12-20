@@ -210,7 +210,6 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | 包 | 职责 |
 | --- | --- |
 | `auth` | 会话口令与登录 cookie |
-| `previewinject` | 改写预览页 HTML，加载选取脚本，不需要修改应用 |
 | `desktop` | 桌面镜像的模式检测、应用目录、控制权状态、启动台和桌面 MCP |
 | `vncws` | 桌面镜像在 `6080` 上的 WebSocket 前端，转发 VNC 画面和声音 |
 

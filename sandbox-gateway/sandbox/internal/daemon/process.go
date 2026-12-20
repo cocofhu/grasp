@@ -67,6 +67,9 @@ func (e *editor) start() (string, error) {
 	}
 	socket := filepath.Join(dir, "ide.sock")
 	cmd := exec.CommandContext(e.ctx, "code-server", "--socket", socket, "--socket-mode", "0600", "--session-socket", filepath.Join(dir, "session.sock"), "--vscode-option", "agent-host-path="+filepath.Join(dir, "agent.sock"), os.Getenv("WORKSPACE_DIR"))
+	// Keep editor helpers outside the workspace activity scan. The workspace
+	// argument still selects the project for the editor and its terminals.
+	cmd.Dir = dir
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = os.Stdout
 	if err = cmd.Start(); err != nil {

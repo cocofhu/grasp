@@ -15,6 +15,7 @@ GRASP_SANDBOX_DEFAULT_RUNNER: "新建沙箱使用的资源池 ID。多个资源�
 GRASP_LINK_TLS_ADDR: "机器连接的可选 HTTPS 监听地址。与 GRASP_LINK_TLS_DIR 一起设置"
 GRASP_LINK_TLS_DIR: "机器连接使用的 tls.crt 和 tls.key 所在目录"
 
+GRASP_OPENCODE_CATALOG_URL: "OpenCode 模型目录地址，出网受限时可指向内网镜像"
 GRASP_SANDBOX_ENV: "注入所有沙箱的通用环境变量"
 GRASP_CHAT_IDLE_SEC: "Agent 无动作时限（秒）：连续无输出且无 CPU/IO 活动达到该时长后先尝试恢复一次，持续无活动则终止本轮；设置环境变量后界面字段只读"
 GRASP_SANDBOX_CREATE_TIMEOUT_SEC: "等待沙箱就绪的超时时间（秒）"

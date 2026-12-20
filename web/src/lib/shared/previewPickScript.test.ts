@@ -15,7 +15,6 @@ const repo = resolve(__dirname, '../../../..')
 const COPIES = [
   'web/public/preview-pick.js',
   'server/internal/handlers/preview-pick.js',
-  'sandbox-gateway/sandbox/internal/previewinject/preview-pick.js',
 ]
 const SCRIPT = readFileSync(resolve(repo, COPIES[0]), 'utf8')
 const GRASP = 'https://grasp.example'
@@ -112,7 +111,7 @@ afterEach(async () => {
 })
 
 describe('preview-pick.js copies', () => {
-  it('sandbox injector, server and web serve the same bytes', () => {
+  it('server and web serve the same bytes', () => {
     for (const rel of COPIES.slice(1)) {
       expect(readFileSync(resolve(repo, rel), 'utf8'), rel).toBe(SCRIPT)
     }

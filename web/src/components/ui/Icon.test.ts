@@ -124,7 +124,6 @@ describe('Icon geometry and compatibility', () => {
     const copies = [
       'web/public/preview-pick.js',
       'server/internal/handlers/preview-pick.js',
-      'sandbox-gateway/sandbox/internal/previewinject/preview-pick.js',
       'sandbox-gateway/sandbox/web/static/js/ui/icons.js',
     ]
     for (const file of copies) {

@@ -169,7 +169,6 @@ Supporting packages:
 | Package | Responsibility |
 | --- | --- |
 | `auth` | Session password and login cookie |
-| `previewinject` | Rewrites preview HTML to load the pick script without changing the app |
 | `desktop` | Desktop-image mode detection, app catalog, control state, launcher and desktop MCP |
 | `vncws` | The desktop image's WebSocket front on `6080`, relaying VNC frames and audio |
 
