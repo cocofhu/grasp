@@ -8,10 +8,9 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
 
-// SandboxView is the API shape: the persisted record plus live-derived flags.
-type SandboxView struct {
-	sandboxrecord.
-		Resident
+// ResidentView combines a project sandbox record with live observations.
+type ResidentView struct {
+	sandboxrecord.Resident
 	ContainerStatus models.SandboxObservationStatus `json:"containerStatus"`
 	Busy            bool                            `json:"busy"`
 	Connected       bool                            `json:"connected"`
@@ -20,7 +19,7 @@ type SandboxView struct {
 	// Password is the sandbox Token also injected as ROOT_PASSWORD /
 	// ACP_BRIDGE_PASSWORD. Exposed so operators can log into
 	// code-server / ACP when opening the published host:port directly
-	// (remote-dev Environment.password parity). Empty when unset.
+	// Empty when unset.
 	Password string `json:"password,omitempty"`
 	// Endpoints are user-visible host:port addresses. GetView only returns
 	// session/ide/ssh; CDP/noVNC (9222/6080) are internal and never included.
@@ -30,7 +29,7 @@ type SandboxView struct {
 }
 
 // PublicView projects the public fields of the sandbox record and its live status.
-func (v SandboxView) PublicView() sandboxapi.View {
+func (v ResidentView) PublicView() sandboxapi.View {
 	return sandboxapi.View{
 		KeepAlive: v.KeepAlive,
 		ID:        v.ID, ProjectID: v.ProjectID, ProjectOwner: v.ProjectOwner, Name: v.Name, Profile: v.Profile, Status: string(v.Status),

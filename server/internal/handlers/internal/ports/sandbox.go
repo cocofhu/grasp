@@ -25,7 +25,7 @@ type Sandbox interface {
 type SandboxCatalog interface {
 	Capacity() (sandboxapi.Capacity, error)
 	ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error)
-	GetView(ctx context.Context, id uint) (*sandboxops.SandboxView, error)
+	GetView(ctx context.Context, id uint) (*sandboxops.ResidentView, error)
 	List(ctx context.Context) ([]sandboxapi.View, error)
 }
 

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
+	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
@@ -19,8 +19,9 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	w := New(db)
 	d := NewDashboard(db, true)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
-	entry := ledgertest.Entry{ID: "missing", At: now, Source: models.TokenLedgerSourceConversation}
-	ledgertest.Record(db, entry)
+	writer := ledgertest.Writer(db)
+	entry := ledgerapi.Entry{ID: "missing", At: now, Source: ledgerapi.SourceConversation}
+	writer.Record(t.Context(), entry)
 	assertStatus := func(wantTokens *int64, incomplete bool) {
 		t.Helper()
 		status, err := d.PlatformStatus(context.Background(), PlatformStatusQuery{Timezone: "UTC", Now: now})
@@ -39,19 +40,19 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 		}
 	}
 	assertStatus(nil, true)
-	entry.Usage = &models.TokenUsage{}
-	ledgertest.Record(db, entry)
+	entry.Usage = &ledgerapi.Usage{}
+	writer.Record(t.Context(), entry)
 	zero := int64(0)
 	assertStatus(&zero, false)
 	entry.ID = "provisional"
-	entry.Usage = &models.TokenUsage{InputTokens: 7}
+	entry.Usage = &ledgerapi.Usage{InputTokens: 7}
 	entry.Partial = true
-	ledgertest.Record(db, entry)
+	writer.Record(t.Context(), entry)
 	seven := int64(7)
 	assertStatus(&seven, true)
-	entry.Usage = &models.TokenUsage{InputTokens: 19}
+	entry.Usage = &ledgerapi.Usage{InputTokens: 19}
 	entry.Partial = false
-	ledgertest.Record(db, entry)
+	writer.Record(t.Context(), entry)
 	nineteen := int64(19)
 	assertStatus(&nineteen, false)
 }

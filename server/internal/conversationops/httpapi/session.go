@@ -15,7 +15,7 @@ func Session(view *sessionapp.ConversationView) *conversationapi.SessionView {
 		SessionRecord:          conversation.PresentSession(&view.Session),
 		Busy:                   view.Busy,
 		Waiting:                view.Waiting,
-		Sandbox:                sandboxView(view.Sandbox),
+		Sandbox:                sandboxSummary(view.Sandbox),
 		Capabilities:           view.Capabilities,
 		ReasoningEfforts:       view.ReasoningEfforts,
 		DefaultReasoningEffort: view.DefaultReasoningEffort,
@@ -42,7 +42,7 @@ func Sessions(views []sessionapp.ConversationView) []conversationapi.SessionView
 	return out
 }
 
-func sandboxView(view *sessionapp.ConversationSandboxInfo) *conversationapi.SandboxView {
+func sandboxSummary(view *sessionapp.ConversationSandboxInfo) *conversationapi.SandboxView {
 	if view == nil {
 		return nil
 	}

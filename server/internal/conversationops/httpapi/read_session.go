@@ -16,8 +16,7 @@ type SessionReader interface {
 	TurnStates(context.Context, string, string, []string) (map[string]conversationapi.TurnState, error)
 }
 
-// ReadSession optionally reconciles acknowledged turns without fetching
-// transcript bodies. Older clients omit the query and keep the original view.
+// ReadSession reconciles only the requested turns without loading transcript bodies.
 func ReadSession(ctx context.Context, reader SessionReader, id, user string, ids []string) (*conversationapi.SessionView, error) {
 	if len(ids) > 32 {
 		return nil, apperr.New(http.StatusBadRequest, apperr.RequestInvalid, "too many turn IDs", nil)

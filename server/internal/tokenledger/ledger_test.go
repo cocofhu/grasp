@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
 )
 
 func sumRows(rows []store.TokenUsageEvent) int64 {
@@ -20,7 +19,7 @@ func sumRows(rows []store.TokenUsageEvent) int64 {
 }
 
 func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
-	rows := app.Rows(ledgertest.Entry{
+	rows := app.Rows(app.UsageReport{
 		Source: models.TokenLedgerSourceConversation,
 		Usage:  &models.TokenUsage{InputTokens: 100, OutputTokens: 40},
 		ByModel: models.TokenUsageByModel{
@@ -44,15 +43,15 @@ func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 }
 
 func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
-	rows := app.Rows(ledgertest.Entry{Usage: &models.TokenUsage{InputTokens: 5}})
+	rows := app.Rows(app.UsageReport{Usage: &models.TokenUsage{InputTokens: 5}})
 	if len(rows) != 1 || rows[0].ModelKey != models.TokenUsageModelUnknown || rows[0].Total() != 5 {
 		t.Fatalf("legacy rows=%+v", rows)
 	}
-	zero := app.Rows(ledgertest.Entry{Usage: &models.TokenUsage{}})
+	zero := app.Rows(app.UsageReport{Usage: &models.TokenUsage{}})
 	if len(zero) != 1 || zero[0].Total() != 0 {
 		t.Fatalf("explicit zero should keep one marker row, got %+v", zero)
 	}
-	if got := app.Rows(ledgertest.Entry{}); len(got) != 0 {
+	if got := app.Rows(app.UsageReport{}); len(got) != 0 {
 		t.Fatalf("nil usage should produce no rows, got %+v", got)
 	}
 }
@@ -62,7 +61,7 @@ func TestRecordThreadEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledgertest.Record(db, ledgertest.Entry{Source: models.TokenLedgerSourceConversation, SessionID: "th1",
+	app.Record(db, app.UsageReport{Source: models.TokenLedgerSourceConversation, SessionID: "th1",
 		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {

@@ -25,7 +25,7 @@ type ConversationResidents interface {
 type conversationResidentLookup interface {
 	WorkspaceDir() string
 	Get(uint) (*sandboxrecord.Resident, error)
-	GetView(context.Context, uint) (*sandboxops.SandboxView, error)
+	GetView(context.Context, uint) (*sandboxops.ResidentView, error)
 	EffectiveAgent(agentapi.Agent) agentapi.Agent
 	RecoveryKindForView(*sandboxrecord.Resident) models.SandboxRecoveryKind
 	ExternalSessions(uint) int

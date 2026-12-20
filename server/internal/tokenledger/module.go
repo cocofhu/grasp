@@ -41,10 +41,10 @@ func (m *Module) Writer() api.Writer { return m }
 func (m *Module) Record(_ context.Context, entry api.Entry) {
 	// Ledger writes keep the bound database context. The durable recorder owns
 	// the timeout for journaled writes and replay.
-	app.Record(m.db.For(context.Background()), entryFromAPI(entry))
+	app.Record(m.db.For(context.Background()), usageReportFromEntry(entry))
 }
 
-func entryFromAPI(entry api.Entry) app.Entry {
+func usageReportFromEntry(entry api.Entry) app.UsageReport {
 	var buckets models.TokenUsageByModel
 	if entry.ByModel != nil {
 		buckets = make(models.TokenUsageByModel, len(entry.ByModel))
@@ -56,7 +56,7 @@ func entryFromAPI(entry api.Entry) app.Entry {
 			}
 		}
 	}
-	return app.Entry{
+	return app.UsageReport{
 		ID: entry.ID, Partial: entry.Partial, At: entry.At,
 		Source: models.TokenLedgerSource(entry.Source), Phase: models.TokenLedgerPhase(entry.Phase), Status: models.TokenLedgerStatus(entry.Status),
 		SessionID: entry.SessionID, SandboxID: entry.SandboxID,

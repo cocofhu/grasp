@@ -259,24 +259,24 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 // a "creating" sandbox until it turns running/error). It also lazily attaches
 // gateway Endpoints for the detail modal; gateway failures degrade to an empty
 // map so the rest of the view still succeeds.
-func (s *Service) GetView(ctx context.Context, id uint) (*sandboxops.SandboxView, error) {
-	row, err := s.Get(id)
+func (s *Service) GetView(ctx context.Context, id uint) (*sandboxops.ResidentView, error) {
+	record, err := s.Get(id)
 	if err != nil {
 		return nil, err
 	}
-	v := s.view(ctx, row)
-	v.Endpoints = map[string]string{}
+	view := s.view(ctx, record)
+	view.Endpoints = map[string]string{}
 	if gw := s.mgr.Gateway(); gw != nil {
-		if gw.UsesGatewayTransport(row.Name) {
-			v.EndpointTransport = "gateway"
+		if gw.UsesGatewayTransport(record.Name) {
+			view.EndpointTransport = "gateway"
 		}
-		if sb, err := gw.Get(ctx, row.Name); err != nil {
-			log.Debug().Err(err).Str("sandbox", row.Name).Msg("sandbox GetView: gateway Get failed; endpoints empty")
-		} else if sb != nil && sb.Endpoints != nil {
-			v.Endpoints = publicSandboxEndpoints(sb.Endpoints)
+		if guest, err := gw.Get(ctx, record.Name); err != nil {
+			log.Debug().Err(err).Str("sandbox", record.Name).Msg("sandbox GetView: gateway Get failed; endpoints empty")
+		} else if guest != nil && guest.Endpoints != nil {
+			view.Endpoints = publicSandboxEndpoints(guest.Endpoints)
 		}
 	}
-	return &v, nil
+	return &view, nil
 }
 
 // WaitReady polls a sandbox until it runs, reporting each status (pulling,
@@ -346,15 +346,15 @@ func isSensitiveDirectAddr(addr string) bool {
 	return strings.HasSuffix(addr, ":9222") || strings.HasSuffix(addr, ":6080")
 }
 
-func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandboxops.SandboxView {
+func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandboxops.ResidentView {
 	return s.viewWithStatus(ctx, row, nil, false)
 }
 
-// viewWithStatus builds a sandboxops.SandboxView. When statusMap is non-nil (batch List path),
+// viewWithStatus builds a sandboxops.ResidentView. When statusMap is non-nil (batch List path),
 // ContainerStatus is looked up from the map (missing → "not_found"). When
 // dockerFailed is true, every row gets "unknown". Otherwise (GetView path) a
 // single docker inspect is used via mgr.Status.
-func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, dockerFailed bool) sandboxops.SandboxView {
+func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, dockerFailed bool) sandboxops.ResidentView {
 	busy := s.modelBusy(row)
 	s.mu.Lock()
 	connected := false
@@ -380,7 +380,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 		containerStatus = models.SandboxObservationStatus(s.mgr.Status(ctx, row.Name))
 	}
 
-	v := sandboxops.SandboxView{
+	v := sandboxops.ResidentView{
 		Resident:        *row,
 		ContainerStatus: containerStatus,
 		Busy:            busy,
@@ -402,7 +402,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 // local row so UI polls see status=pulling while the image downloads (plan g2.2).
 // Local DB may still say "creating" because WaitRunning blocks inside Manager.Create;
 // the gateway record (by id or grasp.name correlation) is the source of truth.
-func (s *Service) applyGatewayLifecycle(ctx context.Context, row *sandboxrecord.Resident, v *sandboxops.SandboxView) {
+func (s *Service) applyGatewayLifecycle(ctx context.Context, row *sandboxrecord.Resident, v *sandboxops.ResidentView) {
 	if row == nil || v == nil {
 		return
 	}

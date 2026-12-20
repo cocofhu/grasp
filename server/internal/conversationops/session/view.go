@@ -139,44 +139,44 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 		return v
 	}
 	v.WorkDir = path.Join(s.sbx.WorkspaceDir(), row.WorkDir)
-	var sb *sandboxrecord.Resident
+	var record *sandboxrecord.Resident
 	if row.SandboxID != 0 {
 		v.Steerable = s.steerable(row.ID)
 		var err error
-		sb, err = s.sbx.Get(row.SandboxID)
+		record, err = s.sbx.Get(row.SandboxID)
 		if err != nil {
 			return v
 		}
 	}
-	kind := s.sbx.RecoveryKindForView(sb)
+	kind := s.sbx.RecoveryKindForView(record)
 	if kind != models.SandboxRecoveryKindUnset {
 		exempt := kind == models.SandboxRecoveryKindFiles
 		v.IdleReclaimExempt = &exempt
 	}
-	if sb == nil {
+	if record == nil {
 		return v
 	}
-	if point, ok := sb.LatestRecoveryPoint(); ok {
+	if point, ok := record.LatestRecoveryPoint(); ok {
 		v.BackupSize, v.BackupAt = point.Size, &point.CreatedAt
 	}
-	info := &ConversationSandboxInfo{
-		KeepAlive: sb.KeepAlive,
-		ID:        sb.ID, Name: sb.Name, Status: sb.Status, Error: sb.Error,
-		HasCodeServer: sb.CodeServerPort > 0, CreatedAt: sb.CreatedAt.Format(time.RFC3339),
-		RecoveryKind: kind, ModelActiveAt: sb.ModelActiveAt, ExternalSessions: s.sbx.ExternalSessions(sb.ID),
+	summary := &ConversationSandboxInfo{
+		KeepAlive: record.KeepAlive,
+		ID:        record.ID, Name: record.Name, Status: record.Status, Error: record.Error,
+		HasCodeServer: record.CodeServerPort > 0, CreatedAt: record.CreatedAt.Format(time.RFC3339),
+		RecoveryKind: kind, ModelActiveAt: record.ModelActiveAt, ExternalSessions: s.sbx.ExternalSessions(record.ID),
 	}
 	if live {
-		if gv, err := s.sbx.GetView(ctx, sb.ID); err == nil && gv != nil {
-			info.Status = gv.Status
-			info.ContainerStatus = string(gv.ContainerStatus)
-			info.Connected = gv.Connected
-			info.HasCodeServer = gv.HasCodeServer
-			info.DestroyAt = gv.DestroyAt
-			info.Paused = row.Status == models.ConversationStatusRunning &&
-				(gv.ContainerStatus == models.SandboxObservationExited || gv.ContainerStatus == models.SandboxObservationStopped)
+		if liveView, err := s.sbx.GetView(ctx, record.ID); err == nil && liveView != nil {
+			summary.Status = liveView.Status
+			summary.ContainerStatus = string(liveView.ContainerStatus)
+			summary.Connected = liveView.Connected
+			summary.HasCodeServer = liveView.HasCodeServer
+			summary.DestroyAt = liveView.DestroyAt
+			summary.Paused = row.Status == models.ConversationStatusRunning &&
+				(liveView.ContainerStatus == models.SandboxObservationExited || liveView.ContainerStatus == models.SandboxObservationStopped)
 		}
 	}
-	v.Sandbox = info
+	v.Sandbox = summary
 	return v
 }
 

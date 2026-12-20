@@ -1,5 +1,5 @@
 // Package app writes the append-only token_usage_events ledger that
-// backs every token analytics surface (global /stats, workspace board, topbar).
+// powers token usage reports for the installation and individual conversations.
 package app
 
 import (
@@ -17,9 +17,9 @@ import (
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store"
 )
 
-// Entry is one usage report to be recorded. Usage / ByModel are the delta for
-// this report. Operation IDs are unique within a conversation.
-type Entry struct {
+// UsageReport contains the token deltas for one operation. The ID is unique
+// within its conversation.
+type UsageReport struct {
 	// ID identifies the actual ACP operation, retained across replay/retries.
 	ID        string
 	Partial   bool // the bridge has not confirmed a final measurement yet
@@ -33,10 +33,10 @@ type Entry struct {
 	ByModel   models.TokenUsageByModel
 }
 
-// Rows explodes an entry into one ledger row per model bucket. When the
+// Rows projects a report into one ledger row per model bucket. When the
 // per-model breakdown does not cover the flattened total, the remainder is
 // attributed to the unknown bucket so totals are never lost.
-func Rows(e Entry) []store.TokenUsageEvent {
+func Rows(e UsageReport) []store.TokenUsageEvent {
 	if e.Usage != nil && !e.Usage.Valid() {
 		return nil
 	}
@@ -122,7 +122,7 @@ func positive(v int64) int64 {
 
 // Record records one actual operation. The production recorder journals reports
 // before writing SQL and replays uncommitted reports after an outage/restart.
-func Record(db *gorm.DB, e Entry) {
+func Record(db *gorm.DB, e UsageReport) {
 	if db == nil || e.Usage != nil && e.Usage.LedgerRecorded || (e.ID == "" && e.Usage == nil && len(e.ByModel) == 0) {
 		return
 	}
@@ -135,7 +135,6 @@ func Record(db *gorm.DB, e Entry) {
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte(string(e.Source)+"\x00"+e.SessionID+"\x00"+e.ID)))
 	rows := Rows(e)
 	for i := range rows {
-
 		rows[i].ReportID = id
 	}
 	report := pendingReport{Receipt: store.TokenUsageReport{
