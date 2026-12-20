@@ -384,21 +384,32 @@ func (c *ACPClient) cancelTurnAndWait(opID string, wait time.Duration, onFrame f
 	if err := c.send(msg); err != nil {
 		return false
 	}
+	return c.waitCancelConfirmation(opID, wait, onFrame)
+}
+
+func (c *ACPClient) waitCancelConfirmation(opID string, wait time.Duration, onFrame func(json.RawMessage)) bool {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {
+		var raw json.RawMessage
 		select {
-		case raw := <-c.eventCh:
-			if onFrame != nil {
-				onFrame(raw)
-			}
-			if c.cancelConfirmed(c.decode(raw), opID) {
-				return true
-			}
+		case raw = <-c.eventCh:
 		case <-timer.C:
 			return false
 		case <-c.done:
-			return false
+			// The reader may have queued the acknowledgement immediately
+			// before EOF. No more frames can arrive once done closes.
+			select {
+			case raw = <-c.eventCh:
+			default:
+				return false
+			}
+		}
+		if onFrame != nil {
+			onFrame(raw)
+		}
+		if c.cancelConfirmed(c.decode(raw), opID) {
+			return true
 		}
 	}
 }

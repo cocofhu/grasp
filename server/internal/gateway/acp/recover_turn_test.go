@@ -203,3 +203,33 @@ func TestReplaySavedCancelAfterReconnect(t *testing.T) {
 		t.Fatalf("wrong frame: %v", raw)
 	}
 }
+
+func TestCancelDrainsBeforeDisconnect(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		final     string
+		confirmed bool
+	}{
+		{"target finished", "g-saved", true},
+		{"unrelated completion", "g-other", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewACPClient("", 0)
+			for _, f := range []any{tagged(chunkFrame("last"), "g-saved"), tagged(doneFrame(), tc.final)} {
+				raw, err := json.Marshal(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.eventCh <- raw
+			}
+			close(c.done)
+			var seen []string
+			got := c.waitCancelConfirmation("g-saved", time.Second, func(raw json.RawMessage) {
+				seen = append(seen, c.decode(raw).OpID)
+			})
+			if got != tc.confirmed || len(seen) != 2 || seen[0] != "g-saved" || seen[1] != tc.final {
+				t.Fatalf("confirmation %v after frames %v", got, seen)
+			}
+		})
+	}
+}
