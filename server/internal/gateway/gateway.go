@@ -291,12 +291,12 @@ func (g *GatewayClient) StartPrepared(ctx context.Context, id string, opts GWSta
 // "pending"/"not_found"/"error").
 func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, error) {
 	var out struct {
-		Status string `json:"status"`
+		Status models.SandboxObservationStatus `json:"status"`
 	}
 	if err := g.do(ctx, http.MethodGet, "/api/v1/sandboxes/"+id+"/status", nil, &out); err != nil {
 		return "", err
 	}
-	if g.guests != nil && out.Status == string(models.SandboxGatewayRunning) {
+	if g.guests != nil && out.Status == models.SandboxObservationRunning {
 		sb, err := g.Get(ctx, id)
 		if err != nil {
 			return "", err
@@ -305,7 +305,7 @@ func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, erro
 			return "", link.ErrOffline
 		}
 	}
-	return out.Status, nil
+	return string(out.Status), nil
 }
 
 // Logs fetches PID1 combined stdout/stderr from the gateway control plane
