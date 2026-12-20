@@ -22,7 +22,10 @@ func (s *SandboxService) lockLifecycle(id string) func() {
 
 // A non-zero-size token identifies one async attempt across the lock handoff.
 // Superseded workers must neither run nor clear a newer attempt's marker.
-type provisioningAttempt byte
+type provisioningAttempt struct {
+	// Only interrupted Runner creates can complete from a status probe.
+	recovery *models.Sandbox
+}
 
 func (s *SandboxService) beginProvisioning(id string) *provisioningAttempt {
 	attempt := new(provisioningAttempt)

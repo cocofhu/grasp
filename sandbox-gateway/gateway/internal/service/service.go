@@ -480,11 +480,16 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	if sb.WorkloadReleased && sb.Status == models.StatusStopped {
 		return driver.StatusStopped, nil
 	}
+	attempt, _ := s.provisioning.Load(id)
 	st, err := s.drv.Status(ctx, id)
 	if err != nil {
 		return st, err
 	}
-	s.syncObservedStatus(sb, st)
+	if a, ok := attempt.(*provisioningAttempt); ok && a.recovery != nil {
+		s.observeRecovery(a, st, false)
+	} else {
+		s.syncObservedStatus(sb, st)
+	}
 	return st, nil
 }
 
@@ -807,15 +812,20 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	st, err := s.drv.Status(ctx, sb.ID)
+	if s.cfg.Pool.ID != "" && (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) {
+		attempt := &provisioningAttempt{recovery: sb}
+		s.provisioning.Store(id, attempt)
+		if err != nil || !s.observeRecovery(attempt, st, false) {
+			go s.pollRecovery(attempt)
+		}
+		return
+	}
 	if err != nil {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("reconcile: driver status failed")
 		return
 	}
 	if s.cfg.Pool.ID != "" {
 		s.syncObservedStatus(sb, st)
-		if st == driver.StatusRunning && (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) {
-			s.finalizeRuntime(ctx, sb.ID)
-		}
 		return
 	}
 	switch st {
