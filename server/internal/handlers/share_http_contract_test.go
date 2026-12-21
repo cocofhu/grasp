@@ -110,7 +110,7 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 	const sessionID = "contract-conversation-session"
 	project := "contract-project"
 	sb := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("contract-share-box"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("contract-share-box"), ProjectOwner: "admin", ProjectID: project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)

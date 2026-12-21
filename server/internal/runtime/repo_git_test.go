@@ -114,12 +114,12 @@ func TestCloneReposAddsRepositoryAuthorAndCredential(t *testing.T) {
 	}
 	repos := []reporef.SessionRepo{
 		{RepositoryID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web", Branch: "main"},
-		{RepositoryID: "p2", RepoURL: "https://github.com/team/api.git"},
+		{RepositoryID: "p2", RepoURL: "https://github.com/team/api.git", Branch: " feature "},
 		{RepositoryID: "gone", RepoURL: "https://github.com/team/old.git", RepoDirName: "old"},
 		{RepositoryID: "p1", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{RepositoryID: "bad", RepoURL: "https://github.com/team/x.git", RepoDirName: "../x"},
 	}
-	specs, creds := CloneReposWithRepositoryAuth(repos, map[string]string{"api": "feature"}, lookup)
+	specs, creds := CloneReposWithRepositoryAuth(repos, lookup)
 	if len(specs) != 3 || specs[0].Name != "web" || specs[0].Branch != "main" || specs[1].Name != "api" || specs[1].Branch != "feature" || specs[2].Name != "old" {
 		t.Fatalf("specs = %+v", specs)
 	}
@@ -129,11 +129,11 @@ func TestCloneReposAddsRepositoryAuthorAndCredential(t *testing.T) {
 	if len(creds) != 1 || creds[0] != (RepoCredential{Repo: "web", URL: "https://github.com/team/web.git", CredentialID: "gh"}) {
 		t.Fatalf("creds = %+v", creds)
 	}
-	if specs, creds := CloneReposWithRepositoryAuth(repos, nil, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
+	if specs, creds := CloneReposWithRepositoryAuth(repos, nil); len(specs) != 3 || creds != nil || specs[0].AuthorName != "" {
 		t.Fatalf("without lookup = %+v %+v", specs, creds)
 	}
 	repositories["p1"].RepoURL = "https://github.com/team/moved.git"
-	specs, creds = CloneReposWithRepositoryAuth(repos, nil, lookup)
+	specs, creds = CloneReposWithRepositoryAuth(repos, lookup)
 	if len(specs) != 3 || specs[0].URL != repos[0].RepoURL || specs[0].AuthorName != "" || len(creds) != 0 {
 		t.Fatalf("new location supplied a Git identity to the old checkout: %+v %+v", specs, creds)
 	}

@@ -118,6 +118,10 @@ its pool ID, Server origin and secret.
   registration. An established Runtime stream operates independently.
   Connections reconnect separately. An interrupted stream requires a new
   request. The transport never replays a mutation.
+- Before releasing a Docker or Kubernetes workspace, Server checks the
+  owning pool for `capabilities.guardedFileStop`. Runner prepares a one-time
+  ticket. Server confirms it only after verifying the archive and checking
+  for late writes. E2B uses its own snapshot pause operation.
 - Grasp handles path preview HTML and the picker at the HTTP edge. The
   application listens on loopback. Runtime accepts named services and a
   validated local application port. It accepts no target host or socket path.

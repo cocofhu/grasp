@@ -66,10 +66,8 @@ func (s *Service) loadRecoveryState(id uint, owner string) (sandboxops.RecoveryS
 	if row.CleanupPending || row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
 		return sandboxops.RecoveryState{}, errors.New("sandbox recovery lease lost")
 	}
-	_, hasArchive := row.LatestRecoveryPoint()
 	return sandboxops.RecoveryState{
 		Name: row.Name, Status: row.Status, Phase: row.RecoveryPhase, Kind: row.RecoveryKind,
-		HasUsableArchive: hasArchive,
-		FinishRelease:    func(ctx context.Context) error { return s.finishSavedRelease(ctx, row) },
+		FinishRelease: func(ctx context.Context) error { return s.finishSavedRelease(ctx, row) },
 	}, nil
 }

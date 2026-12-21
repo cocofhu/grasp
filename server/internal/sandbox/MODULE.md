@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-The [record store](internal/store/records.go) tracks project allocations, capacity, recovery points and container logs. One unique project ID selects the allocation across starts, pauses and provider restarts. The owner is checked before a guest connection is exposed. Each chat selects its own model, tools and directory.
+The [record store](internal/store/records.go) tracks project allocations, capacity, recovery points and container logs. Admission requires both a project ID and an owner. Both columns are non-null. One unique project ID selects the allocation across starts, pauses and provider restarts. The owner is checked before a guest connection is exposed. Each chat selects its own model, tools and directory.
 
 ## Owned tables
 

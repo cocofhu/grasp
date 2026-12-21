@@ -175,7 +175,7 @@ func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, err
 	if err != nil {
 		return false, err
 	}
-	if !resident.OwnedBy(row.UserID) || *resident.ProjectID != row.ProjectID {
+	if !resident.OwnedBy(row.UserID) || resident.ProjectID != row.ProjectID {
 		return false, conversationErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
 	}
 	return !resident.CleanupPending && resident.Status == models.SandboxStatusRunning, nil

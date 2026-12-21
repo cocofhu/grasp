@@ -22,7 +22,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 
 	row := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("up-sb"), ProjectID: new("up-sb"), ProjectOwner: "alice", Status: "running",
+		Name: sandboxtest.LocalID("up-sb"), ProjectID: "up-sb", ProjectOwner: "alice", Status: "running",
 		SupportsACP: true, SupportsIDE: true,
 		Token: "tok",
 	}
@@ -57,7 +57,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 
 	// A registered guest without a live allocation has no IDE.
-	row2 := sandboxschema.Sandbox{Name: sandboxtest.LocalID("up-sb2"), ProjectID: new("up-sb2"), ProjectOwner: "alice", Status: "running", SupportsACP: true}
+	row2 := sandboxschema.Sandbox{Name: sandboxtest.LocalID("up-sb2"), ProjectID: "up-sb2", ProjectOwner: "alice", Status: "running", SupportsACP: true}
 	db.Create(&row2)
 	if _, err := s.IDEUpstream(ctx, row2.ID); err == nil {
 		t.Fatal("expected no code-server error")
@@ -65,7 +65,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 
 	// Never trust a stale listener after an allocation changes.
 	row3 := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("up-sb3"), ProjectID: new("up-sb3"), ProjectOwner: "alice", Status: "running",
+		Name: sandboxtest.LocalID("up-sb3"), ProjectID: "up-sb3", ProjectOwner: "alice", Status: "running",
 		SupportsIDE: true,
 	}
 	db.Create(&row3)

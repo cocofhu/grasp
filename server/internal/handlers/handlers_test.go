@@ -395,7 +395,7 @@ func TestSandboxEndpoints(t *testing.T) {
 		t.Fatalf("destroy bad id: %d", w.Code)
 	}
 	// Seed a stopped sandbox and exercise stop/log endpoints.
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-h1"), Status: "stopped"})
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: "test-project", ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-h1"), Status: "stopped"})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sandboxtest.LocalID("grasp-sb-h1")).First(&row)
 	if w := h.do("GET", "/api/sandboxes/999/log", nil); w.Code != 404 {
@@ -427,7 +427,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 		t.Fatalf("removed /sandbox-acp mount: %d", w.Code)
 	}
 	// No code-server / no acp -> 404.
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-p1"), Status: "running"})
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: "test-project", ProjectOwner: "admin", Name: sandboxtest.LocalID("grasp-sb-p1"), Status: "running"})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sandboxtest.LocalID("grasp-sb-p1")).First(&row)
 	if w := h.do("GET", "/sandbox/"+uintToStr(row.ID)+"/", nil); w.Code != 404 {
@@ -455,7 +455,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Status: "running", SupportsIDE: true, SupportsACP: true})
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: "test-project", ProjectOwner: "admin", Name: sbName, Status: "running", SupportsIDE: true, SupportsACP: true})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
@@ -512,7 +512,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: "test-project", ProjectOwner: "admin",
 		Name: sbName, Status: "running",
 		SupportsIDE: true, SupportsACP: true, Token: "tok-secret",
 	})
@@ -568,7 +568,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 		"session": "10.42.9.10:" + portStr,
 		"ssh":     "10.42.9.9:22",
 	})
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: "test-project", ProjectOwner: "admin",
 		Name: sbName, Status: "running",
 		SupportsIDE: true, SupportsACP: true,
 	})
@@ -614,7 +614,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 		"session": "127.0.0.1:1",
 		"ssh":     "127.0.0.1:1",
 	})
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: "test-project", ProjectOwner: "admin",
 		Name: sbName, Status: "running",
 		SupportsIDE: true, SupportsACP: true,
 	})

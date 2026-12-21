@@ -56,7 +56,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return nil, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "default Runner is offline", nil)
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating}
+		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
 				return existing, nil
@@ -83,7 +83,7 @@ func (s *Service) projectSpec(row *sandboxrecord.Resident, recovering bool) (gat
 		env = map[string]string{}
 	}
 	gateway.ApplyPasswords(env, row.Token)
-	repos, catalog := runtime.CloneReposWithRepositoryAuth(row.Repos, nil, s.repository)
+	repos, catalog := runtime.CloneReposWithRepositoryAuth(row.Repos, s.repository)
 	creds, err := runtime.ResolveRepoCredentials(catalog, s.gitCredential)
 	if err != nil {
 		return gateway.Spec{}, err
@@ -221,7 +221,7 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	if err != nil {
 		return nil, nil, fmt.Errorf("open project environment: %w", err)
 	}
-	if *use.row.ProjectID != projectID || use.row.ProjectOwner != user {
+	if use.row.ProjectID != projectID || use.row.ProjectOwner != user {
 		use.release()
 		return nil, nil, sandboxapi.ErrWorkspaceBusy
 	}

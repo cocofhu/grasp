@@ -22,9 +22,8 @@ func safeRepoName(name string) bool {
 }
 
 // CloneReposWithRepositoryAuth turns frozen repositories into the ordered clone
-// list. A branch override is keyed by directory. The optional repository lookup
-// adds the current commit author and credential for each repository.
-func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[string]string, repository envauth.RepositoryLookup) ([]gateway.RepoSpec, []RepoCredential) {
+// list. The optional lookup adds the current author and credential.
+func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, repository envauth.RepositoryLookup) ([]gateway.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []gateway.RepoSpec
 	var creds []RepoCredential
@@ -39,9 +38,6 @@ func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[stri
 		}
 		seen[name] = true
 		spec := gateway.RepoSpec{Name: name, URL: repoURL, Branch: strings.TrimSpace(r.Branch)}
-		if b := strings.TrimSpace(branches[name]); b != "" {
-			spec.Branch = b
-		}
 		if repository != nil {
 			if currentURL, author, email, credentialID, ok := repository(r.RepositoryID); ok && currentURL == repoURL {
 				spec.AuthorName, spec.AuthorEmail = author, email
@@ -63,7 +59,7 @@ func GitHubReferenceToken(resolve envauth.GitCredentialFunc, repository envauth.
 	if resolve == nil {
 		return ""
 	}
-	_, repoCreds := CloneReposWithRepositoryAuth(repos, nil, repository)
+	_, repoCreds := CloneReposWithRepositoryAuth(repos, repository)
 	var credentials []hostingapi.GitCredential
 	for _, rc := range repoCreds {
 		if resolved, err := ResolveRepoCredentials([]RepoCredential{rc}, resolve); err == nil {

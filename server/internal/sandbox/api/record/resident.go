@@ -13,8 +13,8 @@ type Resident struct {
 	// KeepAlive protects this project from automatic idle reclaim.
 	KeepAlive bool `json:"keepAlive"`
 	// The unique project binding survives host sleep and gateway ID changes.
-	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
-	ProjectOwner string  `gorm:"size:191" json:"-"`
+	ProjectID    string `gorm:"size:64;not null;uniqueIndex" json:"projectId,omitempty"`
+	ProjectOwner string `gorm:"size:191;not null" json:"-"`
 
 	GitBindingsFingerprint string `json:"-"`
 	ID                     uint   `json:"id"`
@@ -44,7 +44,7 @@ type Resident struct {
 
 // HasProject requires both pieces of the persistent project binding.
 func (row *Resident) HasProject() bool {
-	return row != nil && row.ProjectID != nil && *row.ProjectID != "" && row.ProjectOwner != ""
+	return row != nil && row.ProjectID != "" && row.ProjectOwner != ""
 }
 
 // OwnedBy checks the project owner independently of any current conversation.

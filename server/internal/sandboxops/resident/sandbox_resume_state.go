@@ -123,10 +123,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			if err := s.releaseClosedChats(ctx, row, sb); err != nil {
 				return err
 			}
-			if row.ProjectID == nil || s.validateWorkspace == nil {
+			if row.ProjectID == "" || s.validateWorkspace == nil {
 				return nil
 			}
-			return s.validateWorkspace(ctx, row.ProjectOwner, *row.ProjectID, sb)
+			return s.validateWorkspace(ctx, row.ProjectOwner, row.ProjectID, sb)
 		},
 		Name: row.Name, Password: row.Token,
 		RecordedRunning: row.Status == models.SandboxStatusRunning,
@@ -141,7 +141,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			if err := records.ResumeGuestAfterInterruptedSave(id, row.WorkspaceLeases.Writer); err != nil {
 				return err
 			}
-			row.Status = models.SandboxStatusRunning
+			row.Status, row.RecoveryPhase = models.SandboxStatusRunning, models.SandboxRecoveryPhaseUnset
 			return nil
 		},
 		Touch:        func() { s.TouchActivity(id) },

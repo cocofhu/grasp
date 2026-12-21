@@ -33,6 +33,14 @@ func newMemoryRecords() *memoryRecords {
 func (f *memoryRecords) InsertAdmitted(_ context.Context, resident *record.Resident) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if !resident.HasProject() {
+		return errors.New("sandbox requires a project and its owner")
+	}
+	for _, other := range f.residents {
+		if other.ProjectID == resident.ProjectID {
+			return errors.New("project already has a sandbox")
+		}
+	}
 	if _, exists := f.byName(resident.Name); exists {
 		return errors.New("sandbox name already exists")
 	}

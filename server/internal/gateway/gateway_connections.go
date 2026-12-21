@@ -26,8 +26,9 @@ type GatewayInfo struct {
 		Image string `json:"image"`
 	} `json:"profiles"`
 	Capabilities struct {
-		StopMode string `json:"stopMode"`
-		DiskMode string `json:"diskMode"`
+		StopMode        string `json:"stopMode"`
+		DiskMode        string `json:"diskMode"`
+		GuardedFileStop bool   `json:"guardedFileStop"`
 	} `json:"capabilities"`
 }
 

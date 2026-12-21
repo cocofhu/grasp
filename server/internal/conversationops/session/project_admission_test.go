@@ -58,7 +58,7 @@ func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 
 func TestProjectMissingGuestDetachesOnlyItsOpenSessions(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
-	other := &sandboxschema.Sandbox{Name: "present", ProjectID: new("other"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
+	other := &sandboxschema.Sandbox{Name: "present", ProjectID: "other", ProjectOwner: "alice", Status: models.SandboxStatusRunning}
 	if err := db.Create(other).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestProjectMissingGuestDetachesOnlyItsOpenSessions(t *testing.T) {
 
 func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
-	sb := sandboxschema.Sandbox{Name: "paused", ProjectOwner: "alice", ProjectID: new("linked"), Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: "paused", ProjectOwner: "alice", ProjectID: "linked", Status: models.SandboxStatusRunning}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}

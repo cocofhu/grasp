@@ -19,7 +19,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	const sessionID = "delete-failure"
 	row := &sandboxschema.Sandbox{
 		Name:   sandboxtest.LocalID("grasp-sb-delete-failure"),
-		Status: models.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: new("shop"),
+		Status: models.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: "shop",
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)

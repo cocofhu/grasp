@@ -12,6 +12,10 @@ import (
 	"time"
 )
 
+// ErrFileStopUnsupported means the bound Runner has not advertised the
+// prepare/confirm protocol. No stop request was sent.
+var ErrFileStopUnsupported = errors.New("runner does not support guarded file stops")
+
 // FileStop binds a confirmation to the retained workload. Only a provider
 // already finishing or done with a previous Stop may skip the guest check.
 type FileStop struct {
@@ -27,7 +31,20 @@ func (m *Manager) PrepareFileStop(ctx context.Context, id string) (FileStop, err
 	if m.gw == nil {
 		return FileStop{}, errors.New("no gateway client")
 	}
-	if err := m.gw.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/prepare-stop", nil, &response); err != nil {
+	// Check the bound Runner at release time. The default Runner or its
+	// capabilities may have changed while the workspace was being archived.
+	client, route, err := m.gw.routePath("/api/v1/sandboxes/" + id + "/prepare-stop")
+	if err != nil {
+		return FileStop{}, err
+	}
+	info, err := client.capabilities(ctx)
+	if err != nil {
+		return FileStop{}, err
+	}
+	if !info.Capabilities.GuardedFileStop {
+		return FileStop{}, ErrFileStopUnsupported
+	}
+	if err := client.requestControl(ctx, http.MethodPost, route, nil, &response); err != nil {
 		return FileStop{}, err
 	}
 	if response.Ticket == "" || response.Seal == nil {

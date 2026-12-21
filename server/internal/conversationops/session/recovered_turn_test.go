@@ -48,7 +48,7 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.Ch
 func savedGuestOperation(t *testing.T, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
 	t.Helper()
 	old, sbx, _, db := newConversationFixture(t, 0, 3)
-	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: new("project"), ProjectOwner: "alice", Status: models.SandboxStatusRunning}
+	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: "project", ProjectOwner: "alice", Status: models.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}

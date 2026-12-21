@@ -16,8 +16,8 @@ import (
 func TestSandboxKeepAliveSharedAcrossProjectChats(t *testing.T) {
 	h := newHarness(t)
 	original := time.Now().Add(-time.Hour).Truncate(time.Second)
-	row := sandboxschema.Sandbox{ProjectID: new("project"), ProjectOwner: "admin", Name: sandboxtest.LocalID("kept"), Status: models.SandboxStatusStopped, ModelActiveAt: &original}
-	foreign := sandboxschema.Sandbox{ProjectID: new("foreign"), ProjectOwner: "other", Name: sandboxtest.LocalID("private"), Status: models.SandboxStatusStopped}
+	row := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "admin", Name: sandboxtest.LocalID("kept"), Status: models.SandboxStatusStopped, ModelActiveAt: &original}
+	foreign := sandboxschema.Sandbox{ProjectID: "foreign", ProjectOwner: "other", Name: sandboxtest.LocalID("private"), Status: models.SandboxStatusStopped}
 	seedM4HTTPRows(t, h, &row, &foreign)
 	for _, id := range []string{"one", "two"} {
 		seedM4HTTPRows(t, h, &conversationschema.Conversation{ID: id, ProjectID: "project", SpaceID: "root", UserID: "admin", Status: models.ConversationStatusRunning, SandboxID: row.ID})

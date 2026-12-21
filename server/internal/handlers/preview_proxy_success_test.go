@@ -156,7 +156,7 @@ func TestPreviewProxyRejectsIncompleteRegistration(t *testing.T) {
 func seedPreviewOwner(t *testing.T, hn *harness, name, sessionID string) {
 	t.Helper()
 	project := "preview-project"
-	row := sandboxschema.Sandbox{Name: name, ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	row := sandboxschema.Sandbox{Name: name, ProjectID: project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

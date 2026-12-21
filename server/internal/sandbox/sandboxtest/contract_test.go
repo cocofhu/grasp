@@ -47,7 +47,16 @@ func checkResidentCRUD(t *testing.T, store records) {
 		t.Fatalf("resident read by name = %+v, %v", byName, err)
 	}
 
-	duplicate := record.Resident{Name: older.Name}
+	for _, invalid := range []record.Resident{
+		{Name: "missing-project", ProjectOwner: "alice"},
+		{Name: "missing-owner", ProjectID: "unowned"},
+		{Name: "duplicate-project", ProjectOwner: "alice", ProjectID: older.ProjectID},
+	} {
+		if err := store.InsertAdmitted(t.Context(), &invalid); err == nil {
+			t.Fatalf("accepted invalid binding for %s", invalid.Name)
+		}
+	}
+	duplicate := record.Resident{Name: older.Name, ProjectID: "duplicate", ProjectOwner: "alice"}
 	if err := store.InsertAdmitted(t.Context(), &duplicate); err == nil {
 		t.Fatal("duplicate resident name was stored")
 	}
@@ -168,6 +177,7 @@ func checkArchives(t *testing.T, store records) {
 
 func insertResident(t *testing.T, store records, row *record.Resident) {
 	t.Helper()
+	row.ProjectID, row.ProjectOwner = row.Name, "alice"
 	requireOK(t, store.InsertAdmitted(t.Context(), row))
 	if row.ID == 0 || row.CreatedAt.IsZero() || row.UpdatedAt.IsZero() {
 		t.Fatalf("stored resident has no identity or timestamps: %+v", row)

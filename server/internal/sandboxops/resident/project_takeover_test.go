@@ -19,7 +19,7 @@ import (
 func TestProjectTakeoverDuringInitialHandshake(t *testing.T) {
 	db := newTestDB(t)
 	svc := newSandboxService(t, db, &dockerState{})
-	row := sandboxrecord.Resident{Name: "reservation", ProjectID: new("shop"), ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "token", StartState: models.SandboxStartAllocating}
+	row := sandboxrecord.Resident{Name: "reservation", ProjectID: "shop", ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "token", StartState: models.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestProjectTakeoverRetriesOnlyRejectedGuest(t *testing.T) {
 	db := newTestDB(t)
 	state := &dockerState{}
 	svc := newSandboxService(t, db, state)
-	row := sandboxrecord.Resident{Name: "failed", ProjectID: new("shop"), ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "token", StartState: models.SandboxStartAllocating}
+	row := sandboxrecord.Resident{Name: "failed", ProjectID: "shop", ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "token", StartState: models.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,11 @@ func gatewayDescription(cfg *config.Config) gin.H {
 		"version": 2, "driver": cfg.Driver,
 		"defaultImage": cfg.DefaultImage(),
 		"profiles":     profiles,
-		"capabilities": gin.H{"stopMode": stopMode, "diskMode": diskMode},
+		"capabilities": gin.H{
+			"stopMode":        stopMode,
+			"diskMode":        diskMode,
+			"guardedFileStop": cfg.Driver == "docker" || cfg.Driver == "kubernetes",
+		},
 	}
 }
 

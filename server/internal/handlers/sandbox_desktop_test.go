@@ -102,7 +102,7 @@ func (f *desktopFixture) bridge(t *testing.T) (string, int) {
 func (f *desktopFixture) sandbox(t *testing.T, row sandboxschema.Sandbox) uint {
 	t.Helper()
 	host, port := f.bridge(t)
-	row.ProjectOwner, row.ProjectID = "alice", new("desktop-"+strconv.Itoa(port))
+	row.ProjectOwner, row.ProjectID = "alice", "desktop-"+strconv.Itoa(port)
 	row.Name, row.SupportsACP, row.Token = sandboxtest.LocalID("sb-desktop-"+strconv.Itoa(port)), true, "pw"
 	f.fg.SeedSession(row.Name, net.JoinHostPort(host, strconv.Itoa(port)))
 	if row.Status == "" {

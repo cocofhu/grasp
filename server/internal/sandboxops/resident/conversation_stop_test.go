@@ -97,7 +97,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	exec.install(t)
 	ds.fg.Busy = func() bool { exec.mu.Lock(); defer exec.mu.Unlock(); return exec.guestBusy }
 	projectID := "project"
-	row := sandboxschema.Sandbox{ProjectID: &projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", SupportsACP: true}
+	row := sandboxschema.Sandbox{ProjectID: projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", SupportsACP: true}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestRestoreProjectRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	saved := f.recovery(t)
-	if len(saved.RecoveryPoints) != 1 || saved.ProjectID == nil || *saved.ProjectID != "project" || saved.ProjectOwner != "alice" {
+	if len(saved.RecoveryPoints) != 1 || saved.ProjectID != "project" || saved.ProjectOwner != "alice" {
 		t.Fatalf("bad save: %+v", saved)
 	}
 	f.resume(t)

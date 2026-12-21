@@ -100,37 +100,51 @@ func (s *Records) StopAfterRelease(id uint, owner string) error {
 }
 
 func (s *Records) RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error {
-	update := func(q *gorm.DB) error {
-		return q.Where("recovery_phase = ? AND cleanup_pending = ?", phase, false).
-			Updates(map[string]any{"status": status, "error": message}).Error
-	}
-	if owner == "" {
-		return update(s.connection().Model(&sandboxschema.Sandbox{ID: id}))
-	}
-	return s.withSaveOwner(id, owner, update)
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		q = q.Where("recovery_phase = ? AND cleanup_pending = ?", phase, false)
+		if status == string(models.SandboxStatusRunning) {
+			return reopenAfterArchive(q, message)
+		}
+		return q.Updates(map[string]any{"status": status, "error": message}).Error
+	})
+}
+
+// A release intent belongs to the stop protocol. Neither startup observation
+// nor a late resume result can supersede it.
+func beforeRelease(q *gorm.DB) *gorm.DB {
+	return q.Where("recovery_phase <> ? AND cleanup_pending = ?", models.SandboxRecoveryPhaseReleasing, false)
+}
+
+// A failed or abandoned archive leaves the original guest authoritative.
+// Clear the phase atomically with reopening it for project readers.
+func reopenAfterArchive(q *gorm.DB, message string) error {
+	return savedTransition(beforeRelease(q).Where("status = ?", models.SandboxStatusSaving).
+		Updates(map[string]any{"status": models.SandboxStatusRunning, "recovery_phase": models.SandboxRecoveryPhaseUnset, "error": message}))
 }
 
 func (s *Records) ResumeGuestAfterInterruptedSave(id uint, owner string) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
-		return savedTransition(q.
-			Where("status = ? AND recovery_phase <> ?", models.SandboxStatusSaving, models.SandboxRecoveryPhaseReleasing).
-			Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}))
+		return reopenAfterArchive(q, "")
 	})
 }
 
 func (s *Records) RecordResumeFailure(id uint, owner string, status, message string) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
-		return q.Updates(map[string]any{"status": status, "error": message}).Error
+		return savedTransition(beforeRelease(q).Updates(map[string]any{"status": status, "error": message}))
 	})
 }
 
 func (s *Records) RecordResumed(id uint, owner string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
-		return q.Updates(map[string]any{
-			"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
-			"supports_acp": services.ACP, "supports_ide": services.IDE,
-			"git_bindings_fingerprint": gitFingerprint,
-		}).Error
+		// A provider can pause during an archive. A successful start finishes
+		// that interrupted archive, but cannot supersede a committed release.
+		return savedTransition(beforeRelease(q).
+			Updates(map[string]any{
+				"status": models.SandboxStatusRunning, "recovery_phase": models.SandboxRecoveryPhaseUnset, "error": "",
+				"last_active_at": at, "model_active_at": at,
+				"supports_acp": services.ACP, "supports_ide": services.IDE,
+				"git_bindings_fingerprint": gitFingerprint,
+			}))
 	})
 }
 
@@ -170,8 +184,8 @@ func (s *Records) MarkCleanupPending(id uint) (bool, error) {
 
 func (s *Records) ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
-		return q.Where("status = ?", previous).Updates(map[string]any{
-			"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
-		}).Error
+		return savedTransition(beforeRelease(q).Where("status = ?", previous).Updates(map[string]any{
+			"status": status, "recovery_kind": kind, "recovery_phase": models.SandboxRecoveryPhaseUnset, "error": message,
+		}))
 	})
 }

@@ -244,7 +244,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	svc := newSandboxService(t, db, ds)
 	seed := func(name string, status models.SandboxStatus) uint {
 		t.Helper()
-		row := sandboxschema.Sandbox{Name: name, ProjectID: &name, ProjectOwner: "alice", Status: status}
+		row := sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "alice", Status: status}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

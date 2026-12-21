@@ -22,7 +22,7 @@ func SessionScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 			return "", false, true
 		}
 		sb, err := residents.Get(row.SandboxID)
-		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || !sb.OwnedBy(row.UserID) || *sb.ProjectID != row.ProjectID {
+		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || !sb.OwnedBy(row.UserID) || sb.ProjectID != row.ProjectID {
 			return "", false, true
 		}
 		if agents != nil {

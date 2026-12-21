@@ -36,7 +36,7 @@ func TestSandboxVNCRecycledAndBadHost(t *testing.T) {
 	r := gin.New()
 	r.GET("/ws/sandboxes/:sandboxId/vnc", h.SandboxVNC)
 
-	row := sandboxschema.Sandbox{Name: "sb-gone", ProjectID: new("vnc"), ProjectOwner: "alice", Status: "running"}
+	row := sandboxschema.Sandbox{Name: "sb-gone", ProjectID: "vnc", ProjectOwner: "alice", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

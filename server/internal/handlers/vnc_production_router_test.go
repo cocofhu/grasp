@@ -125,7 +125,7 @@ func TestProductionSandboxClipboardRequiresProjectOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := sandboxschema.Sandbox{Name: sandboxtest.LocalID(session.ID), Token: "desktop", SupportsACP: true, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
+		row := sandboxschema.Sandbox{Name: sandboxtest.LocalID(session.ID), Token: "desktop", SupportsACP: true, Status: "running", ProjectID: session.ID, ProjectOwner: owner}
 		hn.fg.SeedSession(row.Name, net.JoinHostPort(host, strconv.Itoa(port)))
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)

@@ -69,10 +69,10 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 func seedResourceProjects(t *testing.T, db *gorm.DB) map[string]uint {
 	t.Helper()
 	residents := []sandboxschema.Sandbox{
-		{ID: 101, Name: "current", Status: models.SandboxStatusRunning, ProjectID: new("project"), ProjectOwner: "owner"},
-		{ID: 102, Name: "other", ProjectID: new("elsewhere"), ProjectOwner: "owner"},
+		{ID: 101, Name: "current", Status: models.SandboxStatusRunning, ProjectID: "project", ProjectOwner: "owner"},
+		{ID: 102, Name: "other", ProjectID: "elsewhere", ProjectOwner: "owner"},
 		{ID: 103, Name: "unowned"},
-		{ID: 104, Name: "foreign", ProjectID: new("foreign"), ProjectOwner: "other"},
+		{ID: 104, Name: "foreign", ProjectID: "foreign", ProjectOwner: "other"},
 	}
 	ids := map[string]uint{"missing": 200}
 	for _, resident := range residents {

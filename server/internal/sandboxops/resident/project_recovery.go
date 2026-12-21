@@ -63,7 +63,7 @@ func (s *Service) RecoverProjectSandboxes(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.CleanupPending || row.ProjectID == nil || !s.conversationBusy(row.ID) || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
+		if row.CleanupPending || row.ProjectID == "" || !s.conversationBusy(row.ID) || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
 			continue
 		}
 		if s.Wake(ctx, row.ID) == nil {
@@ -102,7 +102,7 @@ func (s *Service) observeProjectPauses(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.ProjectID == nil || row.CleanupPending {
+		if row.ProjectID == "" || row.CleanupPending {
 			continue
 		}
 		status, err := s.mgr.ProbeStatus(ctx, row.Name)

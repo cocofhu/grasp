@@ -316,7 +316,7 @@ Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `
 
 `e2b-gateway-data` 保存 Gateway DB 和 `/data/e2b` 私有恢复记录。`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd 和 traffic 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
 
-gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。等待人工的 workflow 可以释放空闲环境，回复时先恢复最新成功状态再继续；不会因为空闲策略改变工作流的 `waiting_human` 状态。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
+gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
 
 Grasp 的空闲回收与手动「停止环境」使用同一条保存流程，E2B 不另做文件备份。`sandbox.idle_ttl_minutes`（默认 360，从模型回合结束开始计时）只对 E2B 生效，Docker/K8s 不因空闲回收；`sandbox.max_sandboxes`（默认 15）和 `sandbox_backup.keep`（默认 1）继续作用于所有用途/后端。唯一的 E2B 专用项是 `sandbox.memory_trim_*`：模型回合结束 10 分钟后，Grasp 在 guest 内清理页面缓存并整理内存碎片，让 balloon 的空闲页上报把整块内存还给主机大页池；它不停止 guest，也不影响进程内存。详见 [生命周期说明](../../../docs/content/help/sandbox-lifecycle.md)。
 

@@ -29,7 +29,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	row := sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: new("transport"), Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", SupportsACP: true, SupportsIDE: true}
+	row := sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: "transport", Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", SupportsACP: true, SupportsIDE: true}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	project := "project"
-	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("private-sandbox"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("private-sandbox"), ProjectID: project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

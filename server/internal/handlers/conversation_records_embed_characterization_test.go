@@ -30,7 +30,7 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 	project := "record-embed-project"
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("record-embed-box"), ProjectID: &project, ProjectOwner: "admin",
+		Name: sandboxtest.LocalID("record-embed-box"), ProjectID: project, ProjectOwner: "admin",
 		Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)

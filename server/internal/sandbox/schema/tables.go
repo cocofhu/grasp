@@ -14,8 +14,8 @@ type Sandbox struct {
 	// KeepAlive protects this project from automatic idle reclaim.
 	KeepAlive bool `gorm:"not null;default:false" json:"keepAlive"`
 	// The unique project binding survives host sleep and gateway ID changes.
-	ProjectID    *string `gorm:"size:64;uniqueIndex" json:"projectId,omitempty"`
-	ProjectOwner string  `gorm:"size:191" json:"-"`
+	ProjectID    string `gorm:"size:64;not null;uniqueIndex" json:"projectId,omitempty"`
+	ProjectOwner string `gorm:"size:191;not null" json:"-"`
 
 	// The fingerprint identifies which Git credentials were installed.
 	GitBindingsFingerprint string `json:"-"`

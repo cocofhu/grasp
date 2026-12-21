@@ -405,8 +405,8 @@ table "sandboxes"
   column "model_active_at" type="timestamp with time zone" nullable=true default=none
   column "name" type="character varying(191)" nullable=true default=none
   column "pending_chat_releases" type="text" nullable=true default=none
-  column "project_id" type="character varying(64)" nullable=true default=none
-  column "project_owner" type="character varying(191)" nullable=true default=none
+  column "project_id" type="character varying(64)" nullable=false default=none
+  column "project_owner" type="character varying(191)" nullable=false default=none
   column "recovery_kind" type="text" nullable=true default=none
   column "recovery_phase" type="text" nullable=true default=none
   column "recovery_points" type="text" nullable=true default=none

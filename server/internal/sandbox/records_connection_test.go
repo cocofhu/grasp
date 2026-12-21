@@ -24,7 +24,7 @@ func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 
 	rollback := errors.New("force sandbox rollback")
-	row := record.Resident{Name: "transaction-resident", Status: models.SandboxStatusRunning}
+	row := record.Resident{Name: "transaction-resident", ProjectOwner: "alice", ProjectID: "transaction-resident", Status: models.SandboxStatusRunning}
 	err = db.Transaction(func(tx *gorm.DB) error {
 		records := sandboxrecords.NewRecords(tx)
 		if err := records.InsertAdmitted(context.Background(), &row); err != nil {
@@ -53,7 +53,7 @@ func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
 func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	rows := sandboxrecords.NewRecords(db)
-	row := record.Resident{ProjectID: new("project"), ProjectOwner: "alice", Name: "first", Status: models.SandboxStatusRunning, Token: "fixture"}
+	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "first", Status: models.SandboxStatusRunning, Token: "fixture"}
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 
 func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 	rows := sandboxrecords.NewRecords(databasetest.TemporarySQLite(t))
-	row := record.Resident{ProjectID: new("project"), ProjectOwner: "alice", Name: "removing", Status: models.SandboxStatusRunning}
+	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "removing", Status: models.SandboxStatusRunning}
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestProjectRetryRequiresReleasedReservationRegardlessOfServices(t *testing.
 		{name: "released", state: models.SandboxStartReleased, services: true, retry: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			row := record.Resident{Name: tc.name, ProjectID: &tc.name, ProjectOwner: "alice",
+			row := record.Resident{Name: tc.name, ProjectID: tc.name, ProjectOwner: "alice",
 				Status: models.SandboxStatusError, StartState: tc.state, CleanupPending: tc.pending,
 				SupportsACP: tc.services, SupportsIDE: tc.services}
 			if err := rows.InsertAdmitted(t.Context(), &row); err != nil {

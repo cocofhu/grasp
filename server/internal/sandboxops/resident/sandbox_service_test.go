@@ -115,7 +115,7 @@ func TestSandboxListGetView(t *testing.T) {
 		t.Fatal("getview missing should error")
 	}
 
-	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-t1"), Token: "fixture-private-password", Status: "running", SupportsACP: true, SupportsIDE: true}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-t1"), ProjectID: "grasp-sb-t1", ProjectOwner: "bob", Token: "fixture-private-password", Status: "running", SupportsACP: true, SupportsIDE: true}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	ds.fg.SetEndpoints(row.Name, map[string]string{
@@ -163,7 +163,7 @@ func TestSandboxGetViewStatusUnavailable(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ep-fail"), Status: "running"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ep-fail"), ProjectID: "grasp-sb-ep-fail", ProjectOwner: "bob", Status: "running"}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	ds.fg.FailGet = true
@@ -183,9 +183,9 @@ func TestSandboxListBatchStatuses(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	running := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-run"), Status: "running"}
-	exited := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ex"), Status: "stopped"}
-	missing := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-gone"), Status: "running"}
+	running := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-run"), ProjectID: "grasp-sb-run", ProjectOwner: "bob", Status: "running"}
+	exited := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ex"), ProjectID: "grasp-sb-ex", ProjectOwner: "bob", Status: "stopped"}
+	missing := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-gone"), ProjectID: "grasp-sb-gone", ProjectOwner: "bob", Status: "running"}
 	db.Create(running)
 	db.Create(exited)
 	db.Create(missing)
@@ -235,8 +235,8 @@ func TestSandboxListDockerFailureDegrades(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), Status: "running"})
-	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), ProjectID: "grasp-sb-a", ProjectOwner: "bob", Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), ProjectID: "grasp-sb-b", ProjectOwner: "bob", Status: "running"})
 
 	list, err := s.List(ctx)
 	if err != nil {
@@ -261,7 +261,7 @@ func TestSandboxListFiftyBatchOnce(t *testing.T) {
 	const n = 50
 	for i := 0; i < n; i++ {
 		name := fmt.Sprintf("grasp-sb-perf-%02d", i)
-		db.Create(&sandboxschema.Sandbox{Name: name, Status: "running"})
+		db.Create(&sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "bob", Status: "running"})
 		ds.setStatus(name, "running")
 	}
 
@@ -292,7 +292,7 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 	installRecoveryStorage(t, s)
 	ctx := context.Background()
 
-	r1 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), Status: "running"}
+	r1 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), ProjectID: "grasp-sb-a", ProjectOwner: "bob", Status: "running"}
 	db.Create(r1)
 	ds.setStatus(r1.Name, "running")
 	if err := s.Stop(ctx, r1.ID); err != nil {
@@ -304,7 +304,7 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 		t.Fatalf("stopped status = %s", got.Status)
 	}
 
-	r2 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), Status: "running"}
+	r2 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), ProjectID: "grasp-sb-b", ProjectOwner: "bob", Status: "running"}
 	db.Create(r2)
 	if err := s.Destroy(ctx, r2.ID); err != nil {
 		t.Fatalf("destroy: %v", err)
@@ -319,9 +319,9 @@ func TestSandboxStopDestroyCleanup(t *testing.T) {
 		t.Fatal("destroy missing should error")
 	}
 
-	// CleanupIdle saves only the running project, ignoring unowned guests.
+	// CleanupIdle saves only the running project, ignoring other owners' projects.
 	projectID := "bulk"
-	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-c"), ProjectID: &projectID, ProjectOwner: "alice", Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-c"), ProjectID: projectID, ProjectOwner: "alice", Status: "running"})
 	ds.setStatus("grasp-sb-c", "running")
 	result, err := s.CleanupIdle(ctx, "alice")
 	if err != nil || result.Stopped != 1 || result.Failed != 0 || result.Skipped != 0 {
@@ -337,9 +337,9 @@ func TestSandboxSweeper(t *testing.T) {
 	ctx := context.Background()
 
 	past := time.Now().Add(-time.Hour)
-	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-old"), Status: "running", LastActiveAt: &past})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-old"), ProjectID: "grasp-sb-old", ProjectOwner: "bob", Status: "running", LastActiveAt: &past})
 	ds.setStatus("grasp-sb-old", "running")
-	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-keep"), Status: "running"})
+	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-keep"), ProjectID: "grasp-sb-keep", ProjectOwner: "bob", Status: "running"})
 	s.sweepOnce(ctx)
 	var n int64
 	db.Model(&sandboxschema.Sandbox{}).Count(&n)
@@ -365,7 +365,7 @@ func TestSandboxReconcileRetainsStoppedRecovery(t *testing.T) {
 	ctx := context.Background()
 
 	const name = "gw-stopped-project"
-	row := sandboxschema.Sandbox{Name: name, ProjectID: new("saved-project"), ProjectOwner: "alice", Status: models.SandboxStatusStopped}
+	row := sandboxschema.Sandbox{Name: name, ProjectID: "saved-project", ProjectOwner: "alice", Status: models.SandboxStatusStopped}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func TestSandboxACPConnection(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), Status: "running", SupportsACP: true, Token: "test-password"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), ProjectID: "grasp-sb-ev", ProjectOwner: "bob", Status: "running", SupportsACP: true, Token: "test-password"}
 	db.Create(row)
 	if _, _, _, err := s.acpConnection(ctx, row.ID); err == nil {
 		t.Fatal("connection accepted without a gateway allocation")
@@ -392,7 +392,7 @@ func TestSandboxACPConnection(t *testing.T) {
 		t.Fatalf("live connection: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
 	}
 	// Stopped and missing allocations have no live session.
-	dead := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), Status: "stopped"}
+	dead := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), ProjectID: "grasp-sb-noconn", ProjectOwner: "bob", Status: "stopped"}
 	db.Create(dead)
 	if _, _, _, err := s.acpConnection(ctx, dead.ID); err == nil {
 		t.Fatal("dead sandbox should error")
@@ -408,7 +408,7 @@ func TestSandboxACPUsesLiveSession(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-attach"), Status: "running"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-attach"), ProjectID: "grasp-sb-attach", ProjectOwner: "bob", Status: "running"}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	if host, port, _, err := s.acpConnection(ctx, row.ID); err != nil || host == "" || port == 0 {

@@ -63,7 +63,7 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	ds := &dockerState{failPs: true, failRun: true}
 	svc := newSandboxService(t, db, ds)
 	svc.SetMaxSandboxes(1)
-	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: new("shop"), Status: models.SandboxStatusCreating, Token: "initial"}
+	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating, Token: "initial"}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{failPs: true}
 	svc := newSandboxService(t, db, ds)
-	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: new("shop"), Status: models.SandboxStatusCreating}
+	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 	ds := &dockerState{failPs: true, failRun: true}
 	svc := newSandboxService(t, db, ds)
 	svc.SetMaxSandboxes(1)
-	row := sandboxrecord.Resident{Name: "unknown", ProjectOwner: "alice", ProjectID: new("shop"), Status: models.SandboxStatusCreating, Token: "initial"}
+	row := sandboxrecord.Resident{Name: "unknown", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating, Token: "initial"}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 			ds := &dockerState{}
 			svc := newSandboxService(t, newTestDB(t), ds)
 			svc.SetMaxSandboxes(1)
-			row := sandboxrecord.Resident{Name: "original", ProjectOwner: "alice", ProjectID: new("shop"), Token: "kept",
+			row := sandboxrecord.Resident{Name: "original", ProjectOwner: "alice", ProjectID: "shop", Token: "kept",
 				Status: state}
 			actual := sandboxtest.LocalID(row.Name)
 			if state == models.SandboxStatusRunning {

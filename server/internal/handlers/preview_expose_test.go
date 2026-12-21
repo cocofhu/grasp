@@ -49,7 +49,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.r = router.New(hn.h, config.GetConfig)
 
 	project := "project"
-	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: &project, ProjectOwner: "admin", Status: "running"}
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

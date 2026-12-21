@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,6 +26,9 @@ func (s *Records) CountOccupied(ctx context.Context) (int64, error) {
 }
 
 func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error {
+	if !resident.HasProject() {
+		return errors.New("sandbox requires a project and its owner")
+	}
 	return s.db.For(ctx).Create((*sandboxschema.Sandbox)(resident)).Error
 }
 

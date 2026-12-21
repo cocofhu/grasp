@@ -39,7 +39,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	const sessionID = "conversation-embed-session"
 	project := "embed"
-	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-embed-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: "running"}
+	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-embed-sandbox"), ProjectOwner: "admin", ProjectID: project, Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	project := "original-project"
 	sb := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("original-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("original-sandbox"), ProjectOwner: "admin", ProjectID: project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -173,11 +173,11 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	// A stream must drop a changed sandbox binding before delivering
 	// subsequent status frames.
-	if err := hn.db.Model(&sb).Update("project_id", nil).Error; err != nil {
+	if err := hn.db.Model(&sb).Update("project_id", "retired").Error; err != nil {
 		t.Fatal(err)
 	}
 	replacement := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("replacement-sandbox"), ProjectOwner: "admin", ProjectID: &project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("replacement-sandbox"), ProjectOwner: "admin", ProjectID: project, Status: models.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&replacement).Error; err != nil {
 		t.Fatal(err)

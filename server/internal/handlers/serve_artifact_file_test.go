@@ -31,7 +31,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := "deliveries"
-	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
 	token := mcp.NewToken()
 	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,

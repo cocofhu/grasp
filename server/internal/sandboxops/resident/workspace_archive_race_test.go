@@ -282,20 +282,40 @@ func TestEditAtReleaseBoundaryKeepsOriginal(t *testing.T) {
 	}
 }
 
-func TestOldRunnerNeverReceivesDestructiveFileStop(t *testing.T) {
+func TestMissingFileStopCapabilityWithdrawsNewRelease(t *testing.T) {
 	f := newStopFixture(t)
-	f.fg.LegacyStop = true
+	f.fg.NoFileStop = true
 	stops := 0
 	f.fg.OnStop = func() { stops++ }
 	id := f.recovery(t).ID
-	if err := f.sbx.Stop(t.Context(), id); err == nil || !strings.Contains(err.Error(), "update the Runner") {
-		t.Fatalf("expected Runner compatibility error: %v", err)
+	if err := f.sbx.Stop(t.Context(), id); !errors.Is(err, gateway.ErrFileStopUnsupported) {
+		t.Fatalf("expected capability error: %v", err)
 	}
-	if row := f.recovery(t); stops != 0 || row.Status != models.SandboxStatusRunning || row.RecoveryPhase != "" {
+	if row := f.recovery(t); stops != 0 || row.Status != models.SandboxStatusRunning || row.RecoveryPhase != "" || len(row.RecoveryPoints) != 1 || !row.RecoveryPoints[0].Deleting {
 		t.Fatalf("unexpected release: stops=%d phase=%s", stops, row.RecoveryPhase)
 	}
-	f.fg.LegacyStop = false
+	f.fg.NoFileStop = false
 	f.stop(t)
+}
+
+func TestMissingFileStopCapabilityPreservesReleaseOnRetry(t *testing.T) {
+	f := newStopFixture(t)
+	f.fg.FailStop = true
+	if err := f.sbx.Stop(t.Context(), f.recovery(t).ID); err == nil {
+		t.Fatal("expected preparation failure")
+	}
+	f.fg.FailStop = false
+	f.fg.NoFileStop = true
+	f.sbx.RetryRecoveryCleanup(t.Context())
+	row := f.recovery(t)
+	if row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing || len(row.RecoveryPoints) != 1 || row.RecoveryPoints[0].Deleting {
+		t.Fatalf("retry lost pending release: %+v", row.RecoveryPhase)
+	}
+	f.fg.NoFileStop = false
+	f.sbx.RetryRecoveryCleanup(t.Context())
+	if row := f.recovery(t); row.Status != models.SandboxStatusStopped {
+		t.Fatalf("pending release not resumed: %s", row.Status)
+	}
 }
 
 func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {

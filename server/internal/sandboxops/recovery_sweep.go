@@ -57,12 +57,11 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 
 // RecoveryState is read while holding the resident lock.
 type RecoveryState struct {
-	Name             string
-	Status           models.SandboxStatus
-	Phase            models.SandboxRecoveryPhase
-	Kind             models.SandboxRecoveryKind
-	HasUsableArchive bool
-	FinishRelease    func(context.Context) error
+	Name          string
+	Status        models.SandboxStatus
+	Phase         models.SandboxRecoveryPhase
+	Kind          models.SandboxRecoveryKind
+	FinishRelease func(context.Context) error
 }
 
 // reconcile observes a process exit between the gateway operation and the
@@ -106,13 +105,8 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 		if fresh.Status == models.SandboxStatusSaving && fresh.Kind == models.SandboxRecoveryKindFiles {
 			return // No durable release intent: an older archive cannot authorize deletion.
 		}
-		if kind == models.SandboxRecoveryKindFiles && fresh.HasUsableArchive {
-			if s.Records.CheckWorkspace(ctx, row.ID, owner) != nil || s.Gateway().Stop(ctx, row.Name, s.Keep()) != nil {
-				return
-			}
-		}
-		// Standard E2B can pause independently of Grasp. Observe that state
-		// without manufacturing a new recovery point. Start owns readiness.
+		// A stopped guest may retain files newer than its recovery point.
+		// Only a durable release intent can authorize destroying that guest.
 		status = models.SandboxObservationStopped
 	}
 	// Only a successful live probe confirms that recovery has no compute

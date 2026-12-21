@@ -38,7 +38,7 @@ func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {
 			session.SandboxID++
 		}},
 		{name: "wrong session", change: func(sb *sandboxschema.Sandbox, _ *conversationschema.Conversation, _ *agentapi.Agent) {
-			sb.ProjectID = nil
+			sb.ProjectID = ""
 		}},
 		{name: "wrong agent", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
 			session.AgentName = "other-agent"
@@ -72,7 +72,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	project := "shared"
-	sb := sandboxschema.Sandbox{Name: "shared", ProjectID: &project, ProjectOwner: "owner", Status: "running"}
+	sb := sandboxschema.Sandbox{Name: "shared", ProjectID: project, ProjectOwner: "owner", Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	project := "f"
 	token := mcp.NewToken()
 	host.SetActiveSession(sessionID, agent.Capabilities.Clone(), "")
-	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-conversation"), Token: "guest-token", ProjectOwner: "owner", ProjectID: &project, Status: "running"}
+	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-conversation"), Token: "guest-token", ProjectOwner: "owner", ProjectID: project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func (tc previewAccessCase) check(t *testing.T) {
 		Tools: []string{models.ToolSetPreview},
 	}}
 	project := "f"
-	sb := sandboxschema.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: &project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
+	sb := sandboxschema.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
 	session := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	if tc.change != nil {
 		tc.change(&sb, &session, &agent)

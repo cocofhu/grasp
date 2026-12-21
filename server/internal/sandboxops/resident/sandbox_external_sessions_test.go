@@ -169,10 +169,9 @@ func TestConnectionRequiresProjectBinding(t *testing.T) {
 	db := newTestDB(t)
 	s := newSandboxService(t, db, &dockerState{})
 	for _, row := range []sandboxschema.Sandbox{
-		{Name: "missing-project", ProjectOwner: "alice"},
-		{Name: "empty-project", ProjectID: new(""), ProjectOwner: "alice"},
-		{Name: "missing-owner", ProjectID: new("shop")},
-		{Name: "cleanup", ProjectID: new("other"), ProjectOwner: "alice", CleanupPending: true},
+		{Name: "empty-project", ProjectID: "", ProjectOwner: "alice"},
+		{Name: "missing-owner", ProjectID: "shop"},
+		{Name: "cleanup", ProjectID: "other", ProjectOwner: "alice", CleanupPending: true},
 	} {
 		row.Status = models.SandboxStatusRunning
 		if err := db.Create(&row).Error; err != nil {

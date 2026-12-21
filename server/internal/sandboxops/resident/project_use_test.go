@@ -103,7 +103,7 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 			t.Fatal(err)
 		}
 	}
-	row := &sandboxrecord.Resident{Name: "shared", Status: models.SandboxStatusRunning}
+	row := &sandboxrecord.Resident{Name: "shared", ProjectOwner: "alice", ProjectID: "shared", Status: models.SandboxStatusRunning}
 	must(a.InsertAdmitted(ctx, row))
 	id := row.ID
 	must(a.AcquireExternal(ctx, id, "lost", -time.Minute))
@@ -171,7 +171,11 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	}
 	points[0].Deleting = false
 	must(b.MarkReleasing(id, "save", points))
-	if a.ResumeGuestAfterInterruptedSave(id, "save") == nil {
+	if a.ResumeGuestAfterInterruptedSave(id, "save") == nil ||
+		a.RecordReclaimFailure(id, "save", models.SandboxRecoveryPhaseReleasing, "running", "late") == nil ||
+		a.RecordResumeFailure(id, "save", "stopped", "late") == nil ||
+		a.ReconcileRecovery(id, "save", models.SandboxStatusSaving, models.SandboxRecoveryKindFiles, "running", "late") == nil ||
+		a.RecordResumed(id, "save", sandboxapi.ResidentServices{}, "", time.Now()) == nil {
 		t.Fatal("reopened a guest after release began")
 	}
 	if a.StopAfterSave(id, "expired", models.SandboxRecoveryKindFiles, time.Now()) == nil {

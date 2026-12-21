@@ -90,7 +90,7 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 		if ctx.Err() != nil {
 			return
 		}
-		if row.ProjectID == nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		if row.ProjectID == "" || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
 			continue
 		}
 		if row.StartState == models.SandboxStartDiscarding {

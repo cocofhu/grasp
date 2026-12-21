@@ -377,7 +377,7 @@ func seedSocketProject(t *testing.T, hn *harness) conversationschema.Conversatio
 	hn.fg.ACPPort = port
 	project := "project-m4-conversation-socket-session"
 	sandbox := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("m4-conversation-socket"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", SupportsACP: true,
+		Name: sandboxtest.LocalID("m4-conversation-socket"), ProjectID: project, ProjectOwner: "admin", Token: "test-password", SupportsACP: true,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)

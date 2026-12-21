@@ -108,7 +108,7 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 	repos := []reporef.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
 	trees := map[string]changestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
 	project := "project"
-	conversationSandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-checkout"), ProjectID: &project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
+	conversationSandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-checkout"), ProjectID: project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
 	seedWorkspaceChangesContractRows(t, hn, &conversationSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
 		&conversationschema.Conversation{ID: "changes-conversation", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},

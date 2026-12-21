@@ -405,8 +405,8 @@ table "sandboxes"
   column "model_active_at" type="datetime(3)" nullable=true default=none
   column "name" type="varchar(191)" nullable=true default=none
   column "pending_chat_releases" type="longtext" nullable=true default=none
-  column "project_id" type="varchar(64)" nullable=true default=none
-  column "project_owner" type="varchar(191)" nullable=true default=none
+  column "project_id" type="varchar(64)" nullable=false default=none
+  column "project_owner" type="varchar(191)" nullable=false default=none
   column "recovery_kind" type="longtext" nullable=true default=none
   column "recovery_phase" type="longtext" nullable=true default=none
   column "recovery_points" type="longtext" nullable=true default=none

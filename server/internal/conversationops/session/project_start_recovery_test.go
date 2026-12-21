@@ -43,7 +43,7 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, svc, testGateway, db := newConversationFixture(t, 0, 1)
-			reservation := sandboxschema.Sandbox{ProjectID: new("shop"), ProjectOwner: "alice", Name: "reservation", Status: models.SandboxStatusPulling}
+			reservation := sandboxschema.Sandbox{ProjectID: "shop", ProjectOwner: "alice", Name: "reservation", Status: models.SandboxStatusPulling}
 			if err := db.Create(&reservation).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 
 func TestRestartAfterResidentCommitBeforeSessionNotification(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 1)
-	reservation := sandboxschema.Sandbox{ProjectID: new("project"), ProjectOwner: "alice", Name: "allocated", Status: models.SandboxStatusRunning}
+	reservation := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "alice", Name: "allocated", Status: models.SandboxStatusRunning}
 	if err := db.Create(&reservation).Error; err != nil {
 		t.Fatal(err)
 	}

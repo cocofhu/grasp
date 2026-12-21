@@ -4,11 +4,11 @@ import "time"
 
 // View carries the public sandbox record and its current gateway observation.
 type View struct {
-	KeepAlive    bool    `json:"keepAlive"`
-	ProjectID    *string `json:"projectId,omitempty"`
-	ProjectOwner string  `json:"-"`
-	ID           uint    `json:"id"`
-	Name         string  `json:"name"`
+	KeepAlive    bool   `json:"keepAlive"`
+	ProjectID    string `json:"projectId,omitempty"`
+	ProjectOwner string `json:"-"`
+	ID           uint   `json:"id"`
+	Name         string `json:"name"`
 
 	Status string `json:"status"`
 

@@ -68,7 +68,7 @@ type FakeGateway struct {
 	FailStatus bool // GET /sandboxes/:id/status returns 503
 	FailStart  bool // POST /sandboxes/:id/start returns 500
 	FailStop   bool // Reject the initial stop request.
-	LegacyStop bool // Runner predates guarded file stops.
+	NoFileStop bool // Report no guarded file stop support.
 	FailDelete bool // DELETE /sandboxes/:id returns 500 without removing its status
 
 	// PausePending makes stop and start return a confirmed pending pause. Use
@@ -291,16 +291,8 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/sandboxes"), "/"), "/")
 	// parts: [] for collection, [id], [id, "status"], [id, "stop"|"start"].
 	switch {
-	case r.URL.Path == "/healthz" && r.Method == http.MethodGet:
-		fg.mu.Lock()
-		driver := fg.Driver
-		fg.mu.Unlock()
-		if string(driver) == "" {
-			driver = gateway.DriverDocker
-		}
-		writeJSON(w, map[string]string{"status": "ok", "driver": string(driver)})
-	case r.URL.Path == "/api/v1/capabilities" && r.Method == http.MethodGet:
-		writeJSON(w, map[string]any{"version": 2, "driver": "docker", "defaultImage": DefaultImage})
+	case (r.URL.Path == "/healthz" || r.URL.Path == "/api/v1/capabilities") && r.Method == http.MethodGet:
+		fg.describe(w, r.URL.Path)
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodPost:
 		fg.create(w, r)
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodGet:
@@ -318,6 +310,24 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (fg *FakeGateway) describe(w http.ResponseWriter, path string) {
+	fg.mu.Lock()
+	driver, disabled := fg.Driver, fg.NoFileStop
+	fg.mu.Unlock()
+	if driver == gateway.DriverUnset {
+		driver = gateway.DriverDocker
+	}
+	if path == "/healthz" {
+		writeJSON(w, map[string]string{"status": "ok", "driver": string(driver)})
+		return
+	}
+	guarded := !disabled && (driver == gateway.DriverDocker || driver == gateway.DriverKubernetes)
+	writeJSON(w, map[string]any{
+		"version": 2, "driver": driver, "defaultImage": DefaultImage,
+		"capabilities": map[string]bool{"guardedFileStop": guarded},
+	})
 }
 
 func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
@@ -435,14 +445,10 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 		fg.start(w, r, id)
 	case routeStop:
 		fg.stop(w, r, id, false)
-	case routePrepareStop, routeConfirmStop:
-		if fg.LegacyStop {
-			http.NotFound(w, r)
-		} else if action == routePrepareStop {
-			fg.stop(w, r, id, true)
-		} else {
-			fg.confirmFileStop(w, r, id)
-		}
+	case routePrepareStop:
+		fg.stop(w, r, id, true)
+	case routeConfirmStop:
+		fg.confirmFileStop(w, r, id)
 	default:
 		http.NotFound(w, r)
 	}

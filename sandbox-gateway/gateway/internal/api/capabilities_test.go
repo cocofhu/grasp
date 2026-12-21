@@ -32,12 +32,18 @@ func TestCapabilitiesReportGatewayOwnedDefaultImage(t *testing.T) {
 			DefaultImage string                          `json:"defaultImage"`
 			Profiles     map[string]config.ProfileConfig `json:"profiles"`
 			Transport    *string                         `json:"transport"`
+			Capabilities struct {
+				GuardedFileStop bool `json:"guardedFileStop"`
+			} `json:"capabilities"`
 		}
 		if err := json.Unmarshal(recorder.Body.Bytes(), &caps); err != nil {
 			t.Fatal(err)
 		}
 		if caps.Driver != backend || caps.DefaultImage != cfg.DefaultImage() || caps.DefaultImage == "" || caps.Profiles == nil || caps.Transport != nil {
 			t.Fatalf("%s capabilities: %s", backend, recorder.Body.String())
+		}
+		if caps.Capabilities.GuardedFileStop != (backend == "docker" || backend == "kubernetes") {
+			t.Fatalf("%s file stop capabilities: %s", backend, recorder.Body.String())
 		}
 		if backend == "docker" && caps.Profiles["gpu"].Image != "registry.test/gpu:1" {
 			t.Fatalf("docker profiles: %+v", caps.Profiles)

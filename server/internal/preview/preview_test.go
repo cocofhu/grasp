@@ -177,7 +177,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	}
 
 	project := "f"
-	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-prev"), ProjectID: &project, ProjectOwner: "user", Status: "running"}
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-prev"), ProjectID: project, ProjectOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

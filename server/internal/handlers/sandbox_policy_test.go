@@ -16,7 +16,7 @@ import (
 func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 	h := newHarness(t)
 	for _, status := range []models.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
-		row := sandboxschema.Sandbox{Name: string(status), Status: status, ProjectID: new(string(status)), ProjectOwner: "admin"}
+		row := sandboxschema.Sandbox{Name: string(status), Status: status, ProjectID: string(status), ProjectOwner: "admin"}
 		if err := h.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

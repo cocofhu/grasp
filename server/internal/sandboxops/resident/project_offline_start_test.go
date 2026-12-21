@@ -34,14 +34,14 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	svc.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "test"})
 	svc.SetMaxSandboxes(3)
 	row := sandboxrecord.Resident{
-		Name: "reserve-original", ProjectOwner: "alice", ProjectID: new("shop"),
+		Name: "reserve-original", ProjectOwner: "alice", ProjectID: "shop",
 		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
 	}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
 	unconfirmed := sandboxrecord.Resident{
-		Name: "reserve-unknown", ProjectOwner: "alice", ProjectID: new("other"),
+		Name: "reserve-unknown", ProjectOwner: "alice", ProjectID: "other",
 		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
 	}
 	if err := svc.createSandboxRow(&unconfirmed); err != nil {

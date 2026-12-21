@@ -139,10 +139,10 @@ func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandbo
 			return s.checkGuestActivity(ctx, id, sb, kind)
 		},
 		Preflight: func(ctx context.Context) error {
-			if row.ProjectID == nil || s.validateWorkspace == nil {
+			if row.ProjectID == "" || s.validateWorkspace == nil {
 				return nil
 			}
-			if err := s.validateWorkspace(ctx, row.ProjectOwner, *row.ProjectID, sb.WorktreePreflight()); err != nil {
+			if err := s.validateWorkspace(ctx, row.ProjectOwner, row.ProjectID, sb.WorktreePreflight()); err != nil {
 				return fmt.Errorf("cannot stop project. Check workspace directories and branches before retrying: %w", err)
 			}
 			return nil
@@ -251,14 +251,15 @@ func (s *Service) stopFileGuest(ctx context.Context, row *sandboxrecord.Resident
 		return err
 	}
 	plan, err := s.mgr.PrepareFileStop(ctx, row.Name)
-	if err != nil {
-		// An older Runner has no preparation endpoint. A first request
-		// could not have sealed the guest or sent a confirmation yet.
-		if !retry && gateway.GatewayRecordMissing(err) {
-			if status, probeErr := s.mgr.ProbeStatus(ctx, row.Name); probeErr == nil && status == string(models.SandboxObservationRunning) {
-				return errors.Join(errors.New("update the Runner to support guarded file stops"), s.withdrawFileRelease(row))
-			}
+	// Only a first attempt rejected before preparation is known to
+	// have neither sealed the guest nor issued a confirmation.
+	if !retry && errors.Is(err, gateway.ErrFileStopUnsupported) {
+		status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
+		if probeErr == nil && status == string(models.SandboxObservationRunning) {
+			return s.withdrawFileRelease(row, err)
 		}
+	}
+	if err != nil {
 		return err
 	}
 	if !retry && !plan.Seal {
@@ -296,7 +297,7 @@ func (s *Service) sealFileGuest(ctx context.Context, row *sandboxrecord.Resident
 		if err := sb.SetWorkspaceReadOnly(ctx, point.Key, false); err != nil {
 			return err
 		}
-		return s.withdrawFileRelease(row)
+		return s.withdrawFileRelease(row, workspaceWriteConflict())
 	}
 	if busy || s.modelBusy(row) || s.externalInUse(row) || point.WorkspaceStamp == "" || (retry && s.verifyRecoveryPoint(ctx, point) != nil) {
 		return withdraw()
@@ -314,14 +315,14 @@ func (s *Service) sealFileGuest(ctx context.Context, row *sandboxrecord.Resident
 }
 
 // Reopen the original guest. Only a new save may stop it now.
-func (s *Service) withdrawFileRelease(row *sandboxrecord.Resident) error {
+func (s *Service) withdrawFileRelease(row *sandboxrecord.Resident, cause error) error {
 	if len(row.RecoveryPoints) > 0 {
 		row.RecoveryPoints[0].Deleting = true
 	}
 	records := sandboxrecords.NewRecords(s.db)
 	if err := records.WithdrawFileRelease(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPoints); err != nil {
-		return err
+		return errors.Join(cause, err)
 	}
 	row.Status, row.RecoveryPhase = models.SandboxStatusRunning, models.SandboxRecoveryPhaseUnset
-	return workspaceWriteConflict()
+	return cause
 }

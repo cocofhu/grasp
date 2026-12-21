@@ -15,8 +15,8 @@ func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
 	for _, row := range []sandboxschema.Sandbox{
-		{Name: "own-usage", Status: "running", ProjectID: new("own-project"), ProjectOwner: "admin"},
-		{Name: "other-usage", Status: "running", ProjectID: new("other-project"), ProjectOwner: "someone-else"},
+		{Name: "own-usage", Status: "running", ProjectID: "own-project", ProjectOwner: "admin"},
+		{Name: "other-usage", Status: "running", ProjectID: "other-project", ProjectOwner: "someone-else"},
 	} {
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)

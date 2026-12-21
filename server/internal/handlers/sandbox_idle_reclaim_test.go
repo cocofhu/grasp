@@ -31,7 +31,7 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 			h.fg.Driver = tc.driver
 
 			residents := []sandboxschema.Sandbox{
-				{Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, ProjectID: new("notes"), ProjectOwner: "admin"},
+				{Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, ProjectID: "notes", ProjectOwner: "admin"},
 			}
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)

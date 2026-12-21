@@ -72,9 +72,9 @@ func TestProjectSSHAuditRequiresProjectOwner(t *testing.T) {
 	connected := projectSSHAudit(func(uint) (*sandboxrecord.Resident, error) { return row, nil }, &events)
 	alice := sshgateway.Identity{Username: "alice"}
 	connected(alice, 1)
-	row.ProjectID = new("")
+	row.ProjectID = ""
 	connected(alice, 2)
-	row.ProjectID = new("shop")
+	row.ProjectID = "shop"
 	connected(sshgateway.Identity{Username: "bob"}, 3)
 	connected(alice, 4)
 	if len(events) != 1 || events[0].Actor.Username != "alice" || events[0].ResourceID != "4" {

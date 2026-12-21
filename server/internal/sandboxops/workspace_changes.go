@@ -36,10 +36,10 @@ func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *gateway.Sand
 		return
 	}
 	guest, err := p.Records.Get(id)
-	if err != nil || guest.ProjectID == nil || guest.ProjectOwner == "" {
+	if err != nil || !guest.HasProject() {
 		return
 	}
-	_ = p.Sessions.VisitWorkspaces(ctx, id, *guest.ProjectID, guest.ProjectOwner, func(spaceID, dir string, repos []reporef.SessionRepo) error {
+	_ = p.Sessions.VisitWorkspaces(ctx, id, guest.ProjectID, guest.ProjectOwner, func(spaceID, dir string, repos []reporef.SessionRepo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, w
 	if err != nil {
 		return nil, err
 	}
-	if row.ProjectID == nil || *row.ProjectID != bound.ProjectID || row.ProjectOwner != bound.UserID {
+	if row.ProjectID == "" || row.ProjectID != bound.ProjectID || row.ProjectOwner != bound.UserID {
 		return nil, changesapi.ErrUnavailable
 	}
 	return &sandboxrecord.WorkspaceResident{ID: row.ID, Name: row.Name, Status: row.Status, CleanupPending: row.CleanupPending, WorkDir: bound.WorkDir}, nil

@@ -66,7 +66,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	}
 
 	// Empty name row → not found
-	row := sandboxschema.Sandbox{Name: "", ProjectID: new("vnc"), ProjectOwner: "alice", Status: "running"}
+	row := sandboxschema.Sandbox{Name: "", ProjectID: "vnc", ProjectOwner: "alice", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
