@@ -1,44 +1,60 @@
 # Included before worktree.py in the guest. Copy only regular ignored files
 # through directory handles. A worktree can be edited while setup is running.
 
-def _include_file(source, destination, parts, budget, verify):
-    import stat
-    if len(parts) > 1:
-        src = os.open(parts[0], os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=source)
-        try:
-            if not verify:
-                try:
-                    os.mkdir(parts[0], 0o700, dir_fd=destination)
-                except FileExistsError:
-                    pass
-            dst = os.open(parts[0], os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=destination)
-            try:
-                return _include_file(src, dst, parts[1:], budget, verify)
-            finally:
-                os.close(dst)
-        finally:
-            os.close(src)
+def _open_include(root, parts, *, create=False):
     name = parts[0]
-    # O_NONBLOCK avoids waiting on a pipe substituted during traversal.
-    with os.fdopen(os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW,
-                           dir_fd=source), "rb") as reader:
-        require(stat.S_ISREG(os.fstat(reader.fileno()).st_mode))
-        data = reader.read(budget + 1)
-        require(len(data) <= budget)
-        if verify:
-            with os.fdopen(os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW,
-                                   dir_fd=destination), "rb") as existing:
-                require(stat.S_ISREG(os.fstat(existing.fileno()).st_mode))
-                require(existing.read(len(data) + 1) == data, "dirty")
-            return len(data)
+    if len(parts) == 1:
+        if create:
+            return os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                           0o600, dir_fd=root)
+        # O_NONBLOCK avoids waiting on a pipe substituted during traversal.
+        return os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=root)
+    if create:
         try:
-            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                         0o600, dir_fd=destination)
+            os.mkdir(name, 0o700, dir_fd=root)
         except FileExistsError:
-            return None
+            pass
+    child = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
+    try:
+        return _open_include(child, parts[1:], create=create)
+    finally:
+        os.close(child)
+
+
+def _read_include(root, parts, limit):
+    import stat
+    with os.fdopen(_open_include(root, parts), "rb") as reader:
+        require(stat.S_ISREG(os.fstat(reader.fileno()).st_mode))
+        return reader.read(limit + 1)
+
+
+def _copy_includes(src, dst, paths, verify):
+    # Read the entire bounded set before creating any destination. Existing
+    # files count toward the same limit on every retry. Writing the bytes we
+    # checked also avoids reopening a source that may have changed meanwhile.
+    budget = 32 * 1024 * 1024
+    copies = []
+    for rel in sorted(paths):
+        parts = rel.split("/")
+        data = _read_include(src, parts, budget)
+        require(len(data) <= budget)
+        budget -= len(data)
+        if verify:
+            require(_read_include(dst, parts, len(data)) == data, "dirty")
+        else:
+            copies.append((parts, data))
+    if verify:
+        return len(paths)
+    count = 0
+    for parts, data in copies:
+        try:
+            fd = _open_include(dst, parts, create=True)
+        except FileExistsError:
+            continue
         with os.fdopen(fd, "wb") as writer:
             writer.write(data)
-        return len(data)
+        count += 1
+    return count
 
 
 def included_files(base, tree):
@@ -106,16 +122,11 @@ def process_includes(base, tree, verify_paths=None):
         accepted = verify_paths
     if not accepted:
         return {}
-    count, budget = 0, 32 * 1024 * 1024
     src = os.open(base, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         dst = os.open(tree, os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            for rel in sorted(accepted):
-                copied = _include_file(src, dst, rel.split("/"), budget, verify_paths is not None)
-                if copied is not None:
-                    count += 1
-                    budget -= copied
+            count = _copy_includes(src, dst, accepted, verify_paths is not None)
         finally:
             os.close(dst)
     finally:

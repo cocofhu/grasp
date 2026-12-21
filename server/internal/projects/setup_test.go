@@ -242,3 +242,69 @@ func TestSetupDeadlineStartsAfterOtherCheckouts(t *testing.T) {
 		})
 	}
 }
+
+func TestWorktreeIncludeLimitAcrossSetupRetries(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	base := f.path("", "web")
+	write(t, filepath.Join(base, ".gitignore"), "local/\n")
+	f.git(base, "commit", "-am", "ignore local")
+	write(t, filepath.Join(base, ".worktreeinclude"), "local/\n")
+	if err := os.Mkdir(filepath.Join(base, "local"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	resize := func(mib int64) {
+		t.Helper()
+		for _, name := range []string{"a", "b"} {
+			path := filepath.Join(base, "local", name)
+			write(t, path, name)
+			if err := os.Truncate(path, mib<<20); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	resize(17)
+	sp := f.create(api.SpaceInput{Name: "Limits"})
+	route := f.spaces() + "/" + sp.ID
+	local := f.path(sp.ID, "web", "local")
+	retry := func() {
+		t.Helper()
+		request(t, f.router, "alice", "POST", route+"/setup", api.SetupInput{RepositoryID: "web"}, 200, nil)
+	}
+	for attempt := range 2 {
+		if attempt > 0 {
+			retry()
+		}
+		if got := f.awaitSetup(sp.ID); got.State != api.SetupFailed {
+			t.Fatalf("oversize setup: %+v", got)
+		}
+		if _, err := os.Lstat(local); !os.IsNotExist(err) {
+			t.Fatalf("partial setup left a directory, stat=%v", err)
+		}
+	}
+	// A previous attempt or the user may already have created the first file.
+	if err := os.Mkdir(local, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(local, "a"), "user edit")
+	retry()
+	if got := f.awaitSetup(sp.ID); got.State != api.SetupFailed {
+		t.Fatalf("existing file bypassed budget: %+v", got)
+	}
+	if _, err := os.Lstat(filepath.Join(local, "b")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected second file, stat=%v", err)
+	}
+	resize(16)
+	retry()
+	if got := f.awaitSetup(sp.ID); got.State != api.SetupSucceeded || got.Copied != 1 {
+		t.Fatalf("at limit: %+v", got)
+	}
+	if read(t, filepath.Join(local, "a")) != "user edit" {
+		t.Fatal("overwrote existing file")
+	}
+	request(t, f.router, "alice", "POST", route+"/delete", "{}", 409, nil)
+	if err := os.Remove(filepath.Join(local, "a")); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f.router, "alice", "POST", route+"/delete", "{}", 200, nil)
+}
