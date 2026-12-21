@@ -47,7 +47,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return nil, err
 	}
 	if row != nil && row.StartState != models.SandboxStartReleased {
-		if row.CleanupPending || row.Status == models.SandboxStatusDeleting || (row.Status == models.SandboxStatusError && row.StartState == models.SandboxStartChecking) {
+		if row.CleanupPending || row.Status == models.SandboxStatusDeleting || (row.Status == models.SandboxStatusError && row.StartState != models.SandboxStartNormal) {
 			return nil, errors.New("project environment unavailable")
 		}
 		return row, nil
@@ -122,15 +122,16 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 	row.GitBindingsFingerprint = gitBindingsFingerprint(spec.GitCredentials)
 	sb, err := s.mgr.Create(ctx, spec)
 	if err != nil {
+		var failed *gateway.UnreadyProject
+		if errors.As(err, &failed) {
+			s.rejectProjectStart(records, row, failed.ID, err)
+			return
+		}
 		check(err)
 		return
 	}
 	if err := s.waitProjectBridge(ctx, sb); err != nil {
-		if destroyErr := s.mgr.DestroyByName(context.Background(), sb.ID); destroyErr != nil {
-			check(err)
-		} else {
-			fail(err)
-		}
+		s.rejectProjectStart(records, row, sb.ID, err)
 		return
 	}
 	services := sandboxops.ServicesFor(sb)
@@ -144,6 +145,21 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		return
 	}
 	s.reclaimLateAllocation(records, row.Name, sb.ID)
+}
+
+func (s *Service) rejectProjectStart(records sandboxrecords.StartLeases, row sandboxrecord.Resident, name string, cause error) {
+	claimed, err := records.RejectStart(row.ID, row.Name, name, truncErr(cause))
+	if err != nil {
+		log.Warn().Err(err).Uint("sandbox", row.ID).Msg("record failed project launch")
+		return
+	}
+	if !claimed {
+		s.reclaimLateAllocation(records, row.Name, name)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s.startup.DiscardRejected(ctx, row.ID, name)
 }
 
 func renewAllocation(ctx context.Context, records sandboxrecords.StartLeases, id uint, reservation string) {
@@ -227,6 +243,7 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 }
 
 type projectReader struct {
+	owner   string
 	row     *sandboxrecord.Resident
 	guest   *gateway.Sandbox
 	release func()
@@ -240,16 +257,13 @@ func canAttachProject(row *sandboxrecord.Resident) bool {
 // Probe before acquiring a reader. If the provider has paused the guest,
 // simultaneous probes must not hold leases that block the restore writer.
 // This observation alone never authorizes attaching to a guest.
-func (s *Service) probeRunningProject(ctx context.Context, id uint) (string, error) {
+func (s *Service) probeRunningProject(ctx context.Context, id uint) (*sandboxrecord.Resident, bool, error) {
 	row, err := s.Get(id)
 	if err != nil || !canAttachProject(row) || row.WorkspaceLeases.Releasing(time.Now()) {
-		return "", err
+		return row, false, err
 	}
 	status, err := s.mgr.ProbeStatus(ctx, row.Name)
-	if err != nil || status != string(models.SandboxObservationRunning) {
-		return "", err
-	}
-	return row.Name, nil
+	return row, status == string(models.SandboxObservationRunning), err
 }
 
 // Lock only for the transition to a shared lease. Another controller may
@@ -260,7 +274,7 @@ func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string
 		return nil, err
 	}
 	defer unlock()
-	_, release, err := s.holdWorkspace(ctx, id, false)
+	owner, release, err := s.holdWorkspace(ctx, id, false)
 	if err != nil {
 		return nil, err
 	}
@@ -269,23 +283,24 @@ func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string
 		release()
 		return nil, err
 	}
-	if !canAttachProject(row) || row.Name != name {
+	if !canAttachProject(row) || row.Name != name || !row.WorkspaceLeases.Users[owner].After(time.Now()) {
 		release()
 		return nil, sandboxapi.ErrWorkspaceBusy
 	}
-	return &projectReader{row: row, release: release}, nil
+	return &projectReader{row: row, owner: owner, release: release}, nil
 }
 
 // Only restoration needs the exclusive path. It probes again under the
 // recovery lock, so concurrent turns reuse the first successful wake.
 func (s *Service) pinRunningProject(ctx context.Context, id uint) (*projectReader, error) {
-	name, err := s.probeRunningProject(ctx, id)
+	observed, running, err := s.probeRunningProject(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	name := observed.Name
 	var sb *gateway.Sandbox
-	if name == "" {
-		sb, _, err = s.EnsureRunning(ctx, id)
+	if !running {
+		sb, _, err = s.ensureObserved(ctx, observed)
 		if err != nil {
 			return nil, err
 		}
@@ -303,6 +318,10 @@ func (s *Service) pinRunningProject(ctx context.Context, id uint) (*projectReade
 		}
 		sb.Password = use.row.Token
 		s.TouchActivity(id)
+	}
+	if err := sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, id, use.owner); err != nil {
+		use.release()
+		return nil, err
 	}
 	use.guest = sb
 	return use, nil

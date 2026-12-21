@@ -35,7 +35,7 @@ func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row
 	return r.Error
 }
 
-func (s *Records) RecordPaused(id uint, name string) bool {
-	r := s.runningAllocation(id, name).Update("status", models.SandboxStatusStopped)
+func (s *Records) RecordPaused(observed *sandboxrecord.Resident) bool {
+	r := s.runningAllocation(observed).Update("status", models.SandboxStatusStopped)
 	return r.Error == nil && r.RowsAffected == 1
 }

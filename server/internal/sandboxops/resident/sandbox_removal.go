@@ -16,26 +16,29 @@ func (s *Service) Destroy(ctx context.Context, id uint) error {
 	return s.removeResident(ctx, id)
 }
 
-func (s *Service) lockRemoval(ctx context.Context, id uint) (func(), error) {
+func (s *Service) lockRemoval(ctx context.Context, id uint) (context.Context, string, func(), error) {
 	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, "", nil, err
 	}
-	_, release, err := s.holdWorkspace(ctx, id, true)
+	ctx, owner, release, err := s.holdWriter(ctx, id)
 	if err != nil {
 		unlock()
 		if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
-			return nil, prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
+			return nil, "", nil, prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
 		}
-		return nil, err
+		return nil, "", nil, err
 	}
-	return func() { release(); unlock() }, nil
+	return ctx, owner, func() { release(); unlock() }, nil
 }
 
-func (s *Service) loadRemoval(id uint) (sandboxops.Removal, error) {
+func (s *Service) loadRemoval(id uint, owner string) (sandboxops.Removal, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return sandboxops.Removal{}, err
+	}
+	if row.WorkspaceLeases.Writer != owner {
+		return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
 	}
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxops.Removal{
@@ -44,7 +47,7 @@ func (s *Service) loadRemoval(id uint) (sandboxops.Removal, error) {
 		ArchiveWorkspace: func(ctx context.Context) {
 			s.archiveWorkspaceChanges(ctx, row, nil)
 		},
-		BeginCleanup: func() error { return records.BeginRemoval(id) },
+		BeginCleanup: func() error { return records.BeginOwnedRemoval(id, owner, row.Name) },
 		CloseAndArchive: func(ctx context.Context) {
 			s.teardownLive(id)
 			s.archiveLog(ctx, row.Name)

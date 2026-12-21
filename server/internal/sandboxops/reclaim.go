@@ -100,10 +100,10 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 		target.Release.RecordFailure(ctx, err)
 		return err
 	}
-	target.Release.Teardown()
 	if err := target.Release.RecordStopped(); err != nil {
 		return err
 	}
+	target.Release.Teardown()
 	target.NotifyPaused()
 	return target.Release.Prune(ctx, r.Keep())
 }

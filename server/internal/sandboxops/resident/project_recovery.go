@@ -30,6 +30,9 @@ func (s *Service) Wake(ctx context.Context, id uint) error {
 	if err := s.waitProjectBridge(ctx, use.guest); err != nil {
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxBridgeNotReady, prompts.Args{"Detail": err})
 	}
+	if err := sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, id, use.owner); err != nil {
+		return err
+	}
 	s.MarkModelActivity(id)
 	return nil
 }
@@ -116,7 +119,7 @@ func (s *Service) observeProjectPauses(ctx context.Context) {
 		}
 		// A turn may have resumed this project while we were waiting.
 		again, err := s.mgr.ProbeStatus(ctx, row.Name)
-		if err == nil && again == status && records.RecordPaused(row.ID, row.Name) {
+		if err == nil && again == status && records.RecordPaused(&row) {
 			s.disconnectSessions(row.ID)
 			s.invokeConversationPausedHook(row.ID)
 		}

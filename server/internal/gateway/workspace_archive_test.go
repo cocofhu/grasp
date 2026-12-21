@@ -285,3 +285,27 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 		t.Fatal("missing stamp accepted")
 	}
 }
+
+func TestRestoreWorkspaceChecksBeforePublication(t *testing.T) {
+	lost := errors.New("writer changed")
+	unpacked, published := false, false
+	t.Cleanup(SetExecHook(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+		if strings.Contains(cmd, "-xzf") {
+			unpacked = true
+		}
+		if strings.Contains(cmd, "'publish'") {
+			published = true
+		}
+		return nil, nil
+	}))
+	sb := &Sandbox{ID: "guest", WorkspaceDir: "/root/workspace"}
+	err := sb.RestoreWorkspaceChecked(t.Context(), "backup", strings.NewReader("archive"), func(context.Context) error {
+		if unpacked {
+			return lost
+		}
+		return nil
+	})
+	if !errors.Is(err, lost) || !unpacked || published {
+		t.Fatalf("published after takeover: unpacked=%v published=%v err=%v", unpacked, published, err)
+	}
+}

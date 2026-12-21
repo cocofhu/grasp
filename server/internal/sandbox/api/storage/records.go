@@ -41,6 +41,7 @@ type Activity interface {
 	Touch(id uint, at time.Time) error
 	MarkModelActivity(id uint, at time.Time) error
 	BeginRemoval(id uint) error
+	BeginOwnedRemoval(id uint, owner, name string) error
 	MarkReleased(id uint) error
 	Delete(id uint) error
 }
@@ -57,6 +58,8 @@ type Capacity interface {
 }
 
 type StartLeases interface {
+	RejectStart(id uint, reservation, name, reason string) (bool, error)
+	FinishRejectedStart(id uint, name string) (bool, error)
 	RenewStartLease(ctx context.Context, id uint, reservation string) error
 	ExpireStartLeases(before time.Time) error
 	StartClaimed(ctx context.Context, reservation, name string) (bool, error)
@@ -77,6 +80,7 @@ type WorkspaceLeases interface {
 	LockWorkspaceAdmission(ctx context.Context, id uint) error
 	AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error
+	CheckWorkspace(ctx context.Context, id uint, owner string) error
 	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	ReleaseWorkspace(ctx context.Context, id uint, owner string) error
 }
@@ -116,11 +120,11 @@ type Residents interface {
 	RecoveringResidents() ([]sandboxrecord.Resident, error)
 	ProjectResident(ctx context.Context, user, projectID string) (*sandboxrecord.Resident, error)
 	RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error
-	RecordPaused(id uint, name string) bool
+	RecordPaused(observed *sandboxrecord.Resident) bool
 }
 
 type Reconciliation interface {
 	WithdrawFileRelease(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
-	ReconnectResident(id uint, observed, name string, services sandboxapi.ResidentServices) (bool, error)
-	FailReconnect(id uint, observed, message string) (bool, error)
+	ReconnectResident(observed *sandboxrecord.Resident, name string, services sandboxapi.ResidentServices) (bool, error)
+	FailReconnect(observed *sandboxrecord.Resident, message string) (bool, error)
 }

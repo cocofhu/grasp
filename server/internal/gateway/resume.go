@@ -17,6 +17,12 @@ import (
 // The gateway keeps its original workspace, mounts, image and resource limits;
 // a snapshot-backed warm resume ignores this patch entirely.
 func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sandbox, error) {
+	return m.ResumePreparedChecked(ctx, id, spec, context.Context.Err)
+}
+
+// ResumePreparedChecked revalidates the writer after loading gateway metadata
+// and preparing potentially slow restore inputs.
+func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spec, check func(context.Context) error) (*Sandbox, error) {
 	if m.gw == nil {
 		return nil, fmt.Errorf("no gateway client")
 	}
@@ -69,6 +75,10 @@ func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sa
 			keys = append(keys, key)
 		}
 	}
+	if err := check(ctx); err != nil {
+		m.inputs.revoke(plan.ids)
+		return nil, err
+	}
 	if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
 		BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
 		RestoreEnv: env, ReplaceEnvKeys: keys,
@@ -88,6 +98,11 @@ func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sa
 // Resume restarts the existing sandbox. Unlike Create, a failed resume never
 // destroys the workload: its writable layer may be the only copy of user files.
 func (m *Manager) Resume(ctx context.Context, id string) (*Sandbox, error) {
+	return m.ResumeChecked(ctx, id, context.Context.Err)
+}
+
+// ResumeChecked verifies the caller can still start the saved guest.
+func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(context.Context) error) (*Sandbox, error) {
 	if m.gw == nil {
 		return nil, fmt.Errorf("no gateway client")
 	}
@@ -104,12 +119,18 @@ func (m *Manager) Resume(ctx context.Context, id string) (*Sandbox, error) {
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox resume inputs: %w", err)
 		}
+		if err := check(ctx); err != nil {
+			m.inputs.revoke(plan.ids)
+			return nil, err
+		}
 		if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
 			BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
 		}); err != nil {
 			m.inputs.revoke(plan.ids)
 			return nil, fmt.Errorf("prepare sandbox resume: %w", err)
 		}
+	} else if err := check(ctx); err != nil {
+		return nil, err
 	} else if err := m.gw.Start(ctx, id); err != nil {
 		return nil, err
 	}

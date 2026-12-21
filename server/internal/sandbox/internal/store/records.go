@@ -109,9 +109,21 @@ func (s *Records) SetKeepAlive(ctx context.Context, id uint, on bool, now time.T
 }
 
 func (s *Records) BeginRemoval(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+	return beginRemoval(s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id)).Error
+}
+
+// BeginOwnedRemoval commits irreversible cleanup intent only if the writer
+// that archived this guest still holds the project.
+func (s *Records) BeginOwnedRemoval(id uint, owner, name string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return savedTransition(beginRemoval(q.Where("name = ?", name)))
+	})
+}
+
+func beginRemoval(q *gorm.DB) *gorm.DB {
+	return q.Updates(map[string]any{
 		"cleanup_pending": true, "status": models.SandboxStatusDeleting,
-	}).Error
+	})
 }
 
 func (s *Records) MarkReleased(id uint) error {

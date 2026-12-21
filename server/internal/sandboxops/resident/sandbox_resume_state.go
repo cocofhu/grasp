@@ -20,18 +20,32 @@ import (
 // EnsureRunning restores the newest successful point before publishing a
 // running environment. It never falls back to an older point on corruption.
 func (s *Service) EnsureRunning(ctx context.Context, id uint) (*gateway.Sandbox, bool, error) {
-	unlock, err := s.lockSandboxRecovery(ctx, id)
+	observed, err := s.Get(id)
+	if err != nil {
+		return nil, false, err
+	}
+	return s.ensureObserved(ctx, observed)
+}
+
+func (s *Service) ensureObserved(ctx context.Context, observed *sandboxrecord.Resident) (*gateway.Sandbox, bool, error) {
+	unlock, err := s.lockSandboxRecovery(ctx, observed.ID)
 	if err != nil {
 		return nil, false, err
 	}
 	defer unlock()
-	return s.ensureRunningLocked(ctx, id)
+	return s.ensureRunningLocked(ctx, observed)
 }
 
-func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sandbox, bool, error) {
+func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxrecord.Resident) (*gateway.Sandbox, bool, error) {
+	id := observed.ID
 	row, err := s.Get(id)
 	if err != nil {
 		return nil, false, err
+	}
+	// A concurrent successful wake can be shared. A newer stop must
+	// outlive requests queued behind the old local recovery lock.
+	if row.Name != observed.Name || (row.Status != models.SandboxStatusRunning && !observed.UpdatedAt.Equal(row.UpdatedAt)) {
+		return nil, false, sandboxapi.ErrWorkspaceBusy
 	}
 	if !row.HasProject() {
 		return nil, false, errors.New("sandbox has no project owner")
@@ -47,6 +61,8 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 	}
 	// The running fast path only attaches. Take the shared database writer
 	// before any operation which can change the guest or its reservation.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var release func()
 	defer func() {
 		if release != nil {
@@ -57,7 +73,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 		if release != nil {
 			return nil
 		}
-		owner, unlock, err := s.holdWorkspace(ctx, id, true)
+		owner, unlock, err := s.watchWorkspace(ctx, id, true, cancel)
 		if err != nil {
 			return err
 		}
@@ -66,7 +82,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 		if err != nil {
 			return err
 		}
-		if current.WorkspaceLeases.Writer != owner || current.CleanupPending ||
+		if current.WorkspaceLeases.Writer != owner || !current.WorkspaceLeases.Releasing(time.Now()) || current.CleanupPending ||
 			current.Status != row.Status || current.RecoveryPhase != row.RecoveryPhase ||
 			!current.UpdatedAt.Equal(row.UpdatedAt) {
 			return sandboxapi.ErrWorkspaceBusy
@@ -92,7 +108,17 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 
 func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func() error) sandboxops.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
+	check := func(ctx context.Context) error { return s.checkWriter(ctx, row) }
 	return sandboxops.ResumeTarget{
+		Check: check,
+		Missing: func(err error) {
+			if row.Status != models.SandboxStatusResuming || claim() != nil {
+				return
+			}
+			if records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, string(models.SandboxStatusStopped), truncErr(err)) == nil {
+				s.invokeConversationPausedHook(id)
+			}
+		},
 		Validate: func(ctx context.Context, sb *gateway.Sandbox) error {
 			if err := s.releaseClosedChats(ctx, row, sb); err != nil {
 				return err
@@ -128,7 +154,16 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			return sandboxops.ResumePoint{
 				Key: point.Key, Verify: func(ctx context.Context) error { return s.verifyRecoveryPoint(ctx, point) },
 				Restore: func(ctx context.Context, extract func(context.Context, io.Reader) error) error {
-					if err := s.restoreWorkspace(ctx, extract, point); err != nil {
+					guarded := func(ctx context.Context, data io.Reader) error {
+						if err := check(ctx); err != nil {
+							return err
+						}
+						return extract(ctx, data)
+					}
+					if err := s.restoreWorkspace(ctx, guarded, point); err != nil {
+						return err
+					}
+					if err := check(ctx); err != nil {
 						return err
 					}
 					return conversationrecords.NewRecords(s.db).PrepareRestoredSessions(ctx, id)

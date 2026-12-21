@@ -36,7 +36,7 @@ func (s *Service) acquireExternalSession(ctx context.Context, id uint) (func(), 
 		if err := sandboxrecords.NewRecords(s.db).AcquireExternal(ctx, id, owner, workspaceLease); err != nil {
 			return nil, err
 		}
-		unpin = s.keepLease(ctx, id, owner)
+		unpin = s.keepLease(ctx, id, owner, nil, workspaceLease)
 	}
 	s.mu.Lock()
 	if s.externalSessions == nil {

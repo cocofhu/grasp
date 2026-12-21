@@ -93,6 +93,10 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 		if row.ProjectID == nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
 			continue
 		}
+		if row.StartState == models.SandboxStartDiscarding {
+			s.DiscardRejected(ctx, row.ID, row.Name)
+			continue
+		}
 		if row.StartState != models.SandboxStartChecking && row.Status != models.SandboxStatusRunning {
 			continue
 		}
@@ -103,6 +107,18 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 		if s.observe(ctx, mgr, row, actual[row.Name]) && s.Settled != nil {
 			s.Settled(row.ID)
 		}
+	}
+}
+
+// DiscardRejected retries only a previously claimed, immutable gateway ID.
+// The project retains its slot until the provider acknowledges removal.
+func (s StartupReconciler) DiscardRejected(ctx context.Context, id uint, name string) {
+	if err := s.Gateway().DestroyByName(ctx, name); err != nil && !gateway.GatewayRecordMissing(err) {
+		return
+	}
+	changed, err := s.Records.FinishRejectedStart(id, name)
+	if err == nil && changed && s.Settled != nil {
+		s.Settled(id)
 	}
 }
 
@@ -135,11 +151,11 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, ro
 		if checking {
 			return s.Records.AdoptPausedStart(row.ID, row.Name, guest.ID)
 		}
-		return s.Records.RecordPaused(row.ID, row.Name)
+		return s.Records.RecordPaused(row)
 	case string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
 		reason := "guest status: " + status
 		if !checking {
-			changed, err := s.Records.FailReconnect(row.ID, row.Name, reason)
+			changed, err := s.Records.FailReconnect(row, reason)
 			return err == nil && changed
 		}
 		released := status == string(models.SandboxObservationNotFound)
@@ -159,7 +175,7 @@ func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row
 	}
 	services := ServicesFor(sb)
 	if row.StartState != models.SandboxStartChecking {
-		changed, err := s.Records.ReconnectResident(row.ID, row.Name, name, services)
+		changed, err := s.Records.ReconnectResident(row, name, services)
 		return err == nil && changed
 	}
 	// A running provider guest may still be preparing its checkout.

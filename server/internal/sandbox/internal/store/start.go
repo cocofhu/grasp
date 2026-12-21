@@ -45,6 +45,21 @@ func (s *Records) StartClaimed(ctx context.Context, reservation, name string) (b
 	return n > 0, err
 }
 
+// Claim the failed launch before contacting the gateway. Expiration and
+// adoption both revoke the original creator's authority to destroy it.
+func (s *Records) RejectStart(id uint, reservation, name, reason string) (bool, error) {
+	result := s.initialStart(id, reservation).Where("start_state = ?", models.SandboxStartAllocating).
+		Updates(map[string]any{"name": name, "status": models.SandboxStatusError, "start_state": models.SandboxStartDiscarding, "error": reason})
+	return result.RowsAffected == 1, result.Error
+}
+
+func (s *Records) FinishRejectedStart(id uint, name string) (bool, error) {
+	result := s.connection().Model(&sandboxschema.Sandbox{}).
+		Where("id = ? AND name = ? AND start_state = ? AND cleanup_pending = ?", id, name, models.SandboxStartDiscarding, false).
+		Update("start_state", models.SandboxStartReleased)
+	return result.RowsAffected == 1, result.Error
+}
+
 // AdoptPausedStart keeps a confirmed, stopped guest under its gateway ID.
 // It must reserve capacity again before resuming the original workspace.
 func (s *Records) AdoptPausedStart(id uint, reservation, name string) bool {

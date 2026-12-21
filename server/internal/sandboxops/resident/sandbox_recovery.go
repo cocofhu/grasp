@@ -67,13 +67,15 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	}
 	if probeErr == nil && row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing && workloadReleasedStatus(status) {
 		next = "stopped"
-		s.teardownLive(row.ID)
 	}
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
 	message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
-	_ = sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPhase, next, message)
+	err := sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPhase, next, message)
+	if err == nil && next == string(models.SandboxStatusStopped) {
+		s.teardownLive(row.ID)
+	}
 }
 
 func (s *Service) restoreWorkspace(ctx context.Context, extract func(context.Context, io.Reader) error, point sandboxrecord.RecoveryPoint) error {
@@ -133,12 +135,12 @@ func (s *Service) RetryRecoveryCleanup(ctx context.Context) {
 }
 
 func (s *Service) pruneRecoveredResident(ctx context.Context, id uint) {
-	_, release, err := s.holdWorkspace(ctx, id, true)
+	ctx, owner, release, err := s.holdWriter(ctx, id)
 	if err != nil {
 		return
 	}
 	defer release()
-	if fresh, err := s.Get(id); err == nil {
+	if fresh, err := s.Get(id); err == nil && fresh.WorkspaceLeases.Writer == owner {
 		_ = s.pruneRecoveryPoints(ctx, fresh, s.keepRecoveryPoints())
 	}
 }

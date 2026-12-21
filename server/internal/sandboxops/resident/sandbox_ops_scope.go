@@ -31,7 +31,7 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeConversationPausedHook,
-		Claim: func(ctx context.Context, id uint) (string, func(), error) { return s.holdWorkspace(ctx, id, true) },
+		Claim: s.holdWriter,
 		Lock:  s.lockSandboxRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState, Gateway: s.Manager, Keep: s.keepRecoveryPoints,
 	}).Retry
 	s.idleSweep = sandboxops.IdleSweeper{
@@ -63,12 +63,12 @@ func (s *Service) loadRecoveryState(id uint, owner string) (sandboxops.RecoveryS
 	if err != nil {
 		return sandboxops.RecoveryState{}, err
 	}
-	if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+	if row.CleanupPending || row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
 		return sandboxops.RecoveryState{}, errors.New("sandbox recovery lease lost")
 	}
 	_, hasArchive := row.LatestRecoveryPoint()
 	return sandboxops.RecoveryState{
-		Status: row.Status, Phase: row.RecoveryPhase, Kind: row.RecoveryKind,
+		Name: row.Name, Status: row.Status, Phase: row.RecoveryPhase, Kind: row.RecoveryKind,
 		HasUsableArchive: hasArchive,
 		FinishRelease:    func(ctx context.Context) error { return s.finishSavedRelease(ctx, row) },
 	}, nil

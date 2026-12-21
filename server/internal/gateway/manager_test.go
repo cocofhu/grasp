@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -135,6 +136,29 @@ func TestNewContainerNameAndShellQuote(t *testing.T) {
 	}
 	if ShellQuote("a'b") != `'a'\''b'` {
 		t.Errorf("shellQuote = %q", ShellQuote("a'b"))
+	}
+}
+
+func TestProjectCreateReturnsRejectedIDWithoutDeletingIt(t *testing.T) {
+	fg := &inlineGW{recs: map[string]map[string]any{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fg.seed("gw-1", "error")
+		}
+		fg.handle(w, r)
+	}))
+	defer srv.Close()
+	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
+	spec := Spec{Name: "startup", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}
+	_, err := mgr.Create(t.Context(), spec.ForProject())
+	var failed *UnreadyProject
+	if !errors.As(err, &failed) || failed.ID != localID("gw-1") || !errors.Is(err, failed.Cause) {
+		t.Fatalf("unexpected launch failure: %v", err)
+	}
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	if fg.recs["gw-1"] == nil {
+		t.Fatal("gateway client deleted an unconfirmed allocation")
 	}
 }
 

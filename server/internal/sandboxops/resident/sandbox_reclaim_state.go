@@ -19,22 +19,27 @@ import (
 // Reclaim saves one successful recovery point before releasing any runtime
 // resource. All providers share this state transition and retry path.
 func (s *Service) Reclaim(ctx context.Context, id uint) error {
+	observed, err := s.Get(id)
+	if err != nil {
+		return err
+	}
 	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return s.reclaimWorkspace(ctx, id, false, false)
+	return s.reclaimWorkspace(ctx, id, observed, false)
 }
 
 // Both idle cleanup paths respect keep-alive and external leases. Only
 // the periodic sweep also enforces the idle interval and snapshot policy.
 func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) error {
-	return s.reclaimWorkspace(ctx, id, true, automatic)
+	return s.reclaimWorkspace(ctx, id, nil, automatic)
 }
 
-func (s *Service) reclaimWorkspace(ctx context.Context, id uint, idleOnly, automatic bool) error {
-	owner, release, err := s.holdWorkspace(ctx, id, true)
+func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandboxrecord.Resident, automatic bool) error {
+	idleOnly := observed == nil
+	ctx, owner, release, err := s.holdWriter(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -42,6 +47,12 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, idleOnly, autom
 	row, err := s.Get(id)
 	if err != nil {
 		return err
+	}
+	if observed != nil && row.Status != models.SandboxStatusStopped && (observed.Name != row.Name || !observed.UpdatedAt.Equal(row.UpdatedAt)) {
+		return sandboxapi.ErrWorkspaceBusy
+	}
+	if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+		return sandboxapi.ErrWorkspaceBusy
 	}
 	if row.CleanupPending {
 		return fmt.Errorf("sandbox is not available for idle recovery")
@@ -177,11 +188,18 @@ func workspaceWriteConflict() error {
 		"workspace is in use or changed during backup", nil)
 }
 
+func (s *Service) checkWriter(ctx context.Context, row *sandboxrecord.Resident) error {
+	return sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, row.ID, row.WorkspaceLeases.Writer)
+}
+
 func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimRelease {
 	retry := row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing
 	return sandboxops.ReclaimRelease{
 		Name: row.Name,
 		Stop: func(ctx context.Context, keep int) error {
+			if err := s.checkWriter(ctx, row); err != nil {
+				return err
+			}
 			switch row.RecoveryKind {
 			case models.SandboxRecoveryKindFiles:
 				return s.stopFileGuest(ctx, row, keep, retry)
@@ -229,6 +247,9 @@ func (s *Service) stopFileGuest(ctx context.Context, row *sandboxrecord.Resident
 			return errors.New("cannot confirm workspace status before release")
 		}
 	}
+	if err := s.checkWriter(ctx, row); err != nil {
+		return err
+	}
 	plan, err := s.mgr.PrepareFileStop(ctx, row.Name)
 	if err != nil {
 		// An older Runner has no preparation endpoint. A first request
@@ -250,6 +271,9 @@ func (s *Service) stopFileGuest(ctx context.Context, row *sandboxrecord.Resident
 	} else if err := s.verifyRecoveryPoint(ctx, point); err != nil {
 		return err
 	}
+	if err := s.checkWriter(ctx, row); err != nil {
+		return err
+	}
 	return s.mgr.ConfirmFileStop(ctx, row.Name, keep, plan)
 }
 
@@ -266,6 +290,9 @@ func (s *Service) sealFileGuest(ctx context.Context, row *sandboxrecord.Resident
 		return err
 	}
 	withdraw := func() error {
+		if err := s.checkWriter(ctx, row); err != nil {
+			return err
+		}
 		if err := sb.SetWorkspaceReadOnly(ctx, point.Key, false); err != nil {
 			return err
 		}
@@ -273,6 +300,9 @@ func (s *Service) sealFileGuest(ctx context.Context, row *sandboxrecord.Resident
 	}
 	if busy || s.modelBusy(row) || s.externalInUse(row) || point.WorkspaceStamp == "" || (retry && s.verifyRecoveryPoint(ctx, point) != nil) {
 		return withdraw()
+	}
+	if err := s.checkWriter(ctx, row); err != nil {
+		return err
 	}
 	if err := sb.SetWorkspaceReadOnly(ctx, point.Key, true); err != nil {
 		return errors.Join(withdraw(), err)

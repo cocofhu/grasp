@@ -19,7 +19,7 @@ type RecoverySweep struct {
 	Destroy func(context.Context, uint) error
 	Paused  func(uint)
 	Load    func(uint, string) (RecoveryState, error)
-	Claim   func(context.Context, uint) (string, func(), error)
+	Claim   func(context.Context, uint) (context.Context, string, func(), error)
 	Gateway func() *gateway.Manager
 	Keep    func() int
 	Lock    func(context.Context, uint) (func(), error)
@@ -57,6 +57,7 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 
 // RecoveryState is read while holding the resident lock.
 type RecoveryState struct {
+	Name             string
 	Status           models.SandboxStatus
 	Phase            models.SandboxRecoveryPhase
 	Kind             models.SandboxRecoveryKind
@@ -72,13 +73,13 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 		return
 	}
 	defer unlock()
-	owner, release, err := s.Claim(ctx, row.ID)
+	ctx, owner, release, err := s.Claim(ctx, row.ID)
 	if err != nil {
 		return
 	}
 	defer release()
 	fresh, err := s.Load(row.ID, owner)
-	if err != nil || fresh.Status != row.Status {
+	if err != nil || fresh.Name != row.Name || fresh.Status != row.Status || fresh.Phase != row.Phase {
 		return
 	}
 	if fresh.Phase == models.SandboxRecoveryPhaseReleasing {
@@ -105,13 +106,18 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 		if fresh.Status == models.SandboxStatusSaving && fresh.Kind == models.SandboxRecoveryKindFiles {
 			return // No durable release intent: an older archive cannot authorize deletion.
 		}
-		if kind == models.SandboxRecoveryKindFiles {
-			if !fresh.HasUsableArchive || s.Gateway().Stop(ctx, row.Name, s.Keep()) != nil {
+		if kind == models.SandboxRecoveryKindFiles && fresh.HasUsableArchive {
+			if s.Records.CheckWorkspace(ctx, row.ID, owner) != nil || s.Gateway().Stop(ctx, row.Name, s.Keep()) != nil {
 				return
 			}
 		}
 		// Standard E2B can pause independently of Grasp. Observe that state
 		// without manufacturing a new recovery point. Start owns readiness.
+		status = models.SandboxObservationStopped
+	}
+	// Only a successful live probe confirms that recovery has no compute
+	// to account for. Retain the original recovery point for a later retry.
+	if row.Status == models.SandboxStatusResuming && observed == string(models.SandboxObservationNotFound) {
 		status = models.SandboxObservationStopped
 	}
 	if row.Status == models.SandboxStatusSaving && observed == string(models.SandboxObservationRunning) {

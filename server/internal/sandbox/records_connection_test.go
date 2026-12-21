@@ -58,16 +58,16 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 		t.Fatal(err)
 	}
 	services := sandboxapi.ResidentServices{ACP: true, IDE: true}
-	if changed, err := rows.ReconnectResident(row.ID, row.Name, "second", services); err != nil || !changed {
+	if changed, err := rows.ReconnectResident(&row, "second", services); err != nil || !changed {
 		t.Fatalf("initial observation %t %v", changed, err)
 	}
-	if changed, err := rows.ReconnectResident(row.ID, row.Name, "stale", sandboxapi.ResidentServices{}); err != nil || changed {
+	if changed, err := rows.ReconnectResident(&row, "stale", sandboxapi.ResidentServices{}); err != nil || changed {
 		t.Fatalf("stale services %t %v", changed, err)
 	}
-	if changed, err := rows.FailReconnect(row.ID, row.Name, "late error"); err != nil || changed {
+	if changed, err := rows.FailReconnect(&row, "late error"); err != nil || changed {
 		t.Fatalf("stale error %t %v", changed, err)
 	}
-	if rows.RecordPaused(row.ID, row.Name) {
+	if rows.RecordPaused(&row) {
 		t.Fatal("late pause overwrote the current guest")
 	}
 	current, err := rows.Get(row.ID)
@@ -77,13 +77,28 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 	if rows.DataPlanePassword("first") != "" || rows.DataPlanePassword("  ") != "" || rows.DataPlanePassword(" second ") != "fixture" {
 		t.Fatal("data-plane lookup did not follow the current allocation")
 	}
-	if changed, err := rows.ReconnectResident(row.ID, current.Name, current.Name, sandboxapi.ResidentServices{ACP: true}); err != nil || !changed {
+	if changed, err := rows.ReconnectResident(current, current.Name, sandboxapi.ResidentServices{ACP: true}); err != nil || !changed {
 		t.Fatalf("service update %t %v", changed, err)
 	}
 	if refreshed, err := rows.Get(row.ID); err != nil || !refreshed.SupportsACP || refreshed.SupportsIDE {
 		t.Fatalf("reconnect did not clear the retired IDE service: %v", err)
 	}
-	if changed, err := rows.FailReconnect(row.ID, current.Name, "confirmed"); err != nil || !changed {
+	// The gateway name survives a stop/resume. Even a result for that
+	// same name must belong to the observed revision.
+	if rows.RecordPaused(current) {
+		t.Fatal("stale pause with the same guest name")
+	}
+	if changed, err := rows.FailReconnect(current, "late"); err != nil || changed {
+		t.Fatalf("stale failure: %v %v", changed, err)
+	}
+	if changed, err := rows.ReconnectResident(current, current.Name, services); err != nil || changed {
+		t.Fatalf("stale connection: %v %v", changed, err)
+	}
+	current, err = rows.Get(row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := rows.FailReconnect(current, "confirmed"); err != nil || !changed {
 		t.Fatalf("current failure %t %v", changed, err)
 	}
 	failed, err := rows.Get(row.ID)
@@ -101,13 +116,13 @@ func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 	if found, err := rows.MarkCleanupPending(row.ID); err != nil || !found {
 		t.Fatalf("mark for removal %t %v", found, err)
 	}
-	if changed, err := rows.ReconnectResident(row.ID, row.Name, "late", sandboxapi.ResidentServices{}); err != nil || changed {
+	if changed, err := rows.ReconnectResident(&row, "late", sandboxapi.ResidentServices{}); err != nil || changed {
 		t.Fatalf("reconnected removing guest %t %v", changed, err)
 	}
-	if changed, err := rows.FailReconnect(row.ID, row.Name, "late"); err != nil || changed {
+	if changed, err := rows.FailReconnect(&row, "late"); err != nil || changed {
 		t.Fatalf("failed removing guest %t %v", changed, err)
 	}
-	if rows.RecordPaused(row.ID, row.Name) {
+	if rows.RecordPaused(&row) {
 		t.Fatal("paused removing guest")
 	}
 }

@@ -85,6 +85,26 @@ func (s *Records) AcquireExternal(ctx context.Context, id uint, owner string, tt
 	})
 }
 
+// CheckWorkspace validates the original holder after any blocking I/O.
+// A fresh reader or writer of the same project cannot authorize an old call.
+func (s *Records) CheckWorkspace(ctx context.Context, id uint, owner string) error {
+	var row sandboxschema.Sandbox
+	if err := s.db.For(ctx).WithContext(ctx).Select("workspace_leases", "cleanup_pending", "status").First(&row, id).Error; err != nil {
+		return err
+	}
+	l := row.WorkspaceLeases
+	now := time.Now()
+	if !row.CleanupPending && owner != "" {
+		if l.Writer == owner && l.Releasing(now) {
+			return nil
+		}
+		if row.Status == models.SandboxStatusRunning && l.Users[owner].After(now) {
+			return nil
+		}
+	}
+	return errLeaseLost
+}
+
 func (s *Records) RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error {
 	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ models.SandboxStatus) error {
 		if l.Writer == owner {

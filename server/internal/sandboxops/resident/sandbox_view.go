@@ -73,7 +73,7 @@ func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Reside
 	if s.mgr == nil || row.Name == "" {
 		return nil
 	}
-	_, _, err := s.EnsureRunning(ctx, row.ID)
+	_, _, err := s.ensureObserved(ctx, row)
 	return err
 }
 
@@ -95,7 +95,7 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 		return nil, nil, err
 	}
 	defer unlock()
-	sb, _, err := s.ensureRunningLocked(ctx, row.ID)
+	sb, _, err := s.ensureRunningLocked(ctx, row)
 	if err != nil {
 		return nil, nil, err
 	}

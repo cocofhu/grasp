@@ -102,6 +102,12 @@ var restoreWorkspaceScript string
 // RestoreWorkspace stages an archive and publishes it only after extraction
 // succeeds. A repeated recovery after an uncertain commit preserves new edits.
 func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive io.Reader) error {
+	return s.RestoreWorkspaceChecked(ctx, pointID, archive, context.Context.Err)
+}
+
+// RestoreWorkspaceChecked checks ownership again after each blocking step.
+// In particular, unpacking a large archive cannot authorize a late publish.
+func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, archive io.Reader, check func(context.Context) error) error {
 	workspace := s.WorkspaceDir
 	if strings.TrimSpace(workspace) == "" {
 		return errors.New("sandbox workspace is unavailable")
@@ -119,6 +125,9 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive 
 	if err := c.waitReady(ctx, 90*time.Second); err != nil {
 		return err
 	}
+	if err := check(ctx); err != nil {
+		return err
+	}
 	if _, err := c.run(ctx, time.Minute, mkdir); err != nil {
 		return err
 	}
@@ -128,6 +137,9 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive 
 	digest := sha256.Sum256([]byte(pointID))
 	key := hex.EncodeToString(digest[:])
 	step := func(phase string) (string, error) {
+		if err := check(ctx); err != nil {
+			return "", err
+		}
 		command, err := newSafeCmd("python3", "-I", "-", phase, workspace, key)
 		if err != nil {
 			return "", err
@@ -149,6 +161,9 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive 
 	stage := path.Join(workspace, ".grasp-restore-"+key)
 	cmd, err := newSafeCmd("tar", "-C", stage, "-xzf", "-")
 	if err != nil {
+		return err
+	}
+	if err := check(ctx); err != nil {
 		return err
 	}
 	out, err := c.runInput(ctx, workspaceRestoreTimeout, cmd, archive)

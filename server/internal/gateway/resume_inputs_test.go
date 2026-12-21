@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,31 @@ import (
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 )
+
+func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Error("stale writer issued a gateway mutation")
+		}
+		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "saved", Status: "stopped", WorkspaceDir: "/root/workspace", EnvKeys: []string{"SANDBOX_INJECT"}})
+	}))
+	defer srv.Close()
+	runtimePath := filepath.Join(t.TempDir(), "runtime.tgz")
+	writeRuntime(t, runtimePath, testVersion('b'), 2)
+	store := NewBundleStore()
+	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(runtimePath)})
+	lost := errors.New("lease lost")
+	check := func(context.Context) error { return lost }
+	if _, err := mgr.ResumePreparedChecked(t.Context(), localID("saved"), Spec{}.ForProject(), check); !errors.Is(err, lost) {
+		t.Fatalf("prepared: %v", err)
+	}
+	if _, err := mgr.ResumeChecked(t.Context(), localID("saved"), check); !errors.Is(err, lost) {
+		t.Fatalf("resume: %v", err)
+	}
+	if len(store.items) != 0 {
+		t.Fatal("stale resume retained temporary inputs")
+	}
+}
 
 func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 	store := NewBundleStore()

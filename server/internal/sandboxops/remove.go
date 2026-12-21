@@ -25,19 +25,19 @@ type Removal struct {
 
 // Remover coordinates releasing the workload and removing its Sandbox record.
 type Remover struct {
-	LockResident     func(context.Context, uint) (func(), error)
-	Load             func(uint) (Removal, error)
+	LockResident     func(context.Context, uint) (context.Context, string, func(), error)
+	Load             func(uint, string) (Removal, error)
 	Gateway          func() *gateway.Manager
 	WorkloadReleased func(string) bool
 }
 
 func (r Remover) Remove(ctx context.Context, id uint) error {
-	unlock, err := r.LockResident(ctx, id)
+	ctx, owner, unlock, err := r.LockResident(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	target, err := r.Load(id)
+	target, err := r.Load(id, owner)
 	if err != nil {
 		return err
 	}

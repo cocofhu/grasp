@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
@@ -25,6 +26,8 @@ type ResumePoint struct {
 
 // ResumeTarget uses the original record under the existing per-resident lock.
 type ResumeTarget struct {
+	Check           func(context.Context) error
+	Missing         func(error)
 	Validate        func(context.Context, *gateway.Sandbox) error
 	Name, Password  string
 	RecordedRunning bool
@@ -71,15 +74,30 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, p
 	}
 	if status == string(models.SandboxObservationNotFound) {
 		if _, saved := target.LatestPoint(); !target.SavedFiles || !saved {
+			if target.SavedSnapshot || target.SavedFiles {
+				target.Missing(sandboxapi.ErrConversationSandboxGone)
+			}
 			return nil, false, sandboxapi.ErrConversationSandboxGone
 		}
 		// A failed cold Create may leave a gateway record and files to restore.
 		// ResumePrepared still needs the gateway record.
 	}
-	if status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) {
-		target.NotifyPaused()
-	}
 	return r.resumeSavedOrStopped(ctx, target, status, prepare)
+}
+
+// Only an absent archive and a confirmed inactive guest release a stranded
+// reservation. A transient storage error or a live guest retains its slot.
+func verifyResumeSource(ctx context.Context, target ResumeTarget, status string, point ResumePoint, files, hasPoint bool) error {
+	var err error
+	if target.SavedFiles && !hasPoint {
+		err = fmt.Errorf("saved workspace recovery point is missing: %w", os.ErrNotExist)
+	} else if files && hasPoint {
+		err = point.Verify(ctx)
+	}
+	if errors.Is(err, os.ErrNotExist) && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) || status == string(models.SandboxObservationNotFound)) {
+		target.Missing(err)
+	}
+	return err
 }
 
 func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, status string, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
@@ -92,14 +110,8 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 		files, snapshot = kind == models.SandboxRecoveryKindFiles, kind == models.SandboxRecoveryKindSnapshot
 	}
 	point, hasPoint := target.LatestPoint()
-	if target.SavedFiles && !hasPoint {
-		return nil, false, errors.New("saved workspace recovery point is missing")
-	}
-	// A provider-paused snapshot goes straight through native resume.
-	if files && hasPoint {
-		if err := point.Verify(ctx); err != nil {
-			return nil, false, err
-		}
+	if err := verifyResumeSource(ctx, target, status, point, files, hasPoint); err != nil {
+		return nil, false, err
 	}
 	var prepared *gateway.Spec
 	if files && hasPoint && status != string(models.SandboxObservationRunning) {
@@ -115,7 +127,16 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	}
 	keepReservation := false
 	defer func() { release(keepReservation) }()
+	if err := target.Check(ctx); err != nil {
+		return nil, false, err
+	}
+	if status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) {
+		target.NotifyPaused()
+	}
 	target.Teardown()
+	if err := target.Check(ctx); err != nil {
+		return nil, false, err
+	}
 	// After the call starts, the guest may occupy capacity even if the reply
 	// or the final record update fails.
 	keepReservation = true
@@ -123,20 +144,26 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	if status == string(models.SandboxObservationRunning) {
 		sb, err = r.Gateway().Attach(ctx, target.Name)
 	} else if prepared != nil {
-		sb, err = r.Gateway().ResumePrepared(ctx, target.Name, *prepared)
+		sb, err = r.Gateway().ResumePreparedChecked(ctx, target.Name, *prepared, target.Check)
 	} else {
-		sb, err = r.Gateway().Resume(ctx, target.Name)
+		sb, err = r.Gateway().ResumeChecked(ctx, target.Name, target.Check)
+	}
+	if checkErr := target.Check(ctx); checkErr != nil {
+		return nil, false, checkErr
 	}
 	if err == nil {
 		sb.Password = target.Password
 	}
 	if err == nil && files && hasPoint {
 		err = point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
-			return sb.RestoreWorkspace(ctx, point.Key, archive)
+			return sb.RestoreWorkspaceChecked(ctx, point.Key, archive, target.Check)
 		})
 	}
 	if err == nil && target.Validate != nil {
 		err = target.Validate(ctx, sb)
+	}
+	if checkErr := target.Check(ctx); checkErr != nil {
+		return nil, false, checkErr
 	}
 	if errors.Is(err, gateway.ErrPausePending) {
 		keepReservation = false // the provider is still saving, no resume admitted
@@ -144,7 +171,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	}
 	if err != nil {
 		observed, probeErr := r.Gateway().ProbeStatus(ctx, target.Name)
-		stopped := probeErr == nil && (observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited))
+		stopped := probeErr == nil && (observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited) || observed == string(models.SandboxObservationNotFound))
 		target.RecordFailure(err, stopped)
 		return nil, false, err
 	}

@@ -50,6 +50,7 @@ const (
 // SandboxStartState tracks initial project reservations. Allocating is a
 // renewable lease held by the controller performing the gateway request.
 // Checking retains capacity until an authoritative gateway lookup settles the start.
+// Discarding pins the rejected guest ID until its deletion is confirmed.
 //
 //grasp:enum
 type SandboxStartState string
@@ -58,6 +59,7 @@ const (
 	SandboxStartNormal     SandboxStartState = ""
 	SandboxStartAllocating SandboxStartState = "allocating"
 	SandboxStartChecking   SandboxStartState = "checking"
+	SandboxStartDiscarding SandboxStartState = "discarding"
 	SandboxStartReleased   SandboxStartState = "released"
 )
 

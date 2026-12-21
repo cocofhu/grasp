@@ -73,6 +73,7 @@ type startupReconciler interface {
 	ReconcileOnStartup(context.Context)
 	CheckAllocation(context.Context, sandboxrecord.Resident, string)
 	RetryStarts(context.Context) bool
+	DiscardRejected(context.Context, uint, string)
 }
 
 func (s *Service) CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error) {

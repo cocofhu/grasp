@@ -375,6 +375,16 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	return sb, nil
 }
 
+// UnreadyProject identifies an acknowledged create whose readiness probe
+// failed. Only the controller still holding the reservation can discard it.
+type UnreadyProject struct {
+	ID    string
+	Cause error
+}
+
+func (e *UnreadyProject) Error() string { return "sandbox not ready: " + e.Cause.Error() }
+func (e *UnreadyProject) Unwrap() error { return e.Cause }
+
 // launchGuest owns the gateway request and any cleanup after an acknowledged
 // creation. If the result is uncertain, the guest may still need its inputs.
 func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequest, bundleIDs []string) (*GWSandbox, error) {
@@ -393,6 +403,9 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 
 	running, err := m.gw.WaitRunning(ctx, created.ID, m.createTimeout)
 	if err != nil {
+		if req.Env["GRASP_PROJECT_RUNTIME"] == "1" {
+			return nil, &UnreadyProject{ID: created.ID, Cause: err}
+		}
 		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
 			m.inputs.revoke(bundleIDs)
 		}

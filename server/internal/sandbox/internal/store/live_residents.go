@@ -51,25 +51,26 @@ func (s *Records) RecoveringResidents() ([]sandboxrecord.Resident, error) {
 }
 
 func (s *Records) PendingStarts() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.db.For(context.Background()).Where(projectBinding).Where("start_state = ? AND cleanup_pending = ?", models.SandboxStartChecking, false))
+	return readResidents(s.db.For(context.Background()).Where(projectBinding).Where("start_state IN ? AND cleanup_pending = ?", []models.SandboxStartState{models.SandboxStartChecking, models.SandboxStartDiscarding}, false))
 }
 
 // A guest can be replaced or enter recovery while a startup probe is in flight.
 // Only publish the result if the allocation still matches that observation.
-func (s *Records) runningAllocation(id uint, observed string) *gorm.DB {
+func (s *Records) runningAllocation(observed *sandboxrecord.Resident) *gorm.DB {
 	return s.connection().Model(&sandboxschema.Sandbox{}).Where(projectBinding).
-		Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ?", id, observed, models.SandboxStatusRunning, false).
+		Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ?", observed.ID, observed.Name, models.SandboxStatusRunning, false).
+		Where("updated_at = ?", observed.UpdatedAt).
 		Where("start_state = ? AND recovery_phase = ?", models.SandboxStartNormal, models.SandboxRecoveryPhaseUnset)
 }
 
-func (s *Records) ReconnectResident(id uint, observed, name string, services sandboxapi.ResidentServices) (bool, error) {
-	result := s.runningAllocation(id, observed).Updates(map[string]any{
+func (s *Records) ReconnectResident(observed *sandboxrecord.Resident, name string, services sandboxapi.ResidentServices) (bool, error) {
+	result := s.runningAllocation(observed).Updates(map[string]any{
 		"error": "", "name": name, "supports_acp": services.ACP, "supports_ide": services.IDE,
 	})
 	return result.RowsAffected == 1, result.Error
 }
 
-func (s *Records) FailReconnect(id uint, observed, message string) (bool, error) {
-	result := s.runningAllocation(id, observed).Updates(map[string]any{"status": models.SandboxStatusError, "error": message})
+func (s *Records) FailReconnect(observed *sandboxrecord.Resident, message string) (bool, error) {
+	result := s.runningAllocation(observed).Updates(map[string]any{"status": models.SandboxStatusError, "error": message})
 	return result.RowsAffected == 1, result.Error
 }
