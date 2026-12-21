@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/projects/api"
 )
 
 type Store struct{ db database.Handle }
@@ -148,7 +149,25 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func(context.C
 	apply(work)
 	next := *t
 	next.Revision = claim
-	err := saveProgress(s.dbFor(work).Where("checkout_until = ?", until), &next)
+	err := s.dbFor(work).Transaction(func(tx *gorm.DB) error {
+		current, err := lockTaskSpace(tx, next.ProjectID, next.ID)
+		if err != nil {
+			return err
+		}
+		if current.Revision != claim || current.CheckoutUntil != until || len(current.Repos) != len(next.Repos) {
+			return changed()
+		}
+		// The reservation pins the selection, but a peer can finish setup
+		// for an already prepared repository during the sandbox call.
+		// Only the current batch can refresh its queued jobs. Preserve
+		// their timestamps unless another worker has already claimed one.
+		for i, repo := range current.Repos {
+			if repo.Ready && repo.Setup != nil && repo.Setup.State != api.SetupQueued {
+				next.Repos[i].Setup = repo.Setup
+			}
+		}
+		return saveProgress(tx.Where("checkout_until = ?", until), &next)
+	})
 	if err == nil {
 		*t = next
 		return nil

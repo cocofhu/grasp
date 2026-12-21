@@ -14,7 +14,10 @@ import (
 // LockSessionSpace serializes session publication with workspace removal.
 // SQLite ignores FOR UPDATE, so reserve its writer before reading the row.
 func (s *Store) LockSessionSpace(ctx context.Context, projectID, id string) (TaskSpace, error) {
-	db := s.dbFor(ctx)
+	return lockTaskSpace(s.dbFor(ctx), projectID, id)
+}
+
+func lockTaskSpace(db *gorm.DB, projectID, id string) (TaskSpace, error) {
 	if db.Name() == string(config.DatabaseDriverSQLite) {
 		if err := db.Model(&TaskSpace{}).Where("project_id = ? AND id = ?", projectID, id).
 			UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {

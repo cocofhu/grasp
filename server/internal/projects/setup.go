@@ -159,38 +159,38 @@ func (s *Service) launchSetups(project store.Project, t store.TaskSpace) {
 	}
 }
 
-// Serialize the claim and result with project mutations, never the execution.
-// The revision check in SaveProgress also fences a second control plane.
-func (s *Service) setupStep(ctx context.Context, user, projectID, spaceID, repository string, started time.Time, from api.WorktreeSetupState, change func(store.Project, store.TaskSpace, *api.Repo)) error {
-	project, unlock, err := s.mutate(ctx, user, projectID)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	t, err := s.space(ctx, project, spaceID)
-	if err != nil {
-		return err
-	}
-	r := findRepo(t, repository)
-	if r == nil || r.Setup == nil || r.Setup.State != from || !r.Setup.StartedAt.Equal(started) {
-		return conflict("setup attempt changed")
-	}
-	change(project, t, r)
-	return s.store.SaveProgress(ctx, &t)
+// Match the exact attempt under a short row lock. A second controller
+// cannot execute an already claimed command or overwrite a later retry.
+func (s *Service) setupStep(projectID, spaceID, repository string, started time.Time, from api.WorktreeSetupState, change func(store.TaskSpace, *api.Repo)) error {
+	ctx, cancel := context.WithTimeout(s.setupCtx, 30*time.Second)
+	defer cancel()
+	return s.store.UpdateSetup(ctx, projectID, spaceID, func(t *store.TaskSpace) error {
+		r := findRepo(*t, repository)
+		if r == nil || !r.Ready || r.Setup == nil || r.Setup.State != from || !r.Setup.StartedAt.Equal(started) {
+			return conflict("setup attempt changed")
+		}
+		change(*t, r)
+		return nil
+	})
 }
 
 func (s *Service) runSetup(user, projectID, spaceID, repository string, queued time.Time) {
-	var started time.Time
+	project, unlock, err := s.mutate(s.setupCtx, user, projectID)
+	if err != nil {
+		return
+	}
 	var tree worktree.Tree
-	var project store.Project
 	var treeErr error
-	err := s.setupStep(s.setupCtx, user, projectID, spaceID, repository, queued, api.SetupQueued, func(currentProject store.Project, t store.TaskSpace, r *api.Repo) {
-		project = currentProject
-		tree, treeErr = treeOf(currentProject, t, *r)
+	var started time.Time
+	err = s.setupStep(projectID, spaceID, repository, queued, api.SetupQueued, func(t store.TaskSpace, r *api.Repo) {
+		tree, treeErr = treeOf(project, t, *r)
+		// Other repositories can take minutes to check out. The command's
+		// lease and execution budget start only when the worker claims it.
 		started = time.Now().UTC()
 		r.Setup.StartedAt = started
 		r.Setup.State = api.SetupRunning
 	})
+	unlock()
 	if err != nil {
 		return
 	}
@@ -214,9 +214,7 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 	if s.setupCtx.Err() != nil {
 		return
 	}
-	finish, done := context.WithTimeout(s.setupCtx, 30*time.Second)
-	defer done()
-	if saveErr := s.setupStep(finish, user, projectID, spaceID, repository, started, api.SetupRunning, func(_ store.Project, _ store.TaskSpace, r *api.Repo) {
+	if saveErr := s.setupStep(projectID, spaceID, repository, started, api.SetupRunning, func(_ store.TaskSpace, r *api.Repo) {
 		r.Setup.State = api.SetupSucceeded
 		r.Setup.Log = result.Log
 		if err != nil || result.Failed {

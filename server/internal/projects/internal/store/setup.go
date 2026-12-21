@@ -1,6 +1,11 @@
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // SaveSetupConfig fences simultaneous Git catalog changes on other replicas.
 func (s *Store) SaveSetupConfig(ctx context.Context, project *Project) error {
@@ -15,4 +20,26 @@ func (s *Store) SaveSetupConfig(ctx context.Context, project *Project) error {
 	}
 	project.Revision++
 	return nil
+}
+
+// UpdateSetup serializes per-repository transitions with checkout publication.
+// A live checkout owns the revision until its receipt is committed. It will
+// merge the latest setup states of previously ready members under this lock.
+func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, change func(*TaskSpace) error) error {
+	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := lockTaskSpace(tx, projectID, spaceID)
+		if err != nil {
+			return err
+		}
+		if current.RemovalID != "" {
+			return changed()
+		}
+		if err := change(&current); err != nil {
+			return err
+		}
+		if current.CheckoutUntil <= time.Now().Unix() {
+			return saveProgress(tx, &current)
+		}
+		return requireChanged(tx.Model(&current).Select("Repos").Updates(&current), 1)
+	})
 }
