@@ -32,7 +32,9 @@ A shared guest is provisioned without provider credentials. Turns, cancellation,
 
 Only a linked worktree with matching repository metadata and a managed receipt can be removed. The client refuses unexpected files, local edits and ignored files outside regenerable cache directories and byte-identical copies listed in `.worktreeinclude`. It never forces Git removal or deletes a branch.
 
-Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure.
+Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure. Conflicts use the destination marker style. Their index, merge metadata and conflict tree come from a single private Git merge.
+
+A [file stop](file_stop.go) requires a single-use Runner ticket. Preparation supersedes older confirmations. A running guest must have a dedicated workspace mount without nested mounts. The [mount guard](workspace_mount.py) seals that mount before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
 
 ## In-process state
 
