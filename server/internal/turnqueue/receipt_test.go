@@ -73,6 +73,10 @@ func TestSteerTimeoutDistinguishesRetiredIntentFromPendingDelivery(t *testing.T)
 		}
 	}
 	check(apperr.SessionRecovering)
+	canceled := cancelledReceiptContext(t.Context())
+	if got, err := store.checkSteerTimeout(canceled, "session", item.RequestID, item.ID); got != SteerOutcomeUnset || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled lookup treated as absent: %q %v", got, err)
+	}
 	if err := store.Save("session", nil); err != nil {
 		t.Fatal(err)
 	}
