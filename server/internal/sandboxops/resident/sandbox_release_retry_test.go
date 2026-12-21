@@ -129,3 +129,30 @@ func TestRecoveryDoesNotSuspendProjectForOneClosingSession(t *testing.T) {
 		t.Fatal("session transition suspended a shared project")
 	}
 }
+
+func TestRetryWaitsForStatusAndKeepsBusyGuest(t *testing.T) {
+	f := newStopFixture(t)
+	ctx := t.Context()
+	id := f.recovery(t).ID
+	f.fg.FailStop = true
+	if err := f.sbx.Stop(ctx, id); err == nil {
+		t.Fatal("expected failed stop")
+	}
+	f.fg.FailStop = false
+	f.fg.FailStatus = true
+	f.sbx.RetryRecoveryCleanup(ctx)
+	row := f.recovery(t)
+	if row.Status != models.SandboxStatusSaving || row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
+		t.Fatalf("unconfirmed stop advanced: %s %s", row.Status, row.RecoveryPhase)
+	}
+	f.fg.FailStatus = false
+	f.exec.mu.Lock()
+	f.exec.guestBusy = true
+	f.exec.mu.Unlock()
+	f.sbx.RetryRecoveryCleanup(ctx)
+	row = f.recovery(t)
+	if row.Status != models.SandboxStatusRunning || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset ||
+		f.sbx.Manager().Status(ctx, row.Name) != string(models.SandboxObservationRunning) {
+		t.Fatal("released the guest while a new task was running")
+	}
+}

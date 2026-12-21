@@ -16,12 +16,12 @@ import (
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
-func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
-	f := newStopFixture(t)
-	id := f.recovery(t).ID
-	const space = "de3ef2d3-b21c-436c-80d0-1d365e581a4f"
-	live, restored := t.TempDir(), t.TempDir()
-	rel := filepath.Join(".grasp-spaces", space, "draft.txt")
+const archiveSpaceID = "de3ef2d3-b21c-436c-80d0-1d365e581a4f"
+
+func installArchiveGuest(t *testing.T) (live, restored, rel string) {
+	t.Helper()
+	live, restored = t.TempDir(), t.TempDir()
+	rel = filepath.Join(".grasp-spaces", archiveSpaceID, "draft.txt")
 	draft := filepath.Join(live, rel)
 	if err := os.MkdirAll(filepath.Dir(draft), 0700); err != nil {
 		t.Fatal(err)
@@ -51,9 +51,17 @@ func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
 		cmd.Stdin = stdin
 		return cmd.Output()
 	}))
+	return live, restored, rel
+}
+
+func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
+	f := newStopFixture(t)
+	id := f.recovery(t).ID
+	live, restored, rel := installArchiveGuest(t)
+	draft := filepath.Join(live, rel)
 	checks := 0
 	f.sbx.SetProjectValidator(func(ctx context.Context, _, _ string, validator worktree.Validator) error {
-		trees := []worktree.Tree{{SpaceID: space}}
+		trees := []worktree.Tree{{SpaceID: archiveSpaceID}}
 		if _, waking := validator.(worktree.Credentials); waking {
 			return (&gateway.Sandbox{WorkspaceDir: restored}).ValidateWorktrees(ctx, trees)
 		}
@@ -81,5 +89,105 @@ func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
 	}
 	if string(actual) != "v2" {
 		t.Fatalf("retry restored %q instead of the late edit", actual)
+	}
+}
+
+func TestRetryChecksRunningGuestBeforeReleasing(t *testing.T) {
+	for _, action := range []string{"sweep", "wake", "stop", "unchanged"} {
+		t.Run(action, func(t *testing.T) { checkRetryAgainstRunningGuest(t, action) })
+	}
+}
+
+func checkRetryAgainstRunningGuest(t *testing.T, action string) {
+	f := newStopFixture(t)
+	live, restored, rel := installArchiveGuest(t)
+	ctx := t.Context()
+	id := f.recovery(t).ID
+	f.fg.FailStop = true
+	if err := f.sbx.Stop(ctx, id); err == nil {
+		t.Fatal("expected failed Stop")
+	}
+	row := f.recovery(t)
+	if row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing || len(row.RecoveryPoints) != 1 || row.RecoveryPoints[0].WorkspaceStamp == "" {
+		t.Fatal("missing durable release stamp")
+	}
+	f.fg.FailStop = false
+	f.sbx.teardownLive(id)
+	want := "v1"
+	if action != "unchanged" {
+		want = "v2"
+		if err := os.WriteFile(filepath.Join(live, rel), []byte(want), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	switch action {
+	case "wake":
+		if _, warm, err := f.sbx.EnsureRunning(ctx, id); err != nil || !warm {
+			t.Fatalf("did not keep original guest on wake: warm=%v err=%v", warm, err)
+		}
+	case "stop":
+		if err := f.sbx.Stop(ctx, id); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			t.Fatalf("stale release was not rejected: %v", err)
+		}
+	default:
+		f.sbx.RetryRecoveryCleanup(ctx)
+	}
+	after := f.recovery(t)
+	if after.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		t.Fatalf("release still pending: %s", after.RecoveryPhase)
+	}
+	if action != "unchanged" {
+		if after.Status != models.SandboxStatusRunning || f.sbx.Manager().Status(ctx, after.Name) != string(models.SandboxObservationRunning) {
+			t.Fatal("late edit did not keep original guest")
+		}
+		f.stop(t)
+	} else if after.Status != models.SandboxStatusStopped {
+		t.Fatal("unchanged guest was not released")
+	}
+	f.resume(t)
+	if got, err := os.ReadFile(filepath.Join(restored, rel)); err != nil || string(got) != want {
+		t.Fatalf("restored %q, want %q: %v", got, want, err)
+	}
+}
+
+func TestRejectedArchivePreservesPreviousRestorePoint(t *testing.T) {
+	f := newStopFixture(t)
+	f.sbx.SetBackupKeep(1)
+	live, restored, rel := installArchiveGuest(t)
+	f.stop(t)
+	row := f.recovery(t)
+	good := row.RecoveryPoints[0]
+	f.resume(t)
+	if data, err := os.ReadFile(filepath.Join(restored, rel)); err != nil || string(data) != "v1" {
+		t.Fatalf("first restore: %q %v", data, err)
+	}
+	checks := 0
+	f.sbx.SetProjectValidator(func(_ context.Context, _, _ string, _ worktree.Validator) error {
+		checks++
+		if checks == 2 {
+			return os.WriteFile(filepath.Join(live, rel), []byte("during save"), 0600)
+		}
+		return nil
+	})
+	ctx := t.Context()
+	if err := f.sbx.Stop(ctx, row.ID); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		t.Fatalf("expected concurrent edit: %v", err)
+	}
+	failed := f.recovery(t)
+	latest, ok := residentRecord(failed).LatestRecoveryPoint()
+	if !ok || latest.Key != good.Key || len(failed.RecoveryPoints) != 2 || !failed.RecoveryPoints[0].Deleting {
+		t.Fatalf("published an unverified point: %+v", failed.RecoveryPoints)
+	}
+	f.sbx.RetryRecoveryCleanup(ctx)
+	after := f.recovery(t)
+	if len(after.RecoveryPoints) != 1 || after.RecoveryPoints[0].Key != good.Key {
+		t.Fatalf("wrong archive survived cleanup: %+v", after.RecoveryPoints)
+	}
+	if err := f.sbx.verifyRecoveryPoint(ctx, good); err != nil {
+		t.Fatal(err)
+	}
+	if rc, err := f.store.Open(ctx, failed.RecoveryPoints[0].Key); err == nil {
+		_ = rc.Close()
+		t.Fatal("rejected archive was not cleaned up")
 	}
 }

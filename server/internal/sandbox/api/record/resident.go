@@ -71,6 +71,8 @@ type RecoveryPoint struct {
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
 	Deleting  bool      `json:"deleting,omitempty"`
+	// Only used to recheck a still-running guest after a failed Stop.
+	WorkspaceStamp string `json:"workspaceStamp,omitempty"`
 }
 
 // WorkspaceLeases belongs to one resident. Multiple project operations may

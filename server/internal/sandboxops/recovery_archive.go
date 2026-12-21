@@ -46,11 +46,9 @@ func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]sandboxre
 	if err := persist(*points); err != nil {
 		return err
 	}
-	if err := a.Verify(ctx, point); err != nil {
-		return err
-	}
-	(*points)[0].Deleting = false
-	return persist(*points)
+	// A checksum verifies the object, not the live workspace. Keep the
+	// archive staged until the final workspace and activity checks pass.
+	return a.Verify(ctx, point)
 }
 
 func (a RecoveryArchives) Verify(ctx context.Context, point sandboxrecord.RecoveryPoint) error {

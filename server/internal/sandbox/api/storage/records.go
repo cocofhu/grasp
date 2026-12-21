@@ -86,7 +86,7 @@ type Archives interface {
 	SaveArchive(name, content string) error
 	SaveRecoveryPoints(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
 	BeginSave(id uint, owner string, kind models.SandboxRecoveryKind) error
-	MarkReleasing(id uint, owner string) error
+	MarkReleasing(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
 	StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error
 	StopAfterRelease(id uint, owner string) error
 	RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error

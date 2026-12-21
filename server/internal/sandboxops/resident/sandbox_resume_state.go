@@ -78,10 +78,11 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 		if err := claim(); err != nil {
 			return nil, false, err
 		}
-		if err := s.finishSavedRelease(ctx, row); err != nil {
+		// A late edit cancels the release and lets us attach to the original guest.
+		if err := s.finishSavedRelease(ctx, row); err != nil &&
+			!(errors.Is(err, sandboxapi.ErrWorkspaceBusy) && row.RecoveryPhase == models.SandboxRecoveryPhaseUnset) {
 			return nil, false, fmt.Errorf("complete saved sandbox release: %w", err)
 		}
-		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
 	}
 	return s.resumeGuest(ctx, s.resumeTarget(id, row, claim), func() (gateway.Spec, error) {
 		return s.prepareRecoveryInputs(row)

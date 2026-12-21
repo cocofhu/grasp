@@ -157,18 +157,20 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	if a.AcquireWorkspace(ctx, id, "reader", false, workspaceLease) == nil {
 		t.Fatal("stale unlock removed successor")
 	}
-	if b.MarkReleasing(id, "save") == nil || b.StopAfterSave(id, "save", models.SandboxRecoveryKindFiles, time.Now()) == nil {
+	if b.MarkReleasing(id, "save", nil) == nil || b.StopAfterSave(id, "save", models.SandboxRecoveryKindFiles, time.Now()) == nil {
 		t.Fatal("accepted a transition without a save")
 	}
 	must(b.BeginSave(id, "save", models.SandboxRecoveryKindFiles))
-	must(b.SaveRecoveryPoints(id, "save", []sandboxrecord.RecoveryPoint{{Key: "new"}}))
+	points := []sandboxrecord.RecoveryPoint{{Key: "new", Deleting: true}}
+	must(b.SaveRecoveryPoints(id, "save", points))
 	if a.SaveRecoveryPoints(id, "expired", nil) == nil || a.RecordReclaimFailure(id, "expired", models.SandboxRecoveryPhaseArchiving, "running", "late") == nil {
 		t.Fatal("stale writer could change the current save")
 	}
-	if a.MarkReleasing(id, "expired") == nil {
+	if a.MarkReleasing(id, "expired", nil) == nil {
 		t.Fatal("stale writer could stop the guest")
 	}
-	must(b.MarkReleasing(id, "save"))
+	points[0].Deleting = false
+	must(b.MarkReleasing(id, "save", points))
 	if a.ResumeGuestAfterInterruptedSave(id, "save") == nil {
 		t.Fatal("reopened a guest after release began")
 	}

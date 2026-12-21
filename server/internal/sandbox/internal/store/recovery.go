@@ -60,10 +60,14 @@ func (s *Records) BeginSave(id uint, owner string, kind models.SandboxRecoveryKi
 	})
 }
 
-func (s *Records) MarkReleasing(id uint, owner string) error {
+func (s *Records) MarkReleasing(id uint, owner string, points []sandboxrecord.RecoveryPoint) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		// Publish the verified archive and authorize release in one write.
+		// Before this transition a crash must leave only a cleanup candidate.
 		return savedTransition(q.Where("status = ? AND recovery_phase = ? AND cleanup_pending = ?", models.SandboxStatusSaving, models.SandboxRecoveryPhaseArchiving, false).
-			Update("recovery_phase", models.SandboxRecoveryPhaseReleasing))
+			Select("recovery_phase", "recovery_points").Updates(&sandboxschema.Sandbox{
+			RecoveryPhase: models.SandboxRecoveryPhaseReleasing, RecoveryPoints: points,
+		}))
 	})
 }
 

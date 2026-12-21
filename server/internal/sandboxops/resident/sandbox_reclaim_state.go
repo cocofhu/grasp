@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
@@ -102,7 +103,10 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 			return nil
 		},
 		MarkReleasing: func() error {
-			err := records.MarkReleasing(id, owner)
+			if row.RecoveryKind == models.SandboxRecoveryKindFiles {
+				row.RecoveryPoints[0].Deleting = false
+			}
+			err := records.MarkReleasing(id, owner, row.RecoveryPoints)
 			if err == nil {
 				row.RecoveryPhase = models.SandboxRecoveryPhaseReleasing
 			}
@@ -136,26 +140,35 @@ func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandbo
 			if err != nil {
 				return err
 			}
+			if err := s.saveWorkspace(ctx, row, sb); err != nil {
+				return err
+			}
 			stamp = before
-			return s.saveWorkspace(ctx, row, sb)
+			row.RecoveryPoints[0].WorkspaceStamp = before
+			return nil
 		},
 		Archive: func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
 		Recheck: func(ctx context.Context, idleSince time.Time) error {
 			if err := s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly); err != nil {
 				return err
 			}
-			if stamp != "" {
-				after, err := sb.WorkspaceStamp(ctx)
-				if err != nil {
-					return err
-				}
-				if after != stamp {
-					return workspaceWriteConflict()
-				}
-			}
-			return nil
+			return verifyWorkspaceStamp(ctx, sb, stamp)
 		},
 	}, nil
+}
+
+func verifyWorkspaceStamp(ctx context.Context, sb *gateway.Sandbox, before string) error {
+	if before == "" {
+		return nil
+	}
+	after, err := sb.WorkspaceStamp(ctx)
+	if err != nil {
+		return err
+	}
+	if after != before {
+		return workspaceWriteConflict()
+	}
+	return nil
 }
 
 func workspaceWriteConflict() error {
@@ -175,7 +188,11 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxop
 func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Resident) error {
 	release := s.reclaimRelease(row.ID, row)
 	release.RecordStopped = func() error {
-		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID, row.WorkspaceLeases.Writer)
+		if err := sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID, row.WorkspaceLeases.Writer); err != nil {
+			return err
+		}
+		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
+		return nil
 	}
 	return s.finishSavedGuestRelease(ctx, release, func(ctx context.Context) error {
 		if row.RecoveryKind == models.SandboxRecoveryKindFiles {
@@ -186,9 +203,49 @@ func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Res
 			if err := s.verifyRecoveryPoint(ctx, point); err != nil {
 				return err
 			}
-		} else if row.RecoveryKind != models.SandboxRecoveryKindSnapshot {
+			return s.recheckFileRelease(ctx, row, point)
+		}
+		if row.RecoveryKind != models.SandboxRecoveryKindSnapshot {
 			return errors.New("release recovery kind is missing")
 		}
 		return nil
 	})
+}
+
+// A provider may reject Stop before touching a running guest. Once the
+// original lease ends, its saved archive cannot authorize later edits to be
+// discarded. Pending or stopped workloads still need the same release retry.
+func (s *Service) recheckFileRelease(ctx context.Context, row *sandboxrecord.Resident, point sandboxrecord.RecoveryPoint) error {
+	status, err := s.mgr.ProbeStatus(ctx, row.Name)
+	if err != nil {
+		return err
+	}
+	if workloadReleasedStatus(status) || status == string(models.SandboxObservationPending) {
+		return nil
+	}
+	if status != string(models.SandboxObservationRunning) {
+		return errors.New("cannot confirm workspace status before release")
+	}
+	sb, err := s.conversationHandle(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	busy, err := sb.RuntimeActivity(ctx)
+	if err != nil {
+		return err
+	}
+	if !busy && !s.modelBusy(row) && !s.externalInUse(row) && point.WorkspaceStamp != "" {
+		err = verifyWorkspaceStamp(ctx, sb, point.WorkspaceStamp)
+		if !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			return err
+		}
+	}
+	// Reopen the original guest. Only a new save may stop it now.
+	records := sandboxrecords.NewRecords(s.db)
+	if err := records.ReconcileRecovery(row.ID, row.WorkspaceLeases.Writer, row.Status,
+		row.RecoveryKind, string(models.SandboxStatusRunning), ""); err != nil {
+		return err
+	}
+	row.Status, row.RecoveryPhase = models.SandboxStatusRunning, models.SandboxRecoveryPhaseUnset
+	return workspaceWriteConflict()
 }
