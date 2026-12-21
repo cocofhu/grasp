@@ -321,7 +321,9 @@ func (s *Session[T]) restore(items []T, stored []PendingTurn, claim bool) error 
 		s.cfg.ExpectSnapshot(stored)
 	}
 	if claim {
-		if err := s.persist(persistState[T]{revision: s.revision + 1, active: items[0], hasActive: true, pending: items[1:]}); err != nil {
+		// Claim ownership without activating the first waiter. A withdrawal
+		// can run after publication but before the pump starts that item.
+		if err := s.persist(persistState[T]{revision: s.revision + 1, pending: items}); err != nil {
 			// No pump will run pumpExit to forget this failed claim. A later
 			// admission must expect an empty queue, never the stale snapshot.
 			if s.cfg.ExpectSnapshot != nil {

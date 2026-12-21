@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
@@ -62,6 +64,11 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 
 func savedHandoffForCancel(t *testing.T, marker *string, status models.ConversationMessageStatus) (*Service, *conversationapi.Session, string) {
 	t.Helper()
+	return savedHandoffForRecovery(t, marker, status, true)
+}
+
+func savedHandoffForRecovery(t *testing.T, marker *string, status models.ConversationMessageStatus, started bool) (*Service, *conversationapi.Session, string) {
+	t.Helper()
 	s, row := readySource(t)
 	msg := conversationschema.ConversationMessage{ID: "first", SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "review", Status: status}
 	if err := s.db.Create(&msg).Error; err != nil {
@@ -71,7 +78,7 @@ func savedHandoffForCancel(t *testing.T, marker *string, status models.Conversat
 	if err != nil {
 		t.Fatal(err)
 	}
-	active := turnqueue.PendingTurn{ID: msg.ID, Started: true, Payload: payload}
+	active := turnqueue.PendingTurn{ID: msg.ID, Started: started, Payload: payload}
 	if err := s.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{active}); err != nil {
 		t.Fatal(err)
 	}
@@ -187,5 +194,45 @@ func TestStopRetriesFailedRecoveryCleanup(t *testing.T) {
 	states, err := s.SavedTurnStates(t.Context(), row.ID, []string{turnID})
 	if n, _ := pendingTurnCount(t, s, row.ID); n != 0 || err != nil || states[turnID] != conversationapi.TurnStopped {
 		t.Fatalf("remaining=%d, states=%v err=%v", n, states, err)
+	}
+}
+
+func TestWithdrawHandoffAfterClaimBeforeActivation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		started bool
+	}{{"waiting", false}, {"preparing", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, row, id := savedHandoffForRecovery(t, new(string), models.ConversationMessageStatusUnset, tc.started)
+			chat := s.runtime.Acquire(row.ID)
+			var executed, removed atomic.Bool
+			var removeErr error
+			chat.sess, chat.stream = conversationops.NewQueue(row.ID, s.SessionLanguage(row.ID), s.runtime.PendingStore(), conversationops.QueueHooks{
+				Publish: func(event string, _ map[string]any) {
+					// Withdraw at the first visible queue state before the pump starts.
+					if event == turnqueue.EventQueueState && removed.CompareAndSwap(false, true) {
+						removeErr = s.RemoveQueued(row.ID, row.UserID, id)
+					}
+				},
+				Execute: func(context.Context, *conversationops.Turn) (bool, error) {
+					executed.Store(true)
+					return false, nil
+				},
+			})
+			s.RestoreQueuedTurns()
+			waitFor(t, "withdrawn queue idle", chat.sess.Idle)
+			if !removed.Load() || removeErr != nil || executed.Load() {
+				t.Fatalf("withdrawal failed: %v executed=%v", removeErr, executed.Load())
+			}
+			n, _ := pendingTurnCount(t, s, row.ID)
+			states, err := s.TurnStates(t.Context(), row.ID, row.UserID, []string{id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			unfinished, err := s.UnfinishedTurnStart(row.ID, id)
+			if err != nil || !unfinished.IsZero() || n != 0 || states[id] != conversationapi.TurnStopped {
+				t.Fatalf("withdrawn handoff pending=%d state=%s unfinished=%v err=%v", n, states[id], unfinished, err)
+			}
+		})
 	}
 }

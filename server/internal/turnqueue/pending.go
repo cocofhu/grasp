@@ -338,6 +338,12 @@ type guardedInput interface {
 	AdmissionGuard() func(context.Context) error
 }
 
+// A replacement worker may still be waiting to reconnect to a turn
+// dispatched by the previous controller. Preserve that activation on disk.
+type resumingInput interface {
+	ResumingTurn() bool
+}
+
 // Persister builds complete FIFO snapshots. A failed encoding must never
 // replace the durable queue with a partial list.
 func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bool, []T) error {
@@ -364,7 +370,8 @@ func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bo
 			}
 		}
 		for _, item := range pending {
-			if err := add(item, false); err != nil {
+			resuming, ok := any(item).(resumingInput)
+			if err := add(item, ok && resuming.ResumingTurn()); err != nil {
 				return err
 			}
 		}

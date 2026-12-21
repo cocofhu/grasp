@@ -58,6 +58,12 @@ type Turn struct {
 	HandoffContextID *string `json:",omitempty"`
 }
 
+// ResumingTurn protects an already dispatched prompt or saved result while
+// the replacement queue is starting. Other claims are still withdrawable.
+func (q *Turn) ResumingTurn() bool {
+	return !q.ResumeStartedAt.IsZero() || q.PendingResult != nil
+}
+
 // Dispatched returns the checkpoint to publish before a prompt may leave
 // this controller. Neither an ordinary turn nor a handoff can replay it.
 func (q Turn) Dispatched() Turn {
@@ -77,7 +83,7 @@ func (q *Turn) joinsRunningTurn() bool {
 // or is withdrawn. Other waiters can still change places.
 func validateTurnOrder(items []*Turn) error {
 	for i, item := range items {
-		if i > 0 && (!item.ResumeStartedAt.IsZero() || item.CancelOnResume) {
+		if i > 0 && (item.ResumingTurn() || item.CancelOnResume) {
 			return recoveringTurn()
 		}
 		if i > 0 && item.HandoffContextID != nil {
@@ -117,7 +123,7 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		Persist:        turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
 		ValidateOrder:  validateTurnOrder,
 		ValidateRemoval: func(q *Turn) error {
-			if !q.ResumeStartedAt.IsZero() {
+			if q.ResumingTurn() {
 				return recoveringTurn()
 			}
 			return nil
@@ -134,7 +140,7 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		},
 		BeforeCancel: func(active *Turn, pending []*Turn) error {
 			for _, q := range pending {
-				if !q.ResumeStartedAt.IsZero() {
+				if q.ResumingTurn() {
 					return recoveringTurn()
 				}
 			}

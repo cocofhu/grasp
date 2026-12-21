@@ -119,7 +119,7 @@ func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
 	}
 	checkQueueFrame(t, frames, first, third, second)
 	drain()
-	checkQueueFrame(t, frames, "")
+	checkPeerDrain(t, frames, first, third, second)
 	checkViews(false, 0)
 	if got := agent.seen(); !slices.Equal(got, []string{"first", "third", "second"}) {
 		t.Fatalf("delivered prompts = %v", got)
@@ -144,5 +144,36 @@ func checkQueueFrame(t *testing.T, frames <-chan turnqueue.Event, active string,
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for peer snapshot")
+	}
+}
+
+// A peer polls storage and can observe the worker between any two turns.
+// Every snapshot must be an ordered suffix of the last one, ending empty.
+func checkPeerDrain(t *testing.T, frames <-chan turnqueue.Event, remaining ...string) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for len(remaining) > 0 {
+		select {
+		case e := <-frames:
+			items, ok := e.Payload["items"].([]map[string]any)
+			head, active := e.Payload["activeItem"].(map[string]any)
+			if e.Event != turnqueue.EventQueueState || !ok || e.Payload["busy"] != active || e.Payload["waiting"] != len(items) {
+				t.Fatalf("invalid peer snapshot: %v", e.Payload)
+			}
+			if active {
+				items = append([]map[string]any{head}, items...)
+			}
+			if len(items) > len(remaining) {
+				t.Fatalf("draining queue grew: %v", e.Payload)
+			}
+			remaining = remaining[len(remaining)-len(items):]
+			for i, id := range remaining {
+				if items[i]["id"] != id || items[i]["text"] == "" {
+					t.Fatalf("expected remaining turns %v, got %v", remaining, e.Payload)
+				}
+			}
+		case <-deadline:
+			t.Fatalf("peer still has turns %v after drain", remaining)
+		}
 	}
 }
