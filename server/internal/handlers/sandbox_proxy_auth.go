@@ -1,9 +1,7 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -161,58 +159,6 @@ func autoLoginCodeServer(c *gin.Context, sandboxID uint, upstreamHost, password 
 		return err
 	}
 	applyUpstreamLoginCookies(c, sandboxMountPrefix(sandboxID), cookies)
-	return nil
-}
-
-func shouldAutoLoginVibe(req *http.Request, mountPrefix string) bool {
-	if !requestHasUpstreamCookie(req) {
-		return true
-	}
-	loginPath := strings.TrimRight(mountPrefix, "/") + "/login"
-	return req.URL.Path == loginPath || strings.HasPrefix(req.URL.Path, loginPath+"/")
-}
-
-// forceVibeLogin POSTs JSON to acp-bridge /api/login (remote-dev VibeCodingProxy).
-func forceVibeLogin(parent context.Context, upstreamHost, password string) ([]*http.Cookie, error) {
-	body, err := json.Marshal(map[string]string{"password": password})
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(parent, upstreamLoginTimeout)
-	defer cancel()
-	loginURL := (&url.URL{Scheme: "http", Host: upstreamHost, Path: "/api/login"}).String()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, loginURL, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	resp, err := upstreamLoginClient().Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("vibe login returned %s", resp.Status)
-	}
-	return resp.Cookies(), nil
-}
-
-// autoLoginVibeCoding logs into acp-bridge for the platform-proxied ACP iframe.
-// Best-effort: bridges without /api/login (404) leave cookies empty.
-func autoLoginVibeCoding(c *gin.Context, _ uint, mountPrefix, upstreamHost, password string) error {
-	if strings.TrimSpace(password) == "" {
-		return nil
-	}
-	if !shouldAutoLoginVibe(c.Request, mountPrefix) {
-		return nil
-	}
-	cookies, err := forceVibeLogin(c.Request.Context(), upstreamHost, password)
-	if err != nil {
-		return err
-	}
-	applyUpstreamLoginCookies(c, mountPrefix, cookies)
 	return nil
 }
 

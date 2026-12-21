@@ -398,7 +398,6 @@ table "sandboxes"
   column "model_active_at" type="datetime" nullable=true default=none
   column "name" type="TEXT" nullable=true default=none
   column "pending_chat_releases" type="TEXT" nullable=true default=none
-  column "profile" type="TEXT" nullable=true default=none
   column "project_id" type="TEXT" nullable=true default=none
   column "project_owner" type="TEXT" nullable=true default=none
   column "recovery_kind" type="TEXT" nullable=true default=none

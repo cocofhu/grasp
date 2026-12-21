@@ -242,6 +242,8 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	sandbox.GET("/log", h.SandboxLog)
 	sandbox.GET("/desktop", h.SandboxDesktopStatus)
 	sandbox.PUT("/desktop/control", h.SandboxDesktopControl)
+	sandbox.GET("/desktop/clipboard", h.SandboxDesktopClipboard)
+	sandbox.PUT("/desktop/clipboard", h.SandboxDesktopClipboard)
 }
 
 func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
@@ -295,7 +297,7 @@ func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
 }
 
 func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
-	// Browser reverse-proxy to sandbox consoles (require session when auth enabled).
+	// Browser reverse-proxy to the sandbox IDE (require session when auth enabled).
 	sandboxRoutes := r.Group("")
 	if h.Auth != nil {
 		sandboxRoutes.Use(h.Auth.SandboxRedirectMiddleware())
@@ -307,7 +309,6 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace,
 	}
 	sandboxRoutes.Match(methods, "/sandbox/:id/*path", h.ProjectSandboxAccess, h.SandboxProxy)
-	sandboxRoutes.Match(methods, "/sandbox-bridge/:id/*path", h.ProjectSandboxAccess, h.SandboxACPProxy)
 
 	// Preview proxy is intentionally outside SandboxRedirectMiddleware: iframe
 	// requests cannot carry cf_session; sessionId+port acts as the credential.

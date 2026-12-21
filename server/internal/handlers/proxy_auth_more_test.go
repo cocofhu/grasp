@@ -117,19 +117,3 @@ func TestSandboxMountPrefixAndCookieHelpers(t *testing.T) {
 		t.Fatal("login path should still auto login")
 	}
 }
-
-func TestShouldAutoLoginVibe(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/sandbox/1/acp/", nil)
-	if !shouldAutoLoginVibe(req, "/sandbox/1/acp") {
-		t.Fatal("no cookie should login")
-	}
-	req.AddCookie(&http.Cookie{Name: "key", Value: "x"})
-	if shouldAutoLoginVibe(req, "/sandbox/1/acp") {
-		t.Fatal("with cookie on non-login should skip")
-	}
-	login := httptest.NewRequest(http.MethodGet, "/sandbox/1/acp/login", nil)
-	login.AddCookie(&http.Cookie{Name: "key", Value: "x"})
-	if !shouldAutoLoginVibe(login, "/sandbox/1/acp") {
-		t.Fatal("login path should login")
-	}
-}

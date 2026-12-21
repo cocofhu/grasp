@@ -459,7 +459,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 	if w := h.do("GET", "/sandbox/abc/", nil); w.Code != 400 {
 		t.Fatalf("proxy bad id: %d", w.Code)
 	}
-	if w := h.do("GET", "/sandbox-bridge/abc/", nil); w.Code != 400 {
+	if w := h.do("GET", "/sandbox-bridge/abc/", nil); w.Code != 404 {
 		t.Fatalf("bridge proxy bad id: %d", w.Code)
 	}
 	if w := h.do("GET", "/sandbox-acp/abc/", nil); w.Code != 404 {
@@ -479,7 +479,7 @@ func TestSandboxProxyEndpoints(t *testing.T) {
 
 func TestSandboxProxySuccess(t *testing.T) {
 	h := newHarness(t)
-	// Upstream that both the code-server and acp proxies forward to.
+	// Only code-server has a generic browser mount.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 		w.Write([]byte("upstream-ok"))
@@ -515,8 +515,8 @@ func TestSandboxProxySuccess(t *testing.T) {
 		t.Fatalf("bridge proxy: %v", err)
 	}
 	resp2.Body.Close()
-	if resp2.StatusCode != 200 {
-		t.Fatalf("bridge proxy status: %d", resp2.StatusCode)
+	if resp2.StatusCode != 404 {
+		t.Fatalf("retired bridge proxy status: %d", resp2.StatusCode)
 	}
 }
 
@@ -598,14 +598,13 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	// Publish a non-loopback host in gateway endpoints (same port as the real
 	// upstream via /etc/hosts is unavailable in CI). Instead assert the
 	// service-layer resolver returns the full host:port from endpoints — that
-	// is the dial target SandboxProxy/SandboxACPProxy use.
+	// is the dial target SandboxProxy uses.
 	sbName := sandboxtest.LocalID("grasp-sb-nonloop")
 	wantIDE := "10.42.9.9:" + portStr
-	wantACP := "10.42.9.10:" + portStr
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     wantIDE,
-		"session": wantACP,
+		"session": "10.42.9.10:" + portStr,
 		"ssh":     "10.42.9.9:22",
 	})
 	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
@@ -626,16 +625,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	if strings.HasPrefix(ide, "127.0.0.1:") {
 		t.Fatalf("IDEUpstream must not fall back to 127.0.0.1, got %q", ide)
 	}
-	acp, err := h.h.Sbx.ACPUpstream(ctx, row.ID)
-	if err != nil {
-		t.Fatalf("ACPUpstream: %v", err)
-	}
-	if acp != wantACP {
-		t.Fatalf("ACPUpstream = %q, want non-loopback %q", acp, wantACP)
-	}
-	if strings.HasPrefix(acp, "127.0.0.1:") {
-		t.Fatalf("ACPUpstream must not fall back to 127.0.0.1, got %q", acp)
-	}
+
 }
 
 // closedLocalAddr binds 127.0.0.1:0 then closes so dials fail with
@@ -657,11 +647,10 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 	sbName := sandboxtest.LocalID("grasp-sb-unreach")
 	// Closed local ports → instant dial failure into ReverseProxy ErrorHandler.
 	dialIDE := closedLocalAddr(t)
-	dialACP := closedLocalAddr(t)
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     dialIDE,
-		"session": dialACP,
+		"session": "127.0.0.1:1",
 		"ssh":     "127.0.0.1:1",
 	})
 	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
@@ -700,7 +689,6 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 	id := uintToStr(row.ID)
 
 	assertFriendly(t, "/sandbox/"+id+"/", "IDE", dialIDE)
-	assertFriendly(t, "/sandbox-bridge/"+id+"/", "ACP", dialACP)
 }
 
 func TestMCPRPCEndpoint(t *testing.T) {

@@ -32,7 +32,7 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 	project := "project-with-model"
 	sandbox := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-lifecycle"), ProjectID: &project, ProjectOwner: "admin",
-		Profile: "M4Conversation", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
+		Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)

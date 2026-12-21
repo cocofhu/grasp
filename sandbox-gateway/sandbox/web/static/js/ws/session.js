@@ -104,7 +104,7 @@ export class BrowserSession {
             } catch (_) {
             }
             this._status(
-                '连接超时。请从 Grasp 沙箱控制台重新打开会话，并检查入口是否允许 WebSocket 连接。',
+                '连接超时。请重新打开会话，并检查入口是否允许 WebSocket 连接。',
                 false
             );
             this._setConn(false);

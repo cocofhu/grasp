@@ -13,7 +13,6 @@
   "routes": [
     "/api/sandboxes",
     "/sandbox/:id",
-    "/sandbox-bridge/:id",
     "/sandbox-inject/:id"
   ],
   "tables": [

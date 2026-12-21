@@ -14,7 +14,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	if _, err := s.ACPUpstream(ctx, 999); err == nil {
+	if _, _, _, err := s.acpConnection(ctx, 999); err == nil {
 		t.Fatal("missing row ACP")
 	}
 	if _, err := s.IDEUpstream(ctx, 999); err == nil {
@@ -36,9 +36,9 @@ func TestACPAndIDEUpstream(t *testing.T) {
 		"ssh":     "10.0.0.8:2222",
 	})
 
-	addr, err := s.ACPUpstream(ctx, row.ID)
-	if err != nil || addr != "10.0.0.8:34567" {
-		t.Fatalf("ACPUpstream: %q %v", addr, err)
+	addr, port, _, err := s.acpConnection(ctx, row.ID)
+	if err != nil || addr != "10.0.0.8" || port != 34567 {
+		t.Fatalf("SessionConnection: %q %v", addr, err)
 	}
 	ide, err := s.IDEUpstream(ctx, row.ID)
 	if err != nil || ide != "10.0.0.8:8080" {
@@ -46,12 +46,12 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	}
 
 	ds.fg.SetEndpoints(row.Name, map[string]string{"session": "[::1]:12345"})
-	if got, err := s.ACPUpstream(ctx, row.ID); err != nil || got != "[::1]:12345" {
+	if got, port, _, err := s.acpConnection(ctx, row.ID); err != nil || got != "::1" || port != 12345 {
 		t.Fatalf("changed session address: %q %v", got, err)
 	}
 	for _, malformed := range []string{"invalid", ":1234", "localhost:0", "localhost:65536", "localhost:x"} {
 		ds.fg.SetEndpoints(row.Name, map[string]string{"session": malformed})
-		if got, err := s.ACPUpstream(ctx, row.ID); err == nil || got != "" {
+		if got, _, _, err := s.acpConnection(ctx, row.ID); err == nil || got != "" {
 			t.Fatalf("invalid session address %q accepted as %q", malformed, got)
 		}
 	}

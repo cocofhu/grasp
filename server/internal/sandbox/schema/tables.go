@@ -21,7 +21,6 @@ type Sandbox struct {
 	GitBindingsFingerprint string `json:"-"`
 	ID                     uint   `gorm:"primaryKey" json:"id"`
 	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // gateway allocation ID or start reservation
-	Profile                string `json:"profile"`
 
 	Status     models.SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
 	StartState models.SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`

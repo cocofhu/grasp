@@ -68,7 +68,7 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("live-dsh"), SupportsACP: true, Token: "fixture", Status: "running", Profile: "agentA"}
+	sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("live-dsh"), SupportsACP: true, Token: "fixture", Status: "running"}
 	if err := conversation.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 			if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("old-live-route"), SupportsACP: true, Token: "fixture", Status: "running", Profile: "agentA"}
+			sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("old-live-route"), SupportsACP: true, Token: "fixture", Status: "running"}
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}

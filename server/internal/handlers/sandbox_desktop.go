@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/gateway"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
@@ -101,4 +103,56 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 	}
 	h.Sbx.TouchActivity(row.ID)
 	c.JSON(http.StatusOK, st)
+}
+
+// SandboxDesktopClipboard shares the VNC clipboard transport. Browsers can
+// submit text and read ownership metadata without a generic Runtime proxy.
+func (h *Handlers) SandboxDesktopClipboard(c *gin.Context) {
+	if h.Auth != nil {
+		if _, ok := h.Auth.RequireSession(c); !ok {
+			return
+		}
+	}
+	row, ok := h.desktopSandbox(c)
+	if !ok {
+		return
+	}
+	if !h.canWriteSandboxClipboard(row, sessionUsername(c)) {
+		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": row.ID}))
+		return
+	}
+	var session gateway.BridgeSession
+	var state gateway.DesktopClipboardState
+	var err error
+	ctx := c.Request.Context()
+	if c.Request.Method == http.MethodPut {
+		const maxText = 128 << 10
+		var body struct {
+			Text string `json:"text"`
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 6*maxText+1024)
+		if c.ShouldBindJSON(&body) != nil || body.Text == "" || len(body.Text) > maxText {
+			writeError(c, errInvalidRequestBody)
+			return
+		}
+		state, err = h.Sbx.SetDesktopClipboard(ctx, row.ID, &session, body.Text)
+	} else {
+		var after gateway.DesktopClipboardState
+		if token := c.Query("after"); token != "" {
+			generation, revision, _ := strings.Cut(token, ":")
+			n, parseErr := strconv.ParseUint(revision, 10, 64)
+			if parseErr != nil || generation == "" {
+				writeError(c, errInvalidRequestBody)
+				return
+			}
+			after.Generation, after.Revision = generation, n
+		}
+		state, err = h.Sbx.DesktopClipboardState(ctx, row.ID, &session, after)
+	}
+	if err != nil {
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopStatusUnavailable, "desktop clipboard unavailable", nil))
+		return
+	}
+	h.Sbx.TouchActivity(row.ID)
+	c.JSON(http.StatusOK, state)
 }

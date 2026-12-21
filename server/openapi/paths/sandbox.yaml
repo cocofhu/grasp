@@ -232,6 +232,60 @@
       '409': {$ref: '#/components/responses/SandboxReadFailure'}
       '502': {$ref: '#/components/responses/SandboxReadFailure'}
       '503': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/{id}/desktop/clipboard:
+  get:
+    operationId: getSandboxClipboardState
+    tags: [sandbox]
+    summary: Read the clipboard revision without returning its contents
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+      - name: after
+        in: query
+        description: Wait for a change after the given generation and revision separated by a colon.
+        schema: {type: string}
+    responses:
+      '200':
+        description: Clipboard ownership metadata for the project owner.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxClipboardState'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+  put:
+    operationId: setSandboxClipboard
+    tags: [sandbox]
+    summary: Write text to the project desktop clipboard
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [text]
+            properties:
+              text: {type: string, minLength: 1, description: Up to 128 KiB of UTF-8 text.}
+    responses:
+      '200':
+        description: Clipboard ownership metadata for the project owner.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxClipboardState'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
 /sandbox-inject/{id}:
   servers: [{url: /}]
   parameters:
@@ -375,120 +429,6 @@
     responses:
       '302': {$ref: '#/components/responses/SandboxProxyLogin'}
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-/sandbox-bridge/{id}/{path}:
-  servers: [{url: /}]
-  parameters:
-    - {$ref: '#/components/parameters/SandboxReadID'}
-    - name: path
-      in: path
-      required: true
-      description: Terminal catch-all path forwarded to the workload, including nested segments.
-      schema: {type: string}
-  get:
-    operationId: sandboxACPProxyGet
-    tags: [sandbox]
-    summary: Forward GET to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-  head:
-    operationId: sandboxACPProxyHead
-    tags: [sandbox]
-    summary: Forward HEAD to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-  post:
-    operationId: sandboxACPProxyPost
-    tags: [sandbox]
-    summary: Forward POST to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-  put:
-    operationId: sandboxACPProxyPut
-    tags: [sandbox]
-    summary: Forward PUT to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-  patch:
-    operationId: sandboxACPProxyPatch
-    tags: [sandbox]
-    summary: Forward PATCH to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-  delete:
-    operationId: sandboxACPProxyDelete
-    tags: [sandbox]
-    summary: Forward DELETE to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
-      default:
-        description: The workload response with the existing proxy header and cookie handling.
-  options:
-    operationId: sandboxACPProxyOptions
-    tags: [sandbox]
-    summary: Read the ACP bridge proxy preflight response
-    security: []
-    responses:
-      '204': {$ref: '#/components/responses/SandboxProxyPreflight'}
-  trace:
-    operationId: sandboxACPProxyTrace
-    tags: [sandbox]
-    summary: Forward TRACE to the sandbox ACP bridge
-    security: [{InstallationSession: []}]
-    responses:
-      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}

@@ -1,5 +1,5 @@
 /**
- * Grasp 控制台以 iframe 内嵌 AgentChat（同源 /sandbox-bridge/:id/）时的握手：
+ * 独立 AgentChat 在同源 iframe 中的主题和就绪通知：
  * 主题由宿主决定（#theme= 首屏 + grasp-embed:theme 后续切换），页面就绪后回报宿主，
  * 宿主据此撤掉加载遮罩，而不是等 iframe load（load 要等全部子资源）。
  */

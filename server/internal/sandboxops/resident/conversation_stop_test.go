@@ -192,7 +192,7 @@ func TestRestoreProjectRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	saved := f.recovery(t)
-	if len(saved.RecoveryPoints) != 1 || saved.Profile != "" || saved.ProjectID == nil || *saved.ProjectID != "project" || saved.ProjectOwner != "alice" {
+	if len(saved.RecoveryPoints) != 1 || saved.ProjectID == nil || *saved.ProjectID != "project" || saved.ProjectOwner != "alice" {
 		t.Fatalf("bad save: %+v", saved)
 	}
 	f.resume(t)

@@ -2090,11 +2090,10 @@ schemas:
       message: {type: string}
   SandboxView:
     type: object
-    required: [id, name, profile, status, createdAt, updatedAt, containerStatus, keepAlive, busy, connected, hasCodeServer, hasAcp]
+    required: [id, name, status, createdAt, updatedAt, containerStatus, keepAlive, busy, connected, hasCodeServer, hasAcp]
     properties:
       id: {type: integer}
       name: {type: string}
-      profile: {type: string}
       status: {type: string}
       keepAlive: {type: boolean}
       projectId: {type: string}
@@ -2132,6 +2131,13 @@ schemas:
       stopped: {type: integer, minimum: 0}
       skipped: {type: integer, minimum: 0}
       failed: {type: integer, minimum: 0}
+  SandboxClipboardState:
+    type: object
+    required: [generation, revision, owned]
+    properties:
+      generation: {type: string}
+      revision: {type: integer, minimum: 0}
+      owned: {type: boolean}
   SandboxDesktopStatus:
     type: object
     required: [mode, shellReady, agentActive, holder, apps]

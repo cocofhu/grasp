@@ -754,7 +754,6 @@ export interface components {
         SandboxView: {
             id: number;
             name: string;
-            profile: string;
             status: string;
             keepAlive: boolean;
             projectId?: string;
@@ -792,6 +791,11 @@ export interface components {
             stopped: number;
             skipped: number;
             failed: number;
+        };
+        SandboxClipboardState: {
+            generation: string;
+            revision: number;
+            owned: boolean;
         };
         SandboxDesktopStatus: {
             /** @description Current bundle mode such as desktop or browser. */

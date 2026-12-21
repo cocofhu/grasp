@@ -253,10 +253,10 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	t.Cleanup(bridge.Close)
 	hn.fg.SeedSession("catalog-conversation-sandbox", bridge.Listener.Addr().String())
 	sandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("catalog-conversation-sandbox"), ProjectID: &project, ProjectOwner: "admin",
-		Profile: visitWireAgent, Status: models.SandboxStatusRunning,
+		Status:      models.SandboxStatusRunning,
 		SupportsACP: true, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
-	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: visitWireAgent,
 		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning})
 
 	preview := hn.h.Preview.(*preview.Service)

@@ -52,7 +52,7 @@ if (!domOk) {
     });
     if (statusEl) {
         statusEl.textContent =
-            '页面加载不完整，请刷新 Grasp 沙箱控制台。';
+            '页面加载不完整，请刷新页面。';
         setHeaderConnLive(statusEl, false);
     }
 }

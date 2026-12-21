@@ -794,7 +794,7 @@
         "title": "沙箱详情",
         "sectionMeta": "元数据",
         "sectionProxy": "平台代理 URL",
-        "sectionProxyHint": "登录 Grasp 后可访问会话、编辑器和远程桌面。",
+        "sectionProxyHint": "登录 Grasp 后可访问编辑器和远程桌面。",
         "loadFailed": "加载沙箱详情失败",
         "copy": "复制",
         "copied": "已复制",
@@ -802,7 +802,6 @@
         "fields": {
           "id": "id",
           "name": "name",
-          "profile": "profile",
           "status": "status",
           "ttl": "空闲回收倒计时",
           "source": "项目",
@@ -810,7 +809,6 @@
           "error": "error"
         },
         "proxy": {
-          "session": "session",
           "ide": "ide",
           "vnc": "VNC WS",
           "openPreview": "打开预览"
@@ -823,7 +821,6 @@
       "tabs": {
         "terminal": "终端",
         "ide": "IDE",
-        "acp": "Agent",
         "novnc": "浏览器",
         "computer": "电脑",
         "log": "日志"
@@ -835,10 +832,8 @@
       },
       "ideUnavailable": "该沙箱镜像未提供 code-server，无法内嵌 IDE。可使用终端标签进行操作。",
       "ideLoading": "正在启动 IDE",
-      "acpNativeUnavailable": "该沙箱未提供 ACP 桥接服务，无法内嵌 ACP 页面。",
-      "acpLoading": "正在连接 ACP",
       "novncUnavailable": "未启动浏览器组件",
-      "novncUnavailableHint": "当前沙箱的预览栈未启动或画面启动失败。可使用终端 / ACP 标签操作。",
+      "novncUnavailableHint": "当前沙箱的预览未启动或加载失败。可切换到终端继续操作。",
       "novncConnecting": "正在检测浏览器组件…",
       "novncOpen": "打开",
       "novncAddressPlaceholder": "about:blank",
@@ -1238,7 +1233,6 @@
           "meta": "确认摘要后一次性创建。取消或关闭不会落库。MCP / Rules 等能力可在创建后于 Studio 配置。",
           "name": "名称",
           "template": "模板",
-          "acp": "Agent",
           "authReminder": "鉴权提醒",
           "authReminderDetail": "运行前需配置鉴权，可在 Studio Env 补全。此提醒不阻止创建。",
           "modelSource_configuration": "模型配置",

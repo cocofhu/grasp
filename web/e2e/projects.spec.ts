@@ -530,7 +530,7 @@ test('wake and keep-alive affect the project sandbox while close and restart tar
       expect(request.postDataJSON()).toEqual({ keepAlive: true })
       sandbox.keepAlive = true
     }
-    await route.fulfill({ json: { ...sandbox, profile: 'test', busy: false, hasAcp: true, createdAt: '', updatedAt: '' } })
+    await route.fulfill({ json: { ...sandbox, busy: false, hasAcp: true, createdAt: '', updatedAt: '' } })
   })
   await routeApi(page, '**/api/conversations**', async route => {
     const path = new URL(route.request().url()).pathname

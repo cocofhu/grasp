@@ -15,7 +15,7 @@ func TestM4SandboxPasswordHTTPContract(t *testing.T) {
 	c := newM4HTTPContract(t, h)
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, h, &sandboxschema.Sandbox{
-		ID: 111, ProjectID: new("project-111"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-password"), Profile: "fixture-agent",
+		ID: 111, ProjectID: new("project-111"), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-password"),
 		Status:      models.SandboxStatusStopped,
 		SupportsACP: true, SupportsIDE: true,
 		Token: "fixture-value", CreatedAt: stamp, UpdatedAt: stamp,

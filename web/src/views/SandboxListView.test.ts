@@ -44,7 +44,6 @@ const LIST_ROW: SandboxView = {
   id: 7,
   name: 'sb-7f3a',
   projectId: 'project-a',
-  profile: 'default',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -167,7 +166,7 @@ describe('SandboxListView platform links', () => {
     const text = modal.text()
     expect(text).toContain('project-a')
     expect(text).toContain('/sandbox-vnc/7/ws')
-    expect(modal.get('[data-testid="sandbox-proxy-session"]').text()).toContain('/sandbox-bridge/7/')
+    expect(modal.find('[data-testid="sandbox-proxy-session"]').exists()).toBe(false)
     expect(modal.get('[data-testid="sandbox-proxy-ide"]').text()).toContain('/sandbox/7/?folder=/root/workspace')
     expect(text).toContain('打开预览')
     expect(text).not.toContain('203.0.113.10')
@@ -194,7 +193,7 @@ describe('SandboxListView platform links', () => {
     await flushPromises()
     const text = wrapper.get('[data-testid="sandbox-detail-modal"]').text()
     expect(text).toContain('/sandbox-vnc/7/ws')
-    expect(text).toContain('/sandbox-bridge/7/')
+    expect(text).not.toContain('/sandbox-bridge/')
     expect(text).toContain('/sandbox/7/')
     expect(text).not.toContain('203.0.113.10')
     expect(text).not.toContain(DETAIL.password)

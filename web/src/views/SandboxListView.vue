@@ -153,7 +153,6 @@ function sourceText(s: SandboxView): string {
 
 function proxyPaths(id: number) {
   return [
-    { key: 'session', label: t('pages.sandboxes.detail.proxy.session'), value: api.sandboxBridgeUrl(id) },
     { key: 'ide', label: t('pages.sandboxes.detail.proxy.ide'), value: api.sandboxIdeUrl(id) },
     { key: 'vnc', label: t('pages.sandboxes.detail.proxy.vnc'), value: `/sandbox-vnc/${id}/ws`, preview: true },
   ]
@@ -165,7 +164,6 @@ const detailMetaRows = computed(() => {
   const rows = [
     { key: 'id', label: t('pages.sandboxes.detail.fields.id'), value: String(s.id), plain: false, error: false },
     { key: 'name', label: t('pages.sandboxes.detail.fields.name'), value: s.name, plain: false, error: false },
-    { key: 'profile', label: t('pages.sandboxes.detail.fields.profile'), value: s.profile, plain: false, error: false },
     { key: 'status', label: t('pages.sandboxes.detail.fields.status'), value: statusOf(s).label, plain: true, error: false },
     { key: 'ttl', label: t('pages.sandboxes.detail.fields.ttl'), value: ttl(s), plain: true, error: false },
     { key: 'source', label: t('pages.sandboxes.detail.fields.source'), value: sourceText(s), plain: true, error: false },
@@ -457,7 +455,6 @@ onBeforeUnmount(() => {
                 <Icon name="terminal" :size="13" class="shrink-0 text-accent-2" />
                 <span class="truncate" :title="s.name">{{ s.name }}</span>
               </div>
-              <div class="mt-1 text-[12px] text-txt2">{{ s.profile }}</div>
             </div>
             <span class="chip sandbox-status shrink-0" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
           </div>
@@ -521,7 +518,6 @@ onBeforeUnmount(() => {
           <thead class="border-b border-line/80 text-[11px] uppercase tracking-wider text-txt3">
             <tr>
               <th class="px-4 py-3 font-medium">{{ t('common.table.sandbox') }}</th>
-              <th class="px-4 py-3 font-medium">{{ t('common.table.agent') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.source') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.status') }}</th>
               <th class="px-4 py-3 font-medium">{{ t('common.table.recycleCountdown') }}</th>
@@ -534,9 +530,6 @@ onBeforeUnmount(() => {
               <tr v-for="n in SKELETON_ROWS" :key="'skel-' + n" class="border-b border-line/60 last:border-0">
                 <td class="px-4 py-2.5">
                   <div class="h-3.5 w-[85%] rounded bg-elevated animate-pulse" />
-                </td>
-                <td class="px-4 py-2.5">
-                  <div class="h-3 w-[60%] rounded bg-elevated animate-pulse" />
                 </td>
                 <td class="px-4 py-2.5">
                   <div class="h-3 w-[70%] rounded bg-elevated animate-pulse" />
@@ -556,7 +549,7 @@ onBeforeUnmount(() => {
               </tr>
             </template>
             <tr v-else-if="loadDenied">
-              <td colspan="7" class="px-4 py-10 text-center">
+              <td colspan="6" class="px-4 py-10 text-center">
                 <div role="status" data-testid="sandbox-list-denied" class="px-5 py-8">
                   <Icon name="lock" :size="22" class="mx-auto mb-3 text-warn" />
                   <h3 class="text-sm font-semibold text-txt">{{ t('common.asyncState.permissionDeniedTitle') }}</h3>
@@ -568,7 +561,7 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-else-if="initialLoadFailed">
-              <td colspan="7" class="px-4 py-10 text-center">
+              <td colspan="6" class="px-4 py-10 text-center">
                 <div role="status" data-testid="sandbox-list-failed" class="px-5 py-8">
                   <h3 class="text-sm font-semibold text-txt">{{ t('common.asyncState.loadFailedTitle') }}</h3>
                   <p class="mt-1 text-xs text-txt2">{{ t('common.asyncState.loadFailedDesc') }}</p>
@@ -579,12 +572,12 @@ onBeforeUnmount(() => {
               </td>
             </tr>
             <tr v-else-if="!rows.length">
-              <td colspan="7" class="px-4 py-10 text-center text-sm text-txt3">
+              <td colspan="6" class="px-4 py-10 text-center text-sm text-txt3">
                 {{ t('pages.sandboxes.empty') }}
               </td>
             </tr>
             <tr v-else-if="!filteredRows.length">
-              <td colspan="7" class="px-4 py-10 text-center text-sm text-txt3">
+              <td colspan="6" class="px-4 py-10 text-center text-sm text-txt3">
                 {{ t('pages.sandboxes.noMatching') }}
               </td>
             </tr>
@@ -595,7 +588,6 @@ onBeforeUnmount(() => {
                     <Icon name="terminal" :size="13" class="text-accent-2" />{{ s.name }}
                   </div>
                 </td>
-                <td class="px-4 py-2.5 text-txt2">{{ s.profile }}</td>
                 <td class="px-4 py-2.5">
                   <span class="text-[12px] text-txt3">{{ sourceText(s) }}</span>
                 </td>

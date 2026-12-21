@@ -89,13 +89,21 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 	assertNoWSUpgrade(t, w)
 }
 
-func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
+func TestProductionSandboxClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
 	defer platform.Close()
 	var calls atomic.Int32
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/login" {
+			http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "desktop", Path: "/"})
+			return
+		}
+		if cookie, err := r.Cookie("agentchat_session"); err != nil || cookie.Value != "desktop" {
+			http.Error(w, "session", http.StatusUnauthorized)
+			return
+		}
 		if r.URL.Path != "/api/desktop/clipboard" {
 			http.NotFound(w, r)
 			return
@@ -117,12 +125,12 @@ func TestProductionSandboxACPClipboardRequiresProjectOwner(t *testing.T) {
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		row := sandboxschema.Sandbox{Name: sandboxtest.LocalID(session.ID), SupportsACP: true, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
+		row := sandboxschema.Sandbox{Name: sandboxtest.LocalID(session.ID), Token: "desktop", SupportsACP: true, Status: "running", ProjectID: new(session.ID), ProjectOwner: owner}
 		hn.fg.SeedSession(row.Name, net.JoinHostPort(host, strconv.Itoa(port)))
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-		endpoint := platform.URL + "/sandbox-bridge/" + uintToStr(row.ID) + "/api/desktop/clipboard"
+		endpoint := platform.URL + "/api/sandboxes/" + uintToStr(row.ID) + "/desktop/clipboard"
 		for _, tc := range []struct {
 			method string
 			body   io.Reader

@@ -19,7 +19,6 @@ type Resident struct {
 	GitBindingsFingerprint string `json:"-"`
 	ID                     uint   `json:"id"`
 	Name                   string `json:"name"`
-	Profile                string `json:"profile"`
 
 	Status     models.SandboxStatus     `json:"status"`
 	StartState models.SandboxStartState `json:"-"`

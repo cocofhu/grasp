@@ -14,8 +14,6 @@ import '@xterm/xterm/css/xterm.css'
 import { api, type SandboxView } from '@/lib/api/api'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useDesktopImage } from '@/lib/composables/useDesktopImage'
-import { theme } from '@/lib/shared/theme'
-import { EMBED_THEME_MESSAGE } from '@/lib/inbox/embedChat'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,7 +23,7 @@ const showSessionPeek = ref(false)
 const metaLoading = ref(true)
 const id = Number(route.params.id)
 
-const CONSOLE_TABS = ['terminal', 'ide', 'acp', 'novnc', 'computer', 'log'] as const
+const CONSOLE_TABS = ['terminal', 'ide', 'novnc', 'computer', 'log'] as const
 type ConsoleTab = (typeof CONSOLE_TABS)[number]
 
 function initialConsoleTab(): ConsoleTab {
@@ -44,22 +42,12 @@ const tab = ref<ConsoleTab>(initialConsoleTab())
 const novncMounted = ref(false)
 const computerMounted = ref(false)
 const ideMounted = ref(false)
-const acpMounted = ref(false)
 /** First iframe `load` — keep-alive tab switches must not replay loading. */
 const ideLoaded = ref(false)
-const acpLoaded = ref(false)
 /** Bumped on stuck-retry so the iframe remounts without tearing down keep-alive on tab switch. */
 const ideFrameKey = ref(0)
-const acpFrameKey = ref(0)
 /** Boot-class HardLoadLayer threshold (not the short REST 10s). */
 const IFRAME_BOOT_STUCK_MS = 60_000
-/** Must match sandbox web static/js/app/embed.js READY_MESSAGE. */
-const AGENTCHAT_READY_MESSAGE = 'grasp:agentchat-ready'
-const acpFrame = ref<HTMLIFrameElement | null>(null)
-/** Theme baked into the iframe URL at mount; later switches go over postMessage so the frame never reloads. */
-const acpFrameTheme = ref(theme.value)
-const acpSrc = computed(() => `${api.sandboxBridgeUrl(id)}#theme=${acpFrameTheme.value}`)
-
 function leaveComputerTab() {
   if (tab.value === 'computer') tab.value = 'novnc'
 }
@@ -78,7 +66,6 @@ watch(desktopImage, (desktop) => {
 const tabItems = computed(() => [
   { k: 'terminal', l: t('pages.sandboxConsole.tabs.terminal'), i: 'terminal' },
   { k: 'ide', l: t('pages.sandboxConsole.tabs.ide'), i: 'stage-ide' },
-  { k: 'acp', l: t('pages.sandboxConsole.tabs.acp'), i: 'robot' },
   // A ?tab=computer link opens 电脑 before the probe answers; onBrowser switches it back.
   desktopImage.value || tab.value === 'computer'
     ? { k: 'computer', l: t('pages.sandboxConsole.tabs.computer'), i: 'monitor' }
@@ -216,63 +203,31 @@ function sendResize() {
 const ideUnavailable = computed(
   () => !metaLoading.value && !!sandbox.value && sandbox.value.hasCodeServer === false,
 )
-const acpUnavailable = computed(
-  () => !metaLoading.value && !!sandbox.value && sandbox.value.hasAcp === false,
-)
 const showIdeLoading = computed(
   () => tab.value === 'ide' && !ideUnavailable.value && !ideLoaded.value,
 )
-const showAcpLoading = computed(
-  () => tab.value === 'acp' && !acpUnavailable.value && !acpLoaded.value,
-)
-
 function onIdeLoad() {
   ideLoaded.value = true
-}
-function onAcpLoad() {
-  acpLoaded.value = true
 }
 function retryIde() {
   ideLoaded.value = false
   ideFrameKey.value += 1
 }
-function retryAcp() {
-  acpLoaded.value = false
-  acpFrameTheme.value = theme.value
-  acpFrameKey.value += 1
-}
-function postAcpTheme() {
-  acpFrame.value?.contentWindow?.postMessage({ type: EMBED_THEME_MESSAGE, theme: theme.value }, window.location.origin)
-}
-// AgentChat announces itself once its UI is wired; iframe `load` also waits
-// for every subresource, so it stays as the fallback only.
-function onAcpMessage(e: MessageEvent) {
-  const win = acpFrame.value?.contentWindow
-  if (!win || e.source !== win || e.origin !== window.location.origin) return
-  if ((e.data as { type?: unknown } | null)?.type !== AGENTCHAT_READY_MESSAGE) return
-  acpLoaded.value = true
-  postAcpTheme()
-}
-watch(theme, postAcpTheme)
-
 watch(tab, (t) => {
   if (t === 'terminal') nextTick(() => { initTerminal(); doFit() })
   if (t === 'ide') ideMounted.value = true
-  if (t === 'acp') acpMounted.value = true
   if (t === 'novnc') novncMounted.value = true
   if (t === 'computer') computerMounted.value = true
   if (t === 'log') fetchLog()
 })
 
 onMounted(async () => {
-  window.addEventListener('message', onAcpMessage)
   tab.value = initialConsoleTab()
   if (isMobile.value) {
     await loadMeta()
     return
   }
   if (tab.value === 'ide') ideMounted.value = true
-  if (tab.value === 'acp') acpMounted.value = true
   if (tab.value === 'novnc') novncMounted.value = true
   if (tab.value === 'computer') computerMounted.value = true
   await loadMeta()
@@ -289,7 +244,6 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (metaPoll) clearInterval(metaPoll)
-  window.removeEventListener('message', onAcpMessage)
   ro?.disconnect()
   ws?.close()
   term?.dispose()
@@ -350,7 +304,6 @@ onBeforeUnmount(() => {
         <Icon name="arrow-left" :size="15" />{{ t('pages.sandboxConsole.back') }}
       </button>
       <span class="min-w-0 truncate text-[13px] font-medium text-txt" :title="sandboxTitle">{{ sandboxTitle }}</span>
-      <span v-if="sandbox?.profile" class="chip shrink-0 border-line text-txt3">{{ sandbox.profile }}</span>
       <SlidingTabs :value="tab" class="ml-4 flex shrink-0 gap-1 whitespace-nowrap" indicator-class="rounded bg-accent-dim">
         <button
           v-for="item in tabItems"
@@ -402,38 +355,6 @@ onBeforeUnmount(() => {
           :stuck-after-ms="IFRAME_BOOT_STUCK_MS"
           :stage="t('pages.sandboxConsole.ideLoading')"
           @retry="retryIde"
-        />
-      </div>
-
-      <!-- Runtime session UI -->
-      <div
-        v-show="tab === 'acp'"
-        class="relative h-full"
-        :aria-busy="showAcpLoading ? 'true' : 'false'"
-        data-testid="sandbox-console-acp-pane"
-      >
-        <iframe
-          v-if="acpMounted && sandbox?.hasAcp"
-          ref="acpFrame"
-          :key="acpFrameKey"
-          :src="acpSrc"
-          class="h-full w-full border-0 bg-base"
-          title="ACP bridge"
-          @load="onAcpLoad"
-        />
-        <div
-          v-else-if="acpMounted && acpUnavailable"
-          class="flex h-full items-center justify-center px-6 text-center text-sm text-txt3"
-          data-testid="sandbox-console-acp-unavailable"
-        >
-          {{ t('pages.sandboxConsole.acpNativeUnavailable') }}
-        </div>
-        <HardLoadLayer
-          v-if="showAcpLoading"
-          overlay
-          :stuck-after-ms="IFRAME_BOOT_STUCK_MS"
-          :stage="t('pages.sandboxConsole.acpLoading')"
-          @retry="retryAcp"
         />
       </div>
 

@@ -60,7 +60,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
 		t.Fatal("ACP fell back to a retired adapter")
 	}
-	if _, err := s.ACPUpstream(context.Background(), row.ID); err == nil {
+	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
 		t.Fatal("ACP proxy fell back to a retired adapter")
 	}
 	if _, err := s.IDEUpstream(context.Background(), row.ID); err == nil {
@@ -78,7 +78,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	}
 }
 
-func TestACPUpstreamResolvesMissingSessionOnce(t *testing.T) {
+func TestSessionConnectionResolvesMissingSessionOnce(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
@@ -93,7 +93,7 @@ func TestACPUpstreamResolvesMissingSessionOnce(t *testing.T) {
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if addr, err := s.ACPUpstream(t.Context(), row.ID); err == nil || addr != "" || calls.Load() != 1 {
+	if addr, _, _, err := s.acpConnection(t.Context(), row.ID); err == nil || addr != "" || calls.Load() != 1 {
 		t.Fatalf("missing session resolved to %q, err=%v, requests=%d", addr, err, calls.Load())
 	}
 }

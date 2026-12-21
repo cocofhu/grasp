@@ -17,7 +17,6 @@ const mockPick = {
 const mockSandbox = {
   id: 42,
   name: 'e2e-sandbox',
-  profile: 'Conversation',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -95,7 +94,6 @@ let mockSandboxes = [
     ...mockSandbox,
     id: 48,
     name: 'project-629ec231',
-    profile: 'Codex',
     status: 'running',
     busy: false,
     createdAt: '2026-11-22T17:39:21Z',
@@ -106,7 +104,6 @@ let mockSandboxes = [
     ...mockSandbox,
     id: 49,
     name: 'project-4075299e',
-    profile: 'Claude Code',
     status: 'running',
     busy: true,
     createdAt: '2026-11-22T17:39:05Z',
@@ -117,7 +114,6 @@ let mockSandboxes = [
     ...mockSandbox,
     id: 50,
     name: 'project-a3d66ebb',
-    profile: 'OpenCode',
     status: 'creating',
     containerStatus: 'starting',
     busy: true,
@@ -290,7 +286,7 @@ export default defineConfig({
           }
 
 
-          if (req.url?.startsWith('/sandbox-bridge/') || req.url?.startsWith('/sandbox/')) {
+          if (req.url?.startsWith('/sandbox/')) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             res.end('<!doctype html><title>e2e stub</title><body>ok</body>')
             return

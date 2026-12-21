@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -267,81 +266,25 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 		c.String(http.StatusNotFound, "no code-server for this sandbox")
 		return
 	}
-	h.serveSandboxUpstream(c, id, "IDE", dialAddr, row.Token)
+	h.serveSandboxIDE(c, id, dialAddr, row.Token)
 }
 
-// SandboxACPProxy serves the Runtime session UI under /sandbox-bridge/:id/.
-// The mount is stripped before forwarding requests to the session stream.
-func (h *Handlers) SandboxACPProxy(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
-	if !ok {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	row, err := h.Sbx.ConnectionRecord(id)
-	if err != nil || !row.SupportsACP {
-		c.String(http.StatusNotFound, "no ACP bridge for this sandbox")
-		return
-	}
-	if path.Clean(c.Param("path")) == "/api/desktop/clipboard" {
-		if h.Auth != nil {
-			if _, ok := h.Auth.RequireSession(c); !ok {
-				return
-			}
-		}
-		if !h.canWriteSandboxClipboard(row, sessionUsername(c)) {
-			c.String(http.StatusNotFound, "sandbox not found")
-			return
-		}
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-	dialAddr, uerr := h.Sbx.ACPUpstream(ctx, id)
-	if uerr != nil || strings.TrimSpace(dialAddr) == "" {
-		c.String(http.StatusNotFound, "no ACP bridge for this sandbox")
-		return
-	}
-	h.serveSandboxUpstream(c, id, "ACP", dialAddr, row.Token)
-}
-
-// serveSandboxUpstream reverse-proxies the current request to dialAddr
-// (host:port), stripping the gin mount prefix and rewriting Origin / Host so
-// code-server and acp-bridge same-origin checks pass. On dial failure the
-// iframe receives a dark-theme friendly error page (not a bare edge 502).
-// For IDE/ACP channels, password (sandbox Token) triggers upstream auto-login
-// before the reverse proxy runs (remote-dev SandboxProxy / VibeCodingProxy).
-func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel, dialAddr, password string) {
+// serveSandboxIDE mounts code-server at the project's IDE path.
+func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dialAddr, password string) {
 	h.Sbx.TouchActivity(sandboxID)
-	idStr := strconv.FormatUint(uint64(sandboxID), 10)
-	acpMount := "/sandbox-bridge/" + idStr
+	mountPrefix := sandboxMountPrefix(sandboxID)
 	if strings.TrimSpace(password) != "" {
-		switch channel {
-		case "IDE":
-			if isWebSocketUpgrade(c.Request) {
-				cookies, loginErr := forceUpstreamLogin(c.Request.Context(), dialAddr, password)
-				if loginErr != nil {
-					log.Warn().Err(loginErr).Uint("sandboxId", sandboxID).
-						Str("upstream", dialAddr).Msg("code-server WS force login failed")
-				} else {
-					applyUpstreamLoginCookies(c, sandboxMountPrefix(sandboxID), cookies)
-				}
-			} else if err := autoLoginCodeServer(c, sandboxID, dialAddr, password); err != nil {
-				log.Warn().Err(err).Uint("sandboxId", sandboxID).
-					Str("upstream", dialAddr).Msg("code-server auto login failed")
+		if isWebSocketUpgrade(c.Request) {
+			cookies, loginErr := forceUpstreamLogin(c.Request.Context(), dialAddr, password)
+			if loginErr != nil {
+				log.Warn().Err(loginErr).Uint("sandboxId", sandboxID).
+					Str("upstream", dialAddr).Msg("code-server WS force login failed")
+			} else {
+				applyUpstreamLoginCookies(c, sandboxMountPrefix(sandboxID), cookies)
 			}
-		case "ACP":
-			if isWebSocketUpgrade(c.Request) {
-				cookies, loginErr := forceVibeLogin(c.Request.Context(), dialAddr, password)
-				if loginErr != nil {
-					log.Warn().Err(loginErr).Uint("sandboxId", sandboxID).
-						Str("upstream", dialAddr).Msg("ACP WS force login failed")
-				} else {
-					applyUpstreamLoginCookies(c, acpMount, cookies)
-				}
-			} else if err := autoLoginVibeCoding(c, sandboxID, acpMount, dialAddr, password); err != nil {
-				log.Warn().Err(err).Uint("sandboxId", sandboxID).
-					Str("upstream", dialAddr).Msg("ACP auto login failed")
-			}
+		} else if err := autoLoginCodeServer(c, sandboxID, dialAddr, password); err != nil {
+			log.Warn().Err(err).Uint("sandboxId", sandboxID).
+				Str("upstream", dialAddr).Msg("code-server auto login failed")
 		}
 	}
 
@@ -368,11 +311,11 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 			ExpectContinueTimeout: 1 * time.Second,
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", channel).
+			log.Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", "IDE").
 				Str("upstream", dialAddr).Msg("sandbox upstream unreachable")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(sandboxProxyErrorHTML(lang.FromAcceptLanguage(r.Header.Get("Accept-Language")), channel, dialAddr, err)))
+			_, _ = w.Write([]byte(sandboxProxyErrorHTML(lang.FromAcceptLanguage(r.Header.Get("Accept-Language")), "IDE", dialAddr, err)))
 		},
 	}
 
@@ -380,21 +323,11 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 	for k, vv := range c.Request.URL.Query() {
 		clientQ[k] = append([]string(nil), vv...)
 	}
-	mountPrefix := ""
-	switch channel {
-	case "IDE":
-		mountPrefix = sandboxMountPrefix(sandboxID)
-	case "ACP":
-		mountPrefix = acpMount
-	}
-
 	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
 		host := pr.Out.Host
 		pr.SetURL(target)
 		pr.Out.Host = host
-		if channel == "IDE" {
-			mergeUpstreamQuery(pr.Out, clientQ)
-		}
+		mergeUpstreamQuery(pr.Out, clientQ)
 		forwardCookiesToUpstream(pr.Out)
 		if ip, _, splitErr := net.SplitHostPort(pr.In.RemoteAddr); splitErr == nil {
 			if prior := pr.In.Header.Values("X-Forwarded-For"); len(prior) > 0 {
@@ -403,27 +336,23 @@ func (h *Handlers) serveSandboxUpstream(c *gin.Context, sandboxID uint, channel,
 			pr.Out.Header.Set("X-Forwarded-For", ip)
 		}
 	}
-	if mountPrefix != "" {
-		prefix := mountPrefix
-		proxy.ModifyResponse = func(resp *http.Response) error {
-			resp.Header.Del("X-Frame-Options")
-			rewriteUpstreamSetCookiePaths(resp, prefix)
-			if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-				rewriteRedirectLocation(resp, prefix)
-			}
-			return nil
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		resp.Header.Del("X-Frame-Options")
+		rewriteUpstreamSetCookiePaths(resp, mountPrefix)
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			rewriteRedirectLocation(resp, mountPrefix)
 		}
+		return nil
 	}
 
-	// Strip the /sandbox/:id (or /sandbox-bridge/:id) mount prefix
-	// so the upstream sees root paths.
+	// Strip the IDE mount before forwarding.
 	path := c.Param("path")
 	if path == "" {
 		path = "/"
 	}
 	c.Request.URL.Path = path
 	c.Request.Host = target.Host
-	// code-server / acp-bridge enforce same-origin on WebSocket upgrades. Behind
+	// code-server enforces same-origin on WebSocket upgrades. Behind
 	// this reverse proxy the browser Origin is the app host; rewrite it to the
 	// upstream so the check passes.
 	if c.Request.Header.Get("Origin") != "" {

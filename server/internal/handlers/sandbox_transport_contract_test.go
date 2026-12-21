@@ -97,20 +97,25 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	const suffix = "/nested/resource?q=a%2Fb"
-	for _, prefix := range []string{"/sandbox/532", "/sandbox-bridge/532"} {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+prefix+suffix, nil)
-		if err != nil {
-			t.Fatal(err)
+	prefix := "/sandbox/532"
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+prefix+suffix, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if location := response.Header.Get("Location"); response.StatusCode != http.StatusFound || location != "/login?redirect="+url.QueryEscape(prefix+suffix) {
+		t.Fatalf("anonymous sandbox proxy: status=%d location=%q", response.StatusCode, location)
+	}
+	assertSandboxProxyMethods(t, ctx, client, server.URL, prefix, suffix, hn.cookie)
+	for _, path := range []string{"/", "/ws", "/api/chats", "/api/desktop/clipboard"} {
+		if resp := hn.do(http.MethodGet, "/sandbox-bridge/532"+path, nil); resp.Code != http.StatusNotFound {
+			t.Fatalf("unexpected unbound sandbox route %s: %d", path, resp.Code)
 		}
-		response, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = response.Body.Close()
-		if location := response.Header.Get("Location"); response.StatusCode != http.StatusFound || location != "/login?redirect="+url.QueryEscape(prefix+suffix) {
-			t.Fatalf("anonymous sandbox proxy: status=%d location=%q", response.StatusCode, location)
-		}
-		assertSandboxProxyMethods(t, ctx, client, server.URL, prefix, suffix, hn.cookie)
 	}
 }
 

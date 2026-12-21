@@ -32,7 +32,6 @@
       "keepAlive": false,
       "lastActiveAt": "2025-01-02T11:00:00Z",
       "name": "gw_local_bTQtbGl2ZQ",
-      "profile": "fixture-agent",
       "projectId": "project-101",
       "status": "running",
       "updatedAt": "2025-01-02T11:00:00Z"
@@ -64,7 +63,6 @@
       "id": 102,
       "keepAlive": false,
       "name": "gw_local_bTQtYXJjaGl2ZWQ",
-      "profile": "fixture-agent",
       "projectId": "project-102",
       "status": "stopped",
       "updatedAt": "2025-01-02T12:00:00Z"
@@ -91,7 +89,6 @@
         "id": 102,
         "keepAlive": false,
         "name": "gw_local_bTQtYXJjaGl2ZWQ",
-        "profile": "fixture-agent",
         "projectId": "project-102",
         "status": "stopped",
         "updatedAt": "2025-01-02T12:00:00Z"
@@ -107,7 +104,6 @@
         "keepAlive": false,
         "lastActiveAt": "2025-01-02T11:00:00Z",
         "name": "gw_local_bTQtbGl2ZQ",
-        "profile": "fixture-agent",
         "projectId": "project-101",
         "status": "running",
         "updatedAt": "2025-01-02T11:00:00Z"

@@ -53,15 +53,6 @@ func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatM
 	return gateway.GetChatModelSettings(ctx, host, port, password)
 }
 
-// ACPUpstream resolves the same live session endpoint used by chat.
-func (s *Service) ACPUpstream(ctx context.Context, id uint) (string, error) {
-	host, port, _, err := s.acpConnection(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	return net.JoinHostPort(host, strconv.Itoa(port)), nil
-}
-
 // IDEUpstream uses the adapter returned by the current attach or restore.
 func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
 	if s.mgr == nil || s.mgr.Gateway() == nil {

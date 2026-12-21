@@ -23,10 +23,6 @@ export const sandboxesClient = {
   cleanupSandboxes: () => req<SandboxCleanupResult>('/sandboxes/cleanup', { method: 'POST' }),
   sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),
   sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=/root/workspace`,
-  // Serve the Runtime session UI through Grasp. The
-  // trailing slash matters so the UI resolves its relative assets/WS against
-  // this subpath (document.baseURI).
-  sandboxBridgeUrl: (id: number) => `${origin()}/sandbox-bridge/${id}/`,
 
   sandboxDesktop: (id: number) => req<DesktopStatus>(`/sandboxes/${id}/desktop`),
   /** holder=user must be renewed (heartbeat); the sandbox hands control back to the Agent after 30s. */

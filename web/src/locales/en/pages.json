@@ -794,7 +794,7 @@
         "title": "Sandbox details",
         "sectionMeta": "Metadata",
         "sectionProxy": "Platform proxy URLs",
-        "sectionProxyHint": "Use your Grasp session to open the editor, session UI, or remote desktop.",
+        "sectionProxyHint": "Sign in to Grasp to open the editor and remote desktop.",
         "loadFailed": "Failed to load sandbox details",
         "copy": "Copy",
         "copied": "Copied",
@@ -802,7 +802,6 @@
         "fields": {
           "id": "id",
           "name": "name",
-          "profile": "profile",
           "status": "status",
           "ttl": "Idle timeout remaining",
           "source": "Project",
@@ -810,7 +809,6 @@
           "error": "error"
         },
         "proxy": {
-          "session": "session",
           "ide": "ide",
           "vnc": "VNC WS",
           "openPreview": "Open preview"
@@ -823,7 +821,6 @@
       "tabs": {
         "terminal": "Terminal",
         "ide": "IDE",
-        "acp": "Agent",
         "novnc": "Browser",
         "computer": "Computer",
         "log": "Log"
@@ -835,10 +832,8 @@
       },
       "ideUnavailable": "This image has no code-server. Use the Terminal tab.",
       "ideLoading": "Starting IDE",
-      "acpNativeUnavailable": "This sandbox has no ACP bridge service.",
-      "acpLoading": "Connecting to ACP",
       "novncUnavailable": "Browser component not started",
-      "novncUnavailableHint": "The preview stack in this sandbox did not start. Use the Terminal / ACP tabs.",
+      "novncUnavailableHint": "The preview is unavailable. You can still use the terminal.",
       "novncConnecting": "Checking browser component…",
       "novncOpen": "Open",
       "novncAddressPlaceholder": "about:blank",
@@ -1238,7 +1233,6 @@
           "meta": "Review the summary, then create once. Cancel/close does not persist. Configure MCP / Rules and other capabilities later in Studio.",
           "name": "Name",
           "template": "Template",
-          "acp": "Agent",
           "authReminder": "Auth reminder",
           "authReminderDetail": "Auth is required before runs; you can complete it in Studio Env. This reminder does not block create.",
           "modelSource_configuration": "Model configuration",

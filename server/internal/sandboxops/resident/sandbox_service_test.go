@@ -394,10 +394,10 @@ func TestSandboxACPConnection(t *testing.T) {
 	// Stopped and missing allocations have no live session.
 	dead := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), Status: "stopped"}
 	db.Create(dead)
-	if _, err := s.ACPUpstream(ctx, dead.ID); err == nil {
+	if _, _, _, err := s.acpConnection(ctx, dead.ID); err == nil {
 		t.Fatal("dead sandbox should error")
 	}
-	if _, err := s.ACPUpstream(ctx, 999); err == nil {
+	if _, _, _, err := s.acpConnection(ctx, 999); err == nil {
 		t.Fatal("missing sandbox should error")
 	}
 }

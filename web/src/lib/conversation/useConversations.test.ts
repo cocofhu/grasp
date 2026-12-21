@@ -48,7 +48,7 @@ describe('useConversations refresh vs local edits', () => {
     listConversations.mockReturnValueOnce(pending.promise)
     const refreshing = store.refresh()
     const view = {
-      ...sandbox, keepAlive: true, password: 'fixture', profile: 'test', busy: false,
+      ...sandbox, keepAlive: true, password: 'fixture', busy: false,
       containerStatus: 'exited', hasAcp: false, createdAt: '', updatedAt: '',
     }
     store.updateSandbox(view)

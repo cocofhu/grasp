@@ -8,7 +8,6 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import enPages from '@/locales/en/pages.json'
 import type { SandboxView } from '@/lib/api/api'
-import { setTheme } from '@/lib/shared/theme'
 
 const apiMocks = vi.hoisted(() => ({
   getSandbox: vi.fn(),
@@ -16,7 +15,6 @@ const apiMocks = vi.hoisted(() => ({
   sandboxLog: vi.fn(),
   sandboxDesktop: vi.fn(async () => ({ mode: 'browser', shellReady: false, agentActive: false, holder: 'agent', apps: [] })),
   sandboxIdeUrl: (_id: number) => 'about:blank#ide',
-  sandboxBridgeUrl: (_id: number) => 'about:blank#acp',
   sandboxTerminalWsUrl: (id: number) => `wss://test.local/sandboxes/${id}/terminal`,
 }))
 
@@ -31,7 +29,6 @@ vi.mock('@/lib/api/api', async () => {
       sandboxLog: apiMocks.sandboxLog,
       sandboxDesktop: apiMocks.sandboxDesktop,
       sandboxIdeUrl: apiMocks.sandboxIdeUrl,
-      sandboxBridgeUrl: apiMocks.sandboxBridgeUrl,
       sandboxTerminalWsUrl: apiMocks.sandboxTerminalWsUrl,
     },
   }
@@ -88,7 +85,6 @@ import SandboxConsoleView from './SandboxConsoleView.vue'
 const MOCK_SANDBOX: SandboxView = {
   id: 42,
   name: 'sb-42',
-  profile: 'default',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -146,9 +142,6 @@ function ideLayer(wrapper: VueWrapper) {
   return wrapper.find('[data-testid="sandbox-console-ide-pane"] [data-testid="hard-load-layer"]')
 }
 
-function acpLayer(wrapper: VueWrapper) {
-  return wrapper.find('[data-testid="sandbox-console-acp-pane"] [data-testid="hard-load-layer"]')
-}
 
 async function mountConsole(
   tabQuery?: string,
@@ -212,7 +205,7 @@ async function mountConsole(
   return wrapper
 }
 
-describe('SandboxConsoleView IDE/ACP lazy mount', () => {
+describe('SandboxConsoleView IDE lazy mount', () => {
   let consoleErrorSpy: { mockRestore: () => void }
 
   beforeEach(() => {
@@ -244,12 +237,10 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     document.body.innerHTML = ''
   })
 
-  it('default terminal tab does not mount IDE/ACP iframes', async () => {
+  it('default terminal tab does not mount IDE iframes', async () => {
     const wrapper = await mountConsole()
     expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(false)
-    expect(wrapper.find('iframe[title="ACP bridge"]').exists()).toBe(false)
     expect(ideLayer(wrapper).exists()).toBe(false)
-    expect(acpLayer(wrapper).exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -306,7 +297,6 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
 
     const ideIframe = wrapper.find('iframe[title="code-server"]')
     expect(ideIframe.exists()).toBe(true)
-    expect(wrapper.find('iframe[title="ACP bridge"]').exists()).toBe(false)
 
     const termBtn = wrapper.findAll('button').find((b) => b.text().includes('终端'))
     expect(termBtn).toBeTruthy()
@@ -321,7 +311,6 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     const wrapper = await mountConsole('ide')
     await flushPromises()
     expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(true)
-    expect(wrapper.find('iframe[title="ACP bridge"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -347,30 +336,20 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     wrapper.unmount()
   })
 
-  it('?tab=acp deep link mounts ACP iframe; unknown tabs fall back to terminal', async () => {
-    const acp = await mountConsole('acp')
+  it.each(['acp', 'acp-native', 'unknown'])('falls back to the terminal for %s without loading an unbound chat', async tab => {
+    const wrapper = await mountConsole(tab)
     await flushPromises()
-    expect(acp.find('iframe[title="ACP bridge"]').exists()).toBe(true)
-    const agentBtn = acp.findAll('button').find((b) => b.text().includes('Agent'))
-    expect(agentBtn).toBeTruthy()
-    expect(agentBtn!.attributes('data-active')).toBe('true')
-    acp.unmount()
-
-    const unknown = await mountConsole('acp-native')
-    await flushPromises()
-    expect(unknown.find('iframe[title="ACP bridge"]').exists()).toBe(false)
-    expect(unknown.find('iframe[title="code-server"]').exists()).toBe(false)
-    unknown.unmount()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    const active = wrapper.findAll('button').filter(button => button.attributes('data-active') === 'true')
+    expect(active.map(button => button.text())).toEqual(['终端'])
+    expect(wrapper.findAll('button').some(button => button.text() === 'Agent')).toBe(false)
+    wrapper.unmount()
   })
 
-  it('syncs IDE/ACP loading copy in zh-CN and en (g1.5)', () => {
+  it('syncs IDE loading copy in zh-CN and en (g1.5)', () => {
     expect(pages.pages.sandboxConsole.ideLoading).toBe('正在启动 IDE')
-    expect(pages.pages.sandboxConsole.acpLoading).toBe('正在连接 ACP')
-    expect(pages.pages.sandboxConsole.tabs.acp).toBe('Agent')
     expect(pages.pages.sandboxConsole.tabs.novnc).toBe('浏览器')
     expect(enPages.pages.sandboxConsole.ideLoading).toBe('Starting IDE')
-    expect(enPages.pages.sandboxConsole.acpLoading).toBe('Connecting to ACP')
-    expect(enPages.pages.sandboxConsole.tabs.acp).toBe('Agent')
     expect(enPages.pages.sandboxConsole.tabs.novnc).toBe('Browser')
   })
 
@@ -457,106 +436,7 @@ describe('SandboxConsoleView IDE/ACP lazy mount', () => {
     wrapper.unmount()
   })
 
-  it('covers ACP overlay, load dismiss, unavailable mutex, retry, and independence from IDE (g2.1 g3.2)', async () => {
-    vi.useFakeTimers()
-    const wrapper = await mountConsole('ide')
-    await flushPromises()
-    await wrapper.get('iframe[title="code-server"]').trigger('load')
-    await nextTick()
-    expect(ideLayer(wrapper).exists()).toBe(false)
 
-    await clickTab(wrapper, 'Agent')
-    await flushPromises()
-    await nextTick()
-    expect(wrapper.find('iframe[title="ACP bridge"]').exists()).toBe(true)
-    expect(acpLayer(wrapper).exists()).toBe(true)
-    expect(acpLayer(wrapper).get('[data-testid="hard-load-stage"]').text()).toBe('正在连接 ACP')
-    expect(acpLayer(wrapper).attributes('role')).toBe('status')
-    expect(ideLayer(wrapper).exists()).toBe(false)
-
-    await clickTab(wrapper, 'IDE')
-    await nextTick()
-    expect(ideLayer(wrapper).exists()).toBe(false)
-    expect(acpLayer(wrapper).exists()).toBe(false)
-
-    await clickTab(wrapper, 'Agent')
-    await nextTick()
-    expect(acpLayer(wrapper).exists()).toBe(true)
-
-    vi.advanceTimersByTime(60_000)
-    await nextTick()
-    expect(wrapper.find('[data-testid="sandbox-console-acp-pane"] [data-testid="hard-load-stuck"]').exists()).toBe(true)
-    const acpIframe = wrapper.find('iframe[title="ACP bridge"]').element
-    await wrapper.get('[data-testid="sandbox-console-acp-pane"] [data-testid="hard-load-retry"]').trigger('click')
-    await nextTick()
-    expect(wrapper.find('[data-testid="sandbox-console-acp-pane"] [data-testid="hard-load-stuck"]').exists()).toBe(false)
-    expect(acpLayer(wrapper).exists()).toBe(true)
-    expect(wrapper.find('iframe[title="ACP bridge"]').element).not.toBe(acpIframe)
-
-    await wrapper.get('iframe[title="ACP bridge"]').trigger('load')
-    await nextTick()
-    expect(acpLayer(wrapper).exists()).toBe(false)
-
-    await clickTab(wrapper, 'IDE')
-    await nextTick()
-    await clickTab(wrapper, 'Agent')
-    await nextTick()
-    expect(acpLayer(wrapper).exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('dismisses the ACP overlay on AgentChat ready and keeps its theme in sync', async () => {
-    setTheme('dark')
-    const wrapper = await mountConsole('acp')
-    await flushPromises()
-    const iframe = wrapper.get('iframe[title="ACP bridge"]').element as HTMLIFrameElement
-    expect(iframe.getAttribute('src')).toBe('about:blank#acp#theme=dark')
-    const post = vi.fn()
-    const frameWin = { postMessage: post }
-    Object.defineProperty(iframe, 'contentWindow', { configurable: true, get: () => frameWin })
-    const ready = { type: 'grasp:agentchat-ready' }
-    const origin = window.location.origin
-    const send = (data: unknown, from: unknown, fromOrigin = origin) => {
-      const e = new MessageEvent('message', { data, origin: fromOrigin })
-      Object.defineProperty(e, 'source', { value: from })
-      window.dispatchEvent(e)
-    }
-
-    send(ready, window)
-    send(ready, frameWin, 'https://evil.test')
-    send({ type: 'other' }, frameWin)
-    await nextTick()
-    expect(acpLayer(wrapper).exists()).toBe(true)
-
-    send(ready, frameWin)
-    await nextTick()
-    expect(acpLayer(wrapper).exists()).toBe(false)
-    expect(post).toHaveBeenLastCalledWith({ type: 'grasp-embed:theme', theme: 'dark' }, origin)
-
-    setTheme('light')
-    await nextTick()
-    expect(post).toHaveBeenLastCalledWith({ type: 'grasp-embed:theme', theme: 'light' }, origin)
-    expect(iframe.getAttribute('src')).toBe('about:blank#acp#theme=dark')
-    wrapper.unmount()
-    setTheme('dark')
-  })
-
-  it('does not flash acp unavailable while meta is pending and only shows it when hasAcp is false (g2.1 g3.2)', async () => {
-    const pending = await mountConsole('acp', { holdMeta: true })
-    expect(acpLayer(pending).exists()).toBe(true)
-    expect(pending.find('[data-testid="sandbox-console-acp-unavailable"]').exists()).toBe(false)
-    expect(pending.text()).not.toContain('该沙箱未提供 ACP 桥接服务')
-    await resolveHeldMeta(sandboxView({ hasAcp: false }))
-    expect(acpLayer(pending).exists()).toBe(false)
-    expect(pending.find('[data-testid="sandbox-console-acp-unavailable"]').exists()).toBe(true)
-    expect(pending.find('iframe[title="ACP bridge"]').exists()).toBe(false)
-    pending.unmount()
-
-    const none = await mountConsole('acp', { sandbox: { hasAcp: false } })
-    expect(none.find('[data-testid="sandbox-console-acp-unavailable"]').exists()).toBe(true)
-    expect(acpLayer(none).exists()).toBe(false)
-    none.unmount()
-  })
 })
 
 describe('SandboxConsoleView mobile desktop-recommend', () => {

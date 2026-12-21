@@ -32,15 +32,15 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Profile: "dev", Status: "running"}
-	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: sb.Profile, SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
+	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
+	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: sb.Profile}
+	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: session.AgentName}
 	svc := New(storage.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
 		return binding, sessionID == session.ID
 	})

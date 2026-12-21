@@ -19,7 +19,7 @@ test.describe('Sandbox detail service isolation', () => {
     await expect(dialog).toBeVisible({ timeout: 10_000 })
     await expect(dialog.getByText('/sandbox-vnc/42/ws')).toBeVisible()
     await expect(dialog.getByText('/sandbox/42')).toBeVisible()
-    await expect(dialog.getByText('/sandbox-bridge/42')).toBeVisible()
+    await expect(dialog).not.toContainText('/sandbox-bridge/')
     await expect(dialog.getByTestId('sandbox-vnc-open-preview')).toBeVisible()
     await expect(dialog).not.toContainText('10.8.2.14')
     await expect(dialog).not.toContainText('e2e-secret')
@@ -42,13 +42,13 @@ test.describe('Sandbox detail service isolation', () => {
     await page.screenshot({ path: `${SHOT_DIR}/03-open-preview-console.png`, fullPage: true })
   })
 
-  test('English detail shows the session, IDE and VNC paths', async ({ page }) => {
+  test('English detail shows only IDE and VNC paths', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/sandbox-list.html?lang=en')
     await expect(page.getByText('e2e-sandbox')).toBeVisible({ timeout: 10_000 })
     await page.getByRole('button', { name: /Details/i }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByTestId('sandbox-proxy-session')).toContainText('/sandbox-bridge/42/')
+    await expect(dialog.getByTestId('sandbox-proxy-session')).toHaveCount(0)
     await expect(dialog.getByTestId('sandbox-proxy-ide')).toContainText('/sandbox/42/?folder=/root/workspace')
     await expect(dialog.getByTestId('sandbox-proxy-vnc')).toContainText('/sandbox-vnc/42/ws')
     await expect(dialog).not.toContainText('10.8.2.14')

@@ -52,11 +52,6 @@ func New(deps *Dependencies) *gin.Engine {
 		r.POST("/api/logout", deps.Auth.LogoutPOST())
 	}
 
-	staticDir := filepath.Join(deps.WebRoot, "static")
-	r.Static("/assets", staticDir)
-
-	indexFile := handler.IndexPath(deps.WebRoot)
-	r.GET("/", handler.IndexHTML(indexFile))
 	if project := deps.Project; project != nil {
 		r.PUT("/api/chat-bindings/:id", project.Binding)
 		r.DELETE("/api/chat-bindings/:id", project.Binding)
@@ -79,6 +74,18 @@ func New(deps *Dependencies) *gin.Engine {
 	r.GET("/api/desktop/clipboard", clipboard.State)
 	r.PUT("/api/desktop/clipboard", clipboard.Set(handler.WriteDesktopClipboard))
 
+	if deps.Project == nil {
+		registerStandaloneUI(r, deps.WebRoot)
+	}
+	return r
+}
+
+// The standalone UI manages its own chat list. A project Runtime only
+// accepts requests bound to a conversation by the platform.
+func registerStandaloneUI(r *gin.Engine, root string) {
+	r.Static("/assets", filepath.Join(root, "static"))
+	indexFile := handler.IndexPath(root)
+	r.GET("/", handler.IndexHTML(indexFile))
 	// SPA 回退：未知 GET 仍回 index
 	r.NoRoute(func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
@@ -93,7 +100,6 @@ func New(deps *Dependencies) *gin.Engine {
 		c.File(indexFile)
 	})
 
-	return r
 }
 
 func corsMiddleware() gin.HandlerFunc {

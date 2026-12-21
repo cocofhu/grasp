@@ -112,27 +112,6 @@ func TestAutoLoginSkipsEmptyPassword(t *testing.T) {
 	}
 }
 
-func TestAutoLoginVibeCodingWritesMountedCookie(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/login" {
-			t.Fatalf("login path = %q", r.URL.Path)
-		}
-		http.SetCookie(w, &http.Cookie{Name: "key", Value: "vibe", Path: "/"})
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer upstream.Close()
-	host, port := splitTestServerHostPort(t, upstream.URL)
-	c, w := newTestGinContext("/sandbox-bridge/7/")
-	if err := autoLoginVibeCoding(c, 7, "/sandbox-bridge/7", host+":"+port, "secret"); err != nil {
-		t.Fatalf("autoLoginVibeCoding: %v", err)
-	}
-	setCookies := w.Result().Cookies()
-	if len(setCookies) != 1 || setCookies[0].Value != "vibe" || setCookies[0].Path != "/sandbox-bridge/7/" {
-		t.Fatalf("cookie=%#v", setCookies)
-	}
-}
-
 func TestMergeUpstreamQueryAddsDefaultFolder(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "http://upstream/", nil)
 	mergeUpstreamQuery(req, url.Values{})

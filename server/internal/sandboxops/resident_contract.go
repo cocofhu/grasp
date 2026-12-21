@@ -22,7 +22,7 @@ type ResidentView struct {
 func (v ResidentView) PublicView() sandboxapi.View {
 	return sandboxapi.View{
 		KeepAlive: v.KeepAlive,
-		ID:        v.ID, ProjectID: v.ProjectID, ProjectOwner: v.ProjectOwner, Name: v.Name, Profile: v.Profile, Status: string(v.Status),
+		ID:        v.ID, ProjectID: v.ProjectID, ProjectOwner: v.ProjectOwner, Name: v.Name, Status: string(v.Status),
 		Error:        v.Error,
 		LastActiveAt: v.LastActiveAt, ModelActiveAt: v.ModelActiveAt, RecoveryKind: string(v.RecoveryKind),
 		CleanupPending: v.CleanupPending, DestroyAt: v.DestroyAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,

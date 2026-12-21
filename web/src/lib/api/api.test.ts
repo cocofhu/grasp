@@ -100,7 +100,7 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(new Response('zip', { status: 200 }))
       .mockResolvedValueOnce(jsonResponse(agent))
       .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', profile: 'a1', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, keepAlive: false, hasCodeServer: true, hasAcp: true }))
+      .mockResolvedValueOnce(jsonResponse({ id: 1, name: 's', status: 'running', createdAt: 't', updatedAt: 't', containerStatus: 'up', busy: false, connected: true, keepAlive: false, hasCodeServer: true, hasAcp: true }))
       .mockResolvedValueOnce(jsonResponse({ status: 'stopped' }))
       .mockResolvedValueOnce(jsonResponse({ stopped: 1, skipped: 0, failed: 0 }))
       .mockResolvedValueOnce(
@@ -141,7 +141,6 @@ describe('api req helpers', () => {
     await expect(api.cleanupSandboxes()).resolves.toEqual({ stopped: 1, skipped: 0, failed: 0 })
     expect(api.sandboxTerminalWsUrl(1)).toMatch(/\/sandboxes\/1\/terminal$/)
     expect(api.sandboxIdeUrl(1)).toContain('/sandbox/1/')
-    expect(api.sandboxBridgeUrl(1)).toContain('/sandbox-bridge/1/')
 
     await expect(
       api.listArtifacts({ sessionId: 's', q: 'x', page: 1, pageSize: 10 }),

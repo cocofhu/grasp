@@ -10,11 +10,11 @@ export function apiPath(relative) {
     }
 }
 
-/** Use the authenticated Grasp mount for each chat WebSocket. */
+/** Use the standalone page path for each chat WebSocket. */
 export function wsURL(chatId) {
     const url = new URL('ws', document.baseURI);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        throw new Error('请从 Grasp 沙箱控制台打开会话。');
+        throw new Error('请通过 HTTP 或 HTTPS 打开会话。');
     }
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     return withChatQuery(url.href, chatId);

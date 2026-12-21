@@ -94,8 +94,6 @@ export default defineConfig(({ command }) => {
         // and would also capture the SPA routes under "/sandboxes/*", breaking
         // the sandbox console page. "/sandbox/" only matches the IDE proxy.
         '/sandbox/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
-        // Sandbox acp-bridge native UI reverse-proxy lives at /sandbox-bridge/:id/*.
-        '/sandbox-bridge/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
         // Desktop noVNC is /sandbox-vnc/:id/ws, outside /api. Without this proxy the
         // dev server never upgrades the socket, so the preview stays on "connecting".
         '/sandbox-vnc/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },

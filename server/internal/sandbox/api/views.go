@@ -9,7 +9,6 @@ type View struct {
 	ProjectOwner string  `json:"-"`
 	ID           uint    `json:"id"`
 	Name         string  `json:"name"`
-	Profile      string  `json:"profile"`
 
 	Status string `json:"status"`
 
