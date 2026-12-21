@@ -41,6 +41,8 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.StartedByID` reads only the requested IDs and start flags for one session. A present false value identifies a waiter. A failed read cannot establish absence.
 
+`PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
+
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
 ## In-process state

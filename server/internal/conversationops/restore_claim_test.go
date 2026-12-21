@@ -84,3 +84,55 @@ func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
 		t.Fatal("lost recovery")
 	}
 }
+
+func TestWaitingDiscoveryLeavesPeerActivationAlone(t *testing.T) {
+	store := admissionStore(t)
+	const key = "peer"
+	head := turnqueue.PendingTurn{ID: "first", Payload: []byte(`{"ID":"first","Text":"original"}`)}
+	waiter := turnqueue.PendingTurn{ID: "second", Payload: []byte(`{"ID":"second","Text":"pending"}`)}
+	var attempts int
+	rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[admissionQueue]{
+		ChatReady:    func() bool { return true },
+		QueueOf:      func(q *admissionQueue) *admissionQueue { return q },
+		IngestImages: func(context.Context, []models.PromptImage) ([]models.PromptImage, error) { return nil, nil },
+		LoadSession: func(id string) (RestoreTarget, error) {
+			// A peer activates the newly discovered queue after the recovery
+			// snapshot, but before this process can claim it.
+			attempts++
+			head.Started = true
+			if err := store.Save(id, []turnqueue.PendingTurn{head, waiter}); err != nil {
+				t.Fatal(err)
+			}
+			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+		},
+		NewChat: func(id string) *admissionQueue {
+			q, _ := NewQueue(id, lang.EN, store, QueueHooks{
+				Execute: func(_ context.Context, q *Turn) (bool, error) {
+					if q.Text != "followup" {
+						t.Errorf("replayed peer turn %q", q.Text)
+					}
+					return false, nil
+				},
+				Publish: func(string, map[string]any) {},
+			})
+			return q
+		},
+	})
+	if err := store.Save(key, []turnqueue.PendingTurn{head}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		rt.RestoreQueuedTurns()
+	}
+	rows, _, err := store.Load()
+	if err != nil || attempts != 1 || rt.Deferred(key) || len(rows[key]) != 2 || !rows[key][0].Started {
+		t.Fatalf("attempts=%d deferred=%v peer=%v err=%v", attempts, rt.Deferred(key), rows[key], err)
+	}
+	if err := store.Save(key, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.Enqueue(key, &Turn{Text: "followup"}); err != nil {
+		t.Fatal(err)
+	}
+	sandboxtest.WaitFor(t, "followup", rt.Lookup(key).Idle)
+}

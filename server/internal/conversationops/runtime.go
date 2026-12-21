@@ -41,6 +41,13 @@ type RuntimePorts[C any] struct {
 	CanResume    func() bool
 }
 
+type restoreScope uint8
+
+const (
+	restoreStartup restoreScope = iota + 1
+	restoreWaiting
+)
+
 // Runtime owns the worker registry and recovery of persisted Conversation turns.
 type Runtime[C any] struct {
 	mu      *sync.Mutex
@@ -54,7 +61,7 @@ type Runtime[C any] struct {
 	// or sandbox while holding this lock.
 	restoreMu        sync.Mutex
 	restoreEnabled   bool
-	deferredRestores map[string]bool
+	deferredRestores map[string]restoreScope
 	// Non-nil until the first successful scan. A cancellation can complete
 	// while the scan is reading a stale copy of that session's queue.
 	clearedBeforeScan map[string]bool
@@ -63,10 +70,10 @@ type Runtime[C any] struct {
 // NewRuntime records the previous process's pending queues before new turns can enter.
 func NewRuntime[C any](mu *sync.Mutex, pending *turnqueue.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
-	r.deferredRestores = make(map[string]bool)
+	r.deferredRestores = make(map[string]restoreScope)
 	if _, keys, err := r.loadConversationQueues(); err == nil {
 		for _, id := range keys {
-			r.deferredRestores[id] = true
+			r.deferredRestores[id] = restoreStartup
 		}
 	} else {
 		r.clearedBeforeScan = make(map[string]bool)
@@ -131,6 +138,10 @@ func (r *Runtime[C]) ActiveCount() int {
 
 // Deferred reports whether an older process left turns waiting for recovery.
 func (r *Runtime[C]) Deferred(id string) bool {
+	return r.restoreScope(id) != 0
+}
+
+func (r *Runtime[C]) restoreScope(id string) restoreScope {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
 	return r.deferredRestores[id]
@@ -147,7 +158,7 @@ func (r *Runtime[C]) ConversationRecoveryPending(id string) bool {
 func (r *Runtime[C]) recoveryPendingLocked(id string) bool {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	return r.clearedBeforeScan != nil || r.deferredRestores[id]
+	return r.clearedBeforeScan != nil || r.deferredRestores[id] != 0
 }
 
 // ContentDigest fingerprints the original input before server-side enrichment.
@@ -289,17 +300,43 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	return n, err
 }
 
-// RestoreQueuedTurns returns unfinished turns from the previous process to their FIFO.
+// RestoreQueuedTurns also finds turns committed after the startup scan by
+// a previous controller that exited before starting its worker.
 func (r *Runtime[C]) RestoreQueuedTurns() {
 	if !r.ports.ChatReady() {
 		return
 	}
 	r.restoreMu.Lock()
 	r.restoreEnabled = true
+	rescan := r.clearedBeforeScan != nil
+	r.restoreMu.Unlock()
+	if !rescan {
+		r.discoverWaiting()
+	}
+	r.restoreMu.Lock()
 	needed := r.clearedBeforeScan != nil || len(r.deferredRestores) != 0
 	r.restoreMu.Unlock()
 	if needed {
 		r.restoreConversationQueues(nil)
+	}
+}
+
+func (r *Runtime[C]) discoverWaiting() {
+	keys, err := r.pending.WaitingSessions()
+	if err != nil {
+		log.Warn().Err(err).Msg("conversation: scan waiting queues")
+		return
+	}
+	for _, id := range keys {
+		_, unlock := r.lockSession(id)
+		if chat := r.Lookup(id); chat == nil || r.ports.QueueOf(chat).Idle() {
+			r.restoreMu.Lock()
+			if r.deferredRestores[id] == 0 {
+				r.deferredRestores[id] = restoreWaiting
+			}
+			r.restoreMu.Unlock()
+		}
+		unlock()
 	}
 }
 
@@ -313,7 +350,7 @@ func (r *Runtime[C]) publishScan(keys []string) {
 	}
 	for _, id := range keys {
 		if !r.clearedBeforeScan[id] {
-			r.deferredRestores[id] = true
+			r.deferredRestores[id] = restoreStartup
 		}
 	}
 	r.clearedBeforeScan = nil
@@ -357,7 +394,14 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
 	// A concurrent recovery or cancellation can win after the snapshot.
-	if !r.Deferred(id) {
+	scope := r.restoreScope(id)
+	if scope == 0 {
+		return
+	}
+	// Discovery may race a peer activating the head or appending a waiter.
+	// Only startup recovery may take over an already started operation.
+	if scope == restoreWaiting && len(stored) != 0 && stored[0].Started {
+		r.finishRecovery(id)
 		return
 	}
 	if len(stored) == 0 {

@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/conversationops"
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
@@ -101,8 +102,29 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 }
 
 func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
+	for _, when := range []string{"before startup", "after initial scan", "after first recovery"} {
+		t.Run(when, func(t *testing.T) { checkCommittedHandoff(t, when) })
+	}
+}
+
+func checkCommittedHandoff(t *testing.T, when string) {
+	t.Helper()
 	s, source := readySource(t)
 	setGrants(t, s, "agent_handoff")
+	chat := newRestoreChat(false)
+	successor := func() *Service {
+		next := New(s.db, s.sbx, s.agents, s.repositories)
+		next.SetProjects(s.projects, s.env)
+		next.SetChatterForTest(chat)
+		return next
+	}
+	var restarted *Service
+	if when != "before startup" {
+		restarted = successor()
+		if when == "after first recovery" {
+			restarted.RecoverSessions(t.Context())
+		}
+	}
 	// Stop at the first worker acquisition, after the real transaction has
 	// committed and before the queue can mark the turn as started.
 	crash := errors.New("process exit before dispatch")
@@ -129,11 +151,11 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 		t.Fatalf("expected one waiting turn, got %d turns, %d started", total, started)
 	}
 
-	restarted := New(s.db, s.sbx, s.agents, s.repositories)
-	restarted.SetProjects(s.projects, s.env)
-	chat := newRestoreChat(false)
-	restarted.SetChatterForTest(chat)
-	restarted.RestoreQueuedTurns()
+	if restarted == nil {
+		restarted = successor()
+	}
+	restarted.RecoverSessions(t.Context())
+	restarted.RecoverSessions(t.Context())
 	result := runWorkspaceTool(t, restarted, source, "agent_handoff", args)
 	queue := restarted.findQueue(user.SessionID)
 	if !result.Ready || result.TargetSessionID != user.SessionID || queue == nil {
@@ -141,6 +163,13 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 	}
 	waitFor(t, "restored handoff idle", queue.Idle)
 	assertCompletedHandoff(t, restarted, user.SessionID, source.UserID, prompt, chat.seen())
+	if _, err := restarted.QueueTurn(user.SessionID, source.UserID, conversationopsapi.TurnInput{ClientMessageID: "followup", Text: "follow up"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "follow-up completed", queue.Idle)
+	if seen := chat.seen(); len(seen) != 2 || seen[1] != "follow up" {
+		t.Fatalf("unexpected executions after recovery: %v", seen)
+	}
 }
 
 func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {

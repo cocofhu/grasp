@@ -266,6 +266,18 @@ func samePending(rows []turnqueueschema.ChatPendingTurn, turns []PendingTurn) bo
 	return true
 }
 
+// WaitingSessions finds queues with no active head without loading the
+// payloads of ongoing conversations on every recovery tick.
+func (p *PendingStore) WaitingSessions() ([]string, error) {
+	if !p.enabled() {
+		return nil, nil
+	}
+	var keys []string
+	err := p.db.Model(&turnqueueschema.ChatPendingTurn{}).
+		Where("position = ? AND started = ?", 0, false).Pluck("session_id", &keys).Error
+	return keys, err
+}
+
 // Load returns every stored session of each in FIFO order, and the
 // session keys ordered by their oldest turn.
 func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {

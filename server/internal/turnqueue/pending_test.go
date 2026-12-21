@@ -271,6 +271,9 @@ func TestPendingStoreStartedByID(t *testing.T) {
 	if err := store.Save("two", []PendingTurn{{ID: "d", Payload: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
+	if waiting, err := store.WaitingSessions(); err != nil || !slices.Equal(waiting, []string{"two"}) {
+		t.Fatalf("expected only the queue without an active head, got %v, err = %v", waiting, err)
+	}
 	ids := []string{"a", "b", "d", "missing"}
 	got, err := store.StartedByID(t.Context(), "one", ids)
 	if err != nil || !maps.Equal(got, map[string]bool{"a": true, "b": false}) {
@@ -288,6 +291,9 @@ func TestPendingStoreStartedByID(t *testing.T) {
 
 func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 	var nilStore *PendingStore
+	if waiting, err := nilStore.WaitingSessions(); waiting != nil || err != nil {
+		t.Fatal("nil store must have no waiting queues")
+	}
 	if _, err := nilStore.StartedByID(t.Context(), "k", []string{"x"}); err == nil {
 		t.Fatal("an unavailable queue cannot confirm that a turn is absent")
 	}

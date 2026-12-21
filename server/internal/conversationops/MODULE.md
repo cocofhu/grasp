@@ -58,6 +58,8 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 A worker must own the saved turn before it can persist input, dispatch to the agent or settle the result. Recovery can replace that claim. The previous worker then stops without changing the new owner’s transcript. Recovery clears a stale queue only if the saved entries still match the snapshot it inspected.
 
+After startup, each recovery sweep also checks for queues committed before another controller could start a worker. Discovery skips local workers and queues with an active head. If a peer activates a newly discovered head before takeover, the waiting-only recovery leaves it with that peer.
+
 Ordinary prompts retain a durable `Preparing` marker through sandbox startup. A replacement worker checks cancellation and the transcript after acquiring the queue. It can finish preparing a saved input until the dispatch checkpoint clears the marker. It never replays a dispatched prompt. Turn status reads the persisted queue before the transcript so every controller sees acknowledged waiters and a terminal reply takes precedence.
 
 The admitted handoff stays first until it starts or is withdrawn. Its stored context ID marks the input as awaiting dispatch, even while the worker prepares the sandbox. The worker clears this marker in a durable active checkpoint before calling the agent. Recovery can restart preparation for an unfinished input with the marker. After the checkpoint, it only reconnects or settles the existing operation. Losing the first WebSocket after sending a prompt switches the live worker to observation of that same operation. A replay replaces the partial answer before the single terminal write.
