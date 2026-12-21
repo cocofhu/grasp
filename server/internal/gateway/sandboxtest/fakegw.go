@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -425,41 +426,71 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 		_, _ = w.Write([]byte(`{"error_code":"pause_pending"}`))
 		return
 	}
-	if fg.LegacyStop && (action == routePrepareStop || action == routeConfirmStop) {
+	switch action {
+	case routeStart:
+		fg.start(w, r, id)
+	case routeStop:
+		fg.stop(w, r, id, false)
+	case routePrepareStop, routeConfirmStop:
+		if fg.LegacyStop {
+			http.NotFound(w, r)
+		} else if action == routePrepareStop {
+			fg.stop(w, r, id, true)
+		} else {
+			fg.confirmFileStop(w, r, id)
+		}
+	default:
 		http.NotFound(w, r)
-		return
 	}
-	if action == routeConfirmStop {
-		fg.confirmFileStop(w, r, id)
-		return
+}
+
+func (fg *FakeGateway) start(w http.ResponseWriter, r *http.Request, id string) {
+	fg.mu.Lock()
+	fail := fg.FailStart || fg.FailStartTimes > 0
+	if !fg.FailStart && fg.FailStartTimes > 0 {
+		fg.FailStartTimes--
 	}
-	if (action == routeStop || action == routePrepareStop) && fg.OnStop != nil {
-		fg.OnStop()
-	}
-	if action == routeStart && fg.FailStart {
+	fg.mu.Unlock()
+	if fail {
 		http.Error(w, "resume failed", http.StatusInternalServerError)
 		return
 	}
-	if action == routeStart {
-		fg.mu.Lock()
-		fail := fg.FailStartTimes > 0
-		if fail {
-			fg.FailStartTimes--
-		}
-		fg.mu.Unlock()
-		if fail {
-			http.Error(w, "resume failed", http.StatusInternalServerError)
-			return
+	var opts gateway.GWStartOptions
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&opts)
+		if fg.OnStart != nil {
+			fg.OnStart(opts)
 		}
 	}
-	if (action == routeStop || action == routePrepareStop) && fg.FailStop {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	if rec := fg.recs[id]; rec != nil {
+		if fg.Driver != gateway.DriverE2B && opts.RestoreEnv != nil {
+			if rec.env == nil {
+				rec.env = map[string]string{}
+			}
+			for _, key := range opts.ReplaceEnvKeys {
+				delete(rec.env, key)
+			}
+			maps.Copy(rec.env, opts.RestoreEnv)
+		}
+		rec.ticket, rec.status = "", runningStatus
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func (fg *FakeGateway) stop(w http.ResponseWriter, r *http.Request, id string, prepare bool) {
+	if fg.OnStop != nil {
+		fg.OnStop()
+	}
+	if fg.FailStop {
 		http.Error(w, "stop failed", http.StatusInternalServerError)
 		return
 	}
-	if action == routePrepareStop {
-		fg.mu.Lock()
-		defer fg.mu.Unlock()
-		rec := fg.recs[id]
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	rec := fg.recs[id]
+	if prepare {
 		if rec == nil {
 			http.NotFound(w, r)
 			return
@@ -468,33 +499,9 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 		writeJSON(w, map[string]any{"ticket": rec.ticket, "seal": rec.status == runningStatus})
 		return
 	}
-	var opts gateway.GWStartOptions
-	if action == routeStart && r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&opts)
-		if fg.OnStart != nil {
-			fg.OnStart(opts)
-		}
+	if rec != nil {
+		rec.ticket, rec.status = "", "stopped"
 	}
-	fg.mu.Lock()
-	if rec := fg.recs[id]; rec != nil {
-		if action == routeStop {
-			rec.status = "stopped"
-		} else {
-			if fg.Driver != gateway.DriverE2B && opts.RestoreEnv != nil {
-				if rec.env == nil {
-					rec.env = map[string]string{}
-				}
-				for _, key := range opts.ReplaceEnvKeys {
-					delete(rec.env, key)
-				}
-				for key, value := range opts.RestoreEnv {
-					rec.env[key] = value
-				}
-			}
-			rec.status = runningStatus
-		}
-	}
-	fg.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
 }
 
