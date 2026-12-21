@@ -69,13 +69,8 @@ func (s *Resolver) ReasoningEfforts(agent agentapi.Agent, requestedModel string)
 // entry: the session keeps it and cannot pick another level.
 func (s *Resolver) LockedEffort(agent agentapi.Agent, model string) (string, bool) {
 	pinned := s.ConfiguredOpenCodeEffort(agent, model)
-	if pinned == "" {
+	if pinned == "" || slices.Contains(s.ReasoningEfforts(agent, model), pinned) {
 		return "", false
-	}
-	for _, option := range s.ReasoningEfforts(agent, model) {
-		if option == pinned {
-			return "", false
-		}
 	}
 	return pinned, true
 }
@@ -112,10 +107,8 @@ func (s *Resolver) ValidateEffort(agent agentapi.Agent, model, effort string) er
 	if pinned := s.ConfiguredOpenCodeEffort(agent, model); pinned != "" && effort == pinned {
 		return nil
 	}
-	for _, option := range s.ReasoningEfforts(agent, model) {
-		if option == effort {
-			return nil
-		}
+	if slices.Contains(s.ReasoningEfforts(agent, model), effort) {
+		return nil
 	}
 	return apperr.NewReasoningEffortUnavailable()
 }
@@ -179,10 +172,8 @@ func (s *Resolver) ValidateSessionEffort(ctx context.Context, row *conversationa
 		return nil
 	}
 	if choices := s.LiveReasoningEfforts(ctx, row, agent, model); choices != nil {
-		for _, choice := range choices {
-			if choice == effort {
-				return nil
-			}
+		if slices.Contains(choices, effort) {
+			return nil
 		}
 		return apperr.NewReasoningEffortUnavailable()
 	}

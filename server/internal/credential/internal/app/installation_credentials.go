@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -641,11 +642,7 @@ func jsonHasTokenKey(value any) bool {
 			}
 		}
 	case []any:
-		for _, child := range item {
-			if jsonHasTokenKey(child) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(item, jsonHasTokenKey)
 	}
 	return false
 }

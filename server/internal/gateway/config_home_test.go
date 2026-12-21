@@ -8,6 +8,15 @@ import (
 	"testing"
 )
 
+func cleanupConfigHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Errorf("remove config home %s: %v", dir, err)
+		}
+	})
+}
+
 func TestBuildConfigHome(t *testing.T) {
 	// A verbatim-copied agent working dir (rules + a nested file).
 	src := t.TempDir()
@@ -36,7 +45,7 @@ func TestBuildConfigHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 
 	// Verbatim copy landed.
 	if b, _ := os.ReadFile(filepath.Join(dir, "AGENTS.md")); string(b) != "hi" {
@@ -91,7 +100,7 @@ func TestBuildConfigHomeHTTPTypeRequired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	b, err := os.ReadFile(filepath.Join(dir, "mcp.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +126,7 @@ func TestBuildConfigHomeMinimal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	if _, err := os.Stat(filepath.Join(dir, "mcp.json")); !os.IsNotExist(err) {
 		t.Error("mcp.json should be absent with no MCP servers")
 	}
@@ -137,7 +146,7 @@ func TestBuildConfigHomeSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +187,7 @@ func TestBuildConfigHomeSettingsMergeUserWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +222,7 @@ func TestBuildConfigHomeNoSettingsWhenEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildConfigHome: %v", err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	if _, err := os.Stat(filepath.Join(dir, "settings.json")); !os.IsNotExist(err) {
 		t.Fatal("empty Settings must not write settings.json")
 	}
@@ -252,7 +261,7 @@ func TestBuildConfigHomeWritesOpenCodeJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	b, err := os.ReadFile(filepath.Join(dir, "opencode.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -280,7 +289,7 @@ func TestBuildConfigHomeMergesOpenCodeJSONUserWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	b, err := os.ReadFile(filepath.Join(dir, "opencode.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -316,7 +325,7 @@ func TestBuildConfigHomeWritesOpenCodeMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 
 	b, err := os.ReadFile(filepath.Join(dir, "opencode.json"))
 	if err != nil {
@@ -368,7 +377,7 @@ func TestBuildConfigHomeOpenCodeMCPMergesUserServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	cleanupConfigHome(t, dir)
 	b, err := os.ReadFile(filepath.Join(dir, "opencode.json"))
 	if err != nil {
 		t.Fatal(err)

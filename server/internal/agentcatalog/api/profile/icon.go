@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -87,11 +88,7 @@ func emojiIdentityPresent(v any) bool {
 			}
 		}
 	case []any:
-		for _, child := range n {
-			if emojiIdentityPresent(child) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(n, emojiIdentityPresent)
 	}
 	return false
 }

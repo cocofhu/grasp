@@ -128,16 +128,17 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 		t.Fatal("another user changed the selected model")
 	}
 	const callback = "fail-conversation-settings-notification-write"
+	saveErr := errors.New("settings save unavailable")
 	if err := db.Callback().Update().Before("gorm:update").Register(callback, func(tx *gorm.DB) {
 		if tx.Statement.Table == "conversations" {
-			tx.AddError(errors.New("settings save unavailable"))
+			_ = tx.AddError(saveErr)
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Callback().Update().Remove(callback) })
-	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &group, &aux, nil, nil); err == nil {
-		t.Fatal("failed settings write was reported as successful")
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &group, &aux, nil, nil); !errors.Is(err, saveErr) {
+		t.Fatalf("expected settings write failure, got %v", err)
 	}
 	expectNoEvents()
 }

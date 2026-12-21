@@ -42,7 +42,7 @@ func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandb
 
 func TestContextPreambleKeepsEarlyConstraintsAndRecentFullContent(t *testing.T) {
 	_, db, sb := conversationHistoryFixture(t)
-	for i := 0; i < 42; i++ {
+	for i := range 42 {
 		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("msg-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: fmt.Sprintf("进度%d", i), CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
 		if i == 0 {
 			row.Role, row.Content = "user", "按钮圆角19px，金额使用人民币"
@@ -134,7 +134,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 
 func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("correction-%02d", i), SessionID: sb.SessionID, Role: "assistant", Content: "后续工具进度", CreatedAt: time.Date(2026, 10, 28, 1, 0, i, 0, time.UTC)}
 		if i < 5 {
 			row.Role = "user"
@@ -158,7 +158,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 		t.Fatalf("summary lost correction: %+v %v", page, err)
 	}
 	var users []conversationschema.ConversationMessage
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		users = append(users, conversationschema.ConversationMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
 	ledger := historytest.RenderInstructions(lang.ZH, conversationrecords.ProjectInstructions(users), 3000)

@@ -92,7 +92,7 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 			t.Error(e)
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		if id := r.URL.Query().Get("observeOp"); id != "" {
 			if id != op.Load() {
 				t.Errorf("observing %q instead of %v", id, op.Load())
@@ -267,7 +267,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			t.Error(e)
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		id := opID.Load().(string)
 		observers.Add(1)
 		events := []any{

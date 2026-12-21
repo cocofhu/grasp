@@ -90,7 +90,7 @@ func checkResumeBundles(t *testing.T, store *BundleStore, opts GWStartOptions, r
 	t.Helper()
 	var published []string
 	token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
-	for _, part := range strings.Split(opts.RestoreEnv["SANDBOX_INJECT"], ",") {
+	for part := range strings.SplitSeq(opts.RestoreEnv["SANDBOX_INJECT"], ",") {
 		pair := strings.SplitN(part, "|", 2)
 		id := bundleIDFromURL(pair[0])
 		published = append(published, id)

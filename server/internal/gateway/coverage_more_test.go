@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -69,14 +70,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, n := range names {
-		if n == localID("att-1") {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !slices.Contains(names, localID("att-1")) {
 		t.Fatalf("List missing att-1: %v", names)
 	}
 	sts, err := m.ListStatuses(ctx)

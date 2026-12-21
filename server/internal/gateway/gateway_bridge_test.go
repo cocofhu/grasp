@@ -277,7 +277,7 @@ func TestRuntimeTCPHalfCloseAndCancellation(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		body, _ := io.ReadAll(conn)
 		_, _ = conn.Write(append([]byte("after-stdin-eof:"), body...))
 	}()
@@ -333,7 +333,7 @@ func TestRuntimeClosesActiveConnections(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		close(accepted)
 		_, _ = io.Copy(io.Discard, conn)
 	}()
@@ -346,7 +346,7 @@ func TestRuntimeClosesActiveConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	select {
 	case <-accepted:
 	case <-time.After(2 * time.Second):

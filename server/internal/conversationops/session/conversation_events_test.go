@@ -31,8 +31,8 @@ func longConversationTurn() []json.RawMessage {
 	add := func(s string) { frames = append(frames, json.RawMessage(s)) }
 	add(`{"op":"queue_state","busy":true}`)
 	add(`{"op":"event","opId":"g1","data":{"type":"prompt_begin"}}`)
-	for round := 0; round < 3; round++ {
-		for i := 0; i < 4000; i++ {
+	for round := range 3 {
+		for i := range 4000 {
 			frames = append(frames, conversationChunk("g1", "agent_thought_chunk", fmt.Sprintf("t%d ", i)))
 		}
 		for _, word := range []string{"Step ", "<", fmt.Sprint(round), "> & ", "done."} {

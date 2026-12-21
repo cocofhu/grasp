@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"strings"
@@ -309,9 +310,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	if spec.Name != "" {
 		labels[reservationLabel] = spec.Name
 	}
-	for k, v := range spec.Labels {
-		labels[k] = v
-	}
+	maps.Copy(labels, spec.Labels)
 	labels[managedByLabel] = m.installationID
 
 	req := GWCreateRequest{

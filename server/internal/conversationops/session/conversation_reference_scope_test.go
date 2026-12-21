@@ -53,7 +53,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 		t.Fatalf("foreign session: %v", err)
 	}
 	var many []refapi.ReferenceInput
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		many = append(many, refapi.ReferenceInput{Kind: "github_issue", Target: fmt.Sprintf("acme/web#%d", i+1)})
 	}
 	if _, err := prepareFixtureReferences(conversation, ctx, scope, many); !errors.As(err, &se) || se.Code != "reference_limit" {

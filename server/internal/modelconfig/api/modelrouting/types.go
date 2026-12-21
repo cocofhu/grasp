@@ -36,7 +36,7 @@ type Binding struct {
 	// AuxiliaryModelIDs are extra models the user may switch to. Order is the
 	// display order. ModelID stays the primary and is the only model automation uses.
 	AuxiliaryModelIDs []string     `json:"auxiliaryModelIds,omitempty"`
-	ToolSettings      ToolSettings `json:"toolSettings,omitempty"`
+	ToolSettings      ToolSettings `json:"toolSettings"`
 }
 
 // Configuration saves a coding tool and its complete, concrete model binding.
@@ -72,7 +72,7 @@ type Model struct {
 	ID               string            `json:"id"`
 	Name             string            `json:"name,omitempty"`
 	Source           CatalogSource     `json:"source"`
-	Capabilities     ModelCapabilities `json:"capabilities,omitempty"`
+	Capabilities     ModelCapabilities `json:"capabilities"`
 	Input            []string          `json:"input,omitempty"`
 	ContextWindow    int               `json:"contextWindow,omitempty"`
 	MaxTokens        int               `json:"maxTokens,omitempty"`
@@ -87,7 +87,7 @@ type Connection struct {
 	BaseURL      string       `json:"baseUrl"`
 	CredentialID string       `json:"credentialId"`
 	Auth         Auth         `json:"auth"`
-	Service      Service      `json:"service,omitempty"`
+	Service      Service      `json:"service"`
 	Models       []Model      `json:"models"`
 	State        RoutingState `json:"state"`
 	Revision     uint64       `json:"revision"`

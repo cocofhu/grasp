@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -173,9 +174,7 @@ func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest)
 		req.Profile = g.profile
 	}
 	labels := make(map[string]string, len(req.Labels)+1)
-	for k, v := range req.Labels {
-		labels[k] = v
-	}
+	maps.Copy(labels, req.Labels)
 	labels[gatewayBindingLabel] = g.id
 	req.Labels = labels
 	return nil

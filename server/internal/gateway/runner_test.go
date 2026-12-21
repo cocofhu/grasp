@@ -64,7 +64,7 @@ func serveTestGuest(ctx context.Context, l net.Listener) {
 			return
 		}
 		go func() {
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			_ = link.ServeService(c, func(target link.Target) (func(net.Conn), func(), error) {
 				return func(conn net.Conn) {
 					if target.Service == link.Activity {
@@ -139,7 +139,7 @@ func assertNamedService(t *testing.T, addr string, want link.Target) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
 	data, err := io.ReadAll(c)
 	if err != nil || string(data) != fmt.Sprintf("%d/%d", want.Service, want.Port) {

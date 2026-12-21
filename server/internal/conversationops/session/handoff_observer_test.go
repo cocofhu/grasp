@@ -62,7 +62,7 @@ func handoffBridge(t *testing.T, sends, observers *atomic.Int32, observing *atom
 			t.Error(err)
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		// The resident chat exists but no chat operation has reached it yet.
 		if id := r.URL.Query().Get("observeOp"); !strings.HasPrefix(id, "g-") || len(id) <= 2 {
 			t.Errorf("missing operation on recovery: %q", id)

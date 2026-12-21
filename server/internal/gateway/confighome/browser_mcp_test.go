@@ -54,11 +54,10 @@ func TestBrowserMCPLaunchRequiresRuntime(t *testing.T) {
 
 func TestBuildConfigHomeWrapsBrowserMCP(t *testing.T) {
 	browser := MCPServerSpec{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"--browser-url=http://127.0.0.1:9222"}}
-	dir, err := Build("", ConfigHomeSpec{MCP: []MCPServerSpec{browser}, OpenCode: true, Codex: true})
+	dir, err := Build(t.TempDir(), ConfigHomeSpec{MCP: []MCPServerSpec{browser}, OpenCode: true, Codex: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
 	b, err := os.ReadFile(filepath.Join(dir, "mcp.json"))
 	if err != nil {
 		t.Fatal(err)

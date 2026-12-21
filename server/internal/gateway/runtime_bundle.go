@@ -132,7 +132,7 @@ func ParseRuntimeManifest(tgz []byte) (RuntimeManifest, error) {
 func parseManifestText(s string) (RuntimeManifest, error) {
 	var m RuntimeManifest
 	minImage := ""
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
 			continue

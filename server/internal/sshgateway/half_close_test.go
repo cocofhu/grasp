@@ -25,19 +25,19 @@ func checkForwardHalfClose(t *testing.T, network string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	h := newHarness(t, Options{})
 	client := h.mustDial(t, "sbx-1")
 	stream, err := client.Dial(network, l.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	svc, err := l.Accept()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer svc.Close()
+	defer func() { _ = svc.Close() }()
 	if err := svc.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}

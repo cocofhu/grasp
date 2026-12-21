@@ -135,12 +135,12 @@ func forwardTestChannel(nch ssh.NewChannel) {
 		_ = nch.Reject(ssh.ConnectionFailed, err.Error())
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	ch, reqs, err := nch.Accept()
 	if err != nil {
 		return
 	}
-	defer ch.Close()
+	defer func() { _ = ch.Close() }()
 	go ssh.DiscardRequests(reqs)
 	sent := make(chan struct{})
 	go func() {

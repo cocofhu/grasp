@@ -3,6 +3,7 @@ package turnqueue
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -85,9 +86,9 @@ func (h *harness) events() []string {
 func (h *harness) last(event string) map[string]any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for i := len(h.frames) - 1; i >= 0; i-- {
-		if h.frames[i].event == event {
-			return h.frames[i].payload
+	for _, frame := range slices.Backward(h.frames) {
+		if frame.event == event {
+			return frame.payload
 		}
 	}
 	return nil

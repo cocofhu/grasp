@@ -29,7 +29,7 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer g.Close()
+	defer func() { _ = g.Close() }()
 	svc := newSandboxService(t, newTestDB(t), &dockerState{})
 	svc.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "test"})
 	svc.SetMaxSandboxes(3)
@@ -57,21 +57,26 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 		},
 	}
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var response any
 		switch r.URL.Path {
 		case "/api/v1/capabilities":
-			json.NewEncoder(w).Encode(gateway.GatewayInfo{Driver: "docker"})
+			response = gateway.GatewayInfo{Driver: "docker"}
 		case "/api/v1/sandboxes":
-			json.NewEncoder(w).Encode(map[string]any{"sandboxes": []gateway.GWSandbox{guest}})
+			response = map[string]any{"sandboxes": []gateway.GWSandbox{guest}}
 		case "/api/v1/sandboxes/original/status":
+			status := models.SandboxObservationRunning
 			if stopped.Load() {
-				json.NewEncoder(w).Encode(map[string]string{"status": "stopped"})
-				return
+				status = models.SandboxObservationStopped
 			}
-			json.NewEncoder(w).Encode(map[string]string{"status": "running"})
+			response = map[string]string{"status": string(status)}
 		case "/api/v1/sandboxes/original":
-			json.NewEncoder(w).Encode(guest)
+			response = guest
 		default:
 			http.NotFound(w, r)
+			return
+		}
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			t.Errorf("encode %s: %v", r.URL.Path, err)
 		}
 	})
 	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))

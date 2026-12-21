@@ -190,8 +190,10 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 	if err := r.StopPreparingInput(row.ID, "first", "claim"); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("late cancellation after deletion: %v", err)
 	}
-	r.RecordPreparationFailure(ctx, row.ID, "first", "", time.Now(), errors.New("setup failed"),
-		func(_ lang.Tag, err error) string { return err.Error() }, "claim")
+	if err := r.RecordPreparationFailure(ctx, row.ID, "first", "", time.Now(), errors.New("setup failed"),
+		func(_ lang.Tag, err error) string { return err.Error() }, "claim"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("late preparation failure after deletion: %v", err)
+	}
 	if r.HasDialogue(row.ID) {
 		t.Fatal("late input or preparation failure recreated deleted history")
 	}
@@ -264,8 +266,10 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(database.WithTx(t.Context(), tx))
 	cancel()
-	r.RecordPreparationFailure(ctx, row.ID, "turn", "", time.Now(), context.Canceled,
-		func(l lang.Tag, _ error) string { return string(l) }, "claim")
+	if err := r.RecordPreparationFailure(ctx, row.ID, "turn", "", time.Now(), context.Canceled,
+		func(l lang.Tag, _ error) string { return string(l) }, "claim"); err != nil {
+		t.Fatalf("record cancelled preparation: %v", err)
+	}
 	messages, err := r.Messages(row.ID, row.UserID)
 	if err != nil || len(messages) != 2 {
 		t.Fatalf("missing terminal reply: got %d messages, err=%v", len(messages), err)

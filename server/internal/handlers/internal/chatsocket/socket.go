@@ -55,7 +55,7 @@ func (s Socket) Serve(c *gin.Context) {
 			if s.SandboxID != 0 {
 				frame, _ := v.(map[string]any)
 				if id, ok := frame["sandboxId"].(uint); ok && (id != s.SandboxID || frame["status"] != string(models.ConversationStatusRunning)) {
-					return errors.New("Conversation preview sandbox changed")
+					return errors.New("conversation preview sandbox changed")
 				}
 			}
 			return s.Write(conn, v)

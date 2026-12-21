@@ -43,7 +43,7 @@ func TestBuildModelStatsDemoScenes(t *testing.T) {
 
 func checkRankedUnknownModel(t *testing.T) {
 	totals := map[string]*tokenModelAgg{}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: string(models.TokenUsageSourceUpstream)}
 	}
 	// Unknown + filled bridge totals high enough to enter Top10 independently.
@@ -72,7 +72,7 @@ func checkRankedUnknownModel(t *testing.T) {
 
 func checkFoldedUnknownModel(t *testing.T) {
 	totals := map[string]*tokenModelAgg{}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{
 			total:  int64(120 - i*10), // 120,110,...,10
 			source: string(models.TokenUsageSourceUpstream),

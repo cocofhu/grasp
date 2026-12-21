@@ -297,7 +297,7 @@ func TestReferenceBlockStaysWithinBudget(t *testing.T) {
 	conversation, db, _, id := referenceFixture(t)
 	row, _ := conversation.Require(id, "alice")
 	var refs []models.MessageReference
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		sid := fmt.Sprintf("big%d", i)
 		if err := db.Create(&conversationschema.Conversation{ID: sid, UserID: "alice", Title: sid}).Error; err != nil {
 			t.Fatal(err)
@@ -319,7 +319,7 @@ func TestSearchReferences(t *testing.T) {
 	conversation, db, gh, id := referenceFixture(t)
 	ctx := context.Background()
 	now := time.Now()
-	for i := 0; i < 22; i++ {
+	for i := range 22 {
 		at := now.Add(-time.Duration(i) * time.Minute)
 		if err := db.Create(&conversationschema.Conversation{ID: fmt.Sprintf("s%02d", i), UserID: "alice", Title: fmt.Sprintf("登录 %d", i), Status: models.ConversationStatusClosed, LastActiveAt: &at}).Error; err != nil {
 			t.Fatal(err)

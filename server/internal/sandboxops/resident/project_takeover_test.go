@@ -224,7 +224,11 @@ func TestProjectTakeoverMissingArchiveCanBeRepaired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rc.Close()
+	defer func() {
+		if err := rc.Close(); err != nil {
+			t.Errorf("close recovery archive: %v", err)
+		}
+	}()
 	if err := sandboxrecords.NewRecords(f.db).ReserveRecovery(row.ID); err != nil {
 		t.Fatal(err)
 	}

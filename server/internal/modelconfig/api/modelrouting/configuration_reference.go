@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -53,20 +54,20 @@ func ValidateConfigurationReference(binding *AgentBinding) error {
 		return fmt.Errorf("select a model configuration before running this Agent")
 	}
 	if binding.Kind != BindingConfiguration || strings.TrimSpace(binding.ConfigurationID) == "" || binding.ConfigurationID != strings.TrimSpace(binding.ConfigurationID) {
-		return fmt.Errorf("Agent model binding must reference a saved model configuration; select a model configuration")
+		return fmt.Errorf("the Agent model binding must reference a saved model configuration. Please select a model configuration")
 	}
 	if binding.AllConfigurations && len(binding.ConfigurationIDs) != 0 {
-		return fmt.Errorf("Agent allConfigurations cannot be combined with configurationIds")
+		return fmt.Errorf("the Agent settings allConfigurations and configurationIds cannot be combined")
 	}
 	seen := map[string]bool{}
 	for _, id := range binding.ConfigurationIDs {
 		if id == "" || id != strings.TrimSpace(id) || seen[id] {
-			return fmt.Errorf("Agent model configuration IDs must be nonempty and unique")
+			return fmt.Errorf("the Agent model configuration IDs must be nonempty and unique")
 		}
 		seen[id] = true
 	}
 	if len(binding.ConfigurationIDs) > 0 && !seen[binding.ConfigurationID] {
-		return fmt.Errorf("Agent default model configuration must be in configurationIds")
+		return fmt.Errorf("the Agent default model configuration must be in configurationIds")
 	}
 	return nil
 }
@@ -91,12 +92,7 @@ func HasConfiguration(binding *AgentBinding, id string) bool {
 	if binding != nil && binding.Kind == BindingConfiguration && binding.AllConfigurations && strings.TrimSpace(id) != "" && id == strings.TrimSpace(id) {
 		return true
 	}
-	for _, configured := range ConfigurationIDs(binding) {
-		if configured == id {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ConfigurationIDs(binding), id)
 }
 
 // ConfigurationReference constructs a single execution route, without carrying

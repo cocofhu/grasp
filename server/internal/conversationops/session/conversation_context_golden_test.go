@@ -66,7 +66,7 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		{ID: "a0", Role: "assistant", Content: say("已完成首页", "Home page done")},
 		{ID: "u1", Role: "user", Content: say("改用蓝色主题", "Switch to the blue theme"), Images: []models.PromptImage{{Ref: "blob:img1", Name: "mock.png", MimeType: "image/png", SizeBytes: 10}}},
 	}
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		rows = append(rows, conversationschema.ConversationMessage{ID: fmt.Sprintf("f%d", i), Role: "assistant", Content: fmt.Sprintf(say("进度 %d", "Progress %d"), i)})
 	}
 	rows = append(rows,

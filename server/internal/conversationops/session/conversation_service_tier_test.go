@@ -60,11 +60,11 @@ func TestServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 	if event.Event != string(ConversationEventModel) || event.Payload["serviceTier"] != "fast" || !slices.Equal(event.Payload["serviceTiers"].([]string), []string{"fast"}) || event.Payload["pendingChange"] != "serviceTier" {
 		t.Fatalf("tier change notification incomplete: %+v", event)
 	}
-	view, err = conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, effortPointer("gpt-6.2-astra"), effortPointer("medium"), nil)
+	view, err = conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, new("gpt-6.2-astra"), new("medium"), nil)
 	if err != nil || view.CurrentServiceTier != "fast" || view.CurrentReasoningEffort != "medium" {
 		t.Fatalf("compatible model/effort change lost its tier: %+v %v", view, err)
 	}
-	view, err = conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, effortPointer("custom"), nil, nil)
+	view, err = conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, new("custom"), nil, nil)
 	if err != nil || view.CurrentServiceTier != "" || len(view.ServiceTiers) != 0 || view.ServiceTiers == nil {
 		t.Fatalf("unsupported model inherited the tier: %+v %v", view, err)
 	}

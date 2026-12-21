@@ -172,9 +172,7 @@ func (fg *FakeGateway) LastCreateEnv() map[string]string {
 		return nil
 	}
 	out := make(map[string]string, len(latest.env))
-	for k, v := range latest.env {
-		out[k] = v
-	}
+	maps.Copy(out, latest.env)
 	return out
 }
 
@@ -281,9 +279,7 @@ func (fg *FakeGateway) SetEndpoints(id string, endpoints map[string]string) {
 		return
 	}
 	cp := make(map[string]string, len(endpoints))
-	for k, v := range endpoints {
-		cp[k] = v
-	}
+	maps.Copy(cp, endpoints)
 	rec.endpoints = cp
 }
 

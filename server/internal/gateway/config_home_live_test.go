@@ -109,7 +109,7 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	envInj, _ := sb.creds().run(ctx, 15*time.Second, envCmd)
 	envText := strings.ReplaceAll(string(envInj), "\x00", "\n")
 	injLine := ""
-	for _, line := range strings.Split(envText, "\n") {
+	for line := range strings.SplitSeq(envText, "\n") {
 		if strings.HasPrefix(line, "SANDBOX_INJECT=") {
 			injLine = line
 			break
@@ -124,7 +124,7 @@ func liveReachableAdvertise(t *testing.T, port int) string {
 	// Prefer an address that can route toward the gateway-published sandbox IP.
 	conn, err := net.DialTimeout("udp", "192.168.2.185:22", 2*time.Second)
 	if err == nil {
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		if la, ok := conn.LocalAddr().(*net.UDPAddr); ok && la.IP != nil {
 			ip := la.IP.To4()
 			if ip == nil {

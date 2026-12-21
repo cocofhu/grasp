@@ -51,7 +51,7 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 		}
 	}
 	var baseline int
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		a := &link.Agent{Pool: g.id, Instance: "guest", Key: link.Issue(g.apiKey, g.id, "guest")}
 		current.Store(a)
 		cycle, stop := context.WithCancel(ctx)
