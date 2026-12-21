@@ -24,7 +24,9 @@ const subscriberGrace = 3 * time.Second
 
 // Event is one frame of a chat stream.
 type Event struct {
-	Seq int
+	// Final asks the transport to finish this write before it closes.
+	Final bool
+	Seq   int
 	// Type is FrameSession (control frame) or FrameAcp (raw ACP frame in Data).
 	Type    string
 	Event   string
@@ -146,6 +148,7 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 	case KeepEnd:
 		s.turn = nil
 	case KeepFinal:
+		ev.Final = true
 		s.turn = nil
 		s.final = &ev
 	case KeepNone:

@@ -1060,7 +1060,7 @@ describe('useConversationChat', () => {
     } finally { app.unmount() }
   })
 
-  it.each(['sidebar', 'socket'])('stops sending and reconnecting after confirmed deletion via the %s', async (source) => {
+  it.each(['sidebar', 'socket', 'disconnected history'])('stops sending and reconnecting after confirmed deletion via the %s', async (source) => {
     const { chat, app } = mountChat()
     try {
       await flushPromises()
@@ -1078,6 +1078,10 @@ describe('useConversationChat', () => {
         expect(socket.readyState).toBe(1)
         mocks.getConversation.mockRejectedValueOnce({ status: 404, code: 'session_not_found' })
         await useConversations().refresh()
+      } else if (source === 'disconnected history') {
+        mocks.listConversationMessages.mockRejectedValueOnce({ status: 404, code: 'session_not_found' })
+        socket.close()
+        socket.onclose?.()
       } else {
         socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [], sessionDeleted: true })
       }

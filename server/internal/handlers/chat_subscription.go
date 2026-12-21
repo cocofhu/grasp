@@ -18,13 +18,22 @@ func writeChatJSON(conn *websocket.Conn, v any) error {
 	return conn.WriteJSON(v)
 }
 
-// pumpChatSubscription 在订阅结束或写失败时关闭 WebSocket，使主读循环退出。
-// 数据写在独立 goroutine 中进行：订阅 channel 关闭时即使写调用尚未返回，pump
-// 也会关闭连接并退出，避免慢订阅把重连一直卡在阻塞写上。
+// An ordinary unsubscribe interrupts even a blocked write. A final event
+// instead signals an orderly shutdown after the last frame reaches the socket.
 func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write func(any) error, ping <-chan time.Time, stop <-chan struct{}) {
 	defer func() { _ = conn.Close() }()
 	var pending []turnqueue.Event
 	var writing chan error
+	var drainDeadline <-chan time.Time
+	enqueue := func(ev turnqueue.Event) {
+		pending = append(pending, ev)
+		if ev.Final {
+			// The stream closes immediately after the terminal frame. Stop
+			// reading it so the close cannot overtake this or an earlier write.
+			ch = nil
+			drainDeadline = time.After(chatWriteWait)
+		}
+	}
 	for {
 		if writing == nil && len(pending) > 0 {
 			ev := pending[0]
@@ -42,6 +51,8 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			select {
 			case <-stop:
 				return
+			case <-drainDeadline:
+				return
 			case err := <-writing:
 				writing = nil
 				_ = conn.SetWriteDeadline(time.Time{})
@@ -52,9 +63,12 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 				if !ok {
 					return
 				}
-				pending = append(pending, ev)
+				enqueue(ev)
 			}
 			continue
+		}
+		if drainDeadline != nil {
+			return
 		}
 		select {
 		case <-stop:
@@ -63,7 +77,7 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			if !ok {
 				return
 			}
-			pending = append(pending, ev)
+			enqueue(ev)
 		case <-ping:
 			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait)); err != nil {
 				return

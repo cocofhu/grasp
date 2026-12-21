@@ -51,6 +51,8 @@ On supported local filesystems the worker locks its unique claim before publishi
 
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 
+A terminal event ends the subscription. The socket writer drains through that event within its write deadline, even when the event channel closes before the write completes. Ordinary unsubscribe still interrupts blocked writes.
+
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
 ## In-process state

@@ -135,3 +135,28 @@ func TestPumpChatSubscriptionWriteFailureClosesWebSocket(t *testing.T) {
 		t.Fatal("injected writer was not called")
 	}
 }
+
+func TestPumpChatSubscriptionDeliversFinalSnapshotBeforeClosing(t *testing.T) {
+	stream := turnqueue.NewStream(4)
+	ch, stop := stream.Subscribe(func() (map[string]any, bool) {
+		return map[string]any{"busy": false}, false
+	}, -1)
+	defer stop()
+	stream.Session(turnqueue.EventQueueState, map[string]any{"sessionDeleted": true}, turnqueue.KeepFinal)
+	// Both frames and the channel close can be ready before the first write.
+	conn, pumpDone := chatSubscriptionWSPair(t, ch, nil)
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	for _, terminal := range []bool{false, true} {
+		var frame struct {
+			Event          string
+			SessionDeleted bool
+		}
+		if err := conn.ReadJSON(&frame); err != nil {
+			t.Fatalf("reading terminal=%v: %v", terminal, err)
+		}
+		if frame.Event != turnqueue.EventQueueState || frame.SessionDeleted != terminal {
+			t.Fatalf("received %+v, want terminal=%v", frame, terminal)
+		}
+	}
+	requirePumpedSocketClosed(t, conn, pumpDone)
+}

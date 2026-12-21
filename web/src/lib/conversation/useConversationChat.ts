@@ -632,8 +632,14 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         applyMessages(loadedMessages, replaced, checkMissing)
         return true
       }
-    } catch {
+    } catch (error) {
       if (current()) {
+        // A dropped socket can miss the terminal deletion event. Only a
+        // session-specific error from history confirms that it is gone.
+        if ((error as { code?: string } | undefined)?.code === 'session_not_found') {
+          sessionDeleted()
+          return false
+        }
         if (historyState.value === 'ready') historySyncFailures.value++
         else historyState.value = 'error'
         schedulePoll()
