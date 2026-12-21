@@ -69,26 +69,9 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 
 	for _, conn := range opts.Connections {
 		label := conn.ConnID
-		rawStrategy := strings.ToLower(strings.TrimSpace(conn.Strategy))
-		if rawStrategy == "" || rawStrategy == StrategyAuto {
-			rawStrategy = globalStrategy
-		}
-		switch rawStrategy {
-		case StrategyAuto, StrategySubdomain, StrategyNone:
-		default:
-			return nil, nil, fmt.Errorf("gateway %q: invalid preview_expose.strategy %q", label, conn.Strategy)
-		}
-
-		baseRaw := strings.TrimSpace(conn.BaseURL)
-		if baseRaw == "" {
-			baseRaw = globalBase
-		}
-		effective := rawStrategy
-		if effective == StrategyAuto {
-			effective = StrategyNone
-			if baseRaw != "" {
-				effective = StrategySubdomain
-			}
+		effective, baseRaw, err := resolveStrategy(conn, globalStrategy, globalBase)
+		if err != nil {
+			return nil, nil, err
 		}
 		switch effective {
 		case StrategyNone:
@@ -113,10 +96,8 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 			}
 			exp, exists := byOrigin[baseOrigin]
 			if !exists {
-				for _, prev := range bases {
-					if prev.Overlaps(base) {
-						return nil, nil, fmt.Errorf("gateway %q: preview subdomain base_url %q overlaps with %q", label, baseOrigin, prev.Origin())
-					}
+				if err := checkBaseOverlap(label, base, bases); err != nil {
+					return nil, nil, err
 				}
 				exp = registeredExposer(ctx, registry, api.Subdomain, base)
 				byOrigin[baseOrigin] = exp
@@ -128,6 +109,40 @@ func NewPolicy(opts PolicyOptions) (*Policy, []string, error) {
 		}
 	}
 	return p, warnings, nil
+}
+
+func checkBaseOverlap(label string, base origin.Base, bases []origin.Base) error {
+	for _, prev := range bases {
+		if prev.Overlaps(base) {
+			return fmt.Errorf("gateway %q: preview subdomain base_url %q overlaps with %q", label, base.Origin(), prev.Origin())
+		}
+	}
+	return nil
+}
+
+func resolveStrategy(conn ConnSpec, globalStrategy, globalBase string) (string, string, error) {
+	rawStrategy := strings.ToLower(strings.TrimSpace(conn.Strategy))
+	if rawStrategy == "" || rawStrategy == StrategyAuto {
+		rawStrategy = globalStrategy
+	}
+	switch rawStrategy {
+	case StrategyAuto, StrategySubdomain, StrategyNone:
+	default:
+		return "", "", fmt.Errorf("gateway %q: invalid preview_expose.strategy %q", conn.ConnID, conn.Strategy)
+	}
+
+	baseRaw := strings.TrimSpace(conn.BaseURL)
+	if baseRaw == "" {
+		baseRaw = globalBase
+	}
+	effective := rawStrategy
+	if effective == StrategyAuto {
+		effective = StrategyNone
+		if baseRaw != "" {
+			effective = StrategySubdomain
+		}
+	}
+	return effective, baseRaw, nil
 }
 
 // For returns the exposer bound to connID, defaulting to the no-exposure strategy.

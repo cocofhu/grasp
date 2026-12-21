@@ -47,6 +47,25 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 	if in.Purpose == models.CredentialPurposeUnset {
 		return ErrCredentialPurpose
 	}
+	if err := normalizeCredentialKind(in); err != nil {
+		return err
+	}
+	if in.Issuer == "" {
+		in.Issuer = in.Provider
+	}
+	if in.Purpose == models.CredentialPurposeGit {
+		var err error
+		in.Host, err = codehosting.CredentialOrigin(in.Provider, in.Host)
+		if err != nil {
+			return err
+		}
+	} else if strings.TrimSpace(in.Host) != "" {
+		return models.ErrGitCredentialHost
+	}
+	return nil
+}
+
+func normalizeCredentialKind(in *CredentialInput) error {
 	switch in.Purpose {
 	case models.CredentialPurposeModelAPI:
 		if in.ToolID != "" || in.EnvKey != "" || len(in.Metadata) != 0 {
@@ -100,18 +119,6 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 		}
 	default:
 		return ErrCredentialPurpose
-	}
-	if in.Issuer == "" {
-		in.Issuer = in.Provider
-	}
-	if in.Purpose == models.CredentialPurposeGit {
-		var err error
-		in.Host, err = codehosting.CredentialOrigin(in.Provider, in.Host)
-		if err != nil {
-			return err
-		}
-	} else if strings.TrimSpace(in.Host) != "" {
-		return models.ErrGitCredentialHost
 	}
 	return nil
 }

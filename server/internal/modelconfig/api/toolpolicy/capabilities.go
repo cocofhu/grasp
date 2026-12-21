@@ -60,58 +60,47 @@ func ValidateBinding(backend string, binding modelrouting.Binding, connection *m
 	if !ok {
 		return fmt.Errorf("unknown coding tool %q", backend)
 	}
-	tool := clicatalog.Backend(backend)
-	allowed := false
-	for _, mode := range capability.Modes {
-		if mode == string(binding.Kind) {
-			allowed = true
-		}
-	}
-	if !allowed {
+	if !slices.Contains(capability.Modes, string(binding.Kind)) {
 		return fmt.Errorf("%s does not support %s model bindings", backend, binding.Kind)
 	}
+	tool := clicatalog.Backend(backend)
 	if binding.Kind == modelrouting.BindingPlatform {
-		if binding.CredentialID == "" || binding.ConnectionID != "" {
-			return fmt.Errorf("platform binding requires only a credential reference")
-		}
-		if binding.ToolSettings.RouteProfile != "" {
-			return fmt.Errorf("platform binding cannot specify a route profile")
-		}
-		if len(binding.ToolSettings.ModelRoles) != 0 {
-			return fmt.Errorf("platform role mappings are not supported")
-		}
-		if site := binding.ToolSettings.Site; site != "" && !slices.Contains(PlatformSites(backend), site) {
-			return fmt.Errorf("unsupported %s site %q", backend, site)
-		}
-		if len(binding.ToolSettings.ModelEfforts) != 0 {
-			if tool != clicatalog.BackendOpenCode {
-				return fmt.Errorf("reasoning effort is only available for OpenCode")
-			}
-			if err := validateOpenCodeEfforts(binding); err != nil {
-				return err
-			}
-		}
-		if tool == clicatalog.BackendOpenCode {
-			if err := validateOpenCodePlatformModels(binding); err != nil {
-				return err
-			}
-		}
-		return nil
+		return validatePlatformBinding(tool, binding)
 	}
+	return validateConnectionBinding(tool, capability, binding, connection)
+}
+
+func validatePlatformBinding(tool clicatalog.Backend, binding modelrouting.Binding) error {
+	if binding.CredentialID == "" || binding.ConnectionID != "" {
+		return fmt.Errorf("platform binding requires only a credential reference")
+	}
+	if binding.ToolSettings.RouteProfile != "" {
+		return fmt.Errorf("platform binding cannot specify a route profile")
+	}
+	if len(binding.ToolSettings.ModelRoles) != 0 {
+		return fmt.Errorf("platform role mappings are not supported")
+	}
+	if site := binding.ToolSettings.Site; site != "" && !slices.Contains(PlatformSites(string(tool)), site) {
+		return fmt.Errorf("unsupported %s site %q", tool, site)
+	}
+	if err := validateBindingEfforts(tool, binding); err != nil {
+		return err
+	}
+	if tool == clicatalog.BackendOpenCode {
+		return validateOpenCodePlatformModels(binding)
+	}
+	return nil
+}
+
+func validateConnectionBinding(tool clicatalog.Backend, capability Capability, binding modelrouting.Binding, connection *modelrouting.Connection) error {
 	if binding.ConnectionID == "" || binding.CredentialID != "" || binding.ModelID == "" || connection == nil {
 		return fmt.Errorf("connection binding requires connectionId and modelId")
 	}
 	if binding.ToolSettings.Site != "" {
 		return fmt.Errorf("a site applies only to platform credentials")
 	}
-	allowed = false
-	for _, protocol := range capability.Protocols {
-		if protocol == connection.Protocol {
-			allowed = true
-		}
-	}
-	if !allowed {
-		return fmt.Errorf("%s does not support protocol %s", backend, connection.Protocol)
+	if !slices.Contains(capability.Protocols, connection.Protocol) {
+		return fmt.Errorf("%s does not support protocol %s", tool, connection.Protocol)
 	}
 	scheme := connection.Auth.Scheme
 	if connection.Protocol == modelrouting.ProtocolAnthropic {
@@ -131,28 +120,24 @@ func ValidateBinding(backend string, binding modelrouting.Binding, connection *m
 		}
 	}
 	for role := range binding.ToolSettings.ModelRoles {
-		roleAllowed := false
-		for _, allowedRole := range capability.RoleNames {
-			if role == allowedRole {
-				roleAllowed = true
-			}
-		}
-		if !roleAllowed {
-			return fmt.Errorf("unsupported model role for %s", backend)
+		if !slices.Contains(capability.RoleNames, role) {
+			return fmt.Errorf("unsupported model role for %s", tool)
 		}
 	}
 	if main := binding.ToolSettings.ModelRoles["main"]; main != "" && main != binding.ModelID {
 		return fmt.Errorf("main role must match modelId")
 	}
-	if len(binding.ToolSettings.ModelEfforts) != 0 {
-		if tool != clicatalog.BackendOpenCode {
-			return fmt.Errorf("reasoning effort is only available for OpenCode")
-		}
-		if err := validateOpenCodeEfforts(binding); err != nil {
-			return err
-		}
+	return validateBindingEfforts(tool, binding)
+}
+
+func validateBindingEfforts(tool clicatalog.Backend, binding modelrouting.Binding) error {
+	if len(binding.ToolSettings.ModelEfforts) == 0 {
+		return nil
 	}
-	return nil
+	if tool != clicatalog.BackendOpenCode {
+		return fmt.Errorf("reasoning effort is only available for OpenCode")
+	}
+	return validateOpenCodeEfforts(binding)
 }
 
 // validateOpenCodePlatformModels accepts an empty selection, or one official

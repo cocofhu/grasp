@@ -61,45 +61,47 @@ func (p *plugin) Initialize(db *gorm.DB) error {
 	}
 	// GORM's map Updates path bypasses field serializers. Build assignments
 	// while they still contain logical values, then externalize SQL values.
-	return db.Callback().Update().Before("gorm:update").After("gorm:save_before_associations").Register(pluginName+"-maps", func(tx *gorm.DB) {
-		if tx.Error != nil || tx.Statement.Schema == nil {
-			return
+	return db.Callback().Update().Before("gorm:update").After("gorm:save_before_associations").Register(pluginName+"-maps", serializeMapUpdates)
+}
+
+func serializeMapUpdates(tx *gorm.DB) {
+	if tx.Error != nil || tx.Statement.Schema == nil {
+		return
+	}
+	if _, ok := tx.Statement.Dest.(map[string]any); !ok {
+		return
+	}
+	assignments := callbacks.ConvertToAssignments(tx.Statement)
+	for i := range assignments {
+		field := tx.Statement.Schema.LookUpField(assignments[i].Column.Name)
+		if field == nil {
+			continue
 		}
-		if _, ok := tx.Statement.Dest.(map[string]any); !ok {
-			return
+		name := serializerName(field.TagSettings["SERIALIZER"])
+		if name != serializerText && name != serializerJSON && name != serializerBytes {
+			continue
 		}
-		assignments := callbacks.ConvertToAssignments(tx.Statement)
-		for i := range assignments {
-			field := tx.Statement.Schema.LookUpField(assignments[i].Column.Name)
-			if field == nil {
-				continue
-			}
-			name := serializerName(field.TagSettings["SERIALIZER"])
-			if name != serializerText && name != serializerJSON && name != serializerBytes {
-				continue
-			}
-			value := assignments[i].Value
-			if name == serializerJSON {
-				if raw, ok := value.(string); ok && json.Valid([]byte(raw)) && field.FieldType.Kind() != reflect.Interface {
-					var decoded any
-					if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
-						_ = tx.AddError(err)
-						return
-					}
-					value = decoded
+		value := assignments[i].Value
+		if name == serializerJSON {
+			if raw, ok := value.(string); ok && json.Valid([]byte(raw)) && field.FieldType.Kind() != reflect.Interface {
+				var decoded any
+				if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+					_ = tx.AddError(err)
+					return
 				}
+				value = decoded
 			}
-			stored, err := (payloadSerializer{json: name == serializerJSON, bytes: name == serializerBytes}).Value(tx.Statement.Context, field, tx.Statement.ReflectValue, value)
-			if err != nil {
-				_ = tx.AddError(err)
-				return
-			}
-			assignments[i].Value = stored
 		}
-		if len(assignments) > 0 {
-			tx.Statement.AddClause(assignments)
+		stored, err := (payloadSerializer{json: name == serializerJSON, bytes: name == serializerBytes}).Value(tx.Statement.Context, field, tx.Statement.ReflectValue, value)
+		if err != nil {
+			_ = tx.AddError(err)
+			return
 		}
-	})
+		assignments[i].Value = stored
+	}
+	if len(assignments) > 0 {
+		tx.Statement.AddClause(assignments)
+	}
 }
 
 func Attach(db *gorm.DB, root string) error {

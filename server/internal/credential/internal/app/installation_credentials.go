@@ -279,9 +279,31 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 		return CredentialView{}, ErrCredentialNotFound
 	}
 	previousValue, previousRevision := row.ValueEnc, row.SecretRevision
+	if err := mergeCredentialDomain(&row, &in); err != nil {
+		return CredentialView{}, err
+	}
+	if err := s.applyCredentialFields(ctx, &row, in); err != nil {
+		return CredentialView{}, err
+	}
+	if err := applyCredentialSecret(&row, in, metadata, githubLogin); err != nil {
+		return CredentialView{}, err
+	}
+	row.UpdatedAt = time.Now()
+	updated, err := s.rows.Update(ctx, &row, previousValue, previousRevision)
+	if err != nil {
+		return CredentialView{}, err
+	}
+	if updated == 0 {
+		return CredentialView{}, errCredentialUpdateConflict
+	}
+	s.notifyCodexLogin(row, row.SecretRevision != previousRevision)
+	return credentialView(row), nil
+}
+
+func mergeCredentialDomain(row *store.Credential, in *CredentialInput) error {
 	if in.Purpose != models.CredentialPurposeUnset || row.Purpose != models.CredentialPurposeUnset {
 		if in.Purpose != models.CredentialPurposeUnset && in.Purpose != row.Purpose {
-			return CredentialView{}, ErrCredentialPurpose
+			return ErrCredentialPurpose
 		}
 		if in.Purpose == models.CredentialPurposeUnset {
 			in.Purpose = row.Purpose
@@ -303,15 +325,19 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 		if in.Host == "" {
 			in.Host = row.Host
 		}
-		if err := normalizeCredentialDomainInput(&in); err != nil {
-			return CredentialView{}, err
+		if err := normalizeCredentialDomainInput(in); err != nil {
+			return err
 		}
 		row.Purpose, row.Issuer, row.ToolID, row.SecretKind, row.Host = in.Purpose, in.Issuer, in.ToolID, in.SecretKind, in.Host
 	}
+	return nil
+}
+
+func (s *CredentialService) applyCredentialFields(ctx context.Context, row *store.Credential, in CredentialInput) error {
 	if v := strings.TrimSpace(string(in.Type)); v != "" {
 		credentialType := models.CredentialType(strings.ToLower(v))
 		if !validCredentialType(credentialType) {
-			return CredentialView{}, ErrCredentialType
+			return ErrCredentialType
 		}
 		row.Type = credentialType
 	}
@@ -332,35 +358,39 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 		row.EnvKey = strings.TrimSpace(in.EnvKey)
 	}
 	if !validCredentialEnvKey(row.EnvKey) {
-		return CredentialView{}, ErrCredentialEnvKey
+		return ErrCredentialEnvKey
 	}
 	if row.Purpose == models.CredentialPurposeCustom || row.Purpose == models.CredentialPurposeMCP {
 		if envauth.IsSecretEnvKey(row.EnvKey) || envauth.IsGitAuthorizationEnvKey(row.EnvKey) {
-			return CredentialView{}, ErrCredentialEnvKey
+			return ErrCredentialEnvKey
 		}
 	} else if row.Purpose != models.CredentialPurposeModelAPI && row.EnvKey != defaultCredentialEnvKey(CredentialInput{Type: row.Type, Provider: row.Provider, SecretKind: row.SecretKind}) {
-		return CredentialView{}, ErrCredentialEnvKey
+		return ErrCredentialEnvKey
 	}
 	if nameChanged {
 		taken, ok, err := s.credentialAliasTaken(ctx, row.EnvKey, row.Name, row.ID)
 		if err != nil {
-			return CredentialView{}, err
+			return err
 		}
 		if ok {
-			return CredentialView{}, &CredentialAliasTakenError{Alias: taken}
+			return &CredentialAliasTakenError{Alias: taken}
 		}
 	}
 	if in.Enabled != nil {
 		row.Enabled = *in.Enabled
 	}
 	if row.Type == models.CredentialTypeCustom && strings.TrimSpace(row.EnvKey) == "" && strings.TrimSpace(row.Target) == "" {
-		return CredentialView{}, ErrCredentialTarget
+		return ErrCredentialTarget
 	}
+	return nil
+}
+
+func applyCredentialSecret(row *store.Credential, in CredentialInput, metadata map[string]any, githubLogin func(envKey, host string) map[string]any) error {
 	knownHostsChanged := false
 	if in.KnownHosts != nil {
 		knownHosts, err := normalizeKnownHosts(row.Purpose, in.KnownHosts)
 		if err != nil {
-			return CredentialView{}, err
+			return err
 		}
 		knownHostsChanged = knownHosts != row.KnownHosts
 		row.KnownHosts = knownHosts
@@ -371,13 +401,12 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 	}
 	if !in.Clear && in.Value != "" {
 		if err := rejectCodexLoginValue(row.Provider, row.EnvKey, in.Value); err != nil {
-			return CredentialView{}, err
+			return err
 		}
 		if err := rejectKimiCodeLoginValue(row.ToolID, row.Provider, row.EnvKey, in.Value); err != nil {
-			return CredentialView{}, err
+			return err
 		}
 	}
-	revision := row.SecretRevision
 	if in.Clear {
 		row.ValueEnc = ""
 		row.SecretRevision = nextSecretRevision(row.SecretRevision)
@@ -388,7 +417,7 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 		}
 		enc, err := crypto.Encrypt(in.Value)
 		if err != nil {
-			return CredentialView{}, fmt.Errorf("encrypt credential: %w", err)
+			return fmt.Errorf("encrypt credential: %w", err)
 		}
 		row.ValueEnc = enc
 		row.SecretRevision = nextSecretRevision(row.SecretRevision)
@@ -396,16 +425,7 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 	} else if knownHostsChanged {
 		row.SecretRevision = nextSecretRevision(row.SecretRevision)
 	}
-	row.UpdatedAt = time.Now()
-	updated, err := s.rows.Update(ctx, &row, previousValue, previousRevision)
-	if err != nil {
-		return CredentialView{}, err
-	}
-	if updated == 0 {
-		return CredentialView{}, errCredentialUpdateConflict
-	}
-	s.notifyCodexLogin(row, row.SecretRevision != revision)
-	return credentialView(row), nil
+	return nil
 }
 
 func (s *CredentialService) Revoke(id string) error {

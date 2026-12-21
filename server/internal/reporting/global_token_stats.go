@@ -647,47 +647,50 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 
 		addTreeRow(agg.tree, row)
 
-		for mk, bu := range row.byModel {
-			tot := bu.Total()
-			if tot <= 0 {
-				continue
-			}
-			targetKey := rebucketGlobalModelKey(mk, unknownAlias)
-			ma := agg.models[targetKey]
-			if ma == nil {
-				ma = &tokenModelAgg{}
-				agg.models[targetKey] = ma
-			}
-			ma.total += tot
-			if bu.Filled {
-				ma.filled = true
-			}
-			if bu.Source != models.TokenUsageSourceUnset {
-				ma.source = string(bu.Source)
-			}
-			if row.usage.Total() > 0 {
-				agg.modelCost[targetKey] += row.cost * float64(tot) / float64(row.usage.Total())
-			}
-
-			mb := agg.modelBuckets[targetKey]
-			if mb == nil {
-				mb = map[string]*tokenBucketAgg{}
-				agg.modelBuckets[targetKey] = mb
-			}
-			mbk := mb[key]
-			if mbk == nil {
-				mbk = &tokenBucketAgg{}
-				mb[key] = mbk
-			}
-			mbk.input += bu.InputTokens
-			mbk.output += bu.OutputTokens
-			mbk.cacheRead += bu.CacheReadTokens
-			mbk.cacheWrite += bu.CacheWriteTokens
-			mbk.conversation += tot
-
-		}
+		agg.addModelUsage(row, key, unknownAlias)
 	}
 	return agg
+}
+
+func (agg *globalAgg) addModelUsage(row globalTokenUsageRow, key, unknownAlias string) {
+	for mk, bu := range row.byModel {
+		tot := bu.Total()
+		if tot <= 0 {
+			continue
+		}
+		targetKey := rebucketGlobalModelKey(mk, unknownAlias)
+		ma := agg.models[targetKey]
+		if ma == nil {
+			ma = &tokenModelAgg{}
+			agg.models[targetKey] = ma
+		}
+		ma.total += tot
+		if bu.Filled {
+			ma.filled = true
+		}
+		if bu.Source != models.TokenUsageSourceUnset {
+			ma.source = string(bu.Source)
+		}
+		if row.usage.Total() > 0 {
+			agg.modelCost[targetKey] += row.cost * float64(tot) / float64(row.usage.Total())
+		}
+
+		mb := agg.modelBuckets[targetKey]
+		if mb == nil {
+			mb = map[string]*tokenBucketAgg{}
+			agg.modelBuckets[targetKey] = mb
+		}
+		mbk := mb[key]
+		if mbk == nil {
+			mbk = &tokenBucketAgg{}
+			mb[key] = mbk
+		}
+		mbk.input += bu.InputTokens
+		mbk.output += bu.OutputTokens
+		mbk.cacheRead += bu.CacheReadTokens
+		mbk.cacheWrite += bu.CacheWriteTokens
+		mbk.conversation += tot
+	}
 }
 
 func orDefault(v, def string) string {

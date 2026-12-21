@@ -59,44 +59,48 @@ func parseQuestions(v any) []models.ReactQuestion {
 			AllowMultiple: asBool(m["allowMultiple"]),
 		}
 		if opts, ok := m["options"].([]any); ok {
-			recommendedSeen := false
-			for oi, o := range opts {
-				var opt models.ReactOption
-				switch ov := o.(type) {
-				case string:
-					opt = models.ReactOption{Label: ov}
-				case map[string]any:
-					opt = models.ReactOption{
-						ID:          asString(ov["id"]),
-						Label:       firstNonEmpty(asString(ov["label"]), asString(ov["value"])),
-						Recommended: asBool(ov["recommended"]),
-						DemoHtml:    asString(ov["demoHtml"]),
-					}
-				default:
-					continue
-				}
-				if opt.Label == "" {
-					continue
-				}
-				if opt.ID == "" {
-					opt.ID = "o" + strconv.Itoa(oi+1)
-				}
-				// Single-select: at most one recommended (keep the first, clear
-				// the rest). Multi-select: keep every recommended mark so auto
-				// can select the full recommended set.
-				if opt.Recommended && !q.AllowMultiple {
-					if recommendedSeen {
-						opt.Recommended = false
-					} else {
-						recommendedSeen = true
-					}
-				}
-				q.Options = append(q.Options, opt)
-			}
+			appendQuestionOptions(&q, opts)
 		}
 		out = append(out, q)
 	}
 	return out
+}
+
+func appendQuestionOptions(q *models.ReactQuestion, opts []any) {
+	recommendedSeen := false
+	for oi, o := range opts {
+		var opt models.ReactOption
+		switch ov := o.(type) {
+		case string:
+			opt = models.ReactOption{Label: ov}
+		case map[string]any:
+			opt = models.ReactOption{
+				ID:          asString(ov["id"]),
+				Label:       firstNonEmpty(asString(ov["label"]), asString(ov["value"])),
+				Recommended: asBool(ov["recommended"]),
+				DemoHtml:    asString(ov["demoHtml"]),
+			}
+		default:
+			continue
+		}
+		if opt.Label == "" {
+			continue
+		}
+		if opt.ID == "" {
+			opt.ID = "o" + strconv.Itoa(oi+1)
+		}
+		// Single-select: at most one recommended (keep the first, clear
+		// the rest). Multi-select: keep every recommended mark so auto
+		// can select the full recommended set.
+		if opt.Recommended && !q.AllowMultiple {
+			if recommendedSeen {
+				opt.Recommended = false
+			} else {
+				recommendedSeen = true
+			}
+		}
+		q.Options = append(q.Options, opt)
+	}
 }
 
 // parseForms coerces ask_form arguments into ReactForm(s). Accepts either

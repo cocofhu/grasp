@@ -194,48 +194,7 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 	}()
 
 	// Client → upstream: keep clipboard writes and keyboard events in order.
-	go func() {
-		defer func() { _ = upstream.Close() }()
-		activity := newVncToucher(sess.Touch)
-		for {
-			msgType, data, err := conn.ReadMessage()
-			if err != nil {
-				return
-			}
-			activity.mark()
-			if msgType == websocket.TextMessage {
-				var m vncClientMsg
-				if json.Unmarshal(data, &m) == nil {
-					if opts.allowMsg != nil && !opts.allowMsg(m) {
-						continue
-					}
-					switch m.Type {
-					case previewClientMessageClipboard:
-						if opts.setClipboard != nil {
-							if !clipboard.write(upstream, opts.setClipboard, m, pushJSON) {
-								return
-							}
-						}
-					case previewClientMessageClipboardWatch:
-						clipboard.watch(m.ID)
-					case previewClientMessageClipboardReset:
-						clipboard.reset(m.ID)
-					case previewClientMessageClipboardCheck:
-						source := clipboard.pasteSource(m.ID)
-						pushJSON(gin.H{
-							"type": "clipboard-check-result", "id": m.ID, "source": source,
-						})
-					default:
-						h.applyVncMsg(sess.Page(), m, pushJSON)
-					}
-					continue
-				}
-			}
-			if err := upstream.WriteMessage(msgType, data); err != nil {
-				return
-			}
-		}
-	}()
+	go h.forwardDesktopInput(conn, upstream, sess, opts, clipboard, pushJSON)
 
 	// Upstream → client: RFB binary passthrough.
 	for {
@@ -247,6 +206,52 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 			return
 		}
 	}
+}
+
+func (h *Handlers) forwardDesktopInput(conn, upstream *websocket.Conn, sess *browser.Session, opts desktopVNCOptions, clipboard *vncClipboardObservation, pushJSON func(any)) {
+	defer func() { _ = upstream.Close() }()
+	activity := newVncToucher(sess.Touch)
+	for {
+		msgType, data, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		activity.mark()
+		var msg vncClientMsg
+		if msgType == websocket.TextMessage && json.Unmarshal(data, &msg) == nil {
+			if !h.handleDesktopControl(sess.Page(), upstream, opts, clipboard, msg, pushJSON) {
+				return
+			}
+			continue
+		}
+		if err := upstream.WriteMessage(msgType, data); err != nil {
+			return
+		}
+	}
+}
+
+// handleDesktopControl runs on the client read loop. A failed clipboard
+// write stops the loop before it can forward a following paste keystroke.
+func (h *Handlers) handleDesktopControl(page browser.Page, upstream *websocket.Conn, opts desktopVNCOptions, clipboard *vncClipboardObservation, m vncClientMsg, pushJSON func(any)) bool {
+	if opts.allowMsg != nil && !opts.allowMsg(m) {
+		return true
+	}
+	switch m.Type {
+	case previewClientMessageClipboard:
+		return opts.setClipboard == nil || clipboard.write(upstream, opts.setClipboard, m, pushJSON)
+	case previewClientMessageClipboardWatch:
+		clipboard.watch(m.ID)
+	case previewClientMessageClipboardReset:
+		clipboard.reset(m.ID)
+	case previewClientMessageClipboardCheck:
+		source := clipboard.pasteSource(m.ID)
+		pushJSON(gin.H{
+			"type": "clipboard-check-result", "id": m.ID, "source": source,
+		})
+	default:
+		h.applyVncMsg(page, m, pushJSON)
+	}
+	return true
 }
 
 // A watch freezes the latest completed snapshot before the reader forwards any

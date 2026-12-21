@@ -659,39 +659,7 @@ func applyEnvOverrides(c *Config) {
 		c.Database.DSN = v
 	}
 	applyEngineEnv(&c.Engine)
-	if v := env("GRASP_SANDBOX_DEFAULT_RUNNER"); v != "" {
-		c.Sandbox.DefaultRunner = v
-	}
-	if v := env("GRASP_OPENCODE_CATALOG_URL"); v != "" {
-		c.Sandbox.OpenCodeCatalogURL = v
-	}
-	if v := env("GRASP_SANDBOX_ENV"); v != "" {
-		mergeEnvList(c, v)
-	}
-	if v := envInt("GRASP_CHAT_IDLE_SEC"); v != 0 {
-		c.Sandbox.ChatIdleTimeoutSeconds = v
-	}
-	if v := envInt("GRASP_SANDBOX_CREATE_TIMEOUT_SEC"); v != 0 {
-		c.Sandbox.CreateTimeoutSeconds = v
-	}
-	if v := envInt("GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN"); v != 0 {
-		c.Sandbox.MemoryTrimIdleMinutes = v
-	}
-	if v := envInt("GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN"); v != 0 {
-		c.Sandbox.MemoryTrimIntervalMinutes = v
-	}
-	if v := envInt("GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB"); v != 0 {
-		c.Sandbox.MemoryTrimMinCacheMB = v
-	}
-	if v := env("GRASP_SANDBOX_MEMORY_MB"); v != "" {
-		c.Sandbox.MemoryMB, _ = strconv.Atoi(v) // validated by parse before applying overrides
-	}
-	if v := env("GRASP_SANDBOX_WORK_DIR"); v != "" {
-		c.Sandbox.WorkDir = v
-	}
-	if v := env("GRASP_SANDBOX_RUNTIME_BUNDLE"); v != "" {
-		c.Sandbox.RuntimeBundle = v
-	}
+	applySandboxEnv(c)
 	if v := env("GRASP_AUTH_SESSION_TTL"); v != "" {
 		c.Auth.SessionTTL = v
 	}
@@ -721,6 +689,43 @@ func applyEnvOverrides(c *Config) {
 		c.CodexLogin.AuthBaseURL = v
 	}
 	applySSHGatewayEnv(c)
+}
+
+func applySandboxEnv(c *Config) {
+	sandbox := &c.Sandbox
+	if v := env("GRASP_SANDBOX_DEFAULT_RUNNER"); v != "" {
+		sandbox.DefaultRunner = v
+	}
+	if v := env("GRASP_OPENCODE_CATALOG_URL"); v != "" {
+		sandbox.OpenCodeCatalogURL = v
+	}
+	if v := env("GRASP_SANDBOX_ENV"); v != "" {
+		mergeEnvList(c, v)
+	}
+	if v := envInt("GRASP_CHAT_IDLE_SEC"); v != 0 {
+		sandbox.ChatIdleTimeoutSeconds = v
+	}
+	if v := envInt("GRASP_SANDBOX_CREATE_TIMEOUT_SEC"); v != 0 {
+		sandbox.CreateTimeoutSeconds = v
+	}
+	if v := envInt("GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN"); v != 0 {
+		sandbox.MemoryTrimIdleMinutes = v
+	}
+	if v := envInt("GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN"); v != 0 {
+		sandbox.MemoryTrimIntervalMinutes = v
+	}
+	if v := envInt("GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB"); v != 0 {
+		sandbox.MemoryTrimMinCacheMB = v
+	}
+	if v := env("GRASP_SANDBOX_MEMORY_MB"); v != "" {
+		sandbox.MemoryMB, _ = strconv.Atoi(v) // validated by parse before applying overrides
+	}
+	if v := env("GRASP_SANDBOX_WORK_DIR"); v != "" {
+		sandbox.WorkDir = v
+	}
+	if v := env("GRASP_SANDBOX_RUNTIME_BUNDLE"); v != "" {
+		sandbox.RuntimeBundle = v
+	}
 }
 
 func applySSHGatewayEnv(c *Config) {
@@ -804,34 +809,7 @@ func setDefaults(c *Config) {
 	if c.Storage.MaxFileBytes <= 0 {
 		c.Storage.MaxFileBytes = 128 << 20
 	}
-	if c.Sandbox.Runners == nil {
-		c.Sandbox.Runners = []RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}
-	}
-	if len(c.Sandbox.Runners) == 1 && c.Sandbox.DefaultRunner == "" {
-		c.Sandbox.DefaultRunner = c.Sandbox.Runners[0].ID
-	}
-	mergeAcpEnv(c)
-	if c.Sandbox.ChatIdleTimeoutSeconds == 0 {
-		c.Sandbox.ChatIdleTimeoutSeconds = 1200
-	}
-	if c.Sandbox.CreateTimeoutSeconds == 0 {
-		c.Sandbox.CreateTimeoutSeconds = 1200
-	}
-	if c.Sandbox.IdleTTLMinutes <= 0 {
-		c.Sandbox.IdleTTLMinutes = 360
-	}
-	if c.Sandbox.MemoryTrimIdleMinutes == 0 {
-		c.Sandbox.MemoryTrimIdleMinutes = 10
-	}
-	if c.Sandbox.MemoryTrimIntervalMinutes <= 0 {
-		c.Sandbox.MemoryTrimIntervalMinutes = 30
-	}
-	if c.Sandbox.MemoryTrimMinCacheMB <= 0 {
-		c.Sandbox.MemoryTrimMinCacheMB = 1024
-	}
-	if c.Sandbox.MaxSandboxes <= 0 {
-		c.Sandbox.MaxSandboxes = 15
-	}
+	setSandboxDefaults(c)
 	if c.Browser.MaxTabs == 0 {
 		c.Browser.MaxTabs = 16
 	}
@@ -855,6 +833,38 @@ func setDefaults(c *Config) {
 	}
 	if _, invalid := c.Server.FrameAncestorOrigins(); len(invalid) > 0 {
 		log.Warn().Strs("frame_ancestors", invalid).Msg("ignoring frame_ancestors entries that are not http(s) origins")
+	}
+}
+
+func setSandboxDefaults(c *Config) {
+	sandbox := &c.Sandbox
+	if sandbox.Runners == nil {
+		sandbox.Runners = []RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}
+	}
+	if len(sandbox.Runners) == 1 && sandbox.DefaultRunner == "" {
+		sandbox.DefaultRunner = sandbox.Runners[0].ID
+	}
+	mergeAcpEnv(c)
+	if sandbox.ChatIdleTimeoutSeconds == 0 {
+		sandbox.ChatIdleTimeoutSeconds = 1200
+	}
+	if sandbox.CreateTimeoutSeconds == 0 {
+		sandbox.CreateTimeoutSeconds = 1200
+	}
+	if sandbox.IdleTTLMinutes <= 0 {
+		sandbox.IdleTTLMinutes = 360
+	}
+	if sandbox.MemoryTrimIdleMinutes == 0 {
+		sandbox.MemoryTrimIdleMinutes = 10
+	}
+	if sandbox.MemoryTrimIntervalMinutes <= 0 {
+		sandbox.MemoryTrimIntervalMinutes = 30
+	}
+	if sandbox.MemoryTrimMinCacheMB <= 0 {
+		sandbox.MemoryTrimMinCacheMB = 1024
+	}
+	if sandbox.MaxSandboxes <= 0 {
+		sandbox.MaxSandboxes = 15
 	}
 }
 

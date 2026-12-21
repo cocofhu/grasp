@@ -74,28 +74,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 		return artifactschema.Artifact{}, err
 	}
 	buffer := bufio.NewReader(reader)
-	header, _ := buffer.Peek(512)
-	media := strings.Split(http.DetectContentType(header), ";")[0]
-	if strings.HasPrefix(media, "text/plain") {
-		switch strings.ToLower(filepath.Ext(name)) {
-		case ".md", ".markdown":
-			media = "text/markdown"
-		case ".json":
-			media = "application/json"
-		case ".csv":
-			media = "text/csv"
-		case ".yaml", ".yml":
-			media = "text/yaml"
-		}
-	}
-	kind := artifactFileKind(name, media)
-	encoding := filestore.Binary
-	if kind == models.ArtifactKindImage {
-		encoding = filestore.Image
-	}
-	if kind == models.ArtifactKindMarkdown || kind == models.ArtifactKindText || kind == models.ArtifactKindJSON || kind == models.ArtifactKindHTML || kind == models.ArtifactKindYAML {
-		encoding = filestore.Text
-	}
+	media, kind, encoding := artifactFileFormat(name, buffer)
 	ref, size, err := store.PutBounded(ctx, buffer, encoding, s.maxFileBytes)
 	if err != nil {
 		return artifactschema.Artifact{}, err
@@ -114,10 +93,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 		}
 		now := time.Now()
 		if findErr == nil {
-			previousDigest := existing.SHA256
-			if previousDigest == "" && filestore.IsRef(existing.PathRef) {
-				_, previousDigest, _ = filestore.Parse(existing.PathRef)
-			}
+			previousDigest := artifactDigest(existing)
 			if previousDigest == digest && existing.Kind == kind && existing.TurnID == turnID {
 				if err := tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true}).Error; err != nil {
 					return err
@@ -146,6 +122,40 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 	})
 	out.Content = ""
 	return out, err
+}
+
+func artifactDigest(existing artifactschema.Artifact) string {
+	previousDigest := existing.SHA256
+	if previousDigest == "" && filestore.IsRef(existing.PathRef) {
+		_, previousDigest, _ = filestore.Parse(existing.PathRef)
+	}
+	return previousDigest
+}
+
+func artifactFileFormat(name string, buffer *bufio.Reader) (string, models.ArtifactKind, string) {
+	header, _ := buffer.Peek(512)
+	media := strings.Split(http.DetectContentType(header), ";")[0]
+	if strings.HasPrefix(media, "text/plain") {
+		switch strings.ToLower(filepath.Ext(name)) {
+		case ".md", ".markdown":
+			media = "text/markdown"
+		case ".json":
+			media = "application/json"
+		case ".csv":
+			media = "text/csv"
+		case ".yaml", ".yml":
+			media = "text/yaml"
+		}
+	}
+	kind := artifactFileKind(name, media)
+	encoding := filestore.Binary
+	if kind == models.ArtifactKindImage {
+		encoding = filestore.Image
+	}
+	if kind == models.ArtifactKindMarkdown || kind == models.ArtifactKindText || kind == models.ArtifactKindJSON || kind == models.ArtifactKindHTML || kind == models.ArtifactKindYAML {
+		encoding = filestore.Text
+	}
+	return media, kind, encoding
 }
 
 // ArtifactFile includes a seekable stream for Range/HEAD/If-Range serving.

@@ -147,6 +147,10 @@ func (s *ModelConnectionService) validateConnection(ctx context.Context, c *mode
 	if _, err := s.modelCredential(ctx, c.CredentialID); err != nil {
 		return fmt.Errorf("%w: %w", api.ErrModelConnectionInvalid, err)
 	}
+	return normalizeConnectionModels(c)
+}
+
+func normalizeConnectionModels(c *modelrouting.Connection) error {
 	if c.Models == nil {
 		c.Models = []modelrouting.Model{}
 	}

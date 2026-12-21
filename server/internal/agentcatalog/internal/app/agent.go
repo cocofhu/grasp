@@ -314,30 +314,8 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	if err := envauth.RejectSecretEnvKeys(a.Env); err != nil {
 		return agentWrite{}, err
 	}
-	var err error
-	a.CredentialBindings = withoutGitAuthorizationBindings(a.CredentialBindings)
-	a.Env = withoutGitAuthorizationEnv(a.Env)
-	for key := range a.CredentialBindings {
-		if strings.TrimSpace(key) == "" || strings.TrimSpace(key) != key || envauth.IsPlatformReservedEnvKey(key) {
-			return agentWrite{}, fmt.Errorf("%w: invalid credential binding key %q", profile.ErrInvalidAgent, key)
-		}
-	}
-	if a.ModelBinding != nil {
-		if err := modelrouting.ValidateConfigurationReference(a.ModelBinding); err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
-		}
-		a.Env = withoutModelRoutingEnv(a.Env)
-	}
-	if !a.InheritModel && a.ModelBinding != nil && s.resolveModelConfiguration != nil {
-		previousBackend := a.AcpBackend
-		resolvedBackend, err := s.resolveModelConfiguration(a.ModelBinding)
-		if err != nil {
-			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
-		}
-		a.AcpBackend = clicatalog.Backend(resolvedBackend)
-		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(previousBackend) {
-			a.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(a.AcpBackend)
-		}
+	if err := s.prepareAgentBindings(&a); err != nil {
+		return agentWrite{}, err
 	}
 	effective := s.Effective(a)
 	if a.InheritModel && effective.ModelBinding == nil {
@@ -396,6 +374,34 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		files = append(files, agentWriteFile{full: full, content: []byte(f.Content)})
 	}
 	return agentWrite{dir: dir, cfg: b, files: files}, nil
+}
+
+func (s *AgentService) prepareAgentBindings(a *Agent) error {
+	a.CredentialBindings = withoutGitAuthorizationBindings(a.CredentialBindings)
+	a.Env = withoutGitAuthorizationEnv(a.Env)
+	for key := range a.CredentialBindings {
+		if strings.TrimSpace(key) == "" || strings.TrimSpace(key) != key || envauth.IsPlatformReservedEnvKey(key) {
+			return fmt.Errorf("%w: invalid credential binding key %q", profile.ErrInvalidAgent, key)
+		}
+	}
+	if a.ModelBinding != nil {
+		if err := modelrouting.ValidateConfigurationReference(a.ModelBinding); err != nil {
+			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
+		}
+		a.Env = withoutModelRoutingEnv(a.Env)
+	}
+	if !a.InheritModel && a.ModelBinding != nil && s.resolveModelConfiguration != nil {
+		previousBackend := a.AcpBackend
+		resolvedBackend, err := s.resolveModelConfiguration(a.ModelBinding)
+		if err != nil {
+			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
+		}
+		a.AcpBackend = clicatalog.Backend(resolvedBackend)
+		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(previousBackend) {
+			a.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(a.AcpBackend)
+		}
+	}
+	return nil
 }
 
 // write puts a prepared save on disk. The workspace/ tree is fully rewritten

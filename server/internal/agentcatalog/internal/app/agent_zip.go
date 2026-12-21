@@ -186,17 +186,8 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, b
 			if foundMeta {
 				return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONDuplicate, "the ZIP contains more than one agent.json", nil)
 			}
-			b, err := readAgentZIPFile(f, name, 0, budget)
+			export, err = readAgentMetadata(f, budget)
 			if err != nil {
-				return agentExportJSON{}, nil, err
-			}
-			if err := json.Unmarshal(b, &export); err != nil {
-				return agentExportJSON{}, nil, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
-			}
-			if export.SchemaVersion != AgentExportSchemaVersion {
-				return agentExportJSON{}, nil, apperr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
-			}
-			if err := validateAgentLanguage(export.Language); err != nil {
 				return agentExportJSON{}, nil, err
 			}
 			foundMeta = true
@@ -218,6 +209,24 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, b
 		return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONMissing, "the ZIP has no agent.json at its root", nil)
 	}
 	return export, files, nil
+}
+
+func readAgentMetadata(f *zip.File, budget *agentZIPBudget) (agentExportJSON, error) {
+	var export agentExportJSON
+	b, err := readAgentZIPFile(f, "agent.json", 0, budget)
+	if err != nil {
+		return agentExportJSON{}, err
+	}
+	if err := json.Unmarshal(b, &export); err != nil {
+		return agentExportJSON{}, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
+	}
+	if export.SchemaVersion != AgentExportSchemaVersion {
+		return agentExportJSON{}, apperr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
+	}
+	if err := validateAgentLanguage(export.Language); err != nil {
+		return agentExportJSON{}, err
+	}
+	return export, nil
 }
 
 // applyAgentExport writes a parsed export to disk. Caller must hold s.mu.
