@@ -1,0 +1,9 @@
+# 2026-12-21 (Assistant setup and conversation ownership)
+
+- Date 2026-12-21
+- Scope `server/internal/{agentcatalog,onboarding,conversationops,turnqueue,gateway,sandboxops}`, `server/cmd/server`, `web/src`, `web/e2e`, `sandbox-gateway/scripts`, `docs/content` and `docs/motion`.
+- First setup validates the chosen model groups and configures Assistant. Agent Studio creates individual agents. The catalog no longer ships role packs, reserves their names or resolves a shared model. Existing custom agents and their files remain in place. Installations that previously depended on a shared model need an explicit model group on each affected agent. Shared files, MCP and ordinary environment variables still apply.
+- An active worker admits forwarded inputs with the original workspace and chat version checks. Closing a session and starting another controller preserve a live reply writer. A steering intent binds the operation and input IDs so live or replayed delivery evidence can settle the receipt without repeating the input.
+- Restoration hashes and extracts the same private file. Setup publishes a completed temporary file with a non-replacing hard link. Review and merge check the current worktree for unfinished Git operations. Runner discovery observes the process shutdown context.
+- These changes remove redundant setup choices, prevent duplicate turns and partial reply loss, and keep an interrupted restore or setup retryable.
+- Verification includes Go package and race tests for live and replayed delivery, missing delivery evidence, peer admission and close, startup, object replacement, write failure and an empty cherry-pick. The web suite covers first setup, Agent creation, model selection and shared settings. The two localized model tutorials were rendered again and the documentation build checked the help pages.
