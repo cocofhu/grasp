@@ -267,6 +267,20 @@ func newFixture(t *testing.T, initial ...string) *fixture {
 
 func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 	t.Helper()
+	f := newProjectFixture(t, db)
+	in := api.ProjectInput{Name: "Shop", RequestID: uuid.NewString()}
+	for _, name := range initial {
+		in.Repos = append(in.Repos, reporef.RepoChoice{RepositoryID: name})
+	}
+	request(t, f.router, "alice", "POST", "/projects", in, 200, &f.root)
+	if len(f.root.Spaces) != 1 || !f.root.Spaces[0].Ready || len(f.root.Spaces[0].Repos) != len(initial) {
+		t.Fatalf("root checkout: %+v", f.root)
+	}
+	return f
+}
+
+func newProjectFixture(t *testing.T, db *gorm.DB) *fixture {
+	t.Helper()
 	f := &fixture{t: t, db: db, workspace: t.TempDir(), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
 	f.sb = &gateway.Sandbox{WorkspaceDir: f.workspace}
 	write(t, f.config, "[user]\n\tname = test\n\temail = test@example.invalid\n")
@@ -295,20 +309,17 @@ func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 		return cmd.CombinedOutput()
 	}))
 	f.acquire = func(_ context.Context, user, project string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
-		if user != "alice" || project != f.root.ID || len(repos) != len(initial) {
+		if user != "alice" || project == "" || f.root.ID != "" && project != f.root.ID {
 			return nil, nil, fmt.Errorf("unexpected acquire %s %s", project, user)
+		}
+		if f.root.ID == "" && len(repos) != 0 || f.root.ID != "" && f.root.Spaces[0].Ready && len(repos) != len(f.root.Spaces[0].Repos) {
+			return nil, nil, fmt.Errorf("unexpected bootstrap selection: %v", repos)
 		}
 		return f.sb, func() {}, nil
 	}
 	f.service = projects.New(f.db, f.repositories, f.acquire, nil)
 	t.Cleanup(f.service.Stop)
 	f.router = httpHandler(f.service)
-	in := api.ProjectInput{Name: "Shop", RequestID: uuid.NewString()}
-	for _, name := range initial {
-		in.Repos = append(in.Repos, reporef.RepoChoice{RepositoryID: name})
-		f.git(f.workspace, "clone", f.repositories[name].RepoURL, name)
-	}
-	request(t, f.router, "alice", "POST", "/projects", in, 200, &f.root)
 	return f
 }
 
@@ -372,9 +383,9 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	in.ParentID = child.ID
 	request(t, f.router, "alice", "POST", f.spaces(), in, 409, nil)
 	retry := f.spaces() + "/" + child.ID + "/retry"
-	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{RepositoryID: "web", Branch: "different"}}}, 400, nil)
+	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{RepositoryID: "web", Branch: new("different")}}}, 400, nil)
 	var ready api.Space
-	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{RepositoryID: "api", Branch: "new-test"}}}, 200, &ready)
+	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{RepositoryID: "api", Branch: new("new-test")}}}, 200, &ready)
 	if ready.ID != child.ID || !ready.Ready || ready.Repos[1].Branch != "new-test" || ready.Repos[1].BaseRef != "release" || ready.Repos[1].BaseSHA != child.Repos[1].BaseSHA || read(t, filepath.Join(created, "keep")) != "already edited" {
 		t.Fatalf("retry %+v", ready)
 	}

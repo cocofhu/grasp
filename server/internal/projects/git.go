@@ -72,14 +72,9 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 	if !restoring {
 		return nil
 	}
-	// Startup supplies credentials for the initial clones. A cold restore
-	// also needs repositories that were added through subsequent workspaces.
-	for _, sp := range spaces {
-		if sp.ID == project.DefaultSpaceID && len(ready) > len(sp.Repos) {
-			return guest.RefreshProjectGit(ctx, credentials)
-		}
-	}
-	return nil
+	// A cold restore must include every confirmed checkout, including root
+	// repositories first cloned after the guest was allocated.
+	return guest.RefreshProjectGit(ctx, credentials)
 }
 
 func checkoutError(trees []worktree.Tree, err error) error {

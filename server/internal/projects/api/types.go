@@ -126,7 +126,7 @@ type RetryInput struct {
 type RetryPick struct {
 	RepositoryID string  `json:"repositoryId"`
 	BaseRef      *string `json:"baseRef,omitempty"`
-	Branch       string  `json:"branch,omitempty"`
+	Branch       *string `json:"branch,omitempty"`
 }
 
 type ReviewInput struct {

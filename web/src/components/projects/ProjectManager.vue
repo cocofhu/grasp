@@ -66,7 +66,8 @@ async function create() {
       if (start !== manager.value) return
       save(row)
       selection.value = row.id
-      manager.value = undefined
+      const root = row.spaces.find((s) => s.id === row.defaultSpaceId)
+      manager.value = root && !root.ready ? { kind: 'inspect', spaceId: root.id, projectId: row.id } : undefined
       void router.push('/dashboard')
     } else {
       const row = await api.createSpace(start.projectId, { ...input, requestId })

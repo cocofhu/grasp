@@ -4,29 +4,59 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { api } from '@/lib/api/api'
-import type { Space } from '@/lib/api/clients/projectsClient'
+import type { Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
 import { useProjects } from '@/lib/conversation/useProjects'
 import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
 const { space } = defineProps<{ space: Space }>()
-const emit = defineEmits<{ ready: [space: Space]; busy: [busy: boolean] }>()
+const emit = defineEmits<{ busy: [busy: boolean] }>()
 const { t, te, locale } = useI18n()
 const { save } = useProjects()
+const fields = computed(() => (space.parentId ? (['baseRef', 'branch'] as const) : (['branch'] as const)))
 const failed = computed(() => space.repos.filter((repo) => !repo.ready))
-const branches = ref<Record<string, string>>({})
-const bases = ref<Record<string, string>>({})
+type Edit = Partial<Pick<SpaceRepo, 'branch' | 'baseRef'>>
+const edits = ref(new Map<string, Edit>())
 const busy = ref(false)
 const error = ref('')
+
+function edit(repo: SpaceRepo, field: keyof Edit, value: string) {
+  const patch = edits.value.get(repo.repositoryId) ?? {}
+  if (value === (repo[field] ?? '')) delete patch[field]
+  else patch[field] = value
+  if (Object.keys(patch).length) edits.value.set(repo.repositoryId, patch)
+  else edits.value.delete(repo.repositoryId)
+}
+
+watch([() => space.projectId, () => space.id], () => {
+  edits.value.clear()
+  error.value = ''
+})
+// Keep only edits the server has not yet reflected in the refreshed workspace.
 watch(
-  () => space.id,
-  () => {
-    for (const repo of failed.value) {
-      branches.value[repo.repositoryId] = repo.branch
-      bases.value[repo.repositoryId] = repo.baseRef || ''
+  failed,
+  (repos) => {
+    const current = new Map(repos.map((repo) => [repo.repositoryId, repo]))
+    for (const [id, patch] of edits.value) {
+      const repo = current.get(id)
+      if (!repo) edits.value.delete(id)
+      else for (const key of fields.value) {
+        if (patch[key] === (repo[key] ?? '')) delete patch[key]
+      }
     }
   },
-  { immediate: true },
+  { deep: true },
 )
+
+function correction(repo: SpaceRepo) {
+  const changes: Edit = {}
+  const patch = edits.value.get(repo.repositoryId)
+  for (const field of fields.value) {
+    const value = patch?.[field]?.trim()
+    if (value !== undefined && value !== (repo[field] ?? '')) changes[field] = value
+  }
+  return { repositoryId: repo.repositoryId, ...changes }
+}
+
 async function retry(exclude?: string) {
   if (busy.value) return
   busy.value = true
@@ -35,17 +65,10 @@ async function retry(exclude?: string) {
   try {
     const next = await api.retrySpace(
       space,
-      exclude
-        ? undefined
-        : failed.value.map(({ repositoryId, branch, baseRef }) => ({
-            repositoryId,
-            ...(branches.value[repositoryId]?.trim() !== branch && { branch: branches.value[repositoryId]?.trim() }),
-            ...(bases.value[repositoryId]?.trim() !== (baseRef || '') && { baseRef: bases.value[repositoryId]?.trim() }),
-          })),
+      exclude ? undefined : failed.value.map(correction),
       exclude ? [exclude] : undefined,
     )
     save(next)
-    if (next.ready) emit('ready', next)
   } catch (e) {
     error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
@@ -70,16 +93,20 @@ async function retry(exclude?: string) {
       <p class="text-xs text-err">
         {{ t(te('projects.' + repo.error) ? 'projects.' + repo.error : 'projects.gitFailed') }}
       </p>
-      <div class="grid gap-2 text-xs sm:grid-cols-2">
-        <label class="grid gap-1"
-          >{{ t('projects.base') }}<input v-model="bases[repo.repositoryId]" class="input min-w-0 !text-xs"
-        /></label>
-        <label class="grid gap-1"
-          >{{ t('projects.branch') }}<input v-model="branches[repo.repositoryId]" class="input min-w-0 !text-xs"
-        /></label>
+      <div class="grid gap-2 text-xs" :class="{ 'sm:grid-cols-2': space.parentId }">
+        <label v-for="field in fields" :key="field" class="grid gap-1">
+          {{ t(field === 'baseRef' ? 'projects.base' : space.parentId ? 'projects.branch' : 'projects.projectBranch') }}
+          <input
+            class="input min-w-0 !text-xs"
+            :value="edits.get(repo.repositoryId)?.[field] ?? repo[field] ?? ''"
+            :placeholder="!space.parentId ? t('projects.baseDefault') : undefined"
+            :disabled="busy"
+            @input="edit(repo, field, ($event.target as HTMLInputElement).value)"
+          />
+        </label>
       </div>
       <AppButton
-        v-if="space.repos.length > 1"
+        v-if="!space.parentId || space.repos.length > 1"
         variant="ghost"
         size="sm"
         :disabled="busy"

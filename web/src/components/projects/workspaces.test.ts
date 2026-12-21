@@ -11,10 +11,14 @@ import type { Conversation } from '@/lib/api/apiTypes'
 import { resetProjects, useProjects } from '@/lib/conversation/useProjects'
 import ProjectManager from './ProjectManager.vue'
 import RepoReview from './RepoReview.vue'
+import SpaceRetry from './SpaceRetry.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: [{ path: '/conversations/:id', component: { render: () => null } }],
+  routes: [
+    { path: '/conversations/:id', component: { render: () => null } },
+    { path: '/dashboard', component: { render: () => null } },
+  ],
 })
 const global = { plugins: [i18n, router], directives: { 'hover-ink': vHoverInk }, stubs: { teleport: true } }
 const t = (key: string) => i18n.global.t('projects.' + key)
@@ -85,6 +89,42 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('default workspace checkout', () => {
+  const repo = { ...root.repos[0]!, branch: 'typo', ready: false, error: 'cloneFailed' }
+  const incomplete = { ...root, ready: false, repos: [repo] }
+
+  it('opens the failed checkout after project creation and sends only a corrected branch', async () => {
+    const next = { ...root, repos: [root.repos[0]!] }
+    vi.spyOn(api, 'createProject').mockResolvedValue({ ...project, spaces: [incomplete] })
+    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue(next)
+    tree.manager.value = { kind: 'project', repositoryId: repo.repositoryId }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=workspace-name]').setValue('Shop')
+    await w.get('[data-testid=workspace-create]').trigger('click')
+    await flushPromises()
+    const panel = w.get('[data-testid=space-retry]')
+    expect(panel.text()).toContain(t('cloneFailed'))
+    expect(panel.findAll('input')).toHaveLength(1)
+    await panel.get('input').setValue('main')
+    await panel.get('[data-testid=retry-checkouts]').trigger('click')
+    await flushPromises()
+    expect(retry).toHaveBeenCalledWith(incomplete, [{ repositoryId: 'api', branch: 'main' }], undefined)
+    expect(tree.home.value?.spaces).toEqual([next])
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('can exclude the last failed repository and keep an empty project', async () => {
+    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue({ ...root, repos: [] })
+    const w = mount(SpaceRetry, { props: { space: incomplete }, global })
+    await w.get('[data-testid=exclude-api]').trigger('click')
+    await flushPromises()
+    expect(retry).toHaveBeenCalledWith(incomplete, undefined, ['api'])
+    w.unmount()
+  })
+})
+
 describe('child workspaces', () => {
   it('inherits parent repositories, supports overrides and retries only failed checkouts', async () => {
     const create = vi.spyOn(api, 'createSpace').mockResolvedValue(partial)
@@ -126,6 +166,36 @@ describe('child workspaces', () => {
     expect(w.findAllComponents(RepoReview)).toHaveLength(2)
     w.unmount()
   })
+  it.each([false, true])('uses refreshed values and submits only user edits (edited=%s)', async (edited) => {
+    const updated = structuredClone(partial)
+    Object.assign(updated.repos[1]!, { branch: 'fixed', baseRef: 'release' })
+    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue(updated)
+    const w = mount(SpaceRetry, { props: { space: partial }, global })
+    const [base, branch] = w.findAll('input')
+    if (edited) await branch!.setValue('my-branch')
+    await w.setProps({ space: updated })
+    expect(base!.element.value).toBe('release')
+    expect(branch!.element.value).toBe(edited ? 'my-branch' : 'fixed')
+    await w.get('[data-testid=retry-checkouts]').trigger('click')
+    expect(retry).toHaveBeenCalledWith(updated, [{ repositoryId: 'web', ...(edited && { branch: 'my-branch' }) }], undefined)
+    w.unmount()
+  })
+
+  it('forgets a correction once it is reflected in a refreshed checkout', async () => {
+    const w = mount(SpaceRetry, { props: { space: partial }, global })
+    const branch = w.findAll('input')[1]!
+    await branch.setValue('fixed')
+    const updated = structuredClone(partial)
+    updated.repos[1]!.branch = 'fixed'
+    await w.setProps({ space: updated })
+    await w.setProps({ space: partial })
+    expect(branch.element.value).toBe('cart')
+    await branch.setValue('again')
+    await w.setProps({ space: { ...partial, id: 'other' } })
+    expect(branch.element.value).toBe('cart')
+    w.unmount()
+  })
+
   it('submits an explicit empty base after the user removes an ambiguous ref', async () => {
     const space = structuredClone(partial)
     const failed = space.repos[1]!

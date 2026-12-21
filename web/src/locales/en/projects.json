@@ -65,7 +65,7 @@
     "ambiguousBase": "A branch and a tag share this name. Enter a full reference such as refs/heads/main.",
     "missingBase": "Check the starting branch or commit.",
     "unsafeDirectory": "Cannot safely use the target directory.",
-    "cloneFailed": "Could not clone. Check the repository and its credentials.",
+    "cloneFailed": "Could not clone. Check the branch, repository address and credentials.",
     "unavailable": "This repository is unavailable.",
     "gitFailed": "Git operation failed. Check the repository.",
     "continue": "Continue",

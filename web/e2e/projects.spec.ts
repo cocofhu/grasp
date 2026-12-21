@@ -144,6 +144,45 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
   await expect(page.getByTestId('workspace-name')).toBeEditable()
 })
 
+test('clearing a failed default checkout retries the remote branch before enabling chat', async ({ page }) => {
+  await mockInstallationApi(page)
+  const repo = { repositoryId: 'api', repoDirName: 'api', name: 'API', branch: 'typo', ready: false, error: 'cloneFailed' }
+  let created = false
+  let ready = false
+  const checkout = () => ({ ...root, ready, repos: [ready ? { ...repo, ready, branch: 'main', error: '' } : repo] })
+  const project = () => ({ ...shop, spaces: [checkout()] })
+  const retries: unknown[] = []
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [{ id: 'api', name: 'API' }] }))
+  await routeApi(page, '**/api/projects', route => {
+    if (route.request().method() === 'POST') {
+      created = true
+      return route.fulfill({ json: project() })
+    }
+    return route.fulfill({ json: { projects: created ? [project()] : [] } })
+  })
+  await routeApi(page, '**/api/projects/shop/spaces/root/retry', route => {
+    retries.push(route.request().postDataJSON())
+    ready = true
+    return route.fulfill({ json: checkout() })
+  })
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
+  await page.getByTestId('home-new-project').click()
+  await page.getByTestId('workspace-name').fill('Shop')
+  await page.getByRole('checkbox', { name: 'API' }).check()
+  await page.getByLabel('Branch', { exact: true }).fill('typo')
+  await page.getByTestId('workspace-create').click()
+  const panel = page.getByTestId('space-retry')
+  await expect(panel.locator('input')).toHaveCount(1)
+  const branch = panel.getByLabel('Branch', { exact: true })
+  await expect(branch).toHaveValue('typo')
+  await branch.fill('')
+  await panel.getByTestId('retry-checkouts').click()
+  await expect(panel).toHaveCount(0)
+  expect(retries).toEqual([{ repos: [{ repositoryId: 'api', branch: '' }] }])
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('home-input')).toBeEnabled()
+})
+
 test('New chat offers project creation when the account has no projects', async ({ page }) => {
   await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))

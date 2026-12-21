@@ -7,6 +7,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -667,6 +668,19 @@ func (s *Sandbox) dataPlanePassword() string {
 	return ""
 }
 
+// Detached handles are copyable views with no Manager to initialize their
+// host-key cache. Serialize the first use only on this detached path.
+var detachedHostKeysMu sync.Mutex
+
+func (s *Sandbox) detachedHostKeys() *hostKeyCache {
+	detachedHostKeysMu.Lock()
+	defer detachedHostKeysMu.Unlock()
+	if s.hostKeys == nil {
+		s.hostKeys = newHostKeyCache()
+	}
+	return s.hostKeys
+}
+
 func (s *Sandbox) creds() sshCreds {
 	var c sshCreds
 	if s.mgr != nil {
@@ -675,10 +689,7 @@ func (s *Sandbox) creds() sshCreds {
 		// Detached handle (e.g. a test-injected sandbox): fall back to the shared
 		// key and the default login user. The signer is unused when execHook is set.
 		signer, authKey, _ := sharedSSHKey()
-		if s.hostKeys == nil {
-			s.hostKeys = newHostKeyCache()
-		}
-		c = sshCreds{host: s.SSHHost, port: s.SSHPort, signer: signer, authKey: authKey, user: "root", hostKeys: s.hostKeys}
+		c = sshCreds{host: s.SSHHost, port: s.SSHPort, signer: signer, authKey: authKey, user: "root", hostKeys: s.detachedHostKeys()}
 	}
 	c.sandboxID = strings.TrimSpace(s.ID)
 	c.password = s.dataPlanePassword()

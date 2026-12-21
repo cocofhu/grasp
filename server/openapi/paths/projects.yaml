@@ -31,7 +31,7 @@
           schema: {$ref: '#/components/schemas/ProjectInput'}
     responses:
       '200':
-        description: A new project or the original result for the same request ID.
+        description: The project and its current checkout status. Reuse the creation request ID after a disconnect. Retry failed checkouts through the default workspace.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Project'}
@@ -75,7 +75,7 @@
   post:
     operationId: retrySpace
     tags: [projects]
-    summary: Retry only failed checkouts in this child workspace
+    summary: Retry failed checkouts in the default workspace or a child workspace
     security: [{InstallationSession: []}]
     requestBody:
       required: true

@@ -63,7 +63,7 @@ func (s *Sandbox) PrepareWorktree(ctx context.Context, in worktree.CheckoutInput
 	var out worktree.CheckoutResult
 	err := s.worktreeCommand(ctx, "prepare", in, &out)
 	if err != nil && in.RepoDir != "" && ctx.Err() == nil {
-		if recovered, checkErr := s.CheckoutReceipt(ctx, in); checkErr == nil && recovered.BaseSHA != "" {
+		if recovered, checkErr := s.CheckoutReceipt(ctx, in); checkErr == nil && recovered.Confirmed(in.Tree) {
 			return recovered, nil
 		}
 	}

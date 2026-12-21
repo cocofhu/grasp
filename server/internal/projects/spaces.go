@@ -2,9 +2,11 @@ package projects
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -187,41 +189,27 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	if err := s.excludeFailedRepos(ctx, project, &t, in.Exclude); err != nil {
 		return api.Space{}, err
 	}
-	retry := make(map[string]bool, len(in.Repos))
-	changed := make(map[string]bool)
-	original := t
-	original.Repos = slices.Clone(t.Repos)
-	for _, pick := range in.Repos {
-		member := findRepo(t, pick.RepositoryID)
-		if retry[pick.RepositoryID] || member == nil || member.Ready {
-			return api.Space{}, invalid("retry must select failed members only")
-		}
-		retry[pick.RepositoryID] = true
-		before := *member
-		applyRetryPick(member, pick)
-		if member.BaseRef != before.BaseRef || member.BaseSHA != before.BaseSHA ||
-			member.Branch != before.Branch || member.AutoBranch != before.AutoBranch {
-			changed[pick.RepositoryID] = true
-		}
-	}
-	if err := s.checkAbsent(ctx, project, original, changed); err != nil {
-		return api.Space{}, err
-	}
-	parent, err := s.space(ctx, project, t.ParentID)
+	retry, err := s.retrySelection(ctx, &project, &t, in.Repos)
 	if err != nil {
 		return api.Space{}, err
 	}
-	// Invalidate old failures before Git can create a worktree. If the
-	// checkout then fails to save its receipt, a subsequent exclusion or
-	// change must check the sandbox for a receipt, even on a retry of all.
-	if len(in.Exclude) == 0 || len(retry) > 0 {
-		markUnconfirmed(&t, retry)
+	var parent store.TaskSpace
+	if t.ID != project.DefaultSpaceID {
+		parent, err = s.space(ctx, project, t.ParentID)
+		if err != nil {
+			return api.Space{}, err
+		}
 	}
-	if len(in.Exclude) > 0 {
+	// Pending linked worktrees always need a receipt check. Base clones
+	// can still be corrected offline until a guest is actually acquired.
+	if t.ID != project.DefaultSpaceID && (len(in.Exclude) == 0 || len(retry) > 0) {
+		markPending(&t, retry, checkoutUnavailable)
+	}
+	if len(in.Exclude) > 0 || t.ID == project.DefaultSpaceID {
 		if err := s.store.SaveSelection(ctx, &project, &t); err != nil {
 			return api.Space{}, err
 		}
-		if len(retry) == 0 {
+		if len(in.Exclude) > 0 && len(retry) == 0 {
 			s.launchSetups(project, t)
 			return spaceView(t), nil
 		}
@@ -231,6 +219,40 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		}
 	}
 	return s.prepare(ctx, project, parent, &t, retry)
+}
+
+func (s *Service) retrySelection(ctx context.Context, project *store.Project, t *store.TaskSpace, picks []api.RetryPick) (map[string]bool, error) {
+	retry := make(map[string]bool, len(picks))
+	changed := make(map[string]bool)
+	original := *t
+	original.Repos = slices.Clone(t.Repos)
+	for _, pick := range picks {
+		member := findRepo(*t, pick.RepositoryID)
+		if retry[pick.RepositoryID] || member == nil || member.Ready {
+			return nil, invalid("retry must select failed members only")
+		}
+		if t.ID == project.DefaultSpaceID && pick.BaseRef != nil {
+			return nil, invalid("select a branch for the default checkout")
+		}
+		retry[pick.RepositoryID] = true
+		before := *member
+		applyRetryPick(t, member, pick)
+		if member.BaseRef != before.BaseRef || member.BaseSHA != before.BaseSHA ||
+			member.Branch != before.Branch || member.AutoBranch != before.AutoBranch {
+			changed[pick.RepositoryID] = true
+		}
+	}
+	if t.ID == project.DefaultSpaceID {
+		for i, repo := range project.Repos {
+			if changed[repo.RepositoryID] {
+				project.Repos[i].Branch = findRepo(*t, repo.RepositoryID).Branch
+			}
+		}
+		if err := checkBases(project.Repos); err != nil {
+			return nil, err
+		}
+	}
+	return retry, s.checkAbsent(ctx, *project, original, changed)
 }
 
 func (s *Service) excludeFailedRepos(ctx context.Context, project store.Project, t *store.TaskSpace, ids []string) error {
@@ -245,21 +267,26 @@ func (s *Service) excludeFailedRepos(ctx context.Context, project store.Project,
 		}
 		exclude[id] = true
 	}
-	if len(exclude) == len(t.Repos) {
+	if len(exclude) == len(t.Repos) && t.ID != project.DefaultSpaceID {
 		return invalid("cannot exclude every repository")
 	}
 	if err := s.checkAbsent(ctx, project, *t, exclude); err != nil {
 		return err
 	}
 	t.Repos = slices.DeleteFunc(t.Repos, func(r api.Repo) bool { return exclude[r.RepositoryID] })
-	t.Ready = complete(t)
+	t.Ready = len(t.Repos) == 0 || complete(t)
 	return nil
 }
 
-func applyRetryPick(member *api.Repo, pick api.RetryPick) {
-	if branch := strings.TrimSpace(pick.Branch); branch != "" {
-		member.Branch = branch
-		member.AutoBranch = false
+func applyRetryPick(space *store.TaskSpace, member *api.Repo, pick api.RetryPick) {
+	// Omitting a field keeps the server selection. Clearing the branch
+	// explicitly restores remote HEAD or a generated child branch.
+	if pick.Branch != nil {
+		member.Branch = strings.TrimSpace(*pick.Branch)
+		member.AutoBranch = member.Branch == "" && space.ParentID != ""
+		if member.AutoBranch {
+			member.Branch = branchName(space.Name)
+		}
 	}
 	if pick.BaseRef == nil {
 		return
@@ -278,6 +305,9 @@ func (s *Service) checkAbsent(ctx context.Context, project store.Project, t stor
 	for _, member := range t.Repos {
 		if !selected[member.RepositoryID] {
 			continue
+		}
+		if t.ID == project.DefaultSpaceID && member.Error == checkoutUnavailable {
+			continue // No clone was attempted without a guest.
 		}
 		switch member.Error {
 		case "", checkoutUnavailable, checkoutFailed, checkoutUnsafeDirectory:
@@ -298,7 +328,7 @@ func (s *Service) checkAbsent(ctx context.Context, project store.Project, t stor
 	defer release()
 	for _, check := range checks {
 		receipt, err := sb.CheckoutReceipt(ctx, check)
-		if err != nil || receipt.BaseSHA != "" {
+		if err != nil || receipt.Error != "" || receipt.Confirmed(check.Tree) {
 			return conflict("checkout may already exist. Retry the original checkout before changing the selection")
 		}
 	}
@@ -344,14 +374,31 @@ func installed(spaces []store.TaskSpace) map[string]bool {
 	return ready
 }
 
-// New repositories need Git credentials even when the sandbox is already
-// running. Never re-prime the whole sandbox to provision one more repository.
-func (s *Service) refreshGit(ctx context.Context, project store.Project, sb worktree.Credentials, ready map[string]bool, candidate string) error {
+// Install credentials for one additional clone. Failed clones must not
+// leave their credentials available to the remaining checkouts.
+func (s *Service) prepareClone(ctx context.Context, project store.Project, sb worktree.Checkout, ready map[string]bool, candidate string, in worktree.CheckoutInput) (worktree.CheckoutResult, error) {
+	in.AllowClone = true
 	credentials, err := s.gitCredentials(project, ready, candidate)
-	if err != nil || len(credentials) == 0 {
-		return err
+	if err != nil {
+		return worktree.CheckoutResult{}, err
 	}
-	return sb.RefreshProjectGit(ctx, credentials)
+	if len(credentials) == 0 {
+		return sb.PrepareWorktree(ctx, in)
+	}
+	var result worktree.CheckoutResult
+	if err = sb.RefreshProjectGit(ctx, credentials); err == nil {
+		result, err = sb.PrepareWorktree(ctx, in)
+	}
+	if err == nil && result.Confirmed(in.Tree) {
+		return result, nil
+	}
+	previous, restoreErr := s.gitCredentials(project, ready, "")
+	if restoreErr == nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		restoreErr = sb.RefreshProjectGit(cleanup, previous)
+	}
+	return result, errors.Join(err, restoreErr)
 }
 
 // An existing checkout keeps its original URL. A catalog move can happen
@@ -402,11 +449,23 @@ func complete(t *store.TaskSpace) bool {
 func (s *Service) prepare(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, retry map[string]bool) (api.Space, error) {
 	sb, release, err := s.open(ctx, project)
 	if err != nil {
-		markUnconfirmed(t, retry)
+		// A previous attempt might have reached Git. Preserve its status
+		// across a subsequent offline retry so a lost reply stays fenced.
+		if t.ID != project.DefaultSpaceID || t.Revision == 0 {
+			markPending(t, retry, checkoutUnavailable)
+		}
 		t.Ready = complete(t)
 		return spaceView(*t), s.store.SaveProgress(ctx, t)
 	}
 	defer release()
+	if t.ID == project.DefaultSpaceID && t.Revision != 0 {
+		// Clear confirmed failures before Git can create any directory.
+		// A crash or an unrecorded response now requires a receipt check.
+		markPending(t, retry, "")
+		if err := s.store.SaveProgress(ctx, t); err != nil {
+			return api.Space{}, err
+		}
+	}
 	if len(t.Repos) == 0 {
 		err := s.store.Checkout(ctx, t, func(ctx context.Context) {
 			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}})
@@ -428,27 +487,10 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		if r.Ready || len(retry) > 0 && !retry[r.RepositoryID] {
 			continue
 		}
-		input, err := s.checkout(project, parent, *t, *r)
-		if err == nil && input.NewRepo && !ready[r.RepositoryID] {
-			input.AllowClone = true
-			err = s.refreshGit(ctx, project, sb, ready, r.RepositoryID)
-		}
 		if err := s.store.Checkout(ctx, t, func(ctx context.Context) {
-			var result worktree.CheckoutResult
-			if err == nil {
-				result, err = sb.PrepareWorktree(ctx, input)
-			}
-			if err != nil {
-				r.Error = checkoutUnavailable
-			} else {
-				applyCheckoutResult(r, result)
-			}
-			if r.Ready {
-				ready[r.RepositoryID] = true
-				s.planSetup(ctx, project, t, r, sb)
-				if r.Setup != nil && r.Setup.State == api.SetupQueued {
-					queued = append(queued, r.Setup)
-				}
+			s.prepareMember(ctx, project, parent, t, r, sb, ready)
+			if r.Setup != nil && r.Setup.State == api.SetupQueued {
+				queued = append(queued, r.Setup)
 			}
 			refreshQueuedSetups(queued)
 			t.Ready = complete(t)
@@ -460,7 +502,33 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 	return spaceView(*t), nil
 }
 
-func applyCheckoutResult(r *api.Repo, result worktree.CheckoutResult) {
+// The checkout reservation covers credential installation as well as Git.
+// A stale retry must not install credentials for an excluded repository.
+func (s *Service) prepareMember(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout, ready map[string]bool) {
+	input, err := s.checkout(project, parent, *t, *r)
+	var result worktree.CheckoutResult
+	if err == nil && input.NewRepo && !ready[r.RepositoryID] {
+		result, err = s.prepareClone(ctx, project, sb, ready, r.RepositoryID, input)
+	} else if err == nil {
+		result, err = sb.PrepareWorktree(ctx, input)
+	}
+	if err != nil {
+		r.Error = checkoutUnavailable
+		if t.ID == project.DefaultSpaceID {
+			r.Error = checkoutFailed
+		}
+		return
+	}
+	applyCheckoutResult(r, input.Tree, result)
+	if r.Ready {
+		ready[r.RepositoryID] = true
+		if t.ID != project.DefaultSpaceID {
+			s.planSetup(ctx, project, t, r, sb)
+		}
+	}
+}
+
+func applyCheckoutResult(r *api.Repo, tree worktree.Tree, result worktree.CheckoutResult) {
 	r.Error = result.Error
 	if result.BaseSHA != "" {
 		r.BaseSHA = result.BaseSHA
@@ -468,7 +536,7 @@ func applyCheckoutResult(r *api.Repo, result worktree.CheckoutResult) {
 	r.SkippedFiles = result.Skipped
 	r.SkippedTruncated = result.Truncated
 	r.SkippedChanges = len(result.Skipped) > 0
-	r.Ready = result.Error == "" && result.BaseSHA != ""
+	r.Ready = result.Confirmed(tree)
 	if !r.Ready && r.Error == "" {
 		r.Error = checkoutFailed
 	}
@@ -477,10 +545,10 @@ func applyCheckoutResult(r *api.Repo, result worktree.CheckoutResult) {
 	}
 }
 
-func markUnconfirmed(t *store.TaskSpace, retry map[string]bool) {
+func markPending(t *store.TaskSpace, retry map[string]bool, reason string) {
 	for i := range t.Repos {
 		if !t.Repos[i].Ready && (len(retry) == 0 || retry[t.Repos[i].RepositoryID]) {
-			t.Repos[i].Error = checkoutUnavailable
+			t.Repos[i].Error = reason
 		}
 	}
 }

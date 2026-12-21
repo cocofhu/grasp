@@ -3771,7 +3771,7 @@ schemas:
     properties:
       exclude:
         type: array
-        description: Remove failed repository IDs from the workspace.
+        description: Remove failed repository IDs from the workspace. Only the default workspace can drop its last failed repository.
         items: {type: string}
       repos:
         type: array
@@ -3782,8 +3782,8 @@ schemas:
           required: [repositoryId]
           properties:
             repositoryId: {type: string}
-            baseRef: {type: string}
-            branch: {type: string}
+            baseRef: {type: string, description: Child workspaces only. Omit to keep the saved starting point.}
+            branch: {type: string, description: Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for a child.}
   SpaceReviewInput:
     type: object
     additionalProperties: false

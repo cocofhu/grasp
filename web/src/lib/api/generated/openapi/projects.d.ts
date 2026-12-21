@@ -55,7 +55,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry only failed checkouts in this child workspace */
+        /** Retry failed checkouts in the default workspace or a child workspace */
         post: operations["retrySpace"];
         delete?: never;
         options?: never;
@@ -242,7 +242,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description A new project or the original result for the same request ID. */
+            /** @description The project and its current checkout status. Reuse the creation request ID after a disconnect. Retry failed checkouts through the default workspace. */
             200: {
                 headers: {
                     [name: string]: unknown;

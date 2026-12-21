@@ -65,11 +65,18 @@ type CheckoutInput struct {
 }
 
 type CheckoutResult struct {
+	Unborn    bool     `json:"unborn,omitempty"`
 	BaseSHA   string   `json:"base"`
 	Branch    string   `json:"branch"`
 	Skipped   []string `json:"skipped"`
 	Truncated bool     `json:"truncated"`
 	Error     string   `json:"error"`
+}
+
+// Confirmed distinguishes an empty receipt from a verified empty repository.
+// Linked worktrees and explicitly selected branches always need a commit.
+func (r CheckoutResult) Confirmed(tree Tree) bool {
+	return r.Error == "" && (r.BaseSHA != "" || r.Unborn && tree.SpaceID == "" && tree.RepoDir != "" && tree.Branch == "")
 }
 
 type Pair struct {

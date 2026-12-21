@@ -65,7 +65,7 @@
     "ambiguousBase": "分支和标签同名，请填写完整引用，例如 refs/heads/main。",
     "missingBase": "没有找到代码起点，请检查分支或提交。",
     "unsafeDirectory": "目标目录无法安全使用，已停止操作。",
-    "cloneFailed": "克隆失败，请检查仓库和访问权限。",
+    "cloneFailed": "克隆失败，请检查分支名、仓库地址和访问权限。",
     "unavailable": "仓库暂时不可用。",
     "gitFailed": "Git 操作失败，请检查仓库。",
     "continue": "继续",

@@ -21,6 +21,8 @@ Each project uses one sandbox. Chats keep their own messages, models and tool pe
 
 A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
+Creating a project with repositories checks them out individually. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
+
 ## Prepare a child workspace {#create}
 
 1. Open **More actions** on a project or existing child workspace and choose **New child workspace**.

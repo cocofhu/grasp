@@ -1,6 +1,7 @@
 """Git operations for a single managed project. Input is provided on stdin."""
 
 import fcntl
+import hashlib
 import os
 import shutil
 import signal
@@ -75,18 +76,39 @@ def space(space_id, create=False):
     return directory(directory(ROOT / SPACES, create) / space_id, create)
 
 
-def base_repo(row, allow_clone=False):
+def repo_path(row):
     name = row["repo"]
     require(re.fullmatch(r"[A-Za-z0-9._-]+", name) and name not in (".", "..", ".git", SPACES))
-    repo = ROOT / name
-    if allow_clone and not repo.exists() and not repo.is_symlink():
-        # Fetch the advertised refs first. A stale catalog default must not
-        # prevent start_commit from resolving an explicit base or main.
-        if git(ROOT, "clone", "--quiet", "--", row["url"], str(repo), allow_failure=True) is None:
+    return ROOT / name
+
+
+def clone_base(row, repo):
+    # A workspace branch belongs to the linked worktree. Only an initial
+    # project checkout selects the branch of the base clone itself.
+    requested = "" if row["space"] else row["branch"]
+    args = []
+    if requested:
+        check_branch(ROOT, requested)
+        args = ["--branch", requested]
+    # Failed checkouts (including a same-named tag) must leave no partial
+    # directory. Never reset, delete or switch an existing working copy.
+    with tempfile.TemporaryDirectory(dir=ROOT) as staging:
+        tree = Path(staging) / "checkout"
+        if git(ROOT, "clone", "--quiet", *args, "--", row["url"], str(tree), allow_failure=True) is None:
             raise Failure("cloneFailed")
+        if not row["space"]:
+            root_receipt(tree, requested)
         for key in ("commitName", "commitEmail"):
             if row[key]:
-                git(repo, "config", "--local", "user." + key[6:].lower(), row[key])
+                git(tree, "config", "--local", "user." + key[6:].lower(), row[key])
+        require(not repo.exists() and not repo.is_symlink())
+        tree.rename(repo)
+
+
+def base_repo(row, allow_clone=False):
+    repo = repo_path(row)
+    if allow_clone and not repo.exists() and not repo.is_symlink():
+        clone_base(row, repo)
     directory(repo)
     directory(repo / ".git")
     require(git(repo, "config", "--local", "--get", "remote.origin.url") == row["url"])
@@ -157,6 +179,20 @@ def paused_rebase(tree, meta, expected):
     return False
 
 
+def checkout_branch_from_receipt(base, row, record):
+    # Reattach a lost checkout reply only for the original request. Once
+    # accepted, its starting object can be pruned after a rebase.
+    require(record["ref"] == row["ref"], "branchConflict")
+    require(commit(base, record["base"]) == record["base"])
+    expected = row["branch"]
+    if row["autoBranch"]:
+        # A lost reply may predate persisting the generated collision suffix.
+        require(record["requestedBranch"] == expected and
+                re.fullmatch(re.escape(expected) + r"(?:-[0-9]+)?", record["branch"]))
+        return record["branch"]
+    return expected
+
+
 def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False, allow_rebase=False):
     if not row["space"]:
         return base
@@ -165,21 +201,11 @@ def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False
     marker = meta / "grasp.json"
     require(marker.is_file() and not marker.is_symlink() and marker.stat().st_size <= 1024 * 1024)
     record = json.loads(marker.read_text())
-    expected = row["branch"]
-    if receipt is not None:
-        # The resolved commit alone cannot identify a retry: changing the
-        # start ref clears the cached SHA, even if the first add succeeded.
-        require(record.get("ref", "") == row["ref"], "branchConflict")
-    if receipt is not None and row.get("autoBranch"):
-        # A lost response may predate persisting the collision suffix. Only
-        # recover the generated name from a receipt for the same request.
-        require(record["requestedBranch"] == expected and
-                re.fullmatch(re.escape(expected) + r"(?:-[0-9]+)?", record["branch"]))
-        expected = record["branch"]
-    require(record["space"] == row["space"] and record["branch"] == expected)
-    require(not row["base"] or record["base"] == row["base"])
+    require(record["space"] == row["space"])
     require(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", record["base"]))
-    require(commit(base, record["base"]) == record["base"])
+    require(not row["base"] or record["base"] == row["base"])
+    expected = checkout_branch_from_receipt(base, row, record) if receipt is not None else row["branch"]
+    require(record["branch"] == expected)
     if moved:
         require(repair)
         replace_link(tree / ".git", "gitdir: " + str(meta))
@@ -307,11 +333,15 @@ def discard_staging(base, tree, name, sha):
             git(base, "worktree", "remove", "--", str(tree), allow_failure=True)
 
 
-def add_worktree(base, target, sha, row, result):
-    stem = row["branch"]
+def check_branch(base, stem):
     require(stem and not stem.startswith("-") and stem != "HEAD" and "\x00" not in stem and
             git(base, "check-ref-format", "refs/heads/" + stem, allow_failure=True) is not None,
             "invalidBranch")
+
+
+def add_worktree(base, target, sha, row, result):
+    stem = row["branch"]
+    check_branch(base, stem)
     if not row["autoBranch"]:
         require(git(base, "show-ref", "--verify", "--quiet", "refs/heads/" + stem,
                     allow_failure=True) is None, "branchConflict")
@@ -339,22 +369,59 @@ def add_worktree(base, target, sha, row, result):
                 discard_staging(base, tree, name, sha)
 
 
+def root_receipt(base, requested):
+    ref = git(base, "symbolic-ref", "-q", "HEAD", allow_failure=True)
+    require(ref and ref.startswith("refs/heads/"), "missingBase")
+    name = ref[len("refs/heads/"):]
+    require(not requested or name == requested)
+    sha = resolve_commit(base, "HEAD")
+    if sha:
+        return dict(branch=name, base=sha)
+    # Only an empty repository can start without a commit. A broken remote
+    # HEAD with branches available must be corrected before publication.
+    require(not requested and not git(base, "for-each-ref", "--count=1", "--format=%(refname)",
+                                      "refs/heads", "refs/remotes"), "missingBase")
+    return dict(unborn=True)
+
+
+@contextmanager
+def checkout_lock(row):
+    # A disconnected SSH worker can still be about to publish a directory.
+    # Check absence and prepare under the same guest-local lock. Keep the
+    # inode outside the workspace, stable across workers and out of backups.
+    if not row["repo"]:
+        yield
+        return
+    key = hashlib.sha256(os.fsencode(repo_path(row))).hexdigest()
+    path = Path(tempfile.gettempdir()) / ("grasp-checkout-" + key)
+    fd = os.open(path, os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
 def checkout_receipt(row):
-    # Read only. A transport failure can hide a successful git worktree add.
-    require(UUID.fullmatch(row["space"]))
-    require(re.fullmatch(r"[A-Za-z0-9._-]+", row["repo"]) and
-            row["repo"] not in (".", "..", ".git", SPACES))
-    target = ROOT / SPACES / row["space"] / row["repo"]
+    # Read only. A transport failure can hide a successful clone or worktree add.
+    target = repo_path(row)
+    if row["space"]:
+        require(UUID.fullmatch(row["space"]))
+        target = ROOT / SPACES / row["space"] / target.name
     require(target.resolve() == target and not target.is_symlink())
     if not target.exists():
         return {}
+    if not row["space"]:
+        return root_receipt(base_repo(row), row["branch"])
     result = {}
     linked(base_repo(row), row, receipt=result)
     return result
 
 
 def checkout(row, result):
-    require(row["space"])
+    if not row["space"]:
+        result.update(root_receipt(base_repo(row, row["allowClone"]), row["branch"]))
+        return
     parent = space(row["space"], create=True)
     if not row["repo"]:
         return
@@ -729,7 +796,11 @@ def run():
                   "preflight": lambda trees: validate(trees, repair=False), "catalog": catalog,
                   "setup": inspect_setup, "runSetup": run_setup, "remove": remove_worktrees,
                   "review": lambda pair: compare(pair, False), "merge": lambda pair: compare(pair, True)}
-    return operations[request["operation"]](data)
+    operation = request["operation"]
+    if operation in ("prepare", "checkoutReceipt"):
+        with checkout_lock(data):
+            return operations[operation](data)
+    return operations[operation](data)
 
 
 try:

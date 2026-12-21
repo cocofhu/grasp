@@ -66,7 +66,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 	} else {
 		previous := row.Name
 		row.Name, row.Token, row.Status = gateway.NewContainerName(), mcp.NewToken(), models.SandboxStatusCreating
-		row.StartState, row.Error = models.SandboxStartAllocating, ""
+		row.StartState, row.Error, row.Repos = models.SandboxStartAllocating, "", repos
 		if err := s.admitSandbox(func(txCtx context.Context) error {
 			return records.RetryProjectStart(txCtx, previous, row)
 		}); err != nil {

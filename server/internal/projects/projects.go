@@ -159,9 +159,9 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 	project := store.Project{ID: uuid.NewString(), Owner: user, RequestID: in.RequestID, Digest: signature, Name: in.Name,
 		DefaultSpaceID: uuid.NewString(), Repos: repos}
 	root := store.TaskSpace{ID: project.DefaultSpaceID, ProjectID: project.ID, RequestID: defaultRequest, Digest: signature,
-		Name: project.Name, Ready: true, Repos: make([]api.Repo, 0, len(repos))}
+		Name: project.Name, Ready: len(repos) == 0, Repos: make([]api.Repo, 0, len(repos))}
 	for _, r := range repos {
-		root.Repos = append(root.Repos, api.Repo{RepositoryID: r.RepositoryID, Name: r.Name, RepoDirName: r.RepoDirName, Branch: r.Branch, Ready: true})
+		root.Repos = append(root.Repos, api.Repo{RepositoryID: r.RepositoryID, Name: r.Name, RepoDirName: r.RepoDirName, Branch: r.Branch})
 	}
 	var created store.Project
 	err = s.publish(ctx, root.Repos, func(tx context.Context) error {
@@ -169,6 +169,11 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 		created, err = s.store.Create(tx, project, root)
 		return err
 	})
+	// Only the publisher starts checkout. Replaying the creation key returns
+	// current progress, including any branch corrections made since creation.
+	if err == nil && created.ID == project.ID && !root.Ready {
+		_, err = s.prepare(ctx, created, store.TaskSpace{}, &root, nil)
+	}
 	return created, err
 }
 
@@ -258,7 +263,7 @@ func baseOf(project store.Project, id string) (reporef.SessionRepo, bool) {
 func spaceRepos(project store.Project, sp store.TaskSpace) ([]reporef.SessionRepo, error) {
 	repos := make([]reporef.SessionRepo, 0, len(sp.Repos))
 	for _, member := range sp.Repos {
-		if sp.Ready && !member.Ready {
+		if !member.Ready {
 			continue
 		}
 		r, ok := baseOf(project, member.RepositoryID)
@@ -290,8 +295,8 @@ func (s *Service) Resolve(ctx context.Context, user, projectID, spaceID string) 
 	if err != nil {
 		return api.Location{}, err
 	}
-	// Bootstrap only the project's initial selection. Child repositories
-	// may still be pending or unavailable. They are managed by prepare.
+	// Replacement guests bootstrap only confirmed base clones. Pending
+	// repositories must never make the whole guest unavailable.
 	rootRepos := repos
 	if sp.ID != project.DefaultSpaceID {
 		rootRepos, err = s.initialRepos(ctx, project)

@@ -24,6 +24,13 @@ The sandbox owner supplies a temporary lease for Git operations.
   authenticated operations for callers. [schema](schema) provides the owned
   tables to the fresh installation registry. The [worktree contracts](../worktree/worktree.go) restrict a lease to checkout, setup, Git review, merge and removal. Recovery can only validate trees and refresh Git credentials.
 - List is read-only. Only CreateProject adds a project and its root workspace.
+  Registration reserves the creation key before any checkout. An empty project
+  needs no guest. Otherwise the workspace records each checkout result. Retrying
+  the creation key returns current state without rerunning Git.
+- The root selects branches directly. A retry can correct failed branches or
+  drop failed repositories, including the last one. Only a child can specify a
+  starting ref. Reallocation uses the confirmed root checkouts. A failed
+  checkout must never prevent allocation of a guest to repair the selection.
 - Resolve requires a project ID. It returns relative directories and separates
   project clone inputs from the workspace's selected repositories. Callers
   check readiness before use.
@@ -36,7 +43,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   conversation owner to check active sessions and handle retained history.
 - Validate checks directories and Git metadata before release and again before
   resuming agents. The live check is read-only. Recovery can repair worktree
-  links and refresh credentials. Both checks use the project's original URL
+  links and refresh credentials. The first checkout receipt verifies the base
+  object. Routine health checks validate the linked worktree and its branch
+  even after Git has collected the original base. Both checks use the project's original URL
   for existing checkouts. A different catalog URL cannot supply credentials
   to an existing checkout or replace its remote. Both checks accept a paused rebase if its
   recorded branch and original tip match the managed checkout. Review, merge

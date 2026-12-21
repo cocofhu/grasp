@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -247,9 +248,24 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 		t.Fatalf("snapshot: %+v", v.Repos)
 	}
 	want := "app|https://github.com/acme/app.git|main,api|https://github.com/acme/api.git|feat/pay"
+	checkBootstrap := func() {
+		t.Helper()
+		loc, err := conversation.projects.Resolve(ctx, "alice", projectID, "")
+		if err != nil || !loc.Ready || len(loc.Repos) != 2 {
+			t.Fatalf("missing confirmed repositories: %+v %v", loc, err)
+		}
+		specs := make([]gateway.RepoSpec, len(loc.Repos))
+		for i, r := range loc.Repos {
+			specs[i] = gateway.RepoSpec{Name: r.RepoDirName, URL: r.RepoURL, Branch: r.Branch}
+		}
+		if gateway.EncodeRepos(specs) != want {
+			t.Fatalf("wrong replacement snapshot: %+v", specs)
+		}
+	}
+	checkBootstrap()
 	waitFor(t, "multi repo running", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning && fg.LastCreateEnv()["GIT_REPOS"] == want
+		return err == nil && row.Status == models.ConversationStatusRunning && fg.LastCreateEnv()["GIT_REPOS"] == ""
 	})
 	env := fg.LastCreateEnv()
 	if env["APP_ENV"] != "" || env["API_TOKEN"] != "" || env["GITHUB_TOKEN"] != "" {
@@ -283,8 +299,9 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 		return err == nil && row.Status == models.ConversationStatusRunning
 	})
 	env = fg.LastCreateEnv()
-	if env["GIT_REPOS"] != want || env["APP_ENV"] != "" {
-		t.Fatalf("restart should keep the clone snapshot only, GIT_REPOS=%q APP_ENV=%q", env["GIT_REPOS"], env["APP_ENV"])
+	checkBootstrap()
+	if env["GIT_REPOS"] != "" || env["APP_ENV"] != "" {
+		t.Fatalf("restart unexpectedly bootstrapped an existing guest: GIT_REPOS=%q APP_ENV=%q", env["GIT_REPOS"], env["APP_ENV"])
 	}
 
 	var n int64
@@ -296,9 +313,24 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 
 func testProject(t *testing.T, s *Service, repos []reporef.RepoChoice) string {
 	t.Helper()
+	// The fake gateway has no SSH guest. A project with repositories must
+	// receive one checkout confirmation per selection before opening a chat.
+	confirmed := 0
+	if len(repos) != 0 {
+		defer gateway.SetExecHook(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+			if !strings.Contains(cmd, "python3") {
+				return nil, errors.New("unexpected checkout command")
+			}
+			confirmed++
+			return []byte(`{"result":{"base":"1234567890123456789012345678901234567890"}}`), nil
+		})()
+	}
 	project, err := s.projects.(*projects.Service).CreateProject(context.Background(), "alice", projectapi.ProjectInput{RequestID: "fafb269a-b46c-4edc-859e-61279a1b5fad", Name: "App", Repos: repos})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(repos) != 0 && (confirmed != len(repos) || !project.Spaces[0].Ready) {
+		t.Fatalf("unconfirmed root checkout: %+v (%d receipts)", project, confirmed)
 	}
 	return project.ID
 }

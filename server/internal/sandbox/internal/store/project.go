@@ -23,11 +23,13 @@ func (s *Records) ProjectResident(ctx context.Context, user, projectID string) (
 
 // RetryProjectStart only replaces a failed initial reservation. A previously
 // running guest must go through recovery, never through a fresh clone.
+// Replace the bootstrap selection and reservation in one conditional write.
 func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error {
 	r := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ? AND start_state = ?", row.ID, reservation, models.SandboxStatusError, false, models.SandboxStartReleased).
-		Updates(map[string]any{
-			"status": models.SandboxStatusCreating, "start_state": row.StartState, "name": row.Name,
-			"token": row.Token, "error": "", "created_at": time.Now(), "supports_acp": false, "supports_ide": false,
+		Select("Status", "StartState", "Name", "Token", "Repos", "Error", "CreatedAt", "SupportsACP", "SupportsIDE").
+		Updates(&sandboxschema.Sandbox{
+			Status: models.SandboxStatusCreating, StartState: row.StartState, Name: row.Name,
+			Token: row.Token, Repos: row.Repos, CreatedAt: time.Now(),
 		})
 	if r.Error == nil && r.RowsAffected != 1 {
 		return errors.New("guest allocation changed")
