@@ -1,6 +1,9 @@
 """Git operations for a single managed project. Input is provided on stdin."""
 
+import fcntl
 import os
+import shutil
+import signal
 from contextlib import contextmanager
 from pathlib import Path
 import re
@@ -395,7 +398,7 @@ def review_merge(base, target, snapshot):
         if snapshot["dirty"] or snapshot["targetDirty"]:
             return False
         try:
-            check_new_paths(target, old, tree, repo=repo)
+            merge_paths(target, old, tree, repo=repo)
             return True
         except Failure as error:
             if str(error) != "pathBlocked":
@@ -462,21 +465,24 @@ def merge_candidate(base, target_sha, source_sha):
     ancestor = git(base, "merge-base", target_sha, source_sha)
     require(ancestor != source_sha, "stale")
     if ancestor == target_sha:
-        return source_sha
-    with merged_tree(base, target_sha, source_sha, publish=True) as (_, tree):
+        return source_sha, None
+    with merged_tree(base, target_sha, source_sha, publish=True) as (repo, tree):
         if tree is None:
-            return None
+            # The ort strategy records the worktree including conflict
+            # markers. Protect those paths just like a clean merge.
+            return None, git(repo, "rev-parse", "--verify", "AUTO_MERGE")
         return git(base, "commit-tree", tree, "-p", target_sha, "-p", source_sha,
-                   "-m", "Merge commit " + source_sha)
+                   "-m", "Merge commit " + source_sha), None
 
 
-def check_new_paths(target, old, new, *, repo=None):
+def merge_paths(target, old, new, *, repo=None):
     # Raw, NUL-delimited records pair the destination mode with each path.
     # A gitlink cannot be published with link(2), even on a clean checkout.
     limit = 4 * 1024 * 1024
     raw = git(repo or target, "diff-tree", "-r", "-z", "--no-renames", "--raw",
-              "--ignore-submodules=none", "--diff-filter=ADT", old, new, "--", limit=limit)
+              "--ignore-submodules=none", "--diff-filter=ADMT", old, new, "--", limit=limit)
     require(len(raw) <= limit, "dirty")
+    incoming, outgoing = [], []
     added, removed, removed_dirs = [], set(), set()
     records = iter(raw.split(b"\0"))
     for header in records:
@@ -484,10 +490,18 @@ def check_new_paths(target, old, new, *, repo=None):
             break
         name = os.fsdecode(next(records))
         before, after, _, _, kind = header.split()
+        if before == b":160000":
+            # An existing submodule pointer changes only in the index.
+            require(after in (b"000000", b"160000"), "pathBlocked")
+            continue
         require(after != b"160000", "pathBlocked")
+        if kind != b"D":
+            incoming.append(name)
+        if kind != b"A":
+            outgoing.append(name)
         if kind == b"A":
             added.append(name)
-        elif kind == b"D" and before != b":160000":
+        elif kind == b"D":
             removed.add(target / name)
             removed_dirs.update(target / parent for parent in Path(name).parents)
     for name in added:
@@ -506,73 +520,132 @@ def check_new_paths(target, old, new, *, repo=None):
             for entry in path.rglob("*"):
                 require(entry in removed or (entry in removed_dirs and not entry.is_symlink()
                                              and entry.is_dir()), "pathBlocked")
-    return added
+    return incoming, outgoing, removed_dirs
 
 
-def install_additions(target, old, new, added):
-    # Materialize additions privately. Let Git update tracked files and
-    # remove old paths (including file/directory swaps), but never give
-    # read-tree -u permission to overwrite an ignored destination.
+def link_file(source, dest):
+    require(dest.parent.resolve() == dest.parent, "dirty")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    # Exclusive even if a writer races the last check. Preserve executable
+    # bits and symlinks without following the link's target.
+    os.link(source, dest, follow_symlinks=False)
+
+
+def check_parked_file(path):
+    if path.is_symlink():
+        return
+    require(path.is_file(), "dirty")
+    # A writer can still hold a descriptor after rename. Probe for it with
+    # a Linux read lease on the private inode, before comparing its contents.
+    # The public path no longer opens this inode. Never wait on a writer.
+    with path.open("rb") as file:
+        fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_RDLCK)
+
+
+@contextmanager
+def park_tracked(target, admin, old, outgoing, env):
+    if not outgoing:
+        yield
+        return
+    # Keep originals outside automatic scratch cleanup. A failed rollback
+    # must preserve both the parked copy and a concurrently recreated path.
+    saved = Path(tempfile.mkdtemp(prefix="grasp-merge-", dir=admin))
+    moved = []
+    cleanup = False
+    try:
+        signal.signal(signal.SIGIO, signal.SIG_IGN)
+        for name in outgoing:
+            path, parked = target / name, saved / name
+            require(path.parent.resolve() == path.parent and (path.is_symlink() or path.is_file()), "dirty")
+            parked.parent.mkdir(parents=True, exist_ok=True)
+            path.rename(parked)
+            moved.append(name)
+            check_parked_file(parked)
+        # Use a fresh index to force a comparison with the reviewed blobs,
+        # including Git attributes, modes, and the targets of symlinks.
+        verify = {**env, "GIT_WORK_TREE": str(saved), "GIT_LITERAL_PATHSPECS": "1"}
+        git(target, "read-tree", old, env=verify)
+        for i in range(0, len(moved), 128):
+            git(target, "diff", "--quiet", "--no-ext-diff", "--no-textconv",
+                "--", *moved[i:i + 128], env=verify)
+        require(not any(os.path.lexists(target / name) for name in moved), "dirty")
+        yield
+    except Exception as error:
+        restored = True
+        for name in moved:
+            try:
+                link_file(saved / name, target / name)
+            except (Failure, OSError):
+                # An installed file may already have an editor. Never
+                # unlink it to roll back an incomplete publication.
+                restored = False
+        cleanup = restored
+        raise Failure("dirty") from error
+    else:
+        cleanup = True
+    finally:
+        if cleanup:
+            shutil.rmtree(saved, ignore_errors=True)
+
+
+def record_conflict(target, admin, stage, tip, tree):
+    # Let Git write the real unmerged index, MERGE_HEAD and abort state.
+    # Its checkout must remain private even on the conflict path.
+    baseline = directory(stage / "baseline", create=True)
+    git(target, "checkout-index", "--all", "--prefix=" + str(baseline) + "/")
+    env = {**GIT_ENV, "GIT_DIR": str(admin), "GIT_WORK_TREE": str(baseline)}
+    git(target, "merge", "--no-squash", "--no-ff", "--no-commit", "--no-edit",
+        "--no-overwrite-ignore", "--no-autostash", tip, env=env, allow_failure=True)
+    require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == tip
+            and git(target, "rev-parse", "--verify", "AUTO_MERGE", allow_failure=True) == tree
+            and git(target, "ls-files", "--unmerged", limit=1), "gitFailed")
+
+
+def install_merge(target, old, new, conflict_tip):
+    incoming, outgoing, removed_dirs = merge_paths(target, old, new)
     admin = directory(Path(git(target, "rev-parse", "--absolute-git-dir")))
     with tempfile.TemporaryDirectory(dir=admin) as scratch:
         stage = Path(scratch)
-        incoming = directory(stage / "incoming", create=True)
-        env = {**GIT_ENV, "GIT_INDEX_FILE": str(stage / "index")}
-        git(target, "read-tree", new, env=env)
-        for i in range(0, len(added), 128):
-            group = added[i:i + 128]
-            git(target, "checkout-index", "--prefix=" + str(incoming) + "/", "--", *group, env=env)
-            git(target, "update-index", "--force-remove", "--", *group, env=env)
-        middle = git(target, "write-tree", env=env)
+        files = directory(stage / "incoming", create=True)
+        env = {**GIT_ENV, "GIT_DIR": str(admin), "GIT_INDEX_FILE": str(stage / "index"),
+               "GIT_WORK_TREE": str(files)}
+        # Git checks tracked paths in a batch before writing them. Confine
+        # its checkout to a private worktree so a late edit cannot be lost.
+        git(target, "read-tree", old, env=env)
+        git(target, "read-tree", "-m", "-u", old, new, env=env)
         require(not dirty(target), "dirty")
-        check_new_paths(target, old, new)
-        git(target, "read-tree", "-m", "-u", old, middle)
-        try:
-            for name in added:
-                dest = target / name
-                require(dest.parent.resolve() == dest.parent, "dirty")
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                # link(2) is exclusive even if a writer races the last
-                # check. It also preserves executable bits and symlinks.
-                os.link(incoming / name, dest, follow_symlinks=False)
-            git(target, "read-tree", "-i", "-m", middle, new)
-        except Exception as error:
-            # A writer can hold an open descriptor to any published link.
-            # Roll back only the index. Unlinking or checking out old paths
-            # (including file/directory swaps) could destroy those edits.
-            git(target, "read-tree", "-i", "-m", middle, old, allow_failure=True)
-            raise Failure("dirty") from error
+        with park_tracked(target, admin, old, outgoing, env):
+            # Only empty directories can give way to a file. A new local
+            # entry blocks rmdir or the exclusive link below.
+            for path in sorted(removed_dirs, reverse=True):
+                if path != target and path.parent.resolve() == path.parent:
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+            for name in incoming:
+                link_file(files / name, target / name)
+            if conflict_tip:
+                record_conflict(target, admin, stage, conflict_tip, new)
+            else:
+                git(target, "read-tree", "-i", "-m", old, new)
 
 
 def publish_merge(base, source, target, snapshot):
     old, tip = snapshot["targetSha"], snapshot["headSha"]
-    new = merge_candidate(base, old, tip)
+    new, conflict_tree = merge_candidate(base, old, tip)
     ref = "refs/heads/" + snapshot["targetBranch"]
     # Use a separate prepared transaction on the source worktree so
     # its own symbolic HEAD and its branch are both pinned during publish.
     with prepared_ref(source, "verify HEAD " + tip):
         with prepared_ref(target, f"update {ref} {new or old} {old}"):
-            # A restored archive has new inodes. Likewise, read-tree -i
-            # leaves newly linked files without cached stat data. Refresh
-            # that data without staging edits before read-tree -u checks it.
+            # Refresh stat data after an archive restore or an index-only
+            # update without staging any local edits.
             git(target, "update-index", "--refresh")
             require(not dirty(source) and not dirty(target), "dirty")
             require(branch(source) == snapshot["branch"] and branch(target) == snapshot["targetBranch"]
                     and commit(source) == tip and commit(target) == old, "stale")
-            added = check_new_paths(target, old, new or tip)
-            if not new:
-                # Preserve the existing conflict-resolution UX without
-                # giving merge permission to advance any branch.
-                git(target, "merge", "--no-squash", "--no-ff", "--no-commit", "--no-edit",
-                    "--no-overwrite-ignore", "--no-autostash", tip, allow_failure=True)
-                require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == tip
-                        and git(target, "ls-files", "--unmerged", limit=1), "gitFailed")
-            elif added:
-                install_additions(target, old, new, added)
-            else:
-                # Two-tree checkout refuses conflicting local tracked edits.
-                # The branch update is conditional on the reviewed old tip.
-                git(target, "read-tree", "-m", "-u", old, new)
+            install_merge(target, old, new or conflict_tree, tip if conflict_tree else None)
     return dict(conflict=new is None, sha=new or old)
 
 

@@ -32,6 +32,8 @@ A shared guest is provisioned without provider credentials. Turns, cancellation,
 
 Only a linked worktree with matching repository metadata and a managed receipt can be removed. The client refuses unexpected files, local edits and ignored files outside regenerable cache directories and byte-identical copies listed in `.worktreeinclude`. It never forces Git removal or deletes a branch.
 
+Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure.
+
 ## In-process state
 
 Connection clients and archive operations reuse their current gateway configuration.
