@@ -19,49 +19,61 @@ import (
 	repositoryschema "github.com/cocofhu/grasp/internal/repositories/schema"
 )
 
+type catalogCheckout struct {
+	catalog *catalogmodule.Service
+	service *projects.Service
+	web     *repositoryapi.Repository
+	dir     string
+}
+
+func prepareChildCheckout(t *testing.T, f *fixture) catalogCheckout {
+	t.Helper()
+	if err := f.db.AutoMigrate(repositoryschema.Tables()...); err != nil {
+		t.Fatal(err)
+	}
+	catalog := catalogmodule.New(f.db, nil, lifecycle.NewRepositoryLifecycle(f.db, catalogmodule.NewRows(f.db), projects.NewRepositoryReferences(f.db)))
+	web, err := catalog.Create(repositoryapi.Input{Name: "web", RepoURL: f.repositories["web"].RepoURL, DefaultBranch: "main"}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := projects.New(f.db, catalog, f.acquire, nil)
+	t.Cleanup(service.Stop)
+	child, err := service.CreateSpace(t.Context(), "alice", f.root.ID, api.SpaceInput{
+		RequestID: uuid.NewString(), Name: "Checkout", Branch: "feature", Repos: []api.Pick{{RepositoryID: web.ID}},
+	})
+	if err != nil || !child.Ready {
+		t.Fatalf("checkout %+v: %v", child, err)
+	}
+	return catalogCheckout{catalog: catalog, service: service, web: web, dir: f.path(child.ID, "web")}
+}
+
 func TestColdRestoreUsesOriginalChildRepositoryAfterCatalogMove(t *testing.T) {
 	for _, when := range []string{"before preflight", "after backup"} {
 		t.Run(when, func(t *testing.T) {
 			f := newFixture(t)
 			ctx := t.Context()
-			if err := f.db.AutoMigrate(repositoryschema.Tables()...); err != nil {
-				t.Fatal(err)
-			}
-			catalog := catalogmodule.New(f.db, nil, lifecycle.NewRepositoryLifecycle(f.db, catalogmodule.NewRows(f.db), projects.NewRepositoryReferences(f.db)))
-			input := repositoryapi.Input{Name: "web", RepoURL: f.repositories["web"].RepoURL, DefaultBranch: "main"}
-			web, err := catalog.Create(input, "alice")
-			if err != nil {
-				t.Fatal(err)
-			}
-			service := projects.New(f.db, catalog, f.acquire, nil)
-			t.Cleanup(service.Stop)
-			child, err := service.CreateSpace(ctx, "alice", f.root.ID, api.SpaceInput{
-				RequestID: uuid.NewString(), Name: "Checkout", Branch: "feature", Repos: []api.Pick{{RepositoryID: web.ID}},
-			})
-			if err != nil || !child.Ready {
-				t.Fatalf("checkout %+v: %v", child, err)
-			}
-			dir := f.path(child.ID, "web")
+			checkout := prepareChildCheckout(t, f)
+			web, dir := checkout.web, checkout.dir
 			draft := filepath.Join(dir, "price.txt")
 			write(t, draft, "local draft")
 			move := func() {
 				t.Helper()
-				input.RepoURL = "https://example.invalid/moved/web.git"
-				if _, err := catalog.Update(web.ID, input); err != nil {
+				input := repositoryapi.Input{Name: "web", RepoURL: "https://example.invalid/moved/web.git", DefaultBranch: "main"}
+				if _, err := checkout.catalog.Update(web.ID, input); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if when == "before preflight" {
 				move()
 			}
-			if err := service.Validate(ctx, "alice", f.root.ID, f.sb.WorktreePreflight()); err != nil {
+			if err := checkout.service.Validate(ctx, "alice", f.root.ID, f.sb.WorktreePreflight()); err != nil {
 				t.Fatal(err)
 			}
 			coldRestoreProject(t, f)
 			if when == "after backup" {
 				move()
 			}
-			if err := service.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
+			if err := checkout.service.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
 				t.Fatal("cannot restore original checkout", err)
 			}
 			if f.git(dir, "config", "remote.origin.url") != web.RepoURL || read(t, draft) != "local draft" {
@@ -92,21 +104,8 @@ func TestMovedRepositoryDoesNotSupplyCredentialsToPreviousCheckout(t *testing.T)
 func TestChildOnlyRepositorySurvivesRepositoryDeletionAttempt(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	if err := f.db.AutoMigrate(repositoryschema.Tables()...); err != nil {
-		t.Fatal(err)
-	}
-	catalog := catalogmodule.New(f.db, nil, lifecycle.NewRepositoryLifecycle(f.db, catalogmodule.NewRows(f.db), projects.NewRepositoryReferences(f.db)))
-	web, err := catalog.Create(repositoryapi.Input{Name: "web", RepoURL: f.repositories["web"].RepoURL, DefaultBranch: "main"}, "alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := projects.New(f.db, catalog, f.acquire, nil)
-	child, err := service.CreateSpace(ctx, "alice", f.root.ID, api.SpaceInput{
-		RequestID: uuid.NewString(), Name: "Checkout", Branch: "feature", Repos: []api.Pick{{RepositoryID: web.ID}},
-	})
-	if err != nil || !child.Ready {
-		t.Fatalf("checkout %+v: %v", child, err)
-	}
+	checkout := prepareChildCheckout(t, f)
+	catalog, service, web := checkout.catalog, checkout.service, checkout.web
 	check := func(user, paths string) {
 		t.Helper()
 		err := catalog.Delete(ctx, web.ID, user)
