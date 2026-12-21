@@ -74,3 +74,48 @@ func TestReviewUsesActualMergeResultForAddedPaths(t *testing.T) {
 		t.Fatalf("merge differs from review: %+v", result)
 	}
 }
+
+func TestRequiredFilterFailureLeavesTargetIntact(t *testing.T) {
+	t.Run("existing filter", func(t *testing.T) { checkRequiredFilter(t, false) })
+	t.Run("incoming filter", func(t *testing.T) { checkRequiredFilter(t, true) })
+}
+
+func checkRequiredFilter(t *testing.T, changeAttributes bool) {
+	f := newFixture(t, "web")
+	base := f.path("", "web")
+	const attributes = "z.bad filter=demo\n"
+	initial := attributes
+	if changeAttributes {
+		initial = "# no filters\n"
+	}
+	write(t, filepath.Join(base, ".gitattributes"), initial)
+	write(t, filepath.Join(base, "a.txt"), "old a\n")
+	write(t, filepath.Join(base, "z.bad"), "old z\n")
+	f.git(base, "add", "a.txt", "z.bad", ".gitattributes")
+	f.git(base, "commit", "-m", "initial files")
+	child := f.create(api.SpaceInput{Name: "Work"})
+	local := f.path(child.ID, "web")
+	write(t, filepath.Join(local, ".gitattributes"), attributes)
+	write(t, filepath.Join(local, "a.txt"), "new a\n")
+	write(t, filepath.Join(local, "z.bad"), "new z\n")
+	f.git(local, "commit", "-am", "edit both files")
+	f.git(base, "config", "filter.demo.clean", "cat")
+	f.git(base, "config", "filter.demo.smudge", "false")
+	f.git(base, "config", "filter.demo.required", "true")
+	review := f.review(child, "web")
+	if !review.Mergeable {
+		t.Fatalf("review was not mergeable: %+v", review)
+	}
+	f.merge(child, review, 409)
+	if f.git(base, "rev-parse", "HEAD") != review.TargetSHA || f.git(base, "status", "--porcelain") != "" ||
+		read(t, filepath.Join(base, "a.txt")) != "old a\n" || read(t, filepath.Join(base, "z.bad")) != "old z\n" {
+		t.Fatal("filter error left partial changes in target")
+	}
+	// A repaired filter should only run once, even when publishing the prepared files.
+	t.Setenv("FILTER_MARK", filepath.Join(t.TempDir(), "smudged"))
+	f.git(base, "config", "filter.demo.smudge", `test ! -e "$FILTER_MARK" && touch "$FILTER_MARK" && cat`)
+	if !f.merge(child, review, 200).Merged || read(t, filepath.Join(base, "a.txt")) != "new a\n" ||
+		read(t, filepath.Join(base, "z.bad")) != "new z\n" || f.git(base, "status", "--porcelain") != "" {
+		t.Fatal("retry did not install the prepared files")
+	}
+}
