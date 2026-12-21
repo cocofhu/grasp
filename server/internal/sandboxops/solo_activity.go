@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspace"
 )
 
@@ -30,4 +31,23 @@ func (a SoloActivity) Track(ctx context.Context) (func(), error) {
 
 func (a SoloActivity) Active(ctx context.Context) (bool, error) {
 	return a.lock.Active(ctx, a.name)
+}
+
+// A worker registers before publishing starting. Its callbacks can outlive
+// the gateway transition and a subsequent stop of the same sandbox.
+func SoloResume(db *gorm.DB, id uint) SoloActivity {
+	return SoloActivity{workspace.NewSandboxCapacityLock(db), fmt.Sprintf("resume.%d", id)}
+}
+
+func SoloTransition(db *gorm.DB, id uint) SoloActivity {
+	return SoloActivity{workspace.NewSandboxCapacityLock(db), fmt.Sprintf("transition.%d", id)}
+}
+
+// Claim excludes competing retries while a gateway operation is live.
+func (a SoloActivity) Claim(ctx context.Context) (func(), error) {
+	release, err := a.lock.TryTrack(ctx, a.name)
+	if err == nil && release == nil {
+		return nil, sandbox.ErrPausePending
+	}
+	return release, err
 }

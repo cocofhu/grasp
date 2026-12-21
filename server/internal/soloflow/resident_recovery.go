@@ -29,6 +29,7 @@ type ResidentRecovery struct {
 	Stopped  error
 
 	Gateway        func() *sandbox.Manager
+	ClaimResume    func(context.Context, uint) (func(), error)
 	LaunchActive   func(context.Context, string) (bool, error)
 	Get            func(uint) (*sandboxrecord.Resident, error)
 	EnsureRunning  func(context.Context, uint) (*sandbox.Sandbox, bool, error)
@@ -101,6 +102,15 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 // probeResident resolves a reservation left between Create and recording
 // the gateway ID. Keep unresolved legacy launches in the periodic scan.
 func (s ResidentRecovery) probeResident(ctx context.Context, row *sandboxrecord.Resident, tracked map[string]bool) (string, bool, error) {
+	// Older control planes publish no launch registration. Inspect the
+	// gateway before the driver so an image pull finishing between the
+	// two reads cannot make an earlier not_found look definitive.
+	if legacyOpening(row) || row.RecoveryPhase == models.SandboxRecoveryPhaseAdopted {
+		pending, lookupErr := s.Gateway().Provisioning(ctx, row.Name)
+		if pending || (lookupErr != nil && !sandbox.GatewayRecordMissing(lookupErr)) {
+			return "", false, lookupErr
+		}
+	}
 	status, err := s.Gateway().ProbeStatus(ctx, row.Name)
 	if sandbox.GatewayRecordMissing(err) && row.RecoveryPhase != models.SandboxRecoveryPhaseAdopted {
 		actual, listErr := s.Gateway().CorrelatedID(ctx, row.Name)
@@ -108,6 +118,9 @@ func (s ResidentRecovery) probeResident(ctx context.Context, row *sandboxrecord.
 		case listErr != nil:
 			err = listErr
 		case actual != "":
+			if pending, lookupErr := s.Gateway().Provisioning(ctx, actual); lookupErr != nil || pending {
+				return "", false, lookupErr
+			}
 			if updateErr := s.Records.AdoptResidentName(row, actual); updateErr != nil {
 				return "", false, updateErr
 			}
@@ -131,7 +144,7 @@ func (s ResidentRecovery) soloSessionClosed(row *sandboxrecord.Resident) bool {
 	if row.ThreadID == "" {
 		return false
 	}
-	status, err := s.Sessions.RecoverySessionStatus(row.ThreadID)
+	status, err := s.Sessions.RecoverySessionStatus(row.ThreadID, row.ID)
 	return err == nil && status == models.SoloStatusClosed
 }
 
@@ -230,7 +243,13 @@ func (s ResidentRecovery) retryLegacyAdoption(ctx context.Context, row *sandboxr
 		return false
 	}
 	actual, err := s.Gateway().CorrelatedID(ctx, row.Name)
-	return err == nil && actual != "" && s.Records.AdoptResidentName(row, actual) == nil
+	if err != nil || actual == "" {
+		return false
+	}
+	if pending, lookupErr := s.Gateway().Provisioning(ctx, actual); pending || lookupErr != nil {
+		return true
+	}
+	return s.Records.AdoptResidentName(row, actual) == nil
 }
 
 func legacyOpening(row *sandboxrecord.Resident) bool {
@@ -263,7 +282,20 @@ func (s ResidentRecovery) canRecoverLaunch(ctx context.Context, row *sandboxreco
 // including launches whose owner was still registered at startup.
 // Run once before restoring queues, then periodically; failures never become TTLs.
 func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
-	rows, err := s.Records.SoloRecovering()
+	starting, err := s.Sessions.RecoverySessions(false)
+	if err != nil {
+		return
+	}
+	var ids []uint
+	resumes := make(map[uint]*models.SoloSession)
+	for i := range starting {
+		session := &starting[i]
+		if session.SandboxID != 0 {
+			ids = append(ids, session.SandboxID)
+			resumes[session.SandboxID] = session
+		}
+	}
+	rows, err := s.Records.SoloRecovering(ids)
 	if err != nil {
 		return
 	}
@@ -280,6 +312,13 @@ func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 			s.Reconcile(ctx, &row, map[string]bool{}, map[string]bool{})
 			continue
 		}
+		if session, ok := resumes[row.ID]; ok && resumePending(&row, session.ID) {
+			wg.Go(func() { s.retryResume(ctx, session) })
+			continue
+		}
+		if row.Status == models.SandboxStatusRunning {
+			continue
+		}
 		// Successful idle saves stay asleep until explicit access or a durable
 		// queued turn requests work. A background reconciler must not undo TTL.
 		if row.RecoveryKind != models.SandboxRecoveryKindUnset && (!s.Busy(row.ID)) {
@@ -287,6 +326,35 @@ func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 		}
 		wg.Go(func() { _ = s.EnsureSoloRunning(ctx, row.ID) })
 	}
+}
+
+// retryResume completes a durable resume request after the worker exits,
+// including the gap between restoring the guest and recording its reconnect.
+func (s ResidentRecovery) retryResume(ctx context.Context, session *models.SoloSession) {
+	id := session.SandboxID
+	release, err := s.ClaimResume(ctx, id)
+	if err != nil {
+		return
+	}
+	defer release()
+	row, err := s.Get(id)
+	if err != nil || !resumePending(row, session.ID) || !s.Sessions.ResumePending(session) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, soloRecoveryTimeout)
+	defer cancel()
+	if _, err := s.ResumeSolo(ctx, id); err != nil {
+		// A failed acknowledgement must not turn a restored guest into a
+		// cold restore that would overwrite newer workspace files.
+		log.Warn().Err(err).Uint("sandbox", id).Msg("Solo resume retry deferred")
+	}
+}
+
+func resumePending(row *sandboxrecord.Resident, sessionID string) bool {
+	return row.ThreadID == sessionID && row.Purpose == models.SandboxPurposeSolo && !row.CleanupPending &&
+		row.RecoveryPhase == models.SandboxRecoveryPhaseUnset &&
+		(row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) != 0) &&
+		(row.Status == models.SandboxStatusStopped || row.Status == models.SandboxStatusRunning || row.Status == models.SandboxStatusError)
 }
 
 func (s ResidentRecovery) RunSoloRecovery(ctx context.Context, retryQueues func()) {
@@ -381,6 +449,6 @@ func (s ResidentRecovery) soloSessionStopped(row *sandboxrecord.Resident) bool {
 	if row.ThreadID == "" {
 		return false
 	}
-	status, err := s.Sessions.RecoverySessionStatus(row.ThreadID)
+	status, err := s.Sessions.RecoverySessionStatus(row.ThreadID, row.ID)
 	return err == nil && (status == models.SoloStatusStopped || status == models.SoloStatusStopping)
 }

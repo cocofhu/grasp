@@ -42,6 +42,17 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 		}
 	}
 	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+		if row.Purpose == models.SandboxPurposeSolo {
+			release, err := s.claimSoloTransition(ctx, id)
+			if err != nil {
+				return err
+			}
+			defer release()
+			row, err = s.Get(id)
+			if err != nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
+				return errors.New("sandbox changed before release")
+			}
+		}
 		return s.finishSavedRelease(ctx, row)
 	}
 	if row.Status == models.SandboxStatusStopped {
@@ -63,16 +74,25 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	if automatic && !s.idleDue(row, time.Now()) {
 		return errors.New("sandbox has recent model activity")
 	}
-	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, confirmStop), automatic)
+	target, done := s.reclaimTarget(ctx, id, row, confirmStop)
+	defer done()
+	return s.reclaimWithGuest(ctx, target, automatic)
 }
 
-func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, confirmStop func() bool) sandboxapi.ReclaimTarget {
+func (s *Service) reclaimTarget(ctx context.Context, id uint, row *sandboxrecord.Resident, confirmStop func() bool) (sandboxapi.ReclaimTarget, func()) {
+	var unclaim func()
+	done := func() {
+		if unclaim != nil {
+			unclaim()
+		}
+	}
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
 		if err := records.StopAfterSave(id, row.RecoveryKind, time.Now()); err != nil {
 			return err
 		}
+		done()
 		row.Status = models.SandboxStatusStopped
 		return nil
 	}
@@ -100,6 +120,20 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, confirmSto
 			if err := records.BeginSave(row, kind); err != nil {
 				return err
 			}
+			// Only the winner of BeginSave owns the operation. A pending
+			// stop can still be taken over before that conditional write.
+			if row.Purpose == models.SandboxPurposeSolo {
+				release, err := s.claimSoloTransition(ctx, id)
+				if err != nil {
+					return err
+				}
+				unclaim = release
+				fresh, err := s.Get(id)
+				if err != nil || fresh.CleanupPending || fresh.Status != models.SandboxStatusSaving ||
+					fresh.RecoveryPhase != models.SandboxRecoveryPhaseArchiving {
+					return errors.New("sandbox changed during save")
+				}
+			}
 			row.RecoveryKind, row.RecoveryPhase = kind, models.SandboxRecoveryPhaseArchiving
 			return nil
 		},
@@ -121,7 +155,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, confirmSto
 			}
 			s.invokeSoloPausedHook(id)
 		},
-	}
+	}, done
 }
 
 func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxapi.ReclaimRelease {

@@ -46,11 +46,14 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Runs: runRows, Solo: soloRows,
 		CancelRun: s.CancelRunSandboxes, CancelSandbox: s.CancelSandbox, Destroy: s.Destroy, Reclaim: s.Reclaim, Paused: s.invokeSoloPausedHook,
-		Lock: s.lockSoloRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
+		Lock: s.lockSoloRecovery, ClaimSolo: s.claimSoloTransition, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState,
 		Gateway: s.Manager, Language: s.recoveryLanguage, Keep: s.keepRecoveryPoints,
 	}).Retry
 	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db, sandboxRows, soloRows))
 	recovery := soloflow.ResidentRecovery{
+		ClaimResume: func(ctx context.Context, id uint) (func(), error) {
+			return sandboxops.SoloResume(db, id).Claim(ctx)
+		},
 		LaunchActive: func(ctx context.Context, name string) (bool, error) {
 			return sandboxops.SoloLaunch(db, name).Active(ctx)
 		},
@@ -129,6 +132,7 @@ func (s *Service) loadRecoveryState(id uint) (sandboxops.RecoveryState, error) {
 	}
 	_, hasArchive := row.LatestRecoveryPoint()
 	return sandboxops.RecoveryState{
+		Name: row.Name, CleanupPending: row.CleanupPending,
 		Purpose: row.Purpose, Status: row.Status, Phase: row.RecoveryPhase, Kind: row.RecoveryKind,
 		HasUsableArchive: hasArchive,
 		FinishRelease:    func(ctx context.Context) error { return s.finishSavedRelease(ctx, row) },

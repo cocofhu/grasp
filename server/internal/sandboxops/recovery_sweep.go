@@ -31,6 +31,7 @@ type RecoverySweep struct {
 	Keep          func() int
 	Lock          func(context.Context, uint) (func(), error)
 	Prune         func(context.Context, uint)
+	ClaimSolo     func(context.Context, uint) (func(), error)
 }
 
 func (s RecoverySweep) Retry(ctx context.Context) {
@@ -134,6 +135,8 @@ func (s RecoverySweep) confirmStopped(ctx context.Context, id uint) bool {
 
 // RecoveryState is read while holding the resident lock.
 type RecoveryState struct {
+	Name             string
+	CleanupPending   bool
 	Purpose          models.SandboxPurpose
 	Status           models.SandboxStatus
 	Phase            models.SandboxRecoveryPhase
@@ -150,8 +153,15 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 		return
 	}
 	defer unlock()
+	if row.Purpose == models.SandboxPurposeSolo {
+		release, err := s.ClaimSolo(ctx, row.ID)
+		if err != nil {
+			return
+		}
+		defer release()
+	}
 	fresh, err := s.Load(row.ID)
-	if err != nil || fresh.Status != row.Status {
+	if err != nil || fresh.CleanupPending || fresh.Name != row.Name || fresh.Status != row.Status || fresh.Phase != row.Phase {
 		return
 	}
 	if fresh.Phase == models.SandboxRecoveryPhaseReleasing {
@@ -200,7 +210,7 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 		status = models.SandboxObservationRunning
 	}
 	message := prompts.Text(s.Language(row), prompts.StatusRestartReconciled, nil)
-	if err := s.Records.ReconcileRecovery(row.ID, row.Status, kind, string(status), message); err != nil {
+	if err := s.Records.ReconcileRecovery(row, kind, status, message); err != nil {
 		return
 	}
 	if row.Purpose == models.SandboxPurposeSolo {
@@ -208,7 +218,7 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 		if status == models.SandboxObservationRunning {
 			sessionStatus = models.SoloStatusRunning
 		}
-		s.Solo.ReconcileSandboxStatus(row.ID, sessionStatus)
+		s.Solo.ReconcileSandboxStop(row.ID, sessionStatus)
 		s.Paused(row.ID)
 	}
 }

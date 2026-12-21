@@ -844,6 +844,18 @@ func (m *Manager) CorrelatedID(ctx context.Context, name string) (string, error)
 	return m.resolveResidentID(ctx, name, false)
 }
 
+// Provisioning checks gateway metadata while the driver has no guest yet.
+func (m *Manager) Provisioning(ctx context.Context, id string) (bool, error) {
+	if m.gw == nil || id == "" {
+		return false, fmt.Errorf("sandbox gateway or id is missing")
+	}
+	row, err := m.gw.Get(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return row.Status == models.SandboxGatewayCreating || row.Status == models.SandboxGatewayPulling, nil
+}
+
 // LegacyResidentID accepts either a saved ID or a reservation name. Older
 // Solo records did not distinguish the two before the first status write.
 func (m *Manager) LegacyResidentID(ctx context.Context, name string) (string, error) {

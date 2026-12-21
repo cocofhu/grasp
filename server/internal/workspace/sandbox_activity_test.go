@@ -35,7 +35,9 @@ func TestSandboxActivityAcrossConnections(t *testing.T) {
 				t.Cleanup(func() { _ = database.Close(db) })
 				return db
 			}
-			checkSandboxActivity(t, open(), open())
+			first, second := open(), open()
+			checkSandboxActivity(t, first, second)
+			checkExclusiveActivity(t, first, second)
 		})
 	}
 }
@@ -72,4 +74,56 @@ func checkSandboxActivity(t *testing.T, db, peer *gorm.DB) {
 		t.Fatal(err)
 	}
 	check(false)
+}
+
+func checkExclusiveActivity(t *testing.T, db, peer *gorm.DB) {
+	t.Helper()
+	ctx := t.Context()
+	first, second := NewSandboxCapacityLock(db), NewSandboxCapacityLock(peer)
+	type claim struct {
+		release func()
+		err     error
+	}
+	start := make(chan struct{})
+	results := make(chan claim, 2)
+	for _, owner := range []*SandboxCapacityLock{first, second} {
+		go func() {
+			<-start
+			release, err := owner.TryTrack(ctx, "transition.1")
+			results <- claim{release, err}
+		}()
+	}
+	close(start)
+	var winner func()
+	for range 2 {
+		got := <-results
+		if got.err != nil {
+			t.Error(got.err)
+		}
+		if got.release != nil {
+			t.Cleanup(got.release)
+			if winner != nil {
+				t.Error("two owners acquired the same resident")
+			}
+			winner = got.release
+		}
+	}
+	if winner == nil {
+		t.Fatal("neither control plane acquired the resident")
+	}
+	// A crashed owner stops renewing. Its delayed release must leave
+	// the replacement registration intact.
+	if err := db.Model(&models.Setting{}).Where(map[string]any{"value": "transition.1"}).
+		Update("updated_at", time.Now().Add(-2*activityTTL)).Error; err != nil {
+		t.Fatal(err)
+	}
+	next, err := second.TryTrack(ctx, "transition.1")
+	if err != nil || next == nil {
+		t.Fatalf("expired registration blocked recovery: %v", err)
+	}
+	defer next()
+	winner()
+	if active, err := first.Active(ctx, "transition.1"); err != nil || !active {
+		t.Fatalf("replacement registration lost: %v", err)
+	}
 }

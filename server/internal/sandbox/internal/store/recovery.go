@@ -125,10 +125,15 @@ func (s *Records) MarkCleanupPending(id uint) (bool, error) {
 	return true, nil
 }
 
-func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, previous).Updates(map[string]any{
-		"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
-	}).Error
+func (s *Records) ReconcileRecovery(row sandboxrecord.RecoveryCandidate, kind models.SandboxRecoveryKind, status models.SandboxObservationStatus, message string) error {
+	result := s.connection().Model(&models.Sandbox{}).
+		Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ?", row.ID, row.Name, row.Status, false).
+		Where("COALESCE(recovery_phase, ?) = ?", models.SandboxRecoveryPhaseUnset, row.Phase).
+		Updates(map[string]any{"status": status, "recovery_kind": kind, "recovery_phase": models.SandboxRecoveryPhaseUnset, "error": message})
+	if result.Error == nil && result.RowsAffected == 0 {
+		return errors.New("sandbox changed during recovery")
+	}
+	return result.Error
 }
 
 // BeginLaunch competes with cancellation before any gateway request. A

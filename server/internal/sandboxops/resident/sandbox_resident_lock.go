@@ -1,6 +1,10 @@
 package resident
 
-import "context"
+import (
+	"context"
+
+	"github.com/cocofhu/grasp/internal/sandboxops"
+)
 
 func (s *Service) lockSoloRecovery(ctx context.Context, id uint) (func(), error) {
 	value, _ := s.soloRecoveryLocks.LoadOrStore(id, make(chan struct{}, 1))
@@ -11,4 +15,8 @@ func (s *Service) lockSoloRecovery(ctx context.Context, id uint) (func(), error)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func (s *Service) claimSoloTransition(ctx context.Context, id uint) (func(), error) {
+	return sandboxops.SoloTransition(s.db, id).Claim(ctx)
 }

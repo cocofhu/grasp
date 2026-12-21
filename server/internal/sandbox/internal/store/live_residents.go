@@ -47,9 +47,9 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(updates).Error
 }
 
-func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("purpose = ? AND (status <> ? OR recovery_phase IN ?)", models.SandboxPurposeSolo,
-		models.SandboxStatusRunning,
+func (s *Records) SoloRecovering(starting []uint) ([]sandboxrecord.Resident, error) {
+	return readResidents(s.connection().Where("purpose = ? AND (status <> ? OR id IN ? OR recovery_phase IN ?)", models.SandboxPurposeSolo,
+		models.SandboxStatusRunning, starting,
 		[]models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseLaunching, models.SandboxRecoveryPhaseAdopted}))
 }
 

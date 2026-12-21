@@ -33,10 +33,17 @@ func (s *Records) PendingSandboxStop(ctx context.Context, id uint) (*models.Solo
 	return &row, result.Error == nil && result.RowsAffected != 0
 }
 
-// ReconcileSandboxStatus repairs the session side of an interrupted resident transition.
-func (s *Records) ReconcileSandboxStatus(id uint, status models.SoloStatus) {
-	s.connection().Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", id,
-		[]models.SoloStatus{models.SoloStatusStarting, models.SoloStatusStopping}).Update("status", status)
+// ReconcileSandboxStop repairs only the pending stop. A session waiting
+// for an explicit resume still needs the resident's reconnect acknowledgement.
+func (s *Records) ReconcileSandboxStop(id uint, status models.SoloStatus) {
+	s.connection().Model(&models.SoloSession{}).
+		Where("sandbox_id = ? AND status = ?", id, models.SoloStatusStopping).Update("status", status)
+}
+
+// ResumePending revalidates the session attempt after acquiring the worker claim.
+func (s *Records) ResumePending(row *models.SoloSession) bool {
+	var n int64
+	return row.Status == models.SoloStatusStarting && sessionVersion(s.connection(), row).Count(&n).Error == nil && n != 0
 }
 
 // SandboxKeepAlive counts the sessions keeping this resident alive.
@@ -124,9 +131,9 @@ func (s *Records) HoldsMCPScope(threadID string, sandboxID uint, profile string)
 }
 
 // RecoverySessionStatus reads the exact saved session ID attached to a guest.
-func (s *Records) RecoverySessionStatus(threadID string) (models.SoloStatus, error) {
+func (s *Records) RecoverySessionStatus(threadID string, sandboxID uint) (models.SoloStatus, error) {
 	var session models.SoloSession
-	err := s.connection().First(&session, "id = ?", threadID).Error
+	err := s.connection().Select("status").First(&session, "id = ? AND sandbox_id = ?", threadID, sandboxID).Error
 	return session.Status, err
 }
 

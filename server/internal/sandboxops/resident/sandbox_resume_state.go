@@ -31,6 +31,17 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	if err != nil {
 		return nil, false, err
 	}
+	if row.Purpose == models.SandboxPurposeSolo && (row.Status != models.SandboxStatusRunning || row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing) {
+		release, err := s.claimSoloTransition(ctx, id)
+		if err != nil {
+			return nil, false, err
+		}
+		defer release()
+		row, err = s.Get(id)
+		if err != nil {
+			return nil, false, err
+		}
+	}
 	if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
 	}
