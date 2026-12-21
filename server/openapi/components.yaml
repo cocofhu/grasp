@@ -3771,7 +3771,7 @@ schemas:
     properties:
       exclude:
         type: array
-        description: Remove failed repository IDs from the workspace. Only the default workspace can drop its last failed repository.
+        description: Remove failed repository IDs from the workspace. Only the default workspace can be left with no repositories.
         items: {type: string}
       repos:
         type: array

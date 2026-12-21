@@ -32,7 +32,6 @@
       "running": "Running",
       "queued": "Queued",
       "pending": "Pending",
-      "waiting_human": "Waiting for human",
       "completed": "Completed",
       "success": "Success",
       "failed": "Failed",

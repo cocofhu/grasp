@@ -52,7 +52,7 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 		if len(edit.ItemIDs) > 0 {
 			switch EditAction(edit.Action) {
 			case editAppend:
-				return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit.ItemIDs[0], accepts)
+				return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit, accepts)
 			case editCancel:
 				ok, err := s.cancel(true, edit.ItemIDs[0], accepts)
 				if !ok && err == nil {

@@ -62,6 +62,17 @@ func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, ac
 	if err := db.Where("expires_at < ?", time.Now().Add(-24*time.Hour).UnixMilli()).Delete(&turnqueueschema.ChatQueueEdit{}).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}
+	if action == editAppend {
+		claims := p.Claims()
+		if claims == nil {
+			return SteerOutcomeUnset, ErrPendingSave
+		}
+		release, err := claims.HoldPreparation(forwardMarker(edit.ID))
+		if err != nil {
+			return SteerOutcomeUnset, ErrPendingSave
+		}
+		defer release()
+	}
 	if err := db.Create(&edit).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}

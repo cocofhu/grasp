@@ -1861,7 +1861,7 @@ export interface components {
             repos?: components["schemas"]["SpaceRepositoryInput"][];
         };
         TaskSpaceRetryInput: {
-            /** @description Remove failed repository IDs from the workspace. Only the default workspace can drop its last failed repository. */
+            /** @description Remove failed repository IDs from the workspace. Only the default workspace can be left with no repositories. */
             exclude?: string[];
             /** @description Optional corrections for failed members. Successful checkouts are never recreated. */
             repos?: {

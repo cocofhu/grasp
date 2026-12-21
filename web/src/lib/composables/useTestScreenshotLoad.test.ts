@@ -49,7 +49,7 @@ describe('allowsScreenshotError', () => {
     expect(allowsScreenshotError('failed')).toBe(true)
     expect(allowsScreenshotError('cancelled')).toBe(true)
     expect(allowsScreenshotError('running')).toBe(false)
-    expect(allowsScreenshotError('waiting_human')).toBe(false)
+    expect(allowsScreenshotError('pending')).toBe(false)
     expect(allowsScreenshotError('queued')).toBe(false)
   })
 })
@@ -110,7 +110,7 @@ describe('useTestScreenshotLoad', () => {
     )
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1')])
-    const sessionStatus = ref('waiting_human')
+    const sessionStatus = ref('pending')
     const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
@@ -136,7 +136,7 @@ describe('useTestScreenshotLoad', () => {
     )
     const screenshots = ref([{ artifact: 'shot.png' }])
     const artifacts = ref([artifact('shot.png', 'a1', { sizeBytes: 10, updatedAt: 't', etag: 'e' })])
-    const sessionStatus = ref<string | undefined>('waiting_human')
+    const sessionStatus = ref<string | undefined>('pending')
     const { states } = useTestScreenshotLoad(screenshots, artifacts, sessionStatus)
     await flush()
     expect(states.value[0]?.status).toBe('loading')
@@ -223,7 +223,7 @@ describe('useTestScreenshotLoad', () => {
     await flush()
     expect(states.value[0]?.status).toBe('loading')
 
-    sessionStatus.value = 'waiting_human'
+    sessionStatus.value = 'pending'
     await flush()
     expect(states.value[0]?.status).toBe('loading')
   })

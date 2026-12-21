@@ -22,9 +22,13 @@ type KeyedInput interface {
 func (p *PendingStore) HoldSubmission(sessionID, requestID string) (func(), error) {
 	claims := p.Claims()
 	if claims == nil {
-		return nil, errors.New("queue claim store unavailable")
+		return nil, ErrPendingSave
 	}
-	return claims.HoldPreparation(sessionID + "\x00" + requestID)
+	release, err := claims.HoldPreparation(sessionID + "\x00" + requestID)
+	if err != nil {
+		return nil, errors.Join(ErrPendingSave, err)
+	}
+	return release, nil
 }
 
 // Preparing is conservative on storage failures. A durable positive receipt
@@ -38,11 +42,16 @@ func (p *PendingStore) Preparing(sessionID, requestID string) bool {
 	return busy || err != nil
 }
 
+// An unreadable receipt cannot prove absence or a client request conflict.
+func receiptUnavailable(err error) error {
+	return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "message receipt store unavailable", nil)
+}
+
 // Receipt returns the original admission even after its queue item is gone.
 // An empty ID means no receipt has committed at the time of this read.
 func (p *PendingStore) Receipt(ctx context.Context, sessionID, requestID, digest string) (string, error) {
 	if !p.enabled() {
-		return "", errors.New("message receipt store unavailable")
+		return "", receiptUnavailable(nil)
 	}
 	var row turnqueueschema.ChatReceipt
 	err := p.db.WithContext(ctx).Where("session_id = ? AND request_id = ?", sessionID, requestID).Take(&row).Error
@@ -50,7 +59,7 @@ func (p *PendingStore) Receipt(ctx context.Context, sessionID, requestID, digest
 		return "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", receiptUnavailable(err)
 	}
 	if digest != "" && row.Digest != digest {
 		return "", apperr.New(http.StatusConflict, apperr.RequestConflict, "message ID already used with different content", nil)
@@ -114,9 +123,6 @@ func (p *PendingStore) ConfirmSteer(sessionID, turnID string) error {
 // SettleSteer reconciles a late edit with the exact admission. An item
 // disappearing from the FIFO alone never proves that it ran.
 func (p *PendingStore) SettleSteer(ctx context.Context, sessionID, requestID, turnID string, out SteerOutcome, err error) (SteerOutcome, error) {
-	if requestID == "" {
-		return out, err
-	}
 	if errors.Is(err, ErrSteerUnconfirmed) {
 		return p.WaitSteerReceipt(ctx, sessionID, requestID, turnID)
 	}
@@ -125,6 +131,9 @@ func (p *PendingStore) SettleSteer(ctx context.Context, sessionID, requestID, tu
 	}
 	if err != nil {
 		saved, readErr := p.steerReceipt(ctx, sessionID, requestID, turnID)
+		if readErr != nil && !errors.Is(readErr, gorm.ErrRecordNotFound) {
+			return SteerOutcomeUnset, readErr
+		}
 		if readErr == nil && saved != SteerOutcomeUnset {
 			return saved, nil
 		}
@@ -159,7 +168,10 @@ func (p *PendingStore) steerReceipt(ctx context.Context, sessionID, requestID, t
 	var row turnqueueschema.ChatReceipt
 	err := p.db.WithContext(ctx).Select("steer_outcome").
 		Where("session_id = ? AND request_id = ? AND turn_id = ?", sessionID, requestID, turnID).Take(&row).Error
-	return SteerOutcome(row.SteerOutcome), err
+	if err != nil {
+		return SteerOutcomeUnset, receiptUnavailable(err)
+	}
+	return SteerOutcome(row.SteerOutcome), nil
 }
 
 // An accepted inline steer has an empty outcome until delivery settles.
@@ -189,7 +201,7 @@ func (p *PendingStore) checkSteerTimeout(ctx context.Context, sessionID, request
 	err := p.db.WithContext(ctx).Model(&turnqueueschema.ChatPendingTurn{}).
 		Where("session_id = ? AND id = ?", sessionID, turnID).Count(&pending).Error
 	if err != nil {
-		return SteerOutcomeUnset, err
+		return SteerOutcomeUnset, receiptUnavailable(err)
 	}
 	out, err := p.steerReceipt(ctx, sessionID, requestID, turnID)
 	if err != nil || out != SteerOutcomeUnset {

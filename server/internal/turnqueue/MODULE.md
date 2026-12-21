@@ -14,7 +14,7 @@ PostgreSQL editors take a transaction-scoped advisory lock for the session befor
 
 The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The transaction also records receipt changes. Unexpected row counts abort the edit.
 
-A shared file lock marks preparation of a request across controllers. Concurrent attempts can hold the same reservation. A receipt lookup checks for preparation before reading the committed receipt. Only a confirmed absence of both can report an absent request.
+A shared file lock marks preparation of a request across controllers. Concurrent attempts can hold the same reservation. A receipt lookup checks for preparation before reading the committed receipt. Only a confirmed absence of both can report an absent request. For a forwarded append the sender also holds a marker unique to that edit. The worker joins the request reservation and verifies the sender still holds the edit marker before accepting it. This keeps preparation visible through a slow commit and prevents a retry from reviving a detached edit.
 
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 

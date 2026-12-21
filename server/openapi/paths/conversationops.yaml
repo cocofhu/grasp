@@ -588,7 +588,7 @@
 /conversations/{id}/receipts/{clientMessageId}:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}
-    - {name: clientMessageId, in: path, required: true, schema: {type: string}}
+    - {name: clientMessageId, in: path, required: true, schema: {type: string, format: uuid}}
   get:
     operationId: getSessionReceipt
     tags: [conversationops]

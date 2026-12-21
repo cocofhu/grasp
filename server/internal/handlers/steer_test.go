@@ -2,14 +2,20 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
@@ -37,6 +43,57 @@ func TestConversationSteerEndpoints(t *testing.T) {
 	if res.Code != http.StatusNotFound {
 		t.Fatalf("steered send to a missing session: %d %s", res.Code, res.Body)
 	}
+}
+
+func TestSubmissionStorageFailure(t *testing.T) {
+	hn := newHarness(t)
+	session := seedSocketProject(t, hn)
+	base := "/api/conversations/" + session.ID
+	id := uuid.NewString()
+	body := map[string]any{"clientMessageId": id, "text": "hello"}
+	checkUnavailable := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		var failure apperr.Response
+		if w.Code != http.StatusServiceUnavailable || json.Unmarshal(w.Body.Bytes(), &failure) != nil ||
+			failure.Code != apperr.APIServiceUnavailable || strings.Contains(w.Body.String(), hn.payloadRoot) {
+			t.Errorf("expected a retryable storage error, got HTTP %d %s", w.Code, w.Body)
+		}
+	}
+
+	// Fail both creation and inspection of preparation locks, leaving
+	// the database and all existing payloads available.
+	marker := filepath.Join(hn.payloadRoot, "preparations")
+	if err := os.WriteFile(marker, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	checkUnavailable(hn.do(http.MethodPost, base+"/turns", body))
+	body["steer"] = true
+	checkUnavailable(hn.do(http.MethodPost, base+"/turns", body))
+	receipt := base + "/receipts/" + id
+	checkState := func(want conversationopsapi.ReceiptState) {
+		t.Helper()
+		w := hn.do(http.MethodGet, receipt, nil)
+		var got conversationopsapi.Receipt
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.State != want {
+			t.Fatalf("expected %s, got HTTP %d %s", want, w.Code, w.Body)
+		}
+	}
+	checkState(conversationopsapi.ReceiptUnknown)
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	checkState(conversationopsapi.ReceiptAbsent)
+
+	// A failed database read must not authorize a retry or imply a conflict.
+	if err := hn.db.Callback().Query().Before("gorm:query").Register("test:receipt_unavailable", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*turnqueueschema.ChatReceipt); ok {
+			_ = tx.AddError(errors.New("receipt read failed"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	checkUnavailable(hn.do(http.MethodGet, receipt, nil))
+	checkUnavailable(hn.do(http.MethodPost, base+"/turns", body))
 }
 
 func TestInlineSteerAfterPeerDrain(t *testing.T) {
