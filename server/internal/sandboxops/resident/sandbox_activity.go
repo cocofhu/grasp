@@ -66,10 +66,13 @@ func (s *Service) modelIdleSince(row *sandboxrecord.Resident) time.Time {
 }
 
 // reclaimIdleSince starts the automatic reclaim countdown: the later of the
-// last model activity and the moment the last local IDE disconnected. Manual
+// last model activity and the moment the last IDE disconnected. Manual
 // stop compares model activity only, so closing an IDE never fails it.
 func (s *Service) reclaimIdleSince(row *sandboxrecord.Resident) time.Time {
 	since := s.modelIdleSince(row)
+	if t := row.WorkspaceLeases.ExternalEnded; t.After(since) {
+		since = t
+	}
 	s.mu.Lock()
 	if t := s.externalEnded[row.ID]; t.After(since) {
 		since = t

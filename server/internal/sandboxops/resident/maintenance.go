@@ -15,7 +15,7 @@ func (s *Service) PrepareInstallationMaintenance(ctx context.Context) error {
 		return err
 	}
 	for _, row := range rows {
-		if s.externalBusy(row.ID) {
+		if s.externalInUse(&row) {
 			return fmt.Errorf("sandbox %d has an open external connection", row.ID)
 		}
 		if err := s.Reclaim(ctx, row.ID); err != nil {

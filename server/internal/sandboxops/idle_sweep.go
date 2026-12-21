@@ -20,7 +20,7 @@ type IdleSweeper struct {
 	ModelBusy      func(*sandboxrecord.Resident) bool
 	ModelIdleSince func(*sandboxrecord.Resident) time.Time
 	MarkActivity   func(uint)
-	ExternalBusy   func(uint) bool
+	ExternalBusy   func(*sandboxrecord.Resident) bool
 	Due            func(*sandboxrecord.Resident, time.Time) bool
 	Trim           func(context.Context, sandboxrecord.Resident, time.Time)
 	LockResident   func(context.Context, uint) (func(), error)
@@ -57,7 +57,7 @@ func (s IdleSweeper) cleanupOne(ctx context.Context, id uint, owner string, resu
 	if err != nil {
 		return err
 	}
-	if row.ProjectOwner != owner || row.KeepAlive || s.ModelBusy(row) || s.ExternalBusy(id) {
+	if row.ProjectOwner != owner || row.KeepAlive || s.ModelBusy(row) || s.ExternalBusy(row) {
 		result.Skipped++
 		return nil
 	}
@@ -104,7 +104,7 @@ func (s IdleSweeper) SweepRows(ctx context.Context, rows []sandboxrecord.Residen
 			}
 			continue
 		}
-		if s.ExternalBusy(row.ID) {
+		if s.ExternalBusy(&row) {
 			continue
 		}
 		if exempt || !s.Due(&row, now) || row.KeepAlive {

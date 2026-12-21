@@ -31,12 +31,13 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeConversationPausedHook,
-		Lock: s.lockSandboxRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState, Gateway: s.Manager, Keep: s.keepRecoveryPoints,
+		Claim: func(ctx context.Context, id uint) (string, func(), error) { return s.holdWorkspace(ctx, id, true) },
+		Lock:  s.lockSandboxRecovery, Prune: s.pruneRecoveredResident, Load: s.loadRecoveryState, Gateway: s.Manager, Keep: s.keepRecoveryPoints,
 	}).Retry
 	s.idleSweep = sandboxops.IdleSweeper{
 		Records: sandboxRows, Retry: s.RetryRecoveryCleanup,
 		Exempt: s.idleReclaimExempt, ModelBusy: s.modelBusy, ModelIdleSince: s.modelIdleSince,
-		MarkActivity: s.MarkModelActivity, ExternalBusy: s.externalBusy, Due: s.idleDue,
+		MarkActivity: s.MarkModelActivity, ExternalBusy: s.externalInUse, Due: s.idleDue,
 		Trim: s.maybeTrimMemory, LockResident: s.lockSandboxRecovery, ReclaimLocked: s.reclaimLocked,
 	}
 	s.startup = sandboxops.StartupReconciler{
@@ -57,13 +58,13 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 	return s
 }
 
-func (s *Service) loadRecoveryState(id uint) (sandboxops.RecoveryState, error) {
+func (s *Service) loadRecoveryState(id uint, owner string) (sandboxops.RecoveryState, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return sandboxops.RecoveryState{}, err
 	}
-	if row.WorkspaceLeases.Releasing(time.Now()) {
-		return sandboxops.RecoveryState{}, errors.New("sandbox save is in progress")
+	if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+		return sandboxops.RecoveryState{}, errors.New("sandbox recovery lease lost")
 	}
 	_, hasArchive := row.LatestRecoveryPoint()
 	return sandboxops.RecoveryState{

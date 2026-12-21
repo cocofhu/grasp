@@ -49,10 +49,11 @@ type Capacity interface {
 	Occupied() (int64, error)
 	CountOccupied(ctx context.Context) (int64, error)
 	InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error
-	ReservationStatus(ctx context.Context, id uint) (models.SandboxStatus, error)
+	ReservationStatus(ctx context.Context, id uint, owner string) (models.SandboxStatus, error)
 	ReserveRecovery(id uint) error
 	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
 	ReleaseRecovery(id uint) error
+	ReleaseOwnedRecovery(id uint, owner string) error
 }
 
 type StartLeases interface {
@@ -73,6 +74,7 @@ type Startup interface {
 }
 
 type WorkspaceLeases interface {
+	AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error
 	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	ReleaseWorkspace(ctx context.Context, id uint, owner string) error
@@ -85,18 +87,18 @@ type Archives interface {
 	BeginSave(id uint, owner string, kind models.SandboxRecoveryKind) error
 	MarkReleasing(id uint, owner string) error
 	StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error
-	StopAfterRelease(id uint) error
+	StopAfterRelease(id uint, owner string) error
 	RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error
 }
 
 type Recovery interface {
 	WorkspaceLeases
-	ResumeGuestAfterInterruptedSave(id uint) error
-	RecordResumeFailure(id uint, status, message string) error
-	RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error
+	ResumeGuestAfterInterruptedSave(id uint, owner string) error
+	RecordResumeFailure(id uint, owner string, status, message string) error
+	RecordResumed(id uint, owner string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error
 	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
 	MarkCleanupPending(id uint) (bool, error)
-	ReconcileRecovery(id uint, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error
+	ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error
 	RecordCleanupFailure(id uint, message string, workloadReleased bool) error
 }
 

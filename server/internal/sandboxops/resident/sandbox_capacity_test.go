@@ -118,7 +118,12 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	release, err := svc.reserveSandbox(row.ID)
+	owner, unpin, err := svc.holdWorkspace(t.Context(), row.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unpin()
+	release, err := svc.reserveSandbox(row.ID, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +136,7 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	if err != nil || c.Used != 0 {
 		t.Fatalf("unallocated reservation did not roll back: %+v %v", c, err)
 	}
-	release, err = svc.reserveSandbox(row.ID)
+	release, err = svc.reserveSandbox(row.ID, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +171,12 @@ func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	release, err := svc.reserveSandbox(row.ID)
+	owner, unpin, err := svc.holdWorkspace(t.Context(), row.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unpin()
+	release, err := svc.reserveSandbox(row.ID, owner)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -95,7 +95,7 @@ func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.R
 	if automatic && fresh.KeepAlive {
 		return errors.New("automatic reclaim was disabled while saving")
 	}
-	if automatic && s.externalBusy(fresh.ID) {
+	if automatic && s.externalInUse(fresh) {
 		return errors.New("an external connection opened while saving")
 	}
 	busy, err := sb.RuntimeActivity(ctx)

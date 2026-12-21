@@ -18,7 +18,8 @@ type RecoverySweep struct {
 
 	Destroy func(context.Context, uint) error
 	Paused  func(uint)
-	Load    func(uint) (RecoveryState, error)
+	Load    func(uint, string) (RecoveryState, error)
+	Claim   func(context.Context, uint) (string, func(), error)
 	Gateway func() *gateway.Manager
 	Keep    func() int
 	Lock    func(context.Context, uint) (func(), error)
@@ -71,7 +72,12 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 		return
 	}
 	defer unlock()
-	fresh, err := s.Load(row.ID)
+	owner, release, err := s.Claim(ctx, row.ID)
+	if err != nil {
+		return
+	}
+	defer release()
+	fresh, err := s.Load(row.ID, owner)
 	if err != nil || fresh.Status != row.Status {
 		return
 	}
@@ -82,10 +88,10 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 		s.Paused(row.ID)
 		return
 	}
-	s.reconcileObserved(ctx, row, fresh)
+	s.reconcileObserved(ctx, row, fresh, owner)
 }
 
-func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.RecoveryCandidate, fresh RecoveryState) {
+func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.RecoveryCandidate, fresh RecoveryState, owner string) {
 	observed, err := s.Gateway().ProbeStatus(ctx, row.Name)
 	if err != nil {
 		return
@@ -118,7 +124,7 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 		status = models.SandboxObservationRunning
 	}
 	message := prompts.Text(lang.Default, prompts.StatusRestartReconciled, nil)
-	if err := s.Records.ReconcileRecovery(row.ID, row.Status, kind, string(status), message); err != nil {
+	if err := s.Records.ReconcileRecovery(row.ID, owner, row.Status, kind, string(status), message); err != nil {
 		return
 	}
 	if status == models.SandboxObservationStopped {

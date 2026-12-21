@@ -52,7 +52,7 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	if automatic && row.KeepAlive {
 		return errors.New("automatic reclaim is disabled for this sandbox")
 	}
-	if automatic && s.externalBusy(id) {
+	if automatic && s.externalInUse(row) {
 		return errors.New("sandbox has an open external connection")
 	}
 	if automatic && !s.idleDue(row, time.Now()) {
@@ -123,7 +123,7 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxop
 func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Resident) error {
 	release := s.reclaimRelease(row.ID, row)
 	release.RecordStopped = func() error {
-		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID)
+		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID, row.WorkspaceLeases.Writer)
 	}
 	return s.finishSavedGuestRelease(ctx, release, func(ctx context.Context) error {
 		if row.RecoveryKind == models.SandboxRecoveryKindFiles {

@@ -76,9 +76,11 @@ func (s *Records) StopAfterSave(id uint, owner string, kind models.SandboxRecove
 	})
 }
 
-func (s *Records) StopAfterRelease(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND recovery_phase = ?", id, models.SandboxRecoveryPhaseReleasing).
-		Updates(map[string]any{"status": models.SandboxStatusStopped, "recovery_phase": "", "error": ""}).Error
+func (s *Records) StopAfterRelease(id uint, owner string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return q.Where("recovery_phase = ?", models.SandboxRecoveryPhaseReleasing).
+			Updates(map[string]any{"status": models.SandboxStatusStopped, "recovery_phase": "", "error": ""}).Error
+	})
 }
 
 func (s *Records) RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error {
@@ -92,22 +94,28 @@ func (s *Records) RecordReclaimFailure(id uint, owner string, phase models.Sandb
 	return s.withSaveOwner(id, owner, update)
 }
 
-func (s *Records) ResumeGuestAfterInterruptedSave(id uint) error {
-	return savedTransition(s.connection().Model(&sandboxschema.Sandbox{}).
-		Where("id = ? AND status = ? AND recovery_phase <> ?", id, models.SandboxStatusSaving, models.SandboxRecoveryPhaseReleasing).
-		Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}))
+func (s *Records) ResumeGuestAfterInterruptedSave(id uint, owner string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return savedTransition(q.
+			Where("status = ? AND recovery_phase <> ?", models.SandboxStatusSaving, models.SandboxRecoveryPhaseReleasing).
+			Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}))
+	})
 }
 
-func (s *Records) RecordResumeFailure(id uint, status, message string) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": status, "error": message}).Error
+func (s *Records) RecordResumeFailure(id uint, owner string, status, message string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return q.Updates(map[string]any{"status": status, "error": message}).Error
+	})
 }
 
-func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
-		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
-		"git_bindings_fingerprint": gitFingerprint,
-	}).Error
+func (s *Records) RecordResumed(id uint, owner string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return q.Updates(map[string]any{
+			"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
+			"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
+			"git_bindings_fingerprint": gitFingerprint,
+		}).Error
+	})
 }
 
 func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error) {
@@ -144,8 +152,10 @@ func (s *Records) MarkCleanupPending(id uint) (bool, error) {
 	return true, nil
 }
 
-func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, previous).Updates(map[string]any{
-		"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
-	}).Error
+func (s *Records) ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return q.Where("status = ?", previous).Updates(map[string]any{
+			"status": status, "recovery_kind": kind, "recovery_phase": "", "error": message,
+		}).Error
+	})
 }

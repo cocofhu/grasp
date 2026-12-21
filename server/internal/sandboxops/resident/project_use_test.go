@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -105,6 +106,25 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	row := &sandboxrecord.Resident{Name: "shared", Status: models.SandboxStatusRunning}
 	must(a.InsertAdmitted(ctx, row))
 	id := row.ID
+	must(a.AcquireExternal(ctx, id, "lost", -time.Minute))
+	if b.RenewWorkspace(ctx, id, "lost", workspaceLease) == nil {
+		t.Fatal("renewed an expired connection")
+	}
+	must(a.AcquireExternal(ctx, id, "ide1", workspaceLease))
+	must(b.AcquireExternal(ctx, id, "ide2", workspaceLease))
+	must(b.RenewWorkspace(ctx, id, "ide2", workspaceLease))
+	must(a.ReleaseWorkspace(ctx, id, "ide1"))
+	current, err := b.Get(id)
+	must(err)
+	if current.WorkspaceLeases.ExternalCount(time.Now()) != 1 || !current.WorkspaceLeases.ExternalEnded.IsZero() {
+		t.Fatal("incorrect shared connection lifetime")
+	}
+	must(b.ReleaseWorkspace(ctx, id, "ide2"))
+	current, err = a.Get(id)
+	must(err)
+	if current.WorkspaceLeases.ExternalCount(time.Now()) != 0 || current.WorkspaceLeases.ExternalEnded.IsZero() {
+		t.Fatal("last disconnect was not shared")
+	}
 	must(a.AcquireWorkspace(ctx, id, "one", false, workspaceLease))
 	must(b.AcquireWorkspace(ctx, id, "two", false, workspaceLease))
 	must(a.RenewWorkspace(ctx, id, "one", workspaceLease))
@@ -118,6 +138,18 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	must(a.AcquireWorkspace(ctx, id, "expired", true, -time.Minute))
 	must(b.AcquireWorkspace(ctx, id, "save", true, workspaceLease))
 	must(b.RenewWorkspace(ctx, id, "save", workspaceLease))
+	if a.AcquireExternal(ctx, id, "late", workspaceLease) == nil {
+		t.Fatal("opened an IDE under a writer")
+	}
+	if _, err := a.ReservationStatus(ctx, id, "expired"); err == nil {
+		t.Fatal("stale recovery could reserve a slot")
+	}
+	if a.RecordResumed(id, "expired", sandboxapi.ResidentEndpoint{}, "", time.Now()) == nil ||
+		a.RecordResumeFailure(id, "expired", "stopped", "late") == nil ||
+		a.ReleaseOwnedRecovery(id, "expired") == nil ||
+		a.ReconcileRecovery(id, "expired", models.SandboxStatusRunning, models.SandboxRecoveryKindFiles, "stopped", "late") == nil {
+		t.Fatal("expired owner changed a newer recovery")
+	}
 	if a.RenewWorkspace(ctx, id, "expired", workspaceLease) == nil {
 		t.Fatal("revived expired owner")
 	}
@@ -137,7 +169,7 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 		t.Fatal("stale writer could stop the guest")
 	}
 	must(b.MarkReleasing(id, "save"))
-	if a.ResumeGuestAfterInterruptedSave(id) == nil {
+	if a.ResumeGuestAfterInterruptedSave(id, "save") == nil {
 		t.Fatal("reopened a guest after release began")
 	}
 	if a.StopAfterSave(id, "expired", models.SandboxRecoveryKindFiles, time.Now()) == nil {

@@ -23,6 +23,11 @@ func (s *Service) holdWorkspace(ctx context.Context, id uint, exclusive bool) (s
 	if err := records.AcquireWorkspace(ctx, id, owner, exclusive, workspaceLease); err != nil {
 		return "", nil, err
 	}
+	return owner, s.keepLease(ctx, id, owner), nil
+}
+
+func (s *Service) keepLease(ctx context.Context, id uint, owner string) func() {
+	records := sandboxrecords.NewRecords(s.db)
 	lifetime := context.WithoutCancel(ctx)
 	renew, stop := context.WithCancel(lifetime)
 	done := make(chan struct{})
@@ -44,7 +49,7 @@ func (s *Service) holdWorkspace(ctx context.Context, id uint, exclusive bool) (s
 			}
 		}
 	}()
-	return owner, sync.OnceFunc(func() {
+	return sync.OnceFunc(func() {
 		stop()
 		<-done
 		cleanup, cancel := context.WithTimeout(lifetime, 5*time.Second)
@@ -52,5 +57,5 @@ func (s *Service) holdWorkspace(ctx context.Context, id uint, exclusive bool) (s
 		if err := records.ReleaseWorkspace(cleanup, id, owner); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			log.Warn().Err(err).Uint("sandbox", id).Msg("release workspace lease")
 		}
-	}), nil
+	})
 }

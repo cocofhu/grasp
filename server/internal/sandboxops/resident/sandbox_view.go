@@ -137,7 +137,12 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 	if err != nil {
 		return nil, nil, err
 	}
-	return cli, s.AcquireExternalSession(row.ID), nil
+	release, err := s.acquireExternalSession(ctx, row.ID)
+	if err != nil {
+		_ = cli.Close()
+		return nil, nil, err
+	}
+	return cli, release, nil
 }
 
 // AuthorizeSSH does not reveal whether another user's project exists.
@@ -290,7 +295,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 		HasACP:          row.ACPPort > 0,
 	}
 	v.DestroyAt = nil
-	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalBusy(row.ID) {
+	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalInUse(row) {
 		deadline := s.reclaimIdleSince(row).Add(s.IdleTTL())
 		v.DestroyAt = &deadline
 	}

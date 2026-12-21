@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
@@ -25,9 +28,12 @@ func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Re
 	return s.db.For(ctx).Create((*sandboxschema.Sandbox)(resident)).Error
 }
 
-func (s *Records) ReservationStatus(ctx context.Context, id uint) (models.SandboxStatus, error) {
+func (s *Records) ReservationStatus(ctx context.Context, id uint, owner string) (models.SandboxStatus, error) {
 	var row sandboxschema.Sandbox
-	err := s.db.For(ctx).First(&row, id).Error
+	err := s.db.For(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, id).Error
+	if err == nil && (row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now())) {
+		err = errLeaseLost
+	}
 	return row.Status, err
 }
 
@@ -45,6 +51,12 @@ func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) err
 		return fmt.Errorf("sandbox changed while reserving recovery capacity")
 	}
 	return nil
+}
+
+func (s *Records) ReleaseOwnedRecovery(id uint, owner string) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return q.Where("status = ?", models.SandboxStatusResuming).Update("status", models.SandboxStatusStopped).Error
+	})
 }
 
 func (s *Records) ReleaseRecovery(id uint) error {

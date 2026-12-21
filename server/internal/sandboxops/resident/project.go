@@ -201,14 +201,23 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 		return nil, nil, err
 	}
 	defer release()
+	sb, _, err := s.ensureRunningLocked(ctx, row.ID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open project environment: %w", err)
+	}
+	// Recovery needs the writer. Pin the resulting guest as a reader, then
+	// verify that another controller did not release it in between.
 	_, unpin, err := s.holdWorkspace(ctx, row.ID, false)
 	if err != nil {
 		return nil, nil, err
 	}
-	sb, _, err := s.ensureRunningLocked(ctx, row.ID)
-	if err != nil {
+	fresh, err := s.Get(row.ID)
+	if err != nil || fresh.CleanupPending || fresh.Status != models.SandboxStatusRunning || fresh.ProjectID == nil || *fresh.ProjectID != projectID || fresh.ProjectOwner != user {
 		unpin()
-		return nil, nil, fmt.Errorf("open project environment: %w", err)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, sandboxapi.ErrWorkspaceBusy
 	}
 	s.mu.Lock()
 	if s.projectUses == nil {

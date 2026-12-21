@@ -31,7 +31,7 @@ const memoryTrimTimeout = 3 * time.Minute
 // model turn has been idle for IdleAfter, then again every Interval.
 func (s *Service) maybeTrimMemory(ctx context.Context, row sandboxrecord.Resident, now time.Time) {
 	p := s.memoryTrim
-	if p.IdleAfter <= 0 || s.externalBusy(row.ID) || now.Sub(s.reclaimIdleSince(&row)) < p.IdleAfter {
+	if p.IdleAfter <= 0 || s.externalInUse(&row) || now.Sub(s.reclaimIdleSince(&row)) < p.IdleAfter {
 		return
 	}
 	kind, _ := s.cachedRecoveryKind(&row)

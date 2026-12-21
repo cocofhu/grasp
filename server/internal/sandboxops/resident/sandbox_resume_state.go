@@ -45,18 +45,50 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 	if row.WorkspaceLeases.Releasing(time.Now()) {
 		return nil, false, errors.New("sandbox save is in progress")
 	}
+	// The running fast path only attaches. Take the shared database writer
+	// before any operation which can change the guest or its reservation.
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
+	claim := func() error {
+		if release != nil {
+			return nil
+		}
+		owner, unlock, err := s.holdWorkspace(ctx, id, true)
+		if err != nil {
+			return err
+		}
+		release = unlock
+		current, err := s.Get(id)
+		if err != nil {
+			return err
+		}
+		if current.WorkspaceLeases.Writer != owner || current.CleanupPending ||
+			current.Status != row.Status || current.RecoveryPhase != row.RecoveryPhase ||
+			!current.UpdatedAt.Equal(row.UpdatedAt) {
+			return sandboxapi.ErrWorkspaceBusy
+		}
+		row.WorkspaceLeases = current.WorkspaceLeases
+		return nil
+	}
 	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+		if err := claim(); err != nil {
+			return nil, false, err
+		}
 		if err := s.finishSavedRelease(ctx, row); err != nil {
 			return nil, false, fmt.Errorf("complete saved sandbox release: %w", err)
 		}
 		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
 	}
-	return s.resumeGuest(ctx, s.resumeTarget(id, row), func() (gateway.Spec, error) {
+	return s.resumeGuest(ctx, s.resumeTarget(id, row, claim), func() (gateway.Spec, error) {
 		return s.prepareRecoveryInputs(row)
 	})
 }
 
-func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxops.ResumeTarget {
+func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func() error) sandboxops.ResumeTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxops.ResumeTarget{
 		Validate: func(ctx context.Context, sb *gateway.Sandbox) error {
@@ -72,7 +104,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxops.
 		SavedSnapshot:   row.RecoveryKind == models.SandboxRecoveryKindSnapshot,
 		DetectRecovery:  row.RecoveryKind == models.SandboxRecoveryKindUnset,
 		RecoverOriginal: func() error {
-			if err := records.ResumeGuestAfterInterruptedSave(id); err != nil {
+			if err := claim(); err != nil {
+				return err
+			}
+			if err := records.ResumeGuestAfterInterruptedSave(id, row.WorkspaceLeases.Writer); err != nil {
 				return err
 			}
 			row.Status = models.SandboxStatusRunning
@@ -95,7 +130,12 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxops.
 				},
 			}, true
 		},
-		Reserve:  func() (func(bool), error) { return s.reserveSandbox(id) },
+		Reserve: func() (func(bool), error) {
+			if err := claim(); err != nil {
+				return nil, err
+			}
+			return s.reserveSandbox(id, row.WorkspaceLeases.Writer)
+		},
 		Teardown: func() { s.teardownLive(id) },
 		RecordFailure: func(err error, stopped bool) {
 			failedStatus := "error"
@@ -103,10 +143,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxops.
 				failedStatus = "stopped"
 			}
 			message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
-			_ = records.RecordResumeFailure(id, failedStatus, message)
+			_ = records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, failedStatus, message)
 		},
 		RecordRunning: func(endpoint sandboxapi.ResidentEndpoint) error {
-			return records.RecordResumed(id, endpoint, row.GitBindingsFingerprint, time.Now())
+			return records.RecordResumed(id, row.WorkspaceLeases.Writer, endpoint, row.GitBindingsFingerprint, time.Now())
 		},
 	}
 }

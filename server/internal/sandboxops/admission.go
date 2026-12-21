@@ -53,14 +53,14 @@ func (a *Admission) Create(insert func(context.Context) error) error {
 	})
 }
 
-func (a *Admission) Reserve(id uint) (func(bool), error) {
+func (a *Admission) Reserve(id uint, owner string) (func(bool), error) {
 	reserved := false
 	err := a.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
 		if err := a.lock.Acquire(ctx); err != nil {
 			return err
 		}
-		status, err := a.records.ReservationStatus(ctx, id)
+		status, err := a.records.ReservationStatus(ctx, id, owner)
 		if err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func (a *Admission) Reserve(id uint) (func(bool), error) {
 			if !reserved || keepReservation {
 				return
 			}
-			if err := a.records.ReleaseRecovery(id); err != nil {
+			if err := a.records.ReleaseOwnedRecovery(id, owner); err != nil {
 				log.Error().Err(err).Uint("sandbox", id).Msg("persist sandbox capacity reservation result")
 			}
 		})

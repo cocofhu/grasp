@@ -24,7 +24,7 @@ func (s *Service) Capacity() (SandboxCapacity, error) {
 
 type sandboxAdmission interface {
 	Create(func(context.Context) error) error
-	Reserve(id uint) (func(bool), error)
+	Reserve(id uint, owner string) (func(bool), error)
 }
 
 // createSandboxRow reserves capacity before any asynchronous provisioning.
@@ -57,8 +57,8 @@ func (s *Service) admitSandbox(insert func(context.Context) error) error {
 // reserveSandbox includes recovery in the same quota as creation. Its caller
 // serializes lifecycle work for this id. release(true) hands the reservation to
 // that lifecycle. release(false) rolls back an untouched reservation.
-func (s *Service) reserveSandbox(id uint) (func(bool), error) {
+func (s *Service) reserveSandbox(id uint, owner string) (func(bool), error) {
 	s.capacityMu.Lock()
 	defer s.capacityMu.Unlock()
-	return s.admission.Reserve(id)
+	return s.admission.Reserve(id, owner)
 }
