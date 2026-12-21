@@ -42,7 +42,7 @@ test-data/local/
 config/dev.local.json
 ```
 
-Only regular files ignored by Git in both checkouts are copied. Existing files are preserved. Avoid secrets, absolute paths, `..`, `.git`, symbolic links, wildcards and negated patterns. Blank lines and lines starting with `#` are ignored. Keep the list within 64 KiB and 256 entries, with at most 1,024 files and 32 MiB of copied data.
+Only regular files ignored by Git in both checkouts are copied. Existing files are preserved. Avoid secrets, absolute paths, `..`, `.git`, symbolic links, wildcards and negated patterns. Blank lines and lines starting with `#` are ignored. Keep the list within 64 KiB and 256 entries, with at most 1,024 files and 32 MiB of copied data. After directory expansion, the relative paths must fit in 512 KiB including one separator byte per path. Grasp counts bytes in the file system encoding.
 
 For dependency installation, open **View project** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this project. Clear and save to disable it. Keep secrets out of commands and logs.
 
@@ -64,6 +64,8 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
 3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. The review includes changes to the commits referenced by existing submodules. If the diff is truncated, inspect it with `git diff --ignore-submodules=none TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
 4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
+
+When the target uses sparse checkout, you can still view the diff. To merge, check available disk space and save any local edits. Run `git sparse-checkout disable` in the target repository to restore a full checkout, then review the diff again.
 
 If a local path blocks the merge, check for a file or directory with the same name in the target, including files ignored by Git. Back it up and move it aside, then check again. An interrupted merge can leave new files and other local edits in the target. Run `git status --short --ignored` and save any work you need before retrying.
 
