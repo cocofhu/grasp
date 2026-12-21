@@ -57,8 +57,10 @@ The sandbox owner supplies a temporary lease for Git operations.
 - A missing retry base preserves its resolved commit. Explicitly clearing the
   base selects main or the configured default branch. Automatic branch
   names come from the workspace name and avoid collisions. A private detached
-  checkout completes before branch creation. A failed checkout cannot reserve
-  a series of names. Review includes changes to existing submodule commits
+  checkout completes before branch creation. If publishing fails, the private
+  checkout releases its new branch only while its tip is unchanged and no
+  other worktree uses it. Published checkouts keep their retry receipt.
+  Review includes changes to existing submodule commits
   even when the repository normally hides them.
 - Retries preserve successful checkouts. Before each retry, invalidate the
   previous failure so an interrupted attempt must be checked for a Git

@@ -286,6 +286,29 @@ def checkout_branch(base, tree, stem, auto):
     raise Failure("branchConflict")
 
 
+def discard_staging(base, tree, name, sha):
+    # Only the private checkout can release the ref it created. Keep the
+    # original error and leave the branch alone if ownership is uncertain.
+    try:
+        if not name or link_metadata(base, tree)[1] or branch(tree) != name:
+            return
+        # Restore only the temporary checkout's detached HEAD. An external
+        # ref update would otherwise make its unchanged index look dirty.
+        git(tree, "update-ref", "--no-deref", "HEAD", sha)
+        git(base, "worktree", "remove", "--", str(tree))
+        ref = "refs/heads/" + name
+        with prepared_ref(base, f"option no-deref\ndelete {ref} {sha}"):
+            # Another checkout may now use the same ref, even at the same tip.
+            limit = 1024 * 1024
+            listing = git(base, "worktree", "list", "--porcelain", limit=limit)
+            require(len(listing) <= limit and b"branch " + os.fsencode(ref) not in listing.splitlines())
+    except (Failure, OSError, ValueError, subprocess.SubprocessError):
+        pass
+    finally:
+        if tree.exists():
+            git(base, "worktree", "remove", "--", str(tree), allow_failure=True)
+
+
 def add_worktree(base, target, sha, row, result):
     stem = row["branch"]
     require(stem and not stem.startswith("-") and stem != "HEAD" and "\x00" not in stem and
@@ -301,6 +324,7 @@ def add_worktree(base, target, sha, row, result):
     with tempfile.TemporaryDirectory(dir=target.parent.parent) as staging:
         tree = Path(staging) / target.name
         git(base, "worktree", "add", "--quiet", "--detach", "--", str(tree), sha)
+        name = None
         try:
             require(not os.path.lexists(target))
             name = checkout_branch(base, tree, stem, row["autoBranch"])
@@ -314,7 +338,7 @@ def add_worktree(base, target, sha, row, result):
             require(link_metadata(base, target) == (meta, False))
         finally:
             if tree.exists():
-                git(base, "worktree", "remove", "--", str(tree), allow_failure=True)
+                discard_staging(base, tree, name, sha)
 
 
 def checkout_receipt(row):

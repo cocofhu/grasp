@@ -37,6 +37,74 @@ func TestFailedCheckoutDoesNotReserveBranches(t *testing.T) {
 	}
 }
 
+func TestFailedWorktreeMoveReleasesOnlyTheStagedBranch(t *testing.T) {
+	for _, tc := range []struct{ name, branch, want string }{
+		{"explicit", "topic", "topic"},
+		{"automatic", "", "topic"},
+		{"collision", "", "topic-2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, "web")
+			base := f.path("", "web")
+			if tc.name == "collision" {
+				f.git(base, "branch", "topic")
+			}
+			refs := func() string { return f.git(base, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/") }
+			before := refs()
+			interceptGit(t, `if [ "$5" = worktree ] && [ "$6" = move ] && [ "$BLOCK_MOVE" = yes ]; then exit 1; fi`)
+			t.Setenv("BLOCK_MOVE", "yes")
+			child := f.create(api.SpaceInput{Name: "Topic", Branch: tc.branch})
+			if child.Ready || child.Repos[0].Error != "gitFailed" {
+				t.Fatalf("expected failed move, got %+v", child)
+			}
+			if after := refs(); after != before || strings.Count(f.git(base, "worktree", "list", "--porcelain"), "worktree ") != 1 {
+				t.Errorf("staging leaked or changed refs: before %q, after %q", before, after)
+			}
+			t.Setenv("BLOCK_MOVE", "no")
+			retry, err := f.service.Retry(t.Context(), "alice", f.root.ID, child.ID, api.RetryInput{})
+			if err != nil || !retry.Ready || retry.Repos[0].Branch != tc.want {
+				t.Fatalf("expected retry on %q, got %+v, %v", tc.want, retry, err)
+			}
+		})
+	}
+}
+
+func TestFailedWorktreeMovePreservesConcurrentRefChange(t *testing.T) {
+	f := newFixture(t, "web")
+	base := f.path("", "web")
+	original := f.git(base, "rev-parse", "HEAD")
+	f.commit("", "web", "111")
+	t.Setenv("OTHER_TIP", original)
+	interceptGit(t, `if [ "$5" = worktree ] && [ "$6" = move ]; then
+    "$REAL_GIT" update-ref refs/heads/topic "$OTHER_TIP"
+    exit 1
+fi`)
+	child := f.create(api.SpaceInput{Name: "Topic", Branch: "topic"})
+	if child.Ready || child.Repos[0].Error != "gitFailed" || f.git(base, "rev-parse", "topic") != original {
+		t.Fatal("checkout rollback changed the other writer's branch")
+	}
+	if got := f.git(base, "worktree", "list", "--porcelain"); strings.Count(got, "worktree ") != 1 {
+		t.Fatalf("private worktree still registered: %s", got)
+	}
+}
+
+func TestFailedWorktreeMovePreservesAnotherCheckout(t *testing.T) {
+	f := newFixture(t, "web")
+	base := f.path("", "web")
+	tip := f.git(base, "rev-parse", "HEAD")
+	other := filepath.Join(t.TempDir(), "other")
+	t.Setenv("OTHER_TREE", other)
+	interceptGit(t, `if [ "$5" = worktree ] && [ "$6" = move ]; then
+    "$REAL_GIT" worktree add --quiet --force "$OTHER_TREE" topic
+    exit 1
+fi`)
+	child := f.create(api.SpaceInput{Name: "Topic", Branch: "topic"})
+	if child.Ready || child.Repos[0].Error != "gitFailed" || f.git(other, "rev-parse", "HEAD") != tip ||
+		f.git(other, "branch", "--show-current") != "topic" {
+		t.Fatal("rollback detached another checkout or removed its branch")
+	}
+}
+
 func TestRestoreDuringRebase(t *testing.T) {
 	for _, backend := range []string{"merge", "apply"} {
 		t.Run(backend, func(t *testing.T) { checkStoppedRebase(t, backend) })
