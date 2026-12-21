@@ -3,10 +3,12 @@ package resident
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -44,6 +46,62 @@ func TestGuestTurnBlocksReclaimAndRestartsInterval(t *testing.T) {
 	got := f.recovery(t)
 	if got.Status != "running" || got.ModelActiveAt == nil || !got.ModelActiveAt.After(old) {
 		t.Fatalf("guest turn must keep the sandbox and restart its interval: %+v", got)
+	}
+}
+
+func TestBackgroundOnlyPreservesModelIdleDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		driver    gateway.Driver
+		startAt   int32
+		probeFail bool
+		stop      bool
+	}{
+		{"snapshot", gateway.DriverE2B, 1, false, true},
+		{"snapshot late job", gateway.DriverE2B, 2, false, true},
+		{"unknown", gateway.DriverE2B, 1, true, false},
+		{"unknown on recheck", gateway.DriverE2B, 2, true, false},
+		{"files", gateway.DriverDocker, 1, false, false},
+		{"files late job", gateway.DriverDocker, 2, false, false},
+		{"files before seal", gateway.DriverDocker, 3, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newStopFixture(t)
+			f.fg.Driver = tc.driver
+			row := f.recovery(t)
+			old := expireModelIdle(t, f.sbx, row.ID)
+			var probes, stops atomic.Int32
+			if tc.driver == gateway.DriverE2B {
+				f.fg.OnStop = func() { stops.Add(1) }
+			} else {
+				f.fg.OnConfirmStop = func() { stops.Add(1) }
+			}
+			f.fg.Activity = func() (gateway.GuestActivity, error) {
+				if probes.Add(1) < tc.startAt {
+					return gateway.GuestActivity{}, nil
+				}
+				if tc.probeFail {
+					return gateway.GuestActivity{}, errors.New("worker unreachable")
+				}
+				return gateway.GuestActivity{Background: true}, nil
+			}
+			if tc.driver == gateway.DriverE2B {
+				f.sbx.sweepOnce(t.Context())
+			} else if err := f.sbx.Stop(t.Context(), row.ID); err == nil {
+				t.Fatal("file backup released a busy workspace")
+			}
+			got := f.recovery(t)
+			wantStops, wantStatus := int32(0), models.SandboxStatusRunning
+			if tc.stop {
+				wantStops, wantStatus = 1, models.SandboxStatusStopped
+			}
+			if probes.Load() < tc.startAt || stops.Load() != wantStops || got.Status != wantStatus {
+				t.Fatalf("probes=%d stops=%d status=%s", probes.Load(), stops.Load(), got.Status)
+			}
+			if got.ModelActiveAt == nil || !got.ModelActiveAt.Equal(old) {
+				t.Fatalf("background job or probe failure reset model activity: %v, want %v", got.ModelActiveAt, old)
+			}
+		})
 	}
 }
 

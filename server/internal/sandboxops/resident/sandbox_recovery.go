@@ -3,6 +3,7 @@ package resident
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -98,12 +99,24 @@ func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.R
 	if idleOnly && s.externalInUse(fresh) {
 		return errors.New("an external connection opened while saving")
 	}
-	busy, err := sb.RuntimeActivity(ctx)
-	if err == nil && busy {
-		s.MarkModelActivity(row.ID)
-		err = errors.New("a model turn started while saving")
+	return s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind)
+}
+
+// A native snapshot suspends detached services with the guest. File backups
+// must protect possible writers. Only a model turn restarts the idle clock.
+func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.Sandbox, kind models.SandboxRecoveryKind) error {
+	state, err := sb.ProbeActivity(ctx)
+	if err != nil {
+		return fmt.Errorf("check guest activity: %w", err)
 	}
-	return err
+	if state.Model {
+		s.MarkModelActivity(id)
+		return errors.New("sandbox still has a running model turn")
+	}
+	if state.Background && kind != models.SandboxRecoveryKindSnapshot {
+		return workspaceWriteConflict()
+	}
+	return nil
 }
 
 // RetryRecoveryCleanup handles only cleanup already authorized by cancellation

@@ -1,6 +1,7 @@
 package projectchat
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,7 +11,7 @@ import (
 // workspaceJobs catches terminal commands and detached dev services in any
 // checkout of this project. The resident runtime, IDE, idle interactive shells
 // and the CLI hosts themselves are infrastructure, not background jobs.
-func workspaceJobs(workspace string, live []*worker) bool {
+func workspaceJobs(workspace string, live []*worker) (bool, error) {
 	workers := map[int]bool{os.Getpid(): true}
 	for _, w := range live {
 		workers[w.cmd.Process.Pid] = true
@@ -18,10 +19,10 @@ func workspaceJobs(workspace string, live []*worker) bool {
 	return activeJobs("/proc", workspace, workers)
 }
 
-func activeJobs(proc, workspace string, workers map[int]bool) bool {
+func activeJobs(proc, workspace string, workers map[int]bool) (bool, error) {
 	entries, err := os.ReadDir(proc)
 	if err != nil {
-		return true
+		return false, err
 	}
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
@@ -30,38 +31,48 @@ func activeJobs(proc, workspace string, workers map[int]bool) bool {
 		}
 		dir := filepath.Join(proc, entry.Name())
 		cwd, err := os.Readlink(filepath.Join(dir, "cwd"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
 		if err != nil || !inside(workspace, cwd) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, "stat"))
-		if err != nil {
+		job, err := workspaceProcess(dir, workers)
+		if errors.Is(err, os.ErrNotExist) {
+			// The process exited between reading its cwd and stat.
 			continue
 		}
-		stat := string(raw)
-		end := strings.LastIndexByte(stat, ')')
-		begin := strings.IndexByte(stat, '(')
-		if begin < 0 || end <= begin {
-			return true
+		if err != nil || job {
+			return job, err
 		}
-		fields := strings.Fields(stat[end+1:])
-		if len(fields) < 5 {
-			return true
-		}
-		parent, err := strconv.Atoi(fields[1])
-		if err != nil {
-			return true
-		}
-		if workers[parent] {
-			continue
-		}
-		name := stat[begin+1 : end]
-		args, _ := os.ReadFile(filepath.Join(dir, "cmdline"))
-		if isInfrastructure(name, string(args), fields[4]) {
-			continue
-		}
-		return true
 	}
-	return false
+	return false, nil
+}
+
+func workspaceProcess(dir string, workers map[int]bool) (bool, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "stat"))
+	if err != nil {
+		return false, err
+	}
+	stat := string(raw)
+	end := strings.LastIndexByte(stat, ')')
+	begin := strings.IndexByte(stat, '(')
+	if begin < 0 || end <= begin {
+		return false, errors.New("invalid process name")
+	}
+	fields := strings.Fields(stat[end+1:])
+	if len(fields) < 5 {
+		return false, errors.New("incomplete process information")
+	}
+	parent, err := strconv.Atoi(fields[1])
+	if err != nil || workers[parent] {
+		return false, err
+	}
+	args, err := os.ReadFile(filepath.Join(dir, "cmdline"))
+	if err != nil {
+		return false, err
+	}
+	return !isInfrastructure(stat[begin+1:end], string(args), fields[4]), nil
 }
 
 func isInfrastructure(name, command, tty string) bool {

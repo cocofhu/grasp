@@ -79,6 +79,32 @@ func TestRuntimePrivateAPI(t *testing.T) {
 	}
 }
 
+func TestActivityReportsBackgroundAndUnknownSeparately(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		want   byte
+	}{
+		{"", 0}, {"chat", 1}, {"queue:one", 1}, {"turn:two", 1},
+		{"background", 2}, {"unreachable", 3}, {"binding", 3},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			rt := runtime{activity: func() (bool, string) { return tc.reason != "", tc.reason }}
+			serve, _, err := rt.open(t.Context(), link.Target{Service: link.Activity})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client, server := net.Pipe()
+			defer client.Close()
+			defer server.Close()
+			go serve(server)
+			var got [1]byte
+			if _, err := io.ReadFull(client, got[:]); err != nil || got[0] != tc.want {
+				t.Fatalf("activity %q = %d, want %d: %v", tc.reason, got[0], tc.want, err)
+			}
+		})
+	}
+}
+
 func TestEditorSocket(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

@@ -50,8 +50,9 @@ type record struct {
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
 // value is not usable; construct with New.
 type FakeGateway struct {
-	Busy   func() bool
-	Server *httptest.Server
+	Busy     func() bool
+	Activity func() (gateway.GuestActivity, error)
+	Server   *httptest.Server
 
 	mu   sync.Mutex
 	recs map[string]*record
@@ -124,8 +125,11 @@ type fixtureServices struct{ owner *FakeGateway }
 func (f *fixtureServices) Resolve(sb *gateway.GWSandbox, _ string) (*gateway.GWSandbox, error) {
 	return sb, nil
 }
-func (f *fixtureServices) Activity(context.Context, string) (bool, error) {
-	return f.owner != nil && f.owner.Busy != nil && f.owner.Busy(), nil
+func (f *fixtureServices) Activity(context.Context, string) (gateway.GuestActivity, error) {
+	if f.owner != nil && f.owner.Activity != nil {
+		return f.owner.Activity()
+	}
+	return gateway.GuestActivity{Model: f.owner != nil && f.owner.Busy != nil && f.owner.Busy()}, nil
 }
 func (f *fixtureServices) Application(ctx context.Context, sb *gateway.GWSandbox, port int) (string, error) {
 	if a := sb.Endpoint(strconv.Itoa(port)); a != "" {

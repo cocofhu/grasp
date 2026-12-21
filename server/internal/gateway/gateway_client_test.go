@@ -26,7 +26,9 @@ func (base fixtureControl) RoundTrip(req *http.Request) (*http.Response, error) 
 type fixtureServices struct{}
 
 func (f *fixtureServices) Resolve(sb *GWSandbox, _ string) (*GWSandbox, error) { return sb, nil }
-func (*fixtureServices) Activity(context.Context, string) (bool, error)        { return false, nil }
+func (*fixtureServices) Activity(context.Context, string) (GuestActivity, error) {
+	return GuestActivity{}, nil
+}
 func (f *fixtureServices) Application(ctx context.Context, sb *GWSandbox, port int) (string, error) {
 	if a := sb.Endpoint(strconv.Itoa(port)); a != "" {
 		return a, nil

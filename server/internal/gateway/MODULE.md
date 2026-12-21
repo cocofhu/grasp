@@ -20,6 +20,8 @@ None.
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 
+[Activity probes](idle_activity.go) distinguish model turns and queued requests from background jobs. A failed or unrecognized reply leaves activity unknown. Older runtimes only report busy or idle, so a busy reply still counts as model activity.
+
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->

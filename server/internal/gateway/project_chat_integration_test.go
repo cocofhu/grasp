@@ -279,9 +279,9 @@ func startRunnerProject(t *testing.T, ctx context.Context) *Sandbox {
 
 func checkLocalActivity(t *testing.T, sb *Sandbox, want bool) {
 	t.Helper()
-	busy, err := sb.RuntimeActivity(t.Context())
-	if err != nil || busy != want {
-		t.Fatalf("activity=%v, want %v, err=%v", busy, want, err)
+	state, err := sb.ProbeActivity(t.Context())
+	if err != nil || state.Model || state.Background != want {
+		t.Fatalf("activity=%+v, want background=%v and no model, err=%v", state, want, err)
 	}
 }
 

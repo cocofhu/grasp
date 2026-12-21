@@ -3,7 +3,6 @@ package sandboxops
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -14,11 +13,11 @@ const sandboxSaveTimeout = 60 * time.Minute
 
 // ReclaimWorkspace is the attached workspace used to prepare a release.
 type ReclaimWorkspace struct {
-	Activity  func(context.Context) (bool, error)
-	Preflight func(context.Context) error
-	Save      func(context.Context) error
-	Archive   func(context.Context)
-	Recheck   func(context.Context, time.Time) error
+	CheckActivity func(context.Context, models.SandboxRecoveryKind) error
+	Preflight     func(context.Context) error
+	Save          func(context.Context) error
+	Archive       func(context.Context)
+	Recheck       func(context.Context, time.Time) error
 }
 
 // ReclaimRelease owns the effects tied to an existing release attempt.
@@ -37,7 +36,6 @@ type ReclaimTarget struct {
 	Release       ReclaimRelease
 	IdleSince     time.Time
 	OpenWorkspace func(context.Context) (ReclaimWorkspace, error)
-	MarkActivity  func()
 	HasBackup     func() bool
 	BeginSave     func(kind string) error
 	MarkReleasing func() error
@@ -55,18 +53,11 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	if err != nil {
 		return err
 	}
-	// Turns can also start inside the guest (shared or reattached sessions).
-	// A failed probe keeps the original guest intact.
-	busy, err := workspace.Activity(ctx)
-	if err != nil {
-		return fmt.Errorf("check guest activity: %w", err)
-	}
-	if busy {
-		target.MarkActivity()
-		return errors.New("sandbox still has a running model turn")
-	}
 	kind, err := r.Gateway().RecoveryKind(ctx, target.Release.Name)
 	if err != nil {
+		return err
+	}
+	if err := workspace.CheckActivity(ctx, kind); err != nil {
 		return err
 	}
 	if automatic && kind != models.SandboxRecoveryKindSnapshot {

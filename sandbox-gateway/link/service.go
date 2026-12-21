@@ -23,6 +23,15 @@ const (
 	Application
 )
 
+// Activity replies are one byte. Preserve the original idle and busy values
+// so a legacy runtime still blocks release when its activity is ambiguous.
+const (
+	ActivityIdle byte = iota
+	ActivityModel
+	ActivityBackground
+	ActivityUnknown
+)
+
 type Target struct {
 	Service Service
 	Port    uint16

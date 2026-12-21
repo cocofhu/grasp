@@ -87,8 +87,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 		OpenWorkspace: func(ctx context.Context) (sandboxops.ReclaimWorkspace, error) {
 			return s.openReclaimWorkspace(ctx, id, row, idleOnly)
 		},
-		MarkActivity: func() { s.MarkModelActivity(id) },
-		HasBackup:    func() bool { return s.backups != nil },
+		HasBackup: func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
 			kind := models.SandboxRecoveryKind(value)
 			// The exclusive workspace lease excludes new connections. A live
@@ -125,7 +124,9 @@ func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandbo
 	}
 	var stamp string
 	return sandboxops.ReclaimWorkspace{
-		Activity: sb.RuntimeActivity,
+		CheckActivity: func(ctx context.Context, kind models.SandboxRecoveryKind) error {
+			return s.checkGuestActivity(ctx, id, sb, kind)
+		},
 		Preflight: func(ctx context.Context) error {
 			if row.ProjectID == nil || s.validateWorkspace == nil {
 				return nil

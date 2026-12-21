@@ -147,6 +147,26 @@ func assertNamedService(t *testing.T, addr string, want link.Target) {
 	}
 }
 
+func TestGuestActivityWireValues(t *testing.T) {
+	for _, tc := range []struct {
+		wire string
+		want GuestActivity
+	}{
+		{"\x00", GuestActivity{}},
+		{"\x01", GuestActivity{Model: true}},
+		{"\x02", GuestActivity{Background: true}},
+	} {
+		if got, err := readActivity(strings.NewReader(tc.wire)); err != nil || got != tc.want {
+			t.Fatalf("activity %q: got %+v, %v", tc.wire, got, err)
+		}
+	}
+	for _, wire := range []string{"", "\x03", "\xff"} {
+		if _, err := readActivity(strings.NewReader(wire)); err == nil {
+			t.Fatalf("unknown activity %q accepted", wire)
+		}
+	}
+}
+
 func TestRuntimeDataIndependentOfControl(t *testing.T) {
 	g, guest, disconnect := runnerFixture(t)
 	id := qualifiedGatewayID(g.id, guest.Instance)

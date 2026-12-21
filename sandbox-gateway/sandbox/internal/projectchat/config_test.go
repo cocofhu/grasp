@@ -139,16 +139,25 @@ func TestWorkspaceActivity(t *testing.T) {
 	writeJob(22, 1, 9, "bash", "bash", workspace)
 	writeJob(23, 1, 0, "node", "node\x00/usr/lib/code-server/out/node/entry", workspace)
 	writeJob(24, 1, 0, "build", "", workspace+"-other")
-	if activeJobs(proc, workspace, live) {
+	if busy, err := activeJobs(proc, workspace, live); err != nil || busy {
 		t.Fatal("idle infrastructure is not work")
 	}
 	writeJob(25, 22, 9, "bash", "bash\x00-c\x00make test", workspace)
-	if !activeJobs(proc, workspace, live) {
+	if busy, err := activeJobs(proc, workspace, live); err != nil || !busy {
 		t.Fatal("terminal command not counted")
 	}
 	live[25] = true
 	writeJob(26, 1, 0, "node", "node\x00server.mjs", filepath.Join(workspace, ".grasp-spaces/child"))
-	if !activeJobs(proc, workspace, live) {
+	if busy, err := activeJobs(proc, workspace, live); err != nil || !busy {
 		t.Fatal("detached service not counted")
+	}
+	if err := os.WriteFile(filepath.Join(proc, "26", "stat"), []byte("truncated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := activeJobs(proc, workspace, live); err == nil {
+		t.Fatal("failed process probe reported a known activity")
+	}
+	if _, err := activeJobs(filepath.Join(proc, "missing"), workspace, live); err == nil {
+		t.Fatal("missing process list reported a known activity")
 	}
 }

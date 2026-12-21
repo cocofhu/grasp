@@ -264,7 +264,11 @@ func (m *Manager) RuntimeActivity() (bool, string) {
 			return true, "chat"
 		}
 	}
-	if workspaceJobs(m.workspace, live) {
+	jobs, err := workspaceJobs(m.workspace, live)
+	if err != nil {
+		return true, "unreachable"
+	}
+	if jobs {
 		return true, "background"
 	}
 	return false, ""

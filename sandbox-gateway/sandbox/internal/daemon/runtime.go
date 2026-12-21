@@ -94,11 +94,7 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 	}
 	if t.Service == link.Activity {
 		return func(c net.Conn) {
-			status := byte(0)
-			if busy, _ := r.activity(); busy {
-				status = 1
-			}
-			_, _ = c.Write([]byte{status})
+			_, _ = c.Write([]byte{activityStatus(r.activity())})
 		}, nil, nil
 	}
 	if t.Service == link.SSH {
@@ -109,6 +105,20 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 		return nil, nil, err
 	}
 	return func(c net.Conn) { link.Relay(ctx, c, local) }, func() { _ = local.Close() }, nil
+}
+
+func activityStatus(busy bool, reason string) byte {
+	switch {
+	case !busy:
+		return link.ActivityIdle
+	case reason == "background":
+		return link.ActivityBackground
+	case reason == "chat", strings.HasPrefix(reason, "turn:"), strings.HasPrefix(reason, "queue:"):
+		return link.ActivityModel
+	default:
+		// Unreachable workers and binding changes cannot establish idleness.
+		return link.ActivityUnknown
+	}
 }
 
 func (r *runtime) dial(ctx context.Context, t link.Target) (net.Conn, error) {

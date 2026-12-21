@@ -23,7 +23,7 @@ import (
 
 // RuntimeServices resolves the named streams of an authenticated allocation.
 type RuntimeServices interface {
-	Activity(context.Context, string) (bool, error)
+	Activity(context.Context, string) (GuestActivity, error)
 	Resolve(*GWSandbox, string) (*GWSandbox, error)
 	Application(context.Context, *GWSandbox, int) (string, error)
 }
