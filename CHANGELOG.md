@@ -3,6 +3,8 @@
 All notable public-release changes are documented here.
 
 ## Unreleased
+- Claude Code 和 CodeBuddy 现在会通过 `CLAUDE.md` 或 `CODEBUDDY.md` 加载 Agent 的 `AGENTS.md`。代码块和跨行行内代码中的导入示例不影响角色加载。删除 `AGENTS.md` 后，重连会清理上次下发且未被修改的角色文件，并撤销未被修改的自动导入。
+- 当 Agent 只提供 `AGENTS.md` 时，重连会保留沙箱里手写的 `CLAUDE.md` 或 `CODEBUDDY.md`，仅在缺少有效导入时补入一行。
 
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 

@@ -57,3 +57,16 @@ func DefaultConfigRoot(backend Backend) string {
 func RuntimeLabel(backend Backend) string {
 	return defaultsFor(backend).runtimeLabel
 }
+
+// MemoryFile returns the user memory file that must import AGENTS.md for a
+// backend that does not read a user-level AGENTS.md, or "" for other backends.
+func MemoryFile(backend Backend) string {
+	switch NormalizeBackend(string(backend)) {
+	case BackendClaudeCode:
+		return "CLAUDE.md"
+	case BackendCodeBuddy:
+		return "CODEBUDDY.md"
+	default:
+		return ""
+	}
+}

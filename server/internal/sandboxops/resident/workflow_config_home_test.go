@@ -37,6 +37,38 @@ func TestWorkflowResidentConfigHomeParity(t *testing.T) {
 	}
 }
 
+func TestWorkflowConfigHomeImportsAgentsMD(t *testing.T) {
+	pinUmask(t)
+	db := newTestDB(t)
+	run := models.Run{ID: "run-role", SessionID: "thread-role", ExecutionVersion: models.RunExecutionSession, Status: models.RunStatusRunning}
+	if err := db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	s := newSandboxService(t, db, &dockerState{})
+	agent, ok := s.skills.Get("agentA")
+	if !ok {
+		t.Fatal("missing workflow agent")
+	}
+	if err := os.WriteFile(filepath.Join(s.skills.WorkDir(agent.Name), "AGENTS.md"), []byte("# Role\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for backend, memory := range map[modelrouting.Backend]string{
+		modelrouting.BackendClaudeCode: "CLAUDE.md",
+		modelrouting.BackendCodeBuddy:  "CODEBUDDY.md",
+		modelrouting.BackendCursor:     "",
+	} {
+		t.Run(string(backend), func(t *testing.T) {
+			agent.AcpBackend = backend
+			plan, err := s.prepareAgentContainer(agent.Name, run.SessionID, run.ID, "test", "workflow", nil, agent, agentContainerExtra{Resident: true, Language: lang.EN})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(plan.Spec.ConfigHome) })
+			assertAgentsImport(t, plan.Spec.ConfigHome, memory)
+		})
+	}
+}
+
 func checkWorkflowResidentConfigHome(t *testing.T, env []models.EnvEntry) {
 	t.Helper()
 	db := newTestDB(t)
