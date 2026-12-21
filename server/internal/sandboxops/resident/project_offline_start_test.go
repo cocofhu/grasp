@@ -22,19 +22,29 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	key := rand.Text() + rand.Text()
-	g, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "p", APIKey: key}}})
+	g, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{
+		Runners:       []config.RunnerConfig{{ID: "offline", APIKey: rand.Text() + rand.Text()}, {ID: "p", APIKey: key}},
+		DefaultRunner: "offline",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer g.Close()
 	svc := newSandboxService(t, newTestDB(t), &dockerState{})
 	svc.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "test"})
-	svc.SetMaxSandboxes(1)
+	svc.SetMaxSandboxes(3)
 	row := sandboxrecord.Resident{
 		Name: "reserve-original", ProjectOwner: "alice", ProjectID: new("shop"),
 		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
 	}
 	if err := svc.createSandboxRow(&row); err != nil {
+		t.Fatal(err)
+	}
+	unconfirmed := sandboxrecord.Resident{
+		Name: "reserve-unknown", ProjectOwner: "alice", ProjectID: new("other"),
+		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
+	}
+	if err := svc.createSandboxRow(&unconfirmed); err != nil {
 		t.Fatal(err)
 	}
 	// The provider briefly ran, then stopped before its Runtime connected.
@@ -76,6 +86,9 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := svc.ProjectSandbox(ctx, "alice", "new", nil); err == nil {
+		t.Fatal("unexpected fallback from offline default")
+	}
 	svc.ReconcileOnStartup(ctx)
 	pending, err := svc.Get(row.ID)
 	if err != nil || pending.StartState != models.SandboxStartChecking {
@@ -91,7 +104,11 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if capacity.Used != 0 || got.Status != models.SandboxStatusStopped || got.StartState != models.SandboxStartNormal || got.Name == row.Name {
+	unknown, err := svc.Get(unconfirmed.ID)
+	if err != nil || unknown.StartState != models.SandboxStartChecking || unknown.Name != unconfirmed.Name {
+		t.Fatalf("partial inventory lost reservation: %+v %v", unknown, err)
+	}
+	if capacity.Used != 1 || got.Status != models.SandboxStatusStopped || got.StartState != models.SandboxStartNormal || got.Name == row.Name {
 		t.Fatalf("stopped instance not adopted: status=%s start=%s name=%s used=%d", got.Status, got.StartState, got.Name, capacity.Used)
 	}
 }

@@ -18,12 +18,12 @@ func TestBundleIDFromURLAndBuildInject(t *testing.T) {
 	}
 
 	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
-	if _, err := m.prepareMultiInject(t.TempDir(), "/cfg", nil, nil); err == nil {
+	if _, err := m.inputs.publish(t.TempDir(), "/cfg", nil, nil); err == nil {
 		t.Fatal("missing store")
 	}
-	m.bundles = NewBundleStore()
-	m.injectAdvertiseFallback = "http://127.0.0.1:8080"
-	inj, err := m.prepareMultiInject(t.TempDir(), "/root/.cursor", nil, nil)
+	m.inputs.store = NewBundleStore()
+	m.inputs.advertise = "http://127.0.0.1:8080"
+	inj, err := m.inputs.publish(t.TempDir(), "/root/.cursor", nil, nil)
 	if err != nil || len(inj.parts) != 2 || inj.headers == "" {
 		t.Fatalf("inject: %+v %v", inj, err)
 	}

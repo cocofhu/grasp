@@ -202,11 +202,20 @@ func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSan
 	if err := g.requestControl(ctx, http.MethodPost, "/api/v1/sandboxes", req, &sb); err != nil {
 		return nil, err
 	}
-	return g.adaptSandbox(ctx, &sb)
+	return g.adaptSandbox(&sb, true)
 }
 
 // Get returns one sandbox by gateway id.
 func (g *GatewayClient) Get(ctx context.Context, id string) (*GWSandbox, error) {
+	return g.get(ctx, id, true)
+}
+
+// Inspect checks readiness without creating local service listeners.
+func (g *GatewayClient) Inspect(ctx context.Context, id string) (*GWSandbox, error) {
+	return g.get(ctx, id, false)
+}
+
+func (g *GatewayClient) get(ctx context.Context, id string, endpoints bool) (*GWSandbox, error) {
 	client, nativeID, err := g.resolveID(id)
 	if err != nil {
 		return nil, err
@@ -218,13 +227,13 @@ func (g *GatewayClient) Get(ctx context.Context, id string) (*GWSandbox, error) 
 	if sb.ID != nativeID {
 		return nil, errors.New("gateway returned a different sandbox ID")
 	}
-	return client.adaptSandbox(ctx, &sb)
+	return client.adaptSandbox(&sb, endpoints)
 }
 
 // List returns sandboxes the gateway knows about. Optional labelFilters are
 // "key:value" pairs (AND) forwarded as repeated ?label= query params.
 func (g *GatewayClient) List(ctx context.Context, labelFilters ...string) ([]GWSandbox, error) {
-	path := "/api/v1/sandboxes"
+	path := inventoryPath
 	if len(labelFilters) > 0 {
 		q := url.Values{}
 		for _, f := range labelFilters {
@@ -238,7 +247,11 @@ func (g *GatewayClient) List(ctx context.Context, labelFilters ...string) ([]GWS
 			path += "?" + enc
 		}
 	}
-	return g.listRunners(ctx, path)
+	inventory := g.inventory(ctx, path)
+	if err := inventory.Err(); err != nil {
+		return nil, err
+	}
+	return inventory.Guests, nil
 }
 
 // Destroy deletes a sandbox and its owned recovery points by gateway id.
@@ -295,7 +308,7 @@ func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, erro
 		return "", err
 	}
 	if out.Status == models.SandboxObservationRunning {
-		sb, err := g.Get(ctx, id)
+		sb, err := g.Inspect(ctx, id)
 		if err != nil {
 			return "", err
 		}

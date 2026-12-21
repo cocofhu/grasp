@@ -45,7 +45,7 @@ func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sa
 			return nil, err
 		}
 	}
-	plan, err := m.prepareMultiInject(spec.ConfigHome, spec.ConfigRoot, spec.GitCredentials, data)
+	plan, err := m.inputs.publish(spec.ConfigHome, spec.ConfigRoot, spec.GitCredentials, data)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (m *Manager) ResumePrepared(ctx context.Context, id string, spec Spec) (*Sa
 		BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
 		RestoreEnv: env, ReplaceEnvKeys: keys,
 	}); err != nil {
-		m.deleteInjectBundles(plan.ids)
+		m.inputs.revoke(plan.ids)
 		return nil, fmt.Errorf("prepare cold sandbox resume: %w", err)
 	}
 	sb, err := m.WaitForRunning(ctx, id)
@@ -100,14 +100,14 @@ func (m *Manager) Resume(ctx context.Context, id string) (*Sandbox, error) {
 		if err != nil {
 			return nil, err
 		}
-		plan, err := m.prepareMultiInject("", "", nil, data)
+		plan, err := m.inputs.publish("", "", nil, data)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox resume inputs: %w", err)
 		}
 		if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
 			BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
 		}); err != nil {
-			m.deleteInjectBundles(plan.ids)
+			m.inputs.revoke(plan.ids)
 			return nil, fmt.Errorf("prepare sandbox resume: %w", err)
 		}
 	} else if err := m.gw.Start(ctx, id); err != nil {

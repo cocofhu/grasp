@@ -103,17 +103,20 @@ func (g *GatewayClient) waitPeer(ctx context.Context) error {
 	return err
 }
 
-func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error) {
+func (g *GatewayClient) observeRuntime(sb *GWSandbox) error {
 	sb.Endpoints = nil
 	if sb.Labels[gatewayBindingLabel] != g.id || sb.RuntimeBinding == "" {
-		return nil, errors.New("missing runtime allocation")
+		return errors.New("missing runtime allocation")
 	}
-	if sb.Status != models.SandboxGatewayRunning {
-		return sb, nil
-	}
-	if !g.guests.Connected(sb.RuntimeBinding) {
+	if sb.Status == models.SandboxGatewayRunning && !g.guests.Connected(sb.RuntimeBinding) {
 		sb.RuntimeOffline = true
 		sb.Status = models.SandboxGatewayCreating
+	}
+	return nil
+}
+
+func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error) {
+	if sb.Status != models.SandboxGatewayRunning {
 		return sb, nil
 	}
 	g.bridge.retireOffline(native, sb.RuntimeBinding)

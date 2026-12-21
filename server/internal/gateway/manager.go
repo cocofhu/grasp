@@ -3,7 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+
 	"fmt"
 	"path"
 	"regexp"
@@ -15,21 +15,19 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/envauth"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
-// containerPrefix labels approving-managed sandboxes so they can be listed and
+// containerPrefix labels installation-managed sandboxes so they can be listed and
 // reconciled apart from any other tenants sharing the gateway.
 const containerPrefix = "grasp-sb-"
 
 // managedByLabel records the installation that owns a gateway sandbox.
 const (
-	managedByLabel = "grasp.managed"
-	cfNameLabel    = "grasp.name" // client correlation id (pre-allocated)
+	managedByLabel   = "grasp.managed"
+	reservationLabel = "grasp.name" // client correlation id (pre-allocated)
 )
 
 // NewContainerName returns a fresh, unique correlation id used as a placeholder
@@ -57,11 +55,7 @@ type Manager struct {
 	// so tests that create sandboxes never block on real SSH.
 	installHelpers bool
 
-	// bundles serves short-lived ConfigHome .tgz for SANDBOX_INJECT.
-	bundles *BundleStore
-	// injectAdvertiseFallback is the boot-time MCP/inject base URL; live
-	// config.ResolveMCPAdvertise is preferred at Create time.
-	injectAdvertiseFallback string
+	inputs inputPublisher
 
 	// createTimeout bounds how long Create waits for the gateway to report a
 	// running sandbox with a resolved session endpoint.
@@ -100,7 +94,7 @@ type ManagerOptions struct {
 	InjectAdvertise string
 	// CreateTimeout bounds how long Create waits for the gateway to report a
 	// running sandbox with a resolved session endpoint. Must be >= the gateway's
-	// own FinalizeTimeout, otherwise approving gives up before the gateway
+	// own FinalizeTimeout, otherwise Grasp gives up before the gateway
 	// finishes provisioning (large cold-start image pull + PVC attach + boot).
 	// 0 → default (see NewManager).
 	CreateTimeout time.Duration
@@ -161,134 +155,6 @@ func (spec Spec) runtimeEnv() map[string]string {
 // bundle. startup.sh applies these files to ~/.ssh before configure_git_credentials.
 const SSHInjectStagingDir = "/tmp/grasp-ssh-inject"
 
-// RepoSpec is one repository cloned into the sandbox at <workspace>/<Name>/.
-// AuthorName / AuthorEmail become the clone's local user.name / user.email;
-// empty fields keep the sandbox-wide default.
-type RepoSpec struct {
-	Name        string
-	URL         string
-	Branch      string
-	AuthorName  string
-	AuthorEmail string
-}
-
-// EnvRepoAuthors carries per-repository commit authors to startup.sh as a JSON
-// array of {"name","userName","userEmail"} keyed by clone directory.
-const EnvRepoAuthors = envauth.EnvRepoAuthors
-
-type repoAuthor struct {
-	Name      string `json:"name"`
-	UserName  string `json:"userName,omitempty"`
-	UserEmail string `json:"userEmail,omitempty"`
-}
-
-// EncodeRepoAuthors serializes the authors of repos that set one. Empty when
-// none does, so the variable can be left out.
-func EncodeRepoAuthors(repos []RepoSpec) string {
-	var out []repoAuthor
-	for _, r := range repos {
-		name, user, email := strings.TrimSpace(r.Name), strings.TrimSpace(r.AuthorName), strings.TrimSpace(r.AuthorEmail)
-		if name == "" || user == "" && email == "" {
-			continue
-		}
-		out = append(out, repoAuthor{Name: name, UserName: user, UserEmail: email})
-	}
-	if len(out) == 0 {
-		return ""
-	}
-	body, _ := json.Marshal(out)
-	return string(body)
-}
-
-// DecodeRepoAuthors parses EnvRepoAuthors; malformed values yield nil.
-func DecodeRepoAuthors(s string) map[string][2]string {
-	var in []repoAuthor
-	if json.Unmarshal([]byte(strings.TrimSpace(s)), &in) != nil {
-		return nil
-	}
-	out := make(map[string][2]string, len(in))
-	for _, a := range in {
-		out[a.Name] = [2]string{a.UserName, a.UserEmail}
-	}
-	return out
-}
-
-// ApplyRepoEnv sets the clone list and commit authors for repos, replacing
-// whatever an Agent or platform env put there.
-func ApplyRepoEnv(env map[string]string, repos []RepoSpec) {
-	env["GIT_REPOS"] = EncodeRepos(repos)
-	if authors := EncodeRepoAuthors(repos); authors != "" {
-		env[EnvRepoAuthors] = authors
-	} else {
-		delete(env, EnvRepoAuthors)
-	}
-}
-
-// EncodeRepos serializes repos into the GIT_REPOS env var consumed by the
-// sandbox startup script: comma-separated "name|url|branch" entries.
-func EncodeRepos(repos []RepoSpec) string {
-	parts := make([]string, 0, len(repos))
-	for _, r := range repos {
-		name := strings.TrimSpace(r.Name)
-		url := strings.TrimSpace(r.URL)
-		if name == "" || url == "" {
-			continue
-		}
-		entry := name + "|" + url
-		if b := strings.TrimSpace(r.Branch); b != "" {
-			entry += "|" + b
-		}
-		parts = append(parts, entry)
-	}
-	return strings.Join(parts, ",")
-}
-
-// DecodeRepos parses the GIT_REPOS wire format (comma-separated
-// "name|url|branch" entries) produced by EncodeRepos. Entries missing a URL,
-// with an unsafe name, or with fewer than two '|' fields are skipped. A blank
-// name is derived from the URL when possible.
-func DecodeRepos(s string) []RepoSpec {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return nil
-	}
-	parts := strings.Split(s, ",")
-	out := make([]RepoSpec, 0, len(parts))
-	seen := map[string]bool{}
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		fields := strings.SplitN(part, "|", 3)
-		if len(fields) < 2 {
-			continue
-		}
-		name := strings.TrimSpace(fields[0])
-		url := strings.TrimSpace(fields[1])
-		branch := ""
-		if len(fields) >= 3 {
-			branch = strings.TrimSpace(fields[2])
-		}
-		if name == "" {
-			name = reporef.RepoNameFromURL(url)
-		}
-		if name == "" || url == "" || seen[name] {
-			continue
-		}
-		// Same escape guard as runtime.safeRepoName / startup.sh.
-		if name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
-			continue
-		}
-		seen[name] = true
-		out = append(out, RepoSpec{Name: name, URL: url, Branch: branch})
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
 // Sandbox identifies a live allocation. Its local endpoints carry session
 // and SSH streams over the authenticated Runtime connection.
 type Sandbox struct {
@@ -335,18 +201,17 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		SetDataPlaneKeyFile(path)
 	}
 	return &Manager{
-		installationID:          opts.InstallationID,
-		gw:                      gw,
-		WorkspaceDir:            ws,
-		SSHUser:                 opts.SSHUser,
-		dataPlanePassword:       opts.DataPlanePassword,
-		installHelpers:          opts.InstallHelpers,
-		bundles:                 opts.InjectStore,
-		injectAdvertiseFallback: strings.TrimSpace(opts.InjectAdvertise),
-		createTimeout:           createTimeout,
-		blobs:                   opts.Blobs,
-		hostKeys:                newHostKeyCache(),
-		runtime:                 opts.Runtime,
+		installationID:    opts.InstallationID,
+		gw:                gw,
+		WorkspaceDir:      ws,
+		SSHUser:           opts.SSHUser,
+		dataPlanePassword: opts.DataPlanePassword,
+		installHelpers:    opts.InstallHelpers,
+		inputs:            inputPublisher{store: opts.InjectStore, advertise: strings.TrimSpace(opts.InjectAdvertise)},
+		createTimeout:     createTimeout,
+		blobs:             opts.Blobs,
+		hostKeys:          newHostKeyCache(),
+		runtime:           opts.Runtime,
 	}
 }
 
@@ -443,7 +308,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 
 	labels := make(map[string]string, len(spec.Labels)+2)
 	if spec.Name != "" {
-		labels[cfNameLabel] = spec.Name
+		labels[reservationLabel] = spec.Name
 	}
 	for k, v := range spec.Labels {
 		labels[k] = v
@@ -469,8 +334,8 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	// and the runtime bundle into GRASP_RUNTIME_URL. The catalog must land
 	// before git clone; startup.sh runs inject first. All share one auth token.
 	var bundleIDs []string
-	if m.bundles != nil || runtimeData != nil || spec.ConfigHome != "" || len(spec.GitCredentials) != 0 {
-		inj, err := m.prepareMultiInject(spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
+	if m.inputs.store != nil || runtimeData != nil || spec.ConfigHome != "" || len(spec.GitCredentials) != 0 {
+		inj, err := m.inputs.publish(spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox inputs: %w", err)
 		}
@@ -525,30 +390,17 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 		// cover bootstrap while the caller reconciles by reservation name.
 		return nil, fmt.Errorf("gateway create: %w", err)
 	}
-	log.Info().Str("id", created.ID).Str("cf_name", name).
+	log.Info().Str("id", created.ID).Str("reservation", name).
 		Int("repos", repoCount).Int("env_vars", len(req.Env)).Msg("sandbox create (gateway)")
 
 	running, err := m.gw.WaitRunning(ctx, created.ID, m.createTimeout)
 	if err != nil {
 		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
-			m.deleteInjectBundles(bundleIDs)
+			m.inputs.revoke(bundleIDs)
 		}
 		return nil, fmt.Errorf("sandbox not ready: %w", err)
 	}
 	return running, nil
-}
-
-// deleteInjectBundles revokes unpublished inputs or inputs for a discarded guest.
-func (m *Manager) deleteInjectBundles(ids []string) {
-	if m == nil || m.bundles == nil {
-		return
-	}
-	for _, id := range ids {
-		if strings.TrimSpace(id) == "" {
-			continue
-		}
-		m.bundles.Delete(id)
-	}
 }
 
 func (m *Manager) configHomePresent(ctx context.Context, sb *Sandbox, configRoot string) bool {
@@ -562,82 +414,6 @@ func (m *Manager) configHomePresent(ctx context.Context, sb *Sandbox, configRoot
 	}
 	_, err = sb.creds().run(ctx, 15*time.Second, cmd)
 	return err == nil
-}
-
-// injectPlan is the pre-start inject for one sandbox: SANDBOX_INJECT parts
-// (SSH staging first, then ConfigHome), the runtime bundle URL and the shared
-// Authorization header.
-type injectPlan struct {
-	parts      []string
-	runtimeURL string
-	headers    string
-	ids        []string
-}
-
-func (p injectPlan) ok() bool { return len(p.parts) > 0 || p.runtimeURL != "" }
-
-// prepareMultiInject publishes the complete input set under one bearer token.
-func (m *Manager) prepareMultiInject(configHome, configRoot string, gitCredentials []hostingapi.GitCredential, runtime []byte) (plan injectPlan, err error) {
-	if m.bundles == nil {
-		return plan, fmt.Errorf("sandbox inject store is unavailable")
-	}
-	base := strings.TrimRight(config.ResolveMCPAdvertise(m.injectAdvertiseFallback), "/")
-	if base == "" {
-		return plan, fmt.Errorf("sandbox inject server URL is unavailable")
-	}
-	token := randomHex(24)
-	if token == "" {
-		return plan, fmt.Errorf("sandbox inject token generation failed")
-	}
-	defer func() {
-		if err != nil {
-			m.deleteInjectBundles(plan.ids)
-			plan = injectPlan{}
-		}
-	}()
-	put := func(data []byte) string {
-		id := m.bundles.PutWithToken(data, DefaultInjectBundleTTL, token)
-		if id == "" {
-			return ""
-		}
-		plan.ids = append(plan.ids, id)
-		return base + "/sandbox-inject/" + id + ".tgz"
-	}
-	if sshData, err := packGitInjectBundle(gitCredentials); err != nil {
-		return plan, fmt.Errorf("pack git inject bundle: %w", err)
-	} else if sshData != nil {
-		u := put(sshData)
-		if u == "" {
-			return plan, fmt.Errorf("publish git inject bundle failed")
-		}
-		plan.parts = append(plan.parts, u+"|"+SSHInjectStagingDir)
-	}
-	if strings.TrimSpace(configHome) != "" {
-		data, err := PackConfigHomeTarGz(configHome)
-		if err != nil {
-			return plan, fmt.Errorf("pack config-home inject bundle: %w", err)
-		} else if data != nil {
-			dest := configRoot
-			if dest == "" {
-				dest = "/root/.cursor"
-			}
-			u := put(data)
-			if u == "" {
-				return plan, fmt.Errorf("publish config-home inject bundle failed")
-			}
-			plan.parts = append(plan.parts, u+"|"+dest)
-		}
-	}
-	if runtime != nil {
-		if plan.runtimeURL = put(runtime); plan.runtimeURL == "" {
-			return plan, fmt.Errorf("publish runtime inject bundle failed")
-		}
-	}
-	if !plan.ok() {
-		return plan, fmt.Errorf("sandbox inject bundle is empty")
-	}
-	plan.headers = "Authorization: Bearer " + token
-	return plan, nil
 }
 
 // Attach rebuilds a Sandbox handle for an existing gateway sandbox by id.
@@ -747,9 +523,9 @@ func (m *Manager) ProbeStatus(ctx context.Context, id string) (string, error) {
 
 // CorrelationNameKey is the label that binds a gateway sandbox to the
 // pre-allocated local placeholder name (see NewContainerName / Spec.Name).
-func CorrelationNameKey() string { return cfNameLabel }
+func CorrelationNameKey() string { return reservationLabel }
 
-// List returns the gateway ids of all approving-managed sandboxes.
+// List returns the gateway ids of all installation-managed sandboxes.
 func (m *Manager) List(ctx context.Context) ([]string, error) {
 	all, err := m.ListManaged(ctx)
 	if err != nil {
@@ -762,35 +538,22 @@ func (m *Manager) List(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
-// ListManaged returns approving-managed gateway sandboxes (id/status/labels).
+// ListManaged returns installation-managed gateway sandboxes (id/status/labels).
 func (m *Manager) ListManaged(ctx context.Context) ([]GWSandbox, error) {
-	if m.gw == nil {
-		return nil, nil
-	}
-	rows, err := m.gw.List(ctx, managedByLabel+":"+m.installationID)
-	if err != nil {
+	inventory := m.ManagedInventory(ctx)
+	if err := inventory.Err(); err != nil {
 		return nil, err
 	}
-	owned := rows[:0]
-	for _, row := range rows {
-		if row.Labels[managedByLabel] == m.installationID {
-			owned = append(owned, row)
-		}
-	}
-	return owned, nil
+	return inventory.Guests, nil
 }
 
-// ListStatuses returns an id→status map for all managed sandboxes.
+// ListStatuses returns the status map only when every pool responded.
 func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
-	all, err := m.ListManaged(ctx)
-	if err != nil {
+	inventory := m.ManagedInventory(ctx)
+	if err := inventory.Err(); err != nil {
 		return nil, err
 	}
-	out := make(map[string]string, len(all))
-	for i := range all {
-		out[all[i].ID] = normalizeGWStatus(string(all[i].Status))
-	}
-	return out, nil
+	return inventory.Statuses(), nil
 }
 
 // ExecPTYWithToken opens an interactive PTY shell on the sandbox over SSH,
@@ -830,7 +593,7 @@ func (m *Manager) HostForPort(ctx context.Context, id string, port int) (string,
 	if m.gw == nil {
 		return "", fmt.Errorf("no gateway client")
 	}
-	sb, err := m.gw.Get(ctx, id)
+	sb, err := m.gw.Inspect(ctx, id)
 	if err != nil {
 		return "", err
 	}

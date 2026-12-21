@@ -172,7 +172,7 @@ func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 		t.Errorf("GIT_REPOS not passed through: %v", env["GIT_REPOS"])
 	}
 	labels, _ := fg.lastCreate["labels"].(map[string]any)
-	if labels[managedByLabel] != m.installationID || labels[cfNameLabel] != "grasp-sb-abc" {
+	if labels[managedByLabel] != m.installationID || labels[reservationLabel] != "grasp-sb-abc" {
 		t.Errorf("labels = %v", labels)
 	}
 }

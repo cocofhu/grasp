@@ -363,7 +363,7 @@ func (fg *FakeGateway) list(w http.ResponseWriter) {
 	}
 	out := struct {
 		Sandboxes []map[string]any `json:"sandboxes"`
-	}{}
+	}{Sandboxes: []map[string]any{}}
 	for _, rec := range fg.recs {
 		out.Sandboxes = append(out.Sandboxes, fg.dto(rec))
 	}

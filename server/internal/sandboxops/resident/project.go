@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
@@ -49,6 +51,9 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 			return nil, errors.New("project environment unavailable")
 		}
 		return row, nil
+	}
+	if s.mgr != nil && s.mgr.Gateway() != nil && !s.mgr.Gateway().CanCreate() {
+		return nil, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "default Runner is offline", nil)
 	}
 	if row == nil {
 		row = &sandboxrecord.Resident{ProjectID: &projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating}
@@ -161,12 +166,12 @@ func renewAllocation(ctx context.Context, records sandboxrecords.StartLeases, id
 func (s *Service) reclaimLateAllocation(records sandboxrecords.StartLeases, reservation, id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	guests, err := s.mgr.ListManaged(ctx)
-	if err != nil {
-		log.Warn().Err(err).Str("guest", id).Msg("verify late project allocation")
+	inventory := s.mgr.ManagedInventory(ctx)
+	if !inventory.Observed(id) {
+		log.Warn().Err(inventory.Err()).Str("guest", id).Msg("verify late project allocation")
 		return
 	}
-	for _, guest := range guests {
+	for _, guest := range inventory.Guests {
 		if guest.ID != id || guest.Labels[gateway.CorrelationNameKey()] != reservation {
 			continue
 		}

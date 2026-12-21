@@ -75,10 +75,8 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 	if mgr == nil || mgr.Gateway() == nil || ctx.Err() != nil {
 		return
 	}
-	guests, err := mgr.ListManaged(ctx)
-	if err != nil {
-		return
-	}
+	inventory := mgr.ManagedInventory(ctx)
+	guests := inventory.Guests
 	actual := map[string]*gateway.GWSandbox{}
 	for i := range guests {
 		guest := &guests[i]
@@ -96,6 +94,10 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 			continue
 		}
 		if row.StartState != models.SandboxStartChecking && row.Status != models.SandboxStatusRunning {
+			continue
+		}
+		// A missing pool may still own an unacknowledged reservation.
+		if actual[row.Name] == nil && !inventory.Observed(row.Name) {
 			continue
 		}
 		if s.observe(ctx, mgr, row, actual[row.Name]) && s.Settled != nil {

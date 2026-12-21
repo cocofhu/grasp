@@ -43,7 +43,7 @@ func newRouteGateway(t *testing.T, name string) *routeGateway {
 				_ = json.NewEncoder(w).Encode(sb)
 				return
 			}
-			var list []GWSandbox
+			list := []GWSandbox{}
 			for _, sb := range f.records {
 				list = append(list, sb)
 			}

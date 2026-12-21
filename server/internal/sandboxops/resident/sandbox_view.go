@@ -145,13 +145,14 @@ func (s *Service) List(ctx context.Context) ([]sandboxapi.View, error) {
 	if err != nil {
 		return nil, err
 	}
-	statusMap, listErr := s.mgr.ListStatuses(ctx)
-	if listErr != nil {
-		log.Warn().Err(listErr).Msg("sandbox list: gateway status unavailable")
+	inventory := s.mgr.ManagedInventory(ctx)
+	statusMap := inventory.Statuses()
+	if err := inventory.Err(); err != nil {
+		log.Warn().Err(err).Msg("sandbox list: gateway status unavailable")
 	}
 	out := make([]sandboxapi.View, 0, len(rows))
 	for i := range rows {
-		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, listErr != nil).PublicView())
+		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, !inventory.Observed(rows[i].Name)).PublicView())
 	}
 	return out, nil
 }
@@ -313,13 +314,10 @@ func (s *Service) lookupGatewayLifecycleStatus(ctx context.Context, nameOrID str
 	if gw == nil {
 		return ""
 	}
-	if sb, err := gw.Get(ctx, nameOrID); err == nil && sb != nil {
+	if sb, err := gw.Inspect(ctx, nameOrID); err == nil && sb != nil {
 		return strings.TrimSpace(string(sb.Status))
 	}
-	all, err := s.mgr.ListManaged(ctx)
-	if err != nil {
-		return ""
-	}
+	all := s.mgr.ManagedInventory(ctx).Guests
 	key := gateway.CorrelationNameKey()
 	for i := range all {
 		if all[i].Labels[key] == nameOrID {
