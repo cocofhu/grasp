@@ -43,7 +43,7 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 			s.reconcile(ctx, row)
 			continue
 		}
-		if !row.HasRecoveryPoints {
+		if !needsPrune(row.RecoveryPoints, s.Keep()) {
 			continue
 		}
 		unlock, err := s.Lock(ctx, row.ID)

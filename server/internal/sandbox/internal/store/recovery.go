@@ -128,7 +128,7 @@ func (s *Records) RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error
 		candidates[i] = sandboxrecord.RecoveryCandidate{
 			ID: row.ID, Name: row.Name,
 			Status: row.Status, Phase: row.RecoveryPhase,
-			CleanupPending: row.CleanupPending, HasRecoveryPoints: len(row.RecoveryPoints) != 0,
+			CleanupPending: row.CleanupPending, RecoveryPoints: row.RecoveryPoints,
 		}
 	}
 	return candidates, nil

@@ -74,6 +74,7 @@ type Startup interface {
 }
 
 type WorkspaceLeases interface {
+	LockWorkspaceAdmission(ctx context.Context, id uint) error
 	AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error
 	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error

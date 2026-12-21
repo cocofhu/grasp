@@ -84,7 +84,7 @@ func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 	return used || s.conversationBusy != nil && s.conversationBusy(row.ID)
 }
 
-func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, automatic bool) error {
+func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, idleOnly bool) error {
 	fresh, err := s.Get(row.ID)
 	if err != nil {
 		return err
@@ -92,10 +92,10 @@ func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.R
 	if s.modelBusy(fresh) || s.modelIdleSince(fresh).After(idleSince) {
 		return errors.New("a model turn started while saving")
 	}
-	if automatic && fresh.KeepAlive {
+	if idleOnly && fresh.KeepAlive {
 		return errors.New("automatic reclaim was disabled while saving")
 	}
-	if automatic && s.externalInUse(fresh) {
+	if idleOnly && s.externalInUse(fresh) {
 		return errors.New("an external connection opened while saving")
 	}
 	busy, err := sb.RuntimeActivity(ctx)

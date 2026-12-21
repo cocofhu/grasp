@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -20,10 +21,16 @@ func (s *Service) Reclaim(ctx context.Context, id uint) error {
 		return err
 	}
 	defer unlock()
-	return s.reclaimLocked(ctx, id, false)
+	return s.reclaimWorkspace(ctx, id, false, false)
 }
 
+// Both idle cleanup paths respect keep-alive and external leases. Only
+// the periodic sweep also enforces the idle interval and snapshot policy.
 func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) error {
+	return s.reclaimWorkspace(ctx, id, true, automatic)
+}
+
+func (s *Service) reclaimWorkspace(ctx context.Context, id uint, idleOnly, automatic bool) error {
 	owner, release, err := s.holdWorkspace(ctx, id, true)
 	if err != nil {
 		return err
@@ -47,21 +54,21 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	}
 	if s.modelBusy(row) {
 		s.MarkModelActivity(id)
+		if idleOnly {
+			return sandboxapi.ErrWorkspaceBusy
+		}
 		return fmt.Errorf("sandbox has an active task or queued request")
 	}
-	if automatic && row.KeepAlive {
-		return errors.New("automatic reclaim is disabled for this sandbox")
-	}
-	if automatic && s.externalInUse(row) {
-		return errors.New("sandbox has an open external connection")
+	if idleOnly && (row.KeepAlive || s.externalInUse(row)) {
+		return sandboxapi.ErrWorkspaceBusy
 	}
 	if automatic && !s.idleDue(row, time.Now()) {
 		return errors.New("sandbox has recent model activity")
 	}
-	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, owner), automatic)
+	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, owner, idleOnly), automatic)
 }
 
-func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner string) sandboxops.ReclaimTarget {
+func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner string, idleOnly bool) sandboxops.ReclaimTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
@@ -83,8 +90,8 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 				Activity: sb.RuntimeActivity,
 				Save:     func(ctx context.Context) error { return s.saveWorkspace(ctx, row, sb) },
 				Archive:  func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
-				Recheck: func(ctx context.Context, idleSince time.Time, automatic bool) error {
-					return s.recheckBeforeRelease(ctx, row, sb, idleSince, automatic)
+				Recheck: func(ctx context.Context, idleSince time.Time) error {
+					return s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly)
 				},
 			}, nil
 		},

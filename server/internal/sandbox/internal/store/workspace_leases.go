@@ -41,6 +41,18 @@ func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandbox
 	})
 }
 
+// LockWorkspaceAdmission orders an incoming turn with a remote reclaim.
+// The transaction publishes the pending turn before releasing this row lock.
+func (s *Records) LockWorkspaceAdmission(ctx context.Context, id uint) error {
+	var row sandboxschema.Sandbox
+	err := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("workspace_leases").First(&row, id).Error
+	if err == nil && row.WorkspaceLeases.Releasing(time.Now()) {
+		return sandboxapi.ErrWorkspaceBusy
+	}
+	return err
+}
+
 func (s *Records) AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error {
 	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ models.SandboxStatus) error {
 		if l.Writer != "" || exclusive && len(l.Users) > 0 {

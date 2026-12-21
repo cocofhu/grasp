@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -72,8 +73,17 @@ func (a RecoveryArchives) Verify(ctx context.Context, point sandboxrecord.Recove
 	return nil
 }
 
+// A no-op sweep must neither acquire a workspace writer nor advance the
+// revision that a concurrent resume checked before verifying its archive.
+func needsPrune(points []sandboxrecord.RecoveryPoint, keep int) bool {
+	return len(points) > keep || slices.ContainsFunc(points, func(p sandboxrecord.RecoveryPoint) bool { return p.Deleting })
+}
+
 func (a RecoveryArchives) Prune(ctx context.Context, points *[]sandboxrecord.RecoveryPoint, keep int,
 	persist func([]sandboxrecord.RecoveryPoint) error) error {
+	if !needsPrune(*points, keep) {
+		return nil
+	}
 	successful := 0
 	for i := range *points {
 		p := &(*points)[i]

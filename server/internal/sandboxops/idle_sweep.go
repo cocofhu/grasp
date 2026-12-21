@@ -2,6 +2,7 @@ package sandboxops
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -62,6 +63,10 @@ func (s IdleSweeper) cleanupOne(ctx context.Context, id uint, owner string, resu
 		return nil
 	}
 	if err := s.ReclaimLocked(ctx, id, false); err != nil {
+		if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			result.Skipped++
+			return nil
+		}
 		return err
 	}
 	result.Stopped++

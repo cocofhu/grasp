@@ -17,7 +17,7 @@ type ReclaimWorkspace struct {
 	Activity func(context.Context) (bool, error)
 	Save     func(context.Context) error
 	Archive  func(context.Context)
-	Recheck  func(context.Context, time.Time, bool) error
+	Recheck  func(context.Context, time.Time) error
 }
 
 // ReclaimRelease owns the effects tied to an existing release attempt.
@@ -84,7 +84,7 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	if err == nil {
 		workspace.Archive(ctx)
 		// A turn or keep-alive choice made during the save wins over release.
-		err = workspace.Recheck(ctx, target.IdleSince, automatic)
+		err = workspace.Recheck(ctx, target.IdleSince)
 	}
 	if err == nil {
 		// Record this attempt's verified release boundary before stopping the guest.
