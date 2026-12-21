@@ -33,6 +33,9 @@ type Turn struct {
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
 	ResumeStartedAt time.Time `json:",omitzero"`
+	// The ACP event log can replay text, but MCP asks are submitted separately.
+	PendingQuestions []models.ReactQuestion `json:",omitempty"`
+	PendingForms     []models.ReactForm     `json:",omitempty"`
 	// Checkpoint a completed response if its transcript transaction fails.
 	// Recovery then needs no live guest or second prompt.
 	PendingResult   *conversationturn.TurnResult `json:",omitempty"`
@@ -118,7 +121,9 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 			return nil
 		},
 		MarkCancel: func(q *Turn) (*Turn, bool) {
-			if q.ResumeStartedAt.IsZero() && !q.Preparing {
+			// A dispatched prompt can lose its first cancellation acknowledgement.
+			// A takeover must observe and cancel that same operation.
+			if q.CancelOnResume || q.PendingResult != nil || q.HandoffContextID != nil || q.Command.ChangesContext() {
 				return q, false
 			}
 			marked := *q

@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
@@ -268,7 +269,7 @@ func retiredWorker(err error) bool {
 // resumeDispatched switches the live queue to the same observation and
 // cancellation protocol as a worker recovered after a controller restart.
 func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversationTurn, started time.Time) (bool, error) {
-	observer := q.Dispatched()
+	observer := *q
 	observer.ResumeStartedAt = started
 	for {
 		err := c.sess.CheckpointActive(&observer)
@@ -344,6 +345,14 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if errors.Is(out.Err, gateway.ErrTurnUnavailable) {
 		return true, c.settleLostTurn(ctx, q)
 	}
+	// Each MCP tool replaces its own pending set. A later call on the
+	// same operation supersedes the corresponding checkpoint.
+	if out.Questions == nil {
+		out.Questions = q.PendingQuestions
+	}
+	if out.Forms == nil {
+		out.Forms = q.PendingForms
+	}
 	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
 		out.Status = models.ConversationMessageStatusStopped
 		out.ErrorText = prompts.Text(row.Language(), prompts.StatusTurnStopped, nil)
@@ -370,7 +379,6 @@ type conversationTurnPrep struct {
 // prepareTurn waits for the sandbox, applies the session's model and publishes
 // the execution snapshot. stopped is meaningful only with an error.
 func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, started time.Time) (prep conversationTurnPrep, stopped bool, err error) {
-	s := c.svc
 	pctx, pcancel := context.WithTimeout(ctx, conversationPrepareTimeout)
 	sandboxID, _, err := c.waitSandbox(pctx)
 	pcancel()
@@ -380,37 +388,19 @@ func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, start
 	if err != nil {
 		return prep, false, err
 	}
-	// Read again so a switch made while the sandbox was booting, or while an
-	// earlier turn was still generating, is the one this turn applies.
-	row, err := s.Load(c.id)
-	if err != nil {
-		return prep, false, err
-	}
 	c.mu.Lock()
 	c.sandboxID = sandboxID
 	c.mu.Unlock()
 	c.setPhase(ConversationPhaseRunning)
 
-	prep = conversationTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
-	prep.execution = s.newTurnExecution(ctx, row, started)
-	if s.chat == nil {
-		a, err := s.selection.Agent(row)
-		if err != nil {
-			return prep, false, err
+	for {
+		prep, err = c.bindTurn(ctx, sandboxID, started)
+		if !errors.Is(err, sandboxops.ErrChatSelectionChanged) || ctx.Err() != nil {
+			break
 		}
-		if prep.execution == nil {
-			return prep, false, errors.New("no selected session model")
-		}
-		effort := prep.execution.ReasoningEffort
-		sources, err := s.env.BindChat(ctx, conversationrecords.BindingFor(row), a, effort)
-		if err != nil {
-			return prep, ctx.Err() != nil, err
-		}
-		s.SaveOpeningEnvironment(row.ID, sources)
-		prep.switched = selection.ModelID(row) != selection.AppliedModelID(row) || selection.ConfigurationID(row) != selection.AppliedConfigurationID(row) || effort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
-		if err := s.RememberAppliedRoute(row.ID, selection.ConfigurationID(row), selection.ModelID(row), effort, row.CurrentServiceTier); err != nil {
-			return prep, false, err
-		}
+	}
+	if err != nil {
+		return prep, ctx.Err() != nil, err
 	}
 	if prep.switched {
 		// The switch reconnected the agent, which may steer differently.
@@ -423,6 +413,36 @@ func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, start
 		c.publishExecution(turnID, prep.execution)
 	}
 	return prep, false, nil
+}
+
+// bindTurn resolves the route at the admission boundary. A model change before
+// binding can be re-read safely. After binding starts it applies next turn.
+func (c *conversationChat) bindTurn(ctx context.Context, sandboxID uint, started time.Time) (conversationTurnPrep, error) {
+	s := c.svc
+	row, err := s.Load(c.id)
+	if err != nil {
+		return conversationTurnPrep{}, err
+	}
+	prep := conversationTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
+	prep.execution = s.newTurnExecution(ctx, row, started)
+	if s.chat != nil {
+		return prep, nil
+	}
+	a, err := s.selection.Agent(row)
+	if err != nil {
+		return prep, err
+	}
+	if prep.execution == nil {
+		return prep, errors.New("no selected session model")
+	}
+	effort := prep.execution.ReasoningEffort
+	sources, err := s.env.BindChat(ctx, conversationrecords.BindingFor(row), a, effort)
+	if err != nil {
+		return prep, err
+	}
+	s.SaveOpeningEnvironment(row.ID, sources)
+	prep.switched = selection.ModelID(row) != selection.AppliedModelID(row) || selection.ConfigurationID(row) != selection.AppliedConfigurationID(row) || effort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
+	return prep, s.RememberAppliedRoute(row.ID, selection.ConfigurationID(row), selection.ModelID(row), effort, row.CurrentServiceTier)
 }
 
 func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
@@ -440,11 +460,13 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		}
 		return s.env.RunChat(ctx, conversationrecords.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
 	}
-	askSessionID, takeAsks := func(uint) string { return c.id }, s.takeConversationAsks
-	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
-		AskSessionID: askSessionID,
-		TakeAsks:     takeAsks,
-		Chat:         chat,
+	// Only a new prompt starts a new set of questions. A reconnect may
+	// have received additional asks while the ACP stream was down.
+	if prep.resumeID == "" {
+		s.takeConversationAsks(c.id)
+	}
+	out := conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
+		Chat: chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
 			text, frames := strings.TrimSpace(c.reply.Text()), c.events.Frames()
@@ -455,4 +477,8 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		Language:    func() lang.Tag { return prep.row.Language() },
 		FailureText: func(err error) string { return prompts.StoredFailureText(prep.row.Language(), err) },
 	})
+	if prep.resumeID == "" || !retryObservation(out.Err) {
+		out.Questions, out.Forms = s.takeConversationAsks(c.id)
+	}
+	return out
 }

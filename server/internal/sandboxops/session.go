@@ -3,6 +3,7 @@ package sandboxops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
@@ -11,6 +12,10 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 )
+
+// ErrChatSelectionChanged permits resolving the route again before any
+// provider work has started. Session and permission changes never use it.
+var ErrChatSelectionChanged = errors.New("agent session model selection no longer current")
 
 // ProjectRuntime separates compute ownership from a chat's native execution.
 // A caller must resolve the project and authorize the conversation first.

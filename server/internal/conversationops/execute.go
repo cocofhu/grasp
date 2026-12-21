@@ -80,7 +80,9 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	if out.NeedsResume {
 		// Recovery owns the only terminal write. Keep the workspace capture
 		// open while the original operation can still change files.
-		stopped, err := steps.ResumeDispatched(ctx, q, started)
+		observer := q.Dispatched()
+		observer.PendingQuestions, observer.PendingForms = out.Questions, out.Forms
+		stopped, err := steps.ResumeDispatched(ctx, &observer, started)
 		finishChanges(stopped || err != nil)
 		return stopped, err
 	}
@@ -94,25 +96,20 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	return false, nil
 }
 
-// AgentSteps access the active resident, tool asks, and its streamed reply.
+// AgentSteps access the active resident and its streamed reply.
 type AgentSteps struct {
-	AskSessionID func(uint) string
-	TakeAsks     func(string) ([]models.ReactQuestion, []models.ReactForm)
-	Chat         func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
-	DrainReply   func() (string, []json.RawMessage)
-	Language     func() lang.Tag
-	FailureText  func(error) string
+	Chat        func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
+	DrainReply  func() (string, []json.RawMessage)
+	Language    func() lang.Tag
+	FailureText func(error) string
 }
 
-// RunAgent sends a prepared prompt and collects the reply and tool asks.
+// RunAgent sends a prepared prompt or observes its streamed reply.
 func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentSteps) TurnOutput {
 	out := TurnOutput{Err: in.Err}
-	askSessionID := steps.AskSessionID(sandboxID)
-	steps.TakeAsks(askSessionID)
 	if out.Err == nil {
 		out.Usage, out.ByModel, out.Err = steps.Chat(ctx, sandboxID, in.Prompt, in.Images)
 	}
-	out.Questions, out.Forms = steps.TakeAsks(askSessionID)
 	out.Text, out.Events = steps.DrainReply()
 
 	out.Status = models.ConversationMessageStatusOK

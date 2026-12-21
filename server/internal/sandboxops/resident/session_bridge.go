@@ -80,8 +80,12 @@ func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.
 // authorizedChat attaches to an existing guest only. The caller holds this
 // chat's lifecycle lock, so a close cannot pass admission concurrently.
 func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent) (*gateway.Sandbox, error) {
-	if current, err := s.sessions.ChatBinding(ctx, row.ID); err != nil || current != row || !current.Running || agent.Name != row.AgentName {
+	current, err := s.sessions.ChatBinding(ctx, row.ID)
+	if err != nil || !current.Running || agent.Name != row.AgentName || !sameChatScope(current, row) {
 		return nil, errors.New("agent session no longer current")
+	}
+	if current != row {
+		return nil, sandboxops.ErrChatSelectionChanged
 	}
 	owner, err := s.chatLocation(row)
 	if err != nil {
@@ -108,6 +112,17 @@ func (s *Service) trackChat(row conversationapi.ChatBinding, client *gateway.ACP
 	}
 	s.chats[row.ID] = &sessionBridge{sandboxID: row.SandboxID, client: client}
 	s.mu.Unlock()
+}
+
+// sameChatScope compares the binding admitted for this turn. A model selection
+// made during provider startup belongs to the following turn. All lifecycle,
+// directory, authorization and context fields must still match.
+func sameChatScope(current, admitted conversationapi.ChatBinding) bool {
+	current.CurrentConfigurationID = admitted.CurrentConfigurationID
+	current.CurrentModelID = admitted.CurrentModelID
+	current.CurrentReasoningEffort = admitted.CurrentReasoningEffort
+	current.CurrentServiceTier = admitted.CurrentServiceTier
+	return current == admitted
 }
 
 // BindChat resolves current authorization on every turn. Preparing files in
@@ -174,9 +189,10 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	s.trackChat(row, client)
 	// The owner could have cancelled while provider initialization was in flight.
 	current, err := s.sessions.ChatBinding(ctx, row.ID)
-	if err != nil || current != row || ctx.Err() != nil {
+	changed := !sameChatScope(current, row)
+	if err != nil || changed || ctx.Err() != nil {
 		s.detachSession(row.ID, client)
-		if err == nil && current != row {
+		if err == nil && changed {
 			_ = sb.CloseChat(context.WithoutCancel(ctx), row.ChatID)
 		}
 		return nil, errors.New("agent session changed during start")
@@ -207,7 +223,9 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 	usage, byModel, err := chatUsageResult(ctx, client, result, err)
 	// A result with an operation ID exists only after the prompt was sent.
 	// Release this connection before observing the same operation again.
-	if result != nil && result.OpID != "" && errors.Is(err, gateway.ErrConnClosed) {
+	// An unacknowledged cancel can return context.Canceled or partial output
+	// with no error. The original operation still needs a terminal observation.
+	if result != nil && result.OpID != "" && (errors.Is(err, gateway.ErrConnClosed) || client.BridgeState().Desynced) {
 		s.detachSession(row.ID, client)
 		return usage, byModel, errors.Join(gateway.ErrResumePending, err)
 	}

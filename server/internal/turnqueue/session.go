@@ -299,12 +299,32 @@ func (s *Session[T]) Restore(items []T) { s.RestoreSaved(items, nil) }
 // RestoreSaved seeds the writer with the original durable snapshot before
 // exposing recovered items to the pump or concurrent submissions.
 func (s *Session[T]) RestoreSaved(items []T, stored []PendingTurn) {
+	_ = s.restore(items, stored, false)
+}
+
+// ClaimSaved replaces a prior worker's claims before opening admission. If
+// the snapshot changed, no local pump starts and recovery can rescan safely.
+func (s *Session[T]) ClaimSaved(items []T, stored []PendingTurn) error {
+	return s.restore(items, stored, true)
+}
+
+func (s *Session[T]) restore(items []T, stored []PendingTurn, claim bool) error {
 	if len(items) == 0 {
-		return
+		return nil
 	}
 	s.mu.Lock()
+	if claim && (s.pumping || s.hasActive || len(s.queue) != 0) {
+		s.mu.Unlock()
+		return ErrQueueReplaced
+	}
 	if s.cfg.ExpectSnapshot != nil {
 		s.cfg.ExpectSnapshot(stored)
+	}
+	if claim {
+		if err := s.persist(persistState[T]{revision: s.revision + 1, active: items[0], hasActive: true, pending: items[1:]}); err != nil {
+			s.mu.Unlock()
+			return err
+		}
 	}
 	s.queue = append(s.queue, items...)
 	startPump := !s.pumping
@@ -318,6 +338,7 @@ func (s *Session[T]) RestoreSaved(items []T, stored []PendingTurn) {
 	if startPump {
 		go s.pump()
 	}
+	return nil
 }
 
 // Remove drops one pending (not active) item.

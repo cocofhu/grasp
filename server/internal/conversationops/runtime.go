@@ -394,7 +394,10 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		_ = r.clearDeferredLocked(id, nil, stored)
 		return
 	}
-	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved(turns, stored)
+	if err := r.ports.QueueOf(r.acquireLocked(id)).ClaimSaved(turns, stored); err != nil {
+		log.Warn().Err(err).Str("session", id).Msg("conversation: defer queue takeover until next scan")
+		return
+	}
 	r.finishRecovery(id)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")
 }
