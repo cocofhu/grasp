@@ -69,6 +69,7 @@ func TestRecoveryAfterSuccessorExitsBeforePump(t *testing.T) {
 	if child {
 		t.Fatal("successor did not commit")
 	}
+	abandonClaim(t, store, "original")
 	payload, err := json.Marshal(Turn{ID: "input", Claim: "original", ResumeStartedAt: start})
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +85,7 @@ func TestRecoveryAfterSuccessorExitsBeforePump(t *testing.T) {
 		t.Fatalf("unexpected successor exit %v: %s", err, out)
 	}
 	head, err := store.ReadQueue(t.Context(), "chat", true)
-	if err != nil || len(head) != 1 || !head[0].Started || !store.Abandoned(head[0].Payload) {
+	if err != nil || len(head) != 1 || !head[0].Started || !isAbandoned(t, store, head[0].Payload) {
 		t.Fatalf("lost evidence of successor exit: rows=%d err=%v", len(head), err)
 	}
 	rt.RestoreQueuedTurns()
@@ -136,14 +137,15 @@ func TestRecoveryAfterTerminalQueueWriteFailure(t *testing.T) {
 	}
 	sandboxtest.WaitFor(t, "first worker finished", q.Idle)
 	head, err := store.ReadQueue(t.Context(), "chat", true)
-	if err != nil || len(head) != 1 || !head[0].Started || !store.Abandoned(head[0].Payload) {
+	if err != nil || len(head) != 1 || !head[0].Started || !isAbandoned(t, store, head[0].Payload) {
 		t.Fatalf("failed queue write left an unclaimed head: rows=%d err=%v", len(head), err)
 	}
 	if err := db.Exec("DROP TRIGGER keep_active").Error; err != nil {
 		t.Fatal(err)
 	}
 	rt.RestoreQueuedTurns()
-	if pending, err := store.HasPending("chat"); err != nil || pending || store.Abandoned(head[0].Payload) {
+	_, claimErr := store.Abandoned(head[0].Payload)
+	if pending, err := store.HasPending("chat"); err != nil || pending || !errors.Is(claimErr, os.ErrNotExist) {
 		t.Fatalf("settled head was not retired: pending=%v err=%v", pending, err)
 	}
 	if _, err := q.Enqueue(&Turn{ID: "second", Claim: "two"}, nil); err != nil {

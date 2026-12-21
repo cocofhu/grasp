@@ -57,7 +57,7 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
       req<Conversation>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies ConversationModelInput) }),
     listConversationMessagePage: (id: string, limit: number, cursor?: string, signal?: AbortSignal) =>
       req<ConversationMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
-    sendConversationTurn: (id: string, body: { clientMessageId?: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
+    sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
       req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
     searchConversationReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
       req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),

@@ -144,7 +144,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				var err error
 				row, err = c.svc.SaveUserMessage(c.id, conversationturn.UserTurn{
 					Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
-					PreviewShared: q.PreviewShared, References: q.References,
+					References: q.References,
 				}, started, c.svc.References.Pin)
 				return err
 			})

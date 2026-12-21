@@ -637,13 +637,13 @@ export interface components {
              * Format: uuid
              * @description Idempotency key scoped to the session. Look up its receipt before retrying an interrupted submission.
              */
-            clientMessageId?: string;
+            clientMessageId: string;
             text?: string;
             images?: components["schemas"]["ConversationSubmitImage"][] | null;
             annotations?: components["schemas"]["ConversationSubmitAnnotation"][] | null;
             references?: components["schemas"]["ConversationSubmitReference"][] | null;
             steer?: boolean;
-        } | null;
+        };
         /** @description An attachment with inline base64 data or a stored blob reference. */
         ConversationSubmitImage: {
             mimeType?: string;

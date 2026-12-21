@@ -145,7 +145,6 @@ table "conversation_messages"
   column "id" type="varchar(191)" nullable=false default=none
   column "images" type="longtext" nullable=true default=none
   column "message_references" type="longtext" nullable=true default=none
-  column "preview_shared" type="tinyint(1)" nullable=true default=none
   column "questions" type="longtext" nullable=true default=none
   column "role" type="longtext" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none

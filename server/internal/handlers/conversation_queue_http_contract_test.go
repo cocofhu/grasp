@@ -82,14 +82,14 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
 	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
 
-	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"text": "browser active"}))
+	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser active"}))
 	select {
 	case <-chat.started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("the original worker did not start the turn")
 	}
-	first := contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"text": "embed waiting"}))
-	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"text": "browser waiting"}))
+	first := contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "embed waiting"}))
+	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser waiting"}))
 	events, unsubscribe, err := hn.h.Conversation.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)

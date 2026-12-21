@@ -1,11 +1,17 @@
 // @vitest-environment node
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 const eslint = new ESLint({
   cwd: fileURLToPath(new URL('../../../..', import.meta.url)),
   overrideConfigFile: fileURLToPath(new URL('../../../eslint.config.mjs', import.meta.url)),
+})
+
+// ESLint loads the full plugin graph lazily. Load it once in suite setup
+// so the first rule assertion has the same work as subsequent assertions.
+beforeAll(async () => {
+  await eslint.calculateConfigForFile('web/src/plugins/direct.ts')
 })
 
 async function boundaryProblems(filePath: string, source: string) {

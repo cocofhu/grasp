@@ -30,12 +30,13 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending := turnqueue.NewPendingStore(db)
-	payload, err := json.Marshal(Turn{ID: "delivered", Text: "do once"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, id := range []string{"paused", "closed", "unreadable"} {
-		if err := pending.Save(id, []turnqueue.PendingTurn{{ID: id + "-row", Payload: payload, Started: true}}); err != nil {
+		payload, err := json.Marshal(Turn{ID: id, Text: "do once", Claim: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		abandonClaim(t, pending, id)
+		if err := pending.Save(id, []turnqueue.PendingTurn{{ID: id, Payload: payload, Started: true}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,7 +63,7 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 		},
 		Settle: func(session, turn, _ string) (bool, error) {
 			settlements++
-			if session != "paused" || turn != "delivered" {
+			if session != "paused" || turn != "paused" {
 				t.Errorf("wrong settlement %s/%s", session, turn)
 			}
 			return true, nil
@@ -94,26 +95,25 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 	rt.RestoreQueuedTurns()
 }
 
-func TestDoNotReplayAmbiguousSteeringOrCorruptTurns(t *testing.T) {
+func TestDoNotReplayAmbiguousSteering(t *testing.T) {
 	start := time.Now()
 	rt := Runtime[struct{}]{ports: RuntimePorts[struct{}]{ResumeStart: func(string, string) (time.Time, error) { return start, nil }}}
-	turns, err := rt.interruptedTurns("one", []turnqueue.PendingTurn{
-		{Payload: []byte("broken")},
-		{Payload: []byte(`{"ID":"steer","SteerTargetID":"active"}`)},
-		{Payload: []byte(`{"ID":"active"}`), Started: true},
-		{Payload: []byte(`{"ID":"next"}`)},
-	})
+	turns, err := rt.interruptedTurns("one", []*Turn{
+		{ID: "active"},
+		{ID: "steer", SteerTargetID: "active"},
+		{ID: "next"},
+	}, true)
 	if err != nil || len(turns) != 2 || !turns[0].ResumeStartedAt.Equal(start) || turns[1].ID != "next" {
 		t.Fatalf("restored %+v %v", turns, err)
 	}
-	// A legacy waiter is safe to prepare even after a second restart.
+	// An unstarted waiter is safe to prepare even after a second restart.
 	// An unmarked active operation must remain observation-only.
 	if turns[0].Preparing || !turns[1].Preparing || !turns[1].RecoverInput {
 		t.Fatalf("unexpected preparation markers: active=%+v waiter=%+v", turns[0], turns[1])
 	}
 	unavailable := errors.New("unknown outcome")
 	rt.ports.ResumeStart = func(string, string) (time.Time, error) { return time.Time{}, unavailable }
-	if _, err := rt.interruptedTurns("one", []turnqueue.PendingTurn{{Payload: []byte(`{"ID":"active"}`), Started: true}}); !errors.Is(err, unavailable) {
+	if _, err := rt.interruptedTurns("one", []*Turn{{ID: "active"}}, true); !errors.Is(err, unavailable) {
 		t.Fatal(err)
 	}
 }
@@ -124,7 +124,8 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := turnqueue.NewPendingStore(db)
-	observed := []turnqueue.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old"}`)}}
+	abandonClaim(t, store, "gone")
+	observed := []turnqueue.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old","Claim":"gone"}`)}}
 	if err := store.Save("session", observed); err != nil {
 		t.Fatal(err)
 	}
@@ -143,4 +144,22 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 	if err != nil || len(sessions["session"]) != 1 || sessions["session"][0].ID != "new" {
 		t.Fatalf("stale recovery cleared another controller's queue: %+v %v", sessions, err)
 	}
+}
+
+func abandonClaim(t *testing.T, store *turnqueue.PendingStore, claim string) {
+	t.Helper()
+	release, err := store.Claims().HoldClaim(claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(false)
+}
+
+func isAbandoned(t *testing.T, store *turnqueue.PendingStore, payload []byte) bool {
+	t.Helper()
+	ok, err := store.Abandoned(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
 }

@@ -16,7 +16,7 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 | `GET /repositories` | 列出可供项目和工作区选择的 Git 仓库。 |
 | `POST /repositories` | 用 `name` 和 `repoUrl` 登记仓库。需要授权时加上 `credentialId`。 |
 | `GET /projects` | 按创建时间从新到旧列出当前账号的项目和工作区。新账号返回空列表。 |
-| `POST /projects` | 创建项目和默认工作区。仓库列表可以为空。 |
+| `POST /projects` | 创建项目和默认工作区。仓库列表可以为空。检查返回的工作区和各仓库的 `ready` 字段。 |
 | `POST /projects/{projectId}/spaces` | 准备一个子工作区。逐一检查仓库结果和 `ready` 字段。 |
 | `PATCH /projects/{projectId}/setup` | 用 `repositoryId` 指定项目中的仓库，为它设置初始化脚本 `script`。空脚本可停用后续执行。 |
 
@@ -38,7 +38,7 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 
 | 请求 | 作用 |
 | --- | --- |
-| `POST /retry` | 发送 `{}` 重试全部失败项，用 `repos` 选择要重试的仓库，或用 `exclude` 排除失败的仓库编号。已准备好的工作树会保留。 |
+| `POST /retry` | 发送 `{}` 重试全部失败项，用 `repos` 选择要重试的仓库，或用 `exclude` 排除失败的仓库编号。默认工作区可改分支或移除全部失败项。只有子工作区可指定 `baseRef`。省略字段可保留原值，传入空的 `branch` 可让默认工作区跟随远端默认分支，或让子工作区自动取名。已准备好的工作树会保留。 |
 | `POST /setup` | 指定 `repositoryId`，在已签出的子工作树中重试失败的初始化。已成功或正在执行的脚本不会重复运行。 |
 | `POST /review` | 指定 `repositoryId` 和 `targetId`。可先用 `summaryOnly: true` 查询状态，再获取完整差异供审查。 |
 | `POST /merge` | 提交相同的 `repositoryId`、`targetId` 和已审查的 `branch`、`targetBranch`、`headSha`、`targetSha`，在本地合并单个仓库。 |
@@ -54,7 +54,7 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 
 `POST /api/conversations` 需要传入 `projectId` 和 `agentName`。不指定 `spaceId` 时，在该项目的默认工作区创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/conversations/{id}`，请使用实际收件会话的 ID。
 
-1. 用户每次发送时，用单独的 `clientMessageId` 调用 `POST /turns`。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
+1. 每次调用 `POST /turns` 都必须传入 UUID 格式的 `clientMessageId`，包括插话。新消息使用新 ID，重试时保持原 ID 和原内容。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
 2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。
 3. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。
 

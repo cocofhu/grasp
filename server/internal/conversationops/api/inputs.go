@@ -19,7 +19,7 @@ type CreateInput struct {
 	ServiceTier            string `json:"serviceTier,omitempty"`
 }
 
-// TurnInput carries a Conversation message and the optional ID used to match queue events.
+// TurnInput carries a Conversation message and the required ID used for retries and queue events.
 type TurnInput struct {
 	ClientMessageID string                        `json:"clientMessageId"`
 	Text            string                        `json:"text"`

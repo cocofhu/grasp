@@ -17,8 +17,29 @@ type KeyedInput interface {
 	ReceiptKey() (requestID, digest string)
 }
 
+// HoldSubmission publishes preparation across controllers without serializing
+// concurrent retries. Only a committed receipt can authorize execution.
+func (p *PendingStore) HoldSubmission(sessionID, requestID string) (func(), error) {
+	claims := p.Claims()
+	if claims == nil {
+		return nil, errors.New("queue claim store unavailable")
+	}
+	return claims.HoldPreparation(sessionID + "\x00" + requestID)
+}
+
+// Preparing is conservative on storage failures. A durable positive receipt
+// still takes precedence, but an unobservable reservation cannot imply absence.
+func (p *PendingStore) Preparing(sessionID, requestID string) bool {
+	claims := p.Claims()
+	if claims == nil {
+		return true
+	}
+	busy, err := claims.Preparing(sessionID + "\x00" + requestID)
+	return busy || err != nil
+}
+
 // Receipt returns the original admission even after its queue item is gone.
-// An empty ID and nil error is the only authoritative absence.
+// An empty ID means no receipt has committed at the time of this read.
 func (p *PendingStore) Receipt(ctx context.Context, sessionID, requestID, digest string) (string, error) {
 	if !p.enabled() {
 		return "", errors.New("message receipt store unavailable")

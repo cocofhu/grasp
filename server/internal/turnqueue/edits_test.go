@@ -170,7 +170,7 @@ func TestForwardEditRequiresAnActiveClaim(t *testing.T) {
 func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	peer := NewPendingStore(db)
-	items := []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"Claim":"offline"}`)}, {ID: "waiter", Payload: []byte("{}")}}
+	items := []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"ID":"head","Claim":"offline"}`)}, {ID: "waiter", Payload: []byte("{}")}}
 	if err := peer.Save("chat", items); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
 	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal(err)
 	}
-	if err := store.Save("chat", []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"Claim":"old"}`)}}); err != nil {
+	if err := store.Save("chat", []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"ID":"head","Claim":"old"}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)

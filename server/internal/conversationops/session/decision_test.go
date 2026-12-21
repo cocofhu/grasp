@@ -23,9 +23,6 @@ func TestOnlyExplicitCommandsMayChangePrompt(t *testing.T) {
 	if s.prepareConversationCommand(source.AgentName, &conversationTurn{Text: "/compact"}, true) == nil {
 		t.Fatal("discarded reference")
 	}
-	if s.prepareConversationCommand(source.AgentName, &conversationTurn{Text: "/new", PreviewShared: true}, false) == nil {
-		t.Fatal("reset shared conversation")
-	}
 	turn.Command = chatcmd.Command{Name: chatcmd.Skill, Skill: "review", Prompt: original}
 	input := s.buildTurnInput(source.ID, turn, nil, prep)
 	if input.Err != nil || !strings.Contains(input.Prompt, "review") || !strings.Contains(input.Prompt, "visible code") {

@@ -6,9 +6,8 @@ import (
 )
 
 // ChatPendingTurn is one accepted chat turn that has not finished yet: a FIFO
-// waiter or the active turn of a session. Rows are
-// rewritten whenever the FIFO changes so a restarted server can put waiters
-// back in order instead of dropping them.
+// waiter or the active turn of a session. Position records delivery order.
+// Moving a turn never changes its payload or original enqueue time.
 type ChatPendingTurn struct {
 	ID string `gorm:"primaryKey;size:191"`
 

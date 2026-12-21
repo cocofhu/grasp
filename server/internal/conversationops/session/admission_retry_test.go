@@ -14,6 +14,7 @@ import (
 func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	s, row := readySource(t)
 	s.SetChatterForTest(newRestoreChat(false))
+	peer := New(s.db, s.sbx, s.agents, s.repositories)
 	unlock, err := s.sbx.LockRecovery(t.Context(), row.SandboxID)
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +22,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	release := sync.OnceFunc(unlock)
 	defer release()
 	in := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []refapi.ReferenceInput{}}
-	read := func() conversationopsapi.Receipt {
+	read := func(s *Service) conversationopsapi.Receipt {
 		got, err := s.MessageReceipt(t.Context(), row.ID, row.UserID, in.ClientMessageID)
 		if err != nil {
 			t.Fatal(err)
@@ -38,7 +39,10 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 		results <- admission{response, err}
 	}
 	go submit(in)
-	waitFor(t, "request registered before reference preparation", func() bool { return read().State == conversationopsapi.ReceiptUnknown })
+	waitFor(t, "request registered before reference preparation", func() bool { return read(s).State == conversationopsapi.ReceiptUnknown })
+	if got := read(peer); got.State != conversationopsapi.ReceiptUnknown {
+		t.Fatalf("peer ended preparation prematurely: %+v", got)
+	}
 	// The launcher sends [] and the chat composer omits empty references.
 	retry := in
 	retry.References = nil
@@ -48,7 +52,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	if first.err != nil || second.err != nil || first.response.UserMsgID == "" || first.response.UserMsgID != second.response.UserMsgID {
 		t.Fatalf("admissions: %+v %+v", first, second)
 	}
-	if got := read(); got.State != conversationopsapi.ReceiptAccepted || got.UserMsgID != first.response.UserMsgID {
+	if got := read(peer); got.State != conversationopsapi.ReceiptAccepted || got.UserMsgID != first.response.UserMsgID {
 		t.Fatalf("receipt: %+v", got)
 	}
 	waitFor(t, "one response", s.findQueue(row.ID).Idle)
@@ -58,7 +62,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	}
 	in.ClientMessageID = uuid.NewString()
 	in.Text = " "
-	if _, err := s.QueueTurn(row.ID, row.UserID, in); err == nil || read().State != conversationopsapi.ReceiptAbsent {
+	if _, err := s.QueueTurn(row.ID, row.UserID, in); err == nil || read(s).State != conversationopsapi.ReceiptAbsent || read(peer).State != conversationopsapi.ReceiptAbsent {
 		t.Fatal("rejected submission remained in flight")
 	}
 }

@@ -197,9 +197,9 @@ func TestCannotRemoveDispatchedTurnDuringRecovery(t *testing.T) {
 	s, row, turnID := savedHandoffForCancel(t, nil, models.ConversationMessageStatusUnset)
 	var blocked, failed atomic.Bool
 	blocked.Store(true)
-	if err := s.db.Callback().Create().Before("gorm:create").Register("test:recovery-activation", func(tx *gorm.DB) {
-		rows, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn)
-		if ok && len(*rows) > 0 && (*rows)[0].Started && blocked.Load() {
+	if err := s.db.Callback().Update().Before("gorm:update").Register("test:recovery-activation", func(tx *gorm.DB) {
+		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatPendingTurn)
+		if ok && row.Started && blocked.Load() {
 			failed.Store(true)
 			_ = tx.AddError(errors.New("temporary storage failure during recovery"))
 		}

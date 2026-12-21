@@ -8,13 +8,12 @@ import (
 )
 
 type UserTurn struct {
-	Claim         string
-	ID            string
-	Text          string
-	Images        []models.PromptImage
-	Annotations   []models.ReactAnnotation
-	PreviewShared bool
-	References    []models.MessageReference
+	Claim       string
+	ID          string
+	Text        string
+	Images      []models.PromptImage
+	Annotations []models.ReactAnnotation
+	References  []models.MessageReference
 }
 
 type SavedUser struct {

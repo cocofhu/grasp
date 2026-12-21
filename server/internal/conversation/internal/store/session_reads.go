@@ -148,15 +148,6 @@ func (s *Records) MessageHasAttachment(sessionID, messageID, ref string) bool {
 	return false
 }
 
-// PreviewMessageAttachments reads attachments explicitly submitted to the shared chat.
-func (s *Records) PreviewMessageAttachments(sessionID, messageID string) []models.PromptImage {
-	var message conversationschema.ConversationMessage
-	if s.connection().Select("images").Where("session_id = ? AND id = ? AND preview_shared = ?", sessionID, messageID, true).First(&message).Error != nil {
-		return nil
-	}
-	return message.Images
-}
-
 // Env returns the injected env keys and their sources (never values).
 func (s *Records) Env(id, user string) ([]api.EnvEntry, error) {
 	row, err := s.Require(id, user)

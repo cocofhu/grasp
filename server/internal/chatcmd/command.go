@@ -62,7 +62,6 @@ func Parse(text string) Command {
 var (
 	ErrAttachments   = prompts.NewError(prompts.CommandAttachments, nil)
 	ErrSkillRequired = prompts.NewError(prompts.CommandSkillRequired, nil)
-	ErrSharedContext = prompts.NewError(prompts.CommandSharedContext, nil)
 )
 
 func (c Command) Validate(hasAttachments bool) error {

@@ -25,19 +25,6 @@ func (q QueueActions) Cancel(id, user string) error {
 	return q.CancelTurns(id)
 }
 
-// CancelPreview only cancels when the requested turn is still active.
-func (q QueueActions) CancelPreview(id, user, turnID string) error {
-	if err := q.RequireOwner(id, user); err != nil {
-		return err
-	}
-	if queue := q.Lookup(id); queue != nil {
-		if cancelled, err := queue.CancelActiveChecked(turnID, true); cancelled || err != nil {
-			return err
-		}
-	}
-	return apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil)
-}
-
 // A subscription may have created an empty local queue. Only a worker with
 // live items can edit them directly. Otherwise address the durable activation.
 func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueue.EditAction, ids []string) (turnqueue.SteerOutcome, error) {

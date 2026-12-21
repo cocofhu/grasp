@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
@@ -32,13 +33,13 @@ func TestConversationSteerEndpoints(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, res.Code, res.Body)
 		}
 	}
-	res := hn.do(http.MethodPost, "/api/conversations/missing/turns", map[string]any{"text": "x", "steer": true})
+	res := hn.do(http.MethodPost, "/api/conversations/missing/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "x", "steer": true})
 	if res.Code != http.StatusNotFound {
 		t.Fatalf("steered send to a missing session: %d %s", res.Code, res.Body)
 	}
 }
 
-func TestInlineSteerWithoutClientIDAfterPeerDrain(t *testing.T) {
+func TestInlineSteerAfterPeerDrain(t *testing.T) {
 	hn := newHarness(t)
 	session := seedSocketProject(t, hn)
 	chat := sandboxtest.NewRestoreChat(true)
@@ -68,11 +69,11 @@ func TestInlineSteerWithoutClientIDAfterPeerDrain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.QueueTurn(session.ID, session.UserID, conversationopsapi.TurnInput{Text: "one"}); err != nil {
+	if _, err := owner.QueueTurn(session.ID, session.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "one"}); err != nil {
 		t.Fatal(err)
 	}
 	sandboxtest.WaitFor(t, "first turn running", func() bool { return len(chat.Seen()) == 1 })
-	res := hn.do(http.MethodPost, "/api/conversations/"+session.ID+"/turns", map[string]any{"text": "two", "steer": true})
+	res := hn.do(http.MethodPost, "/api/conversations/"+session.ID+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "two", "steer": true})
 	var body conversationopsapi.QueueSteered
 	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &body) != nil ||
 		body.Steer != turnqueue.SteerOutcomeNext || !slices.Equal(chat.Seen(), []string{"one", "two"}) {

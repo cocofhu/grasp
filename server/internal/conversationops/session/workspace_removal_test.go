@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
@@ -194,7 +195,7 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *Service, id, user string) {
 	readOnly(err)
 	_, err = s.Rename(id, user, "different")
 	readOnly(err)
-	_, err = s.QueueTurn(id, user, conversationopsapi.TurnInput{Text: "hello"})
+	_, err = s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "hello"})
 	readOnly(err)
 	readOnly(s.Cancel(id, user))
 }

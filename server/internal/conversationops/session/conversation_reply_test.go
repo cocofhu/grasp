@@ -36,8 +36,10 @@ func TestConversationReplyFoldsFramesLikeTheTurn(t *testing.T) {
 	} {
 		chat.onAcp(json.RawMessage(raw))
 	}
-	live, _ := conversation.PreviewLiveReply(view.ID)
-	if want := "I'll run it.\nNow.\n\nDone"; live == nil || live.Content != want {
+	chat.mu.Lock()
+	live := chat.reply.Text()
+	chat.mu.Unlock()
+	if want := "I'll run it.\nNow.\n\nDone"; live != want {
 		t.Fatalf("live reply = %+v, want %q", live, want)
 	}
 }

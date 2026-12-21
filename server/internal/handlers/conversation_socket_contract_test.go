@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 
@@ -120,7 +121,7 @@ func TestM4ConversationSocketContract(t *testing.T) {
 		t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
 	}
 	assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx)
-	assertUntaggedConversationQueue(t, hn, reconnected, session.ID)
+	assertCorrelatedConversationQueue(t, hn, reconnected, session.ID)
 
 	// Only the requester should reconnect. The original turn and both
 	// waiters must survive a rejected stop until the owner tries again.
@@ -188,24 +189,34 @@ func assertM4ConversationBrowserCancel(t *testing.T, conn *websocket.Conn, userM
 	}
 }
 
-func assertUntaggedConversationQueue(t *testing.T, hn *harness, conn *websocket.Conn, id string) {
+func assertCorrelatedConversationQueue(t *testing.T, hn *harness, conn *websocket.Conn, id string) {
 	t.Helper()
-	w := hn.do(http.MethodPost, "/api/conversations/"+id+"/turns", map[string]any{"text": "hold this turn"})
-	var accepted struct{ UserMsgID string }
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
-		t.Fatalf("uncorrelated submit: %d %s", w.Code, w.Body)
+	path := "/api/conversations/" + id + "/turns"
+	for _, steer := range []bool{false, true} {
+		w := hn.do(http.MethodPost, path, map[string]any{"text": "missing ID", "steer": steer})
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "client_message_id_invalid") {
+			t.Fatalf("missing client message ID (steer=%v): %d %s", steer, w.Code, w.Body)
+		}
 	}
-	if err := hn.conversationService().SendPreview(id, "admin", "hold this turn", nil, nil, nil); err != nil {
-		t.Fatal(err)
+	clientIDs := []string{uuid.NewString(), uuid.NewString()}
+	var ids []string
+	for _, key := range clientIDs {
+		w := hn.do(http.MethodPost, path, map[string]any{"clientMessageId": key, "text": "hold this turn"})
+		var accepted struct{ UserMsgID string }
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
+			t.Fatalf("submit: %d %s", w.Code, w.Body)
+		}
+		ids = append(ids, accepted.UserMsgID)
 	}
 	for {
 		frame := readM4ConversationSocketFrame(t, conn)
 		if frame.Event != "queue_state" || len(frame.Items) != 2 {
 			continue
 		}
-		direct, preview := frame.Items[0], frame.Items[1]
-		if direct.ID != accepted.UserMsgID || preview.ID == "" || direct.ID == preview.ID || direct.ClientMessageID != "" || preview.ClientMessageID != "" {
-			t.Fatalf("direct and shared turns must have distinct server IDs and no client ID: %+v", frame)
+		for i, item := range frame.Items {
+			if ids[0] == ids[1] || item.ID != ids[i] || item.ClientMessageID != clientIDs[i] {
+				t.Fatalf("distinct submissions must retain both IDs: %+v", frame)
+			}
 		}
 		return
 	}

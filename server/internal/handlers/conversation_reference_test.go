@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
@@ -62,7 +64,7 @@ func TestConversationReferenceEndpoints(t *testing.T) {
 	}
 
 	for target, code := range map[string]string{"cur": "self_reference", "bob": "reference_session_not_found"} {
-		res := hn.do(http.MethodPost, "/api/conversations/cur/turns", map[string]any{"text": "x", "references": []map[string]string{{"kind": "conversation", "target": target}}})
+		res := hn.do(http.MethodPost, "/api/conversations/cur/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "x", "references": []map[string]string{{"kind": "conversation", "target": target}}})
 		var failure map[string]string
 		_ = json.Unmarshal(res.Body.Bytes(), &failure)
 		if res.Code/100 != 4 || failure["code"] != code {

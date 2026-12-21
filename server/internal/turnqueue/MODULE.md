@@ -12,6 +12,10 @@ For queues configured with snapshot persistence, save each edit and the start ma
 
 PostgreSQL editors take a transaction-scoped advisory lock for the session before reading the FIFO. This also serializes two first submissions when there are no rows to lock. A superseded worker discards its saved expectation only after becoming idle. Its next submission must still verify that the durable queue is empty.
 
+The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The transaction also records receipt changes. Unexpected row counts abort the edit.
+
+A shared file lock marks preparation of a request across controllers. Concurrent attempts can hold the same reservation. A receipt lookup checks for preparation before reading the committed receipt. Only a confirmed absence of both can report an absent request.
+
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
 The owning Server stops its shared edit poller before storage shutdown. It waits for accepted edits to settle outside the queue and registration locks. A client disconnect cannot cancel delivery. If shutdown interrupts a claimed steer before an answer arrives, preserve the intent for recovery and report the edit as unconfirmed. A confirmed join still commits.
@@ -54,7 +58,7 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
 
-On supported local filesystems the worker locks its unique claim before publishing a started head, including a reconnecting head restored before the pump starts. Process exit or exhausted terminal write retries release the lock and leave a marker for recovery. Startup checks the same execution lock before observing or replacing a started head. A missing marker still permits startup recovery for stores without locking. A lock read error defers the decision. The periodic scan skips busy local workers. A missing marker, an unreadable lock or a live owner cannot authorize periodic takeover. Recovery retires the abandoned marker after replacing or clearing the queue in a transaction.
+On supported local filesystems the worker locks its unique claim before publishing a started head, including a reconnecting head restored before the pump starts. Process exit or exhausted terminal write retries release the lock and leave a marker for recovery. Startup and periodic recovery require positive evidence that the owner exited. A missing marker or claim, an unavailable lock service or an unreadable payload leaves the queue untouched. The periodic scan skips busy local workers. Recovery retires the abandoned marker after replacing or clearing the queue in a transaction.
 
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 

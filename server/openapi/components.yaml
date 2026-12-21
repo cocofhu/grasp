@@ -1932,7 +1932,7 @@ schemas:
       serviceTier: {type: string, nullable: true}
   ConversationSubmitInput:
     type: object
-    nullable: true
+    required: [clientMessageId]
     properties:
       clientMessageId:
         type: string

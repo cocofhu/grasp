@@ -441,7 +441,7 @@ func (h *Handlers) ConversationReceipt(c *gin.Context) {
 		return
 	}
 	key := c.Param("clientMessageId")
-	if key == "" || !validClientMessageID(key) {
+	if !validClientMessageID(key) {
 		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
@@ -461,9 +461,6 @@ func (h *Handlers) RegisterProjects(routes gin.IRoutes) {
 }
 
 func validClientMessageID(id string) bool {
-	if id == "" {
-		return true
-	}
 	_, err := uuid.Parse(id)
-	return err == nil && len(id) <= 64
+	return err == nil && len(id) == 36
 }

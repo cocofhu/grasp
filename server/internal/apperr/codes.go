@@ -76,7 +76,6 @@ const (
 	CodexLoginFileInvalid          Code = "codex_login_file_invalid"
 	CodexLoginFileNoRefreshToken   Code = "codex_login_file_no_refresh_token"
 	CodexSignInUpstreamFailed      Code = "codex_sign_in_upstream_failed"
-	CommandContextShared           Code = "command_context_shared"
 	CommandHasAttachments          Code = "command_has_attachments"
 	CommitEmailInvalid             Code = "commit_email_invalid"
 	CommitNameInvalid              Code = "commit_name_invalid"
@@ -259,7 +258,6 @@ const (
 	TitleRequired           Code = "title_required"
 	TokenPricingInvalid     Code = "token_pricing_invalid"
 	TokenStatsTimeout       Code = "token_stats_timeout"
-	TurnChanged             Code = "turn_changed"
 	TurnNotFound            Code = "turn_not_found"
 	UploadFileRequired      Code = "upload_file_required"
 	UpstreamUnavailable     Code = "upstream_unavailable"
@@ -346,7 +344,6 @@ var codes = []Code{
 	CodexLoginFileInvalid,
 	CodexLoginFileNoRefreshToken,
 	CodexSignInUpstreamFailed,
-	CommandContextShared,
 	CommandHasAttachments,
 	CommitEmailInvalid,
 	CommitNameInvalid,
@@ -529,7 +526,6 @@ var codes = []Code{
 	TitleRequired,
 	TokenPricingInvalid,
 	TokenStatsTimeout,
-	TurnChanged,
 	TurnNotFound,
 	UploadFileRequired,
 	UpstreamUnavailable,

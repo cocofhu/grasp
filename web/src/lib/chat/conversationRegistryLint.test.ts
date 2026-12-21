@@ -1,10 +1,16 @@
 // @vitest-environment node
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 const cwd = fileURLToPath(new URL('../../..', import.meta.url))
 const eslint = new ESLint({ cwd })
+
+// ESLint loads the full plugin graph lazily. Load it once in suite setup
+// so the first rule assertion has the same work as subsequent assertions.
+beforeAll(async () => {
+  await eslint.calculateConfigForFile('src/components/chat/ConversationWorkspace.vue')
+})
 
 async function lintRegistryImports(filePath: string, code: string) {
   const [result] = await eslint.lintText(`

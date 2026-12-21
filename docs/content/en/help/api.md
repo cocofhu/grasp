@@ -38,7 +38,7 @@ The following paths are relative to `/api/projects/{projectId}/spaces/{spaceId}`
 
 | Request | Purpose |
 | --- | --- |
-| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. Already prepared worktrees stay intact. |
+| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. The default workspace accepts a branch correction or removal of all failed checkouts. Only child workspaces accept `baseRef`. Omit unchanged fields. An empty `branch` selects the remote default for the root or automatic branch naming for a child. Previously prepared worktrees stay intact. |
 | `POST /setup` | Retry failed setup for a child checkout using its `repositoryId`. Running and successful jobs are left alone. |
 | `POST /review` | Send `repositoryId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
 | `POST /merge` | Supply the same `repositoryId`, `targetId` and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
@@ -54,7 +54,7 @@ Keep the same `requestId` when retrying a creation request. HTTP 200 can include
 
 `POST /api/conversations` requires `projectId` and `agentName`. Omit `spaceId` to open an empty chat in the project’s default workspace. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/conversations/{id}`.
 
-1. For each message the user sends, call `POST /turns` with a distinct `clientMessageId`. The queue returns a server-assigned `userMsgId` and the pending count `waiting`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
+1. Every `POST /turns` request requires a UUID in `clientMessageId`, including inline steering. Use a new ID for each message and reuse the original ID and content when retrying. The queue returns a server-assigned `userMsgId` and the pending count `waiting`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
 2. `GET /messages` returns `messages` in chronological order and a `hasMore` flag. The default page contains up to 20 messages, with a maximum limit of 100. If `hasMore` is true, pass the first message ID as `cursor` to fetch earlier messages.
 3. Use `GET /artifacts` and `GET /preview` for the chat's own artifacts and preview. `GET /changes` shows files in its workspace. Other chats using that directory may have contributed changes.
 

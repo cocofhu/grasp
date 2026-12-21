@@ -42,13 +42,11 @@ func leaveAbandonedHead(t *testing.T, s *Service, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims := store.Claims(); claims != nil {
-		release, err := claims.HoldClaim(head.Claim)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer release(false)
+	release, err := store.Claims().HoldClaim(head.Claim)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer release(false)
 	if err := store.Save(id, rows); err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +179,7 @@ func TestConversationRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T)
 	if err := conversation.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{{ID: "turn-unwritten", Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
+	leaveAbandonedHead(t, conversation, row.ID)
 	// Lose one ordinary queue read at each startup stage.
 	var failNext atomic.Bool
 	failNext.Store(true)
@@ -219,8 +218,8 @@ func TestConversationRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	payload, _ := json.Marshal(&conversationTurn{ID: "q", Text: "queued"})
 	for _, id := range []string{"conversation-closed", "conversation-error", "conversation-deleted"} {
+		payload, _ := json.Marshal(&conversationTurn{ID: id + "-q", Text: "queued"})
 		if err := conversation.runtime.PendingStore().Save(id, []turnqueue.PendingTurn{{ID: id + "-q", Payload: payload}}); err != nil {
 			t.Fatal(err)
 		}

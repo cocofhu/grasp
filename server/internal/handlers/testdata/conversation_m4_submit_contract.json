@@ -112,8 +112,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
-      "code": "content_required",
-      "message": "message is empty"
+      "code": "client_message_id_invalid",
+      "message": "clientMessageId must be a UUID"
     }
   },
   "embed_steer_joins": {

@@ -3,6 +3,7 @@
 package turnqueue
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -51,7 +54,7 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release(true)
-	for id, payload := range map[string][]byte{"owner": held, "lost": lost, "old": []byte("{}"), "waiting": lost} {
+	for id, payload := range map[string][]byte{"owner": held, "lost": lost, "waiting": lost} {
 		if err := store.Save(id, []PendingTurn{{ID: id, Started: id != "waiting", Payload: payload}}); err != nil {
 			t.Fatal(err)
 		}
@@ -83,9 +86,10 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 	for _, tc := range []struct {
 		payload []byte
 		want    bool
-	}{{held, false}, {lost, true}, {[]byte(`{"Claim":"missing"}`), true}, {[]byte("{}"), true}} {
-		if got, err := store.CanRestoreAtStartup(tc.payload); err != nil || got != tc.want {
-			t.Fatalf("startup eligibility for %s = %v, %v", tc.payload, got, err)
+		wantErr bool
+	}{{held, false, false}, {lost, true, false}, {[]byte(`{"Claim":"missing"}`), false, true}, {[]byte("{}"), false, true}, {[]byte("{"), false, true}} {
+		if got, err := store.Abandoned(tc.payload); (err != nil) != tc.wantErr || got != tc.want {
+			t.Fatalf("takeover eligibility for %s = %v, %v", tc.payload, got, err)
 		}
 	}
 	store.RetireClaim(held)
@@ -94,13 +98,15 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 		t.Fatal("live owner lost its marker")
 	}
 	store.RetireClaim(lost)
-	check("")
-	if store.Abandoned([]byte("{")) || store.Abandoned(lost) {
-		t.Fatal("invalid claim authorized takeover")
+	if found, err := store.AbandonedSessions(func(string) bool { return false }); len(found) != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing marker allowed discovery: %v %v", found, err)
 	}
 	var disabled *PendingStore
-	if keys, err := disabled.AbandonedSessions(nil); err != nil || keys != nil || disabled.Abandoned(lost) {
+	if keys, err := disabled.AbandonedSessions(nil); err != nil || keys != nil {
 		t.Fatal("disabled store reported abandoned work")
+	}
+	if ok, err := disabled.Abandoned(lost); err == nil || ok {
+		t.Fatal("disabled store authorized recovery")
 	}
 	disabled.RetireClaim(lost)
 }
@@ -128,5 +134,151 @@ func TestActivationReleasesClaimOnPersistenceRetry(t *testing.T) {
 	h.waitIdle(t)
 	if attempts.Load() != 3 || released.Load() != 2 || !slices.Equal(h.ran, []string{"one"}) {
 		t.Fatalf("attempts=%d released=%d executions=%v", attempts.Load(), released.Load(), h.ran)
+	}
+}
+
+func TestOwnershipRequiresMatchingActivation(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	for _, tc := range []struct {
+		payload, claim string
+		want           bool
+	}{
+		{`{"ID":"turn"}`, "", false},
+		{`{"ID":"other","Claim":"owner"}`, "owner", false},
+		{`{"ID":"turn","Claim":"owner"}`, "old", false},
+		{`{"ID":"turn","Claim":"owner"}`, "owner", true},
+	} {
+		if err := store.Save("chat", []PendingTurn{{ID: "turn", Started: true, Payload: []byte(tc.payload)}}); err != nil {
+			t.Fatal(err)
+		}
+		if owned, err := OwnsTurn(db, "chat", "turn", tc.claim); err != nil || owned != tc.want {
+			t.Fatalf("ownership for %s with %q: %v %v", tc.payload, tc.claim, owned, err)
+		}
+	}
+}
+
+type activationInput struct {
+	ID, Claim string
+}
+
+// Lose the COMMIT response on activation, then fail only the verification
+// reads. The transaction's own locked read must still reach the database.
+func activationQueue(t *testing.T, outage func(int32) bool, rollback bool) (*Session[activationInput], *PendingStore, *atomic.Int32) {
+	t.Helper()
+	db := databasetest.TemporarySQLite(t)
+	conn, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewPendingStore(db)
+	if err := store.Save("chat", []PendingTurn{{ID: "turn", Payload: []byte(`{"ID":"turn","Claim":"owner"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	writer := db.Session(&gorm.Session{NewDB: true, Context: t.Context()})
+	pool := &lostAckPool{DB: conn, rollback: rollback}
+	writer.Statement.ConnPool = pool
+	var reads, calls atomic.Int32
+	if err := writer.Callback().Query().Before("gorm:query").Register("test:activation_disconnect", func(tx *gorm.DB) {
+		if tx.Statement.ConnPool == pool && outage != nil && outage(reads.Add(1)) {
+			_ = tx.AddError(errors.New("verification read unavailable"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fenced := NewPendingStore(writer).Fenced()
+	saved, err := store.ReadQueue(t.Context(), "chat", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fenced.Expect(saved)
+	queue := New(Config[activationInput]{
+		View:       func(q activationInput) ItemView { return ItemView{ID: q.ID} },
+		Execute:    func(context.Context, activationInput) (bool, error) { calls.Add(1); return false, nil },
+		Publish:    func(string, map[string]any) {},
+		HoldActive: func(q activationInput) (func(bool), error) { return store.Claims().HoldClaim(q.Claim) },
+		Persist:    Persister(fenced, "chat", func(q activationInput) string { return q.ID }),
+	})
+	return queue, store, &calls
+}
+
+func TestActivationAfterLostCommitResponse(t *testing.T) {
+	for _, failures := range []int{1, 100} {
+		t.Run(fmt.Sprintf("failed_reads_%d", failures), func(t *testing.T) {
+			queue, store, calls := activationQueue(t, func(n int32) bool { return int(n) <= failures }, false)
+			queue.Restore([]activationInput{{ID: "turn", Claim: "owner"}})
+			waitFor(t, queue.Idle)
+			rows, err := store.ReadQueue(t.Context(), "chat", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if failures == 1 {
+				if calls.Load() != 1 || len(rows) != 0 {
+					t.Fatalf("calls=%d remaining=%d", calls.Load(), len(rows))
+				}
+			} else {
+				if calls.Load() != 0 || len(rows) != 1 || !rows[0].Started {
+					t.Fatalf("unverified activation executed or lost: calls=%d rows=%v", calls.Load(), rows)
+				}
+				if ok, err := store.Abandoned(rows[0].Payload); err != nil || !ok {
+					t.Fatalf("recovery blocked: abandoned=%v err=%v", ok, err)
+				}
+				store.RetireClaim(rows[0].Payload)
+			}
+			if _, err := store.Claims().ClaimAbandoned("owner"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("claim leaked after settlement: %v", err)
+			}
+		})
+	}
+}
+
+func TestUnpublishedActivationRetiresOnlyItsOwnClaim(t *testing.T) {
+	queue, store, _ := activationQueue(t, nil, true)
+	state := persistState[activationInput]{active: activationInput{ID: "turn", Claim: "owner"}, hasActive: true}
+	if err := queue.persistClaimed(state); err == nil || errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("rollback not recognized: %v", err)
+	}
+	if _, err := store.Claims().ClaimAbandoned("owner"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rolled back activation leaked claim: %v", err)
+	}
+	release, err := store.Claims().HoldClaim("peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release(true)
+	if err := store.Save("chat", []PendingTurn{{ID: "turn", Started: true, Payload: []byte(`{"ID":"turn","Claim":"peer"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.persistClaimed(state); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("stale activation: %v", err)
+	}
+	if abandoned, err := store.Claims().ClaimAbandoned("peer"); err != nil || abandoned {
+		t.Fatalf("peer claim was retired: %v %v", abandoned, err)
+	}
+}
+
+func TestUnverifiedAppendKeepsPublishedActivationRecoverable(t *testing.T) {
+	queue, store, _ := activationQueue(t, func(n int32) bool { return n > 1 }, false)
+	state := persistState[activationInput]{active: activationInput{ID: "turn", Claim: "owner"}, hasActive: true}
+	if err := queue.persistClaimed(state); err != nil {
+		t.Fatal(err)
+	}
+	state.pending = []activationInput{{ID: "second", Claim: "waiting"}}
+	if err := queue.persistClaimed(state); !errors.Is(err, errCommitUnverified) {
+		t.Fatalf("expected unverified append, got %v", err)
+	}
+	// The terminal edit cannot clear the waiter that committed unseen.
+	if err := queue.persistClaimed(persistState[activationInput]{}); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("stale terminal edit: %v", err)
+	}
+	if err := queue.persistClaimed(state); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("stale checkpoint: %v", err)
+	}
+	saved, err := store.ReadQueue(t.Context(), "chat", true)
+	if err != nil || len(saved) != 2 || !saved[0].Started || saved[1].ID != "second" {
+		t.Fatalf("lost durable snapshot: %v %v", saved, err)
+	}
+	if abandoned, err := store.Abandoned(saved[0].Payload); err != nil || !abandoned {
+		t.Fatalf("cannot recover after uncertain append: %v %v", abandoned, err)
 	}
 }

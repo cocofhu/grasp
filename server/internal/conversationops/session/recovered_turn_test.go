@@ -60,14 +60,14 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 		t.Fatal(err)
 	}
 	const turnID = "request"
-	payload, err := json.Marshal(&conversationTurn{ID: turnID, Text: "prepare report"})
+	payload, err := json.Marshal(&conversationTurn{ID: turnID, Claim: "owner", Text: "prepare report"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := old.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{{ID: turnID, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: turnID, Text: "prepare report"}, time.Now(), nil); err != nil {
+	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: turnID, Claim: "owner", Text: "prepare report"}, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 7}
@@ -75,6 +75,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 		t.Fatal(err)
 	}
 	g := &recoveringGuest{ProjectRuntime: sbx, entered: make(chan string, 1), proceed: make(chan struct{}), result: result}
+	leaveAbandonedHead(t, old, row.ID)
 	restarted := New(db, old.sbx, old.agents, old.repositories)
 	restarted.SetProjects(old.projects, g)
 	return restarted, row, g
@@ -165,12 +166,11 @@ func checkRecoveredScope(t *testing.T, svc *Service, row conversationschema.Conv
 		t.Fatalf("bad recovered scope: %+v %v", turn, err)
 	}
 	svc.ArtifactDelivered(turn, models.ArtifactAttachment{ArtifactID: "report", Revision: 7})
-	if id := svc.PreviewActiveTurnID(row.ID); id != turn.TurnID {
-		t.Fatalf("preview selected turn %q", id)
-	}
-	reply, busy := svc.previewLiveReply(row.ID)
-	if !busy || (reply != nil) != live || (live && (reply.text != "recovered" || reply.id != "live:request")) {
-		t.Fatalf("unexpected live reply: %+v, busy=%v", reply, busy)
+	chat := svc.lookup(row.ID)
+	chat.mu.Lock()
+	defer chat.mu.Unlock()
+	if !chat.events.Empty() != live || (live && (chat.reply.Text() != "recovered" || chat.turnID != turn.TurnID)) {
+		t.Fatalf("unexpected live reply: %q, turn=%s", chat.reply.Text(), chat.turnID)
 	}
 }
 
@@ -181,8 +181,8 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 			t.Fatalf("inactive operation %+v accepted", scope)
 		}
 	}
-	if got := svc.previewPending(row.ID); len(got) != 0 {
-		t.Errorf("preview returned a queue for an inactive session")
+	if queue := svc.findQueue(row.ID); queue != nil && len(queue.View().Pending) != 0 {
+		t.Errorf("inactive session has pending work")
 	}
 	for _, update := range []map[string]any{{"project_id": "other"}, {"project_id": row.ProjectID, "sandbox_id": 0}, {"status": models.ConversationStatusClosed}} {
 		if err := svc.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {

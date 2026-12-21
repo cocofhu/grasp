@@ -25,8 +25,6 @@ func (e *Error) APIError(status int) *apperr.Error {
 	switch e.Key {
 	case CommandAttachments:
 		code = apperr.CommandHasAttachments
-	case CommandSharedContext:
-		code = apperr.CommandContextShared
 	case CommandSkillRequired:
 		code = apperr.SkillRequired
 	case CommandSkillUnknown:

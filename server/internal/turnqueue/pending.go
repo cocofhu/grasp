@@ -154,8 +154,8 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	if !p.enabled() {
 		return nil
 	}
-	fields := []string{"id", "created_at", "started"}
-	if policy != nil || p.fenced {
+	fields := []string{"id", "position", "started"}
+	if policy != nil || p.fenced || len(turns) != 0 {
 		fields = append(fields, "payload")
 	}
 	var staged bool
@@ -164,16 +164,14 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 			return err
 		}
 		var existing []turnqueueschema.ChatPendingTurn
-		query := tx.Select(fields).Where("session_id = ?", key)
-		if policy != nil || p.fenced {
-			query = query.Order("position asc").Clauses(clause.Locking{Strength: "UPDATE"})
-		}
+		query := tx.Select(fields).Where("session_id = ?", key).
+			Order("position asc").Clauses(clause.Locking{Strength: "UPDATE"})
 		if err := query.Find(&existing).Error; err != nil {
 			return err
 		}
 		if p.fenced {
 			if !samePending(existing, p.expected) {
-				return ErrQueueReplaced
+				return snapshotConflict(existing, p.expected, turns)
 			}
 			// A dispatch checkpoint can validate ownership without changing
 			// the payload. Avoid rewriting the entire FIFO in this case.
@@ -190,8 +188,8 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	// A failed COMMIT acknowledgement can follow a successful write. The
 	// session still serializes edits, so verify this exact snapshot before
 	// deciding whether a caller must retry.
-	if err != nil && staged && p.matches(key, turns) {
-		err = nil
+	if err != nil && staged {
+		err = p.verifyCommit(key, turns, err)
 	}
 	if err == nil && p.fenced {
 		p.Expect(turns)
@@ -215,7 +213,7 @@ func (p *PendingStore) applyQueueEdit(tx *gorm.DB, key string, existing []turnqu
 	// the locking read found no rows. Confirm the queue really is empty
 	// before acknowledging cancellation or committing transcript changes.
 	if policy == nil || len(existing) != 0 {
-		if err := replacePendingTurns(tx, key, existing, turns); err != nil {
+		if err := syncPendingTurns(tx, key, existing, turns); err != nil {
 			return err
 		}
 	}
@@ -225,55 +223,46 @@ func (p *PendingStore) applyQueueEdit(tx *gorm.DB, key string, existing []turnqu
 	return nil
 }
 
-// replacePendingTurns preserves enqueue times and creates receipts only for
-// new requests. Both writes belong to the caller's queue transaction.
-func replacePendingTurns(tx *gorm.DB, key string, existing []turnqueueschema.ChatPendingTurn, turns []PendingTurn) error {
-	enqueued := make(map[string]time.Time, len(existing))
-	for _, row := range existing {
-		enqueued[row.ID] = row.CreatedAt
-	}
-	if err := tx.Where("session_id = ?", key).
-		Delete(&turnqueueschema.ChatPendingTurn{}).Error; err != nil {
-		return err
-	}
-	if len(turns) == 0 {
-		return nil
-	}
-	now := time.Now()
-	rows := make([]turnqueueschema.ChatPendingTurn, 0, len(turns))
-	for i, t := range turns {
-		at, ok := enqueued[t.ID]
-		if !ok {
-			at = now
-			if t.RequestID != "" {
-				// Insert before replacing the FIFO, in this same transaction.
-				receipt := turnqueueschema.ChatReceipt{SessionID: key, RequestID: t.RequestID, TurnID: t.ID, Digest: t.Digest}
-				if err := tx.Create(&receipt).Error; err != nil {
-					return err
-				}
-			}
+var errCommitUnverified = errors.New("could not verify queue commit")
+
+// The disconnect that lost COMMIT can also prevent its first verification.
+// Retry only the read. Never replay a transaction with an unknown outcome.
+func (p *PendingStore) verifyCommit(key string, turns []PendingTurn, commitErr error) error {
+	var readErr error
+	for attempt := range 3 {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
 		}
-		rows = append(rows, turnqueueschema.ChatPendingTurn{ID: t.ID, SessionID: key,
-			Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
+		var match bool
+		match, readErr = p.compareSnapshot(key, turns)
+		if readErr == nil {
+			if match {
+				return nil
+			}
+			return commitErr
+		}
 	}
-	if err := tx.Create(&rows).Error; err != nil {
-		return err
-	}
-	return recordStandaloneSteer(tx, key, existing, turns[0])
+	return errors.Join(errCommitUnverified, commitErr, readErr)
 }
 
 func (p *PendingStore) matches(key string, turns []PendingTurn) bool {
+	match, err := p.compareSnapshot(key, turns)
+	return err == nil && match
+}
+
+func (p *PendingStore) compareSnapshot(key string, turns []PendingTurn) (bool, error) {
 	var rows []turnqueueschema.ChatPendingTurn
 	err := p.db.Where("session_id = ?", key).Order("position asc").Find(&rows).Error
-	return err == nil && samePending(rows, turns)
+	return samePending(rows, turns), err
 }
+
 func samePending(rows []turnqueueschema.ChatPendingTurn, turns []PendingTurn) bool {
 	if len(rows) != len(turns) {
 		return false
 	}
 	for i, row := range rows {
 		expected := turns[i]
-		if row.ID != expected.ID || row.Started != expected.Started || !bytes.Equal(row.Payload, expected.Payload) {
+		if row.Position != i || row.ID != expected.ID || row.Started != expected.Started || !bytes.Equal(row.Payload, expected.Payload) {
 			return false
 		}
 	}
@@ -304,7 +293,7 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 	}
 	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
 	if !withPayload {
-		db = db.Select("id", "started")
+		db = db.Select("id", "position", "started")
 	}
 	var rows []turnqueueschema.ChatPendingTurn
 	if err := db.Where("session_id = ?", key).Order("position asc").Find(&rows).Error; err != nil {
@@ -312,6 +301,9 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 	}
 	turns := make([]PendingTurn, len(rows))
 	for i, row := range rows {
+		if row.Position != i {
+			return nil, errors.New("invalid stored queue order")
+		}
 		turns[i] = pendingTurn(row)
 	}
 	return turns, nil
@@ -508,17 +500,9 @@ func OwnsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {
 }
 
 func ownsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {
-	var pending turnqueueschema.ChatPendingTurn
-	err := tx.Select("payload").Where("session_id = ? AND id = ? AND started = ?", sessionID, turnID, true).Take(&pending).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	saved, err := readActiveClaim(tx, sessionID, turnID)
+	if errors.Is(err, ErrQueueReplaced) {
 		return false, nil
 	}
-	if err != nil {
-		return false, err
-	}
-	var saved struct{ Claim string }
-	if err := json.Unmarshal(pending.Payload, &saved); err != nil {
-		return false, err
-	}
-	return saved.Claim == claim, nil
+	return err == nil && claim != "" && saved == claim, err
 }

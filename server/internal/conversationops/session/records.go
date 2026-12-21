@@ -2,8 +2,6 @@ package session
 
 import (
 	"context"
-	"encoding/json"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -75,41 +73,6 @@ func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, tu
 	var out []models.ArtifactAttachment
 	for _, file := range deliveries {
 		out = append(out, conversationrecords.MessageAttachment(file))
-	}
-	return out, err
-}
-
-// ConversationPreviewMessage carries the stored values used by the shared transcript.
-type ConversationPreviewMessage struct {
-	ID            string
-	Role          models.ConversationMessageRole
-	Content       string
-	Status        models.ConversationMessageStatus
-	CreatedAt     time.Time
-	Annotations   []models.ReactAnnotation
-	Images        []models.PromptImage
-	References    []models.MessageReference
-	Events        []json.RawMessage
-	Execution     *models.ChatExecution
-	Usage         *models.TokenUsage
-	UsageByModel  models.TokenUsageByModel
-	DurationMs    int64
-	PreviewShared bool
-}
-
-func (s *conversationRows) previewMessages(id, user string) ([]ConversationPreviewMessage, error) {
-	rows, err := s.Messages(id, user)
-	if rows == nil {
-		return nil, err
-	}
-	out := make([]ConversationPreviewMessage, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, ConversationPreviewMessage{
-			ID: row.ID, Role: row.Role, Content: row.Content, Status: row.Status, CreatedAt: row.CreatedAt,
-			Annotations: row.Annotations, Images: row.Images, References: row.References, Events: row.Events,
-			Execution: row.Execution, Usage: row.Usage, UsageByModel: row.UsageByModel, DurationMs: row.DurationMs,
-			PreviewShared: row.PreviewShared,
-		})
 	}
 	return out, err
 }

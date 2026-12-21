@@ -17,7 +17,7 @@ func TestForwardAdmissionRequiresUnsettledKeyForReroute(t *testing.T) {
 	p := NewPendingStore(db)
 	ctx := t.Context()
 	const key = admissionKey("request")
-	head := PendingTurn{ID: "head", Started: true, Payload: []byte(`{"Claim":"new"}`)}
+	head := PendingTurn{ID: "head", Started: true, Payload: []byte(`{"ID":"head","Claim":"new"}`)}
 	if err := p.Save("session", []PendingTurn{head}); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestForwardAdmissionBeforePublishingPayload(t *testing.T) {
 	if _, remote, err := p.ForwardAdmission(ctx, "session", key, encode); !remote || err == nil || errors.Is(err, failed) {
 		t.Fatalf("invalid claim should block forwarding before encoding: %v %v", remote, err)
 	}
-	head.Payload = []byte(`{"Claim":"current"}`)
+	head.Payload = []byte(`{"ID":"head","Claim":"current"}`)
 	if err := p.Save("session", []PendingTurn{head}); err != nil {
 		t.Fatal(err)
 	}

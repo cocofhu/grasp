@@ -58,7 +58,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 A worker must own the saved turn before it can persist input, dispatch to the agent or settle the result. Recovery can replace that claim. The previous worker then stops without changing the new owner’s transcript. Recovery clears a stale queue only if the saved entries still match the snapshot it inspected.
 
-After startup, each recovery sweep also checks for queues committed before another controller could start a worker. Discovery skips local workers. For a started head, periodic recovery requires evidence that the owning process exited. It checks the exact claim again on the snapshot used for takeover. Losing the conditional write leaves the peer in charge. Controllers must share the payload store and its advisory file locks for this detection.
+After startup, each recovery sweep also checks for queues committed before another controller could start a worker. Discovery skips local workers. At startup and on subsequent sweeps a started head requires positive evidence that the owning process exited. A missing marker, an invalid claim or a malformed queue defers the whole session. All entries must decode and match their stored IDs before recovery settles any turn. It checks the exact claim again on the snapshot used for takeover. Losing the conditional write leaves the peer in charge. Controllers must share the payload store and its advisory file locks for this detection.
 
 Ordinary prompts retain a durable `Preparing` marker through sandbox startup. A replacement worker checks cancellation and the transcript after acquiring the queue. It can finish preparing a saved input until the dispatch checkpoint clears the marker. It never replays a dispatched prompt. Turn status reads the persisted queue before the transcript so every controller sees acknowledged waiters and a terminal reply takes precedence.
 
@@ -88,7 +88,7 @@ For cancellation, a peer can discard an undispatched input only if the durable s
 
 The executing worker checks the original chat version and workspace lock when admitting a peer input. Close and startup cleanup preserve a live reply writer until it commits its terminal state.
 
-An inline steer without a client request ID gets a private receipt key before admission. The key travels with the queued input across controllers and restarts. It lets the submitter read the outcome after the queue drains and stays out of client events. Each unkeyed submission is independent. To retry an interrupted request, supply the same client ID from the first attempt onward.
+Every HTTP submission, including an inline steer, requires a client-generated UUID. The session and UUID identify one receipt. Retry an interrupted submission with the original ID and content. The receipt remains authoritative after the queue drains or the worker changes.
 
 An inline steer must respect the recorded handoff prompt before admission.
 A conflict leaves no waiter or request receipt. Permanent deletion and

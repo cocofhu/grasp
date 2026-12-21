@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
@@ -237,7 +239,7 @@ func TestPeerSubscriptionDetectsChangesBetweenEmptyQueues(t *testing.T) {
 			if change == "short turn" {
 				field = "historyChanged"
 				owner.SetChatterForTest(newRestoreChat(false))
-				if _, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: "short"}); err != nil {
+				if _, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "short"}); err != nil {
 					t.Fatal(err)
 				}
 				waitFor(t, "short turn persisted", owner.findQueue(row.ID).Idle)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
@@ -46,7 +47,7 @@ import (
 // number of turns ahead of it. References only come from refs; the text is
 // never parsed for @.
 func (s *Service) SendWithReferences(id, user, text string, images []models.PromptImage, refs []refapi.ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
-	result, err := s.QueueTurn(id, user, conversationopsapi.TurnInput{Text: text, Images: images, References: refs, Annotations: picks})
+	result, err := s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Images: images, References: refs, Annotations: picks})
 	return result.Waiting, err
 }
 
@@ -340,7 +341,7 @@ func startWithMessage(t *testing.T, s *Service, text string) (*ConversationView,
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.QueueTurn(v.ID, "alice", conversationopsapi.TurnInput{Text: text})
+	_, err = s.QueueTurn(v.ID, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text})
 	return v, err
 }
 

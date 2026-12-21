@@ -22,7 +22,6 @@ const (
 	AnnotationUnbound       Key = "annotation.unbound"
 
 	CommandAttachments   Key = "command.attachments"
-	CommandSharedContext Key = "command.shared_context"
 	CommandSkill         Key = "command.skill"
 	CommandSkillRequired Key = "command.skill_required"
 	CommandSkillUnknown  Key = "command.skill_unknown"

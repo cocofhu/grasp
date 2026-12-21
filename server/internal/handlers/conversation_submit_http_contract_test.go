@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -58,7 +60,9 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	browser := func(id string) string { return "/api/conversations/" + id + "/turns" }
 	embed := "/embed-api/conversations/" + session.ID + "/turns"
 	valid := m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
-	body := func(text string) map[string]any { return map[string]any{"text": text} }
+	body := func(text string) map[string]any {
+		return map[string]any{"clientMessageId": uuid.NewString(), "text": text}
+	}
 	contract.request("browser_malformed", http.MethodPost, browser(session.ID), "bad body", 400)
 	contract.request("browser_empty", http.MethodPost, browser(session.ID), body(" \t"), 400)
 	contract.request("browser_missing_owner", http.MethodPost, browser("private"), body("keep private"), 404)
@@ -67,7 +71,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	contract.request("browser_recovering", http.MethodPost, browser(recoverID), body("retry later"), 503)
 	contract.request("browser_bad_command", http.MethodPost, browser(session.ID), body("/skill"), 400)
 	contract.request("browser_missing_reference", http.MethodPost, browser(session.ID), map[string]any{
-		"text": "with ref", "references": []map[string]any{{"kind": "conversation", "target": "missing-reference"}},
+		"clientMessageId": uuid.NewString(), "text": "with ref", "references": []map[string]any{{"kind": "conversation", "target": "missing-reference"}},
 	}, 404)
 	contract.record("embed_anonymous", hn.doEmbed(http.MethodPost, embed, body("no token"), nil), 401)
 	contract.record("embed_null", hn.doEmbed(http.MethodPost, embed, nil, valid), 400)

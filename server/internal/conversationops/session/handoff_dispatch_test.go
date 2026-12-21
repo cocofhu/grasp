@@ -155,7 +155,7 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 		assertCompletedHandoff(t, restarted, id, source.UserID, prompt, append(before.seen(), after.seen()...))
 		return
 	}
-	assertSettledHandoffRows(t, s.db, 1)
+	assertSettledHandoffRows(t, s.db, 1, 1)
 	rows, err := restarted.Messages(id, source.UserID)
 	if err != nil || len(rows) != 2 || rows[0].ID != turn.ID || rows[0].Status != models.ConversationMessageStatusStopped ||
 		rows[1].TurnID != turn.ID || rows[1].Status != models.ConversationMessageStatusStopped || len(after.seen()) != 0 {
@@ -225,7 +225,9 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	}
 	resumed()
 	waitFor(t, "winner completed", restarted.findQueue(id).Idle)
-	assertCompletedHandoff(t, restarted, id, source.UserID, "review", after.seen())
+	// Removing the follow-up must preserve its receipt as well as the handoff's.
+	assertSettledHandoffRows(t, s.db, 1, 2)
+	assertHandoffTranscript(t, restarted, id, source.UserID, "review", after.seen())
 }
 
 func TestOtherControllerCancelsBeforeAndAfterHandoffDispatch(t *testing.T) {

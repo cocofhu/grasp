@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
@@ -52,7 +53,7 @@ func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
 	s, row := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
 	send := func(text string) string {
 		t.Helper()
-		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text})
+		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +195,7 @@ func TestNextModelChangeDuringBindKeepsCurrentPrompt(t *testing.T) {
 	if err != nil || current.AppliedModelID == "aux2" || current.CurrentModelID != "aux2" {
 		t.Fatalf("next choice was not kept separate from applied model: %v", err)
 	}
-	if _, err := s.QueueTurn(src.ID, src.UserID, conversationopsapi.TurnInput{Text: "next task"}); err != nil {
+	if _, err := s.QueueTurn(src.ID, src.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "next task"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "next turn", s.findQueue(src.ID).Idle)
@@ -227,7 +228,7 @@ func TestRouteChangedBeforeAdmissionIsResolvedAgain(t *testing.T) {
 	insertConversationModelConfig(t, s.db)
 	guest := &changeRouteBeforeBind{ProjectRuntime: s.env, service: s}
 	s.env = guest
-	if _, err := s.QueueTurn(src.ID, src.UserID, conversationopsapi.TurnInput{Text: "only once"}); err != nil {
+	if _, err := s.QueueTurn(src.ID, src.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "only once"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "settled", s.findQueue(src.ID).Idle)
@@ -291,7 +292,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 		v, err := s.Load(srcID)
 		return err == nil && v.Status == models.ConversationStatusRunning
 	})
-	_, err = s.QueueTurn(srcID, "alice", conversationopsapi.TurnInput{Text: "ask"})
+	_, err = s.QueueTurn(srcID, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "ask"})
 	if err != nil {
 		t.Fatal(err)
 	}

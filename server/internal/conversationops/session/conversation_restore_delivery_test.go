@@ -37,7 +37,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	const id = "request"
-	raw, err := json.Marshal(&conversationTurn{ID: id, Text: "report"})
+	raw, err := json.Marshal(&conversationTurn{ID: id, Claim: "owner", Text: "report"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: id, Text: "report"}, start, nil); err != nil {
+	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: id, Claim: "owner", Text: "report"}, start, nil); err != nil {
 		t.Fatal(err)
 	}
 	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 3}
@@ -54,11 +54,12 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	if finished {
-		result := conversationturn.TurnResult{Status: models.ConversationMessageStatusOK, Text: "ready"}
+		result := conversationturn.TurnResult{Claim: "owner", Status: models.ConversationMessageStatusOK, Text: "ready"}
 		if err := old.SaveTurnResult(row.ID, id, start, result, old.deliveredTurnFiles); err != nil {
 			t.Fatal(err)
 		}
 	}
+	leaveAbandonedHead(t, old, row.ID)
 	restarted := New(db, old.sbx, old.agents, old.repositories)
 	restarted.SetChatterForTest(newRestoreChat(false))
 	if !finished {

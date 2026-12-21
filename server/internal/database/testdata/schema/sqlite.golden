@@ -144,7 +144,6 @@ table "conversation_messages"
   column "id" type="TEXT" nullable=true default=none
   column "images" type="TEXT" nullable=true default=none
   column "message_references" type="TEXT" nullable=true default=none
-  column "preview_shared" type="numeric" nullable=true default=none
   column "questions" type="TEXT" nullable=true default=none
   column "role" type="TEXT" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none

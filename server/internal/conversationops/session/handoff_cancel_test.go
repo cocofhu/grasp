@@ -82,6 +82,9 @@ func savedHandoffForRecovery(t *testing.T, marker *string, status models.Convers
 	if err := s.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{active}); err != nil {
 		t.Fatal(err)
 	}
+	if started {
+		leaveAbandonedHead(t, s, row.ID)
+	}
 
 	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
@@ -105,9 +108,9 @@ func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Sessi
 	t.Helper()
 	setGrants(t, s, "agent_handoff")
 	var blocked, released atomic.Bool
-	if err := s.db.Callback().Create().Before("gorm:create").Register("test:block-dispatch", func(tx *gorm.DB) {
-		rows, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn)
-		if ok && len(*rows) > 0 && (*rows)[0].Started && !released.Load() {
+	if err := s.db.Callback().Update().Before("gorm:update").Register("test:block-dispatch", func(tx *gorm.DB) {
+		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatPendingTurn)
+		if ok && row.Started && !released.Load() {
 			blocked.Store(true)
 			_ = tx.AddError(errors.New("cannot mark turn started"))
 		}

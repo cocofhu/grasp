@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
@@ -26,7 +28,6 @@ func TestConversationCommandValidation(t *testing.T) {
 		{conversationTurn{Text: "/skill"}, "skill_required", chatcmd.ErrSkillRequired},
 		{conversationTurn{Text: "/skill ../private"}, "skill_not_found", nil},
 		{conversationTurn{Text: "/new", Images: []models.PromptImage{{Name: "draft"}}}, "command_has_attachments", chatcmd.ErrAttachments},
-		{conversationTurn{Text: "/new", PreviewShared: true}, "command_context_shared", chatcmd.ErrSharedContext},
 	} {
 		var rejection *ConversationError
 		err := conversation.prepareConversationCommand("agent", &tc.turn, false)
@@ -59,7 +60,7 @@ func TestContextCommandCannotFollowSessionRestart(t *testing.T) {
 			old.Records = gate
 			release := sync.OnceFunc(func() { close(gate.resume) })
 			defer release()
-			input := conversationopsapi.TurnInput{Text: "/" + cmd}
+			input := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "/" + cmd}
 			ack, err := old.QueueTurn(row.ID, row.UserID, input)
 			if err != nil {
 				t.Fatal(err)
@@ -80,6 +81,7 @@ func TestContextCommandCannotFollowSessionRestart(t *testing.T) {
 			if err != nil || states[ack.UserMsgID] != conversationapi.TurnAbsent {
 				t.Fatalf("old command left a transcript entry: %v, %v", states, err)
 			}
+			input.ClientMessageID = uuid.NewString()
 			if _, err := s.QueueTurn(row.ID, row.UserID, input); err != nil {
 				t.Fatal(err)
 			}
@@ -122,7 +124,7 @@ func TestRestartRestoresOnlyCurrentContextOnce(t *testing.T) {
 			s.SetChatterForTest(newRestoreChat(false))
 			send := func(text string) {
 				t.Helper()
-				if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text}); err != nil {
+				if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text}); err != nil {
 					t.Fatal(err)
 				}
 				waitFor(t, "queue drained", s.findQueue(row.ID).Idle)
@@ -159,7 +161,7 @@ func TestCancelledRestartKeepsContextForRetry(t *testing.T) {
 	s, row := readySource(t)
 	submit := func(text string) {
 		t.Helper()
-		if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text}); err != nil {
+		if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text}); err != nil {
 			t.Fatal(err)
 		}
 	}

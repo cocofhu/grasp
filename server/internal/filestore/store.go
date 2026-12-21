@@ -5,6 +5,7 @@
 package filestore
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -102,38 +103,47 @@ func (s *Store) Open(ctx context.Context, ref string) (io.ReadSeekCloser, error)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	f, _, err := s.open(ctx, ref)
+	return f, err
+}
+
+func (s *Store) open(ctx context.Context, ref string) (io.ReadSeekCloser, string, error) {
 	archive, _, digest, err := parseRef(ref)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
 	}
 	f, err := s.backend.Open(ctx, archive, digest)
 	if err != nil {
-		return nil, fmt.Errorf("file unavailable (%s): %w", digest, err)
+		return nil, "", fmt.Errorf("file unavailable (%s): %w", digest, err)
 	}
-	return f, nil
+	return f, digest, nil
 }
 
 func (s *Store) Read(ctx context.Context, ref string) ([]byte, error) {
-	f, err := s.Open(ctx, ref)
-	if err != nil {
+	var data bytes.Buffer
+	if err := s.copyVerified(ctx, ref, &data); err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(readctx.Wrap(ctx, f))
+	return data.Bytes(), nil
 }
 
 func (s *Store) Verify(ctx context.Context, ref string) error {
-	_, digest, err := Parse(ref)
-	if err != nil {
-		return err
-	}
-	f, err := s.Open(ctx, ref)
+	return s.copyVerified(ctx, ref, io.Discard)
+}
+
+// A damaged payload can still be valid JSON. Check the exact bytes read
+// from this handle before exposing them to a serializer or recovery worker.
+func (s *Store) copyVerified(ctx context.Context, ref string, dst io.Writer) error {
+	f, digest, err := s.open(ctx, ref)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
 	h := sha256.New()
-	if _, err = io.Copy(h, readctx.Wrap(ctx, f)); err != nil {
+	if _, err = io.Copy(dst, io.TeeReader(readctx.Wrap(ctx, f), h)); err != nil {
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != digest {
@@ -149,6 +159,9 @@ type ClaimStore interface {
 	HoldClaim(key string) (func(retire bool), error)
 	// A missing marker returns an error matching fs.ErrNotExist.
 	ClaimAbandoned(key string) (bool, error)
+	// Concurrent attempts share an in-flight marker until the last exits.
+	HoldPreparation(key string) (func(), error)
+	Preparing(key string) (bool, error)
 }
 
 // Claims returns nil for providers without process-lifetime locking.

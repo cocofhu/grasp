@@ -6,7 +6,6 @@ import (
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/conversationops/session"
-	"github.com/cocofhu/grasp/internal/models"
 	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/turnqueue"
@@ -18,7 +17,6 @@ type Conversation interface {
 	ConversationResidents
 	ConversationTranscript
 	ConversationTurnQueue
-	ConversationPreview
 	ConversationModels
 }
 
@@ -59,17 +57,6 @@ type ConversationTurnQueue interface {
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error
 	SteerQueued(ctx context.Context, id string, user string, turnID string) (turnqueue.SteerOutcome, error)
-}
-
-// ConversationPreview serves the session chat shown in app previews.
-type ConversationPreview interface {
-	CancelPreviewTurn(id string, user string, turnID string) error
-	PreviewActiveTurnID(id string) string
-	PreviewLiveReply(id string) (*session.ConversationPreviewMessage, bool)
-	PreviewMessageAttachments(sessionID string, messageID string) []models.PromptImage
-	PreviewPending(id string) []session.ConversationPreviewMessage
-	PreviewTranscript(id string, user string) ([]session.ConversationPreviewMessage, bool, error)
-	SendPreview(id string, user string, text string, images []models.PromptImage, refs []models.MessageReference, picks []models.ReactAnnotation) error
 }
 
 // ConversationModels reads and changes the selected model route.

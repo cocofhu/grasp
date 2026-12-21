@@ -157,7 +157,7 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 		t.Fatal("manual creation must open an empty session")
 	}
 	s.SetChatterForTest(newRestoreChat(false))
-	if _, err := s.QueueTurn(source.ID, source.UserID, conversationopsapi.TurnInput{Text: "private source history"}); err != nil {
+	if _, err := s.QueueTurn(source.ID, source.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "private source history"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "source done", s.findQueue(source.ID).Idle)

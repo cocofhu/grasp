@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -226,7 +228,7 @@ func TestConversationSteerByAssignedMessageID(t *testing.T) {
 	}
 	waitFor(t, "first turn running", func() bool { return chat.started() })
 	steer := func(text string) (turnqueue.SteerOutcome, error) {
-		queued, err := conversation.QueueTurn(id, "alice", conversationopsapi.TurnInput{Text: text, Steer: true})
+		queued, err := conversation.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Steer: true})
 		if err != nil || queued.UserMsgID == "" {
 			t.Fatalf("queue %q = %+v %v", text, queued, err)
 		}
@@ -235,7 +237,7 @@ func TestConversationSteerByAssignedMessageID(t *testing.T) {
 	if out, err := steer("now"); err != nil || out != turnqueue.SteerOutcomeJoined {
 		t.Fatalf("send and steer = %q %v", out, err)
 	}
-	if _, err := conversation.QueueTurn(id, "bob", conversationopsapi.TurnInput{Text: "x", Steer: true}); err == nil {
+	if _, err := conversation.QueueTurn(id, "bob", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "x", Steer: true}); err == nil {
 		t.Fatal("another user's session")
 	}
 	if _, err := conversation.SteerQueued(context.Background(), id, "alice", "missing"); err == nil {

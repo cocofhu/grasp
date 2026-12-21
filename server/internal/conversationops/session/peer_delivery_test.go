@@ -90,12 +90,11 @@ func TestPeerCancelCannotFollowNextActivation(t *testing.T) {
 }
 
 func TestPeerSteerAfterLateAdmission(t *testing.T) {
-	t.Run("already executed", func(t *testing.T) { checkPeerSteerAfterAdmission(t, "inline", false) })
-	t.Run("withdrawn", func(t *testing.T) { checkPeerSteerAfterAdmission(t, "inline", true) })
-	t.Run("withdrawn without client ID", func(t *testing.T) { checkPeerSteerAfterAdmission(t, "", true) })
+	t.Run("already executed", func(t *testing.T) { checkPeerSteerAfterAdmission(t, false) })
+	t.Run("withdrawn", func(t *testing.T) { checkPeerSteerAfterAdmission(t, true) })
 }
 
-func checkPeerSteerAfterAdmission(t *testing.T, clientID string, withdraw bool) {
+func checkPeerSteerAfterAdmission(t *testing.T, withdraw bool) {
 	t.Helper()
 	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	defer chat.release()
@@ -119,7 +118,7 @@ func checkPeerSteerAfterAdmission(t *testing.T, clientID string, withdraw bool) 
 		t.Fatal(err)
 	}
 	waitFor(t, "first prompt", chat.started)
-	input := conversationopsapi.TurnInput{ClientMessageID: clientID, Text: "two"}
+	input := conversationopsapi.TurnInput{ClientMessageID: "inline", Text: "two"}
 	type response struct {
 		out turnqueue.SteerOutcome
 		err error
@@ -137,9 +136,6 @@ func checkPeerSteerAfterAdmission(t *testing.T, clientID string, withdraw bool) 
 	queue := owner.findQueue(id)
 	if withdraw {
 		item := queue.View().Pending[0]
-		if item.ClientMessageID != clientID {
-			t.Fatalf("queue exposed client ID %q, want %q", item.ClientMessageID, clientID)
-		}
 		if err := owner.RemoveQueued(id, "alice", item.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -158,42 +154,5 @@ func checkPeerSteerAfterAdmission(t *testing.T, clientID string, withdraw bool) 
 	if got.err != nil || got.out != turnqueue.SteerOutcomeNext || retry != got.out || err != nil ||
 		!slices.Equal(chat.snapshot(), []string{"one", "two"}) || len(chat.steered()) != 0 {
 		t.Fatalf("steer: %+v retry=%q err=%v calls=%v", got, retry, err, chat.snapshot())
-	}
-}
-
-// Identical inputs without a client key are independent submissions. Each
-// delivery has a durable outcome, even when it joins the running turn.
-func TestInlineSteerWithoutClientIDKeepsSubmissionsSeparate(t *testing.T) {
-	chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 2), reply: make(chan gateway.SteerStatus, 2)}
-	chat.reply <- gateway.SteerDelivered
-	chat.reply <- gateway.SteerDelivered
-	defer chat.release()
-	s, id := startSteerConversation(t, chat)
-	if _, err := s.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "first prompt", chat.started)
-	for range 2 {
-		result, err := s.SubmitSteer(t.Context(), id, "alice", conversationopsapi.TurnInput{Text: "two"})
-		if err != nil || result != turnqueue.SteerOutcomeJoined {
-			t.Fatalf("steer: %q, %v", result, err)
-		}
-	}
-	chat.release()
-	waitFor(t, "owner drained", s.findQueue(id).Idle)
-	if len(chat.offered) != 2 || chat.count() != 1 {
-		t.Fatalf("prompts=%v steers=%d", chat.snapshot(), len(chat.offered))
-	}
-	var receipts []turnqueueschema.ChatReceipt
-	if err := s.db.Where("session_id = ?", id).Find(&receipts).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(receipts) != 2 || receipts[0].TurnID == receipts[1].TurnID {
-		t.Fatalf("expected independent receipts: %+v", receipts)
-	}
-	for _, receipt := range receipts {
-		if receipt.SteerOutcome != string(turnqueue.SteerOutcomeJoined) || receipt.RequestID == receipt.TurnID {
-			t.Fatalf("invalid internal receipt: %+v", receipt)
-		}
 	}
 }

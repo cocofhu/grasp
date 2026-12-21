@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
+
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
@@ -79,7 +81,7 @@ func checkPausedChatRelease(t *testing.T, retry bool) {
 	waitFor(t, "ready", func() bool { row, e := s.Load(id); return e == nil && row.Status == models.ConversationStatusRunning })
 	send := func(controller *Service, text string) {
 		t.Helper()
-		if _, err := controller.QueueTurn(id, "alice", conversationopsapi.TurnInput{Text: text}); err != nil {
+		if _, err := controller.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text}); err != nil {
 			t.Fatal(err)
 		}
 		waitFor(t, "drain", controller.findQueue(id).Idle)

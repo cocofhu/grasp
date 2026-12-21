@@ -35,6 +35,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 	if err := old.runtime.PendingStore().Save(row.ID, []turnqueue.PendingTurn{{ID: id, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
+	leaveAbandonedHead(t, old, row.ID)
 	if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "first"}).Error; err != nil {
 		t.Fatal(err)
 	}

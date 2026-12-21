@@ -2,8 +2,6 @@ package conversationops
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -73,17 +71,17 @@ func (o *QueueObserver) readSnapshot(ctx context.Context, snapshot turnqueue.Sna
 	if err != nil {
 		return nil, snapshot, err
 	}
+	turns, err := decodeSavedQueue(rows)
+	if err != nil {
+		return nil, snapshot, err
+	}
 	snapshot.Items = make([]map[string]any, 0, len(rows))
-	for i, row := range rows {
-		var q Turn
-		if json.Unmarshal(row.Payload, &q) != nil || q.ID != row.ID {
-			return nil, snapshot, errors.New("invalid saved queue item")
-		}
+	for i, q := range turns {
 		rows[i].Payload = nil
-		if row.Started {
-			snapshot.Busy, snapshot.ActiveItem = true, turnView(&q).Frame()
+		if rows[i].Started {
+			snapshot.Busy, snapshot.ActiveItem = true, turnView(q).Frame()
 		} else {
-			snapshot.Items = append(snapshot.Items, turnView(&q).Frame())
+			snapshot.Items = append(snapshot.Items, turnView(q).Frame())
 		}
 	}
 	snapshot.Waiting = len(snapshot.Items)

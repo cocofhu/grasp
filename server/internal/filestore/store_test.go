@@ -82,6 +82,9 @@ func TestStoreImmutableBytesAndValidation(t *testing.T) {
 	if err = s.Verify(context.Background(), ref); err == nil {
 		t.Fatal("corruption was not detected")
 	}
+	if raw, err := s.Read(t.Context(), ref); err == nil || raw != nil {
+		t.Fatal("corrupt bytes escaped a full read")
+	}
 }
 
 func TestPayloadsOnlyPersistReferencesAndKeepReadSemantics(t *testing.T) {

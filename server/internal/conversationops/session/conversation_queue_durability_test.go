@@ -111,11 +111,18 @@ func newConversationForQueueEdit(t *testing.T, before conversationChatter, failS
 	t.Cleanup(acp.Close)
 	conversation, _, _, db := newConversationFixture(t, port, 3)
 	insertConversationModelConfig(t, db)
-	if err := db.Callback().Delete().Before("gorm:delete").Register("conversation:fail-pending-save", func(tx *gorm.DB) {
+	inject := func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && failSave() {
 			_ = tx.AddError(errors.New("pending store temporarily unavailable"))
 		}
-	}); err != nil {
+	}
+	if err := db.Callback().Create().Before("gorm:create").Register("conversation:fail-pending-insert", inject); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Update().Before("gorm:update").Register("conversation:fail-pending-update", inject); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Delete().Before("gorm:delete").Register("conversation:fail-pending-delete", inject); err != nil {
 		t.Fatal(err)
 	}
 	view, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})

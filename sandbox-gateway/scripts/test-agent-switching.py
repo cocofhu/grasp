@@ -309,7 +309,7 @@ class E2E:
                 session_id = session['id']; self.sessions.append(session_id)
             else:
                 self.request('/api/conversations/'+session_id+'/model', {'configurationId': self.groups[step['backend']], 'modelId': step.get('model', ''), 'reasoningEffort': step.get('effort', '')})
-            self.request('/api/conversations/'+session_id+'/turns', {'text': prompt})
+            self.request('/api/conversations/'+session_id+'/turns', {'clientMessageId': str(uuid.uuid4()), 'text': prompt})
             # The first turn also creates and boots the sandbox.
             timeout = self.args.start_timeout if index == 0 else self.args.turn_timeout
             state, message = self.wait(lambda: self.completed(session_id, index+1), 'turn '+step['id']+' / '+step['backend'], timeout)

@@ -41,13 +41,6 @@ type RuntimePorts[C any] struct {
 	CanResume    func() bool
 }
 
-type restoreScope uint8
-
-const (
-	restoreStartup restoreScope = iota + 1
-	restoreWaiting
-)
-
 // Runtime owns the worker registry and recovery of persisted Conversation turns.
 type Runtime[C any] struct {
 	mu      *sync.Mutex
@@ -61,7 +54,7 @@ type Runtime[C any] struct {
 	// or sandbox while holding this lock.
 	restoreMu        sync.Mutex
 	restoreEnabled   bool
-	deferredRestores map[string]restoreScope
+	deferredRestores map[string]bool
 	// Non-nil until the first successful scan. A cancellation can complete
 	// while the scan is reading a stale copy of that session's queue.
 	clearedBeforeScan map[string]bool
@@ -70,10 +63,10 @@ type Runtime[C any] struct {
 // NewRuntime records the previous process's pending queues before new turns can enter.
 func NewRuntime[C any](mu *sync.Mutex, pending *turnqueue.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
-	r.deferredRestores = make(map[string]restoreScope)
+	r.deferredRestores = make(map[string]bool)
 	if keys, err := r.pendingSessions(); err == nil {
 		for _, id := range keys {
-			r.deferredRestores[id] = restoreStartup
+			r.deferredRestores[id] = true
 		}
 	} else {
 		r.clearedBeforeScan = make(map[string]bool)
@@ -138,10 +131,6 @@ func (r *Runtime[C]) ActiveCount() int {
 
 // Deferred reports whether an older process left turns waiting for recovery.
 func (r *Runtime[C]) Deferred(id string) bool {
-	return r.restoreScope(id) != 0
-}
-
-func (r *Runtime[C]) restoreScope(id string) restoreScope {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
 	return r.deferredRestores[id]
@@ -158,7 +147,7 @@ func (r *Runtime[C]) ConversationRecoveryPending(id string) bool {
 func (r *Runtime[C]) recoveryPendingLocked(id string) bool {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
-	return r.clearedBeforeScan != nil || r.deferredRestores[id] != 0
+	return r.clearedBeforeScan != nil || r.deferredRestores[id]
 }
 
 // ContentDigest fingerprints the original input before server-side enrichment.
@@ -209,6 +198,11 @@ func (r *Runtime[C]) BeginSubmission(id, requestID, digest string) (string, func
 			unlock()
 			return original, nil, err
 		}
+		release, err := r.pending.HoldSubmission(id, requestID)
+		if err != nil {
+			unlock()
+			return "", nil, err
+		}
 		done := make(chan struct{})
 		if a.preparing == nil {
 			a.preparing = make(map[string]chan struct{})
@@ -217,6 +211,7 @@ func (r *Runtime[C]) BeginSubmission(id, requestID, digest string) (string, func
 		unlock()
 		return "", func() {
 			a, unlock := r.lockSession(id)
+			release()
 			delete(a.preparing, requestID)
 			close(done)
 			unlock()
@@ -227,10 +222,12 @@ func (r *Runtime[C]) BeginSubmission(id, requestID, digest string) (string, func
 // LookupReceipt serializes the absence check with admission. A failed recovery
 // scan must never tell the browser to retry an ambiguous request.
 func (r *Runtime[C]) LookupReceipt(ctx context.Context, id, requestID, digest string) (string, bool, error) {
-	a, unlock := r.lockSession(id)
+	_, unlock := r.lockSession(id)
 	defer unlock()
+	// Probe first: if a peer commits and releases during the look-up the
+	// following receipt read will see its admission, never a false absence.
+	pending := r.recoveryPendingLocked(id) || r.pending.Preparing(id, requestID)
 	turn, err := r.pending.Receipt(ctx, id, requestID, digest)
-	pending := a.preparing[requestID] != nil || r.recoveryPendingLocked(id)
 	return turn, turn != "" || (err == nil && !pending), err
 }
 
@@ -347,9 +344,7 @@ func (r *Runtime[C]) discoverWaiting() {
 		_, unlock := r.lockSession(id)
 		if chat := r.Lookup(id); chat == nil || r.ports.QueueOf(chat).Idle() {
 			r.restoreMu.Lock()
-			if r.deferredRestores[id] == 0 {
-				r.deferredRestores[id] = restoreWaiting
-			}
+			r.deferredRestores[id] = true
 			r.restoreMu.Unlock()
 		}
 		unlock()
@@ -366,7 +361,7 @@ func (r *Runtime[C]) publishScan(keys []string) {
 	}
 	for _, id := range keys {
 		if !r.clearedBeforeScan[id] {
-			r.deferredRestores[id] = restoreStartup
+			r.deferredRestores[id] = true
 		}
 	}
 	r.clearedBeforeScan = nil
@@ -416,14 +411,8 @@ func (r *Runtime[C]) pendingSessions() ([]string, error) {
 	return keys, err
 }
 
-func (r *Runtime[C]) canRestoreHead(id string, scope restoreScope, payload []byte) bool {
-	var allowed bool
-	var err error
-	if scope == restoreStartup {
-		allowed, err = r.pending.CanRestoreAtStartup(payload)
-	} else {
-		allowed = r.pending.Abandoned(payload)
-	}
+func (r *Runtime[C]) canRestoreHead(id string, payload []byte) bool {
+	allowed, err := r.pending.Abandoned(payload)
 	if err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("conversation: retry unreadable execution lock")
 		return false
@@ -438,14 +427,18 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
 	// A concurrent recovery or cancellation can win after the snapshot.
-	scope := r.restoreScope(id)
-	if scope == 0 {
+	if !r.Deferred(id) {
+		return
+	}
+	snapshot, err := decodeSavedQueue(stored)
+	if err != nil {
+		log.Warn().Err(err).Str("session", id).Msg("conversation: defer invalid queue")
 		return
 	}
 	// Discovery may race a peer activating the head or appending a waiter.
 	// Validate the owner on this exact snapshot. A takeover between the
 	// scan and this read must be left alone even if the turn ID is unchanged.
-	if len(stored) != 0 && stored[0].Started && !r.canRestoreHead(id, scope, stored[0].Payload) {
+	if len(stored) != 0 && stored[0].Started && !r.canRestoreHead(id, stored[0].Payload) {
 		return
 	}
 	if len(stored) == 0 {
@@ -465,12 +458,8 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		}
 	}
 	if err != nil || target.Status == models.ConversationStatusClosing || target.Status == models.ConversationStatusClosed || target.Status == models.ConversationStatusError {
-		// Startup can overlap an existing worker saving its last partial reply.
-		// The fenced clear below applies only to the snapshot checked here.
-		if r.liveWriter(stored) != nil {
-			r.finishRecovery(id)
-			return
-		}
+		// A started head passed the process exit check above. The fenced
+		// clear applies only to this exact snapshot.
 		_ = r.clearDeferredLocked(id, stopUnfinished, stored)
 		return
 	}
@@ -479,7 +468,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 			return
 		}
 	}
-	turns, err := r.interruptedTurns(id, stored)
+	turns, err := r.interruptedTurns(id, snapshot, stored[0].Started)
 	if err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("conversation: defer interrupted turn settlement")
 		return
@@ -499,14 +488,26 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")
 }
 
-func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn) ([]*Turn, error) {
-	var turns []*Turn
-	for _, t := range stored {
-		var q Turn
-		if err := json.Unmarshal(t.Payload, &q); err != nil || q.ID == "" {
-			log.Warn().Err(err).Str("session", id).Str("turn", t.ID).Msg("conversation: unreadable queued turn skipped")
-			continue
+// Validate every entry before settling even the first interrupted turn.
+// Replacing a partial snapshot would turn unreadable waiters into withdrawals.
+func decodeSavedQueue(rows []turnqueue.PendingTurn) ([]*Turn, error) {
+	turns := make([]*Turn, len(rows))
+	for i, row := range rows {
+		q := new(Turn)
+		if err := json.Unmarshal(row.Payload, q); err != nil {
+			return nil, fmt.Errorf("invalid queued turn %s: %w", row.ID, err)
 		}
+		if q.ID == "" || q.ID != row.ID || i != 0 && row.Started || !row.Started && q.ResumingTurn() {
+			return nil, fmt.Errorf("inconsistent queued turn %s at position %d", row.ID, i)
+		}
+		turns[i] = q
+	}
+	return turns, validateTurnOrder(turns)
+}
+
+func (r *Runtime[C]) interruptedTurns(id string, snapshot []*Turn, started bool) ([]*Turn, error) {
+	var turns []*Turn
+	for i, q := range snapshot {
 		if q.SteerTargetID != "" {
 			// A crash can leave the intent after the running Agent consumed
 			// this input. There is no independent turn to settle or replay.
@@ -514,8 +515,8 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn)
 				Msg("conversation: skip steering with unknown delivery outcome")
 			continue
 		}
-		if t.Started || !q.ResumeStartedAt.IsZero() {
-			settled, err := r.reconcileStarted(id, &q)
+		if i == 0 && started {
+			settled, err := r.reconcileStarted(id, q)
 			if err != nil {
 				return nil, err
 			}
@@ -532,7 +533,7 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn)
 		// Change the activation payload so that a former worker cannot
 		// checkpoint dispatch, clear the queue or overwrite the result.
 		q.Claim = uuid.NewString()
-		turns = append(turns, &q)
+		turns = append(turns, q)
 	}
 	return turns, nil
 }
@@ -650,20 +651,24 @@ func (r *Runtime[C]) ClearDeferred(id string) error {
 	if !r.recoveryPendingLocked(id) {
 		return nil
 	}
-	return r.clearDeferredLocked(id, stopUnfinished, nil)
+	stored, head, err := r.remoteQueue(context.Background(), id)
+	if err != nil {
+		return r.finishClear(id, err)
+	}
+	if head != nil {
+		return recoveringTurn()
+	}
+	return r.clearDeferredLocked(id, stopUnfinished, stored)
 }
 
 // No local worker remains to save a final status for these inputs.
 func stopUnfinished(bool, []byte) (bool, error) { return true, nil }
 
 func (r *Runtime[C]) clearDeferredLocked(id string, policy turnqueue.ClearPolicy, observed []turnqueue.PendingTurn) error {
-	store := r.pending
-	if observed != nil {
-		// The startup scan can predate an enqueue in another controller.
-		// Only clear the snapshot that recovery actually reconciled.
-		store = store.Fenced()
-		store.Expect(observed)
-	}
+	// The startup scan can predate an enqueue in another controller.
+	// Only clear the snapshot that recovery actually reconciled.
+	store := r.pending.Fenced()
+	store.Expect(observed)
 	err := store.Clear(id, policy)
 	if err == nil && len(observed) > 0 && observed[0].Started {
 		store.RetireClaim(observed[0].Payload)

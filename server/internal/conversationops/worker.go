@@ -2,6 +2,7 @@ package conversationops
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -26,9 +27,6 @@ type Turn struct {
 	CheckAdmission func(context.Context) error `json:"-"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:",omitempty"`
-	// InternalReceiptID correlates a single inline steer when the caller
-	// omitted its own key. It never appears as a client ID in queue events.
-	InternalReceiptID string `json:",omitempty"`
 	// Another controller admitted this request while this one was preparing.
 	ReceiptReplay  bool   `json:"-"`
 	Claim          string `json:",omitempty"`
@@ -53,7 +51,6 @@ type Turn struct {
 	Text            string
 	Images          []models.PromptImage
 	Annotations     []models.ReactAnnotation `json:",omitempty"`
-	PreviewShared   bool                     `json:",omitempty"`
 	Command         chatcmd.Command          `json:",omitzero"`
 	// References were validated at send time; Conversation anchors are pinned when
 	// the turn begins.
@@ -84,7 +81,7 @@ func (q Turn) Dispatched() Turn {
 // each need a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
 	return !q.CancelOnResume && q.HandoffContextID == nil && q.Command.Name == "" &&
-		len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+		len(q.References) == 0 && len(q.Annotations) == 0
 }
 
 // Check the proposed promotion under the enqueue lock, before either the
@@ -173,8 +170,7 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		},
 		RecordJoined: func(q *Turn) {
 			if q.InlineSteer {
-				key, _ := q.ReceiptKey()
-				pending.RecordJoined(key, q.ID)
+				pending.RecordJoined(q.ClientMessageID, q.ID)
 			}
 		},
 		BeforeTurn: hooks.BeforeTurn,
@@ -195,16 +191,18 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 			})
 		},
 	}
+	if pending == nil {
+		return turnqueue.New(cfg), stream
+	}
 	var queue *turnqueue.Session[*Turn]
 	claims := pending.Claims()
 	cfg.HoldActive = func(q *Turn) (func(bool), error) {
-		release := func(bool) {}
-		if claims != nil && q.Claim != "" {
-			var err error
-			release, err = claims.HoldClaim(q.Claim)
-			if err != nil {
-				return nil, err
-			}
+		if claims == nil || q.Claim == "" {
+			return nil, errors.New("cannot activate a durable turn without an ownership claim")
+		}
+		release, err := claims.HoldClaim(q.Claim)
+		if err != nil {
+			return nil, err
 		}
 		stop := queue.ServeEdits(pending, id, q.Claim, func(item *Turn) string { return item.Claim })
 		return func(retire bool) { stop(); release(retire) }, nil
@@ -216,12 +214,9 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 // AdmissionGuard runs before the FIFO and receipt are written.
 func (q *Turn) AdmissionGuard() func(context.Context) error { return q.CheckAdmission }
 
-// ReceiptKey identifies the same admission on the submitting and owning servers.
+// ReceiptKey attaches the admission key only to direct user submissions.
 func (q *Turn) ReceiptKey() (string, string) {
-	if q.ClientMessageID != "" {
-		return q.ClientMessageID, q.RequestDigest
-	}
-	return q.InternalReceiptID, q.RequestDigest
+	return q.ClientMessageID, q.RequestDigest
 }
 
 // StartsInlineSteer identifies a steer that the pump is starting as its own turn.

@@ -3,7 +3,6 @@ package turnqueue
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -103,22 +102,7 @@ func checkTargets(queue []PendingTurn, action EditAction, ids []string) error {
 }
 
 func (p *PendingStore) activeClaim(ctx context.Context, key, id string) (string, error) {
-	var row turnqueueschema.ChatPendingTurn
-	err := p.db.WithContext(ctx).Select("payload").Where("session_id = ? AND id = ? AND started = ?", key, id, true).Take(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", ErrQueueReplaced
-	}
-	if err != nil {
-		return "", err
-	}
-	var head struct{ Claim string }
-	if err := json.Unmarshal(row.Payload, &head); err != nil {
-		return "", err
-	}
-	if head.Claim == "" {
-		return "", ErrQueueReplaced
-	}
-	return head.Claim, nil
+	return readActiveClaim(p.db.WithContext(ctx), key, id)
 }
 
 // A steer can run until the current prompt ends. Only the start is subject to

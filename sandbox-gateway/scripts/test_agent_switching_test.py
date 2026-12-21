@@ -63,6 +63,7 @@ class MatrixContracts(unittest.TestCase):
         self.assertNotIn('text', created.args[1])
         self.assertEqual(submitted.args[0], '/api/conversations/chat/turns')
         self.assertIn(test.nonce, submitted.args[1]['text'])
+        self.assertEqual(uuid.UUID(submitted.args[1]['clientMessageId']).version, 4)
         history = scenario.args[1]['turns'][1]['actions'][0]
         self.assertEqual(history['kind'], 'history')
         self.assertIn(test.nonce, history['expect'][0])
@@ -247,7 +248,10 @@ class BilingualRegressionTests(unittest.TestCase):
                 self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'project')
                 self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
                 self.assertNotIn('text', run.req.call_args_list[1].args[1])
-                self.assertEqual(run.req.call_args_list[2].args, ('/api/conversations/conversation/turns', {'text': run.copy['conversation']}))
+                path, body = run.req.call_args_list[2].args
+                self.assertEqual(path, '/api/conversations/conversation/turns')
+                self.assertEqual(body['text'], run.copy['conversation'])
+                self.assertEqual(uuid.UUID(body['clientMessageId']).version, 4)
                 self.assertEqual(run.report['conversation']['reply'], sample)
 
     def test_missing_project_binding_fails(self):

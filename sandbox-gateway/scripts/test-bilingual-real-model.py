@@ -157,7 +157,7 @@ class Run:
         if s.get('projectId') != project['id'] or s.get('spaceId') != project['defaultSpaceId']:
             raise AssertionError('Conversation was not bound to its selected project and workspace')
         sid = s['id']
-        self.req('/api/conversations/'+sid+'/turns', {'text': self.copy['conversation']})
+        self.req('/api/conversations/'+sid+'/turns', {'clientMessageId': str(uuid.uuid4()), 'text': self.copy['conversation']})
 
         def done():
             st = self.req('/api/conversations/'+sid)

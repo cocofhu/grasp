@@ -19,9 +19,10 @@ import (
 )
 
 type store struct {
-	root   string
-	mu     sync.Mutex
-	closed bool
+	root             string
+	mu               sync.Mutex
+	closed           bool
+	preparationSweep sync.Once
 }
 
 func New(_ context.Context, root string) (api.Backend, error) {

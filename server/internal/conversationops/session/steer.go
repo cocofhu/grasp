@@ -14,17 +14,16 @@ import (
 // addresses a particular waiter and has no client request ID of its own.
 func (s *Service) SubmitSteer(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (turnqueue.SteerOutcome, error) {
 	input.Steer = true
-	turn, _, err := s.admitTurn(id, user, input)
+	ack, replay, err := s.admitTurn(id, user, input)
 	if err != nil {
 		return turnqueue.SteerOutcomeUnset, err
 	}
 	pending := s.runtime.PendingStore()
-	key, _ := turn.ReceiptKey()
-	if turn.ReceiptReplay {
-		return pending.WaitSteerReceipt(ctx, id, key, turn.ID)
+	if replay {
+		return pending.WaitSteerReceipt(ctx, id, input.ClientMessageID, ack.UserMsgID)
 	}
-	result, err := s.SteerQueued(ctx, id, user, turn.ID)
-	return pending.SettleSteer(ctx, id, key, turn.ID, result, err)
+	result, err := s.SteerQueued(ctx, id, user, ack.UserMsgID)
+	return pending.SettleSteer(ctx, id, input.ClientMessageID, ack.UserMsgID, result, err)
 }
 
 // turnSteerer is a chat backend that can add input to a sandbox's running

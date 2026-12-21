@@ -53,28 +53,34 @@ func (r *Runtime[C]) admitPrepared(id string, turn *Turn) (int, error) {
 	return queue.Enqueue(turn, turn.checkAdmissionOrder)
 }
 
-func (r *Runtime[C]) liveWriter(items []turnqueue.PendingTurn) *Turn {
-	if len(items) == 0 || !items[0].Started {
-		return nil
+// Validate the same snapshot used for forwarding or a fenced clear, even
+// when removal of the sandbox interrupts startup recovery.
+func (r *Runtime[C]) remoteQueue(ctx context.Context, id string) ([]turnqueue.PendingTurn, *Turn, error) {
+	items, err := r.pending.ReadQueue(ctx, id, true)
+	if err != nil {
+		return nil, nil, err
 	}
+	turns, err := decodeSavedQueue(items)
+	if err != nil || len(items) == 0 || !items[0].Started {
+		return items, nil, err
+	}
+	abandoned, err := r.pending.Abandoned(items[0].Payload)
 	// Context commands never dispatch a prompt or write a reply. A fenced
 	// clear revokes their permission to change a closing conversation.
-	var head Turn
-	if json.Unmarshal(items[0].Payload, &head) != nil || head.Claim == "" || head.Command.ChangesContext() || r.pending.Abandoned(items[0].Payload) {
-		return nil
+	if err != nil || abandoned || turns[0].Command.ChangesContext() {
+		return items, nil, err
 	}
-	return &head
+	return items, turns[0], nil
 }
 
 // A closing guard authorizes settlement of orphaned operations. Plain
 // cancellation can only discard inputs that have not reached the guest.
 func (r *Runtime[C]) stopRemote(id string, guard func(context.Context) error) error {
 	ctx := context.Background()
-	stored, err := r.pending.ReadQueue(ctx, id, true)
+	stored, head, err := r.remoteQueue(ctx, id)
 	if err != nil {
 		return r.finishClear(id, err)
 	}
-	head := r.liveWriter(stored)
 	if head != nil && (guard != nil || head.dispatched(true)) {
 		if guard != nil {
 			if err := guard(ctx); err != nil {

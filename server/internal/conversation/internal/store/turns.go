@@ -107,7 +107,7 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 	if err != nil {
 		return conversationturn.SavedUser{}, err
 	}
-	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: models.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations, PreviewShared: input.PreviewShared}
+	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: models.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations}
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}

@@ -46,8 +46,7 @@ const bodyText = computed(() => {
     const head = props.text.slice(0, m.index)
     return (kept.length ? `${head}\n${format.label} ${kept.join(format.separator)}` : head).trim()
   }
-  // Older steers appended the image count inline, without an attachment line.
-  return props.text.replace(/(?:、)?图片 ×\d+/gu, '').trim()
+  return props.text
 })
 const hasBody = computed(() => bodyText.value.trim() !== '')
 const html = computed(() => renderChatMarkdown(bodyText.value))

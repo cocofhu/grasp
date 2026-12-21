@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -71,7 +73,7 @@ func TestPeerCancelsDirectInputDuringWake(t *testing.T) {
 	owner.SetProjects(s.projects, s.env)
 	agent := newRestoreChat(false)
 	owner.SetChatterForTest(agent)
-	ack, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: "cancel me"})
+	ack, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "cancel me"})
 	if err != nil {
 		t.Fatal(err)
 	}

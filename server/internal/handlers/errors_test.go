@@ -65,7 +65,7 @@ func TestWriteErrorLogsUncodedFailureAndReturnsSafeCode(t *testing.T) {
 }
 
 func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
-	coded := fmt.Errorf("start session: %w", apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil))
+	coded := fmt.Errorf("start session: %w", apperr.New(http.StatusConflict, apperr.RequestConflict, "request conflict", nil))
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
 	writeErrorStatus(ctx, http.StatusBadRequest, coded)
@@ -73,7 +73,7 @@ func TestWriteErrorStatusAppliesOnlyToUncodedErrors(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusConflict || payload.Code != apperr.TurnChanged || len(ctx.Errors) != 0 {
+	if w.Code != http.StatusConflict || payload.Code != apperr.RequestConflict || len(ctx.Errors) != 0 {
 		t.Fatalf("coded response: %d %s, context errors %v", w.Code, w.Body, ctx.Errors)
 	}
 

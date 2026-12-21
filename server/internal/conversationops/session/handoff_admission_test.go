@@ -31,7 +31,7 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != apperr.SessionBusy {
 		t.Fatalf("expected retryable admission conflict: %v", err)
 	}
-	assertSettledHandoffRows(t, s.db, 0)
+	assertSettledHandoffRows(t, s.db, 0, 0)
 	if err := s.residentRecords.ReleaseWorkspace(ctx, source.SandboxID, "peer"); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 	if err == nil || out != "" {
 		t.Fatalf("handoff accepted a missing user message: %q, %v", out, err)
 	}
-	assertSettledHandoffRows(t, s.db, 0)
+	assertSettledHandoffRows(t, s.db, 0, 0)
 	if seen := chat.seen(); len(seen) != 0 {
 		t.Fatalf("failed handoff ran %v", seen)
 	}
@@ -102,7 +102,7 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 }
 
 func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
-	for _, when := range []string{"before startup", "after initial scan", "after first recovery"} {
+	for _, when := range []string{"before startup", "after initial scan", "after first recovery", "truncated prompt"} {
 		t.Run(when, func(t *testing.T) { checkCommittedHandoff(t, when) })
 	}
 }
@@ -154,6 +154,12 @@ func checkCommittedHandoff(t *testing.T, when string) {
 	if restarted == nil {
 		restarted = successor()
 	}
+	if when == "truncated prompt" {
+		checkTruncatedHandoff(t, restarted, user, source.UserID)
+		if result := runWorkspaceTool(t, restarted, source, "agent_handoff", args); !result.Ready || result.TargetSessionID != user.SessionID || len(chat.seen()) != 0 {
+			t.Fatalf("retry changed target or executed a damaged prompt: %+v", result)
+		}
+	}
 	restarted.RecoverSessions(t.Context())
 	restarted.RecoverSessions(t.Context())
 	result := runWorkspaceTool(t, restarted, source, "agent_handoff", args)
@@ -178,13 +184,13 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 	chat := newRestoreChat(false)
 	s.SetChatterForTest(chat)
 	var injected atomic.Bool
-	if err := s.db.Callback().Create().Before("gorm:create").Register("test:fail-dispatch", func(tx *gorm.DB) {
-		rows, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn)
-		if !ok || len(*rows) != 1 || !(*rows)[0].Started {
+	if err := s.db.Callback().Update().Before("gorm:update").Register("test:fail-dispatch", func(tx *gorm.DB) {
+		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatPendingTurn)
+		if !ok || !row.Started {
 			return
 		}
 		var q conversationTurn
-		if json.Unmarshal((*rows)[0].Payload, &q) == nil && q.HandoffContextID == nil {
+		if json.Unmarshal(row.Payload, &q) == nil && q.HandoffContextID == nil {
 			injected.Store(true)
 			_ = tx.AddError(errors.New("dispatch checkpoint unavailable"))
 		}
@@ -205,7 +211,12 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 
 func assertCompletedHandoff(t *testing.T, s *Service, target, owner, prompt string, seen []string) {
 	t.Helper()
-	assertSettledHandoffRows(t, s.db, 1)
+	assertSettledHandoffRows(t, s.db, 1, 1)
+	assertHandoffTranscript(t, s, target, owner, prompt, seen)
+}
+
+func assertHandoffTranscript(t *testing.T, s *Service, target, owner, prompt string, seen []string) {
+	t.Helper()
 	if len(seen) != 1 || seen[0] != prompt {
 		t.Fatalf("unexpected executions %v", seen)
 	}
@@ -216,7 +227,7 @@ func assertCompletedHandoff(t *testing.T, s *Service, target, owner, prompt stri
 	}
 }
 
-func assertSettledHandoffRows(t *testing.T, db *gorm.DB, targets int64) {
+func assertSettledHandoffRows(t *testing.T, db *gorm.DB, targets, receipts int64) {
 	t.Helper()
 	check := func(model any, want int64) {
 		t.Helper()
@@ -230,5 +241,5 @@ func assertSettledHandoffRows(t *testing.T, db *gorm.DB, targets int64) {
 	check(&conversationschema.ConversationCreationKey{}, 1+targets)
 	check(&conversationschema.ConversationMessage{}, 2*targets)
 	check(&turnqueueschema.ChatPendingTurn{}, 0)
-	check(&turnqueueschema.ChatReceipt{}, targets)
+	check(&turnqueueschema.ChatReceipt{}, receipts)
 }

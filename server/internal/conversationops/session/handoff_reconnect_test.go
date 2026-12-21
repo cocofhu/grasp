@@ -104,5 +104,5 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 	if sends.Load() != 1 || observers.Load() != 1 {
 		t.Fatalf("dispatched %d, reconnected %d", sends.Load(), observers.Load())
 	}
-	assertSettledHandoffRows(t, s.db, 1)
+	assertSettledHandoffRows(t, s.db, 1, 1)
 }

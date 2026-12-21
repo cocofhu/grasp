@@ -49,13 +49,19 @@ describe('AgentSteerBubble', () => {
 
   it('badges both the images and the text bubble, without an inline prefix', () => {
     const w = mountBubble({
-      text: '按钮换成蓝色、图片 ×2',
+      text: '按钮换成蓝色\n[附件] 图片 ×2',
       imageUrls: ['https://example.com/a.png', 'data:image/png;base64,BBBB'],
     })
     expect(w.findAll('[data-testid="agent-steer-image-badge"]').map((badge) => badge.text())).toEqual(['引导', '引导'])
     expect(w.get('[data-testid="agent-steer-text-badge"]').text()).toBe('引导')
     expect(w.get('.agent-steer-markdown').text()).toBe('按钮换成蓝色')
     expect(w.find('.agent-steer-label').exists()).toBe(false)
+  })
+
+  it('preserves inline counts written by the user', () => {
+    const text = '展示图标、图片 ×2 和插图'
+    const w = mountBubble({ text, imageUrls: ['https://example.com/a.png'] })
+    expect(w.get('.agent-steer-markdown').text()).toBe(text)
   })
 
   it('drops the image count from an English attachment line and keeps the files', () => {
