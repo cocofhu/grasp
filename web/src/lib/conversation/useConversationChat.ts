@@ -1,5 +1,5 @@
 import { parseModelRoute } from '@/lib/agent/modelBindings'
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, toRaw, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import { queueSteerMark, type MessageReference, type ConversationMessage, type ConversationMessagePage, type Conversation } from '@/lib/api/apiTypes'
@@ -304,16 +304,21 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     }, SANDBOX_POLL_MS)
   }
 
-  async function refreshSession(controller?: AbortController) {
+  async function refreshSession(controller?: AbortController, syncLifecycle = false) {
     const id = sessionId.value
-    if (!id || pendingSettings) return
+    if (!id || (pendingSettings && !syncLifecycle)) return
     const generation = sessionGeneration
     const sequence = settingSequence
+    const saving = pendingSettings > 0
     try {
       const row = controller
         ? await readWithTimeout(controller, signal => transport.getConversation(id, signal))
         : await transport.getConversation(id)
-      if (generation === sessionGeneration && sequence === settingSequence) setSession(row)
+      if (!disposed && generation === sessionGeneration) {
+        if (syncLifecycle && session.value && (saving || sequence !== settingSequence)) {
+          setSession({ ...row, ...modelSettings(session.value) })
+        } else if (sequence === settingSequence) setSession(row)
+      }
       return row
     } catch {
       schedulePoll()
@@ -938,12 +943,13 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
         patchSession({ busy: busy.value, waiting: queued.value.length })
         if (subscriptionSnapshot) applyResumeSnapshot(frame)
+        if (frame.sessionChanged) syncSessionDetails()
         applyExecution(frame)
         if (frame.busy && frame.phase) phase.value = frame.phase
         if (!frame.busy && (activeId.value || openSends.length)) {
           if (activeId.value) endActive()
           void refetchMessages()
-        } else if (missingQueuedIds.size || (subscriptionSnapshot && reconnectThrough)) void refetchMessages()
+        } else if (frame.historyChanged || missingQueuedIds.size || (subscriptionSnapshot && reconnectThrough)) void refetchMessages()
         break
       }
       case 'turn_begin':
@@ -1330,6 +1336,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     try {
       const view = await api.wakeSandbox(id)
       if (disposed || epoch !== chatEpoch || view.id !== id) return
+      sessionGeneration++
       sessions.updateSandbox(view, true)
     } finally {
       wakeRequests--
@@ -1346,7 +1353,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const configurationId = route?.configurationId
     if (kind === 'serviceTier' && next && !cur.serviceTiers?.includes(next)) return false
     if (kind === 'model' ? (cur.currentModelId || '') === next && (configurationId === undefined || cur.currentConfigurationId === configurationId) : kind === 'effort' ? (cur.reasoningEffort || '') === next : (cur.serviceTier || '') === next) return true
-    const generation = sessionGeneration
     const epoch = settingsEpoch
     const sequence = ++settingSequence
     confirmedSettings ||= modelSettings(cur)
@@ -1354,7 +1360,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (kind === 'model') { pendingModels++; modelChangePending.value = true }
     actionError.value = ''
     patchSession(kind === 'model' ? { currentModelId: next, ...(configurationId === undefined ? {} : { currentConfigurationId: configurationId }), reasoningEffort: '', reasoningEfforts: [], defaultReasoningEffort: undefined, serviceTiers: [], modelNotice: '' } : kind === 'effort' ? { reasoningEffort: next, modelNotice: '' } : { serviceTier: next, modelNotice: '' })
-    const isCurrentSession = () => !disposed && id === sessionId.value && generation === sessionGeneration && epoch === settingsEpoch
+    const isCurrentSession = () => !disposed && id === sessionId.value && epoch === settingsEpoch
     const latest = () => isCurrentSession() && sequence === settingSequence
     const request = settingsQueue.then(async () => {
       try {
@@ -1550,17 +1556,37 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     return !!v
   }
 
-  // Project operations can change the shared sandbox or delete a workspace
-  // while a chat is open. A sandbox refresh must not overwrite pending settings.
+  function syncSessionDetails() {
+    // Supersede stale detail reads without invalidating an in-flight setting.
+    sessionGeneration++
+    void refreshSession(undefined, true)
+  }
+
+  // The sidebar carries persisted summaries. Only live reads and explicit
+  // sandbox actions know whether a running conversation's guest is paused.
   watch(() => sessions.sessions.value.find(row => row.id === sessionId.value), row => {
     const current = session.value
-    if (transport.conversationChatProtocols || !row || current?.id !== row.id || current.workspaceDeleted) return
+    if (transport.conversationChatProtocols || !row || current?.id !== row.id || current.workspaceDeleted || toRaw(row) === current) return
     if (row.workspaceDeleted) {
       sessionGeneration++
       setSession(row)
-    } else if (row.sandbox && current.sandboxId === row.sandbox.id && current.sandbox !== row.sandbox) {
-      sessionGeneration++
-      session.value = { ...current, sandbox: row.sandbox }
+      return
+    }
+    if (row.status !== current.status || row.restarts !== current.restarts || row.sandboxId !== current.sandboxId) {
+      if (Date.parse(row.updatedAt) < Date.parse(current.updatedAt)) return
+      syncSessionDetails()
+      void refetchMessages()
+      return
+    }
+    const summary = row.sandbox
+    const live = current.sandbox
+    if (!summary || current.sandboxId !== summary.id || toRaw(summary) === live) return
+    if (summary.paused !== undefined || summary.containerStatus) {
+      session.value = { ...current, sandbox: summary }
+    } else if (!live || live.status !== summary.status) {
+      syncSessionDetails()
+    } else {
+      session.value = { ...current, sandbox: { ...summary, paused: live.paused, containerStatus: live.containerStatus, connected: live.connected, destroyAt: live.destroyAt } }
     }
   })
 

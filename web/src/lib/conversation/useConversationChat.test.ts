@@ -36,6 +36,7 @@ vi.mock('@/lib/api/api', async () => {
 })
 
 import { useConversationChat } from './useConversationChat'
+import { useConversations } from './useConversations'
 import { modelRouteValue } from '@/lib/agent/modelBindings'
 
 class FakeSocket {
@@ -137,7 +138,6 @@ describe('useConversationChat', () => {
   })
 
   it('switches an open stopped chat to read-only after its workspace is removed', async () => {
-    const { useConversations } = await import('./useConversations')
     mocks.getConversation.mockResolvedValue(session({ status: 'closed' }))
     const { chat, app } = mountChat()
     try {
@@ -174,7 +174,6 @@ describe('useConversationChat', () => {
   })
 
   it('gets the new target even when an earlier checkout refresh is still loading', async () => {
-    const { useConversations } = await import('./useConversations')
     mocks.listConversations.mockResolvedValueOnce({ sessions: [session()] })
       .mockResolvedValue({ sessions: [session(), session({ id: 'target', sourceSessionId: 's1' })] })
     mocks.listProjects.mockResolvedValue({ projects: [] })
@@ -994,6 +993,62 @@ describe('useConversationChat', () => {
     expect(chat.sandboxPaused.value).toBe(true)
     expect(mocks.getConversation).toHaveBeenCalled()
     app.unmount()
+  })
+
+  it('keeps live pause details through sidebar refresh and clears them on manual wake', async () => {
+    const summary = { id: 9, name: 'sb', status: 'stopped', keepAlive: false, connected: false }
+    mocks.getConversation.mockResolvedValue(session({ sandboxId: 9, sandbox: { ...summary, containerStatus: 'stopped', paused: true } }))
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      mocks.listConversations.mockResolvedValue({ sessions: [session({ sandboxId: 9, sandbox: { ...summary, keepAlive: true } })] })
+      await useConversations().refresh()
+      await flushPromises()
+      expect(chat.sandboxPaused.value).toBe(true)
+      expect(chat.session.value?.sandbox).toMatchObject({ containerStatus: 'stopped', keepAlive: true })
+      mocks.wakeSandbox.mockResolvedValueOnce({ ...summary, status: 'running', containerStatus: 'running', connected: true })
+      await chat.wake()
+      await flushPromises()
+      expect(mocks.wakeSandbox).toHaveBeenCalledWith(9)
+      expect(chat.sandboxPaused.value).toBe(false)
+    } finally { app.unmount() }
+  })
+
+  it('rechecks live details when the sidebar sees a sandbox pause or another controller closes the chat', async () => {
+    const sandbox = { id: 9, name: 'sb', status: 'running', connected: true, keepAlive: false }
+    mocks.getConversation.mockResolvedValue(session({ sandboxId: 9, sandbox }))
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const stopped = { ...sandbox, status: 'stopped', connected: false }
+      mocks.getConversation.mockResolvedValue(session({ sandboxId: 9, sandbox: { ...stopped, paused: true, containerStatus: 'stopped' } }))
+      mocks.listConversations.mockResolvedValueOnce({ sessions: [session({ sandboxId: 9, sandbox: stopped })] })
+      await useConversations().refresh()
+      await flushPromises()
+      expect(chat.sandboxPaused.value).toBe(true)
+      const closed = session({ status: 'closed', sandboxId: 9, updatedAt: '2026-12-20T12:00:00Z' })
+      mocks.getConversation.mockResolvedValue(closed)
+      mocks.listConversations.mockResolvedValueOnce({ sessions: [closed] })
+      await useConversations().refresh()
+      await flushPromises()
+      expect(chat.closed.value).toBe(true)
+      expect(chat.canSend.value).toBe(false)
+    } finally { app.unmount() }
+  })
+
+  it('reloads a complete short peer turn even when the queue never looked busy', async () => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await flushPromises()
+      mocks.listConversationMessages.mockResolvedValue([{ id: 'peer', role: 'user', content: 'from peer' }])
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [], historyChanged: true })
+      await flushPromises()
+      expect(chat.turns.value.some(turn => turn.id === 'u:peer')).toBe(true)
+    } finally { app.unmount() }
   })
 
   it('wakes the paused sandbox once and applies the live session', async () => {
@@ -2211,6 +2266,36 @@ describe('useConversationChat', () => {
 
     ws.emit({ type: 'session', event: 'turn_done', interrupted: false })
     app.unmount()
+  })
+
+  it.each(['success', 'failure', 'consecutive'])('keeps a model save valid across sidebar refresh (%s)', async (mode) => {
+    const sandbox = { id: 9, name: 'sb', status: 'running', connected: true, keepAlive: false }
+    const initial = session({ currentModelId: 'old', sandboxId: 9, sandbox })
+    mocks.getConversation.mockResolvedValue(initial)
+    let finish!: () => void
+    mocks.setConversationModel.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => mode === 'failure'
+        ? reject(Object.assign(new Error('nope'), { code: 'model_not_in_configuration' }))
+        : resolve(session({ currentModelId: 'new' }))
+    }))
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const first = chat.setCurrentModel('new')
+      await flushPromises()
+      mocks.setConversationModel.mockResolvedValueOnce(session({ currentModelId: 'last' }))
+      const last = mode === 'consecutive' ? chat.setCurrentModel('last') : undefined
+      mocks.listConversations.mockResolvedValueOnce({ sessions: [{ ...initial, sandbox: { ...sandbox, keepAlive: true } }] })
+      await useConversations().refresh()
+      await flushPromises()
+      finish()
+      expect(await first).toBe(mode !== 'failure')
+      if (last) expect(await last).toBe(true)
+      expect(chat.currentModelId.value).toBe(mode === 'failure' ? 'old' : last ? 'last' : 'new')
+      if (mode === 'failure') expect(chat.actionError.value).toContain('不在该 Agent 的模型配置中')
+      expect(chat.modelChangePending.value).toBe(false)
+      expect(chat.session.value?.sandbox?.keepAlive).toBe(true)
+    } finally { app.unmount() }
   })
 
   it('restores the previous model when saving the selection fails', async () => {
