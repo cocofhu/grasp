@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Records struct{ db database.Handle }
@@ -192,10 +193,22 @@ func soloSourceRank(src envauth.EnvSource) int {
 	return 4
 }
 
-// AppendSystem records a platform notice in the session's language.
+// AppendSystem holds the same session lock as DeleteSessionRows so a late
+// callback cannot recreate transcript entries after deletion.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := models.SoloMessage{ID: uuid.NewString(), SessionID: id, Role: models.SoloMessageRoleSystem, Content: prompts.Text(s.SessionLanguage(id), key, args)}
-	if err := s.connection().Create(&msg).Error; err != nil {
+	err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+		var row models.SoloSession
+		result := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id", "agent_language").Where("id = ?", id).Find(&row)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
+		}
+		return tx.Create(&models.SoloMessage{
+			ID: uuid.NewString(), SessionID: id, Role: models.SoloMessageRoleSystem,
+			Content: prompts.Text(row.Language(), key, args),
+		}).Error
+	})
+	if err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("solo system message persist failed")
 	}
 }

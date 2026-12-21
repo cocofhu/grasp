@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
+	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
@@ -79,7 +81,7 @@ func TestSoloStaleReleaseAfterAnotherStop(t *testing.T) {
 		if ok, err := s.MarkSoloStarting(&row, tick); err != nil || !ok {
 			t.Fatalf("resume: %v, %v", ok, err)
 		}
-		if !s.MarkResidentReady(row.ID, box.ID) {
+		if !s.MarkResidentReady(&row) {
 			t.Fatal("resume did not reach running")
 		}
 		s.ConfirmManualSandboxStop(box.ID)
@@ -177,6 +179,63 @@ func TestSoloRestartFailureRetryPreservesClose(t *testing.T) {
 	s.RestoreQueuedTurns()
 	if current, err := s.Load(row.ID); err != nil || current.Status != models.SoloStatusClosed {
 		t.Fatalf("late retry overwrote close: %+v, %v", current, err)
+	}
+}
+
+func TestSoloLateStopAfterSecondStop(t *testing.T) {
+	s, _, _, _, row, _ := stoppedSolo(t)
+	tick := time.Now()
+	startStop := func(stopped models.SoloSession) *models.SoloSession {
+		t.Helper()
+		ok, err := s.MarkSoloStarting(&stopped, tick)
+		if err != nil || !ok || !s.MarkResidentReady(&stopped) {
+			t.Fatalf("resume: %v, %v", ok, err)
+		}
+		running, err := s.Load(stopped.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.MarkSoloStopping(running); err != nil || !ok {
+			t.Fatalf("stop: %v, %v", ok, err)
+		}
+		return running
+	}
+	first := startStop(row)
+	// Reclaim publishes stopped before the first worker returns.
+	s.ConfirmManualSandboxStop(first.SandboxID)
+	stopped, err := s.Load(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := startStop(*stopped)
+	if _, err := s.SaveUserMessage(row.ID, solo.UserTurn{ID: "queued", Text: "queued"}, tick.Add(time.Second), nil); err != nil {
+		t.Fatal(err)
+	}
+	s.CompleteStop(first)
+	s.RecordStopFailure(first, models.SoloStatusRunning, "obsolete")
+	if current, err := s.Load(row.ID); err != nil || current.Status != models.SoloStatusStopping || current.Error != "" {
+		t.Fatalf("old callback overwrote pending stop: %+v, %v", current, err)
+	}
+	s.RecordStopFailure(second, models.SoloStatusRunning, "guest busy")
+	if current, err := s.Load(row.ID); err != nil || current.Status != models.SoloStatusRunning || current.Error != "guest busy" {
+		t.Fatalf("missed second failure: %+v, %v", current, err)
+	}
+}
+
+func TestSoloLateStopNoticeAfterDelete(t *testing.T) {
+	s, _, _, db, row, _ := stoppedSolo(t)
+	s.AppendSystem(row.ID, prompts.StatusResumed, nil)
+	if messages, err := s.Messages(row.ID, row.UserID); err != nil || len(messages) != 1 {
+		t.Fatalf("missing notice before delete: %+v, %v", messages, err)
+	}
+	if err := s.Delete(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	s.CompleteStop(&row)
+	s.AppendSystem(row.ID, prompts.StatusStoppedSaved, nil)
+	var count int64
+	if err := db.Model(&models.SoloMessage{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("found %d messages after deletion: %v", count, err)
 	}
 }
 

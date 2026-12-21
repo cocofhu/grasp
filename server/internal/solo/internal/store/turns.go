@@ -51,11 +51,10 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 	return user, nil
 }
 
-// Queued turns can be persisted before resume completes. Preserve the
-// resume timestamp until the worker has settled this attempt.
+// A queued turn must preserve the timestamp identifying a pending stop or resume.
 func (s *Records) touchTurn(id string, at time.Time) {
 	s.connection().Model(&models.SoloSession{}).
-		Where("id = ? AND status <> ? AND (last_active_at IS NULL OR last_active_at < ?)", id, models.SoloStatusStarting, at).
+		Where("id = ? AND status = ? AND (last_active_at IS NULL OR last_active_at < ?)", id, models.SoloStatusRunning, at).
 		Update("last_active_at", &at)
 }
 

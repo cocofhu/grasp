@@ -181,7 +181,7 @@ func TestSoloLateResumeAfterSecondResume(t *testing.T) {
 	if ok, err := s.MarkSoloStarting(&first, tick); err != nil || !ok {
 		t.Fatalf("first resume: %v, %v", ok, err)
 	}
-	if !s.MarkResidentReady(first.ID, first.SandboxID) {
+	if !s.MarkResidentReady(&first) {
 		t.Fatal("recovery hook did not publish running")
 	}
 	s.ConfirmManualSandboxStop(first.SandboxID)
@@ -196,6 +196,9 @@ func TestSoloLateResumeAfterSecondResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.CompleteResume(&first, true)
+	if s.MarkResidentReady(&first) {
+		t.Fatal("stale readiness completed the next resume")
+	}
 	s.RecordResumeFailure(&first, "obsolete failure")
 	if current, err := s.Load(first.ID); err != nil || current.Status != models.SoloStatusStarting || current.ResumeContextPending {
 		t.Fatalf("old result overwrote next resume: %+v, %v", current, err)

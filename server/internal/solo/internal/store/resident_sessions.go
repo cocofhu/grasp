@@ -29,11 +29,12 @@ func (s *Records) SaveOpeningEnvironment(id string, restart int, sources map[str
 		Updates(&models.SoloSession{EnvSources: sources})
 }
 
-func (s *Records) MarkResidentReady(id string, sandboxID uint) bool {
-	result := s.connection().Model(&models.SoloSession{}).
-		Where("id = ? AND sandbox_id = ? AND status = ?", id, sandboxID, models.SoloStatusStarting).
+// MarkResidentReady lets the opening callback and a peer repair the same
+// attempt without completing a subsequent resume on the same resident.
+func (s *Records) MarkResidentReady(row *models.SoloSession) bool {
+	result := s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStarting).
 		Updates(map[string]any{"status": models.SoloStatusRunning, "error": ""})
-	return result.RowsAffected > 0
+	return result.Error == nil && result.RowsAffected > 0
 }
 
 func (s *Records) MarkResidentStartFailed(id string, sandboxID uint, message string) bool {
@@ -78,12 +79,16 @@ func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models
 	return rows
 }
 
-// StartupSessions includes restarts interrupted before admission but leaves
-// initial workflow openings to OpenWorkflow.
-func (s *Records) StartupSessions() ([]models.SoloSession, error) {
+// RecoverySessions leaves unbound first openings to their creator. Only
+// startup and retries of that scan need to check every running binding.
+func (s *Records) RecoverySessions(includeRunning bool) ([]models.SoloSession, error) {
 	var rows []models.SoloSession
-	err := s.connection().Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
-		Or("status = ? AND sandbox_id = 0 AND restarts > 0", models.SoloStatusStarting).Find(&rows).Error
+	q := s.connection().Select("id", "user_id", "run_id", "agent_language", "sandbox_id", "restarts", "status", "last_active_at").
+		Where("status = ? AND (sandbox_id <> 0 OR restarts > 0)", models.SoloStatusStarting)
+	if includeRunning {
+		q = q.Or("status = ? AND sandbox_id <> 0", models.SoloStatusRunning)
+	}
+	err := q.Find(&rows).Error
 	return rows, err
 }
 

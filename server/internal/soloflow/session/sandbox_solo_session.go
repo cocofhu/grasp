@@ -508,7 +508,8 @@ func (s *SoloService) openingSession(user string, in SoloCreateInput, agent agen
 		return nil, err
 	}
 
-	now := time.Now()
+	// Keep the opening callback's timestamp at the database's precision.
+	now := time.Now().Truncate(time.Millisecond)
 	return &models.SoloSession{
 		ID: uuid.NewString(), UserID: user, Title: soloTitle(in, agentName), AgentName: agentName,
 		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),

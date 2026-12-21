@@ -2,8 +2,10 @@ package session
 
 import (
 	"context"
+	"errors"
 
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -13,6 +15,7 @@ import (
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
 	sid, restart := row.ID, row.Restarts
+	opening := *row
 	configuration, model := chatConfigurationID(row), chatModelID(row)
 	language := row.Language()
 	runID := ""
@@ -33,7 +36,8 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			s.SaveOpeningEnvironment(sid, restart, sources)
 		},
 		OnReady: func(sandboxID uint) {
-			if s.MarkResidentReady(sid, sandboxID) {
+			opening.SandboxID = sandboxID
+			if s.MarkResidentReady(&opening) {
 				s.publishStatus(sid)
 			}
 		},
@@ -53,7 +57,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 		if current, err := s.sbx.Get(sb.ID); err == nil {
 			switch current.Status {
 			case models.SandboxStatusRunning:
-				s.MarkResidentReady(sid, sb.ID)
+				s.MarkResidentReady(row)
 			case models.SandboxStatusError:
 				s.MarkResidentStartFailed(sid, sb.ID, current.Error)
 			default:
@@ -66,7 +70,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
 	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusStarting)
 	for _, row := range rows {
-		if s.MarkResidentReady(row.ID, sandboxID) {
+		if s.MarkResidentReady(&row) {
 			s.publishStatus(row.ID)
 		}
 	}
@@ -136,41 +140,69 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 // ReconcileSandboxReferences repairs dangling bindings left by older startup
 // reconciliation, even when there is no sandbox row left to invoke its hook.
 func (s *SoloService) ReconcileSandboxReferences() {
-	rows, err := s.StartupSessions()
+	s.reconcileSandboxReferences(true)
+}
+
+func (s *SoloService) reconcileSandboxReferences(includeRunning bool) {
+	rows, err := s.RecoverySessions(includeRunning)
 	if err != nil {
-		s.retryReferences.Store(true)
+		if includeRunning {
+			s.retryReferences.Store(true)
+		}
 		return
 	}
-	ctx := context.Background()
 	for _, row := range rows {
-		if row.SandboxID == 0 {
-			active, err := sandboxops.SoloRestart(s.db, row.ID, row.Restarts).Active(ctx)
-			if err != nil || active {
+		switch {
+		case row.SandboxID == 0:
+			s.reconcileUnboundRestart(&row)
+		case row.Status == models.SoloStatusStarting:
+			s.reconcileOpening(&row)
+		default:
+			exists, err := s.residentRecords.HasResident(row.SandboxID)
+			if err != nil {
 				s.retryReferences.Store(true)
-				continue
+			} else if !exists {
+				s.onSandboxGone(row.SandboxID)
 			}
-			if row.RunID != nil {
-				// OpenWorkflow can still adopt a reservation left by an older
-				// server. A failed lookup cannot rule out that reservation.
-				prior, err := s.residentRecords.WorkflowResident(ctx, *row.RunID, row.ID)
-				if err != nil {
-					s.retryReferences.Store(true)
-				}
-				if err != nil || prior != nil {
-					continue
-				}
-			}
-			// No resident can send the ready or failure callback. Match the
-			// interrupted generation only, in case admission has since won.
-			s.recordRestartFailure(&row, prompts.Text(row.Language(), prompts.SoloSandboxStartFailed, nil))
-			continue
 		}
-		exists, err := s.residentRecords.HasResident(row.SandboxID)
-		if err != nil {
-			s.retryReferences.Store(true)
-		} else if !exists {
-			s.onSandboxGone(row.SandboxID)
+	}
+}
+
+func (s *SoloService) reconcileUnboundRestart(row *models.SoloSession) {
+	ctx := context.Background()
+	active, err := sandboxops.SoloRestart(s.db, row.ID, row.Restarts).Active(ctx)
+	if err != nil || active {
+		return
+	}
+	if row.RunID != nil {
+		// OpenWorkflow can still adopt a reservation left by an older server.
+		prior, err := s.residentRecords.WorkflowResident(ctx, *row.RunID, row.ID)
+		if err != nil || prior != nil {
+			return
 		}
+	}
+	// A concurrent admission invalidates the unbound restart claim.
+	if s.recordRestartFailure(row, prompts.Text(row.Language(), prompts.SoloSandboxStartFailed, nil)) {
+		s.publishStatus(row.ID)
+	}
+}
+
+func (s *SoloService) reconcileOpening(row *models.SoloSession) {
+	box, err := s.residentRecords.Get(row.SandboxID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		s.onSandboxGone(row.SandboxID)
+		return
+	}
+	// CompleteStart commits running after ACP is ready. Saved residents
+	// have their own resume worker, which must finish reconnecting first.
+	if err != nil || box.ThreadID != row.ID || box.Purpose != models.SandboxPurposeSolo || box.CleanupPending ||
+		box.Status != models.SandboxStatusRunning || box.RecoveryPhase != models.SandboxRecoveryPhaseUnset ||
+		box.RecoveryKind != models.SandboxRecoveryKindUnset || len(box.RecoveryPoints) != 0 {
+		return
+	}
+	if s.MarkResidentReady(row) {
+		s.publishStatus(row.ID)
+		s.retryDeferredRestores(row.SandboxID)
 	}
 }
 
@@ -180,13 +212,15 @@ type restartAttempt struct {
 }
 
 // A binding and the error update can fail during the same write outage.
-// Only retry known failures here. StartupSessions covers a process exit.
-func (s *SoloService) recordRestartFailure(row *models.SoloSession, message string) {
+// Preserve the original error across periodic attempts to settle the restart.
+func (s *SoloService) recordRestartFailure(row *models.SoloSession, message string) bool {
 	key := restartAttempt{row.ID, row.UserID, row.Restarts}
-	if _, err := s.SaveSoloRestartError(row, message); err != nil {
-		s.failedRestarts.Store(key, message)
+	saved, err := s.SaveSoloRestartError(row, message)
+	if err != nil {
+		s.failedRestarts.LoadOrStore(key, message)
 		log.Warn().Err(err).Str("session", row.ID).Msg("deferred Solo restart failure")
 	}
+	return saved
 }
 
 func (s *SoloService) retryRestartFailure(key restartAttempt) bool {
