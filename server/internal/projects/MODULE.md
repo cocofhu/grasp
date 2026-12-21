@@ -34,7 +34,11 @@ The sandbox owner supplies a temporary lease for Git operations.
   all chat IDs, workspace IDs and titles in the selected subtree, including
   hidden descendants, without waking a sandbox. DeleteSpace asks the
   conversation owner to check active sessions and handle retained history.
-- Validate checks directories and Git metadata before release and again before resuming agents. The live check is read-only. Recovery can repair worktree links and refresh credentials.
+- Validate checks directories and Git metadata before release and again before
+  resuming agents. The live check is read-only. Recovery can repair worktree
+  links and refresh credentials. Both checks accept a paused rebase if its
+  recorded branch and original tip match the managed checkout. Review, merge
+  and removal still require the attached branch.
 
 ## Allowed dependencies
 
@@ -52,7 +56,10 @@ The sandbox owner supplies a temporary lease for Git operations.
   empty selection still needs a prepared directory.
 - A missing retry base preserves its resolved commit. Explicitly clearing the
   base selects main or the configured default branch. Automatic branch
-  names come from the workspace name and avoid collisions.
+  names come from the workspace name and avoid collisions. A private detached
+  checkout completes before branch creation. A failed checkout cannot reserve
+  a series of names. Review includes changes to existing submodule commits
+  even when the repository normally hides them.
 - Retries preserve successful checkouts. Before each retry, invalidate the
   previous failure so an interrupted attempt must be checked for a Git
   receipt before changing the selection. A time-limited checkout reservation
@@ -68,6 +75,9 @@ The sandbox owner supplies a temporary lease for Git operations.
 - The project's clone catalog includes descendant repositories. A repository
   cannot be deleted while any project still references it.
 - Setup is tracked per repository independently of checkout readiness.
+  A worker starts its execution budget when it claims a queued command.
+  A short row lock serializes each transition with checkout publication.
+  Checkout keeps the latest setup results for previously ready members.
   The owner configures commands per project. Agents cannot inject a command
   into a workspace creation request.
 - Removal requires a non-root workspace with no active setup or open chat.

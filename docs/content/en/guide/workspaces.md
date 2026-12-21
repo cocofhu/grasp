@@ -46,7 +46,7 @@ Only regular files ignored by Git in both checkouts are copied. Existing files a
 
 For dependency installation, open **View project** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this project. Clear and save to disable it. Keep secrets out of commands and logs.
 
-After file copying, the script runs in the new worktree using Bash with `-e` and `pipefail`. `GRASP_REPO_ROOT` points to the default checkout and `GRASP_WORKTREE_ROOT` to the new worktree. Scripts can contain up to 8 KiB and run for up to four minutes. The setup log shows the last 4 KiB of output. You can chat while setup runs or after a failure. Wait for it to finish before running dependent commands.
+After file copying, the script runs in the new worktree using Bash with `-e` and `pipefail`. `GRASP_REPO_ROOT` points to the default checkout and `GRASP_WORKTREE_ROOT` to the new worktree. Scripts can contain up to 8 KiB and run for up to four minutes. Waiting for the other repositories to finish checking out does not count toward this limit. The setup log shows the last 4 KiB of output. You can chat while setup runs or after a failure. Wait for it to finish before running dependent commands.
 
 ## Recover from a failed setup {#retry}
 
@@ -54,6 +54,7 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 - **Optional checkout failed**. Agents creating workspaces over MCP can set `required: false` on individual repositories. If all required checkouts are ready, continue in the successful repositories and fix the optional one later. If every checkout failed, recover at least one first.
 - **Missing or ambiguous base**. Enter a commit ID or a full reference such as `refs/heads/main`. For clone failures, check the URL and credentials.
 - **Connection lost during checkout**. Retry with the original base and branch to recover an existing checkout. If the server exited during checkout, you may need to wait until 16 minutes after checkout began. Changing the base or branch conflicts with a worktree that was already created. Create another workspace if you need a different starting point.
+- **Rebase stopped on a conflict**. Restoring a workspace preserves the conflict on its original branch. Run `git status` in the affected worktree and finish the rebase before merging or deleting it.
 - **Unsafe directory**. Preserve the files and inspect the Git links. After a restore, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local changes.
 - **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and the configured commands in the existing worktree.
 
@@ -61,7 +62,7 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 
 1. Commit the changes to merge. Open **View workspace** on the child and choose a ready destination containing the same repository in this project under **Merge into**.
 2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
-3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. If the diff is truncated, inspect it with `git diff TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
+3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. The review includes changes to the commits referenced by existing submodules. If the diff is truncated, inspect it with `git diff --ignore-submodules=none TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
 4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
 
 If a local path blocks the merge, check for a file or directory with the same name in the target, including files ignored by Git. Back it up and move it aside, then check again. An interrupted merge can leave new files and other local edits in the target. Run `git status --short --ignored` and save any work you need before retrying.
