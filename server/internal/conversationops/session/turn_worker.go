@@ -100,6 +100,23 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 	if !q.ResumeStartedAt.IsZero() {
 		return c.resumeTurn(ctx, q)
 	}
+	if q.RecoverInput {
+		// Cancellation can win before the original worker saves the input.
+		// A cancelled queue entry must never start a new operation.
+		if q.CancelOnResume || ctx.Err() != nil {
+			return true, c.settleLostTurn(ctx, q)
+		}
+		var state conversationapi.TurnState
+		err := c.retryTurnStore(ctx, q, func() error {
+			// A concurrent stop must not turn this read into a storage failure.
+			states, err := c.svc.SavedTurnStates(context.WithoutCancel(ctx), c.id, []string{q.ID})
+			state = states[q.ID]
+			return err
+		})
+		if err != nil || state != conversationapi.TurnAbsent && state != conversationapi.TurnRecorded {
+			return true, err
+		}
+	}
 	if q.HandoffContextID != nil {
 		// Recovery can read an unfinished input just before the old worker
 		// commits cancellation. Recheck after claiming the FIFO. From here
@@ -147,9 +164,8 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			}
 			if in.Err == nil {
 				// Preparation can outlive our controller. Verify ownership before
-				// every dispatch and clear the handoff marker in the same edit.
-				dispatch := *q
-				dispatch.HandoffContextID = nil
+				// every dispatch and clear the preparation marker in the same edit.
+				dispatch := q.Dispatched()
 				check := func() error { return c.sess.CheckpointActive(&dispatch) }
 				in.Err = check()
 				ctx = gateway.WithDispatchCheck(ctx, check)
@@ -189,8 +205,7 @@ func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn
 		if err == nil || retiredWorker(err) || checkpointed || ctx.Err() != nil {
 			return err
 		}
-		saved := *q
-		saved.HandoffContextID = nil
+		saved := q.Dispatched()
 		saved.ResumeStartedAt = started
 		saved.PendingResult = &result
 		if saveErr := c.sess.CheckpointActive(&saved); saveErr != nil {
@@ -249,8 +264,7 @@ func retiredWorker(err error) bool {
 // resumeDispatched switches the live queue to the same observation and
 // cancellation protocol as a worker recovered after a controller restart.
 func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversationTurn, started time.Time) (bool, error) {
-	observer := *q
-	observer.HandoffContextID = nil
+	observer := q.Dispatched()
 	observer.ResumeStartedAt = started
 	for {
 		err := c.sess.CheckpointActive(&observer)

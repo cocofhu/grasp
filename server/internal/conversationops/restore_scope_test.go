@@ -13,6 +13,17 @@ import (
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
+func TestCancelledPreparationCannotBecomeSteeringInput(t *testing.T) {
+	stopped := &Turn{ID: "stopped", Text: "cancelled", Preparing: true, CancelOnResume: true}
+	next := &Turn{ID: "next", Text: "next", Preparing: true}
+	if err := validateTurnOrder([]*Turn{stopped, next}); err != nil {
+		t.Fatal(err)
+	}
+	if validateTurnOrder([]*Turn{next, stopped}) == nil || stopped.joinsRunningTurn() || !next.joinsRunningTurn() {
+		t.Fatal("a cancelled input must be settled before later turns can start")
+	}
+}
+
 func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "resume.db"))
 	if err != nil {

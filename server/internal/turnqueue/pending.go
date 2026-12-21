@@ -350,6 +350,27 @@ func (p *PendingStore) HasPending(key string) (bool, error) {
 	return p.HasAnyPending([]string{key})
 }
 
+// StartedByID reads only the requested FIFO entries, including those driven
+// by another controller. A present false value means the turn is waiting.
+func (p *PendingStore) StartedByID(ctx context.Context, key string, ids []string) (map[string]bool, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if !p.enabled() {
+		return nil, errors.New("pending queue store unavailable")
+	}
+	var rows []turnqueueschema.ChatPendingTurn
+	if err := p.db.WithContext(ctx).Select("id", "started").
+		Where("session_id = ? AND id IN ?", key, ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	started := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		started[row.ID] = row.Started
+	}
+	return started, nil
+}
+
 // HasAnyPending includes turns admitted by other controllers.
 func (p *PendingStore) HasAnyPending(keys []string) (bool, error) {
 	if !p.enabled() || len(keys) == 0 {

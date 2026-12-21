@@ -2,6 +2,8 @@ package turnqueue
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -253,8 +255,39 @@ func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
 	}
 }
 
+func TestPendingStoreStartedByID(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewPendingStore(db)
+	persist := Persister(store, "one", func(it *storedItem) string { return it.ID })
+	if err := persist(&storedItem{ID: "a"}, true, []*storedItem{{ID: "b"}, {ID: "c"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save("two", []PendingTurn{{ID: "d", Payload: []byte(`{}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"a", "b", "d", "missing"}
+	got, err := store.StartedByID(t.Context(), "one", ids)
+	if err != nil || !maps.Equal(got, map[string]bool{"a": true, "b": false}) {
+		t.Fatalf("started = %v, err = %v", got, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := store.StartedByID(ctx, "one", ids); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled read returned %v", err)
+	}
+	if got, err := store.StartedByID(ctx, "one", nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty request = %v, err = %v", got, err)
+	}
+}
+
 func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 	var nilStore *PendingStore
+	if _, err := nilStore.StartedByID(t.Context(), "k", []string{"x"}); err == nil {
+		t.Fatal("an unavailable queue cannot confirm that a turn is absent")
+	}
 	if Persister(nilStore, "k", func(it *storedItem) string { return it.ID }) != nil {
 		t.Fatal("a store without a database must not install a persist hook")
 	}

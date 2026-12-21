@@ -283,6 +283,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	}
 	turn.ID = uuid.NewString()
 	turn.Claim = uuid.NewString()
+	turn.Preparing = !turn.Command.ChangesContext()
 	turn.Images = images
 	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, nil)
 	return n, err
@@ -422,6 +423,9 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn)
 				continue
 			}
 		}
+		// An active input may briefly be a waiter again during takeover.
+		// Recheck even then, after the replacement claim is durable.
+		q.RecoverInput = q.Preparing
 		// Change the activation payload so that a former worker cannot
 		// checkpoint dispatch, clear the queue or overwrite the result.
 		q.Claim = uuid.NewString()
@@ -433,6 +437,11 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn)
 // A persisted input may already be running on the guest. Only the worker
 // reconnects, outside the admission lock and ahead of later turns.
 func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
+	if q.Preparing && q.ResumeStartedAt.IsZero() && q.PendingResult == nil {
+		// A saved user row alone does not mean the guest saw a prompt.
+		// The new worker will check for cancellation or a terminal write.
+		return false, nil
+	}
 	if r.ports.ResumeStart != nil && !q.Command.ChangesContext() {
 		started, err := r.ports.ResumeStart(id, q.ID)
 		if err != nil {
@@ -504,7 +513,7 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 	return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
 		var q Turn
 		if json.Unmarshal(payload, &q) != nil || !q.ResumeStartedAt.IsZero() ||
-			started && q.HandoffContextID == nil {
+			started && q.HandoffContextID == nil && !q.Preparing {
 			return false, recoveringTurn()
 		}
 		return true, nil

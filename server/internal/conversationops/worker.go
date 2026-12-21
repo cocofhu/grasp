@@ -25,6 +25,11 @@ type Turn struct {
 	CheckAdmission func(context.Context) error `json:"-"`
 	Claim          string                      `json:",omitempty"`
 	CancelOnResume bool                        `json:",omitempty"`
+	// An ordinary input can be persisted before its sandbox is ready.
+	// Only this explicit marker authorizes restarting its preparation.
+	Preparing bool `json:",omitempty"`
+	// Check the prior worker's transcript after taking ownership.
+	RecoverInput bool `json:"-"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
 	ResumeStartedAt time.Time `json:",omitzero"`
@@ -50,18 +55,26 @@ type Turn struct {
 	HandoffContextID *string `json:",omitempty"`
 }
 
+// Dispatched returns the checkpoint to publish before a prompt may leave
+// this controller. Neither an ordinary turn nor a handoff can replay it.
+func (q Turn) Dispatched() Turn {
+	q.Preparing, q.RecoverInput, q.HandoffContextID = false, false, nil
+	return q
+}
+
 // joinsRunningTurn reports whether the turn is plain input the running turn
 // can take as is. A recorded handoff, commands, references and preview picks
 // each need a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return q.HandoffContextID == nil && q.Command.Name == "" && len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+	return !q.CancelOnResume && q.HandoffContextID == nil && q.Command.Name == "" &&
+		len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
 }
 
 // The recorded first prompt must stay ahead of later inputs until it starts
 // or is withdrawn. Other waiters can still change places.
 func validateTurnOrder(items []*Turn) error {
 	for i, item := range items {
-		if i > 0 && !item.ResumeStartedAt.IsZero() {
+		if i > 0 && (!item.ResumeStartedAt.IsZero() || item.CancelOnResume) {
 			return recoveringTurn()
 		}
 		if i > 0 && item.HandoffContextID != nil {
@@ -105,7 +118,7 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 			return nil
 		},
 		MarkCancel: func(q *Turn) (*Turn, bool) {
-			if q.ResumeStartedAt.IsZero() {
+			if q.ResumeStartedAt.IsZero() && !q.Preparing {
 				return q, false
 			}
 			marked := *q

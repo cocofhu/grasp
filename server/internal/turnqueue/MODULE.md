@@ -39,6 +39,8 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `CheckpointActive` persists a replacement for the current turn under the queue lock. A failed write leaves the active item unchanged. A successful checkpoint survives subsequent queue edits.
 
+`PendingStore.StartedByID` reads only the requested IDs and start flags for one session. A present false value identifies a waiter. A failed read cannot establish absence.
+
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
 ## In-process state

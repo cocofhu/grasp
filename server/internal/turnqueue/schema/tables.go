@@ -14,8 +14,8 @@ type ChatPendingTurn struct {
 
 	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session"`
 	Position  int
-	// Started marks the active turn. Its human message may already be in the
-	// transcript, so a restart settles it instead of running it again.
+	// Started marks the active turn. Its payload determines whether recovery
+	// can resume preparation or must observe an existing operation.
 	Started   bool
 	Payload   []byte `gorm:"serializer:filebytes;type:text"`
 	CreatedAt time.Time

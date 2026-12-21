@@ -165,14 +165,56 @@ func TestDirectTurnRetiresAfterControllerReplacement(t *testing.T) {
 					return len(chat.seen()) != 0
 				}
 			})
-			restoredQueuePrompts(t, old, s.db, row.ID)
+			// Only the original controller is blocked on the wake.
+			after := restoredQueuePrompts(t, s, s.db, row.ID)
 			release()
 			waitFor(t, "retired controller", old.findQueue(row.ID).Idle)
 			messages, err := s.Messages(row.ID, row.UserID)
-			if err != nil || len(messages) != 2 || messages[0].Status != models.ConversationMessageStatusStopped ||
-				messages[1].Status != models.ConversationMessageStatusStopped || phase == "preparing" && len(chat.seen()) != 0 {
-				t.Fatalf("retired controller dispatched or changed the result: calls=%v transcript=%+v err=%v", chat.seen(), messages, err)
+			if err != nil || len(messages) != 2 || messages[0].ID != messages[1].TurnID {
+				t.Fatalf("unexpected transcript: %+v err=%v", messages, err)
+			}
+			if phase == "preparing" {
+				if len(chat.seen()) != 0 || len(after) != 1 || after[0] != "first" ||
+					messages[1].Status != models.ConversationMessageStatusOK || len(messages[1].Events) != 1 ||
+					!strings.Contains(string(messages[1].Events[0]), "reply to first") {
+					t.Fatalf("expected only successor to dispatch: old=%v new=%v transcript=%+v", chat.seen(), after, messages)
+				}
+			} else if len(chat.seen()) != 1 || len(after) != 0 || messages[0].Status != models.ConversationMessageStatusStopped ||
+				messages[1].Status != models.ConversationMessageStatusStopped {
+				t.Fatalf("dispatched turn was replayed or changed: old=%v new=%v transcript=%+v", chat.seen(), after, messages)
 			}
 		})
+	}
+}
+
+func TestCancelledPreparationCannotRunAfterTakeover(t *testing.T) {
+	s, row := readySource(t)
+	gate := &handoffPreparationGate{ConversationResidents: s.sbx, release: make(chan struct{})}
+	old := New(s.db, gate, s.agents, s.repositories)
+	old.SetProjects(s.projects, s.env)
+	agent := newRestoreChat(false)
+	old.SetChatterForTest(agent)
+	request := conversationopsapi.TurnInput{ClientMessageID: "cancel-preparing", Text: "do not execute"}
+	receipt, err := old.QueueTurn(row.ID, row.UserID, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(func() {
+		close(gate.release)
+		old.findQueue(row.ID).Cancel(true)
+		waitFor(t, "cancelled worker exit", old.findQueue(row.ID).Idle)
+	})
+	defer release()
+	waitFor(t, "preparing", gate.entered.Load)
+	if err := old.Cancel(row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	// The old worker still cannot write its terminal record.
+	after := restoredQueuePrompts(t, s, s.db, row.ID)
+	release()
+	rows, err := s.Messages(row.ID, row.UserID)
+	if err != nil || len(after)+len(agent.seen()) != 0 || len(rows) != 2 || rows[0].ID != receipt.UserMsgID ||
+		rows[0].Status != models.ConversationMessageStatusStopped || rows[1].Status != models.ConversationMessageStatusStopped {
+		t.Fatalf("lost cancellation: old=%v new=%v messages=%+v err=%v", agent.seen(), after, rows, err)
 	}
 }

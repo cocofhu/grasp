@@ -20,24 +20,22 @@ func (s *Service) TurnStates(ctx context.Context, id, user string, ids []string)
 		}
 		return states, nil
 	}
-	live := make(map[string]conversationapi.TurnState)
-	if q := s.findQueue(id); q != nil {
-		snapshot := q.Snapshot()
-		for _, item := range snapshot.Items {
-			key, _ := item["id"].(string)
-			live[key] = conversationapi.TurnQueued
-		}
-		if key, ok := snapshot.ActiveItem["id"].(string); ok {
-			live[key] = conversationapi.TurnActive
-		}
+	pending, err := s.runtime.PendingStore().StartedByID(ctx, id, ids)
+	if err != nil {
+		return nil, err
 	}
 	states, err := s.SavedTurnStates(ctx, id, ids)
 	if err != nil {
 		return nil, err
 	}
-	for key := range states {
-		if state, ok := live[key]; ok {
-			states[key] = state
+	for key, started := range pending {
+		// A reply can commit between the FIFO and transcript reads.
+		if states[key] != conversationapi.TurnAbsent && states[key] != conversationapi.TurnRecorded {
+			continue
+		}
+		states[key] = conversationapi.TurnQueued
+		if started {
+			states[key] = conversationapi.TurnActive
 		}
 	}
 	return states, nil
