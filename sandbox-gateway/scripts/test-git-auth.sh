@@ -398,6 +398,31 @@ if existing_checkout "link|$TMP/origin.git|"; then echo "FAIL: accepted reposito
 [ "$(cat "$TMP/ws/unknown/data")" = local ]
 echo "OK: linked worktrees and existing data preserved"
 
+# A missing initial branch must not leave a usable-looking default checkout
+# or manifest. Retry in the same workspace after publishing that branch.
+git -C "$TMP/ws/one" push -q origin HEAD:refs/heads/main HEAD:refs/tags/release/v1
+rm -f "$TMP/root/.sandbox/repos.json"
+if existing_checkout "app|$TMP/origin.git|release/v1"; then
+  echo "FAIL: accepted a tag in place of the missing initial branch" >&2
+  exit 1
+fi
+if [ -e "$TMP/ws/app/.git" ] || [ -e "$TMP/root/.sandbox/repos.json" ]; then
+  echo "FAIL: missing branch left a checkout or manifest" >&2
+  exit 1
+fi
+git -C "$TMP/ws/one" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm release
+git -C "$TMP/ws/one" push -q origin HEAD:refs/heads/release/v1
+existing_checkout "app|$TMP/origin.git|release/v1,default|$TMP/origin.git|"
+[ "$(git -C "$TMP/ws/app" branch --show-current)" = release/v1 ]
+[ "$(git -C "$TMP/ws/app" rev-parse HEAD)" = "$(git -C "$TMP/ws/one" rev-parse HEAD)" ]
+[ "$(git -C "$TMP/ws/default" branch --show-current)" = main ]
+git -C "$TMP/ws/app" checkout -qb in-progress
+printf 'unsaved' >"$TMP/ws/app/draft"
+existing_checkout "app|$TMP/origin.git|release/v1"
+[ "$(git -C "$TMP/ws/app" branch --show-current)" = in-progress ]
+[ "$(cat "$TMP/ws/app/draft")" = unsaved ]
+echo "OK: initial checkout requires the requested branch and retries preserve local work"
+
 echo "OK: git auth unit smoke passed"
 
 # Remove CLI mocks for offline Git catalog checks.

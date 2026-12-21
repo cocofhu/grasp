@@ -379,14 +379,21 @@ prepare_repo_checkout() {
         fi
         return 0
     fi
-    # git clone itself refuses nonempty directories and cleans only files
-    # it created. A failure must leave pre-existing files and symlinks intact.
-    git clone -- "$url" "$dest" || return 1
+    # Select the initial branch during clone. A failed checkout after a
+    # default clone would leave a valid-looking repository for the next retry.
+    # Git also refuses nonempty directories and preserves pre-existing files.
     if [ -n "$branch" ]; then
-        git -C "$dest" fetch origin "$branch" 2>/dev/null || true
-        git -C "$dest" checkout "$branch" 2>/dev/null || echo "Requested branch not found, keeping default" >&2
+        # --branch also accepts tags. A tag left behind after branch deletion
+        # must not silently turn a shared workspace into a detached checkout.
+        if ! git check-ref-format "refs/heads/$branch" ||
+            ! git ls-remote --exit-code --heads -- "$url" "refs/heads/$branch" >/dev/null; then
+            echo "Cannot resolve repository branch: $branch" >&2
+            return 1
+        fi
+        git clone --branch "$branch" -- "$url" "$dest"
+    else
+        git clone -- "$url" "$dest"
     fi
-    return 0
 }
 
 # GIT_REPO_AUTHORS 是 JSON 数组 [{"name","userName","userEmail"}]，name 为克隆目录名。
