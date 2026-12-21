@@ -40,6 +40,7 @@ func TestPeerDispatchesOrdinaryInputOnceAfterWake(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first worker never started waking the sandbox")
 	}
+	leaveAbandonedHead(t, old, row.ID)
 	peer, env := newSiblingController(t, s)
 	peer.RestoreQueuedTurns()
 	waitFor(t, "successor completed", peer.findQueue(row.ID).Idle)
@@ -139,6 +140,7 @@ func TestObserverExitsAfterPeerTakesClaim(t *testing.T) {
 	release := sync.OnceFunc(func() { close(second.proceed) })
 	defer release()
 	peer := New(s.db, s.sbx, s.agents, s.repositories)
+	leaveAbandonedHead(t, s, row.ID)
 	peer.SetProjects(s.projects, second)
 	peer.RestoreQueuedTurns()
 	select {

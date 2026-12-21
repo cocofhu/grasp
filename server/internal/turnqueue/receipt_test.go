@@ -122,3 +122,67 @@ func TestJoinedReceiptCommitsOnlyWithTheQueueEdit(t *testing.T) {
 		t.Fatalf("lost confirmation on retry: %q %v", got, err)
 	}
 }
+
+func TestStandaloneSteerReceiptCommitsWithActivation(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db).Fenced()
+	ctx := t.Context()
+	item := PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Payload: []byte("{}")}
+	if err := store.Save("session", []PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	fail := true
+	if err := db.Callback().Update().Before("gorm:update").Register("test:fail-next-receipt", func(tx *gorm.DB) {
+		if fail && tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatReceipt" {
+			_ = tx.AddError(ErrPendingSave)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	item.Started, item.standaloneSteer = true, true
+	if err := store.Save("session", []PendingTurn{item}); !errors.Is(err, ErrPendingSave) {
+		t.Fatalf("activation survived a failed receipt update: %v", err)
+	}
+	if q, err := store.ReadQueue(ctx, "session", false); err != nil || len(q) != 1 || q[0].Started {
+		t.Fatalf("activation did not roll back: %+v %v", q, err)
+	}
+	if got, err := store.steerReceipt(ctx, "session", item.RequestID, item.ID); err != nil || got != SteerOutcomeUnset {
+		t.Fatalf("uncommitted result: %q %v", got, err)
+	}
+	fail = false
+	if err := store.Save("session", []PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save("session", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, cause := range []error{ErrNotFound, ErrQueueReplaced, ErrSteerUnconfirmed} {
+		got, err := store.SettleSteer(ctx, "session", item.RequestID, item.ID, SteerOutcomeUnset, cause)
+		if err != nil || got != SteerOutcomeNext {
+			t.Fatalf("late result with %v: %q %v", cause, got, err)
+		}
+	}
+	if got, err := store.SettleSteer(ctx, "session", item.RequestID, "other", SteerOutcomeUnset, ErrNotFound); got != SteerOutcomeUnset || !errors.Is(err, ErrNotFound) {
+		t.Fatal("the outcome was reused for a different input")
+	}
+}
+
+func TestStandaloneSteerKeepsSettledOutcome(t *testing.T) {
+	for _, outcome := range []SteerOutcome{SteerOutcomeQueued, SteerOutcomeJoined} {
+		store := NewPendingStore(databasetest.TemporarySQLite(t)).Fenced()
+		item := PendingTurn{ID: "turn", RequestID: "request", Payload: []byte("{}")}
+		if err := store.Save("session", []PendingTurn{item}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SaveSteerReceipt(t.Context(), "session", item.RequestID, item.ID, outcome); err != nil {
+			t.Fatal(err)
+		}
+		item.Started, item.standaloneSteer = true, true
+		if err := store.Save("session", []PendingTurn{item}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := store.steerReceipt(t.Context(), "session", item.RequestID, item.ID); err != nil || got != outcome {
+			t.Fatalf("existing %q overwritten: %q %v", outcome, got, err)
+		}
+	}
+}

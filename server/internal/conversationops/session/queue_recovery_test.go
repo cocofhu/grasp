@@ -17,7 +17,8 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
-// Let B read the unfinished input before A cancels, then let B claim it.
+// After an owner exit, let B read the unfinished input before another
+// controller cancels it, then let B attempt to claim the stale snapshot.
 func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	s, src := readySource(t)
 	setGrants(t, s, "agent_handoff")
@@ -32,6 +33,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 		a.findQueue(id).Cancel(true)
 		waitFor(t, "cleanup", a.findQueue(id).Idle)
 	}()
+	leaveAbandonedHead(t, a, id)
 	b := New(s.db, s.sbx, s.agents, s.repositories)
 	b.SetProjects(s.projects, s.env)
 	agent := newRestoreChat(false)
@@ -54,7 +56,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("read not reached")
 	}
-	if err := a.Cancel(id, src.UserID); err != nil {
+	if err := s.Cancel(id, src.UserID); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := a.Messages(id, src.UserID)

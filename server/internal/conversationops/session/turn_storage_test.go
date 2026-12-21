@@ -331,6 +331,7 @@ func TestTakeoverRetriesOnlyCompletedReply(t *testing.T) {
 		}
 		return false
 	})
+	leaveAbandonedHead(t, owner, row.ID)
 	next, _ := newSiblingController(t, owner)
 	next.RestoreQueuedTurns()
 	second := next.findQueue(row.ID)

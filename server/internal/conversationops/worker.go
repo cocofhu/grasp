@@ -25,7 +25,7 @@ type Turn struct {
 	Admission      *AdmissionBinding           `json:"-"`
 	CheckAdmission func(context.Context) error `json:"-"`
 	// InlineSteer identifies the original admission and delivery attempt.
-	InlineSteer bool `json:"-"`
+	InlineSteer bool `json:",omitempty"`
 	// Another controller admitted this request while this one was preparing.
 	ReceiptReplay  bool   `json:"-"`
 	Claim          string `json:",omitempty"`
@@ -216,3 +216,6 @@ func (q *Turn) AdmissionGuard() func(context.Context) error { return q.CheckAdmi
 func (q *Turn) ReceiptKey() (string, string) {
 	return q.ClientMessageID, q.RequestDigest
 }
+
+// StartsInlineSteer identifies a steer that the pump is starting as its own turn.
+func (q *Turn) StartsInlineSteer() bool { return q.InlineSteer && q.SteerTargetID == "" }

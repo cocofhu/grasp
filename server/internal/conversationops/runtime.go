@@ -406,6 +406,24 @@ func (r *Runtime[C]) loadConversationQueues() (map[string][]turnqueue.PendingTur
 	return sessions, keys, err
 }
 
+func (r *Runtime[C]) canRestoreHead(id string, scope restoreScope, payload []byte) bool {
+	var allowed bool
+	var err error
+	if scope == restoreStartup {
+		allowed, err = r.pending.CanRestoreAtStartup(payload)
+	} else {
+		allowed = r.pending.Abandoned(payload)
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("session", id).Msg("conversation: retry unreadable execution lock")
+		return false
+	}
+	if !allowed {
+		r.finishRecovery(id)
+	}
+	return allowed
+}
+
 func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
@@ -417,8 +435,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	// Discovery may race a peer activating the head or appending a waiter.
 	// Validate the owner on this exact snapshot. A takeover between the
 	// scan and this read must be left alone even if the turn ID is unchanged.
-	if scope == restoreWaiting && len(stored) != 0 && stored[0].Started && !r.pending.Abandoned(stored[0].Payload) {
-		r.finishRecovery(id)
+	if len(stored) != 0 && stored[0].Started && !r.canRestoreHead(id, scope, stored[0].Payload) {
 		return
 	}
 	if len(stored) == 0 {
@@ -440,7 +457,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	if err != nil || target.Status == models.ConversationStatusClosing || target.Status == models.ConversationStatusClosed || target.Status == models.ConversationStatusError {
 		// Startup can overlap an existing worker saving its last partial reply.
 		// The fenced clear below applies only to the snapshot checked here.
-		if _, live := r.liveWriter(stored); live {
+		if r.liveWriter(stored) != nil {
 			r.finishRecovery(id)
 			return
 		}
@@ -570,30 +587,29 @@ func recoveringTurn() error {
 	return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
 }
 
-// CancelDeferred cannot acknowledge cancellation of a possibly live guest
-// operation until a worker has reattached. Keep its recovery record intact.
-func (r *Runtime[C]) CancelDeferred(id string) error {
+// CancelTurns selects a single worker under the admission lock. Do not
+// cancel a local successor after dispatching a request to another worker.
+func (r *Runtime[C]) CancelTurns(id string) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	if r.recoveryPendingLocked(id) {
-		if r.ports.CanResume != nil && !r.ports.CanResume() {
-			return r.clearDeferredLocked(id, stopUnfinished, nil)
-		}
-	} else if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
-		// The local worker handles its own cancellation under the pump gate.
-		return nil
+	if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
+		return r.ports.QueueOf(chat).CancelChecked(true)
 	}
-	// A different controller may have admitted work since our startup scan.
-	// Removing an undispatched input fences its owner's dispatch checkpoint.
-	// If dispatch won the race, only the attached worker can confirm a stop.
-	return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
-		var q Turn
-		if json.Unmarshal(payload, &q) != nil || !q.ResumeStartedAt.IsZero() ||
-			started && q.HandoffContextID == nil && !q.Preparing {
-			return false, recoveringTurn()
-		}
-		return true, nil
-	}, nil)
+	return r.stopRemote(id, nil)
+}
+
+func (q *Turn) dispatched(started bool) bool {
+	return !q.ResumeStartedAt.IsZero() || started && q.HandoffContextID == nil && !q.Preparing
+}
+
+// Removing an undispatched input fences its owner's dispatch checkpoint.
+// Once dispatch wins, only an attached worker can confirm cancellation.
+func cancelBeforeDispatch(started bool, payload []byte) (bool, error) {
+	var q Turn
+	if json.Unmarshal(payload, &q) != nil || q.dispatched(started) {
+		return false, recoveringTurn()
+	}
+	return true, nil
 }
 
 // StopClosing excludes local admission while cancelling the worker. Another
@@ -614,7 +630,7 @@ func (r *Runtime[C]) StopClosing(id string, guard func(context.Context) error) e
 			return nil
 		}
 	}
-	return r.closeRemote(id, guard)
+	return r.stopRemote(id, guard)
 }
 
 // ClearDeferred drops the saved queue before an ended session can recover it.

@@ -11,10 +11,10 @@ import (
 
 // QueueActions edits a session's current worker when it exists.
 type QueueActions struct {
-	RequireOwner  func(id, user string) error
-	Lookup        func(id string) *turnqueue.Session[*Turn]
-	Pending       *turnqueue.PendingStore
-	ClearDeferred func(id string) error
+	RequireOwner func(id, user string) error
+	Lookup       func(id string) *turnqueue.Session[*Turn]
+	Pending      *turnqueue.PendingStore
+	CancelTurns  func(id string) error
 }
 
 // Cancel stops the active turn and drops queued ones, including deferred turns.
@@ -22,17 +22,7 @@ func (q QueueActions) Cancel(id, user string) error {
 	if err := q.RequireOwner(id, user); err != nil {
 		return err
 	}
-	// Check deferred work before looking up the worker. A restore completing
-	// during cancellation can otherwise escape both checks.
-	if err := q.ClearDeferred(id); err != nil {
-		return err
-	}
-	if queue := q.Lookup(id); queue != nil {
-		if err := queue.CancelChecked(true); err != nil {
-			return err
-		}
-	}
-	return nil
+	return q.CancelTurns(id)
 }
 
 // CancelPreview only cancels when the requested turn is still active.

@@ -3,6 +3,7 @@ package turnqueue
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"slices"
 
 	"github.com/cocofhu/grasp/internal/filestore"
@@ -54,19 +55,31 @@ func (p *PendingStore) Claims() filestore.ClaimStore {
 	return store.Claims()
 }
 
-// Abandoned reports a positively identified owner exit. A missing or
-// incompatible claim is not permission to interrupt an active worker.
-func (p *PendingStore) Abandoned(payload []byte) bool {
+// claimState distinguishes a live lock from a missing marker. A storage
+// error cannot establish that the owner has exited.
+func (p *PendingStore) claimState(payload []byte) (abandoned bool, err error) {
 	claims := p.Claims()
-	if claims == nil {
-		return false
-	}
 	var head struct{ Claim string }
-	if json.Unmarshal(payload, &head) != nil || head.Claim == "" {
-		return false
+	if claims == nil || json.Unmarshal(payload, &head) != nil || head.Claim == "" {
+		return false, fs.ErrNotExist
 	}
-	abandoned, err := claims.ClaimAbandoned(head.Claim)
+	return claims.ClaimAbandoned(head.Claim)
+}
+
+// Abandoned requires positive exit evidence for periodic discovery.
+func (p *PendingStore) Abandoned(payload []byte) bool {
+	abandoned, err := p.claimState(payload)
 	return err == nil && abandoned
+}
+
+// Startup can also recover queues written without process-lifetime locks.
+// A concurrent worker locks its marker before publishing a started head.
+func (p *PendingStore) CanRestoreAtStartup(payload []byte) (bool, error) {
+	abandoned, err := p.claimState(payload)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	return abandoned, err
 }
 
 // AbandonedSessions avoids reading any payload bytes for local workers.

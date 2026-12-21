@@ -53,6 +53,19 @@ func updateSteerReceipt(tx *gorm.DB, sessionID, requestID, turnID string, result
 		UpdateColumn("steer_outcome", string(result))
 }
 
+// The worker can start and finish the input before the submitting
+// controller sees admission. Commit next with activation, preserving
+// any queued or joined decision that already reached the client.
+func recordStandaloneSteer(tx *gorm.DB, key string, previous []turnqueueschema.ChatPendingTurn, head PendingTurn) error {
+	if !head.standaloneSteer || head.RequestID == "" {
+		return nil
+	}
+	if len(previous) > 0 && previous[0].Started && previous[0].ID == head.ID {
+		return nil
+	}
+	return updateSteerReceipt(tx, key, head.RequestID, head.ID, SteerOutcomeNext).Error
+}
+
 func (r *joinedReceipt) flush(tx *gorm.DB, id string) error {
 	entry := updateSteerReceipt(tx, id, r.requestID, r.turnID, SteerOutcomeJoined)
 	if entry.Error != nil || entry.RowsAffected == 1 {
@@ -75,6 +88,27 @@ func (p *PendingStore) ConfirmSteer(sessionID, turnID string) error {
 	return p.db.Model(&turnqueueschema.ChatReceipt{}).
 		Where("session_id = ? AND turn_id = ? AND steer_outcome = ?", sessionID, turnID, "").
 		UpdateColumn("steer_outcome", string(SteerOutcomeJoined)).Error
+}
+
+// SettleSteer reconciles a late edit with the exact admission. An item
+// disappearing from the FIFO alone never proves that it ran.
+func (p *PendingStore) SettleSteer(ctx context.Context, sessionID, requestID, turnID string, out SteerOutcome, err error) (SteerOutcome, error) {
+	if requestID == "" {
+		return out, err
+	}
+	if errors.Is(err, ErrSteerUnconfirmed) {
+		return p.WaitSteerReceipt(ctx, sessionID, requestID, turnID)
+	}
+	if err == nil {
+		err = p.SaveSteerReceipt(context.WithoutCancel(ctx), sessionID, requestID, turnID, out)
+	}
+	if err != nil {
+		saved, readErr := p.steerReceipt(ctx, sessionID, requestID, turnID)
+		if readErr == nil && saved != SteerOutcomeUnset {
+			return saved, nil
+		}
+	}
+	return out, err
 }
 
 // SaveSteerReceipt completes the existing admission. A lost write response

@@ -14,7 +14,7 @@ import (
 )
 
 // A controller shares one poller across all its FIFOs. An active worker can receive
-// a close or a new input even when there are no waiters. Never hold the directory lock across a
+// a cancellation or a new input even when there are no waiters. Never hold the directory lock across a
 // queue lock, a database read or an Agent call.
 type editRouter struct {
 	mu      sync.Mutex
@@ -53,7 +53,7 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 			switch EditAction(edit.Action) {
 			case editAppend:
 				return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit.ItemIDs[0], accepts)
-			case editClose:
+			case editCancel:
 				ok, err := s.cancel(true, edit.ItemIDs[0], accepts)
 				if !ok && err == nil {
 					err = ErrQueueReplaced

@@ -278,9 +278,9 @@ func (s *Service) queueActions() conversationops.QueueActions {
 			_, err := s.requireWritable(id, user)
 			return err
 		},
-		Lookup:        s.findQueue,
-		Pending:       s.runtime.PendingStore(),
-		ClearDeferred: s.runtime.CancelDeferred,
+		Lookup:      s.findQueue,
+		Pending:     s.runtime.PendingStore(),
+		CancelTurns: s.runtime.CancelTurns,
 	}
 }
 

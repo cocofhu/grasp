@@ -147,6 +147,7 @@ func (s *Store) Verify(ctx context.Context, ref string) error {
 type ClaimStore interface {
 	// Release with retire=false if the durable head still needs recovery.
 	HoldClaim(key string) (func(retire bool), error)
+	// A missing marker returns an error matching fs.ErrNotExist.
 	ClaimAbandoned(key string) (bool, error)
 }
 

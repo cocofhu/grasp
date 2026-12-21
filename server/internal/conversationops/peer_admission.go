@@ -53,53 +53,66 @@ func (r *Runtime[C]) admitPrepared(id string, turn *Turn) (int, error) {
 	return queue.Enqueue(turn, turn.checkAdmissionOrder)
 }
 
-func (r *Runtime[C]) liveWriter(items []turnqueue.PendingTurn) (string, bool) {
+func (r *Runtime[C]) liveWriter(items []turnqueue.PendingTurn) *Turn {
 	if len(items) == 0 || !items[0].Started {
-		return "", false
+		return nil
 	}
 	// Context commands never dispatch a prompt or write a reply. A fenced
 	// clear revokes their permission to change a closing conversation.
 	var head Turn
-	if json.Unmarshal(items[0].Payload, &head) != nil || head.Claim == "" || head.Command.ChangesContext() {
-		return "", false
+	if json.Unmarshal(items[0].Payload, &head) != nil || head.Claim == "" || head.Command.ChangesContext() || r.pending.Abandoned(items[0].Payload) {
+		return nil
 	}
-	return head.Claim, !r.pending.Abandoned(items[0].Payload)
+	return &head
 }
 
-func (r *Runtime[C]) closeRemote(id string, guard func(context.Context) error) error {
+// A closing guard authorizes settlement of orphaned operations. Plain
+// cancellation can only discard inputs that have not reached the guest.
+func (r *Runtime[C]) stopRemote(id string, guard func(context.Context) error) error {
 	ctx := context.Background()
 	stored, err := r.pending.ReadQueue(ctx, id, true)
 	if err != nil {
-		return err
-	}
-	if claim, live := r.liveWriter(stored); live {
-		if err := guard(ctx); err != nil {
-			return err
-		}
-		err = r.pending.ForwardClose(ctx, id, stored[0].ID, claim)
-		if errors.Is(err, turnqueue.ErrQueueReplaced) {
-			pending, readErr := r.pending.HasPending(id)
-			if readErr != nil {
-				return readErr
-			}
-			if pending {
-				return recoveringTurn()
-			}
-			err = nil
-		}
 		return r.finishClear(id, err)
 	}
+	head := r.liveWriter(stored)
+	if head != nil && (guard != nil || head.dispatched(true)) {
+		if guard != nil {
+			if err := guard(ctx); err != nil {
+				return err
+			}
+		}
+		return r.forwardCancel(ctx, id, stored[0].ID, head.Claim)
+	}
+	policy := cancelBeforeDispatch
+	if guard != nil || r.recoveryPendingLocked(id) && r.ports.CanResume != nil && !r.ports.CanResume() {
+		policy = stopUnfinished
+	}
 	store := r.pending.Fenced()
-	if store == nil {
+	if store == nil && guard != nil {
 		return guard(ctx)
 	}
 	store.Expect(stored)
-	err = store.ClearIf(id, stopUnfinished, guard)
+	err = store.ClearIf(id, policy, guard)
 	if errors.Is(err, turnqueue.ErrQueueReplaced) {
 		return recoveringTurn()
 	}
 	if err == nil && len(stored) > 0 && stored[0].Started {
 		store.RetireClaim(stored[0].Payload)
+	}
+	return r.finishClear(id, err)
+}
+
+func (r *Runtime[C]) forwardCancel(ctx context.Context, id, head, claim string) error {
+	err := r.pending.ForwardCancel(ctx, id, head, claim)
+	if errors.Is(err, turnqueue.ErrQueueReplaced) {
+		pending, readErr := r.pending.HasPending(id)
+		if readErr != nil {
+			return readErr
+		}
+		if pending {
+			return recoveringTurn()
+		}
+		err = nil
 	}
 	return r.finishClear(id, err)
 }

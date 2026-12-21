@@ -33,7 +33,15 @@ func (g *delayedDispatchAgent) RunChat(ctx context.Context, row conversationapi.
 
 // Pause the first dispatcher between CheckpointActive and the actual ACP write.
 func TestRecoveredHandoffRejectsLateDispatch(t *testing.T) {
-	var sends, observers atomic.Int32
+	checkStartupHandoff(t, true)
+}
+
+func TestStartupLeavesLiveHandoffAtDispatch(t *testing.T) {
+	checkStartupHandoff(t, false)
+}
+
+func handoffBridge(t *testing.T, sends, observers *atomic.Int32, observing *atomic.Bool) int {
+	t.Helper()
 	original, _ := sandboxtest.ACPServerFramesOnChat(t, func([]byte) { sends.Add(1) },
 		map[string]any{"type": "prompt_begin"},
 		map[string]any{"type": "session_update", "update": map[string]any{
@@ -42,8 +50,7 @@ func TestRecoveredHandoffRejectsLateDispatch(t *testing.T) {
 		}},
 		map[string]any{"type": "prompt_done", "stopReason": "end_turn"},
 	)
-	defer original.Close()
-	var observing atomic.Bool
+	t.Cleanup(original.Close)
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/ws" || !observing.Load() {
 			original.Config.Handler.ServeHTTP(w, r)
@@ -66,15 +73,24 @@ func TestRecoveredHandoffRejectsLateDispatch(t *testing.T) {
 		}
 		_, _, _ = conn.ReadMessage()
 	}))
-	defer bridge.Close()
-	s, src := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
+	t.Cleanup(bridge.Close)
+	return bridge.Listener.Addr().(*net.TCPAddr).Port
+}
+
+func checkStartupHandoff(t *testing.T, exited bool) {
+	t.Helper()
+	var sends, observers atomic.Int32
+	var observing atomic.Bool
+	port := handoffBridge(t, &sends, &observers, &observing)
+	s, src := readySourceAt(t, port)
 	setGrants(t, s, "agent_handoff")
 	env := s.env.(*SandboxService)
 	delay := &delayedDispatchAgent{env, make(chan struct{}), make(chan struct{})}
 	release := sync.OnceFunc(func() { close(delay.release) })
 	defer release()
 	s.SetProjects(s.projects, delay)
-	target := runWorkspaceTool(t, s, src, "agent_handoff", map[string]any{"agentName": src.AgentName, "prompt": "review task"})
+	args := map[string]any{"requestId": "startup", "agentName": src.AgentName, "prompt": "review task"}
+	target := runWorkspaceTool(t, s, src, "agent_handoff", args)
 	id := target.TargetSessionID
 	waitFor(t, "paused at send", func() bool {
 		select {
@@ -84,11 +100,32 @@ func TestRecoveredHandoffRejectsLateDispatch(t *testing.T) {
 			return false
 		}
 	})
+	if exited {
+		leaveAbandonedHead(t, s, id)
+	}
 	observing.Store(true)
 	env2 := NewSandboxService(s.db, env.Manager(), conversationFixtureAgentCatalog(s), nil, SandboxOptions{}, ledgertest.Writer(s.db))
 	other := New(s.db, env2, s.agents, s.repositories)
 	other.SetProjects(s.projects, env2)
 	other.RestoreQueuedTurns()
+	if !exited {
+		if other.findQueue(id) != nil || other.runtime.Deferred(id) || observers.Load() != 0 {
+			t.Fatal("startup took over an activation whose lock is still held")
+		}
+		observing.Store(false)
+		release()
+		waitFor(t, "original handoff completes", s.findQueue(id).Idle)
+		if c := env.SessionClient(id); c != nil {
+			c.Close()
+		}
+		retry := runWorkspaceTool(t, other, src, "agent_handoff", args)
+		rows, err := other.Messages(id, src.UserID)
+		if err != nil || len(rows) != 2 || sends.Load() != 1 || rows[1].Content != "completed" ||
+			rows[1].Status != models.ConversationMessageStatusOK || retry.TargetSessionID != id {
+			t.Fatalf("handoff sends=%d rows=%+v retry=%v err=%v", sends.Load(), rows, retry, err)
+		}
+		return
+	}
 	waitFor(t, "other observed", func() bool { return observers.Load() > 0 && other.findQueue(id).Idle() })
 	pending, _ := pendingTurnCount(t, other, id)
 	rows, err := other.Messages(id, src.UserID)

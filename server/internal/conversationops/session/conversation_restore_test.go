@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
@@ -20,6 +21,38 @@ import (
 	"github.com/cocofhu/grasp/internal/turnqueue"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
+
+// Simulate a crashed controller without unlocking a live worker in this
+// process. Keep the exact saved queue, changing only its activation to one
+// whose lock has been released without retiring the marker. The original
+// blocked goroutine can still exercise the stale writer checks.
+func leaveAbandonedHead(t *testing.T, s *Service, id string) {
+	t.Helper()
+	store := s.runtime.PendingStore()
+	rows, err := store.ReadQueue(t.Context(), id, true)
+	if err != nil || len(rows) == 0 || !rows[0].Started {
+		t.Fatalf("expected an active head: rows=%d err=%v", len(rows), err)
+	}
+	var head conversationTurn
+	if err := json.Unmarshal(rows[0].Payload, &head); err != nil {
+		t.Fatal(err)
+	}
+	head.Claim = uuid.NewString()
+	rows[0].Payload, err = json.Marshal(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims := store.Claims(); claims != nil {
+		release, err := claims.HoldClaim(head.Claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release(false)
+	}
+	if err := store.Save(id, rows); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func pendingTurnCount(t *testing.T, conversation *Service, id string) (total int, started int) {
 	t.Helper()
@@ -69,6 +102,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 		t.Fatalf("stored turns = %d (started %d), want 3 with the active one started", total, started)
 	}
 
+	leaveAbandonedHead(t, conversation, id)
 	// A new service on the same database stands in for the next process.
 	restarted := New(db, sbx, conversation.agents, conversation.repositories)
 	restarted.SetProjects(conversation.projects, sbx)

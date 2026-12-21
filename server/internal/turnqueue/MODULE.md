@@ -18,6 +18,8 @@ The owning Server stops its shared edit poller before storage shutdown. It waits
 
 The bridge steer ID identifies the target operation and queued input. A matching live or replayed delivery event confirms the receipt even when the acknowledgement was lost. An ambiguous disconnect never promotes the input to a new turn.
 
+An inline steer retains its delivery mode across restart. When the pump starts that input as a standalone turn, the activation transaction also records `next` in its existing receipt. Only an empty outcome for the same session, request and turn can change. A late edit can read that result even after the queue drains. Withdrawal alone leaves the receipt unconfirmed.
+
 For an inline steer accepted by the running agent, the queue writer saves the decision in the same transaction that removes the waiter. The next queue edit carries the same decision if the transaction fails. The submitter also checks or saves the outcome independently of the HTTP connection. A duplicate waits briefly for the original result. An unresolved input still in the queue returns a retryable error. If recovery has retired the input without a confirmed outcome, the caller gets `steer_delivery_unknown` and the server never repeats the delivery.
 
 ## Owned tables
@@ -52,7 +54,7 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
 
-On supported local filesystems the worker locks its unique claim before publishing a started head, including a reconnecting head restored before the pump starts. Process exit or exhausted terminal write retries release the lock and leave a marker for recovery. The periodic scan skips busy local workers. A missing marker, an unreadable lock or a live owner cannot authorize periodic takeover. Recovery retires the abandoned marker after replacing or clearing the queue in a transaction.
+On supported local filesystems the worker locks its unique claim before publishing a started head, including a reconnecting head restored before the pump starts. Process exit or exhausted terminal write retries release the lock and leave a marker for recovery. Startup checks the same execution lock before observing or replacing a started head. A missing marker still permits startup recovery for stores without locking. A lock read error defers the decision. The periodic scan skips busy local workers. A missing marker, an unreadable lock or a live owner cannot authorize periodic takeover. Recovery retires the abandoned marker after replacing or clearing the queue in a transaction.
 
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 

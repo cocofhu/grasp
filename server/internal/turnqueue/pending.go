@@ -22,6 +22,7 @@ type PendingTurn struct {
 	RequestID, Digest string
 	ID                string
 	Started           bool
+	standaloneSteer   bool
 	Payload           []byte
 	// EnqueuedAt is when the turn was first stored; rewrites keep it.
 	EnqueuedAt time.Time
@@ -255,7 +256,10 @@ func replacePendingTurns(tx *gorm.DB, key string, existing []turnqueueschema.Cha
 		rows = append(rows, turnqueueschema.ChatPendingTurn{ID: t.ID, SessionID: key,
 			Position: i, Started: t.Started, Payload: t.Payload, CreatedAt: at})
 	}
-	return tx.Create(&rows).Error
+	if err := tx.Create(&rows).Error; err != nil {
+		return err
+	}
+	return recordStandaloneSteer(tx, key, existing, turns[0])
 }
 
 func (p *PendingStore) matches(key string, turns []PendingTurn) bool {
@@ -375,6 +379,9 @@ func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bo
 			entry := PendingTurn{ID: id(item), Started: started, Payload: payload}
 			if keyed, ok := any(item).(KeyedInput); ok {
 				entry.RequestID, entry.Digest = keyed.ReceiptKey()
+			}
+			if steer, ok := any(item).(interface{ StartsInlineSteer() bool }); ok && started {
+				entry.standaloneSteer = steer.StartsInlineSteer()
 			}
 			turns = append(turns, entry)
 			return nil

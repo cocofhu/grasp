@@ -8,10 +8,10 @@ import (
 	"github.com/cocofhu/grasp/internal/filestore"
 )
 
-// ForwardClose addresses only the head checked by the caller's closing guard.
+// ForwardCancel addresses the exact activation observed by the caller.
 // A successful cancellation leaves settlement and removal to its own worker.
-func (p *PendingStore) ForwardClose(ctx context.Context, key, head, claim string) error {
-	_, err := p.sendEdit(ctx, key, head, claim, editClose, []string{head})
+func (p *PendingStore) ForwardCancel(ctx context.Context, key, head, claim string) error {
+	_, err := p.sendEdit(ctx, key, head, claim, editCancel, []string{head})
 	return err
 }
 

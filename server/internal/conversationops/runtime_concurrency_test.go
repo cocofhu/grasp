@@ -170,7 +170,7 @@ func TestCancellationWinsOverStaleScan(t *testing.T) {
 	if err != nil || len(keys) != 1 {
 		t.Fatalf("scan: %v %v", keys, err)
 	}
-	if err := rt.CancelDeferred(id); err != nil {
+	if err := rt.CancelTurns(id); err != nil {
 		t.Fatal(err)
 	}
 	if !rt.ConversationRecoveryPending(id) {

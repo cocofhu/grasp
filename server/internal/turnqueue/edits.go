@@ -20,7 +20,7 @@ const (
 	EditRemove  EditAction = 1
 	EditReorder EditAction = 2
 	EditSteer   EditAction = 3
-	editClose   EditAction = 4
+	editCancel  EditAction = 4
 	editAppend  EditAction = 5
 )
 

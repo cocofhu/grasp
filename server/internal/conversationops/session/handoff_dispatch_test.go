@@ -3,12 +3,10 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -144,6 +142,7 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 	restarted.SetProjects(s.projects, s.env)
 	after := newRestoreChat(false)
 	restarted.SetChatterForTest(after)
+	leaveAbandonedHead(t, old, id)
 	restarted.RestoreQueuedTurns()
 	restarted.RestoreQueuedTurns()
 	if replay := runWorkspaceTool(t, restarted, source, "agent_handoff", args); replay != target {
@@ -204,6 +203,7 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	restarted.SetChatterForTest(after)
 	resumed := sync.OnceFunc(func() { close(after.release) })
 	defer resumed()
+	leaveAbandonedHead(t, old, id)
 	restarted.RestoreQueuedTurns()
 	waitFor(t, "second controller dispatched", func() bool { return len(after.seen()) == 1 })
 	release()
@@ -228,7 +228,7 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	assertCompletedHandoff(t, restarted, id, source.UserID, "review", after.seen())
 }
 
-func TestOtherControllerCancelsOnlyBeforeHandoffDispatch(t *testing.T) {
+func TestOtherControllerCancelsBeforeAndAfterHandoffDispatch(t *testing.T) {
 	for _, mode := range []string{"absent", "idle", "dispatched"} {
 		t.Run(mode, func(t *testing.T) {
 			checkOtherControllerCancel(t, mode)
@@ -270,15 +270,15 @@ func checkOtherControllerCancel(t *testing.T, mode string) {
 	if mode == "dispatched" {
 		release()
 		waitFor(t, "owner dispatched", func() bool { return len(chat.seen()) == 1 })
-		var failure *apperr.Error
-		if err := other.Cancel(id, source.UserID); !errors.As(err, &failure) || failure.Code != apperr.SessionRecovering {
-			t.Fatalf("acknowledged cancellation without an attached worker: %v", err)
-		}
-		if n, active := pendingTurnCount(t, other, id); n != 1 || active != 1 {
-			t.Fatalf("discarded a dispatched turn: %d/%d", n, active)
+		if err := other.Cancel(id, source.UserID); err != nil {
+			t.Fatalf("remote cancellation failed: %v", err)
 		}
 		finish()
 		waitFor(t, "owner finished", owner.findQueue(id).Idle)
+		rows, err := other.Messages(id, source.UserID)
+		if err != nil || len(rows) != 2 || rows[1].Status != models.ConversationMessageStatusStopped || len(chat.seen()) != 1 {
+			t.Fatalf("remote cancellation was not settled: %+v, %v", rows, err)
+		}
 		return
 	}
 	if err := other.Cancel(id, source.UserID); err != nil {

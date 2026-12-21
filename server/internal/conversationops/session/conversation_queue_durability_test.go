@@ -74,6 +74,7 @@ func assertQueueAfterRestart(t *testing.T, conversation *Service, db *gorm.DB, i
 
 func restoredQueuePrompts(t *testing.T, conversation *Service, db *gorm.DB, id string) []string {
 	t.Helper()
+	leaveAbandonedHead(t, conversation, id)
 	// No later mutation in the old process can repair the snapshot.
 	restarted := New(db, conversation.sbx, conversation.agents, conversation.repositories)
 	after := newRestoreChat(false)

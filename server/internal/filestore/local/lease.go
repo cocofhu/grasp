@@ -45,12 +45,9 @@ func (s *store) HoldClaim(key string) (func(retire bool), error) {
 }
 
 // ClaimAbandoned is affirmative only for a marker whose holder exited.
-// Legacy workers and a clean release leave no such evidence.
+// A missing marker returns os.ErrNotExist, distinct from a held lock.
 func (s *store) ClaimAbandoned(key string) (bool, error) {
 	f, err := os.Open(s.claimPath(key))
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
 	if err != nil {
 		return false, err
 	}

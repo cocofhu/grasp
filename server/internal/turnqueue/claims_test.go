@@ -63,6 +63,14 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 	}
 	check("lost")
 	check("", "lost")
+	for _, tc := range []struct {
+		payload []byte
+		want    bool
+	}{{held, false}, {lost, true}, {[]byte(`{"Claim":"missing"}`), true}, {[]byte("{}"), true}} {
+		if got, err := store.CanRestoreAtStartup(tc.payload); err != nil || got != tc.want {
+			t.Fatalf("startup eligibility for %s = %v, %v", tc.payload, got, err)
+		}
+	}
 	store.RetireClaim(held)
 	if unlock, err := store.Claims().HoldClaim("live"); err == nil {
 		unlock(true)
