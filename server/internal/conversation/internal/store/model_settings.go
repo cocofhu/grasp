@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
-
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 )
 

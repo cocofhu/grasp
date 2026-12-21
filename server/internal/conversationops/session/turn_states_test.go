@@ -216,7 +216,7 @@ func TestPeerSubscriptionSurvivesIdleAndDrain(t *testing.T) {
 }
 
 func TestPeerSubscriptionDetectsChangesBetweenEmptyQueues(t *testing.T) {
-	for _, change := range []string{"short turn", "close idle", "delete idle"} {
+	for _, change := range []string{"short turn", "close idle"} {
 		t.Run(change, func(t *testing.T) {
 			owner, row := readySource(t)
 			peer, _ := newSiblingController(t, owner)
@@ -240,23 +240,7 @@ func TestPeerSubscriptionDetectsChangesBetweenEmptyQueues(t *testing.T) {
 			} else if _, err := owner.Close(t.Context(), row.ID, row.UserID); err != nil {
 				t.Fatal(err)
 			}
-			if change == "delete idle" {
-				if err := owner.Delete(t.Context(), row.ID, row.UserID); err != nil {
-					t.Fatal(err)
-				}
-				field = "sessionDeleted"
-			}
 			checkIdlePeerUpdate(t, frames, field)
-			if change == "delete idle" {
-				select {
-				case _, ok := <-frames:
-					if ok {
-						t.Fatal("expected subscription to end")
-					}
-				case <-time.After(time.Second):
-					t.Fatal("subscription did not end")
-				}
-			}
 			if peer.ActiveCount() != 0 {
 				t.Fatal("subscription started a worker")
 			}
@@ -279,5 +263,34 @@ func checkIdlePeerUpdate(t *testing.T, frames <-chan turnqueue.Event, field stri
 		case <-deadline:
 			t.Fatalf("no %s notification", field)
 		}
+	}
+}
+
+func TestPeerSubscriptionEndsAfterPermanentDeletion(t *testing.T) {
+	owner, row := readySource(t)
+	peer, _ := newSiblingController(t, owner)
+	frames, cancel, err := peer.Subscribe(row.ID, row.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	checkQueueFrame(t, frames, "")
+	if _, err := owner.Close(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Delete(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	checkIdlePeerUpdate(t, frames, "sessionDeleted")
+	select {
+	case _, ok := <-frames:
+		if ok {
+			t.Fatal("expected subscription to end")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("subscription did not end")
+	}
+	if peer.ActiveCount() != 0 {
+		t.Fatal("subscription started a worker")
 	}
 }

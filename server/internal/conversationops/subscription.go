@@ -181,26 +181,30 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		if !changed {
 			continue
 		}
-		rows, next, err := o.readSnapshot(ctx, before)
-		if err != nil || o.queue.Snapshot().Revision != revision || !o.queue.Idle() {
-			o.mu.Lock()
-			w.refresh = true
-			o.mu.Unlock()
-			continue
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		o.mu.Lock()
-		w.saved, w.version = rows, version
-		o.mu.Unlock()
-		state := next.QueueState()
-		if history || lifecycle {
-			state["historyChanged"] = true
-		}
-		if details {
-			state["sessionChanged"] = true
-		}
-		o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
+		o.publishSnapshot(ctx, w, before, version, history || lifecycle, details)
 	}
+}
+
+func (o *QueueObserver) publishSnapshot(ctx context.Context, w *queueWatch, before turnqueue.Snapshot, version *conversationapi.Session, history, details bool) {
+	rows, next, err := o.readSnapshot(ctx, before)
+	if err != nil || o.queue.Snapshot().Revision != before.Revision || !o.queue.Idle() {
+		o.mu.Lock()
+		w.refresh = true
+		o.mu.Unlock()
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	o.mu.Lock()
+	w.saved, w.version = rows, version
+	o.mu.Unlock()
+	state := next.QueueState()
+	if history {
+		state["historyChanged"] = true
+	}
+	if details {
+		state["sessionChanged"] = true
+	}
+	o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
 }
