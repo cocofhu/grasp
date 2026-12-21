@@ -211,6 +211,7 @@
     "sandbox_not_running": "The sandbox container is not running (status: {status}).",
     "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {detail}",
     "sandbox_service_unavailable": "The sandbox service is unavailable.",
+    "sandbox_workspace_busy": "The sandbox is still running. Disconnect your local IDE from SSH and wait for file changes to finish before trying again.",
     "secret_env_key": "Configure secrets as installation credentials; environment variables cannot hold {keys}.",
     "secret_placeholder_new_key": "A new or renamed key cannot keep the masked value. Enter the secret again.",
     "secret_placeholder_public_value": "A value that is no longer secret cannot keep the mask. Enter the public value.",

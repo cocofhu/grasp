@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
@@ -86,6 +88,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 			if err != nil {
 				return sandboxops.ReclaimWorkspace{}, err
 			}
+			var stamp string
 			return sandboxops.ReclaimWorkspace{
 				Activity: sb.RuntimeActivity,
 				Preflight: func(ctx context.Context) error {
@@ -97,10 +100,29 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 					}
 					return nil
 				},
-				Save:    func(ctx context.Context) error { return s.saveWorkspace(ctx, row, sb) },
+				Save: func(ctx context.Context) error {
+					before, err := sb.WorkspaceStamp(ctx)
+					if err != nil {
+						return err
+					}
+					stamp = before
+					return s.saveWorkspace(ctx, row, sb)
+				},
 				Archive: func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
 				Recheck: func(ctx context.Context, idleSince time.Time) error {
-					return s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly)
+					if err := s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly); err != nil {
+						return err
+					}
+					if stamp != "" {
+						after, err := sb.WorkspaceStamp(ctx)
+						if err != nil {
+							return err
+						}
+						if after != stamp {
+							return workspaceWriteConflict()
+						}
+					}
+					return nil
 				},
 			}, nil
 		},
@@ -108,6 +130,11 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 		HasBackup:    func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
 			kind := models.SandboxRecoveryKind(value)
+			// The exclusive workspace lease excludes new connections. A live
+			// SSH editor on any controller can still write during a file copy.
+			if kind == models.SandboxRecoveryKindFiles && s.externalInUse(row) {
+				return workspaceWriteConflict()
+			}
 			if err := records.BeginSave(id, owner, kind); err != nil {
 				return err
 			}
@@ -125,6 +152,11 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 			s.invokeConversationPausedHook(id)
 		},
 	}
+}
+
+func workspaceWriteConflict() error {
+	return apperr.Wrap(sandboxapi.ErrWorkspaceBusy, http.StatusConflict, apperr.SandboxWorkspaceBusy,
+		"workspace is in use or changed during backup", nil)
 }
 
 func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimRelease {

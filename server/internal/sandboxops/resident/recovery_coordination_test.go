@@ -106,3 +106,29 @@ func TestRemoteExternalSessionsProtectAutomaticReclaim(t *testing.T) {
 		t.Fatal("registered an external session on a stopped guest")
 	}
 }
+
+func TestFileArchiveRequiresDisconnectedSSHOnEveryController(t *testing.T) {
+	f := newStopFixture(t)
+	peer := newSandboxService(t, f.db, &dockerState{})
+	peer.mgr = f.sbx.mgr
+	peer.SetBackupStore(f.store)
+	id := f.recovery(t).ID
+	release, err := f.sbx.acquireExternalSession(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := peer.Stop(t.Context(), id); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		t.Fatalf("expected a busy workspace with a remote IDE, got %v", err)
+	}
+	if row := f.recovery(t); row.Status != models.SandboxStatusRunning || len(row.RecoveryPoints) != 0 || f.exec.archives != 0 {
+		t.Fatal("started a file backup while a remote IDE could still write")
+	}
+	release()
+	if err := peer.Stop(t.Context(), id); err != nil {
+		t.Fatalf("stop after disconnect: %v", err)
+	}
+	if f.recovery(t).Status != models.SandboxStatusStopped || f.exec.archives != 1 {
+		t.Fatal("stop did not archive exactly once")
+	}
+}

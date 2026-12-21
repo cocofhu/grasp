@@ -43,6 +43,8 @@ func (w *workspaceExec) install(t *testing.T) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		switch {
+		case strings.Contains(command, "'--stamp'"):
+			return []byte(strings.Repeat("a", 64)), nil
 		case strings.Contains(command, "'sh' '-s' '--'"):
 			w.trims = append(w.trims, command)
 			return []byte(`{"cachedKiB":4194304,"freedKiB":3145728}`), nil

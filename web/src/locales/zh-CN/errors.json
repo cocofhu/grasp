@@ -211,6 +211,7 @@
     "sandbox_not_running": "沙箱容器不在运行（状态：{status}）",
     "sandbox_recovery_failed": "沙箱恢复未完成，可重试：{detail}",
     "sandbox_service_unavailable": "沙箱服务暂不可用。",
+    "sandbox_workspace_busy": "沙箱仍在运行。请断开本地 IDE 的 SSH 连接，等工作区文件停止变化后再试。",
     "secret_env_key": "密钥请在平台凭据中配置，环境变量不支持 {keys}",
     "secret_placeholder_new_key": "新密钥或重命名的键不能使用打码占位值，请重新填写明文",
     "secret_placeholder_public_value": "取消 Secret 后不能保留打码值，请重新填写公开值",

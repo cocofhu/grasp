@@ -38,6 +38,28 @@ func (s *Sandbox) ArchiveWorkspace(ctx context.Context) (io.ReadCloser, error) {
 	return s.creds().streamOutput(ctx, cmd, strings.NewReader(archiveWorkspaceScript))
 }
 
+// WorkspaceStamp fingerprints the archived paths and their file metadata in
+// the guest. It uses the archive's exact dependency and Git inclusion rules.
+func (s *Sandbox) WorkspaceStamp(ctx context.Context) (string, error) {
+	if strings.TrimSpace(s.WorkspaceDir) == "" {
+		return "", errors.New("sandbox workspace is unavailable")
+	}
+	args := append([]string{"bash", "-s", "--", s.WorkspaceDir, "--stamp"}, WorkspaceArchiveExcludes...)
+	cmd, err := newSafeCmd(args...)
+	if err != nil {
+		return "", err
+	}
+	out, err := s.creds().runInput(ctx, workspaceRestoreTimeout, cmd, strings.NewReader(archiveWorkspaceScript))
+	if err != nil {
+		return "", err
+	}
+	stamp := strings.TrimSpace(string(out))
+	if digest, err := hex.DecodeString(stamp); err != nil || len(digest) != sha256.Size {
+		return "", errors.New("invalid workspace stamp")
+	}
+	return stamp, nil
+}
+
 func (c sshCreds) streamOutput(ctx context.Context, cmd safeCmd, input io.Reader) (io.ReadCloser, error) {
 	command, err := cmd.render()
 	if err != nil {

@@ -6,18 +6,30 @@ shift
 
 # Supply an exact NUL-delimited list. tar must not descend into pruned
 # directories or interpret file names as options.
-python3 -I - "$@" <<'PY' | tar -czf - --no-recursion --null --files-from=-
+workspace_files() {
+python3 -I - "$@" <<'PY'
 from functools import lru_cache
+import hashlib
 import os
 import stat
 import subprocess
 import sys
 
-excluded = set(map(os.fsencode, sys.argv[1:]))
+stamp = hashlib.sha256() if sys.argv[1:2] == ["--stamp"] else None
+excluded = set(map(os.fsencode, sys.argv[2:] if stamp else sys.argv[1:]))
 
 
 def emit(path):
-    sys.stdout.buffer.write(path + b"\0")
+    if stamp is None:
+        sys.stdout.buffer.write(path + b"\0")
+        return
+    info = os.lstat(path)
+    # Child paths already describe directory membership. Ignore directory
+    # timestamps so churn in excluded caches cannot veto a clean archive.
+    fields = (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid)
+    if not stat.S_ISDIR(info.st_mode):
+        fields += (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    stamp.update(path + b"\0" + repr(fields).encode("ascii") + b"\0")
 
 
 @lru_cache(maxsize=16)
@@ -54,7 +66,7 @@ def include_tracked(directory, tree):
 
 def walk(directory, checkout=None, admin=False):
     with os.scandir(directory) as entries:
-        for entry in entries:
+        for entry in sorted(entries, key=lambda entry: entry.name) if stamp else entries:
             if not entry.is_dir(follow_symlinks=False):
                 emit(entry.path)
                 continue
@@ -77,4 +89,13 @@ def walk(directory, checkout=None, admin=False):
 
 emit(b".")
 walk(b".", b"." if os.path.lexists(b".git") else None)
+if stamp:
+    print(stamp.hexdigest())
 PY
+}
+
+if [[ ${1:-} == --stamp ]]; then
+    workspace_files "$@"
+else
+    workspace_files "$@" | tar -czf - --no-recursion --null --files-from=-
+fi

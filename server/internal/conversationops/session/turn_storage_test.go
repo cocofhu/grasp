@@ -69,6 +69,9 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	sb.SetBackupStore(store)
 	var archives, restores atomic.Int32
 	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+		if strings.Contains(cmd, "'--stamp'") {
+			return []byte(strings.Repeat("a", 64)), nil
+		}
 		if strings.Contains(cmd, "'bash' '-s' '--'") && strings.Contains(cmd, "node_modules") {
 			archives.Add(1)
 			return []byte("test-archive"), nil

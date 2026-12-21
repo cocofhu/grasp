@@ -31,6 +31,8 @@ Use **Keep running** in the sandbox info panel for E2B. The project sandbox stor
 
 Stopping a reply affects only the current turn in one chat. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 
+Before stopping a Docker or Kubernetes environment, save your files, disconnect any local IDE using the Grasp SSH gateway, and pause writes from terminals and background jobs. The sandbox stays running while an SSH connection is open. Grasp also compares paths and file metadata before and after creating the archive. If it detects a change, it keeps the sandbox running. Retry after writes finish to create a fresh archive.
+
 After recovery, check each repository’s worktree, branch and files. If validation fails, preserve the directory and inspect its Git links before making changes. See [Workspace recovery](/en/guide/workspaces/#retry).
 
 ## E2B idle memory return {#memory-trim}

@@ -239,3 +239,49 @@ func TestArchiveWorkspaceSSHRejectsPartialOutput(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
+	root := t.TempDir()
+	cache := filepath.Join(root, "node_modules")
+	if err := os.Mkdir(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(SetExecHook(func(ctx context.Context, _ string, _ int, command string, in io.Reader) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "bash", "-c", command)
+		cmd.Stdin = in
+		return cmd.Output()
+	}))
+	sb := &Sandbox{WorkspaceDir: root}
+	stamp := func() string {
+		t.Helper()
+		value, err := sb.WorkspaceStamp(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	before := stamp()
+	if err := os.WriteFile(filepath.Join(cache, "index.js"), []byte("cache"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if stamp() != before {
+		t.Fatal("excluded cache invalidated the file backup")
+	}
+	path := filepath.Join(root, "new.txt")
+	if err := os.WriteFile(path, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if stamp() == before {
+		t.Fatal("missed new file")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if stamp() != before {
+		t.Fatal("unstable stamp for unchanged file set")
+	}
+	t.Cleanup(SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) { return []byte("partial"), nil }))
+	if _, err := sb.WorkspaceStamp(t.Context()); err == nil {
+		t.Fatal("missing stamp accepted")
+	}
+}

@@ -222,6 +222,7 @@ const (
 	SandboxNotRunning            Code = "sandbox_not_running"
 	SandboxRecoveryFailed        Code = "sandbox_recovery_failed"
 	SandboxServiceUnavailable    Code = "sandbox_service_unavailable"
+	SandboxWorkspaceBusy         Code = "sandbox_workspace_busy"
 	SecretEnvKey                 Code = "secret_env_key"
 	SecretPlaceholderNewKey      Code = "secret_placeholder_new_key"
 	SecretPlaceholderPublicValue Code = "secret_placeholder_public_value"
@@ -498,6 +499,7 @@ var codes = []Code{
 	SandboxNotRunning,
 	SandboxRecoveryFailed,
 	SandboxServiceUnavailable,
+	SandboxWorkspaceBusy,
 	SecretEnvKey,
 	SecretPlaceholderNewKey,
 	SecretPlaceholderPublicValue,
