@@ -6,10 +6,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
@@ -56,6 +58,103 @@ type steerRecoveryCase struct {
 	failures int32
 	outcome  turnqueue.SteerOutcome
 	want     []string
+}
+
+func TestInlineSteerReceiptSurvivesConcurrentRetryAndDrain(t *testing.T) {
+	for _, tc := range []struct {
+		status gateway.SteerStatus
+		want   turnqueue.SteerOutcome
+		total  int
+	}{
+		{gateway.SteerDelivered, turnqueue.SteerOutcomeJoined, 1},
+		{gateway.SteerDeclined, turnqueue.SteerOutcomeQueued, 2},
+		{gateway.SteerNoTurn, turnqueue.SteerOutcomeNext, 2},
+	} {
+		t.Run(string(tc.want), func(t *testing.T) {
+			checkInlineSteerRetry(t, tc.status, tc.want, tc.total)
+		})
+	}
+}
+
+func checkInlineSteerRetry(t *testing.T, status gateway.SteerStatus, want turnqueue.SteerOutcome, total int) {
+	t.Helper()
+	chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 2), reply: make(chan gateway.SteerStatus, 2)}
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	if _, err := owner.SendWithReferences(id, "alice", "first", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running", chat.started)
+	input := conversationopsapi.TurnInput{Text: "extra", ClientMessageID: "same", Steer: true}
+	type response struct {
+		result turnqueue.SteerOutcome
+		err    error
+	}
+	done := make(chan response, 2)
+	submit := func(s *Service) {
+		out, err := s.SubmitSteer(t.Context(), id, "alice", input)
+		done <- response{out, err}
+	}
+	// Also cover a retry that observed no receipt initially, then
+	// blocked on local preparation until the other controller won.
+	var release func()
+	if status == gateway.SteerDelivered {
+		release = blockRetryBeforeEnqueue(t, peer, id, input.ClientMessageID, func() { submit(peer) })
+	}
+	go submit(owner)
+	select {
+	case <-chat.offered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing delivery")
+	}
+	if release != nil {
+		release()
+	} else {
+		go submit(peer)
+	}
+	select {
+	case early := <-done:
+		t.Fatalf("retry settled before the agent: %q %v", early.result, early.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	chat.reply <- status
+	for range 2 {
+		select {
+		case got := <-done:
+			if got.err != nil || got.result != want {
+				t.Fatalf("response=%+v want %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no steer response")
+		}
+	}
+	chat.release()
+	waitFor(t, "drain", owner.findQueue(id).Idle)
+	again, err := peer.SubmitSteer(t.Context(), id, "alice", input)
+	if err != nil || again != want || len(chat.offered) != 0 || chat.count() != total {
+		t.Fatalf("after drain=%s err=%v offers left=%d prompts=%d", again, err, len(chat.offered), chat.count())
+	}
+}
+
+func blockRetryBeforeEnqueue(t *testing.T, peer *Service, id, requestID string, submit func()) func() {
+	t.Helper()
+	row, err := peer.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := peer.sbx.LockRecovery(t.Context(), row.SandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(unlock)
+	t.Cleanup(release)
+	go submit()
+	waitFor(t, "retry preparing", func() bool {
+		receipt, err := peer.MessageReceipt(t.Context(), id, "alice", requestID)
+		return err == nil && receipt.State == conversationopsapi.ReceiptUnknown
+	})
+	return release
 }
 
 func TestConversationSteerRecoveryAcrossQueueEdits(t *testing.T) {

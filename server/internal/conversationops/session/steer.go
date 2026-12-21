@@ -3,11 +3,32 @@ package session
 import (
 	"context"
 
+	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
+
+// SubmitSteer handles an inline steer. The standalone queue action still
+// addresses a particular waiter and has no client request ID of its own.
+func (s *Service) SubmitSteer(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (turnqueue.SteerOutcome, error) {
+	input.Steer = true
+	ack, replay, err := s.admitTurn(id, user, input)
+	if err != nil {
+		return turnqueue.SteerOutcomeUnset, err
+	}
+	pending := s.runtime.PendingStore()
+	if replay {
+		return pending.WaitSteerReceipt(ctx, id, input.ClientMessageID, ack.UserMsgID)
+	}
+	result, err := s.SteerQueued(ctx, id, user, ack.UserMsgID)
+	if err != nil || input.ClientMessageID == "" {
+		return result, err
+	}
+	// The client can disconnect after the agent accepts the input.
+	return result, pending.SaveSteerReceipt(context.WithoutCancel(ctx), id, input.ClientMessageID, ack.UserMsgID, result)
+}
 
 // turnSteerer is a chat backend that can add input to a sandbox's running
 // turn. Backends without it steer by interrupting.

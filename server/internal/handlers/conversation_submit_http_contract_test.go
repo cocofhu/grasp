@@ -81,7 +81,10 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, body("embed waiting"), valid))
 	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), body("browser waiting")))
 	const steeringText = "  appended input  "
-	contract.record("embed_steer_joins", hn.doEmbed(http.MethodPost, embed, map[string]any{"text": steeringText, "steer": true}, valid), 200)
+	steer := map[string]any{"text": steeringText, "steer": true, "clientMessageId": "8fc69a13-41f2-49d8-9143-bc43c723fb73"}
+	first := hn.doEmbed(http.MethodPost, embed, steer, valid)
+	original := first.Body.String()
+	contract.record("embed_steer_joins", first, 200)
 	select {
 	case steered := <-chat.steered:
 		if steered != steeringText {
@@ -89,6 +92,14 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("steer did not reach the running Agent")
+	}
+	retry := hn.do(http.MethodPost, browser(session.ID), steer)
+	if retry.Code != http.StatusOK || retry.Body.String() != original || len(chat.steered) != 0 {
+		t.Fatalf("duplicate steer: %d %s, extra deliveries=%d", retry.Code, retry.Body, len(chat.steered))
+	}
+	steer["text"] = "different"
+	if conflict := hn.do(http.MethodPost, browser(session.ID), steer); conflict.Code != http.StatusConflict {
+		t.Fatalf("conflicting request returned %d", conflict.Code)
 	}
 	for waiting := 3; waiting <= 16; waiting++ {
 		w := hn.do(http.MethodPost, browser(session.ID), body("keep queue waiting"))

@@ -97,6 +97,35 @@ func TestMessageReceiptAcrossReplays(t *testing.T) {
 	}
 }
 
+func TestPeerCommitsSteerAfterLastReceiptRead(t *testing.T) {
+	pending := admissionStore(t)
+	ctx := t.Context()
+	retry := &Turn{ClientMessageID: "request", RequestDigest: "digest", Text: "follow up"}
+	// Let the peer finish between the last receipt read and the FIFO insert.
+	rt := blockedAdmissionRuntime(pending, "worker", func() {
+		peer := turnqueue.PendingTurn{ID: "original", RequestID: retry.ClientMessageID, Digest: retry.RequestDigest, Payload: []byte("{}")}
+		if err := pending.Save("slow", []turnqueue.PendingTurn{peer}); err != nil {
+			t.Fatal(err)
+		}
+		if err := pending.Save("slow", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := pending.SaveSteerReceipt(ctx, "slow", peer.RequestID, peer.ID, turnqueue.SteerOutcomeJoined); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := rt.Enqueue("slow", retry); err != nil || !retry.ReceiptReplay || retry.ID != "original" {
+		t.Fatalf("retry id=%q replay=%v error=%v", retry.ID, retry.ReceiptReplay, err)
+	}
+	if err := pending.SaveSteerReceipt(ctx, "slow", retry.ClientMessageID, retry.ID, turnqueue.SteerOutcomeNext); err == nil {
+		t.Fatal("overwrote the original steer decision")
+	}
+	got, err := pending.WaitSteerReceipt(ctx, "slow", retry.ClientMessageID, retry.ID)
+	if err != nil || got != turnqueue.SteerOutcomeJoined {
+		t.Fatalf("original decision=%q error=%v", got, err)
+	}
+}
+
 func TestReceiptIsAtomicWithQueue(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "atomic.db"))
 	if err != nil {

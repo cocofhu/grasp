@@ -313,18 +313,18 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	result, err := h.Conversation.QueueTurn(id, user, body)
-	if err != nil {
-		writeErrorStatus(c, http.StatusConflict, err)
-		return
-	}
 	if body.Steer {
-		outcome, err := h.Conversation.SteerQueued(c.Request.Context(), id, user, result.UserMsgID)
+		outcome, err := h.Conversation.SubmitSteer(c.Request.Context(), id, user, body)
 		if err != nil {
 			writeErrorStatus(c, http.StatusConflict, err)
 			return
 		}
 		c.JSON(http.StatusOK, conversationopsapi.QueueSteered{Steer: outcome})
+		return
+	}
+	result, err := h.Conversation.QueueTurn(id, user, body)
+	if err != nil {
+		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
 	c.JSON(http.StatusOK, result)

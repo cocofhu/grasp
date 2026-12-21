@@ -23,8 +23,10 @@ const (
 type Turn struct {
 	// CheckAdmission only belongs to the original submitting controller.
 	CheckAdmission func(context.Context) error `json:"-"`
-	Claim          string                      `json:",omitempty"`
-	CancelOnResume bool                        `json:",omitempty"`
+	// Another controller admitted this request while this one was preparing.
+	ReceiptReplay  bool   `json:"-"`
+	Claim          string `json:",omitempty"`
+	CancelOnResume bool   `json:",omitempty"`
 	// An ordinary input can be persisted before its sandbox is ready.
 	// Only this explicit marker authorizes restarting its preparation.
 	Preparing bool `json:",omitempty"`

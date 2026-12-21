@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -34,6 +35,58 @@ func (p *PendingStore) Receipt(ctx context.Context, sessionID, requestID, digest
 		return "", apperr.New(http.StatusConflict, apperr.RequestConflict, "message ID already used with different content", nil)
 	}
 	return row.TurnID, nil
+}
+
+// SaveSteerReceipt completes the existing admission. A lost write response
+// may require repeating the same update, never another delivery to the agent.
+func (p *PendingStore) SaveSteerReceipt(ctx context.Context, sessionID, requestID, turnID string, result SteerOutcome) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var err error
+	for range 3 {
+		entry := p.db.WithContext(ctx).Model(&turnqueueschema.ChatReceipt{}).
+			Where("session_id = ? AND request_id = ? AND turn_id = ? AND steer_outcome = ?", sessionID, requestID, turnID, "").
+			UpdateColumn("steer_outcome", string(result))
+		if entry.Error == nil && entry.RowsAffected == 1 {
+			return nil
+		}
+		saved, readErr := p.steerReceipt(ctx, sessionID, requestID, turnID)
+		if readErr == nil && saved == result {
+			return nil
+		}
+		err = errors.Join(entry.Error, readErr, ErrPendingSave)
+		if saved != SteerOutcomeUnset || ctx.Err() != nil {
+			break
+		}
+	}
+	return err
+}
+
+func (p *PendingStore) steerReceipt(ctx context.Context, sessionID, requestID, turnID string) (SteerOutcome, error) {
+	var row turnqueueschema.ChatReceipt
+	err := p.db.WithContext(ctx).Select("steer_outcome").
+		Where("session_id = ? AND request_id = ? AND turn_id = ?", sessionID, requestID, turnID).Take(&row).Error
+	return SteerOutcome(row.SteerOutcome), err
+}
+
+// An accepted inline steer has an empty outcome until delivery settles.
+// Never infer a failed delivery from an empty FIFO on another controller.
+func (p *PendingStore) WaitSteerReceipt(ctx context.Context, sessionID, requestID, turnID string) (SteerOutcome, error) {
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	for delay := 25 * time.Millisecond; ; delay = min(delay*2, 500*time.Millisecond) {
+		out, err := p.steerReceipt(ctx, sessionID, requestID, turnID)
+		if err != nil || out != SteerOutcomeUnset {
+			return out, err
+		}
+		select {
+		case <-ctx.Done():
+			return SteerOutcomeUnset, ctx.Err()
+		case <-deadline.C:
+			return SteerOutcomeUnset, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "steer delivery pending", nil)
+		case <-time.After(delay):
+		}
+	}
 }
 
 // DeleteReceipts participates in the session deletion transaction.

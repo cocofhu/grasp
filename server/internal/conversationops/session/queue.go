@@ -154,30 +154,37 @@ func (s *Service) findQueue(id string) *turnqueue.Session[*conversationTurn] {
 // QueueTurn keeps the caller's correlation ID separate from the server-assigned
 // user message ID used by the queue and saved history.
 func (s *Service) QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error) {
+	ack, _, err := s.admitTurn(id, user, input)
+	return ack, err
+}
+
+// Only the controller that created the receipt may offer this input to the
+// agent. A replay can arrive on another controller while delivery is pending.
+func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput) (ack conversationopsapi.TurnWaiting, replay bool, err error) {
 	row, err := s.requireWritable(id, user)
 	if err != nil {
-		return conversationopsapi.TurnWaiting{}, err
+		return ack, false, err
 	}
 	turn := &conversationTurn{ClientMessageID: input.ClientMessageID, Text: input.Text, Images: input.Images, Annotations: input.Annotations}
 	if input.ClientMessageID != "" {
 		turn.RequestDigest, err = conversationops.ContentDigest(input)
 		if err != nil {
-			return conversationopsapi.TurnWaiting{}, err
+			return ack, false, err
 		}
 		original, release, err := s.runtime.BeginSubmission(id, input.ClientMessageID, turn.RequestDigest)
 		if err != nil {
-			return conversationopsapi.TurnWaiting{}, err
+			return ack, false, err
 		}
 		if original != "" {
-			return conversationopsapi.TurnWaiting{UserMsgID: original}, nil
+			return conversationopsapi.TurnWaiting{UserMsgID: original}, true, nil
 		}
 		defer release()
 	}
 	waiting, err := s.sendConversationTurn(row, turn, input.References)
 	if err != nil {
-		return conversationopsapi.TurnWaiting{}, err
+		return ack, false, err
 	}
-	return conversationopsapi.TurnWaiting{Waiting: waiting, UserMsgID: turn.ID}, nil
+	return conversationopsapi.TurnWaiting{Waiting: waiting, UserMsgID: turn.ID}, turn.ReceiptReplay, nil
 }
 
 // SendPreview queues a share turn with references already validated without the owner's credentials.

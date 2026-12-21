@@ -278,7 +278,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 			return 0, err
 		}
 		if original != "" {
-			turn.ID = original
+			turn.ID, turn.ReceiptReplay = original, true
 			return 0, nil
 		}
 	}
@@ -297,6 +297,15 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	turn.Preparing = !turn.Command.ChangesContext()
 	turn.Images = images
 	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, nil)
+	if err != nil && turn.ClientMessageID != "" {
+		// A peer can win the receipt insert after both preflight reads.
+		// Never treat an uncertain write of our own ID as another admission.
+		original, readErr := r.pending.Receipt(context.Background(), id, turn.ClientMessageID, turn.RequestDigest)
+		if readErr == nil && original != "" && original != turn.ID {
+			turn.ID, turn.ReceiptReplay = original, true
+			return 0, nil
+		}
+	}
 	return n, err
 }
 
