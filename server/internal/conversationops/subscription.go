@@ -8,16 +8,18 @@ import (
 	"sync"
 	"time"
 
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // QueueObserver shares one read-only observer across viewers of a peer's FIFO.
 // It never restores the queue or changes the local worker's expected snapshot.
 type QueueObserver struct {
-	store  *turnqueue.PendingStore
-	id     string
-	queue  *turnqueue.Session[*Turn]
-	stream *turnqueue.Stream
+	ReadVersion func(context.Context, string) (*conversationapi.Session, error)
+	store       *turnqueue.PendingStore
+	id          string
+	queue       *turnqueue.Session[*Turn]
+	stream      *turnqueue.Stream
 
 	mu    sync.Mutex
 	watch *queueWatch
@@ -25,6 +27,7 @@ type QueueObserver struct {
 
 type queueWatch struct {
 	saved   []turnqueue.PendingTurn
+	version *conversationapi.Session
 	refresh bool
 	viewers int
 	cancel  context.CancelFunc
@@ -35,7 +38,7 @@ func NewQueueObserver(store *turnqueue.PendingStore, id string, queue *turnqueue
 }
 
 // Subscribe delivers the queue state, then the local worker's replay and live events.
-func (o *QueueObserver) Subscribe(after int, live func(map[string]any, bool), session func(map[string]any)) (<-chan turnqueue.Event, func(), error) {
+func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, live func(map[string]any, bool), session func(map[string]any)) (<-chan turnqueue.Event, func(), error) {
 	// Read storage outside the stream lock. A concurrent local activation or
 	// completion takes precedence over this read when registering the viewer.
 	before := o.queue.Snapshot()
@@ -58,7 +61,7 @@ func (o *QueueObserver) Subscribe(after int, live func(map[string]any, bool), se
 		session(state)
 		return state, local.Busy
 	}, after)
-	stop := o.observe(before, saved)
+	stop := o.observe(before, saved, initial)
 	return ch, sync.OnceFunc(func() {
 		stop()
 		unsub()
@@ -87,16 +90,16 @@ func (o *QueueObserver) readSnapshot(ctx context.Context, snapshot turnqueue.Sna
 	return rows, snapshot, nil
 }
 
-func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.PendingTurn) func() {
+func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.PendingTurn, initial *conversationapi.Session) func() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	w := o.watch
 	if w == nil {
 		ctx, cancel := context.WithCancel(context.Background())
-		w = &queueWatch{cancel: cancel, saved: saved}
+		w = &queueWatch{cancel: cancel, saved: saved, version: initial}
 		o.watch = w
 		go o.followQueue(ctx, w, before.Revision)
-	} else if !sameQueue(w.saved, saved) {
+	} else if !sameQueue(w.saved, saved) || historyChanged(w.version, initial) || sessionChanged(w.version, initial) {
 		// This viewer may have seen a short-lived turn between two polls.
 		// Even a return to the old snapshot must now be broadcast.
 		w.refresh = true
@@ -117,6 +120,15 @@ func sameQueue(a, b []turnqueue.PendingTurn) bool {
 	return slices.EqualFunc(a, b, func(a, b turnqueue.PendingTurn) bool { return a.ID == b.ID && a.Started == b.Started })
 }
 
+func historyChanged(a, b *conversationapi.Session) bool {
+	return a != nil && b != nil && a.HistoryRevision != b.HistoryRevision
+}
+
+func sessionChanged(a, b *conversationapi.Session) bool {
+	return a != nil && b != nil && (a.ChatVersion != b.ChatVersion || a.Status != b.Status ||
+		a.SandboxID != b.SandboxID || a.WorkspaceDeleted != b.WorkspaceDeleted)
+}
+
 // Watch for the full subscription lifetime, including gaps between peer
 // turns. A local worker already publishes every queue transition itself.
 func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
@@ -132,6 +144,14 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		if before.Busy || before.Waiting != 0 || !o.queue.Idle() {
 			continue
 		}
+		var version *conversationapi.Session
+		if o.ReadVersion != nil {
+			var err error
+			version, err = o.ReadVersion(ctx, o.id)
+			if err != nil {
+				continue
+			}
+		}
 		current, err := o.store.ReadQueue(ctx, o.id, false)
 		if err != nil {
 			continue
@@ -141,7 +161,8 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 			revision = before.Revision
 			w.saved = nil
 		}
-		changed := w.refresh || !sameQueue(w.saved, current)
+		history, lifecycle := historyChanged(w.version, version), sessionChanged(w.version, version)
+		changed := w.refresh || history || lifecycle || !sameQueue(w.saved, current)
 		w.refresh = false
 		o.mu.Unlock()
 		if !changed {
@@ -158,8 +179,15 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 			return
 		}
 		o.mu.Lock()
-		w.saved = rows
+		w.saved, w.version = rows, version
 		o.mu.Unlock()
-		o.stream.Session(turnqueue.EventQueueState, next.QueueState(), turnqueue.KeepNone)
+		state := next.QueueState()
+		if history || lifecycle {
+			state["historyChanged"] = true
+		}
+		if lifecycle {
+			state["sessionChanged"] = true
+		}
+		o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
 	}
 }

@@ -24,6 +24,13 @@ func lockTurnSession(tx *gorm.DB, id string) error {
 		Take(&conversationschema.Conversation{}, "id = ?", id).Error
 }
 
+// The marker commits with the message, so a peer that observes it can read
+// the new transcript even on databases with coarse timestamp precision.
+func advanceHistory(tx *gorm.DB, id string) error {
+	return tx.Model(&conversationschema.Conversation{}).Where("id = ?", id).
+		UpdateColumn("history_revision", gorm.Expr("history_revision + 1")).Error
+}
+
 // WithTurnGuard lets the queue owner validate the active turn inside
 // transcript transactions without exposing its tables to the Conversation store.
 func (s *Records) WithTurnGuard(guard func(*gorm.DB, string, string, string) error) *Records {
@@ -56,6 +63,9 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		}
 		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
 			return err
+		}
+		if e := advanceHistory(tx, sessionID); e != nil {
+			return e
 		}
 		errText := render(session.Language(), err)
 		reply := conversationschema.ConversationMessage{
@@ -128,7 +138,7 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 			userMsg = stored
 			return nil
 		}
-		updates := map[string]any{"last_active_at": &started}
+		updates := map[string]any{"last_active_at": &started, "history_revision": gorm.Expr("history_revision + 1")}
 		session := tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID)
 		if row.ContextResetPending != "" {
 			updates["context_reset_turn_id"] = input.ID
@@ -213,6 +223,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 			}
 		}
 		now := time.Now()
-		return tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).Update("last_active_at", &now).Error
+		return tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).
+			Updates(map[string]any{"last_active_at": &now, "history_revision": gorm.Expr("history_revision + 1")}).Error
 	})
 }

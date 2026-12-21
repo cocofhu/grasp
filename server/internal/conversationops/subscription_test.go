@@ -23,7 +23,7 @@ func TestPeerSubscriptionsShareOneReadOnlyWatch(t *testing.T) {
 	o := NewQueueObserver(store, key, queue, stream)
 	subscribe := func() func() {
 		t.Helper()
-		ch, stop, err := o.Subscribe(-1, func(map[string]any, bool) {}, func(map[string]any) {})
+		ch, stop, err := o.Subscribe(-1, nil, func(map[string]any, bool) {}, func(map[string]any) {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestPeerSubscriptionsShareOneReadOnlyWatch(t *testing.T) {
 	if err := store.Save(key, []turnqueue.PendingTurn{{ID: "different", Payload: raw}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := o.Subscribe(-1, nil, nil); err == nil {
+	if _, _, err := o.Subscribe(-1, nil, nil, nil); err == nil {
 		t.Fatal("inconsistent stored IDs were reported as a valid snapshot")
 	}
 }

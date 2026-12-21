@@ -214,3 +214,54 @@ func TestPeerSubscriptionSurvivesIdleAndDrain(t *testing.T) {
 		checkQueueFrame(t, frames, "")
 	}
 }
+
+func TestPeerSubscriptionDetectsChangesBetweenEmptyQueues(t *testing.T) {
+	for _, change := range []string{"short turn", "close idle"} {
+		t.Run(change, func(t *testing.T) {
+			owner, row := readySource(t)
+			peer, _ := newSiblingController(t, owner)
+			frames, cancel, err := peer.Subscribe(row.ID, row.UserID, -1, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cancel()
+			checkQueueFrame(t, frames, "")
+			field := "sessionChanged"
+			if change == "short turn" {
+				field = "historyChanged"
+				owner.SetChatterForTest(newRestoreChat(false))
+				if _, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: "short"}); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "short turn persisted", owner.findQueue(row.ID).Idle)
+				if history, err := peer.Messages(row.ID, row.UserID); err != nil || len(history) != 2 {
+					t.Fatalf("history length %d: %v", len(history), err)
+				}
+			} else if _, err := owner.Close(t.Context(), row.ID, row.UserID); err != nil {
+				t.Fatal(err)
+			}
+			checkIdlePeerUpdate(t, frames, field)
+			if peer.ActiveCount() != 0 {
+				t.Fatal("subscription started a worker")
+			}
+		})
+	}
+}
+
+func checkIdlePeerUpdate(t *testing.T, frames <-chan turnqueue.Event, field string) {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case frame, ok := <-frames:
+			if !ok {
+				t.Fatalf("subscription ended without %s", field)
+			}
+			if frame.Payload[field] == true && frame.Payload["busy"] == false {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("no %s notification", field)
+		}
+	}
+}

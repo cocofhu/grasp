@@ -72,9 +72,10 @@ The live chat tracks the current turn phase and attached sandbox.
 
 Session lists and details read queue depth from durable storage. A viewer
 joining an idle local stream with a nonempty saved queue sees the saved
-active input and waiters. The [observer](subscription.go) shares a one-second
-order check for the full lifetime of the subscription, including idle periods
-and later admissions. It skips storage reads while a local pump is running
+active input and waiters. The [observer](subscription.go) checks queue order,
+history revision and session state once a second for all viewers. A history
+or lifecycle change triggers a browser refresh even when both snapshots are
+empty. It skips storage reads while a local pump is running
 and stops after the last viewer leaves. Only the worker can replay agent output
 or commit a new order. A peer rejects reorder requests with HTTP 409.
 

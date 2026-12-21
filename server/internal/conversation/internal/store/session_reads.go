@@ -42,6 +42,14 @@ func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+// SubscriptionVersion reads only the change markers for an already authorized viewer.
+func (s *Records) SubscriptionVersion(ctx context.Context, id string) (*api.Session, error) {
+	var row conversationschema.Conversation
+	err := s.db.For(ctx).WithContext(ctx).Select("history_revision", "chat_version", "status", "sandbox_id", "workspace_deleted").
+		Take(&row, "id = ?", id).Error
+	return (*api.Session)(&row), err
+}
+
 func (s *Records) Load(id string) (*api.Session, error) {
 	var row conversationschema.Conversation
 	if err := s.connection().Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
@@ -182,7 +190,12 @@ func conversationSourceRank(src envauth.EnvSource) int {
 // AppendSystem records a platform notice in the session's language.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
 	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(s.SessionLanguage(id), key, args)}
-	if err := s.connection().Create(&msg).Error; err != nil {
+	if err := s.connection().Transaction(func(tx *gorm.DB) error {
+		if err := advanceHistory(tx, id); err != nil {
+			return err
+		}
+		return tx.Create(&msg).Error
+	}); err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("conversation system message persist failed")
 	}
 }

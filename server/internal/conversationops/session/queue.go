@@ -141,6 +141,7 @@ func (s *Service) newChat(id string) *conversationChat {
 	}
 	c.sess, c.stream = conversationops.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
 	c.observer = conversationops.NewQueueObserver(s.runtime.PendingStore(), id, c.sess, c.stream)
+	c.observer.ReadVersion = s.SubscriptionVersion
 	return c
 }
 
@@ -299,7 +300,7 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 	if streamID != c.streamID {
 		afterSeq = -1
 	}
-	return c.observer.Subscribe(afterSeq, func(qs map[string]any, busy bool) {
+	return c.observer.Subscribe(afterSeq, row, func(qs map[string]any, busy bool) {
 		c.mu.Lock()
 		if busy && c.phase != ConversationPhaseIdle {
 			qs["phase"] = string(c.phase)

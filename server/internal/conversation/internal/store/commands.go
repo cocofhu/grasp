@@ -24,7 +24,10 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 		if err := s.checkTurn(tx, sessionID, change.TurnID, change.Claim); err != nil {
 			return err
 		}
-		updates := map[string]any{"context_reset_pending": change.Pending, "context_reset_turn_id": "", "last_active_at": &started}
+		updates := map[string]any{
+			"context_reset_pending": change.Pending, "context_reset_turn_id": "", "last_active_at": &started,
+			"history_revision": gorm.Expr("history_revision + 1"),
+		}
 		status := models.ConversationMessageStatusContextCompact
 		if change.NewContext {
 			status = models.ConversationMessageStatusContextNew

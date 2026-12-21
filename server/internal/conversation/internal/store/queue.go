@@ -27,6 +27,9 @@ func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids
 	if err != nil || len(unfinished) == 0 {
 		return err
 	}
+	if err := advanceHistory(db, sessionID); err != nil {
+		return err
+	}
 	return db.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", sessionID).
 		Where("(role = ? AND id IN ?) OR (role = ? AND turn_id IN ?)", models.ConversationMessageRoleUser, unfinished, models.ConversationMessageRoleAssistant, unfinished).
 		Where("status IS NULL OR status = ?", models.ConversationMessageStatusUnset).
@@ -83,7 +86,7 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) err
 		if stopped.RowsAffected != 1 {
 			return errors.New("handoff cancellation was not saved")
 		}
-		return nil
+		return advanceHistory(tx, sessionID)
 	})
 }
 
@@ -100,6 +103,9 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 			return err
 		}
 		reason := prompts.Text(session.Language(), prompts.StatusTurnFailed, nil)
+		if err := advanceHistory(tx, sessionID); err != nil {
+			return err
+		}
 		var count int64
 		if err := tx.Model(&conversationschema.ConversationMessage{}).Where("id = ? AND session_id = ?", turnID, sessionID).Count(&count).Error; err != nil {
 			return err
@@ -150,6 +156,9 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 // Delivery can save the assistant row before the Agent finishes. Settle that
 // row in place so its ID, files and transcript position survive the restart.
 func stopInterruptedTurn(tx *gorm.DB, user conversationschema.ConversationMessage, reason string) error {
+	if err := advanceHistory(tx, user.SessionID); err != nil {
+		return err
+	}
 	updated := tx.Model(&conversationschema.ConversationMessage{}).
 		Where("session_id = ? AND role = ? AND turn_id = ?", user.SessionID, models.ConversationMessageRoleAssistant, user.ID).
 		Where("status = ? OR status IS NULL", models.ConversationMessageStatusUnset).
