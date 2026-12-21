@@ -2,7 +2,6 @@ package store
 
 import (
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
@@ -49,8 +48,8 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 }
 
 func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("purpose = ? AND (status NOT IN ? OR recovery_phase IN ?)", models.SandboxPurposeSolo,
-		[]models.SandboxStatus{models.SandboxStatusRunning, models.SandboxStatusCreating, models.SandboxStatusPulling},
+	return readResidents(s.connection().Where("purpose = ? AND (status <> ? OR recovery_phase IN ?)", models.SandboxPurposeSolo,
+		models.SandboxStatusRunning,
 		[]models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseLaunching, models.SandboxRecoveryPhaseAdopted}))
 }
 
@@ -58,44 +57,65 @@ func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
 }
 
+// An observation may outlive a launch, a stop or cancellation on another
+// server. Apply both success and failure only to the observed resident.
+func (s *Records) soloObservation(row *sandboxrecord.Resident) *gorm.DB {
+	return s.connection().Model(&models.Sandbox{}).
+		Where("id = ? AND name = ? AND purpose = ? AND status = ? AND cleanup_pending = ?",
+			row.ID, row.Name, models.SandboxPurposeSolo, row.Status, false).
+		Where("COALESCE(recovery_phase, ?) = ?", models.SandboxRecoveryPhaseUnset, row.RecoveryPhase)
+}
+
 // AdoptResidentName saves the gateway ID before probing it. Keep the resident
 // discoverable until a status write commits, even if the database goes away.
 func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) error {
-	result := s.connection().Model(&models.Sandbox{}).
-		Where("id = ? AND name = ? AND cleanup_pending = ?", row.ID, row.Name, false).
-		Where("COALESCE(recovery_phase, ?) = ?", models.SandboxRecoveryPhaseUnset, row.RecoveryPhase).
-		Updates(map[string]any{"name": name, "recovery_phase": models.SandboxRecoveryPhaseAdopted})
+	result := s.soloObservation(row).Updates(map[string]any{"name": name, "recovery_phase": models.SandboxRecoveryPhaseAdopted})
 	if result.Error == nil && result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
 	return result.Error
 }
 
-// An error status is itself eligible for periodic recovery. Other phases
-// carry independent save or release intent and must survive these writes.
-func finishAdoption() clause.Expr {
-	return gorm.Expr("CASE WHEN recovery_phase = ? THEN ? ELSE recovery_phase END",
-		models.SandboxRecoveryPhaseAdopted, models.SandboxRecoveryPhaseUnset)
-}
-
-func (s *Records) RecordSoloRecovered(id uint, endpoint sandboxapi.ResidentEndpoint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"status": models.SandboxStatusRunning, "error": "", "recovery_phase": finishAdoption(),
+func (s *Records) RecordSoloRecovered(row *sandboxrecord.Resident, endpoint sandboxapi.ResidentEndpoint, resumed bool) error {
+	phase := row.RecoveryPhase
+	if phase == models.SandboxRecoveryPhaseAdopted || phase == models.SandboxRecoveryPhaseLaunching {
+		phase = models.SandboxRecoveryPhaseUnset
+	}
+	// A saved guest can be running before reconnect finishes. Keep evidence
+	// of completion until the next save replaces it with its own phase.
+	if resumed && phase == models.SandboxRecoveryPhaseUnset && (row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) != 0) {
+		phase = models.SandboxRecoveryPhaseResumed
+	}
+	result := s.soloObservation(row).Updates(map[string]any{
+		"status": models.SandboxStatusRunning, "error": "", "recovery_phase": phase,
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
-	}).Error
-}
-
-func (s *Records) RecordSoloRecoveryFailure(id uint, message string) {
-	s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		// A user-facing error must preserve durable recovery intent and released quota.
-		"status": gorm.Expr("CASE WHEN status IN ? OR cleanup_pending = ? THEN status ELSE ? END",
-			[]string{"saving", "resuming", "stopped", "deleting"}, true, "error"),
-		"error": message, "recovery_phase": finishAdoption(),
 	})
+	if result.Error != nil || result.RowsAffected != 0 {
+		return result.Error
+	}
+	// MySQL may report zero changed rows for a warm, unchanged endpoint.
+	if row.Status == models.SandboxStatusRunning && phase == row.RecoveryPhase {
+		return s.soloObservation(row).Select("id").Take(&models.Sandbox{}).Error
+	}
+	return gorm.ErrRecordNotFound
 }
 
-func (s *Records) RecordBridgePending(id uint, message string) {
-	s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Update("error", message)
+func (s *Records) RecordSoloRecoveryFailure(row *sandboxrecord.Resident, message string) {
+	updates := map[string]any{"error": message}
+	switch row.Status {
+	case models.SandboxStatusSaving, models.SandboxStatusResuming, models.SandboxStatusStopped, models.SandboxStatusDeleting:
+		// Preserve durable recovery intent and released quota.
+	default:
+		updates["status"] = models.SandboxStatusError
+	}
+	if row.RecoveryPhase == models.SandboxRecoveryPhaseAdopted {
+		updates["recovery_phase"] = models.SandboxRecoveryPhaseUnset
+	}
+	s.soloObservation(row).Updates(updates)
+}
+
+func (s *Records) RecordBridgePending(row *sandboxrecord.Resident, message string) {
+	s.soloObservation(row).Update("error", message)
 }
 
 func (s *Records) SoloScopeBinding(runID string) (sandboxrecord.MCPScopeBinding, error) {

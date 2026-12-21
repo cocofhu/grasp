@@ -70,9 +70,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
 	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusStarting)
 	for _, row := range rows {
-		if s.MarkResidentReady(&row) {
-			s.publishStatus(row.ID)
-		}
+		s.reconcileOpening(&row)
 	}
 	if s.setSandboxPaused(sandboxID, false) {
 		s.publishRunningStatus(sandboxID)
@@ -193,11 +191,17 @@ func (s *SoloService) reconcileOpening(row *models.SoloSession) {
 		s.onSandboxGone(row.SandboxID)
 		return
 	}
-	// CompleteStart commits running after ACP is ready. Saved residents
-	// have their own resume worker, which must finish reconnecting first.
 	if err != nil || box.ThreadID != row.ID || box.Purpose != models.SandboxPurposeSolo || box.CleanupPending ||
-		box.Status != models.SandboxStatusRunning || box.RecoveryPhase != models.SandboxRecoveryPhaseUnset ||
-		box.RecoveryKind != models.SandboxRecoveryKindUnset || len(box.RecoveryPoints) != 0 {
+		box.Status != models.SandboxStatusRunning {
+		return
+	}
+	// CompleteStart publishes running after ACP is ready. A saved guest
+	// also needs the resume worker's durable reconnect acknowledgement.
+	ready := models.SandboxRecoveryPhaseUnset
+	if box.RecoveryKind != models.SandboxRecoveryKindUnset || len(box.RecoveryPoints) != 0 {
+		ready = models.SandboxRecoveryPhaseResumed
+	}
+	if box.RecoveryPhase != ready {
 		return
 	}
 	if s.MarkResidentReady(row) {

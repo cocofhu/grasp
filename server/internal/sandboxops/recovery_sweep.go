@@ -106,18 +106,30 @@ func (s RecoverySweep) retrySolo(ctx context.Context, row sandboxrecord.Recovery
 	case models.SandboxStatusStopped:
 		// A crash or failed prune may leave the session side of a
 		// completed manual stop pending.
-		if row.Phase == models.SandboxRecoveryPhaseUnset && s.Solo.CompleteSandboxStop(row.ID) {
+		if row.Phase == models.SandboxRecoveryPhaseUnset && s.confirmStopped(ctx, row.ID) {
 			s.Paused(row.ID)
 		}
 	case models.SandboxStatusRunning:
-		if s.Solo.SandboxStopPending(row.ID) {
-			_ = s.Reclaim(ctx, row.ID)
+		if stop, ok := s.Solo.PendingSandboxStop(ctx, row.ID); ok {
+			_ = s.Reclaim(s.Solo.WithManualStop(ctx, stop), row.ID)
 			return true
 		}
 	default:
 		// Other statuses continue through the common recovery sweep.
 	}
 	return false
+}
+
+// The candidate list can predate a full stop and resume. Capture the
+// pending request first, then verify its release before confirming it.
+func (s RecoverySweep) confirmStopped(ctx context.Context, id uint) bool {
+	stop, pending := s.Solo.PendingSandboxStop(ctx, id)
+	if !pending {
+		return false
+	}
+	guest, err := s.Records.Get(id)
+	return err == nil && !guest.CleanupPending && guest.Status == models.SandboxStatusStopped &&
+		guest.RecoveryPhase == models.SandboxRecoveryPhaseUnset && s.Solo.CompleteStop(stop)
 }
 
 // RecoveryState is read while holding the resident lock.
@@ -147,7 +159,7 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 			return
 		}
 		if fresh.Purpose == models.SandboxPurposeSolo {
-			s.Solo.CompleteSandboxStop(row.ID)
+			s.confirmStopped(ctx, row.ID)
 			s.Paused(row.ID)
 		}
 		return

@@ -28,7 +28,7 @@ func (s *SoloService) SetBackupStore(store solobackup.Store) {
 func (s *SoloService) finishStop(row models.SoloSession) {
 	ctx, cancel := context.WithTimeout(context.Background(), soloStopTimeout)
 	defer cancel()
-	if err := s.sbx.Reclaim(ctx, row.SandboxID); err != nil {
+	if err := s.sbx.Reclaim(s.WithManualStop(ctx, &row), row.SandboxID); err != nil {
 		if errors.Is(err, sandbox.ErrPausePending) {
 			return // Keep the existing saving view while release is reconciled.
 		}

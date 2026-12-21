@@ -25,17 +25,12 @@ func (s *Records) ClosedSandboxBindings(ctx context.Context, ids []uint) (map[st
 	return bindings, nil
 }
 
-// CompleteSandboxStop finishes the session side of a manual stop after release.
-func (s *Records) CompleteSandboxStop(id uint) bool {
-	result := s.connection().Model(&models.SoloSession{}).Where("sandbox_id = ? AND status = ?", id, models.SoloStatusStopping).
-		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
-	return result.Error == nil && result.RowsAffected > 0
-}
-
-// SandboxStopPending reports whether a session still needs its resident released.
-func (s *Records) SandboxStopPending(id uint) bool {
-	var session models.SoloSession
-	return s.connection().Where("sandbox_id = ? AND status = ?", id, models.SoloStatusStopping).First(&session).Error == nil
+// PendingSandboxStop captures the attempt before a sweep waits for the guest.
+func (s *Records) PendingSandboxStop(ctx context.Context, id uint) (*models.SoloSession, bool) {
+	var row models.SoloSession
+	result := s.db.For(ctx).Select("id", "user_id", "sandbox_id", "restarts", "status", "last_active_at").
+		Where("sandbox_id = ? AND status = ?", id, models.SoloStatusStopping).Find(&row)
+	return &row, result.Error == nil && result.RowsAffected != 0
 }
 
 // ReconcileSandboxStatus repairs the session side of an interrupted resident transition.
@@ -77,15 +72,39 @@ func (s *Records) MarkSandboxSessionReset(id uint) {
 	s.connection().Model(&models.SoloSession{}).Where("sandbox_id = ?", id).Update("session_context_pending", true)
 }
 
-// PrepareManualSandboxStop captures the session before releasing the guest.
-// Another instance may finish the stop and resume before confirmation runs.
+type manualStopKey struct{}
+
+// WithManualStop carries the accepted session version through the shared
+// reclaim path. A direct sandbox reclaim has no pending Solo request.
+func (s *Records) WithManualStop(ctx context.Context, row *models.SoloSession) context.Context {
+	return context.WithValue(ctx, manualStopKey{}, models.SoloSession{
+		ID: row.ID, UserID: row.UserID, SandboxID: row.SandboxID, Restarts: row.Restarts,
+		LastActiveAt: row.LastActiveAt, Status: models.SoloStatusStopping,
+	})
+}
+
+// PrepareManualSandboxStop validates an accepted stop before touching the
+// guest. A nil confirmation means a peer already settled that request.
+// A direct sandbox stop captures its own version here instead.
 func (s *Records) PrepareManualSandboxStop(ctx context.Context, id uint) (func() bool, error) {
 	var row models.SoloSession
-	result := s.db.For(ctx).Select("id", "user_id", "sandbox_id", "restarts", "status", "last_active_at").
-		Where("sandbox_id = ? AND status IN ?", id, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping}).
-		Find(&row)
-	if result.Error != nil || result.RowsAffected == 0 {
+	q := s.db.For(ctx)
+	stop, requested := ctx.Value(manualStopKey{}).(models.SoloSession)
+	if requested {
+		q = sessionVersion(q, &stop).Where("sandbox_id = ?", id)
+	} else {
+		q = q.Where("sandbox_id = ? AND status IN ?", id, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping})
+	}
+	result := q.Select("id", "user_id", "sandbox_id", "restarts", "status", "last_active_at").Find(&row)
+	if result.Error != nil {
 		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		if requested {
+			return nil, nil
+		}
+		// A direct sandbox reclaim is also valid without a session.
+		return func() bool { return false }, nil
 	}
 	return func() bool {
 		confirmed := sessionVersion(s.db.For(ctx), &row).

@@ -123,9 +123,10 @@ func (s *Records) RecordStopFailure(row *models.SoloSession, status models.SoloS
 		Updates(map[string]any{"status": status, "error": message})
 }
 
-func (s *Records) CompleteStop(row *models.SoloSession) {
-	s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStopping).
+func (s *Records) CompleteStop(row *models.SoloSession) bool {
+	result := s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStopping).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
+	return result.Error == nil && result.RowsAffected != 0
 }
 
 func (s *Records) CompleteResume(row *models.SoloSession, rebuildContext bool) {

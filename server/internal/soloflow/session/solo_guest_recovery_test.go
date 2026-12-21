@@ -95,15 +95,20 @@ func TestSoloAdoptionRetriesStatusWrite(t *testing.T) {
 	}
 }
 
-func runningSoloSnapshot(t *testing.T) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, models.SoloSession, models.Sandbox) {
+func stubIdleSoloGuest(t *testing.T) {
 	t.Helper()
-	s, rs, gw, db, row, box := stoppedSolo(t)
 	t.Cleanup(sandboxgw.SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "'python3' '-'") {
 			return []byte(`{"busy":false}`), nil
 		}
 		return nil, nil
 	}))
+}
+
+func runningSoloSnapshot(t *testing.T) (*SoloService, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, models.SoloSession, models.Sandbox) {
+	t.Helper()
+	s, rs, gw, db, row, box := stoppedSolo(t)
+	stubIdleSoloGuest(t)
 	previous := time.Now().Add(-time.Minute).Truncate(time.Millisecond)
 	if err := db.Model(&row).Updates(map[string]any{"status": models.SoloStatusRunning, "last_active_at": &previous}).Error; err != nil {
 		t.Fatal(err)
@@ -123,11 +128,15 @@ func waitForSoloNotices(t *testing.T, s *SoloService, row models.SoloSession, n 
 	})
 }
 
+func soloRecoveryPeer(s *SoloService, rs *SandboxService, db *gorm.DB) (*SoloService, *SandboxService) {
+	peer := NewSandboxService(db, rs.Manager(), s.agents.(*agentcatalog.Service), nil, SandboxOptions{Max: 3, ModelBinding: sandboxTestModelResolver}, ledgertest.Writer(db))
+	return NewSoloService(db, peer, s.agents, s.projects), peer
+}
+
 func TestSoloStopConfirmationAfterPeerResume(t *testing.T) {
 	s, rs, gw, db, row, box := runningSoloSnapshot(t)
 	ctx := t.Context()
-	peer := NewSandboxService(db, rs.Manager(), s.agents.(*agentcatalog.Service), nil, SandboxOptions{Max: 3, ModelBinding: sandboxTestModelResolver}, ledgertest.Writer(db))
-	live := NewSoloService(db, peer, s.agents, s.projects)
+	live, peer := soloRecoveryPeer(s, rs, db)
 	// The gateway and resident have saved the snapshot. Hold the explicit
 	// stop's notification before its database write.
 	resume := make(chan struct{})

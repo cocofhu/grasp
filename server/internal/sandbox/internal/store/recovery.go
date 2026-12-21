@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
@@ -14,12 +16,23 @@ func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoi
 	return s.connection().Model(&models.Sandbox{ID: id}).Select("recovery_points").Updates(&models.Sandbox{RecoveryPoints: points}).Error
 }
 
-func (s *Records) BeginSave(id uint, kind models.SandboxRecoveryKind) error {
-	result := s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ? AND cleanup_pending = ?", id, models.SandboxStatusRunning, false).
-		Updates(map[string]any{
-			"status": models.SandboxStatusSaving, "recovery_kind": kind,
-			"recovery_phase": models.SandboxRecoveryPhaseArchiving, "error": "",
-		})
+// Recheck the original guest after activity probes and archive uploads.
+// A peer can complete a stop and resume using the same ID during either.
+func (s *Records) saveAttempt(row *sandboxrecord.Resident, status models.SandboxStatus) *gorm.DB {
+	q := s.connection().Model(&models.Sandbox{}).
+		Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ?", row.ID, row.Name, status, false)
+	if row.Purpose == models.SandboxPurposeSolo {
+		q = q.Where(map[string]any{"model_active_at": row.ModelActiveAt}).
+			Where("COALESCE(recovery_phase, ?) = ?", models.SandboxRecoveryPhaseUnset, row.RecoveryPhase)
+	}
+	return q
+}
+
+func (s *Records) BeginSave(row *sandboxrecord.Resident, kind models.SandboxRecoveryKind) error {
+	result := s.saveAttempt(row, models.SandboxStatusRunning).Updates(map[string]any{
+		"status": models.SandboxStatusSaving, "recovery_kind": kind,
+		"recovery_phase": models.SandboxRecoveryPhaseArchiving, "error": "",
+	})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -29,9 +42,12 @@ func (s *Records) BeginSave(id uint, kind models.SandboxRecoveryKind) error {
 	return nil
 }
 
-func (s *Records) MarkReleasing(id uint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).
-		Update("recovery_phase", models.SandboxRecoveryPhaseReleasing).Error
+func (s *Records) MarkReleasing(row *sandboxrecord.Resident) error {
+	result := s.saveAttempt(row, models.SandboxStatusSaving).Update("recovery_phase", models.SandboxRecoveryPhaseReleasing)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return errors.New("sandbox changed before it could be released")
+	}
+	return result.Error
 }
 
 func (s *Records) StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error {

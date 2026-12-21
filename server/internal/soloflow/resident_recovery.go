@@ -44,8 +44,8 @@ type ResidentRecovery struct {
 	BridgeOverride func() func(context.Context, *sandbox.Sandbox) error
 }
 
-// Reconcile only observes on boot. Cold resumes run after HTTP is
-// serving bootstrap/MCP, before the persisted message queues are restored.
+// Reconcile observes guests at startup and retries interrupted launches.
+// Cold resumes wait until HTTP is serving bootstrap and MCP.
 func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resident, tracked, correlated map[string]bool) {
 	tracked[row.Name], correlated[row.Name] = true, true
 	if openingResident(row) {
@@ -65,22 +65,12 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 	if s.soloSessionStopped(row) {
 		return // resumed only on request; a missing resource is restored from backup
 	}
-	status, err := s.Gateway().ProbeStatus(ctx, row.Name)
-	if sandbox.GatewayRecordMissing(err) && row.RecoveryPhase != models.SandboxRecoveryPhaseAdopted {
-		// A process can exit after Create but before adopting the gateway id.
-		// Find the correlated resident instead of treating it as an orphan.
-		actual, listErr := s.Gateway().CorrelatedID(ctx, row.Name)
-		if listErr == nil && actual != "" {
-			if updateErr := s.Records.AdoptResidentName(row, actual); updateErr != nil {
-				return
-			}
-			row.Name, row.RecoveryPhase = actual, models.SandboxRecoveryPhaseAdopted
-			tracked[row.Name] = true
-			status, err = s.Gateway().ProbeStatus(ctx, row.Name)
-		} else if listErr == nil && row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching {
-			s.Drop(ctx, row)
-			return
+	status, proceed, err := s.probeResident(ctx, row, tracked)
+	if !proceed {
+		if err != nil {
+			log.Warn().Err(err).Uint("sandbox", row.ID).Msg("Solo launch lookup deferred")
 		}
+		return
 	}
 	if err == nil && status == string(models.SandboxObservationNotFound) {
 		// This is a successful live-driver observation, not an HTTP 404 or a
@@ -94,16 +84,47 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 		var sb *sandbox.Sandbox
 		sb, err = s.Gateway().AttachNoEnsure(ctx, row.Name)
 		if err == nil {
-			err = s.recordSoloRecovered(row, sb)
-			if err == nil {
-				return
+			if err := s.recordSoloRecovered(row, sb, false); err != nil {
+				// A failed commit is not evidence of a failed guest. Keep
+				// the adoption retryable and never undo a peer's transition.
+				log.Warn().Err(err).Uint("sandbox", row.ID).Msg("Solo recovery observation not committed")
 			}
+			return
 		}
 	}
 	if err == nil {
 		err = fmt.Errorf("sandbox status=%s; waiting for recovery", status)
 	}
-	s.recordSoloRecoveryFailure(row.ID, err)
+	s.recordSoloRecoveryFailure(row, err)
+}
+
+// probeResident resolves a reservation left between Create and recording
+// the gateway ID. Keep unresolved legacy launches in the periodic scan.
+func (s ResidentRecovery) probeResident(ctx context.Context, row *sandboxrecord.Resident, tracked map[string]bool) (string, bool, error) {
+	status, err := s.Gateway().ProbeStatus(ctx, row.Name)
+	if sandbox.GatewayRecordMissing(err) && row.RecoveryPhase != models.SandboxRecoveryPhaseAdopted {
+		actual, listErr := s.Gateway().CorrelatedID(ctx, row.Name)
+		switch {
+		case listErr != nil:
+			err = listErr
+		case actual != "":
+			if updateErr := s.Records.AdoptResidentName(row, actual); updateErr != nil {
+				return "", false, updateErr
+			}
+			row.Name, row.RecoveryPhase = actual, models.SandboxRecoveryPhaseAdopted
+			tracked[row.Name] = true
+			status, err = s.Gateway().ProbeStatus(ctx, row.Name)
+		case row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching:
+			s.Drop(ctx, row)
+			return "", false, nil
+		}
+	}
+	if err != nil && legacyOpening(row) {
+		// The name may still be provisional. Retry the lookup on the next
+		// sweep instead of trying to resume a guest under that name.
+		return "", false, err
+	}
+	return status, true, err
 }
 
 func (s ResidentRecovery) soloSessionClosed(row *sandboxrecord.Resident) bool {
@@ -114,22 +135,22 @@ func (s ResidentRecovery) soloSessionClosed(row *sandboxrecord.Resident) bool {
 	return err == nil && status == models.SoloStatusClosed
 }
 
-func (s ResidentRecovery) recordSoloRecovered(row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
+func (s ResidentRecovery) recordSoloRecovered(row *sandboxrecord.Resident, sb *sandbox.Sandbox, resumed bool) error {
 	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
-	if err := s.Records.RecordSoloRecovered(row.ID, endpoint); err != nil {
+	if err := s.Records.RecordSoloRecovered(row, endpoint, resumed); err != nil {
 		return err
 	}
 	s.Recovered(row.ID)
 	return nil
 }
 
-func (s ResidentRecovery) recordSoloRecoveryFailure(id uint, err error) {
+func (s ResidentRecovery) recordSoloRecoveryFailure(row *sandboxrecord.Resident, err error) {
 	if errors.Is(err, sandbox.ErrPausePending) {
 		return
 	}
-	message := s.RenderFailure(s.Language(id), prompts.NewError(prompts.StatusRecoveryPending, prompts.Args{"Detail": err}))
-	s.Records.RecordSoloRecoveryFailure(id, message)
-	log.Warn().Err(err).Uint("sandbox", id).Msg("solo recovery deferred; workspace retained")
+	message := s.RenderFailure(s.Language(row.ID), prompts.NewError(prompts.StatusRecoveryPending, prompts.Args{"Detail": err}))
+	s.Records.RecordSoloRecoveryFailure(row, message)
+	log.Warn().Err(err).Uint("sandbox", row.ID).Msg("solo recovery deferred; workspace retained")
 }
 
 // EnsureSoloRunning recovers the same sandbox, or leaves its data and binding
@@ -158,8 +179,15 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 	}
 	sb, warm, err := s.EnsureLocked(ctx, id)
 	if err != nil {
-		s.recordSoloRecoveryFailure(id, err)
+		if !sandbox.GatewayRecordMissing(err) || !s.retryLegacyAdoption(ctx, row) {
+			s.recordSoloRecoveryFailure(row, err)
+		}
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
+	}
+	// EnsureLocked commits the running state before the bridge check.
+	row.Status = models.SandboxStatusRunning
+	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+		row.RecoveryPhase = models.SandboxRecoveryPhaseUnset
 	}
 	if !warm {
 		s.Sessions.MarkSandboxResumeContext(id)
@@ -168,14 +196,14 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 		// Workspace restoration has already committed. A delayed bridge must
 		// not make the next attempt extract an older archive over this guest.
 		message := s.RenderFailure(s.RowLanguage(row), prompts.NewError(prompts.StatusBridgePending, prompts.Args{"Detail": err}))
-		s.Records.RecordBridgePending(id, message)
+		s.Records.RecordBridgePending(row, message)
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
 
 	if s.soloSessionClosed(row) {
 		return s.Closed
 	}
-	return s.recordSoloRecovered(row, sb)
+	return s.recordSoloRecovered(row, sb, false)
 }
 
 func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
@@ -194,8 +222,24 @@ func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxrecord
 	return nil
 }
 
+// A pre-upgrade list outage can leave just an error and a provisional
+// name. On a confirmed gateway 404, pin the real ID for the next pass.
+func (s ResidentRecovery) retryLegacyAdoption(ctx context.Context, row *sandboxrecord.Resident) bool {
+	if row.Status != models.SandboxStatusError || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset ||
+		row.Host != "" || row.ACPPort != 0 || row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) != 0 {
+		return false
+	}
+	actual, err := s.Gateway().CorrelatedID(ctx, row.Name)
+	return err == nil && actual != "" && s.Records.AdoptResidentName(row, actual) == nil
+}
+
+func legacyOpening(row *sandboxrecord.Resident) bool {
+	return row.RecoveryPhase == models.SandboxRecoveryPhaseUnset &&
+		(row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling)
+}
+
 func openingResident(row *sandboxrecord.Resident) bool {
-	return row.RecoveryPhase == models.SandboxRecoveryPhasePreparing ||
+	return legacyOpening(row) || row.RecoveryPhase == models.SandboxRecoveryPhasePreparing ||
 		row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching ||
 		row.RecoveryPhase == models.SandboxRecoveryPhaseAdopted
 }
@@ -304,7 +348,7 @@ func (s ResidentRecovery) releaseIfVanished(ctx context.Context, row *sandboxrec
 		return
 	}
 	if row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) > 0 {
-		s.recordSoloRecoveryFailure(row.ID, sandboxapi.ErrSoloSandboxGone)
+		s.recordSoloRecoveryFailure(row, sandboxapi.ErrSoloSandboxGone)
 		return
 	}
 	log.Warn().Uint("sandbox", row.ID).Str("name", row.Name).Msg("solo sandbox no longer exists at the provider; releasing it")
@@ -322,10 +366,13 @@ func (s ResidentRecovery) ResumeSolo(ctx context.Context, id uint) (bool, error)
 	if err != nil {
 		return false, err
 	}
+	if row.Status != models.SandboxStatusRunning || row.CleanupPending {
+		return false, errors.New("sandbox changed during resume")
+	}
 	if !warm {
 		s.Sessions.MarkSandboxResumeContext(id)
 	}
-	return warm, s.recordSoloRecovered(row, sb)
+	return warm, s.recordSoloRecovered(row, sb, true)
 }
 
 // soloSessionStopped keeps background recovery from starting a sandbox the

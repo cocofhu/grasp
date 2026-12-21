@@ -31,6 +31,16 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	if row.CleanupPending {
 		return fmt.Errorf("sandbox is not available for idle recovery")
 	}
+	var confirmStop func() bool
+	if !automatic && row.Purpose == models.SandboxPurposeSolo {
+		confirmStop, err = s.soloResident.records.PrepareManualSandboxStop(ctx, id)
+		if err != nil {
+			return err
+		}
+		if confirmStop == nil {
+			return nil // A peer already settled this stop.
+		}
+	}
 	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
 		return s.finishSavedRelease(ctx, row)
 	}
@@ -52,13 +62,6 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	}
 	if automatic && !s.idleDue(row, time.Now()) {
 		return errors.New("sandbox has recent model activity")
-	}
-	var confirmStop func() bool
-	if !automatic && row.Purpose == models.SandboxPurposeSolo {
-		confirmStop, err = s.soloResident.records.PrepareManualSandboxStop(ctx, id)
-		if err != nil {
-			return err
-		}
 	}
 	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, confirmStop), automatic)
 }
@@ -94,14 +97,14 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, confirmSto
 		HasBackup:    func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
 			kind := models.SandboxRecoveryKind(value)
-			if err := records.BeginSave(id, kind); err != nil {
+			if err := records.BeginSave(row, kind); err != nil {
 				return err
 			}
 			row.RecoveryKind, row.RecoveryPhase = kind, models.SandboxRecoveryPhaseArchiving
 			return nil
 		},
 		MarkReleasing: func() error {
-			err := records.MarkReleasing(id)
+			err := records.MarkReleasing(row)
 			if err == nil {
 				row.RecoveryPhase = models.SandboxRecoveryPhaseReleasing
 			}
