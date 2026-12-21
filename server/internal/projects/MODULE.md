@@ -73,7 +73,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   branches and commits shown for review. For divergent histories, review
   checks additions against the computed merge tree in a private repository.
   Both review and publication use the same merge strategy. Review reports
-  blocking paths separately. A failed publication leaves new files in place
+  blocking paths and sparse targets separately. A sparse target cannot accept
+  merges. Publication verifies every incoming file in the staged checkout
+  before moving originals. A failed publication leaves new files in place
   because other writers may already hold open descriptors.
   Only a completed merge containing the reviewed source counts as success.
 - The project's clone catalog includes descendant repositories. A repository
@@ -83,7 +85,8 @@ The sandbox owner supplies a temporary lease for Git operations.
   A short row lock serializes each transition with checkout publication.
   Checkout keeps the latest setup results for previously ready members.
   The owner configures commands per project. Agents cannot inject a command
-  into a workspace creation request.
+  into a workspace creation request. Setup and removal use the same 512 KiB
+  limit on the encoded list of ignored paths, including one NUL per path.
 - Removal requires a non-root workspace with no active setup or open chat.
   By default direct children move to the project root and session history
   remains read-only. Removing descendants or chats requires separate choices.

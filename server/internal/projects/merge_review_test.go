@@ -1,6 +1,7 @@
 package projects_test
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -149,5 +150,52 @@ func TestMergeRejectsPausedCherryPickWithCleanIndex(t *testing.T) {
 	f.git(target, "cherry-pick", "--abort")
 	if !f.merge(child, review, 200).Merged {
 		t.Fatal("merge after abort failed")
+	}
+}
+
+func TestMergeRequiresCompleteTargetCheckout(t *testing.T) {
+	for _, mode := range []string{"sparse", "incomplete staging"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t, "web")
+			child := f.create(api.SpaceInput{Name: "Feature"})
+			source, target := f.path(child.ID, "web"), f.path("", "web")
+			write(t, filepath.Join(source, "price.txt"), "200\n")
+			if err := os.Mkdir(filepath.Join(source, "z"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(source, "z", "extra.txt"), "new\n")
+			f.git(source, "add", "price.txt", "z/extra.txt")
+			f.git(source, "commit", "-m", "update two files")
+			before := f.review(child, "web")
+			if !before.Mergeable || before.TargetSparse {
+				t.Fatalf("unexpected full review: %+v", before)
+			}
+			if mode == "sparse" {
+				f.git(target, "sparse-checkout", "init", "--cone")
+				f.git(target, "sparse-checkout", "set", "a")
+				blocked := f.review(child, "web")
+				if !blocked.TargetSparse || blocked.Mergeable || blocked.Diff == "" {
+					t.Fatalf("unexpected sparse review: %+v", blocked)
+				}
+			} else {
+				interceptGit(t, `if [ "$5" = read-tree ] && [ "$7" = -u ] && [ -n "$GIT_WORK_TREE" ]; then
+    "$REAL_GIT" "$@"
+    rm "$GIT_WORK_TREE/z/extra.txt"
+    exit 0
+fi`)
+			}
+			// Even a review obtained before the change must not authorize publication.
+			f.merge(child, before, 409)
+			if f.git(target, "rev-parse", "HEAD") != before.TargetSHA || f.git(target, "status", "--short") != "" ||
+				f.git(target, "show", ":price.txt") != "100" || read(t, filepath.Join(target, "price.txt")) != "100\n" {
+				t.Fatal("partial checkout modified the target")
+			}
+			if mode == "sparse" {
+				f.git(target, "sparse-checkout", "disable")
+				if !f.merge(child, f.review(child, "web"), 200).Merged || read(t, filepath.Join(target, "z", "extra.txt")) != "new\n" {
+					t.Fatal("full checkout did not recover")
+				}
+			}
+		})
 	}
 }

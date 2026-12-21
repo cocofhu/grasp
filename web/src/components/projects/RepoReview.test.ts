@@ -90,6 +90,7 @@ describe('repository merge review', () => {
     [{ targetDirty: true }, 'mergeDirty'],
     [{ conflict: true }, 'mergeConflict'],
     [{ truncated: true }, 'mergePartial'],
+    [{ targetSparse: true }, 'mergeSparse'],
     [{ pathBlocked: true, mergeable: false }, 'mergePathBlocked'],
     [{ mergeable: false }, 'unchanged'],
     [{ targetSha: review.headSha }, 'unchanged'],
@@ -102,6 +103,7 @@ describe('repository merge review', () => {
     await flushPromises()
     expect(w.get('pre').text()).toBe('+new')
     expect(w.find(confirm).exists()).toBe(false)
+    if (key === 'mergeSparse') expect(w.text()).toContain(t('mergeSparseHelp'))
     if (key === 'mergePathBlocked') expect(w.text()).toContain(t('mergePathHelp'))
     if (key === 'mergeDirty') expect(w.text()).toContain(t('mergeBlocked'))
     if (key === 'mergePartial') expect(w.text()).toContain(t('truncated'))

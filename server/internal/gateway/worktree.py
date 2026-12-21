@@ -416,7 +416,14 @@ def merged_tree(base, target, target_sha, source_sha, *, publish):
             yield scratch, git(scratch, "write-tree", env=env)
 
 
+def sparse_checkout(repo):
+    # Linked worktrees can have their own core.sparseCheckout value.
+    return git(repo, "config", "--bool", "--default=false", "--get", "core.sparseCheckout") == "true"
+
+
 def review_merge(base, target, snapshot):
+    if snapshot["targetSparse"]:
+        return False, False
     old, tip = snapshot["targetSha"], snapshot["headSha"]
     ancestor = git(base, "merge-base", old, tip)
     if ancestor == tip:
@@ -463,7 +470,8 @@ def compare(data, merge):
     target = linked(base, dest)
     source_sha, target_sha = commit(source), commit(target)
     snapshot = dict(headSha=source_sha, targetSha=target_sha, branch=branch(source),
-                    targetBranch=branch(target), dirty=dirty(source), targetDirty=dirty(target))
+                    targetBranch=branch(target), dirty=dirty(source), targetDirty=dirty(target),
+                    targetSparse=sparse_checkout(target))
     if not merge:
         cap = 512 * 1024
         patch = b""
@@ -475,6 +483,7 @@ def compare(data, merge):
         return dict(snapshot, diff=patch[:cap].decode("utf-8", "replace"), truncated=len(patch) > cap,
                     conflict=conflict, mergeable=mergeable)
     require(not snapshot["dirty"] and not snapshot["targetDirty"], "dirty")
+    require(not snapshot["targetSparse"], "pathBlocked")
     for field in ("headSha", "targetSha", "branch", "targetBranch"):
         require(snapshot[field] == data["review"][field], "stale")
     return publish_merge(base, source, target, snapshot)
@@ -669,6 +678,13 @@ def install_merge(target, old, new, conflict):
         # its checkout to a private worktree so a late edit cannot be lost.
         git(target, "read-tree", old, env=env)
         git(target, "read-tree", "-m", "-u", old, new, env=env)
+        # A successful read-tree can omit paths. Check the complete private
+        # checkout before moving even the first original or staging conflicts.
+        require(not sparse_checkout(target), "pathBlocked")
+        for name in incoming:
+            path = files / name
+            require(path.parent.resolve() == path.parent and
+                    (path.is_symlink() or path.is_file()), "pathBlocked")
         with stage_conflict(admin, conflict):
             require(not dirty(target), "dirty")
             with park_tracked(target, admin, old, outgoing, env):

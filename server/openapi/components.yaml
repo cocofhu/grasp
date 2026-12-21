@@ -3805,6 +3805,7 @@ schemas:
       diff: {type: string, description: Committed changes since the merge base.}
       dirty: {type: boolean}
       targetDirty: {type: boolean}
+      targetSparse: {type: boolean, description: The target uses sparse checkout and cannot accept a workspace merge.}
       pathBlocked: {type: boolean, description: A local path prevents installing the merged files.}
       summaryOnly: {type: boolean}
       conflict: {type: boolean}

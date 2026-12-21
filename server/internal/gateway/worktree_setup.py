@@ -4,6 +4,11 @@
 from contextlib import contextmanager
 
 
+# Cover all names accepted by the previous 120,000-character bound,
+# including four-byte UTF-8 characters and each path's NUL separator.
+INCLUDE_PATH_BYTES = 512 * 1024
+
+
 @contextmanager
 def _include_parent(root, parts, *, create=False):
     parent = os.dup(root)
@@ -117,14 +122,15 @@ def included_files(base, tree):
         return set()
     # Files must be ignored on BOTH sides, including when the two checkouts
     # have different tracked files or .gitignore rules.
-    require(len(files) <= 1024 and sum(map(len, files)) <= 120000)
+    paths = b"".join(os.fsencode(f) + b"\0" for f in files)
+    require(len(files) <= 1024 and len(paths) <= INCLUDE_PATH_BYTES)
     def ignored(root):
         result = subprocess.run(["git", "-c", "core.fsmonitor=false", "check-ignore",
                                  "--stdin", "-z"], cwd=root, env=GIT_ENV,
-                                input="".join(f + "\x00" for f in files).encode(),
+                                input=paths,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
         require(result.returncode in (0, 1))
-        return set(result.stdout.decode().split("\x00"))
+        return {os.fsdecode(p) for p in result.stdout.split(b"\0") if p}
     return files & ignored(base) & ignored(tree)
 
 

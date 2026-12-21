@@ -48,6 +48,7 @@ const canMerge = computed(() => {
     !r.summaryOnly &&
     !r.dirty &&
     !r.targetDirty &&
+    !r.targetSparse &&
     !r.pathBlocked &&
     !r.conflict &&
     !r.truncated &&
@@ -64,6 +65,7 @@ const badge = computed(() => {
   if (conflict.value || r?.conflict) return { label: t('projects.mergeConflict'), tone: 'text-err' }
   if (!r) return { label: t('projects.mergeFailed'), tone: 'text-err' }
   if (r.dirty || r.targetDirty) return { label: t('projects.mergeDirty'), tone: 'text-warn' }
+  if (r.targetSparse) return { label: t('projects.mergeSparse'), tone: 'text-warn' }
   if (r.pathBlocked) return { label: t('projects.mergePathBlocked'), tone: 'text-warn' }
   if (r.truncated) return { label: t('projects.mergePartial'), tone: 'text-warn' }
   if (!r.mergeable || r.headSha === r.targetSha) return { label: t('projects.unchanged'), tone: 'text-txt3' }
@@ -195,6 +197,7 @@ onBeforeUnmount(() => generation++)
       </code>
       <pre v-if="review.diff" class="scroll-area max-h-72 overflow-auto rounded-md bg-base p-3 font-mono">{{ review.diff }}</pre>
       <p v-else class="text-txt3">{{ t('projects.noChanges') }}</p>
+      <p v-if="review.targetSparse" class="text-warn">{{ t('projects.mergeSparseHelp') }}</p>
       <p v-if="review.pathBlocked" class="text-warn">{{ t('projects.mergePathHelp') }}</p>
       <p v-if="review.truncated" class="text-warn">{{ t('projects.truncated') }}</p>
       <p v-if="review.dirty || review.targetDirty" class="text-warn">{{ t('projects.mergeBlocked') }}</p>

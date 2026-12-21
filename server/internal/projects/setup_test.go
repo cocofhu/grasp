@@ -2,6 +2,7 @@ package projects_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -305,6 +306,48 @@ func TestWorktreeIncludeLimitAcrossSetupRetries(t *testing.T) {
 	request(t, f.router, "alice", "POST", route+"/delete", "{}", 409, nil)
 	if err := os.Remove(filepath.Join(local, "a")); err != nil {
 		t.Fatal(err)
+	}
+	request(t, f.router, "alice", "POST", route+"/delete", "{}", 200, nil)
+}
+
+func TestIncludedPathByteBudgetSharedWithRemoval(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	base := f.path("", "web")
+	write(t, filepath.Join(base, ".gitignore"), "local/\n")
+	f.git(base, "commit", "-am", "ignore local")
+	write(t, filepath.Join(base, ".worktreeinclude"), "local/\n")
+	// Each NUL-delimited path occupies 512 bytes, including 486 bytes of
+	// multibyte components. Extending one name by a byte must block all copies.
+	dir := filepath.Join("local", strings.Repeat("数", 81), strings.Repeat("据", 81))
+	if err := os.MkdirAll(filepath.Join(base, dir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 1024 {
+		name := fmt.Sprintf("%013d.txt", i)
+		if len(filepath.Join(dir, name))+1 != 512 {
+			t.Fatal("invalid path budget fixture")
+		}
+		write(t, filepath.Join(base, dir, name), "x")
+	}
+	short := filepath.Join(base, dir, "0000000000000.txt")
+	if err := os.Rename(short, short+"x"); err != nil {
+		t.Fatal(err)
+	}
+	child := f.create(api.SpaceInput{Name: "Path limits"})
+	route := f.spaces() + "/" + child.ID
+	if got := f.awaitSetup(child.ID); got.State != api.SetupFailed {
+		t.Fatalf("oversize setup: %+v", got)
+	}
+	if _, err := os.Stat(f.path(child.ID, "web", "local")); !os.IsNotExist(err) {
+		t.Fatalf("partial files copied before rejection: %v", err)
+	}
+	if err := os.Rename(short+"x", short); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f.router, "alice", "POST", route+"/setup", api.SetupInput{RepositoryID: "web"}, 200, nil)
+	if got := f.awaitSetup(child.ID); got.State != api.SetupSucceeded || got.Copied != 1024 {
+		t.Fatalf("at limit: %+v", got)
 	}
 	request(t, f.router, "alice", "POST", route+"/delete", "{}", 200, nil)
 }

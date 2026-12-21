@@ -89,6 +89,8 @@
     "handoffChat": "交接会话",
     "mergeChecking": "检查中…",
     "mergeReady": "可合并",
+    "mergeSparse": "目标仓库启用了稀疏检出",
+    "mergeSparseHelp": "请将目标仓库切换为完整检出，然后重新检查。",
     "mergePathBlocked": "目标路径已被占用",
     "mergePathHelp": "请先备份并移走目标仓库中的同名文件或目录，包括被 Git 忽略的文件，然后重新检查。",
     "mergeDirty": "有未提交的改动",

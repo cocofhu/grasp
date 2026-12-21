@@ -38,8 +38,8 @@ def removable_tree(row, caches, parent):
     # unknown ignored files safe, even within an ignored parent directory.
     excludes = [":(exclude,glob)**/" + name + "/**" for name in caches]
     ignored = git(tree, "ls-files", "-z", "--others", "--ignored", "--exclude-standard",
-                  "--", *excludes, limit=128000)
-    require(len(ignored) <= 128000, "dirty")
+                  "--", *excludes, limit=INCLUDE_PATH_BYTES)
+    require(len(ignored) <= INCLUDE_PATH_BYTES, "dirty")
     if ignored:
         process_includes(base, tree, {os.fsdecode(path) for path in ignored.split(b"\0") if path})
     return base, tree

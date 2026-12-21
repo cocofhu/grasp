@@ -1892,6 +1892,8 @@ export interface components {
             diff: string;
             dirty: boolean;
             targetDirty: boolean;
+            /** @description The target uses sparse checkout and cannot accept a workspace merge. */
+            targetSparse?: boolean;
             /** @description A local path prevents installing the merged files. */
             pathBlocked?: boolean;
             summaryOnly?: boolean;
