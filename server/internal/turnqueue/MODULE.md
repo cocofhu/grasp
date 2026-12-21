@@ -14,7 +14,7 @@ PostgreSQL editors take a transaction-scoped advisory lock for the session befor
 
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
-For an inline steer, the original submitter writes the outcome to the admission receipt. A duplicate waits for that outcome even when the input has already left the queue. If the outcome is still unknown after a bounded wait, the caller receives a retryable error.
+For an inline steer accepted by the running agent, the queue writer saves the decision in the same transaction that removes the waiter. The next queue edit carries the same decision if the transaction fails. The submitter also checks or saves the outcome independently of the HTTP connection. A duplicate waits briefly for the original result. An unresolved input still in the queue returns a retryable error. If recovery has retired the input without a confirmed outcome, the caller gets `steer_delivery_unknown` and the server never repeats the delivery.
 
 ## Owned tables
 

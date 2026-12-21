@@ -73,11 +73,24 @@ The live chat tracks the current turn phase and attached sandbox.
 Session lists and details read queue depth from durable storage. A viewer
 joining an idle local stream with a nonempty saved queue sees the saved
 active input and waiters. The [observer](subscription.go) checks queue order,
-history revision and session state once a second for all viewers. A history
+history revision, session state and next-turn settings once a second for all viewers. A history
 or lifecycle change triggers a browser refresh even when both snapshots are
-empty. It skips storage reads while a local pump is running
+empty. A change to the configuration, model, effort or service tier refreshes
+the details alone. A confirmed deletion ends subscriptions with a terminal
+queue snapshot. A failed read leaves the observer running.
+It skips storage reads while a local pump is running
 and stops after the last viewer leaves. Only the worker can replay agent output
 or commit a new order. A peer rejects reorder requests with HTTP 409.
+
+An inline steer must respect the recorded handoff prompt before admission.
+A conflict leaves no waiter or request receipt. Permanent deletion and
+workspace retirement check for unfinished writers across all controllers
+before changing files and again in the session transaction.
+
+A partial model settings edit compares the saved selection and session
+generation before writing. If another controller changed the selection,
+the service validates the patch again using the new values. A restart
+invalidates the edit.
 
 The [queue runtime](runtime.go) serializes receipts, admission, cancellation of deferred work and recovery by session ID. A pending client request retains its reservation while references are prepared. The registry reclaims each lock after its final caller and reservation leave. Attachment storage, worker creation and handoff publication take place outside the shared registry and recovery metadata locks. The project recovery lock separately protects access to the same guest. If a deferred queue disappears between scans, the runtime confirms its absence under the session lock before admitting new work.
 
