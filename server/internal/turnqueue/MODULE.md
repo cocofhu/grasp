@@ -45,6 +45,8 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
 
+Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
+
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
 ## In-process state
