@@ -31,7 +31,7 @@ type RecoverySweep struct {
 	Keep          func() int
 	Lock          func(context.Context, uint) (func(), error)
 	Prune         func(context.Context, uint)
-	ClaimSolo     func(context.Context, uint) (func(), error)
+	ClaimSolo     func(context.Context, uint) (context.Context, func(), error)
 }
 
 func (s RecoverySweep) Retry(ctx context.Context) {
@@ -154,11 +154,12 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 	}
 	defer unlock()
 	if row.Purpose == models.SandboxPurposeSolo {
-		release, err := s.ClaimSolo(ctx, row.ID)
+		owned, release, err := s.ClaimSolo(ctx, row.ID)
 		if err != nil {
 			return
 		}
 		defer release()
+		ctx = owned
 	}
 	fresh, err := s.Load(row.ID)
 	if err != nil || fresh.CleanupPending || fresh.Name != row.Name || fresh.Status != row.Status || fresh.Phase != row.Phase {
@@ -192,7 +193,7 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 			return // No durable release intent: an older archive cannot authorize deletion.
 		}
 		if kind == models.SandboxRecoveryKindFiles {
-			if !fresh.HasUsableArchive || s.Gateway().Stop(ctx, row.Name, s.Keep()) != nil {
+			if !fresh.HasUsableArchive || CheckSoloActivity(ctx) != nil || s.Gateway().Stop(ctx, row.Name, s.Keep()) != nil {
 				return
 			}
 		}
@@ -206,8 +207,17 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 	if row.Status == models.SandboxStatusSaving && status == models.SandboxObservationError {
 		return // Uncertain archive state stays retryable and continues to occupy capacity.
 	}
-	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot && observed == string(models.SandboxObservationRunning) {
-		status = models.SandboxObservationRunning
+	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot {
+		if observed == string(models.SandboxObservationRunning) {
+			status = models.SandboxObservationRunning
+		} else if observed == string(models.SandboxObservationNotFound) {
+			// The provider confirmed there is no compute left to charge.
+			// Keep the session binding so the resume worker reports the loss.
+			status = models.SandboxObservationStopped
+		}
+	}
+	if CheckSoloActivity(ctx) != nil {
+		return
 	}
 	message := prompts.Text(s.Language(row), prompts.StatusRestartReconciled, nil)
 	if err := s.Records.ReconcileRecovery(row, kind, status, message); err != nil {

@@ -39,6 +39,7 @@ func TestSandboxActivityAcrossConnections(t *testing.T) {
 			first, second := open(), open()
 			checkSandboxActivity(t, first, second)
 			checkExclusiveActivity(t, first, second)
+			checkWorkerRenewal(t, first, second)
 		})
 	}
 }
@@ -139,5 +140,94 @@ func checkExclusiveActivity(t *testing.T, db, peer *gorm.DB) {
 	}
 	if active, err := first.Active(ctx, "transition.1"); err != nil || !active {
 		t.Fatalf("replacement registration lost: %v", err)
+	}
+}
+
+// Exercise the heartbeat itself rather than waiting for the production ticker.
+func checkWorkerRenewal(t *testing.T, db, peer *gorm.DB) {
+	t.Helper()
+	lock := NewSandboxCapacityLock(db)
+	request, disconnect := context.WithCancel(t.Context())
+	defer disconnect()
+	worker, release, err := lock.TrackWorker(request, "resume.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	disconnect()
+	child, done, err := lock.TryTrack(worker, "transition.2")
+	if err != nil || done == nil {
+		t.Fatalf("nested claim: %v", err)
+	}
+	defer done()
+	var row models.Setting
+	if err := peer.Where(map[string]any{"value": "resume.2"}).Take(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	setAge := func(age time.Duration) {
+		t.Helper()
+		if err := peer.Model(&row).Update("updated_at", time.Now().Add(-age)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	heartbeat, cancel := context.WithCancel(worker)
+	defer cancel()
+	setAge(activityTTL / 2)
+	if !lock.renew(row, cancel) || heartbeat.Err() != nil {
+		t.Fatal("live worker lost its lease")
+	}
+	if err := peer.First(&row).Error; err != nil || time.Since(row.UpdatedAt) > activityTTL/4 {
+		t.Fatalf("registration was not refreshed: %v, %v", row.UpdatedAt, err)
+	}
+	if err := CheckSandboxActivity(child); err != nil {
+		t.Fatal(err)
+	}
+	setAge(2 * activityTTL)
+	if err := CheckSandboxActivity(child); err == nil {
+		t.Fatal("transition hid the expired parent resume")
+	}
+	if lock.renew(row, cancel) || heartbeat.Err() == nil {
+		t.Fatal("late heartbeat revived the previous owner")
+	}
+	if active, err := lock.Active(t.Context(), "resume.2"); err != nil || active {
+		t.Fatalf("expired worker still active: %v, %v", active, err)
+	}
+}
+
+func TestActivityRenewalFailureCancelsWorker(t *testing.T) {
+	db, err := databasetest.OpenSQLite(filepath.Join(t.TempDir(), "activity.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close(db) }()
+	lock := NewSandboxCapacityLock(db)
+	worker, done, err := lock.TrackWorker(t.Context(), "launch.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	var row models.Setting
+	if err := db.Where(map[string]any{"value": "launch.1"}).Take(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TRIGGER fail_heartbeat BEFORE UPDATE ON settings BEGIN SELECT RAISE(ABORT,'offline'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	operation, cancel := context.WithCancel(worker)
+	defer cancel()
+	if !lock.renew(row, cancel) || operation.Err() == nil {
+		t.Fatal("a failed renewal must cancel work and retain the registration until release")
+	}
+	if err := CheckSandboxActivity(operation); err == nil {
+		t.Fatal("cancelled worker still owns the activity")
+	}
+	if active, err := lock.Active(t.Context(), "launch.1"); err != nil || !active {
+		t.Fatalf("lost protection for in-flight work: %v, %v", active, err)
+	}
+	if err := CheckSandboxActivity(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := lock.TrackWorker(operation, "launch.2"); err == nil {
+		t.Fatal("accepted a cancelled registration")
 	}
 }

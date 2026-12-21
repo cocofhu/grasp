@@ -44,11 +44,18 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target sandboxapi.ReclaimT
 	if kind == models.SandboxRecoveryKindFiles && !target.HasBackup() {
 		return errors.New("workspace backup storage is unavailable")
 	}
-	if err := target.BeginSave(string(kind)); err != nil {
+	owned, err := target.BeginSave(string(kind))
+	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sandboxSaveTimeout)
+	// The transition ends at RecordStopped. Retention then uses the
+	// original caller's context and compares the committed point list.
+	pruneCtx := ctx
+	ctx, cancel := context.WithTimeout(owned, sandboxSaveTimeout)
 	defer cancel()
+	if err := CheckSoloActivity(ctx); err != nil {
+		return err
+	}
 	if kind == models.SandboxRecoveryKindFiles {
 		err = workspace.Save(ctx)
 	}
@@ -57,12 +64,18 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target sandboxapi.ReclaimT
 		// A turn or keep-alive choice made during the save wins over release.
 		err = workspace.Recheck(ctx, target.IdleSince, automatic)
 	}
+	if lost := CheckSoloActivity(ctx); lost != nil {
+		return lost
+	}
 	if err == nil {
 		// Record this attempt's verified release boundary before stopping the guest.
 		err = target.MarkReleasing()
 	}
 	if err == nil {
 		err = r.stop(ctx, target.Release.Name)
+	}
+	if lost := CheckSoloActivity(ctx); lost != nil {
+		return lost
 	}
 	if err != nil {
 		target.Release.RecordFailure(ctx, err)
@@ -73,7 +86,7 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target sandboxapi.ReclaimT
 		return err
 	}
 	target.NotifySolo(automatic)
-	return target.Release.Prune(ctx, r.Keep())
+	return target.Release.Prune(pruneCtx, r.Keep())
 }
 
 // FinishSavedReleaseLocked retries a durable release that may be halfway through
@@ -82,7 +95,11 @@ func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release sandbox
 	if err := verify(ctx); err != nil {
 		return err
 	}
-	if err := r.stop(ctx, release.Name); err != nil {
+	err := r.stop(ctx, release.Name)
+	if lost := CheckSoloActivity(ctx); lost != nil {
+		return lost
+	}
+	if err != nil {
 		release.RecordFailure(ctx, err)
 		return err
 	}
@@ -94,6 +111,11 @@ func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release sandbox
 }
 
 func (r Reclaimer) stop(ctx context.Context, name string) error {
+	// Verification may have blocked long enough for a peer to finish
+	// this release and start a new workload with the same name.
+	if err := CheckSoloActivity(ctx); err != nil {
+		return err
+	}
 	// The gateway retains the specification and provider restore-point IDs.
 	return r.Gateway().Stop(ctx, name, r.Keep())
 }

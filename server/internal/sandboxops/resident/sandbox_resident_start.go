@@ -2,23 +2,24 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/prompts"
-
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 )
 
 // agentContainerExtra carries the launch knobs of Solo agent containers.
@@ -60,9 +61,31 @@ func (s *Service) beginResidentLaunch(ctx context.Context, id uint, name string)
 	return true, nil
 }
 
-func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) {
+// A conditional miss can mean a peer already adopted the same guest.
+// Destroy only a confirmed orphan or our own failed launch.
+func (s *Service) discardUncommittedGuest(ctx context.Context, id uint, name string, sb *sandbox.Sandbox) bool {
+	current, err := s.Get(id)
+	missing := errors.Is(err, gorm.ErrRecordNotFound)
+	ours := err == nil && current.Name == name && current.RecoveryPhase == models.SandboxRecoveryPhaseLaunching
+	if (!missing && !ours) || sandboxops.CheckSoloActivity(ctx) != nil {
+		return false
+	}
+	sb.Destroy(context.Background())
+	return true
+}
+
+func (s *Service) reportStartFailure(id uint, runID, reason string, extra agentContainerExtra, err error) {
+	if extra.Resident {
+		s.releaseSandboxScope(models.SandboxPurposeSolo, runID, reason)
+	}
+	if extra.OnFail != nil {
+		extra.OnFail(err)
+	}
+}
+
+func (s *Service) startOwnedContainer(worker context.Context, id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) {
 	// Cover on-demand image pull + create (same budget as Manager createTimeout / g2.3).
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	ctx, cancel := context.WithTimeout(worker, 20*time.Minute)
 	defer cancel()
 
 	records := sandboxrecords.NewRecords(s.db)
@@ -75,16 +98,18 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 			launched = false
 		}
 	}
+	defer finishLaunch()
 	fail := func(err error) {
+		if sandboxops.CheckSoloActivity(worker) != nil {
+			return
+		}
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
-		_ = records.FailStart(id, prompts.StoredFailureText(s.Language(id), err), time.Now())
-		if extra.Resident {
-			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_failed")
+		failed, saveErr := records.FailStart(id, name, prompts.StoredFailureText(s.Language(id), err), time.Now())
+		if saveErr == nil && !failed {
+			return
 		}
 		finishLaunch()
-		if extra.OnFail != nil {
-			extra.OnFail(err)
-		}
+		s.reportStartFailure(id, runID, "solo_sandbox_failed", extra, err)
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -103,6 +128,10 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 	home, modelFingerprint := spec.ConfigHome, prepared.ModelFingerprint
 	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
 
+	if sandboxops.CheckSoloActivity(worker) != nil {
+		_ = os.RemoveAll(home)
+		return
+	}
 	ok, err := s.beginResidentLaunch(ctx, id, name)
 	if !ok {
 		_ = os.RemoveAll(home)
@@ -127,25 +156,29 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 		return
 	}
 
+	if sandboxops.CheckSoloActivity(worker) != nil {
+		// The current owner controls the gateway workload. Only dispose
+		// of this worker's local resources.
+		acp.Close()
+		_ = os.RemoveAll(home)
+		return
+	}
 	activeAt := time.Now()
 	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
 	saved, err := records.CompleteStart(id, sb.Name, home, endpoint, modelFingerprint, gitBindingsFingerprint(gitCredentials), activeAt)
 	if err != nil || !saved {
 		acp.Close()
-		sb.Destroy(context.Background())
 		_ = os.RemoveAll(home)
+		if !s.discardUncommittedGuest(worker, id, name, sb) {
+			return
+		}
 		if err != nil {
 			// A failed compensating delete still needs the correlation name.
 			fail(err)
 			return
 		}
 		finishLaunch()
-		if extra.Resident {
-			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_removed")
-			if extra.OnFail != nil {
-				extra.OnFail(fmt.Errorf("sandbox record removed during start"))
-			}
-		}
+		s.reportStartFailure(id, runID, "solo_sandbox_removed", extra, fmt.Errorf("sandbox record removed during start"))
 		return
 	}
 	s.mu.Lock()

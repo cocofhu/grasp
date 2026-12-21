@@ -44,13 +44,13 @@ func SoloTransition(db *gorm.DB, id uint) SoloActivity {
 	return SoloActivity{workspace.NewSandboxCapacityLock(db), fmt.Sprintf("transition.%d", id)}
 }
 
-// Claim excludes competing retries while a gateway operation is live.
-func (a SoloActivity) Claim(ctx context.Context) (func(), error) {
-	_, release, err := a.ClaimContext(ctx)
-	return release, err
+// TrackWorker keeps the registration alive independently of the HTTP request.
+func (a SoloActivity) TrackWorker(ctx context.Context) (context.Context, func(), error) {
+	return a.lock.TrackWorker(ctx, a.name)
 }
 
-func (a SoloActivity) ClaimContext(ctx context.Context) (context.Context, func(), error) {
+// Claim excludes competing retries while a gateway operation is live.
+func (a SoloActivity) Claim(ctx context.Context) (context.Context, func(), error) {
 	owned, release, err := a.lock.TryTrack(ctx, a.name)
 	if err == nil && release == nil {
 		return nil, nil, sandbox.ErrPausePending
@@ -58,7 +58,9 @@ func (a SoloActivity) ClaimContext(ctx context.Context) (context.Context, func()
 	return owned, release, err
 }
 
-func checkRestore(ctx context.Context) error {
+// CheckSoloActivity verifies all enclosing registrations before a worker
+// mutates a guest or reports its result. Non-Solo callers have no registration.
+func CheckSoloActivity(ctx context.Context) error {
 	if err := workspace.CheckSandboxActivity(ctx); err != nil {
 		return fmt.Errorf("%w: %w", sandboxapi.ErrRestoreClaimLost, err)
 	}

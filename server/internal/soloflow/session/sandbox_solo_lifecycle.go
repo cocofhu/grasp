@@ -29,7 +29,7 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 	ctx, cancel := context.WithTimeout(context.Background(), soloStopTimeout)
 	defer cancel()
 	if err := s.sbx.Reclaim(s.WithManualStop(ctx, &row), row.SandboxID); err != nil {
-		if errors.Is(err, sandbox.ErrPausePending) {
+		if errors.Is(err, sandbox.ErrPausePending) || errors.Is(err, sandboxapi.ErrRestoreClaimLost) {
 			return // Keep the existing saving view while release is reconciled.
 		}
 		status := models.SoloStatusStopping
@@ -53,8 +53,8 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 	s.publishStatus(row.ID)
 }
 
-func (s *SoloService) finishResume(row models.SoloSession) {
-	ctx := context.Background()
+func (s *SoloService) finishResume(ctx context.Context, row models.SoloSession) {
+	ctx = soloflow.WithResumeAttempt(ctx, row)
 	if row.SandboxID != 0 {
 		warm, err := s.sbx.ResumeSolo(ctx, row.SandboxID)
 		if err == nil {
@@ -66,7 +66,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 		if errors.Is(err, soloflow.ErrSoloReconnectPending) || errors.Is(err, sandboxapi.ErrRestoreClaimLost) {
 			return // Leave completion to the current owner or periodic recovery.
 		}
-		if !errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
+		if !errors.Is(err, sandboxapi.ErrSoloSandboxGone) && !errors.Is(err, sandboxapi.ErrArchiveMissing) {
 			s.failResume(row, err)
 			return
 		}

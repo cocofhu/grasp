@@ -76,6 +76,16 @@ func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) er
 	return result.Error
 }
 
+// A second restore can reach the same status and phase while an older
+// bridge probe is still blocked. Compare the read made after restoration.
+func (s *Records) bridgeObservation(row *sandboxrecord.Resident, resumed bool) *gorm.DB {
+	q := s.soloObservation(row)
+	if resumed {
+		q = q.Where("updated_at = ?", row.UpdatedAt)
+	}
+	return q
+}
+
 func (s *Records) RecordSoloRecovered(row *sandboxrecord.Resident, endpoint sandboxapi.ResidentEndpoint, resumed bool) error {
 	phase := row.RecoveryPhase
 	if phase == models.SandboxRecoveryPhaseAdopted || phase == models.SandboxRecoveryPhaseLaunching {
@@ -86,7 +96,7 @@ func (s *Records) RecordSoloRecovered(row *sandboxrecord.Resident, endpoint sand
 	if resumed && phase == models.SandboxRecoveryPhaseUnset && (row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) != 0) {
 		phase = models.SandboxRecoveryPhaseResumed
 	}
-	result := s.soloObservation(row).Updates(map[string]any{
+	result := s.bridgeObservation(row, resumed).Updates(map[string]any{
 		"status": models.SandboxStatusRunning, "error": "", "recovery_phase": phase,
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
 	})
@@ -95,7 +105,7 @@ func (s *Records) RecordSoloRecovered(row *sandboxrecord.Resident, endpoint sand
 	}
 	// MySQL may report zero changed rows for a warm, unchanged endpoint.
 	if row.Status == models.SandboxStatusRunning && phase == row.RecoveryPhase {
-		return s.soloObservation(row).Select("id").Take(&models.Sandbox{}).Error
+		return s.bridgeObservation(row, resumed).Select("id").Take(&models.Sandbox{}).Error
 	}
 	return gorm.ErrRecordNotFound
 }
@@ -114,8 +124,8 @@ func (s *Records) RecordSoloRecoveryFailure(row *sandboxrecord.Resident, message
 	s.soloObservation(row).Updates(updates)
 }
 
-func (s *Records) RecordBridgePending(row *sandboxrecord.Resident, message string) {
-	s.soloObservation(row).Update("error", message)
+func (s *Records) RecordBridgePending(row *sandboxrecord.Resident, message string, resumed bool) {
+	s.bridgeObservation(row, resumed).Update("error", message)
 }
 
 func (s *Records) SoloScopeBinding(runID string) (sandboxrecord.MCPScopeBinding, error) {

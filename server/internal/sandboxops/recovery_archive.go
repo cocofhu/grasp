@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -57,6 +58,9 @@ func (a RecoveryArchives) Verify(ctx context.Context, point models.SandboxRecove
 		return errors.New("recovery point storage is unavailable")
 	}
 	rc, err := a.Store().Open(ctx, point.Key)
+	if errors.Is(err, os.ErrNotExist) {
+		return sandboxapi.ErrArchiveMissing
+	}
 	if err != nil {
 		return err
 	}
@@ -114,6 +118,9 @@ func (a RecoveryArchives) Prune(ctx context.Context, points *[]models.SandboxRec
 func (a RecoveryArchives) Restore(ctx context.Context, extract func(context.Context, io.Reader) error,
 	point models.SandboxRecoveryPoint) error {
 	rc, err := a.Store().Open(ctx, point.Key)
+	if errors.Is(err, os.ErrNotExist) {
+		return sandboxapi.ErrArchiveMissing
+	}
 	if err != nil {
 		return err
 	}

@@ -23,9 +23,15 @@ func CreateResident(ctx context.Context, mgr *sandbox.Manager, spec sandbox.Spec
 		return nil, nil, fmt.Errorf("create sandbox: %w", err)
 	}
 	if err := sandbox.WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 120*time.Second); err != nil {
-		sb.Destroy(context.Background())
+		if CheckSoloActivity(ctx) == nil {
+			sb.Destroy(context.Background())
+		}
 		_ = os.RemoveAll(spec.ConfigHome)
 		return nil, nil, fmt.Errorf("acp not ready: %w", err)
+	}
+	if err := CheckSoloActivity(ctx); err != nil {
+		_ = os.RemoveAll(spec.ConfigHome)
+		return nil, nil, err
 	}
 	if initializeWorkspace != nil {
 		initializeWorkspace(ctx, sb)
@@ -33,7 +39,9 @@ func CreateResident(ctx context.Context, mgr *sandbox.Manager, spec sandbox.Spec
 	acp := sb.ACP(spec.Language).WithSession(sb.WorkspaceDir, runtime.MCPServersJSON(specs))
 	if err := acp.Connect(ctx); err != nil {
 		acp.Close()
-		sb.Destroy(context.Background())
+		if CheckSoloActivity(ctx) == nil {
+			sb.Destroy(context.Background())
+		}
 		_ = os.RemoveAll(spec.ConfigHome)
 		return nil, nil, fmt.Errorf("acp connect: %w", err)
 	}

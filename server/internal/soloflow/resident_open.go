@@ -43,11 +43,11 @@ type ResidentOpening struct {
 	WorkflowToken func(context.Context, string) (string, error)
 	MCPEndpoint   func() string
 	RepositoryURL func([]models.SessionRepo) string
-	TrackLaunch   func(context.Context, string) (func(), error)
+	TrackLaunch   func(context.Context, string) (context.Context, func(), error)
 	// Admit reserves row, or returns a previously admitted workflow resident.
 	Admit    func(row *sandboxrecord.Resident, workflow bool, bind func(context.Context, uint) error) (*sandboxrecord.Resident, error)
 	Activate func(string, *models.AgentCapabilities, lang.Tag)
-	Start    func(ResidentStart)
+	Start    func(context.Context, ResidentStart)
 }
 
 // Open creates a resident sandbox for a Solo session. It returns
@@ -103,7 +103,7 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 	}
 	// Publish ownership before admission. Only a new reservation transfers
 	// that ownership to the background worker.
-	release, err := s.TrackLaunch(ctx, name)
+	worker, release, err := s.TrackLaunch(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 		Int("repos", len(snapshots)).Uint("id", id).Msg("solo sandbox creating")
 	go func() {
 		defer done()
-		s.Start(start)
+		s.Start(worker, start)
 	}()
 	release = nil
 	return row, nil

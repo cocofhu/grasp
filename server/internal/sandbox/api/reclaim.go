@@ -30,7 +30,7 @@ type ReclaimTarget struct {
 	OpenWorkspace func(context.Context) (ReclaimWorkspace, error)
 	MarkActivity  func()
 	HasBackup     func() bool
-	BeginSave     func(kind string) error
+	BeginSave     func(kind string) (context.Context, error)
 	MarkReleasing func() error
 	NotifySolo    func(automatic bool)
 }

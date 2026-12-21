@@ -58,12 +58,13 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 		return nil, err
 	}
 	snapshot := *row
+	var worker context.Context
 	var release func()
 	err = soloflow.ResumeSession(row.Status, soloflow.ResumeSteps{
 		ServicesAvailable: s.sbx != nil && s.agents != nil,
 		CheckAgent:        func() error { return s.checkLifecycleAgent(row.AgentName) },
 		MarkStarting: func(now time.Time) (bool, error) {
-			release, err = sandboxops.SoloResume(s.db, snapshot.SandboxID).Track(ctx)
+			worker, release, err = sandboxops.SoloResume(s.db, snapshot.SandboxID).TrackWorker(ctx)
 			if err != nil {
 				return false, err
 			}
@@ -76,7 +77,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 		Publish: func() { s.publishStatus(id) },
 		Finish: func() {
 			defer release()
-			s.finishResume(snapshot)
+			s.finishResume(worker, snapshot)
 		},
 	})
 	if err != nil {

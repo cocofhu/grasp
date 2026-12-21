@@ -43,11 +43,12 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	}
 	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
 		if row.Purpose == models.SandboxPurposeSolo {
-			release, err := s.claimSoloTransition(ctx, id)
+			owned, release, err := s.claimSoloTransition(ctx, id)
 			if err != nil {
 				return err
 			}
 			defer release()
+			ctx = owned
 			row, err = s.Get(id)
 			if err != nil || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
 				return errors.New("sandbox changed before release")
@@ -89,7 +90,7 @@ func (s *Service) reclaimTarget(ctx context.Context, id uint, row *sandboxrecord
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
-		if err := records.StopAfterSave(id, row.RecoveryKind, time.Now()); err != nil {
+		if err := records.StopAfterSave(row, time.Now()); err != nil {
 			return err
 		}
 		done()
@@ -115,27 +116,28 @@ func (s *Service) reclaimTarget(ctx context.Context, id uint, row *sandboxrecord
 		},
 		MarkActivity: func() { s.MarkModelActivity(id) },
 		HasBackup:    func() bool { return s.backups != nil },
-		BeginSave: func(value string) error {
+		BeginSave: func(value string) (context.Context, error) {
 			kind := models.SandboxRecoveryKind(value)
 			if err := records.BeginSave(row, kind); err != nil {
-				return err
+				return nil, err
 			}
 			// Only the winner of BeginSave owns the operation. A pending
 			// stop can still be taken over before that conditional write.
 			if row.Purpose == models.SandboxPurposeSolo {
-				release, err := s.claimSoloTransition(ctx, id)
+				owned, release, err := s.claimSoloTransition(ctx, id)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				unclaim = release
+				ctx = owned
 				fresh, err := s.Get(id)
 				if err != nil || fresh.CleanupPending || fresh.Status != models.SandboxStatusSaving ||
 					fresh.RecoveryPhase != models.SandboxRecoveryPhaseArchiving {
-					return errors.New("sandbox changed during save")
+					return nil, errors.New("sandbox changed during save")
 				}
 			}
 			row.RecoveryKind, row.RecoveryPhase = kind, models.SandboxRecoveryPhaseArchiving
-			return nil
+			return ctx, nil
 		},
 		MarkReleasing: func() error {
 			err := records.MarkReleasing(row)
@@ -170,7 +172,7 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxap
 func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Resident) error {
 	release := s.reclaimRelease(row.ID, row)
 	release.RecordStopped = func() error {
-		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID)
+		return sandboxrecords.NewRecords(s.db).StopAfterRelease(row)
 	}
 	return s.finishSavedGuestRelease(ctx, release, func(ctx context.Context) error {
 		if row.RecoveryKind == models.SandboxRecoveryKindFiles {

@@ -17,10 +17,6 @@ func (s *Service) lockSoloRecovery(ctx context.Context, id uint) (func(), error)
 	}
 }
 
-func (s *Service) claimSoloTransition(ctx context.Context, id uint) (func(), error) {
+func (s *Service) claimSoloTransition(ctx context.Context, id uint) (context.Context, func(), error) {
 	return sandboxops.SoloTransition(s.db, id).Claim(ctx)
-}
-
-func (s *Service) claimSoloRestore(ctx context.Context, id uint) (context.Context, func(), error) {
-	return sandboxops.SoloTransition(s.db, id).ClaimContext(ctx)
 }

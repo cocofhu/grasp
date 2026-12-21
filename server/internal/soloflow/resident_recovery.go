@@ -15,6 +15,7 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solo"
 	"github.com/rs/zerolog/log"
 )
@@ -38,10 +39,9 @@ type ResidentRecovery struct {
 	Stopped  error
 
 	Gateway        func() *sandbox.Manager
-	ClaimResume    func(context.Context, uint) (func(), error)
+	ClaimResume    func(context.Context, uint) (context.Context, func(), error)
 	LaunchActive   func(context.Context, string) (bool, error)
 	Get            func(uint) (*sandboxrecord.Resident, error)
-	EnsureRunning  func(context.Context, uint) (*sandbox.Sandbox, bool, error)
 	EnsureLocked   func(context.Context, *sandboxrecord.Resident) (*sandbox.Sandbox, bool, error)
 	Lock           func(context.Context, uint) (func(), error)
 	Busy           func(uint) bool
@@ -229,11 +229,15 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 }
 
 func (s ResidentRecovery) reconnectSolo(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, resumed bool) error {
-	if err := s.waitSoloBridge(ctx, row, sb); err != nil {
+	err := s.waitSoloBridge(ctx, row, sb)
+	if lost := s.checkAttempt(ctx, row.ID); lost != nil {
+		return lost
+	}
+	if err != nil {
 		// Workspace restoration has already committed. A delayed bridge must
 		// not make the next attempt extract an older archive over this guest.
 		message := s.RenderFailure(s.RowLanguage(row), prompts.NewError(prompts.StatusBridgePending, prompts.Args{"Detail": err}))
-		s.Records.RecordBridgePending(row, message)
+		s.Records.RecordBridgePending(row, message, resumed)
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
 
@@ -356,11 +360,12 @@ func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 // including the gap between restoring the guest and recording its reconnect.
 func (s ResidentRecovery) retryResume(ctx context.Context, session *models.SoloSession) {
 	id := session.SandboxID
-	release, err := s.ClaimResume(ctx, id)
+	owned, release, err := s.ClaimResume(ctx, id)
 	if err != nil {
 		return
 	}
 	defer release()
+	ctx = WithResumeAttempt(owned, *session)
 	row, err := s.Get(id)
 	if err != nil || !resumePending(row, session.ID) || !s.Sessions.ResumePending(session) {
 		return
@@ -368,11 +373,14 @@ func (s ResidentRecovery) retryResume(ctx context.Context, session *models.SoloS
 	ctx, cancel := context.WithTimeout(ctx, soloRecoveryTimeout)
 	defer cancel()
 	if _, err := s.ResumeSolo(ctx, id); err != nil {
-		if errors.Is(err, sandboxapi.ErrSoloSandboxGone) || errors.Is(err, sandboxapi.ErrArchiveChecksum) {
+		if s.checkAttempt(ctx, id) != nil {
+			return
+		}
+		if errors.Is(err, sandboxapi.ErrSoloSandboxGone) || errors.Is(err, sandboxapi.ErrArchiveMissing) || errors.Is(err, sandboxapi.ErrArchiveChecksum) {
 			// A confirmed loss or checksum mismatch requires user action.
 			// Keep transient gateway and store failures retryable.
 			detail := err
-			if errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
+			if errors.Is(err, sandboxapi.ErrSoloSandboxGone) || errors.Is(err, sandboxapi.ErrArchiveMissing) {
 				detail = prompts.NewError(prompts.StatusResumeNoPoint, nil)
 			}
 			message := s.RenderFailure(session.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": detail}))
@@ -460,10 +468,48 @@ func (s ResidentRecovery) releaseIfVanished(ctx context.Context, row *sandboxrec
 	s.Drop(ctx, row)
 }
 
+type resumeAttemptKey struct{}
+
+// WithResumeAttempt binds retries and manual workers to the same durable
+// session version. A later stop can reuse the same sandbox ID.
+func WithResumeAttempt(ctx context.Context, row models.SoloSession) context.Context {
+	row.Status = models.SoloStatusStarting
+	return context.WithValue(ctx, resumeAttemptKey{}, &row)
+}
+
+func (s ResidentRecovery) checkAttempt(ctx context.Context, id uint) error {
+	if err := sandboxops.CheckSoloActivity(ctx); err != nil {
+		return err
+	}
+	if row, ok := ctx.Value(resumeAttemptKey{}).(*models.SoloSession); ok && (row.SandboxID != id || !s.Sessions.ResumePending(row)) {
+		return sandboxapi.ErrRestoreClaimLost
+	}
+	return nil
+}
+
+func (s ResidentRecovery) restoreAttempt(ctx context.Context, id uint) (*sandbox.Sandbox, bool, error) {
+	unlock, err := s.Lock(ctx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	defer unlock()
+	row, err := s.Get(id)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := s.checkAttempt(ctx, id); err != nil {
+		return nil, false, err
+	}
+	return s.EnsureLocked(ctx, row)
+}
+
 // ResumeSolo restores the common sandbox recovery point, then reconnects the
 // Solo resident. Process memory survives only with a snapshot provider.
 func (s ResidentRecovery) ResumeSolo(ctx context.Context, id uint) (bool, error) {
-	sb, warm, err := s.EnsureRunning(ctx, id)
+	sb, warm, err := s.restoreAttempt(ctx, id)
+	if lost := s.checkAttempt(ctx, id); lost != nil {
+		return false, lost
+	}
 	if err != nil {
 		return false, err
 	}

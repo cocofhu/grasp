@@ -19,7 +19,7 @@ type Resumer struct {
 
 func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.ResumeTarget, prepare func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error) {
 	status, err := r.Gateway().ProbeStatus(ctx, target.Name)
-	if lost := checkRestore(ctx); lost != nil {
+	if lost := CheckSoloActivity(ctx); lost != nil {
 		return nil, false, lost
 	}
 	if err != nil {
@@ -66,7 +66,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 	if err != nil {
 		// A slow verify or preparation can outlive the claim too. Do not
 		// report its failure as the outcome of a replacement attempt.
-		if lost := checkRestore(ctx); lost != nil {
+		if lost := CheckSoloActivity(ctx); lost != nil {
 			return nil, false, lost
 		}
 	}
@@ -84,7 +84,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	}
 	point, hasPoint := target.LatestPoint()
 	if target.SavedFiles && !hasPoint {
-		return nil, false, errors.New("saved workspace recovery point is missing")
+		return nil, false, sandboxapi.ErrArchiveMissing
 	}
 	// A provider-paused snapshot goes straight through native resume.
 	if files && hasPoint {
@@ -101,19 +101,23 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 		prepared = &spec
 		defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
 	}
-	if err := checkRestore(ctx); err != nil {
+	if err := CheckSoloActivity(ctx); err != nil {
 		return nil, false, err
 	}
 	release, err := target.Reserve()
 	if err != nil {
 		return nil, false, err
 	}
-	keepReservation := false
+	keepReservation := true
 	defer func() { release(keepReservation) }()
+	// A capacity wait can outlast this attempt. A replacement owner or
+	// the recovery sweep now decides whether the reservation is needed.
+	if lost := CheckSoloActivity(ctx); lost != nil {
+		return nil, false, lost
+	}
 	target.Teardown()
 	// After the call starts, the guest may occupy capacity even if the reply
 	// or the final record update fails.
-	keepReservation = true
 	var sb *sandbox.Sandbox
 	if status == string(models.SandboxObservationRunning) {
 		sb, err = r.Gateway().AttachNoEnsure(ctx, target.Name)
@@ -124,10 +128,10 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	}
 	if err == nil && files && hasPoint {
 		err = point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
-			return sb.RestoreWorkspaceChecked(ctx, archive, checkRestore)
+			return sb.RestoreWorkspaceChecked(ctx, archive, CheckSoloActivity)
 		})
 	}
-	if lost := checkRestore(ctx); lost != nil {
+	if lost := CheckSoloActivity(ctx); lost != nil {
 		return nil, false, lost
 	}
 	if errors.Is(err, sandboxapi.ErrRestoreClaimLost) {
@@ -139,7 +143,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	}
 	if err != nil {
 		observed, probeErr := r.Gateway().ProbeStatus(ctx, target.Name)
-		if lost := checkRestore(ctx); lost != nil {
+		if lost := CheckSoloActivity(ctx); lost != nil {
 			return nil, false, lost
 		}
 		stopped := probeErr == nil && (observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited))

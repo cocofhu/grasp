@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 )
@@ -204,5 +205,35 @@ func TestSoloInterruptedLaunchRetriesAdoption(t *testing.T) {
 	current, err := s.Get(row.ID)
 	if err != nil || current.Name != "owned" || current.RecoveryPhase != models.SandboxRecoveryPhaseUnset || current.Status != models.SandboxStatusRunning {
 		t.Fatalf("did not recover the original guest: %+v, %v", current, err)
+	}
+}
+
+func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) {
+	s.startOwnedContainer(context.Background(), id, name, profile, threadID, runID, sharedToken, platformSpecs, agent, extra)
+}
+
+// Losing the final conditional write to an adopter is not an instruction
+// to destroy the provider resource. Simulate the handoff inside Create.
+func TestSoloStartCommitAfterAdoption(t *testing.T) {
+	s, ds, row := reserveSoloLaunch(t)
+	agent, _ := s.skills.Get(row.Profile)
+	var guest string
+	s.launcher = cancelAfterCreate{s.launcher, func() {
+		guests, err := ds.fg.Client().List(t.Context())
+		if err != nil || len(guests) != 1 {
+			t.Fatalf("gateway guests: %v, %v", guests, err)
+		}
+		guest = guests[0].ID
+		if err := s.db.Model(&row).Updates(map[string]any{"name": guest, "recovery_phase": models.SandboxRecoveryPhaseAdopted}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}}
+	unexpected := func() { t.Error("stale callback published a launch result") }
+	s.startAgentContainer(row.ID, row.Name, row.Profile, row.ThreadID, "solo-run", row.Token, nil, agent, agentContainerExtra{
+		Resident: true, OnReady: unexpected, OnFail: func(error) { unexpected() },
+	})
+	got, err := s.Get(row.ID)
+	if err != nil || got.Name != guest || !ds.fg.Has(guest) || got.RecoveryPhase != models.SandboxRecoveryPhaseAdopted || got.CleanupPending {
+		t.Fatalf("adopted guest lost: %+v, %v", got, err)
 	}
 }

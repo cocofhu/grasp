@@ -9,6 +9,9 @@ import (
 // ErrSoloSandboxGone identifies a missing workload with no saved file recovery.
 var ErrSoloSandboxGone = errors.New("solo sandbox no longer exists")
 
+// ErrArchiveMissing denotes an absent recovery point or archive object.
+var ErrArchiveMissing = errors.New("saved workspace recovery point is missing")
+
 // ErrArchiveChecksum identifies a completed read of a corrupt recovery point.
 var ErrArchiveChecksum = errors.New("stored workspace archive failed checksum verification")
 

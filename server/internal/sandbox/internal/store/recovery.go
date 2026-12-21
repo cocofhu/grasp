@@ -40,7 +40,7 @@ func sameRecoveryPoint(a, b models.SandboxRecoveryPoint) bool {
 
 // Recheck the original guest after activity probes and archive uploads.
 // A peer can complete a stop and resume using the same ID during either.
-func (s *Records) saveAttempt(row *sandboxrecord.Resident, status models.SandboxStatus) *gorm.DB {
+func (s *Records) transitionAttempt(row *sandboxrecord.Resident, status models.SandboxStatus) *gorm.DB {
 	q := s.connection().Model(&models.Sandbox{}).
 		Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ?", row.ID, row.Name, status, false)
 	if row.Purpose == models.SandboxPurposeSolo {
@@ -51,7 +51,7 @@ func (s *Records) saveAttempt(row *sandboxrecord.Resident, status models.Sandbox
 }
 
 func (s *Records) BeginSave(row *sandboxrecord.Resident, kind models.SandboxRecoveryKind) error {
-	result := s.saveAttempt(row, models.SandboxStatusRunning).Updates(map[string]any{
+	result := s.transitionAttempt(row, models.SandboxStatusRunning).Updates(map[string]any{
 		"status": models.SandboxStatusSaving, "recovery_kind": kind,
 		"recovery_phase": models.SandboxRecoveryPhaseArchiving, "error": "",
 	})
@@ -65,22 +65,29 @@ func (s *Records) BeginSave(row *sandboxrecord.Resident, kind models.SandboxReco
 }
 
 func (s *Records) MarkReleasing(row *sandboxrecord.Resident) error {
-	result := s.saveAttempt(row, models.SandboxStatusSaving).Update("recovery_phase", models.SandboxRecoveryPhaseReleasing)
+	result := s.transitionAttempt(row, models.SandboxStatusSaving).Update("recovery_phase", models.SandboxRecoveryPhaseReleasing)
 	if result.Error == nil && result.RowsAffected == 0 {
 		return errors.New("sandbox changed before it could be released")
 	}
 	return result.Error
 }
 
-func (s *Records) StopAfterSave(id uint, kind models.SandboxRecoveryKind, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusSaving).Updates(map[string]any{
-		"status": models.SandboxStatusStopped, "recovery_kind": kind, "recovery_phase": "", "error": "", "updated_at": at,
-	}).Error
+func commitTransition(result *gorm.DB) error {
+	if result.Error == nil && result.RowsAffected == 0 {
+		return errors.New("sandbox changed during recovery")
+	}
+	return result.Error
 }
 
-func (s *Records) StopAfterRelease(id uint) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ? AND recovery_phase = ?", id, models.SandboxRecoveryPhaseReleasing).
-		Updates(map[string]any{"status": models.SandboxStatusStopped, "recovery_phase": "", "error": ""}).Error
+func (s *Records) StopAfterSave(row *sandboxrecord.Resident, at time.Time) error {
+	return commitTransition(s.transitionAttempt(row, models.SandboxStatusSaving).Updates(map[string]any{
+		"status": models.SandboxStatusStopped, "recovery_kind": row.RecoveryKind, "recovery_phase": "", "error": "", "updated_at": at,
+	}))
+}
+
+func (s *Records) StopAfterRelease(row *sandboxrecord.Resident) error {
+	return commitTransition(s.transitionAttempt(row, row.Status).Where("recovery_phase = ?", models.SandboxRecoveryPhaseReleasing).
+		Updates(map[string]any{"status": models.SandboxStatusStopped, "recovery_phase": "", "error": ""}))
 }
 
 func (s *Records) RecordReclaimFailure(id uint, phase models.SandboxRecoveryPhase, status, message string) error {
@@ -93,16 +100,27 @@ func (s *Records) ResumeGuestAfterInterruptedSave(id uint) error {
 		Updates(map[string]any{"status": models.SandboxStatusRunning, "error": ""}).Error
 }
 
-func (s *Records) RecordResumeFailure(id uint, status, message string) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{"status": status, "error": message}).Error
+// Reserve changes only a stopped resident to resuming. Keep the original
+// activity and phase in the write predicate as a second line of defense
+// if a worker stalls between the last ownership check and the SQL update.
+func (s *Records) resumeAttempt(row *sandboxrecord.Resident) *gorm.DB {
+	status := row.Status
+	if status == models.SandboxStatusStopped {
+		status = models.SandboxStatusResuming
+	}
+	return s.transitionAttempt(row, status)
 }
 
-func (s *Records) RecordResumed(id uint, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+func (s *Records) RecordResumeFailure(row *sandboxrecord.Resident, status, message string) error {
+	return commitTransition(s.resumeAttempt(row).Updates(map[string]any{"status": status, "error": message}))
+}
+
+func (s *Records) RecordResumed(row *sandboxrecord.Resident, endpoint sandboxapi.ResidentEndpoint, at time.Time) error {
+	return commitTransition(s.resumeAttempt(row).Updates(map[string]any{
 		"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
-		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
-	}).Error
+		"model_binding_fingerprint": row.ModelBindingFingerprint, "git_bindings_fingerprint": row.GitBindingsFingerprint,
+	}))
 }
 
 func (s *Records) AgentLanguageScope(id uint) (sandboxapi.AgentLanguageScope, error) {
@@ -187,19 +205,30 @@ func (s *Records) BeginOpeningRemoval(ctx context.Context, row *sandboxrecord.Re
 	return result.Error
 }
 
-func (s *Records) FailStart(id uint, message string, at time.Time) error {
-	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"status": models.SandboxStatusError, "error": message, "cleanup_pending": true, "updated_at": at,
-	}).Error
+func (s *Records) FailStart(id uint, name, message string, at time.Time) (bool, error) {
+	result := s.connection().Model(&models.Sandbox{}).
+		Where("id = ? AND name = ?", id, name).
+		Where("recovery_phase IN ? OR (COALESCE(recovery_phase, '') = '' AND status IN ?)",
+			[]models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseLaunching},
+			[]models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}).
+		Updates(map[string]any{
+			"status": models.SandboxStatusError, "error": message, "cleanup_pending": true, "updated_at": at,
+		})
+	return result.RowsAffected == 1, result.Error
 }
 
 func (s *Records) CompleteStart(id uint, name, home string, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) (bool, error) {
-	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"recovery_phase":            models.SandboxRecoveryPhaseUnset,
-		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
-		"status": models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
-		"code_server_port": endpoint.CodeServerPort, "error": "", "home_dir": home,
-		"last_active_at": at, "model_active_at": at, "updated_at": at,
-	})
+	// A replacement may already have adopted and stopped this guest.
+	// Only the original launch can publish the initial endpoint.
+	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).
+		Where("recovery_phase = ? OR (purpose = ? AND status IN ?)", models.SandboxRecoveryPhaseLaunching,
+			models.SandboxPurposeRun, []models.SandboxStatus{models.SandboxStatusCreating, models.SandboxStatusPulling}).
+		Updates(map[string]any{
+			"recovery_phase":            models.SandboxRecoveryPhaseUnset,
+			"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
+			"status": models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
+			"code_server_port": endpoint.CodeServerPort, "error": "", "home_dir": home,
+			"last_active_at": at, "model_active_at": at, "updated_at": at,
+		})
 	return result.RowsAffected != 0, result.Error
 }

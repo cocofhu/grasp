@@ -12,6 +12,7 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"gorm.io/gorm"
 )
@@ -75,6 +76,9 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 		return // The existing release intent will confirm the same pause.
 	}
 	status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
+	if sandboxops.CheckSoloActivity(ctx) != nil {
+		return
+	}
 	next := "saving"
 	if probeErr == nil && status == string(models.SandboxObservationRunning) && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
 		next = "running"

@@ -40,7 +40,7 @@ func (s *Service) resumeResidentLocked(ctx context.Context, row *sandboxrecord.R
 	id := row.ID
 	attach := row.Status == models.SandboxStatusRunning && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing
 	if row.Purpose == models.SandboxPurposeSolo && !attach {
-		owned, release, err := s.claimSoloRestore(ctx, id)
+		owned, release, err := s.claimSoloTransition(ctx, id)
 		if err != nil {
 			return nil, false, err
 		}
@@ -74,7 +74,7 @@ func (s *Service) resumeResidentLocked(ctx context.Context, row *sandboxrecord.R
 // A peer may have stopped or even resumed this guest during the probe.
 // Never start the old workspace on behalf of that stale wake request.
 func (s *Service) claimPausedGuest(ctx context.Context, row *sandboxrecord.Resident) (context.Context, func(), error) {
-	owned, release, err := s.claimSoloRestore(ctx, row.ID)
+	owned, release, err := s.claimSoloTransition(ctx, row.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -130,10 +130,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.
 				failedStatus = "stopped"
 			}
 			message := prompts.StoredFailureText(s.rowLanguage(row), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
-			_ = records.RecordResumeFailure(id, failedStatus, message)
+			_ = records.RecordResumeFailure(row, failedStatus, message)
 		},
 		RecordRunning: func(endpoint sandboxapi.ResidentEndpoint) error {
-			return records.RecordResumed(id, endpoint, row.ModelBindingFingerprint, row.GitBindingsFingerprint, time.Now())
+			return records.RecordResumed(row, endpoint, time.Now())
 		},
 	}
 }

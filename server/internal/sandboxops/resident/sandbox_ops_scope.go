@@ -51,14 +51,14 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}).Retry
 	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db, sandboxRows, soloRows))
 	recovery := soloflow.ResidentRecovery{
-		ClaimResume: func(ctx context.Context, id uint) (func(), error) {
+		ClaimResume: func(ctx context.Context, id uint) (context.Context, func(), error) {
 			return sandboxops.SoloResume(db, id).Claim(ctx)
 		},
 		LaunchActive: func(ctx context.Context, name string) (bool, error) {
 			return sandboxops.SoloLaunch(db, name).Active(ctx)
 		},
 		Records: sandboxRows, Sessions: soloRows, Closed: errSoloClosed, Stopped: errSoloStopped,
-		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.resumeResidentLocked,
+		Gateway: s.Manager, Get: s.Get, EnsureLocked: s.resumeResidentLocked,
 		Lock: s.lockSoloRecovery, Busy: func(id uint) bool { return s.soloBusy != nil && s.soloBusy(id) },
 		Paused: s.invokeSoloPausedHook, Recovered: s.invokeSoloRecoveredHook, Drop: s.destroyLocalSandbox,
 		ResumeFailed: s.invokeSoloResumeFailedHook,
@@ -66,8 +66,8 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		BridgeOverride: func() func(context.Context, *sandbox.Sandbox) error { return s.soloBridgeReady },
 	}
 	open := soloflow.ResidentOpening{
-		TrackLaunch: func(ctx context.Context, name string) (func(), error) {
-			return sandboxops.SoloLaunch(db, name).Track(ctx)
+		TrackLaunch: func(ctx context.Context, name string) (context.Context, func(), error) {
+			return sandboxops.SoloLaunch(db, name).TrackWorker(ctx)
 		},
 		FindAgent: routes.FindAgent, Effective: s.effectiveAgent, Bindings: s.currentBindingFingerprints,
 		Select: func(agent agentapi.Agent, configurationID string) (agentapi.Agent, error) {
@@ -80,8 +80,8 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		MCPEndpoint:   func() string { return s.mcpEndpoint }, RepositoryURL: firstRepoURL,
 		Admit:    s.admitSoloOpening,
 		Activate: routes.Activate,
-		Start: func(start soloflow.ResidentStart) {
-			s.startAgentContainer(start.ID, start.Name, start.Profile, start.SessionID, start.RunID, start.Token, start.MCP, start.Agent, agentContainerExtra{
+		Start: func(ctx context.Context, start soloflow.ResidentStart) {
+			s.startOwnedContainer(ctx, start.ID, start.Name, start.Profile, start.SessionID, start.RunID, start.Token, start.MCP, start.Agent, agentContainerExtra{
 				Repos: start.Repos, Language: start.Language, Resident: true, OnEnv: start.OnEnv, OnReady: start.OnReady, OnFail: start.OnFail,
 				InitialChatModel: start.Model, InitialChatReasoningEffort: start.Effort, InitialChatServiceTier: start.Tier,
 			})
