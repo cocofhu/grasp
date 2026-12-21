@@ -254,7 +254,7 @@ var lookupIPAddr = func(ctx context.Context, host string) ([]net.IP, error) {
 // preferIPAddr rewrites hostnames (e.g. sbx-*.svc.cluster.local) to a dialable
 // IP. Chrome DevTools rejects WebSocket upgrades whose Host is a DNS name
 // ("not an IP address or localhost"); rod's ResolveURL keeps the dial host in
-// the WS URL, so Approving must dial by IP after CDP/noVNC ClusterIP isolation.
+// the WS URL, so Grasp must dial by IP after CDP/noVNC ClusterIP isolation.
 func preferIPAddr(ctx context.Context, addr string) string {
 	host, port := splitHostPort(addr)
 	if host == "" || port <= 0 {

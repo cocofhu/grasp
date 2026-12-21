@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 
-const SHOT_DIR = '/tmp/approving-test-screenshots'
+const SHOT_DIR = '/tmp/grasp-test-screenshots'
 
 test.beforeAll(() => {
   mkdirSync(SHOT_DIR, { recursive: true })

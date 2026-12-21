@@ -113,7 +113,7 @@ GITHUB_URL=""
 GITLAB_URL=""
 rm -f "$TMP/root/.git-credentials" "$HOME/gh.last" "$HOME/gh.token" "$HOME/gh.env"
 
-setup_https_credentials "https://github.com/cocofhu/approving.git"
+setup_https_credentials "https://github.com/cocofhu/grasp.git"
 grep -q 'x-access-token:ghp_test_token@github.com' "$TMP/root/.git-credentials"
 assert_gh_plaintext_login github.com
 grep -qx 'ghp_test_token' "$HOME/gh.token"
@@ -152,7 +152,7 @@ GITLAB_TOKEN=""
 GITHUB_URL=""
 gh_fail_out="$TMP/gh-fail.out"
 gh_fail_err="$TMP/gh-fail.err"
-setup_https_credentials "https://github.com/cocofhu/approving.git" >"$gh_fail_out" 2>"$gh_fail_err"
+setup_https_credentials "https://github.com/cocofhu/grasp.git" >"$gh_fail_out" 2>"$gh_fail_err"
 grep -q 'x-access-token:still_ok@github.com' "$TMP/root/.git-credentials"
 assert_gh_plaintext_login github.com
 grep -q 'gh: 自动登录失败' "$gh_fail_err"

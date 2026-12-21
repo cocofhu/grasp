@@ -77,7 +77,7 @@ var registry = map[Name]provider.Provider{
 	// codebuddy: Claude-compatible stream-json fork. --strict-mcp-config
 	// isolates MCP to --mcp-config only (ignores user/project mcp.json).
 	// streamjson.Args auto-adds --mcp-config <ConfigRoot>/mcp.json so the
-	// Approving-seeded grasp-tool is not wiped to "zero MCP servers".
+	// agent keeps access to the bundled grasp-tool server.
 	provider.CodeBuddy: streamjson.New(streamjson.Config{
 		AgentName:  provider.CodeBuddy,
 		Bin:        provider.CodeBuddyBinary,

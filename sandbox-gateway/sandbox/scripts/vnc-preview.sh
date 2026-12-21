@@ -134,7 +134,7 @@ if ! curl -fsS "http://127.0.0.1:${CDP_LOOPBACK_PORT}/json/version" >/dev/null 2
   fi
 
   # Browser mode has no window manager on Xvfb. Explicit position and size are the bootstrap
-  # window fallback; Approving NewTab windows are resized via CDP
+  # window fallback. Grasp resizes new tabs via CDP
   # (presentDesktop: normal state, then a 0,0 1920x1080 frame, so the tab strip
   # and address bar stay visible above the content area). Do not pass
   # --start-maximized: without a WM it does not fill the screen and it races the

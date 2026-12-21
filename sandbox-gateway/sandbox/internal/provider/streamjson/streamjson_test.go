@@ -254,8 +254,7 @@ func TestArgsStdinJSONMode(t *testing.T) {
 
 func TestArgsStrictMcpConfigAddsMcpConfigPath(t *testing.T) {
 	t.Setenv("CONFIG_ROOT", "")
-	// Mirrors Approving's codebuddy BaseArgs: strict without --mcp-config used
-	// to load zero MCP servers (official CLI semantics).
+	// CodeBuddy's strict mode loads zero MCP servers without --mcp-config.
 	c := &codec{c: Config{
 		Bin:        "codebuddy",
 		ConfigRoot: "/root/.codebuddy",

@@ -167,7 +167,7 @@ when Secret `PAGES_DEPLOY_KEY` is configured.
    `ssh-keygen -t ed25519 -C approving-pages-deploy -f approving-pages-deploy -N ""`.
 4. On `cocofhu/approving-pages`, add the **public** key as a Deploy key with
    **Allow write access**.
-5. On `cocofhu/approving`, add the **private** key as Secret `PAGES_DEPLOY_KEY`.
+5. On `cocofhu/grasp`, add the **private** key as Secret `PAGES_DEPLOY_KEY`.
 6. Optional: set the Grasp repo Homepage to
    `https://www.approving-ai.com/`.
 

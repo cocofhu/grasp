@@ -8,7 +8,7 @@ import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
 const pluginRoot = normalizePath(fileURLToPath(new URL('../plugins', import.meta.url)))
 const pluginCoverage = pluginCoverageGlobs(pluginRoot)
 
-// The app is served at root "/" everywhere. Under a approving preview sandbox it
+// The app is served at root "/" everywhere. In a Grasp preview sandbox it
 // is reverse-proxied at /preview/<sessionId>/<port>/, but the platform's
 // PreviewProxy transparently re-anchors HTML (injects <base>, rewrites root-
 // absolute asset URLs), so the app needs no base/path awareness of its own.

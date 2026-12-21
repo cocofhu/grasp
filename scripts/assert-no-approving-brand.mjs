@@ -33,6 +33,11 @@ const patterns = [
   String.raw`approving-mcp-advertise`,
   String.raw`/tmp/approving-ssh-inject`,
   String.raw`approving-acp-`,
+  String.raw`"svc"\s*[:,]\s*"approving"`,
+  String.raw`approving\.doctor\b`,
+  String.raw`approving-sandbox:`,
+  String.raw`/tmp/approving-(?:database\.test|test-screenshots)`,
+  String.raw`github\.com/cocofhu/approving(?:\.git)?(?=$|[/"'\s)])`,
 ]
 
 const skipDirNames = new Set([

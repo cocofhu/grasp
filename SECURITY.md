@@ -2,7 +2,7 @@
 
 Report vulnerabilities privately through GitHub
 [Private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-on [github.com/cocofhu/approving](https://github.com/cocofhu/approving).
+on [github.com/cocofhu/grasp](https://github.com/cocofhu/grasp).
 
 Do not disclose suspected vulnerabilities in public issues, pull requests,
 discussions, logs, or screenshots.
