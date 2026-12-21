@@ -189,6 +189,7 @@ func NewSoloService(db *gorm.DB, sbx SoloResidents, agents soloAgentCatalog, pro
 		s.chat = sbx
 		sbx.SetSoloSandboxDestroyHook(s.onSandboxGone)
 		sbx.SetSoloSandboxRecoveredHook(s.onSandboxRecovered)
+		sbx.SetSoloResumeFailedHook(s.publishStatus)
 		sbx.SetSoloSandboxPausedHook(s.onSandboxPaused)
 		sbx.SetSoloBusyLookup(func(id uint) bool {
 			row, err := s.SessionForResident(id)

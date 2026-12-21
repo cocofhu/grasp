@@ -134,6 +134,9 @@ func (r *Runtime[C]) restoreWorkflowQueue(id string, rows []chatsession.Workflow
 		}
 		ended = !allowed
 	}
+	if !ended && target.Status == models.SoloStatusStarting {
+		return nil // Keep queued receipts untouched until reconnect completes.
+	}
 	paused := target.Status == models.SoloStatusStopped || target.Status == models.SoloStatusStopping
 	canAttach := !ended && !paused && target.SandboxID != 0 && r.ports.RecoverWorkflow != nil
 	var ready []*Turn

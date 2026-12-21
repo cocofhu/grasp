@@ -16,6 +16,28 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+func TestWorkspaceRestoreLosesOwnership(t *testing.T) {
+	sb := &Sandbox{ID: "sb", WorkspaceDir: "/root/workspace"}
+	lost := errors.New("claim expired")
+	for _, stopAfter := range []int{0, 1, 2} {
+		var executed []string
+		restore := SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+			executed = append(executed, command)
+			return nil, nil
+		})
+		err := sb.RestoreWorkspaceChecked(t.Context(), strings.NewReader("archive"), func(context.Context) error {
+			if len(executed) == stopAfter {
+				return lost
+			}
+			return nil
+		})
+		restore()
+		if !errors.Is(err, lost) || len(executed) != stopAfter {
+			t.Fatalf("lost claim after %d commands, ran %q, error=%v", stopAfter, executed, err)
+		}
+	}
+}
+
 func TestWorkspaceArchiveCommands(t *testing.T) {
 	var commands []string
 	var restored string

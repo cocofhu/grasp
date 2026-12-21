@@ -63,8 +63,8 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 			s.publishStatus(row.ID)
 			return
 		}
-		if errors.Is(err, soloflow.ErrSoloReconnectPending) {
-			return // Periodic recovery will retry the acknowledgement.
+		if errors.Is(err, soloflow.ErrSoloReconnectPending) || errors.Is(err, sandboxapi.ErrRestoreClaimLost) {
+			return // Leave completion to the current owner or periodic recovery.
 		}
 		if !errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
 			s.failResume(row, err)
@@ -78,6 +78,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 func (s *SoloService) failResume(row models.SoloSession, err error) {
 	log.Warn().Err(err).Str("session", row.ID).Msg("solo resume failed; session kept stopped")
 	msg := prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": err}))
-	s.RecordResumeFailure(&row, msg)
-	s.publishStatus(row.ID)
+	if s.RecordResumeFailure(&row, msg) {
+		s.publishStatus(row.ID)
+	}
 }

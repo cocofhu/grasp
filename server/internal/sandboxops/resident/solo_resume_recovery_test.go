@@ -176,6 +176,12 @@ func TestSoloInterruptedSnapshotGone(t *testing.T) {
 	peer := newStopPeer(t, f)
 	peer.sbx.ReconcileOnStartup(ctx, nil)
 	peer.solo.ReconcileSandboxReferences()
+	frames, unsubscribe, err := peer.solo.Subscribe(row.ID, row.UserID, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	<-frames // initial queue state
 	for n := 0; n < 3; n++ {
 		peer.sbx.RetryRecoveryCleanup(ctx)
 		peer.sbx.RecoverSoloSandboxes(ctx)
@@ -185,6 +191,16 @@ func TestSoloInterruptedSnapshotGone(t *testing.T) {
 	current := peer.row(t)
 	if current.Status != models.SoloStatusStopped || current.Error == "" || current.SandboxID != box.ID {
 		t.Fatalf("lost snapshot left session=%s, sandbox=%d, error=%q", current.Status, current.SandboxID, current.Error)
+	}
+	var stopped int
+	for len(frames) > 0 {
+		frame := <-frames
+		if frame.Event == "status" && frame.Payload["status"] == string(models.SoloStatusStopped) && frame.Payload["error"] == current.Error {
+			stopped++
+		}
+	}
+	if stopped != 1 {
+		t.Fatalf("received %d stopped events for one lost snapshot", stopped)
 	}
 	if _, err := peer.solo.Restart(ctx, f.id, "alice"); err != nil {
 		t.Fatalf("cannot restart after confirmed loss: %v", err)
@@ -211,13 +227,9 @@ func TestSoloQueuedInterruptedResumeChecksBridge(t *testing.T) {
 	chat := newRestoreChat(false)
 	peer.solo.SetChatterForTest(chat)
 	var calls atomic.Int32
-	var ready atomic.Bool
 	peer.sbx.soloBridgeReady = func(context.Context, *sandbox.Sandbox) error {
 		calls.Add(1)
-		if !ready.Load() {
-			return errors.New("bridge not ready")
-		}
-		return nil
+		return errors.New("bridge not ready")
 	}
 	peer.sbx.ReconcileOnStartup(ctx, nil)
 	peer.solo.ReconcileSandboxReferences()
@@ -228,7 +240,17 @@ func TestSoloQueuedInterruptedResumeChecksBridge(t *testing.T) {
 		box.Status != models.SandboxStatusRunning || len(chat.Seen()) != 0 {
 		t.Fatalf("ACP checks=%d, session=%s, guest=%s, phase=%q, turns=%q", calls.Load(), got.Status, box.Status, box.RecoveryPhase, chat.Seen())
 	}
-	ready.Store(true)
+	// Another restart would settle a started turn as interrupted even if
+	// the bridge never received it. Keep the durable turn unclaimed.
+	pending := chatsession.NewPendingStore(f.db)
+	items, _, err := pending.Load(soloflow.PendingSurface)
+	if err != nil || len(items[row.ID]) != 1 || items[row.ID][0].Started {
+		t.Fatalf("pending turns before second startup: %v, %v", items, err)
+	}
+	peer = newStopPeer(t, f)
+	peer.solo.SetChatterForTest(chat)
+	peer.sbx.ReconcileOnStartup(ctx, nil)
+	peer.solo.ReconcileSandboxReferences()
 	for range 2 {
 		peer.sbx.RecoverSoloSandboxes(ctx)
 		peer.solo.RestoreQueuedTurns()
@@ -239,6 +261,9 @@ func TestSoloQueuedInterruptedResumeChecksBridge(t *testing.T) {
 	})
 	if got := peer.row(t); got.Status != models.SoloStatusRunning || got.ResumeContextPending || len(chat.Seen()) != 1 {
 		t.Fatalf("snapshot resume session=%s, context pending=%v, turns=%q", got.Status, got.ResumeContextPending, chat.Seen())
+	}
+	if items, _, err := pending.Load(soloflow.PendingSurface); err != nil || len(items[row.ID]) != 0 {
+		t.Fatalf("pending turns after delivery: %v, %v", items, err)
 	}
 }
 

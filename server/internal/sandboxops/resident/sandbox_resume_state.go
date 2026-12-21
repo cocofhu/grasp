@@ -40,11 +40,12 @@ func (s *Service) resumeResidentLocked(ctx context.Context, row *sandboxrecord.R
 	id := row.ID
 	attach := row.Status == models.SandboxStatusRunning && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing
 	if row.Purpose == models.SandboxPurposeSolo && !attach {
-		release, err := s.claimSoloTransition(ctx, id)
+		owned, release, err := s.claimSoloRestore(ctx, id)
 		if err != nil {
 			return nil, false, err
 		}
 		defer release()
+		ctx = owned
 		row, err = s.Get(id)
 		if err != nil {
 			return nil, false, err
@@ -61,7 +62,7 @@ func (s *Service) resumeResidentLocked(ctx context.Context, row *sandboxrecord.R
 	}
 	target := s.resumeTarget(id, row)
 	if target.Solo && attach {
-		target.ClaimRestore = func(ctx context.Context) (func(), error) {
+		target.ClaimRestore = func(ctx context.Context) (context.Context, func(), error) {
 			return s.claimPausedGuest(ctx, row)
 		}
 	}
@@ -72,22 +73,22 @@ func (s *Service) resumeResidentLocked(ctx context.Context, row *sandboxrecord.R
 
 // A peer may have stopped or even resumed this guest during the probe.
 // Never start the old workspace on behalf of that stale wake request.
-func (s *Service) claimPausedGuest(ctx context.Context, row *sandboxrecord.Resident) (func(), error) {
-	release, err := s.claimSoloTransition(ctx, row.ID)
+func (s *Service) claimPausedGuest(ctx context.Context, row *sandboxrecord.Resident) (context.Context, func(), error) {
+	owned, release, err := s.claimSoloRestore(ctx, row.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	fresh, err := s.Get(row.ID)
 	if err != nil {
 		release()
-		return nil, err
+		return nil, nil, err
 	}
 	if fresh.CleanupPending || fresh.Status != row.Status || fresh.Name != row.Name || fresh.ThreadID != row.ThreadID ||
 		fresh.RecoveryKind != row.RecoveryKind || fresh.RecoveryPhase != row.RecoveryPhase || !fresh.UpdatedAt.Equal(row.UpdatedAt) {
 		release()
-		return nil, sandbox.ErrPausePending
+		return nil, nil, sandbox.ErrPausePending
 	}
-	return release, nil
+	return owned, release, nil
 }
 
 func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ResumeTarget {

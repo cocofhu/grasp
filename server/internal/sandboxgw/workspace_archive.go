@@ -78,6 +78,15 @@ func (c sshCreds) streamOutput(ctx context.Context, cmd safeCmd, input io.Reader
 // RestoreWorkspace extracts a gzip tar produced by ArchiveWorkspace into the
 // guest workspace.
 func (s *Sandbox) RestoreWorkspace(ctx context.Context, archive io.Reader) error {
+	return s.RestoreWorkspaceChecked(ctx, archive, func(context.Context) error { return nil })
+}
+
+// RestoreWorkspaceChecked rechecks ownership after opening the archive and
+// before each destructive command. Storage and SSH can both block for minutes.
+func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, archive io.Reader, check func(context.Context) error) error {
+	if err := check(ctx); err != nil {
+		return err
+	}
 	workspace := s.workspaceDir()
 	if strings.TrimSpace(workspace) == "" {
 		return errors.New("sandbox workspace is unavailable")
@@ -100,11 +109,17 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, archive io.Reader) error
 	if err != nil {
 		return err
 	}
+	if err := check(ctx); err != nil {
+		return err
+	}
 	if _, err := c.run(ctx, workspaceRestoreTimeout, clear); err != nil {
 		return err
 	}
 	cmd, err := newSafeCmd("tar", "-C", workspace, "-xzf", "-")
 	if err != nil {
+		return err
+	}
+	if err := check(ctx); err != nil {
 		return err
 	}
 	out, err := c.runInput(ctx, workspaceRestoreTimeout, cmd, archive)

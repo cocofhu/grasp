@@ -240,6 +240,12 @@ func (r *Runtime[C]) restoreSessionLocked(id string, stored []chatsession.Pendin
 		_ = r.clearDeferredLocked(id)
 		return
 	}
+	// A restored guest can be running while ACP is still unavailable. Handing
+	// the queue to a worker now would mark its first turn started before it
+	// can be delivered and a second restart would settle it as interrupted.
+	if target.Status != models.SoloStatusRunning {
+		return
+	}
 	if r.ports.SandboxState != nil && target.SandboxID != 0 {
 		if state, err := r.ports.SandboxState(target.SandboxID); err != nil || state != models.SandboxStatusRunning {
 			return

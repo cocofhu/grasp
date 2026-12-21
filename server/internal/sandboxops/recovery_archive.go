@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/solobackup"
 	"github.com/google/uuid"
 )
@@ -66,7 +67,7 @@ func (a RecoveryArchives) Verify(ctx context.Context, point models.SandboxRecove
 		return err
 	}
 	if n != point.Size || hex.EncodeToString(h.Sum(nil)) != point.SHA256 {
-		return errors.New("stored workspace archive failed checksum verification")
+		return sandboxapi.ErrArchiveChecksum
 	}
 	return nil
 }
@@ -125,7 +126,7 @@ func (a RecoveryArchives) Restore(ctx context.Context, extract func(context.Cont
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != point.SHA256 {
-		return errors.New("workspace archive checksum mismatch")
+		return sandboxapi.ErrArchiveChecksum
 	}
 	return nil
 }

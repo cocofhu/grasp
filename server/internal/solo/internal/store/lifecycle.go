@@ -140,7 +140,8 @@ func (s *Records) CompleteResume(row *models.SoloSession, rebuildContext bool) b
 	return result.Error == nil && result.RowsAffected > 0
 }
 
-func (s *Records) RecordResumeFailure(row *models.SoloSession, message string) {
-	s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStarting).
+func (s *Records) RecordResumeFailure(row *models.SoloSession, message string) bool {
+	result := s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStarting).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": message})
+	return result.Error == nil && result.RowsAffected == 1
 }

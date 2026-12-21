@@ -28,6 +28,22 @@ func (s *Service) SetSoloSandboxRecoveredHook(fn func(sandboxID uint)) {
 	s.mu.Unlock()
 }
 
+// Resume failure changes the session even when a pause was already reported.
+func (s *Service) SetSoloResumeFailedHook(fn func(sessionID string)) {
+	s.mu.Lock()
+	s.soloOnResumeFailed = fn
+	s.mu.Unlock()
+}
+
+func (s *Service) invokeSoloResumeFailedHook(id string) {
+	s.mu.Lock()
+	fn := s.soloOnResumeFailed
+	s.mu.Unlock()
+	if fn != nil {
+		fn(id)
+	}
+}
+
 // SetSoloSandboxPausedHook registers a callback for running residents the
 // provider paused (exited/stopped) without a user stop.
 func (s *Service) SetSoloSandboxPausedHook(fn func(sandboxID uint)) {

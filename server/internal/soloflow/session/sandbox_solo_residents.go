@@ -49,6 +49,7 @@ type soloResidentHooks interface {
 	SetSoloBusyLookup(func(uint) bool)
 	SetSoloSandboxDestroyHook(func(uint))
 	SetSoloSandboxRecoveredHook(func(uint))
+	SetSoloResumeFailedHook(func(string))
 	SetSoloSandboxPausedHook(func(uint))
 }
 

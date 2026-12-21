@@ -80,8 +80,9 @@ type Service struct {
 	backupKeep       atomic.Int64
 	soloBusy         func(uint) bool
 	// soloOnDestroy tells the Solo service a purpose=solo sandbox is gone.
-	soloOnDestroy   func(sandboxID uint)
-	soloOnRecovered func(sandboxID uint)
+	soloOnDestroy      func(sandboxID uint)
+	soloOnRecovered    func(sandboxID uint)
+	soloOnResumeFailed func(sessionID string)
 	// soloOnPaused reports a running resident the provider paused.
 	soloOnPaused func(sandboxID uint)
 

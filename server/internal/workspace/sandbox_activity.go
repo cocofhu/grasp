@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"sync"
 	"time"
 
@@ -27,12 +28,39 @@ func (l *SandboxCapacityLock) Track(ctx context.Context, activity string) (func(
 	if err := l.db.For(ctx).Create(&row).Error; err != nil {
 		return nil, err
 	}
-	return l.maintain(row), nil
+	return l.maintain(row, nil), nil
+}
+
+type activityKey struct{}
+
+type activityOwner struct {
+	lock *SandboxCapacityLock
+	key  string
+}
+
+// CheckSandboxActivity validates the exact registration after blocking I/O.
+// A peer may already own the same activity name under a different key.
+func CheckSandboxActivity(ctx context.Context) error {
+	owner, ok := ctx.Value(activityKey{}).(activityOwner)
+	if !ok {
+		return nil
+	}
+	var row models.Setting
+	result := owner.lock.db.For(ctx).Select("updated_at").
+		Where("? = ?", clause.Column{Name: "key"}, owner.key).Find(&row)
+	if result.Error != nil {
+		return result.Error
+	}
+	// Include any time spent waiting for the database in the age check.
+	if result.RowsAffected == 0 || time.Since(row.UpdatedAt) > activityTTL {
+		return errors.New("sandbox activity expired")
+	}
+	return ctx.Err()
 }
 
 // TryTrack registers one owner across control planes. A nil release means
-// another owner is still active. Only admission runs inside the transaction.
-func (l *SandboxCapacityLock) TryTrack(ctx context.Context, activity string) (func(), error) {
+// another owner is still active. The returned context is cancelled on loss.
+func (l *SandboxCapacityLock) TryTrack(ctx context.Context, activity string) (context.Context, func(), error) {
 	row := models.Setting{Key: activityPrefix + rand.Text(), Value: activity}
 	var active bool
 	err := l.db.For(ctx).Transaction(func(tx *gorm.DB) error {
@@ -48,12 +76,13 @@ func (l *SandboxCapacityLock) TryTrack(ctx context.Context, activity string) (fu
 		return tx.Create(&row).Error
 	})
 	if err != nil || active {
-		return nil, err
+		return nil, nil, err
 	}
-	return l.maintain(row), nil
+	owned, cancel := context.WithCancel(context.WithValue(ctx, activityKey{}, activityOwner{l, row.Key}))
+	return owned, l.maintain(row, cancel), nil
 }
 
-func (l *SandboxCapacityLock) maintain(row models.Setting) func() {
+func (l *SandboxCapacityLock) maintain(row models.Setting, cancel context.CancelFunc) func() {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -67,14 +96,32 @@ func (l *SandboxCapacityLock) maintain(row models.Setting) func() {
 				now := time.Now()
 				// Expiration is final. A late heartbeat cannot revive an owner
 				// after another control plane has taken over.
-				if err := l.db.For(context.Background()).Model(&row).
-					Where("updated_at >= ?", now.Add(-activityTTL)).Update("updated_at", now).Error; err != nil {
-					log.Warn().Err(err).Msg("renew sandbox activity")
+				ctx, stop := context.WithTimeout(context.Background(), activityTTL/4)
+				result := l.db.For(ctx).Model(&row).
+					Where("updated_at >= ?", now.Add(-activityTTL)).Update("updated_at", now)
+				stop()
+				if result.Error != nil {
+					log.Warn().Err(result.Error).Msg("renew sandbox activity")
+					if cancel != nil {
+						cancel()
+					}
+					// Protect the registration until the worker actually
+					// exits. Some operations cannot cancel an in-flight call.
+					continue
+				}
+				if result.RowsAffected == 0 {
+					if cancel != nil {
+						cancel()
+					}
+					return
 				}
 			}
 		}
 	})
 	return sync.OnceFunc(func() {
+		if cancel != nil {
+			cancel()
+		}
 		close(done)
 		wg.Wait()
 		if err := l.db.For(context.Background()).Where("(? LIKE ? AND updated_at < ?) OR ? = ?",

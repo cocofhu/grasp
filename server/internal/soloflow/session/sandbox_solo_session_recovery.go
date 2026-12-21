@@ -39,6 +39,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			opening.SandboxID = sandboxID
 			if s.MarkResidentReady(&opening) {
 				s.publishStatus(sid)
+				s.retryDeferredRestores(sandboxID)
 			}
 		},
 		OnFail: func(sandboxID uint, err error) {

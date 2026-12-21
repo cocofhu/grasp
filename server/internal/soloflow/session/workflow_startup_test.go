@@ -11,6 +11,37 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+func TestWorkflowRestoreWaitsForSessionReady(t *testing.T) {
+	acp, port := fakeACPServer(t)
+	defer acp.Close()
+	old, _, _, db := newSoloFixture(t, port, 3)
+	row := openReadyWorkflow(t, old, "workflow-reconnect")
+	acceptWorkflowReceipt(t, old, row, "queued")
+	if err := db.Model(&row).Update("status", models.SoloStatusStarting).Error; err != nil {
+		t.Fatal(err)
+	}
+	// A running snapshot still needs a durable reconnect acknowledgement.
+	guest := &models.Sandbox{ID: row.SandboxID}
+	if err := db.Model(guest).Update("recovery_kind", models.SandboxRecoveryKindSnapshot).Error; err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
+	chat := newGateChat(false)
+	restarted.SetChatterForTest(chat)
+	restarted.RestoreQueuedTurns()
+	if !restarted.runtime.Deferred(row.ID) || chat.count() != 0 {
+		t.Fatal("claimed a queued receipt before the session was ready")
+	}
+	if err := db.Model(guest).Update("recovery_phase", models.SandboxRecoveryPhaseResumed).Error; err != nil {
+		t.Fatal(err)
+	}
+	restarted.onSandboxRecovered(row.SandboxID)
+	waitForWorkflowStatus(t, restarted, row.ID, "queued", models.WorkflowTurnSucceeded)
+	if chat.count() != 1 {
+		t.Fatalf("expected one delivery, got %d", chat.count())
+	}
+}
+
 func TestWorkflowStartupScanRecovery(t *testing.T) {
 	for _, trigger := range []string{"startup", "background", "receipt", "batch", "resident", "unrelated submission"} {
 		t.Run(trigger, func(t *testing.T) { checkWorkflowStartupScan(t, trigger) })

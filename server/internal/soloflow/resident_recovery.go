@@ -19,7 +19,12 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const soloRecoveryTimeout = 2 * time.Minute
+const (
+	soloRecoveryTimeout = 2 * time.Minute
+	// Startup scans residents before serving bootstrap. A bridge that is
+	// still starting gets another probe on the next periodic sweep.
+	adoptionProbeTimeout = 3 * time.Second
+)
 
 // ErrSoloReconnectPending leaves a restored guest available for another
 // bridge check without requiring another manual resume.
@@ -42,6 +47,7 @@ type ResidentRecovery struct {
 	Busy           func(uint) bool
 	Paused         func(uint)
 	Recovered      func(uint)
+	ResumeFailed   func(string)
 	Drop           func(context.Context, *sandboxrecord.Resident)
 	Language       func(uint) lang.Tag
 	RowLanguage    func(*sandboxrecord.Resident) lang.Tag
@@ -89,10 +95,20 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 		var sb *sandbox.Sandbox
 		sb, err = s.Gateway().AttachNoEnsure(ctx, row.Name)
 		if err == nil {
-			if err := s.recordSoloRecovered(row, sb, false); err != nil {
+			var commitErr error
+			if openingResident(row) {
+				// Adoption found a gateway endpoint, but the original worker
+				// may have exited before the bridge accepted connections.
+				probe, cancel := context.WithTimeout(ctx, adoptionProbeTimeout)
+				commitErr = s.reconnectSolo(probe, row, sb, false)
+				cancel()
+			} else {
+				commitErr = s.recordSoloRecovered(row, sb, false)
+			}
+			if commitErr != nil {
 				// A failed commit is not evidence of a failed guest. Keep
 				// the adoption retryable and never undo a peer's transition.
-				log.Warn().Err(err).Uint("sandbox", row.ID).Msg("Solo recovery observation not committed")
+				log.Warn().Err(commitErr).Uint("sandbox", row.ID).Msg("Solo recovery observation not committed")
 			}
 			return
 		}
@@ -162,7 +178,7 @@ func (s ResidentRecovery) recordSoloRecovered(row *sandboxrecord.Resident, sb *s
 }
 
 func (s ResidentRecovery) recordSoloRecoveryFailure(row *sandboxrecord.Resident, err error) {
-	if errors.Is(err, sandbox.ErrPausePending) {
+	if errors.Is(err, sandbox.ErrPausePending) || errors.Is(err, sandboxapi.ErrRestoreClaimLost) {
 		return
 	}
 	message := s.RenderFailure(s.Language(row.ID), prompts.NewError(prompts.StatusRecoveryPending, prompts.Args{"Detail": err}))
@@ -317,7 +333,7 @@ func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 			continue
 		}
 		if openingResident(&row) {
-			s.Reconcile(ctx, &row, map[string]bool{}, map[string]bool{})
+			wg.Go(func() { s.Reconcile(ctx, &row, map[string]bool{}, map[string]bool{}) })
 			continue
 		}
 		if session, ok := resumes[row.ID]; ok && resumePending(&row, session.ID) {
@@ -352,13 +368,17 @@ func (s ResidentRecovery) retryResume(ctx context.Context, session *models.SoloS
 	ctx, cancel := context.WithTimeout(ctx, soloRecoveryTimeout)
 	defer cancel()
 	if _, err := s.ResumeSolo(ctx, id); err != nil {
-		if errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
-			// Only a successful provider observation proves the snapshot is
-			// gone. A gateway lookup failure must leave the request pending.
-			detail := prompts.NewError(prompts.StatusResumeNoPoint, nil)
+		if errors.Is(err, sandboxapi.ErrSoloSandboxGone) || errors.Is(err, sandboxapi.ErrArchiveChecksum) {
+			// A confirmed loss or checksum mismatch requires user action.
+			// Keep transient gateway and store failures retryable.
+			detail := err
+			if errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
+				detail = prompts.NewError(prompts.StatusResumeNoPoint, nil)
+			}
 			message := s.RenderFailure(session.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": detail}))
-			s.Sessions.RecordResumeFailure(session, message)
-			s.Paused(id)
+			if s.Sessions.RecordResumeFailure(session, message) {
+				s.ResumeFailed(session.ID)
+			}
 			return
 		}
 		// A failed acknowledgement must not turn a restored guest into a

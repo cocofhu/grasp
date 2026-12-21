@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -18,6 +19,9 @@ type Resumer struct {
 
 func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.ResumeTarget, prepare func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error) {
 	status, err := r.Gateway().ProbeStatus(ctx, target.Name)
+	if lost := checkRestore(ctx); lost != nil {
+		return nil, false, lost
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -41,11 +45,12 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 	// A provider pause can turn a read-only attach into a restore. Recheck
 	// ownership before using a recovery point from before the probe.
 	if target.ClaimRestore != nil {
-		release, err := target.ClaimRestore(ctx)
+		owned, release, err := target.ClaimRestore(ctx)
 		if err != nil {
 			return nil, false, err
 		}
 		defer release()
+		ctx = owned
 	}
 	if status == string(models.SandboxObservationNotFound) {
 		if _, saved := target.LatestPoint(); !target.SavedFiles || !saved {
@@ -57,7 +62,15 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 	if target.Solo && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited)) {
 		target.NotifyPaused()
 	}
-	return r.resumeSavedOrStopped(ctx, target, status, prepare)
+	sb, warm, err := r.resumeSavedOrStopped(ctx, target, status, prepare)
+	if err != nil {
+		// A slow verify or preparation can outlive the claim too. Do not
+		// report its failure as the outcome of a replacement attempt.
+		if lost := checkRestore(ctx); lost != nil {
+			return nil, false, lost
+		}
+	}
+	return sb, warm, err
 }
 
 func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.ResumeTarget, status string, prepare func() (sandbox.Spec, error)) (*sandbox.Sandbox, bool, error) {
@@ -88,6 +101,9 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 		prepared = &spec
 		defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
 	}
+	if err := checkRestore(ctx); err != nil {
+		return nil, false, err
+	}
 	release, err := target.Reserve()
 	if err != nil {
 		return nil, false, err
@@ -107,7 +123,15 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 		sb, err = r.Gateway().Resume(ctx, target.Name)
 	}
 	if err == nil && files && hasPoint {
-		err = point.Restore(ctx, sb.RestoreWorkspace)
+		err = point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
+			return sb.RestoreWorkspaceChecked(ctx, archive, checkRestore)
+		})
+	}
+	if lost := checkRestore(ctx); lost != nil {
+		return nil, false, lost
+	}
+	if errors.Is(err, sandboxapi.ErrRestoreClaimLost) {
+		return nil, false, err
 	}
 	if errors.Is(err, sandbox.ErrPausePending) {
 		keepReservation = false // the provider is still saving, no resume admitted
@@ -115,6 +139,9 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target sandboxapi.Res
 	}
 	if err != nil {
 		observed, probeErr := r.Gateway().ProbeStatus(ctx, target.Name)
+		if lost := checkRestore(ctx); lost != nil {
+			return nil, false, lost
+		}
 		stopped := probeErr == nil && (observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited))
 		target.RecordFailure(err, stopped)
 		return nil, false, err

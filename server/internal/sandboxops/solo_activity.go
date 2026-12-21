@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/workspace"
 )
@@ -45,9 +46,21 @@ func SoloTransition(db *gorm.DB, id uint) SoloActivity {
 
 // Claim excludes competing retries while a gateway operation is live.
 func (a SoloActivity) Claim(ctx context.Context) (func(), error) {
-	release, err := a.lock.TryTrack(ctx, a.name)
-	if err == nil && release == nil {
-		return nil, sandbox.ErrPausePending
-	}
+	_, release, err := a.ClaimContext(ctx)
 	return release, err
+}
+
+func (a SoloActivity) ClaimContext(ctx context.Context) (context.Context, func(), error) {
+	owned, release, err := a.lock.TryTrack(ctx, a.name)
+	if err == nil && release == nil {
+		return nil, nil, sandbox.ErrPausePending
+	}
+	return owned, release, err
+}
+
+func checkRestore(ctx context.Context) error {
+	if err := workspace.CheckSandboxActivity(ctx); err != nil {
+		return fmt.Errorf("%w: %w", sandboxapi.ErrRestoreClaimLost, err)
+	}
+	return nil
 }

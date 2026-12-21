@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -81,6 +82,7 @@ func checkExclusiveActivity(t *testing.T, db, peer *gorm.DB) {
 	ctx := t.Context()
 	first, second := NewSandboxCapacityLock(db), NewSandboxCapacityLock(peer)
 	type claim struct {
+		ctx     context.Context
 		release func()
 		err     error
 	}
@@ -89,12 +91,12 @@ func checkExclusiveActivity(t *testing.T, db, peer *gorm.DB) {
 	for _, owner := range []*SandboxCapacityLock{first, second} {
 		go func() {
 			<-start
-			release, err := owner.TryTrack(ctx, "transition.1")
-			results <- claim{release, err}
+			owned, release, err := owner.TryTrack(ctx, "transition.1")
+			results <- claim{owned, release, err}
 		}()
 	}
 	close(start)
-	var winner func()
+	var winner claim
 	for range 2 {
 		got := <-results
 		if got.err != nil {
@@ -102,14 +104,17 @@ func checkExclusiveActivity(t *testing.T, db, peer *gorm.DB) {
 		}
 		if got.release != nil {
 			t.Cleanup(got.release)
-			if winner != nil {
+			if winner.release != nil {
 				t.Error("two owners acquired the same resident")
 			}
-			winner = got.release
+			winner = got
 		}
 	}
-	if winner == nil {
+	if winner.release == nil {
 		t.Fatal("neither control plane acquired the resident")
+	}
+	if err := CheckSandboxActivity(winner.ctx); err != nil {
+		t.Fatal(err)
 	}
 	// A crashed owner stops renewing. Its delayed release must leave
 	// the replacement registration intact.
@@ -117,12 +122,21 @@ func checkExclusiveActivity(t *testing.T, db, peer *gorm.DB) {
 		Update("updated_at", time.Now().Add(-2*activityTTL)).Error; err != nil {
 		t.Fatal(err)
 	}
-	next, err := second.TryTrack(ctx, "transition.1")
+	owned, next, err := second.TryTrack(ctx, "transition.1")
 	if err != nil || next == nil {
 		t.Fatalf("expired registration blocked recovery: %v", err)
 	}
 	defer next()
-	winner()
+	if err := CheckSandboxActivity(winner.ctx); err == nil {
+		t.Fatal("expired owner can still modify the guest")
+	}
+	winner.release()
+	if winner.ctx.Err() == nil {
+		t.Fatal("release did not cancel the worker")
+	}
+	if err := CheckSandboxActivity(owned); err != nil {
+		t.Fatal(err)
+	}
 	if active, err := first.Active(ctx, "transition.1"); err != nil || !active {
 		t.Fatalf("replacement registration lost: %v", err)
 	}
