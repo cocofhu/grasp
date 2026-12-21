@@ -189,18 +189,25 @@ func (s *Service) SendPreview(id, user, text string, images []models.PromptImage
 	return err
 }
 
+// LockWorkspaceAdmission serializes both direct prompts and handoffs with
+// the shared sandbox writer before committing a receipt.
+func (s *Service) LockWorkspaceAdmission(ctx context.Context, sandboxID uint) error {
+	if sandboxID == 0 || s.sbx == nil {
+		return nil
+	}
+	err := s.residentRecords.LockWorkspaceAdmission(ctx, sandboxID)
+	if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		return conversationErr(http.StatusConflict, apperr.SessionBusy, "workspace recovery in progress")
+	}
+	return err
+}
+
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []refapi.ReferenceInput) (int, error) {
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id, chat, version, sandboxID := row.ID, row.ChatID, row.ChatVersion, row.SandboxID
 	turn.CheckAdmission = func(ctx context.Context) error {
-		if sandboxID != 0 && s.sbx != nil {
-			err := s.residentRecords.LockWorkspaceAdmission(ctx, sandboxID)
-			if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
-				return conversationErr(http.StatusConflict, apperr.SessionBusy, "workspace recovery in progress")
-			}
-			if err != nil {
-				return err
-			}
+		if err := s.LockWorkspaceAdmission(ctx, sandboxID); err != nil {
+			return err
 		}
 		ok, err := s.LockChatAdmission(ctx, id, chat, version, sandboxID)
 		if err == nil && !ok {

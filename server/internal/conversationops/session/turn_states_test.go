@@ -44,6 +44,10 @@ func TestTurnStatesAcrossControllers(t *testing.T) {
 			}
 		}
 	}
+	receipt, err := b.MessageReceipt(t.Context(), row.ID, row.UserID, "second")
+	if err != nil || receipt.State != conversationopsapi.ReceiptAccepted || receipt.UserMsgID != second {
+		t.Fatalf("peer receipt = %+v, err = %v", receipt, err)
+	}
 	check(conversationapi.TurnActive, conversationapi.TurnQueued)
 	release()
 	check(conversationapi.TurnSucceeded, conversationapi.TurnSucceeded)

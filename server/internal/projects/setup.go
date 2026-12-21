@@ -71,6 +71,15 @@ func (s *Service) planSetup(ctx context.Context, project store.Project, t *store
 
 const setupLease = 7 * time.Minute
 
+// Renew only jobs planned by the current checkout. A stale or running
+// command from a previous attempt keeps its own deadline.
+func refreshQueuedSetups(jobs []*api.Setup) {
+	now := time.Now().UTC()
+	for _, job := range jobs {
+		job.StartedAt = now
+	}
+}
+
 func setupPending(job *api.Setup) bool {
 	return job != nil && (job.State == api.SetupRunning || job.State == api.SetupQueued)
 }
@@ -83,6 +92,9 @@ func setupActive(repo api.Repo) bool {
 // repeat commands with unknown outcomes. The owner can inspect and retry.
 func exposeSetupProgress(t *store.TaskSpace) {
 	for i, r := range t.Repos {
+		if r.Setup != nil && r.Setup.State == api.SetupQueued && t.CheckoutUntil > time.Now().Unix() {
+			continue
+		}
 		if setupPending(r.Setup) && !setupActive(r) {
 			failed := *r.Setup
 			failed.State = api.SetupFailed
@@ -167,20 +179,23 @@ func (s *Service) setupStep(ctx context.Context, user, projectID, spaceID, repos
 	return s.store.SaveProgress(ctx, &t)
 }
 
-func (s *Service) runSetup(user, projectID, spaceID, repository string, started time.Time) {
-	ctx, cancel := context.WithDeadline(s.setupCtx, started.Add(6*time.Minute))
-	defer cancel()
+func (s *Service) runSetup(user, projectID, spaceID, repository string, queued time.Time) {
+	var started time.Time
 	var tree worktree.Tree
 	var project store.Project
 	var treeErr error
-	err := s.setupStep(ctx, user, projectID, spaceID, repository, started, api.SetupQueued, func(currentProject store.Project, t store.TaskSpace, r *api.Repo) {
+	err := s.setupStep(s.setupCtx, user, projectID, spaceID, repository, queued, api.SetupQueued, func(currentProject store.Project, t store.TaskSpace, r *api.Repo) {
 		project = currentProject
 		tree, treeErr = treeOf(currentProject, t, *r)
+		started = time.Now().UTC()
+		r.Setup.StartedAt = started
 		r.Setup.State = api.SetupRunning
 	})
 	if err != nil {
 		return
 	}
+	ctx, cancel := context.WithDeadline(s.setupCtx, started.Add(6*time.Minute))
+	defer cancel()
 	var result worktree.SetupResult
 	script := project.SetupScripts[repository]
 	if treeErr != nil {

@@ -28,6 +28,9 @@ func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key stri
 	first.turn.HandoffContextID = new(row.ContextID)
 	return queue.AdmitFirst(row.ID, &first.turn, func(save func(context.Context) error) error {
 		err := publish(ctx, row.UserID, loc, func(txCtx context.Context) error {
+			if err := s.Records.LockWorkspaceAdmission(txCtx, row.SandboxID); err != nil {
+				return err
+			}
 			if err := s.Records.LockHandoffSource(txCtx, first.source); err != nil {
 				return err
 			}

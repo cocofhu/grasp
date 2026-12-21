@@ -25,6 +25,7 @@ import (
 
 type records interface {
 	Load(string) (*conversationapi.Session, error)
+	LockWorkspaceAdmission(context.Context, uint) error
 	LockHandoffSource(context.Context, *conversationapi.Session) error
 	CreateSessionWithKey(context.Context, string, *conversationapi.Session) error
 	SaveHandoffMessage(context.Context, *conversationapi.Session, string, string) error

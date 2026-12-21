@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
@@ -258,6 +259,9 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 }
 
 func retiredWorker(err error) bool {
+	if problem, ok := errors.AsType[*apperr.Error](err); ok && problem.Code == apperr.SessionNotFound {
+		return true
+	}
 	return errors.Is(err, turnqueue.ErrQueueReplaced) || errors.Is(err, gorm.ErrRecordNotFound)
 }
 
@@ -301,7 +305,17 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	s := c.svc
 	row, err := s.Load(c.id)
 	if err != nil {
+		if retiredWorker(err) {
+			return true, err
+		}
 		return false, errors.Join(gateway.ErrResumePending, err)
+	}
+	owned, err := s.runtime.PendingStore().StillOwnsTurn(c.id, q.ID, q.Claim)
+	if err != nil {
+		return false, errors.Join(gateway.ErrResumePending, err)
+	}
+	if !owned {
+		return true, turnqueue.ErrQueueReplaced
 	}
 	if row.Status != models.ConversationStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
 		return true, c.settleLostTurn(ctx, q)

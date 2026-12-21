@@ -8,7 +8,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
@@ -185,5 +188,57 @@ func TestStopCancelsSetupAndWaitsForSandboxRelease(t *testing.T) {
 	sp, err := f.service.RetrySetup(t.Context(), "alice", f.root.ID, child.ID, api.SetupInput{RepositoryID: "web"})
 	if err != nil || sp.Repos[0].Setup.State != api.SetupRunning || calls.Load() != 2 {
 		t.Fatalf("interrupted attempt was not fenced: %+v %v", sp, err)
+	}
+}
+
+type delayedCheckout struct {
+	worktree.Client
+	duration time.Duration
+	calls    atomic.Int32
+}
+
+func (c *delayedCheckout) PrepareWorktree(ctx context.Context, in worktree.CheckoutInput) (worktree.CheckoutResult, error) {
+	if in.RepoDir != "web" {
+		time.Sleep(c.duration)
+	}
+	return worktree.CheckoutResult{BaseSHA: strings.Repeat("a", 40), Branch: in.Branch}, ctx.Err()
+}
+
+func (c *delayedCheckout) PopulateWorktree(context.Context, worktree.Tree) (worktree.SetupResult, error) {
+	return worktree.SetupResult{}, nil
+}
+
+func (c *delayedCheckout) RunWorktreeSetup(context.Context, worktree.Tree, string) (worktree.SetupResult, error) {
+	c.calls.Add(1)
+	return worktree.SetupResult{}, nil
+}
+
+func TestSetupDeadlineStartsAfterOtherCheckouts(t *testing.T) {
+	// Cover both the six-minute execution timeout and seven-minute lease.
+	for _, delay := range []time.Duration{195 * time.Second, 4 * time.Minute} {
+		t.Run(delay.String(), func(t *testing.T) {
+			f := newFixture(t, "web", "api", "extra")
+			f.configure("echo init")
+			synctest.Test(t, func(t *testing.T) {
+				sb := &delayedCheckout{Client: f.sb, duration: delay}
+				acquire := func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
+					return sb, func() {}, nil
+				}
+				svc := projects.New(f.db, f.repositories, acquire, nil)
+				defer svc.Stop()
+				sp, err := svc.CreateSpace(t.Context(), "alice", f.root.ID, api.SpaceInput{
+					Name: "Demo", RequestID: uuid.NewString(),
+					Repos: []api.Pick{{RepositoryID: "web"}, {RepositoryID: "api"}, {RepositoryID: "extra"}},
+				})
+				if err != nil || !sp.Ready || sp.Repos[0].Setup == nil || sp.Repos[0].Setup.State != api.SetupQueued {
+					t.Fatalf("initial setup state: %+v, %v", sp, err)
+				}
+				synctest.Wait()
+				got, err := svc.RetrySetup(t.Context(), "alice", f.root.ID, sp.ID, api.SetupInput{RepositoryID: "web"})
+				if err != nil || sb.calls.Load() != 1 || got.Repos[0].Setup.State != api.SetupSucceeded {
+					t.Fatalf("setup calls=%d workspace=%+v err=%v", sb.calls.Load(), got, err)
+				}
+			})
+		})
 	}
 }

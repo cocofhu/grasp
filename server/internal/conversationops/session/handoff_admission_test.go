@@ -5,14 +5,42 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
+
+func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	agent := newRestoreChat(false)
+	s.SetChatterForTest(agent)
+	ctx := t.Context()
+	if err := s.residentRecords.AcquireWorkspace(ctx, source.SandboxID, "peer", true, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"requestId": "handoff-save", "prompt": "review", "agentName": source.AgentName}
+	_, err := s.WorkspaceTools().Execute(ctx, source.ID, source.ToolToken, "agent_handoff", args)
+	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != apperr.SessionBusy {
+		t.Fatalf("expected retryable admission conflict: %v", err)
+	}
+	assertSettledHandoffRows(t, s.db, 0)
+	if err := s.residentRecords.ReleaseWorkspace(ctx, source.SandboxID, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	target := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	waitFor(t, "handoff after save", s.findQueue(target.TargetSessionID).Idle)
+	if retry := runWorkspaceTool(t, s, source, "agent_handoff", args); retry != target {
+		t.Fatalf("retry changed target: %+v / %+v", retry, target)
+	}
+	assertCompletedHandoff(t, s, target.TargetSessionID, source.UserID, "review", agent.seen())
+}
 
 func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) {
 	for _, tc := range []struct {

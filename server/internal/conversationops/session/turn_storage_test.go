@@ -111,7 +111,8 @@ func newSiblingController(t *testing.T, owner *Service) (*Service, *SandboxServi
 	original := owner.sbx.(*conversationFixtureResident).SandboxService
 	sb := NewSandboxService(owner.db, original.Manager(), conversationFixtureAgentCatalog(owner), nil, SandboxOptions{
 		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: 1,
-		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
+		BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
+		ModelBinding: sandboxTestModelResolver,
 	}, ledgertest.Writer(owner.db))
 	s := New(owner.db, sb, owner.agents, owner.repositories)
 	s.SetProjects(owner.projects, sb)

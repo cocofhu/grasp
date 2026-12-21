@@ -106,6 +106,11 @@ func TestDoNotReplayAmbiguousSteeringOrCorruptTurns(t *testing.T) {
 	if err != nil || len(turns) != 2 || !turns[0].ResumeStartedAt.Equal(start) || turns[1].ID != "next" {
 		t.Fatalf("restored %+v %v", turns, err)
 	}
+	// A legacy waiter is safe to prepare even after a second restart.
+	// An unmarked active operation must remain observation-only.
+	if turns[0].Preparing || !turns[1].Preparing || !turns[1].RecoverInput {
+		t.Fatalf("unexpected preparation markers: active=%+v waiter=%+v", turns[0], turns[1])
+	}
 	unavailable := errors.New("unknown outcome")
 	rt.ports.ResumeStart = func(string, string) (time.Time, error) { return time.Time{}, unavailable }
 	if _, err := rt.interruptedTurns("one", []turnqueue.PendingTurn{{Payload: []byte(`{"ID":"active"}`), Started: true}}); !errors.Is(err, unavailable) {

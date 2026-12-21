@@ -422,6 +422,9 @@ func (r *Runtime[C]) interruptedTurns(id string, stored []turnqueue.PendingTurn)
 			if settled {
 				continue
 			}
+		} else if q.HandoffContextID == nil && !q.Command.ChangesContext() {
+			// A waiter from an older process has not been activated yet.
+			q.Preparing = true
 		}
 		// An active input may briefly be a waiter again during takeover.
 		// Recheck even then, after the replacement claim is durable.
@@ -508,7 +511,7 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 		return nil
 	}
 	// A different controller may have admitted work since our startup scan.
-	// Removing an undispatched handoff fences its owner's dispatch checkpoint.
+	// Removing an undispatched input fences its owner's dispatch checkpoint.
 	// If dispatch won the race, only the attached worker can confirm a stop.
 	return r.clearDeferredLocked(id, func(started bool, payload []byte) (bool, error) {
 		var q Turn

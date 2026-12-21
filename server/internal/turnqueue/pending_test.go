@@ -202,6 +202,9 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 		t.Fatalf("k1 turns = %+v", first)
 	}
 	enqueued := first[1].EnqueuedAt
+	if owned, err := store.StillOwnsTurn("k1", "a", "other"); err != nil || owned {
+		t.Fatalf("a different claim owns the active turn: %v, %v", owned, err)
+	}
 
 	time.Sleep(20 * time.Millisecond)
 	if err := persist(&storedItem{ID: "b", Text: "two"}, true, []*storedItem{{ID: "c"}}); err != nil {
@@ -296,5 +299,8 @@ func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 	}
 	if sessions, keys, err := nilStore.Load(); sessions != nil || keys != nil || err != nil {
 		t.Fatal("nil store load must be empty")
+	}
+	if owned, err := nilStore.StillOwnsTurn("k", "x", "claim"); err != nil || owned {
+		t.Fatal("nil store must have no active claim")
 	}
 }

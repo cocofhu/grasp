@@ -406,6 +406,9 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		return api.Space{}, err
 	}
 	ready := installed(spaces)
+	// The project mutation keeps setup workers from claiming their jobs
+	// during checkout. Keep the new jobs queued until the batch finishes.
+	var queued []*api.Setup
 	for i := range t.Repos {
 		r := &t.Repos[i]
 		if r.Ready || len(retry) > 0 && !retry[r.RepositoryID] {
@@ -429,7 +432,11 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			if r.Ready {
 				ready[r.RepositoryID] = true
 				s.planSetup(ctx, project, t, r, sb)
+				if r.Setup != nil && r.Setup.State == api.SetupQueued {
+					queued = append(queued, r.Setup)
+				}
 			}
+			refreshQueuedSetups(queued)
 			t.Ready = complete(t)
 		}); err != nil {
 			return api.Space{}, err

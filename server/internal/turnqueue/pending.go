@@ -381,11 +381,23 @@ func (p *PendingStore) HasAnyPending(keys []string) (bool, error) {
 	return n > 0, err
 }
 
-// Check the same activation token used by the FIFO in the transaction
-// that settles the transcript. A retired worker must leave its successor alone.
+// StillOwnsTurn checks whether an observer should keep reconnecting. A
+// subsequent write must still lock and verify the claim in its transaction.
+func (p *PendingStore) StillOwnsTurn(sessionID, turnID, claim string) (bool, error) {
+	if !p.enabled() {
+		return false, nil
+	}
+	return ownsTurn(p.db, sessionID, turnID, claim)
+}
+
+// OwnsTurn locks the activation token in the transaction settling the transcript.
 func OwnsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {
+	return ownsTurn(tx.Clauses(clause.Locking{Strength: "UPDATE"}), sessionID, turnID, claim)
+}
+
+func ownsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {
 	var pending turnqueueschema.ChatPendingTurn
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("payload").Where("session_id = ? AND id = ? AND started = ?", sessionID, turnID, true).Take(&pending).Error
+	err := tx.Select("payload").Where("session_id = ? AND id = ? AND started = ?", sessionID, turnID, true).Take(&pending).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}
