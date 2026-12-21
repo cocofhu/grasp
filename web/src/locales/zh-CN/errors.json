@@ -197,6 +197,7 @@
     "request_failed": "服务端未能完成请求。",
     "request_invalid": "请求无效。",
     "resource_not_found": "找不到请求的资源。",
+    "sandbox_backup_too_large": "工作区压缩备份超过上限，沙箱仍在运行。可在沙箱终端运行 /opt/grasp-runtime/current/scripts/retained-worktrees.py 查看保留工作树占用，或联系管理员检查 sandbox_backup.max_bytes。",
     "sandbox_bridge_not_ready": "沙箱已启动但会话服务尚未就绪：{detail}",
     "sandbox_busy": "沙箱内仍有未结束的 Agent 回合，确认会排在它后面无法执行；请中止当前回合后再确认",
     "sandbox_capacity_unavailable": "沙箱容量信息暂不可用。",

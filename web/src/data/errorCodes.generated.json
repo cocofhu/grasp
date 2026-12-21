@@ -201,6 +201,7 @@
   "request_failed",
   "request_invalid",
   "resource_not_found",
+  "sandbox_backup_too_large",
   "sandbox_bridge_not_ready",
   "sandbox_busy",
   "sandbox_capacity_unavailable",

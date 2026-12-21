@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -32,7 +34,12 @@ func (s *Service) keepRecoveryPoints() int {
 }
 
 func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
-	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID, row.WorkspaceLeases.Writer))
+	err := s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID, row.WorkspaceLeases.Writer))
+	if errors.Is(err, archive.ErrTooLarge) {
+		return apperr.Wrap(err, http.StatusConflict, apperr.SandboxBackupTooLarge,
+			"The workspace backup exceeds sandbox_backup.max_bytes. The sandbox is still running. Check retained worktrees with /opt/grasp-runtime/current/scripts/retained-worktrees.py before retrying.", nil)
+	}
+	return err
 }
 
 func (s *Service) verifyRecoveryPoint(ctx context.Context, point sandboxrecord.RecoveryPoint) error {

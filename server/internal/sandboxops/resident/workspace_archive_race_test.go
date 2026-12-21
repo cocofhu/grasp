@@ -13,10 +13,12 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/internal/sandboxops/archive"
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
@@ -294,4 +296,37 @@ func TestOldRunnerNeverReceivesDestructiveFileStop(t *testing.T) {
 	}
 	f.fg.LegacyStop = false
 	f.stop(t)
+}
+
+func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {
+	f := newStopFixture(t)
+	id := f.recovery(t).ID
+	live, restored, _ := installArchiveGuest(t)
+	rel := filepath.Join(".grasp-spaces", ".retained", archiveSpaceID, "repo", "late-edit")
+	draft := filepath.Join(live, rel)
+	if err := os.MkdirAll(filepath.Dir(draft), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(draft, []byte("only copy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	small, err := archive.NewLocal(t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.sbx.SetBackupStore(small)
+	err = f.sbx.Stop(t.Context(), id)
+	var coded *apperr.Error
+	if !errors.Is(err, archive.ErrTooLarge) || !errors.As(err, &coded) || coded.Code != apperr.SandboxBackupTooLarge {
+		t.Fatalf("unexpected stop error: %v", err)
+	}
+	if f.recovery(t).Status != models.SandboxStatusRunning {
+		t.Fatal("released a workspace without a usable backup")
+	}
+	f.sbx.SetBackupStore(f.store)
+	f.stop(t)
+	f.resume(t)
+	if got, err := os.ReadFile(filepath.Join(restored, rel)); err != nil || string(got) != "only copy" {
+		t.Fatalf("late edit after restore: %q %v", got, err)
+	}
 }

@@ -197,6 +197,7 @@
     "request_failed": "The server could not complete the request.",
     "request_invalid": "The request is invalid.",
     "resource_not_found": "The requested resource was not found.",
+    "sandbox_backup_too_large": "The compressed workspace exceeds the backup limit. The sandbox is still running. Run /opt/grasp-runtime/current/scripts/retained-worktrees.py in its terminal to check disk usage, or ask an administrator to review sandbox_backup.max_bytes.",
     "sandbox_bridge_not_ready": "The sandbox started but its session service is not ready yet: {detail}",
     "sandbox_busy": "An Agent turn is still running in the sandbox, so a confirmation would wait behind it. Stop that turn before confirming.",
     "sandbox_capacity_unavailable": "Sandbox capacity information is unavailable.",

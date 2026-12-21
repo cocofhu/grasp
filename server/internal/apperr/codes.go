@@ -208,6 +208,7 @@ const (
 	RequestInvalid                 Code = "request_invalid"
 	ResourceNotFound               Code = "resource_not_found"
 
+	SandboxBackupTooLarge        Code = "sandbox_backup_too_large"
 	SandboxBridgeNotReady        Code = "sandbox_bridge_not_ready"
 	SandboxBusy                  Code = "sandbox_busy"
 	SandboxCapacityUnavailable   Code = "sandbox_capacity_unavailable"
@@ -486,6 +487,7 @@ var codes = []Code{
 	RequestInvalid,
 	ResourceNotFound,
 
+	SandboxBackupTooLarge,
 	SandboxBridgeNotReady,
 	SandboxBusy,
 	SandboxCapacityUnavailable,
