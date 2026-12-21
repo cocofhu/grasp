@@ -42,6 +42,7 @@ type ResidentOpening struct {
 	WorkflowToken func(context.Context, string) (string, error)
 	MCPEndpoint   func() string
 	RepositoryURL func([]models.SessionRepo) string
+	TrackLaunch   func(context.Context, string) (func(), error)
 	// Admit reserves row, or returns a previously admitted workflow resident.
 	Admit    func(row *sandboxrecord.Resident, workflow bool, bind func(context.Context, uint) error) (*sandboxrecord.Resident, error)
 	Activate func(string, *models.AgentCapabilities, lang.Tag)
@@ -96,8 +97,20 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 	row := &sandboxrecord.Resident{
 		ModelBindingFingerprint: modelFingerprint, GitBindingsFingerprint: gitFingerprint,
 		Name: name, Profile: profile, Purpose: models.SandboxPurposeSolo, Status: models.SandboxStatusCreating,
-		RunID: runID, Token: token, ThreadID: sessionID, RepoURL: s.RepositoryURL(snapshots), Repos: snapshots,
+		RecoveryPhase: models.SandboxRecoveryPhasePreparing,
+		RunID:         runID, Token: token, ThreadID: sessionID, RepoURL: s.RepositoryURL(snapshots), Repos: snapshots,
 	}
+	// Publish ownership before admission. Only a new reservation transfers
+	// that ownership to the background worker.
+	release, err := s.TrackLaunch(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	prior, err := s.Admit(row, opts.RunID != "", opts.Bind)
 	if err != nil {
 		return nil, err
@@ -128,6 +141,10 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 	}
 	log.Info().Str("name", name).Str("profile", profile).Str("session", sessionID).
 		Int("repos", len(snapshots)).Uint("id", id).Msg("solo sandbox creating")
-	go s.Start(start)
+	go func(done func()) {
+		defer done()
+		s.Start(start)
+	}(release)
+	release = nil
 	return row, nil
 }

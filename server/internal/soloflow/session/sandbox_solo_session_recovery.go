@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/soloflow"
 )
 
@@ -135,12 +136,26 @@ func (s *SoloService) onSandboxGone(sandboxID uint) {
 // ReconcileSandboxReferences repairs dangling bindings left by older startup
 // reconciliation, even when there is no sandbox row left to invoke its hook.
 func (s *SoloService) ReconcileSandboxReferences() {
-	for _, row := range s.StartupSessions() {
+	rows, err := s.StartupSessions()
+	if err != nil {
+		s.retryReferences.Store(true)
+		return
+	}
+	ctx := context.Background()
+	for _, row := range rows {
 		if row.SandboxID == 0 {
+			active, err := sandboxops.SoloRestart(s.db, row.ID, row.Restarts).Active(ctx)
+			if err != nil || active {
+				s.retryReferences.Store(true)
+				continue
+			}
 			if row.RunID != nil {
 				// OpenWorkflow can still adopt a reservation left by an older
 				// server. A failed lookup cannot rule out that reservation.
-				prior, err := s.residentRecords.WorkflowResident(context.Background(), *row.RunID, row.ID)
+				prior, err := s.residentRecords.WorkflowResident(ctx, *row.RunID, row.ID)
+				if err != nil {
+					s.retryReferences.Store(true)
+				}
 				if err != nil || prior != nil {
 					continue
 				}
@@ -151,7 +166,9 @@ func (s *SoloService) ReconcileSandboxReferences() {
 			continue
 		}
 		exists, err := s.residentRecords.HasResident(row.SandboxID)
-		if err == nil && !exists {
+		if err != nil {
+			s.retryReferences.Store(true)
+		} else if !exists {
 			s.onSandboxGone(row.SandboxID)
 		}
 	}

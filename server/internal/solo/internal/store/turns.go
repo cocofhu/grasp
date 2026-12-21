@@ -47,8 +47,16 @@ func (s *Records) SaveUserMessage(sessionID string, input UserTurn, started time
 	if err != nil {
 		return user, err
 	}
-	s.connection().Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &started)
+	s.touchTurn(sessionID, started)
 	return user, nil
+}
+
+// Queued turns can be persisted before resume completes. Preserve the
+// resume timestamp until the worker has settled this attempt.
+func (s *Records) touchTurn(id string, at time.Time) {
+	s.connection().Model(&models.SoloSession{}).
+		Where("id = ? AND status <> ? AND (last_active_at IS NULL OR last_active_at < ?)", id, models.SoloStatusStarting, at).
+		Update("last_active_at", &at)
 }
 
 func (s *Records) RecordSoloPromptFailure(turnID, message string) {
@@ -103,7 +111,6 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	if out.Status == models.SoloMessageStatusOK && out.NoticeBefore != "" {
 		db.Model(&models.SoloSession{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "")
 	}
-	now := time.Now()
-	db.Model(&models.SoloSession{}).Where("id = ?", sessionID).Update("last_active_at", &now)
+	s.touchTurn(sessionID, time.Now())
 	return persistErr
 }

@@ -51,6 +51,9 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 	}).Retry
 	routes := s.residentRoutes(sandboxRows, soloflow.NewResidentRouteRecords(db, sandboxRows, soloRows))
 	recovery := soloflow.ResidentRecovery{
+		LaunchActive: func(ctx context.Context, name string) (bool, error) {
+			return sandboxops.SoloLaunch(db, name).Active(ctx)
+		},
 		Records: sandboxRows, Sessions: soloRows, Closed: errSoloClosed, Stopped: errSoloStopped,
 		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.ensureRunningLocked,
 		Lock: s.lockSoloRecovery, Busy: func(id uint) bool { return s.soloBusy != nil && s.soloBusy(id) },
@@ -59,6 +62,9 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 		BridgeOverride: func() func(context.Context, *sandbox.Sandbox) error { return s.soloBridgeReady },
 	}
 	open := soloflow.ResidentOpening{
+		TrackLaunch: func(ctx context.Context, name string) (func(), error) {
+			return sandboxops.SoloLaunch(db, name).Track(ctx)
+		},
 		FindAgent: routes.FindAgent, Effective: s.effectiveAgent, Bindings: s.currentBindingFingerprints,
 		Select: func(agent agentapi.Agent, configurationID string) (agentapi.Agent, error) {
 			return visitmodel.SelectConfiguration(db, agent, configurationID)

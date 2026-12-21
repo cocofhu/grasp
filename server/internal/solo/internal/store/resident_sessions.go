@@ -80,11 +80,11 @@ func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models
 
 // StartupSessions includes restarts interrupted before admission but leaves
 // initial workflow openings to OpenWorkflow.
-func (s *Records) StartupSessions() []models.SoloSession {
+func (s *Records) StartupSessions() ([]models.SoloSession, error) {
 	var rows []models.SoloSession
-	s.connection().Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
-		Or("status = ? AND sandbox_id = 0 AND restarts > 0", models.SoloStatusStarting).Find(&rows)
-	return rows
+	err := s.connection().Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
+		Or("status = ? AND sandbox_id = 0 AND restarts > 0", models.SoloStatusStarting).Find(&rows).Error
+	return rows, err
 }
 
 func (s *Records) MarkResidentGone(id string, sandboxID uint, message string) bool {

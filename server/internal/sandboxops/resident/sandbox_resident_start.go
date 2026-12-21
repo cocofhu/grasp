@@ -2,7 +2,6 @@ package resident
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
@@ -20,7 +19,6 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 )
 
 // agentContainerExtra carries the launch knobs of Solo agent containers.
@@ -54,18 +52,12 @@ func (s *Service) beginResidentLaunch(ctx context.Context, id uint, name string)
 		return false, err
 	}
 	defer unlock()
-	row, err := sandboxrecords.NewRecords(s.db).Get(id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
-	}
-	if err != nil {
+	ok, err := sandboxrecords.NewRecords(s.db).BeginLaunch(ctx, id, name)
+	if !ok {
 		return false, err
 	}
-	if row.Name != name || row.Status != models.SandboxStatusCreating || row.CleanupPending {
-		return false, nil
-	}
-	_, busy := s.launching.LoadOrStore(id, struct{}{})
-	return !busy, nil
+	s.launching.Store(id, struct{}{})
+	return true, nil
 }
 
 func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) {
@@ -132,6 +124,11 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 		acp.Close()
 		sb.Destroy(context.Background())
 		_ = os.RemoveAll(home)
+		if err != nil {
+			// A failed compensating delete still needs the correlation name.
+			fail(err)
+			return
+		}
 		if extra.Resident {
 			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_removed")
 			if extra.OnFail != nil {

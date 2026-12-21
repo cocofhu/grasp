@@ -56,6 +56,9 @@ func (s *Records) MarkSoloStarting(row *models.SoloSession, now time.Time) (bool
 	}
 	result := sessionVersion(s.connection(), &stopped).
 		Updates(map[string]any{"status": models.SoloStatusStarting, "error": "", "last_active_at": &now})
+	if result.Error == nil && result.RowsAffected != 0 {
+		row.LastActiveAt = &now
+	}
 	return result.RowsAffected != 0, result.Error
 }
 
@@ -114,16 +117,22 @@ func (s *Records) CompleteStop(row *models.SoloSession) {
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
 }
 
+// A second resume can reuse both the sandbox and the restart count after
+// the recovery hook publishes running, before the first worker returns.
+func (s *Records) resumeAttempt(row *models.SoloSession) *gorm.DB {
+	return sessionBinding(s.connection(), row).Where(map[string]any{"last_active_at": row.LastActiveAt})
+}
+
 func (s *Records) CompleteResume(row *models.SoloSession, rebuildContext bool) {
 	updates := map[string]any{"status": models.SoloStatusRunning, "error": ""}
 	if rebuildContext {
 		updates["resume_context_pending"] = true
 	}
-	sessionBinding(s.connection(), row).Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
+	s.resumeAttempt(row).Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 		Updates(updates)
 }
 
 func (s *Records) RecordResumeFailure(row *models.SoloSession, message string) {
-	sessionBinding(s.connection(), row).Where("status = ?", models.SoloStatusStarting).
+	s.resumeAttempt(row).Where("status = ?", models.SoloStatusStarting).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": message})
 }

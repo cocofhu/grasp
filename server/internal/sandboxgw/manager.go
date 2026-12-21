@@ -838,6 +838,29 @@ func (m *Manager) ListManaged(ctx context.Context) ([]GWSandbox, error) {
 	return owned, nil
 }
 
+// CorrelatedID resolves a provisional name only within this installation.
+// An ambiguous or unavailable list cannot authorize deletion or adoption.
+func (m *Manager) CorrelatedID(ctx context.Context, name string) (string, error) {
+	if m.gw == nil || name == "" {
+		return "", fmt.Errorf("sandbox gateway or correlation name is missing")
+	}
+	rows, err := m.ListManaged(ctx)
+	if err != nil {
+		return "", err
+	}
+	var id string
+	for _, row := range rows {
+		if row.Labels[cfNameLabel] != name {
+			continue
+		}
+		if id != "" || row.ID == "" {
+			return "", fmt.Errorf("ambiguous sandbox correlation for %q", name)
+		}
+		id = row.ID
+	}
+	return id, nil
+}
+
 // ListStatuses returns an id→status map for all approving-managed sandboxes.
 func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 	all, err := m.ListManaged(ctx)

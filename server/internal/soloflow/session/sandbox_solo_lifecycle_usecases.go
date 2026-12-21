@@ -61,7 +61,7 @@ func (s *SoloService) Resume(ctx context.Context, id, user string) (*SoloSession
 	err = soloflow.ResumeSession(row.Status, soloflow.ResumeSteps{
 		ServicesAvailable: s.sbx != nil && s.agents != nil,
 		CheckAgent:        func() error { return s.checkLifecycleAgent(row.AgentName) },
-		MarkStarting:      func(now time.Time) (bool, error) { return s.MarkSoloStarting(row, now) },
+		MarkStarting:      func(now time.Time) (bool, error) { return s.MarkSoloStarting(&snapshot, now) },
 		Publish:           func() { s.publishStatus(id) },
 		Finish:            func() { s.finishResume(snapshot) },
 	})
@@ -148,11 +148,22 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 		s.retryRestartFailure(restartAttempt{row.ID, row.UserID, row.Restarts}) {
 		row.Status = models.SoloStatusError
 	}
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	err = soloflow.RestartSession(ctx, soloLifecycleTarget(row), soloflow.RestartSteps{
 		CheckAgent:  func() error { return s.checkLifecycleAgent(row.AgentName) },
 		Destroy:     func(ctx context.Context) error { return s.releaseInactive(ctx, row) },
 		HasDialogue: func() bool { return s.HasDialogue(id) },
 		RecordRestart: func(now time.Time, hasDialogue bool) error {
+			// Register before exposing an unbound restart to other processes.
+			release, err = sandboxops.SoloRestart(s.db, id, row.Restarts+1).Track(ctx)
+			if err != nil {
+				return err
+			}
 			if err := s.SaveSoloRestart(ctx, row, hasDialogue, now); err != nil {
 				return err
 			}

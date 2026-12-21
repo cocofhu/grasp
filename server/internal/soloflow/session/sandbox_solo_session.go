@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/sandboxops"
@@ -140,7 +141,8 @@ type SoloService struct {
 	workflowLocks [64]sync.Mutex
 	workflowTools WorkflowTools
 	// failedRestarts retains only failed status writes until recovery or a user retry.
-	failedRestarts sync.Map // restartAttempt -> failure text
+	failedRestarts  sync.Map // restartAttempt -> failure text
+	retryReferences atomic.Bool
 
 	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex

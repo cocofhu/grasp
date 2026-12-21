@@ -82,3 +82,48 @@ func TestSoloLaunchCancellationBeforeSavingProviderID(t *testing.T) {
 		t.Fatal("reservation retained after cleanup")
 	}
 }
+
+func TestSoloCleanupRequiresUniqueOwnedGuest(t *testing.T) {
+	s, ds, row := reserveSoloLaunch(t)
+	ctx := t.Context()
+	if err := s.db.Model(&row).Updates(map[string]any{
+		"recovery_phase": models.SandboxRecoveryPhaseLaunching, "cleanup_pending": true,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"first", "second", "peer"} {
+		ds.fg.Seed(id)
+		ds.fg.SetLabel(id, sandbox.CorrelationNameKey(), row.Name)
+	}
+	ds.fg.SetLabel("peer", "grasp.managed", "another-installation")
+	s.RetryRecoveryCleanup(ctx)
+	if _, err := s.Get(row.ID); err != nil || !ds.fg.Has("first") || !ds.fg.Has("second") || !ds.fg.Has("peer") {
+		t.Fatal("ambiguous correlation discarded a guest or its reservation")
+	}
+	ds.fg.SetStatus("second", "")
+	s.RetryRecoveryCleanup(ctx)
+	if _, err := s.Get(row.ID); err == nil || ds.fg.Has("first") || !ds.fg.Has("peer") {
+		t.Fatal("cleanup did not target exactly the owned guest")
+	}
+}
+
+func TestSoloInterruptedLaunchRetriesAdoption(t *testing.T) {
+	s, ds, row := reserveSoloLaunch(t)
+	ctx := t.Context()
+	if err := s.db.Model(&row).Update("recovery_phase", models.SandboxRecoveryPhaseLaunching).Error; err != nil {
+		t.Fatal(err)
+	}
+	ds.fg.Seed("owned")
+	ds.fg.SetLabel("owned", sandbox.CorrelationNameKey(), row.Name)
+	ds.fg.FailList = true
+	s.ReconcileOnStartup(ctx, nil)
+	if current, err := s.Get(row.ID); err != nil || current.CleanupPending || current.Name != row.Name {
+		t.Fatalf("lost reservation during outage: %+v, %v", current, err)
+	}
+	ds.fg.FailList = false
+	s.RecoverSoloSandboxes(ctx)
+	current, err := s.Get(row.ID)
+	if err != nil || current.Name != "owned" || current.RecoveryPhase != models.SandboxRecoveryPhaseUnset || current.Status != models.SandboxStatusRunning {
+		t.Fatalf("did not recover the original guest: %+v, %v", current, err)
+	}
+}

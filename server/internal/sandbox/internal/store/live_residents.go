@@ -47,8 +47,9 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 }
 
 func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where("purpose = ? AND status NOT IN ?", models.SandboxPurposeSolo,
-		[]string{string(models.SandboxStatusRunning), string(models.SandboxStatusCreating), string(models.SandboxStatusPulling)}))
+	return readResidents(s.connection().Where("purpose = ? AND (status NOT IN ? OR recovery_phase IN ?)", models.SandboxPurposeSolo,
+		[]models.SandboxStatus{models.SandboxStatusRunning, models.SandboxStatusCreating, models.SandboxStatusPulling},
+		[]models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseLaunching}))
 }
 
 func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
@@ -56,7 +57,13 @@ func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
 }
 
 func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) error {
-	return s.connection().Model((*models.Sandbox)(row)).Update("name", name).Error
+	result := s.connection().Model(&models.Sandbox{}).
+		Where("id = ? AND name = ? AND cleanup_pending = ?", row.ID, row.Name, false).
+		Updates(map[string]any{"name": name, "recovery_phase": models.SandboxRecoveryPhaseUnset})
+	if result.Error == nil && result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return result.Error
 }
 
 func (s *Records) RecordSoloRecovered(id uint, endpoint sandboxapi.ResidentEndpoint) error {

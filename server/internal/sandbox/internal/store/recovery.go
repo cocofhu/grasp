@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -114,6 +115,28 @@ func (s *Records) ReconcileRecovery(id uint, previous models.SandboxStatus, kind
 	}).Error
 }
 
+// BeginLaunch competes with cancellation before any gateway request. A
+// launching reservation may own a guest under a different name.
+func (s *Records) BeginLaunch(ctx context.Context, id uint, name string) (bool, error) {
+	result := s.db.For(ctx).Model(&models.Sandbox{}).
+		Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ?", id, name, models.SandboxStatusCreating, false).
+		Where("recovery_phase IN ?", []models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseUnset}).
+		Update("recovery_phase", models.SandboxRecoveryPhaseLaunching)
+	return result.RowsAffected == 1, result.Error
+}
+
+// BeginOpeningRemoval prevents direct destruction from racing a launch or
+// ID adoption on another control plane after it read the reservation.
+func (s *Records) BeginOpeningRemoval(ctx context.Context, row *sandboxrecord.Resident) error {
+	result := s.db.For(ctx).Model(&models.Sandbox{}).
+		Where("id = ? AND name = ? AND recovery_phase = ?", row.ID, row.Name, row.RecoveryPhase).
+		Updates(map[string]any{"cleanup_pending": true, "status": models.SandboxStatusDeleting})
+	if result.Error == nil && result.RowsAffected == 0 {
+		return errors.New("sandbox reservation changed during removal")
+	}
+	return result.Error
+}
+
 func (s *Records) FailStart(id uint, message string, at time.Time) error {
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
 		"status": models.SandboxStatusError, "error": message, "cleanup_pending": true, "updated_at": at,
@@ -122,6 +145,7 @@ func (s *Records) FailStart(id uint, message string, at time.Time) error {
 
 func (s *Records) CompleteStart(id uint, name, home string, endpoint sandboxapi.ResidentEndpoint, modelFingerprint, gitFingerprint string, at time.Time) (bool, error) {
 	result := s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
+		"recovery_phase":            models.SandboxRecoveryPhaseUnset,
 		"model_binding_fingerprint": modelFingerprint, "git_bindings_fingerprint": gitFingerprint,
 		"status": models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
 		"code_server_port": endpoint.CodeServerPort, "error": "", "home_dir": home,

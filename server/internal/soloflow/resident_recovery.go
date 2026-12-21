@@ -29,6 +29,7 @@ type ResidentRecovery struct {
 	Stopped  error
 
 	Gateway        func() *sandbox.Manager
+	LaunchActive   func(context.Context, string) (bool, error)
 	Get            func(uint) (*sandboxrecord.Resident, error)
 	EnsureRunning  func(context.Context, uint) (*sandbox.Sandbox, bool, error)
 	EnsureLocked   func(context.Context, uint) (*sandbox.Sandbox, bool, error)
@@ -46,11 +47,28 @@ type ResidentRecovery struct {
 // Reconcile only observes on boot. Cold resumes run after HTTP is
 // serving bootstrap/MCP, before the persisted message queues are restored.
 func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resident, tracked, correlated map[string]bool) {
+	tracked[row.Name], correlated[row.Name] = true, true
+	if openingResident(row) {
+		active, err := s.LaunchActive(ctx, row.Name)
+		if err != nil || active {
+			return
+		}
+		// Completion may have committed since the scan. Only recover the
+		// exact reservation whose owner has disappeared.
+		fresh, err := s.Records.Get(row.ID)
+		if err != nil || fresh.CleanupPending || fresh.Name != row.Name || fresh.RecoveryPhase != row.RecoveryPhase {
+			return
+		}
+		if row.RecoveryPhase == models.SandboxRecoveryPhasePreparing {
+			// BeginLaunch must commit before Create can reach the gateway.
+			s.Drop(ctx, row)
+			return
+		}
+	}
 	if s.soloSessionClosed(row) {
 		s.Drop(ctx, row)
 		return
 	}
-	tracked[row.Name], correlated[row.Name] = true, true
 	if s.soloSessionStopped(row) {
 		return // resumed only on request; a missing resource is restored from backup
 	}
@@ -58,18 +76,17 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 	if sandbox.GatewayRecordMissing(err) {
 		// A process can exit after Create but before adopting the gateway id.
 		// Find the correlated resident instead of treating it as an orphan.
-		managed, listErr := s.Gateway().ListManaged(ctx)
-		if listErr == nil {
-			for _, candidate := range managed {
-				if candidate.Labels[sandbox.CorrelationNameKey()] == row.Name {
-					if updateErr := s.Records.AdoptResidentName(row, candidate.ID); updateErr == nil {
-						row.Name = candidate.ID
-						tracked[row.Name] = true
-						status, err = s.Gateway().ProbeStatus(ctx, row.Name)
-					}
-					break
-				}
+		actual, listErr := s.Gateway().CorrelatedID(ctx, row.Name)
+		if listErr == nil && actual != "" {
+			if updateErr := s.Records.AdoptResidentName(row, actual); updateErr != nil {
+				return
 			}
+			row.Name = actual
+			tracked[row.Name] = true
+			status, err = s.Gateway().ProbeStatus(ctx, row.Name)
+		} else if listErr == nil && row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching {
+			s.Drop(ctx, row)
+			return
 		}
 	}
 	if err == nil && status == string(models.SandboxObservationNotFound) {
@@ -184,9 +201,12 @@ func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxrecord
 	return nil
 }
 
-// RecoverSoloSandboxes retries residents whose recovery was deferred. Active
-// creation owns creating/pulling rows and has not necessarily adopted a gateway
-// id yet. Startup reconciliation marks interrupted creation for recovery.
+func openingResident(row *sandboxrecord.Resident) bool {
+	return row.RecoveryPhase == models.SandboxRecoveryPhasePreparing || row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching
+}
+
+// RecoverSoloSandboxes retries residents whose recovery was deferred,
+// including launches whose owner was still registered at startup.
 // Run once before restoring queues, then periodically; failures never become TTLs.
 func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 	rows, err := s.Records.SoloRecovering()
@@ -200,6 +220,10 @@ func (s ResidentRecovery) RecoverSoloSandboxes(ctx context.Context) {
 			return
 		}
 		if row.CleanupPending || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
+			continue
+		}
+		if openingResident(&row) {
+			s.Reconcile(ctx, &row, map[string]bool{}, map[string]bool{})
 			continue
 		}
 		// Successful idle saves stay asleep until explicit access or a durable

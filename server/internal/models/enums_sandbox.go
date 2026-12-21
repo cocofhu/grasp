@@ -72,13 +72,15 @@ const (
 	SandboxRecoveryKindSnapshot SandboxRecoveryKind = "snapshot"
 )
 
-// SandboxRecoveryPhase is the archive or release step in Sandbox.RecoveryPhase.
+// SandboxRecoveryPhase is the durable step of a launch, archive or release.
 //
 //grasp:enum
 type SandboxRecoveryPhase string
 
 const (
 	SandboxRecoveryPhaseUnset     SandboxRecoveryPhase = ""
+	SandboxRecoveryPhasePreparing SandboxRecoveryPhase = "preparing"
+	SandboxRecoveryPhaseLaunching SandboxRecoveryPhase = "launching"
 	SandboxRecoveryPhaseArchiving SandboxRecoveryPhase = "archiving"
 	SandboxRecoveryPhaseReleasing SandboxRecoveryPhase = "releasing"
 )

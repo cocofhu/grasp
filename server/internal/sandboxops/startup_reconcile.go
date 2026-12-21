@@ -28,6 +28,9 @@ type StartupReconciler struct {
 // Solo sessions recover their own active turns. Historical workflow
 // sandboxes can supply diagnostic logs, but no new work is sent to them.
 func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
+	// Admission commits before Create. Take the gateway snapshot first so
+	// a concurrent launch can never appear only on the gateway side.
+	managed, listErr := s.Gateway().ListManaged(ctx)
 	rows, err := s.Records.StartupResidents()
 	if err != nil {
 		return
@@ -48,6 +51,9 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
 		}
 		if row.CleanupPending || row.RecoveryKind != models.SandboxRecoveryKindUnset || len(row.RecoveryPoints) > 0 || row.Status == models.SandboxStatusStopped || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
 			tracked[row.Name] = true
+			if row.Purpose == models.SandboxPurposeSolo {
+				protectedCorr[row.Name] = true
+			}
 			continue
 		}
 		if row.Purpose == models.SandboxPurposeRun {
@@ -57,8 +63,7 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
 		s.ReconcileSolo(ctx, row, tracked, protectedCorr)
 	}
 	// Recycle managed gateway sandboxes with no surviving local Name (g1.3).
-	managed, err := s.Gateway().ListManaged(ctx)
-	if err != nil {
+	if listErr != nil {
 		return
 	}
 	corrKey := sandbox.CorrelationNameKey()

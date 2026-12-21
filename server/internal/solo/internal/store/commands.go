@@ -14,11 +14,14 @@ import (
 func (s *Records) WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error {
 	return s.connection().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row models.SoloSession
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_id").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("context_id", "status", "last_active_at").
 			Where("id = ? AND status IN ?", sessionID, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).Take(&row).Error; err != nil {
 			return err
 		}
-		updates := map[string]any{"context_reset_pending": change.Pending, "last_active_at": &started}
+		updates := map[string]any{"context_reset_pending": change.Pending}
+		if row.Status == models.SoloStatusRunning && (row.LastActiveAt == nil || row.LastActiveAt.Before(started)) {
+			updates["last_active_at"] = &started
+		}
 		status := models.SoloMessageStatusContextCompact
 		if change.NewContext {
 			status = models.SoloMessageStatusContextNew
