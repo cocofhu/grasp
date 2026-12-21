@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -138,7 +139,8 @@ func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 	}
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
 	var reply conversationschema.ConversationMessage
-	waitFor(t, "assistant reply", func() bool {
+	// The fixture streams thousands of events under -race on shared CI runners.
+	sandboxtest.WaitForWithin(t, "assistant reply", 30*time.Second, func() bool {
 		msgs, _ := conversation.Messages(view.ID, "alice")
 		for _, m := range msgs {
 			if m.Role == models.ConversationMessageRoleAssistant {

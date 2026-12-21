@@ -12,7 +12,13 @@ import (
 
 func WaitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	WaitForWithin(t, what, 8*time.Second, cond)
+}
+
+// WaitForWithin allows a larger budget for fixtures that stream thousands of events.
+func WaitForWithin(t *testing.T, what string, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
