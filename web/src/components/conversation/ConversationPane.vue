@@ -517,12 +517,12 @@ async function setKeepAlive(value: boolean) {
 
 const toolbar = computed<ConversationToolbarContext>(() => ({
   surface: 'conversation',
-  widgets: [sandboxInfoToolbarEntry],
+  widgets: historyOnly.value ? [] : [sandboxInfoToolbarEntry],
   workspace: !embedded && repos.value.length ? {
     target: { kind: 'conversation', id: props.sessionId },
-    revision: status.value + ':' + sandboxId.value + ':' + (latestChangeTurn.value || ''),
+    revision: historyOnly.value ? 'archived' : status.value + ':' + sandboxId.value + ':' + (latestChangeTurn.value || ''),
   } : undefined,
-  sandboxInfo: session.value ? {
+  sandboxInfo: session.value && !historyOnly.value ? {
     session: session.value,
     busy: busy.value,
     queued: queued.value.length,
@@ -586,7 +586,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :session-id="props.sessionId"
       :session-name="title"
       :artifacts="resources?.artifacts"
-      :toolbar="historyOnly ? undefined : toolbar"
+      :toolbar="toolbar"
       :chat-only="!!embedded || historyOnly"
       split-drawer
       remember-artifact-panel
@@ -594,7 +594,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       class="conversation-workspace min-h-0 min-w-0 flex-1"
     >
       <template v-if="!embedded && historyOnly && session" #actions>
-        <!-- Retained history has no sandbox or workspace toolbar. -->
+        <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu :key="session.id" v-slot="{ close }" test-id="conversation-options">
           <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
         </OptionsMenu>

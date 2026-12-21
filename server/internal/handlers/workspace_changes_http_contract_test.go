@@ -199,3 +199,39 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn.h.Changes = nil
 	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, conversationPath, nil), "changes_unavailable", http.StatusServiceUnavailable, "")
 }
+
+func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
+	hn := newHarness(t)
+	module := changestest.NewModule(hn.db)
+	hn.h.Changes = module.Reader()
+	hn.sandboxService().SetWorkspaceChanges(module.Bind)
+	service := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = service
+	seedWorkspaceChangesHTTPContract(t, hn)
+	const path = "/api/conversations/changes-conversation/changes"
+	const file = "/conversation-current/files/changed-text"
+	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, path, nil), "conversation_ready", http.StatusOK, changesPrivateCache)
+	if err := hn.db.Model(&conversationschema.Conversation{}).Where("space_id = ?", "shared").
+		Update("status", models.ConversationStatusClosed).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RetireWorkspaceSessions(t.Context(), "admin", "project", []string{"shared"}, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+		t.Error("retained history tried to contact a guest")
+		return nil, errors.New("unexpected live request")
+	}))
+	resp := hn.do(http.MethodGet, path, nil)
+	var view struct {
+		CanRefresh *bool               `json:"canRefresh"`
+		Snapshot   struct{ ID string } `json:"snapshot"`
+	}
+	if resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &view) != nil ||
+		view.CanRefresh == nil || *view.CanRefresh || view.Snapshot.ID != "conversation-current" {
+		t.Fatalf("invalid archived list: %d %s", resp.Code, resp.Body.String())
+	}
+	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, path+file, nil), "conversation_file", http.StatusOK, changesPrivateCache)
+	requireWorkspaceChangesContract(t, hn.do(http.MethodPost, path+"/refresh", nil), "refresh_blocked", http.StatusConflict, changesPrivateCache)
+	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, "/api/conversations/changes-hidden/changes"+file, nil), "session_not_found", http.StatusNotFound, "")
+}

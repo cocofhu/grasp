@@ -21,11 +21,7 @@ func (h *Handlers) ConversationWorkspaceChanges(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if session.WorkspaceDeleted {
-		writeError(c, changesapi.ErrUnavailable)
-		return
-	}
-	h.serveWorkspaceChanges(c, capture.SpaceScope(session.SpaceID, session.ID, session.Repos), true)
+	h.serveWorkspaceChanges(c, capture.SpaceScope(session.SpaceID, session.ID, session.Repos), !session.WorkspaceDeleted)
 }
 
 func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope, live bool) {

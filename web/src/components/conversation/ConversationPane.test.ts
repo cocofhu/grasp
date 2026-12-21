@@ -949,9 +949,28 @@ describe('ConversationPane', () => {
     statusState.value = 'running'
   })
 
-  it('shows retained history with deletion available and no sandbox or restart controls', async () => {
+  it.skipIf(withoutWorkspaceChanges)('keeps the saved changes entry for a retained repository without sandbox actions', async () => {
+    const previous = sessionState.value
+    sessionState.value = {
+      ...previous, status: 'closed', workspaceDeleted: true,
+      repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
+    }
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="workspace-changes"]').exists()).toBe(true)
+      for (const id of ['sandbox-info-toggle', 'conversation-restart', 'conversation-panel-toggle', 'conversation-resource-toggle']) {
+        expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+      }
+    } finally {
+      wrapper.unmount()
+      sessionState.value = previous
+    }
+  })
+
+  it('shows retained history without repositories with deletion available and no sandbox or restart controls', async () => {
     const initial = sessionState.value
-    sessionState.value = { ...initial, status: 'closed', workspaceDeleted: true }
+    sessionState.value = { ...initial, status: 'closed', workspaceDeleted: true, repos: [] }
     statusState.value = 'closed'
     turns.value = [turn('u:1', 'user', 'Saved request')]
     const wrapper = mountPane(pages, {
