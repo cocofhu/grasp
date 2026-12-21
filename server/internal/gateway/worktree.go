@@ -78,6 +78,29 @@ func (s *Sandbox) CheckoutReceipt(ctx context.Context, in worktree.CheckoutInput
 	return out, err
 }
 
+// WorktreePreflight only inspects the live checkout. Link repairs and Git
+// catalog installation belong to the restored copy.
+func (s *Sandbox) WorktreePreflight() worktree.Validator { return worktreePreflight{s} }
+
+type worktreePreflight struct{ sandbox *Sandbox }
+
+func (p worktreePreflight) ValidateWorktrees(ctx context.Context, trees []worktree.Tree) error {
+	if len(trees) == 0 {
+		return nil
+	}
+	var result struct{ Checked *int }
+	if err := p.sandbox.worktreeCommand(ctx, "preflight", trees, &result); err != nil {
+		return err
+	}
+	if result.Checked == nil || *result.Checked < 0 || *result.Checked > len(trees) {
+		return errors.New("invalid worktree preflight result")
+	}
+	if *result.Checked < len(trees) {
+		return &worktree.InvalidCheckout{Index: *result.Checked}
+	}
+	return nil
+}
+
 func (s *Sandbox) ValidateWorktrees(ctx context.Context, trees []worktree.Tree) error {
 	if len(trees) == 0 {
 		return nil

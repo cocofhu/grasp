@@ -88,8 +88,17 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 			}
 			return sandboxops.ReclaimWorkspace{
 				Activity: sb.RuntimeActivity,
-				Save:     func(ctx context.Context) error { return s.saveWorkspace(ctx, row, sb) },
-				Archive:  func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
+				Preflight: func(ctx context.Context) error {
+					if row.ProjectID == nil || s.validateWorkspace == nil {
+						return nil
+					}
+					if err := s.validateWorkspace(ctx, row.ProjectOwner, *row.ProjectID, sb.WorktreePreflight()); err != nil {
+						return fmt.Errorf("cannot stop project. Check workspace directories and branches before retrying: %w", err)
+					}
+					return nil
+				},
+				Save:    func(ctx context.Context) error { return s.saveWorkspace(ctx, row, sb) },
+				Archive: func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
 				Recheck: func(ctx context.Context, idleSince time.Time) error {
 					return s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly)
 				},

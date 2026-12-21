@@ -181,12 +181,20 @@ def linked(base, row, repair=False, receipt=None, parent=None, retained=False):
     return tree
 
 
-def validate(trees):
-    for row in trees:
-        if not row["repo"]:
-            space(row["space"])
-            continue
-        linked(base_repo(row), row, repair=True)
+def validate(trees, *, repair):
+    for index, row in enumerate(trees):
+        try:
+            if not row["repo"]:
+                space(row["space"])
+                continue
+            linked(base_repo(row), row, repair=repair)
+        except Failure:
+            if repair:
+                raise
+            # The server supplies the directory and expected branch from
+            # its own catalog. Only return the position of the failed check.
+            return dict(checked=index)
+    return dict(checked=len(trees))
 
 
 def resolve_commit(repo, ref):
@@ -509,6 +517,10 @@ def publish_merge(base, source, target, snapshot):
     # its own symbolic HEAD and its branch are both pinned during publish.
     with prepared_ref(source, "verify HEAD " + tip):
         with prepared_ref(target, f"update {ref} {new or old} {old}"):
+            # A restored archive has new inodes. Likewise, read-tree -i
+            # leaves newly linked files without cached stat data. Refresh
+            # that data without staging edits before read-tree -u checks it.
+            git(target, "update-index", "--refresh")
             require(not dirty(source) and not dirty(target), "dirty")
             require(branch(source) == snapshot["branch"] and branch(target) == snapshot["targetBranch"]
                     and commit(source) == tip and commit(target) == old, "stale")
@@ -534,7 +546,8 @@ def run():
     require(ROOT.is_absolute() and ROOT != Path("/"))
     data = request["data"]
     operations = {"prepare": prepare, "checkoutReceipt": checkout_receipt,
-                  "validate": validate, "catalog": catalog,
+                  "validate": lambda trees: validate(trees, repair=True),
+                  "preflight": lambda trees: validate(trees, repair=False), "catalog": catalog,
                   "setup": inspect_setup, "runSetup": run_setup, "remove": remove_worktrees,
                   "review": lambda pair: compare(pair, False), "merge": lambda pair: compare(pair, True)}
     return operations[request["operation"]](data)

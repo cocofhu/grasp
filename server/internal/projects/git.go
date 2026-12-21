@@ -2,7 +2,11 @@ package projects
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"path"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
 	"github.com/cocofhu/grasp/internal/worktree"
@@ -20,8 +24,8 @@ func treeOf(project store.Project, space store.TaskSpace, member api.Repo) (work
 	return tree, nil
 }
 
-// Validate checks every successful checkout, including successful members of
-// partial groups. It never clones or checks out over recovered changes.
+// Validate checks every successful checkout before release and on recovery,
+// including successful members of partial groups.
 func (s *Service) Validate(ctx context.Context, user, projectID string, sb worktree.Validator) error {
 	if sb == nil {
 		return unavailable()
@@ -55,17 +59,36 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 		}
 	}
 	if err := sb.ValidateWorktrees(ctx, checks); err != nil {
-		return err
+		return checkoutError(checks, err)
+	}
+	// A live preflight never changes the running sandbox's Git catalog.
+	credentials, restoring := sb.(worktree.Credentials)
+	if !restoring {
+		return nil
 	}
 	// Startup supplies credentials for the initial clones. A cold restore
 	// also needs repositories that were added through subsequent workspaces.
 	ready := installed(spaces)
 	for _, sp := range spaces {
 		if sp.ID == project.DefaultSpaceID && len(ready) > len(sp.Repos) {
-			return s.refreshGit(ctx, project, sb, ready, "")
+			return s.refreshGit(ctx, project, credentials, ready, "")
 		}
 	}
 	return nil
+}
+
+func checkoutError(trees []worktree.Tree, err error) error {
+	var invalid *worktree.InvalidCheckout
+	if !errors.As(err, &invalid) || invalid.Index < 0 || invalid.Index >= len(trees) {
+		return err
+	}
+	tree := trees[invalid.Index]
+	if tree.SpaceID == "" || tree.RepoDir == "" || tree.Branch == "" {
+		return err
+	}
+	return apperr.Wrap(err, http.StatusConflict, apperr.SandboxCheckoutMismatch,
+		"check the workspace directory and branch before stopping the sandbox",
+		map[string]any{"path": path.Join(memberDir, tree.SpaceID, tree.RepoDir), "branch": tree.Branch})
 }
 
 func (s *Service) pair(ctx context.Context, project store.Project, spaceID string, in api.ReviewInput) (worktree.Pair, error) {

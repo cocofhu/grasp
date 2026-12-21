@@ -177,6 +177,48 @@ func TestProjectBridgeRejectsMisboundDirectories(t *testing.T) {
 	}
 }
 
+func TestInvalidCheckoutKeepsProjectRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failAt   int
+		snapshot bool
+	}{
+		{"before archive", 1, false},
+		{"changed during archive", 2, false},
+		{"before snapshot", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newStopFixture(t)
+			if tc.snapshot {
+				f.fg.Driver = "e2b"
+			}
+			id := f.row(t).SandboxID
+			rejected := errors.New("unexpected branch")
+			checks := 0
+			f.sbx.SetProjectValidator(func(_ context.Context, user, project string, sb worktree.Validator) error {
+				if _, writable := sb.(worktree.Credentials); writable || user != "alice" || project != "project" {
+					t.Fatal("expected read-only validation of the live project")
+				}
+				checks++
+				if checks == tc.failAt {
+					return rejected
+				}
+				return nil
+			})
+			if err := f.sbx.Stop(t.Context(), id); !errors.Is(err, rejected) {
+				t.Fatalf("expected preflight rejection, got %v", err)
+			}
+			row := f.recovery(t)
+			if checks != tc.failAt || row.Status != models.SandboxStatusRunning || f.exec.archives != tc.failAt-1 {
+				t.Fatalf("checks=%d state=%v archives=%d", checks, row.Status, f.exec.archives)
+			}
+			if err := f.sbx.Stop(t.Context(), id); err != nil || f.recovery(t).Status != models.SandboxStatusStopped {
+				t.Fatalf("stop after repair: %v", err)
+			}
+		})
+	}
+}
+
 func TestProjectValidatorRunsBeforePublishingRecovery(t *testing.T) {
 	f := newStopFixture(t)
 	saved := f.stop(t)

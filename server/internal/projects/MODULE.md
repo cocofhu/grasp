@@ -34,7 +34,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   all chat IDs, workspace IDs and titles in the selected subtree, including
   hidden descendants, without waking a sandbox. DeleteSpace asks the
   conversation owner to check active sessions and handle retained history.
-- Validate checks restored Git metadata before resuming agents.
+- Validate checks directories and Git metadata before release and again before resuming agents. The live check is read-only. Recovery can repair worktree links and refresh credentials.
 
 ## Allowed dependencies
 

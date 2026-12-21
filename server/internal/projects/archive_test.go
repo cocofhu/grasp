@@ -2,15 +2,49 @@ package projects_test
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects/api"
 )
+
+func TestPreflightRequiresRecoverableWorktrees(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "work"})
+	dir := f.path(child.ID, "web")
+	preflight := func() error {
+		return f.service.Validate(t.Context(), "alice", f.root.ID, f.sb.WorktreePreflight())
+	}
+	draft := filepath.Join(dir, "price.txt")
+	write(t, draft, "in progress")
+	f.git(dir, "switch", "-c", "experiment")
+	checkBlocked := func(wantBranch string) {
+		t.Helper()
+		var problem *apperr.Error
+		err := preflight()
+		if !errors.As(err, &problem) || problem.Status != http.StatusConflict || problem.Code != apperr.SandboxCheckoutMismatch ||
+			problem.Params["path"] != ".grasp-spaces/"+child.ID+"/web" || problem.Params["branch"] != child.Repos[0].Branch {
+			t.Fatalf("missing checkout repair information: %+v", err)
+		}
+		if f.git(dir, "branch", "--show-current") != wantBranch {
+			t.Fatal("preflight changed the checkout")
+		}
+	}
+	checkBlocked("experiment")
+	f.git(dir, "switch", "--detach", "HEAD")
+	checkBlocked("")
+	f.git(dir, "switch", child.Repos[0].Branch)
+	if err := preflight(); err != nil || read(t, draft) != "in progress" {
+		t.Fatalf("a recoverable local edit must survive: %v", err)
+	}
+}
 
 func TestColdRestorePreservesGitRefsMatchingCacheNames(t *testing.T) {
 	for _, branch := range []string{"fix/ordinary", "fix/node_modules", "__pycache__/feature"} {

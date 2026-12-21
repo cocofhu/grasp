@@ -22,8 +22,8 @@ import (
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
-// SetProjectValidator wires the Git owner into cold restore before the first
-// command can run on the new guest.
+// SetProjectValidator checks the live project before release and the restored
+// checkout before the first command can run on the new guest.
 func (s *Service) SetProjectValidator(validate func(context.Context, string, string, worktree.Validator) error) {
 	s.validateWorkspace = validate
 }

@@ -11,11 +11,16 @@ type Credentials interface {
 	RefreshProjectGit(context.Context, []hostingapi.GitCredential) error
 }
 
-// Validator checks recovered trees and refreshes credentials for their remotes.
+// Validator checks all managed checkouts. A live preflight only has read
+// access. A restored sandbox also implements Credentials for new remotes.
 type Validator interface {
-	Credentials
 	ValidateWorktrees(context.Context, []Tree) error
 }
+
+// InvalidCheckout identifies the first tree that failed a live preflight.
+type InvalidCheckout struct{ Index int }
+
+func (*InvalidCheckout) Error() string { return "workspace checkout failed validation" }
 
 type Checkout interface {
 	Credentials

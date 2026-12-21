@@ -200,6 +200,7 @@
     "sandbox_bridge_not_ready": "沙箱已启动但会话服务尚未就绪：{detail}",
     "sandbox_busy": "沙箱内仍有未结束的 Agent 回合，确认会排在它后面无法执行；请中止当前回合后再确认",
     "sandbox_capacity_unavailable": "沙箱容量信息暂不可用。",
+    "sandbox_checkout_mismatch": "沙箱仍在运行。请在终端检查工作区 {path}，确认当前分支为 {branch} 后再停止沙箱。",
     "sandbox_destroy_busy": "沙箱正在执行任务，无法销毁",
     "sandbox_id_invalid": "沙箱 ID 无效。",
     "sandbox_id_required": "请指定沙箱 ID。",

@@ -211,6 +211,7 @@ const (
 	SandboxBridgeNotReady        Code = "sandbox_bridge_not_ready"
 	SandboxBusy                  Code = "sandbox_busy"
 	SandboxCapacityUnavailable   Code = "sandbox_capacity_unavailable"
+	SandboxCheckoutMismatch      Code = "sandbox_checkout_mismatch"
 	SandboxDestroyBusy           Code = "sandbox_destroy_busy"
 	SandboxIDInvalid             Code = "sandbox_id_invalid"
 	SandboxIDRequired            Code = "sandbox_id_required"
@@ -486,6 +487,7 @@ var codes = []Code{
 	SandboxBridgeNotReady,
 	SandboxBusy,
 	SandboxCapacityUnavailable,
+	SandboxCheckoutMismatch,
 	SandboxDestroyBusy,
 	SandboxIDInvalid,
 	SandboxIDRequired,

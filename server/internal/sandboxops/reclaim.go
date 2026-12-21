@@ -14,10 +14,11 @@ const sandboxSaveTimeout = 60 * time.Minute
 
 // ReclaimWorkspace is the attached workspace used to prepare a release.
 type ReclaimWorkspace struct {
-	Activity func(context.Context) (bool, error)
-	Save     func(context.Context) error
-	Archive  func(context.Context)
-	Recheck  func(context.Context, time.Time) error
+	Activity  func(context.Context) (bool, error)
+	Preflight func(context.Context) error
+	Save      func(context.Context) error
+	Archive   func(context.Context)
+	Recheck   func(context.Context, time.Time) error
 }
 
 // ReclaimRelease owns the effects tied to an existing release attempt.
@@ -73,6 +74,10 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	if kind == models.SandboxRecoveryKindFiles && !target.HasBackup() {
 		return errors.New("workspace backup storage is unavailable")
 	}
+	// Reject an unrestorable checkout while the owner can still fix it.
+	if err := workspace.Preflight(ctx); err != nil {
+		return err
+	}
 	if err := target.BeginSave(string(kind)); err != nil {
 		return err
 	}
@@ -80,6 +85,10 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	defer cancel()
 	if kind == models.SandboxRecoveryKindFiles {
 		err = workspace.Save(ctx)
+		// A terminal can switch branches during a long archive.
+		if err == nil {
+			err = workspace.Preflight(ctx)
+		}
 	}
 	if err == nil {
 		workspace.Archive(ctx)

@@ -204,6 +204,7 @@
   "sandbox_bridge_not_ready",
   "sandbox_busy",
   "sandbox_capacity_unavailable",
+  "sandbox_checkout_mismatch",
   "sandbox_destroy_busy",
   "sandbox_id_invalid",
   "sandbox_id_required",
