@@ -18,9 +18,11 @@ type turnSteerer interface {
 func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uint, text string, images []models.PromptImage, claim func() bool) turnqueue.SteerResult {
 	st, _ := s.chat.(turnSteerer)
 	if s.env != nil && s.chat == nil {
-		if client := s.env.SessionClient(sessionID); client != nil {
-			st = sessionSteerer{client}
+		client := s.env.SessionClient(sessionID)
+		if client == nil {
+			return turnqueue.SteerDeferred
 		}
+		st = sessionSteerer{client}
 	}
 	if st == nil || id == 0 {
 		return turnqueue.SteerRejected

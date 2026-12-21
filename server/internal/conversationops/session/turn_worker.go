@@ -369,8 +369,6 @@ type conversationTurnPrep struct {
 	resumeID  string
 	sandboxID uint
 	row       *conversationapi.Session
-	// switched reports that alignment restarted the coding agent.
-	switched bool
 	// noticeBefore is the model notice an earlier turn left in place.
 	noticeBefore string
 	execution    *models.ChatExecution
@@ -391,7 +389,6 @@ func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, start
 	c.mu.Lock()
 	c.sandboxID = sandboxID
 	c.mu.Unlock()
-	c.setPhase(ConversationPhaseRunning)
 
 	for {
 		prep, err = c.bindTurn(ctx, sandboxID, started)
@@ -402,13 +399,12 @@ func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, start
 	if err != nil {
 		return prep, ctx.Err() != nil, err
 	}
-	if prep.switched {
-		// The switch reconnected the agent, which may steer differently.
-		c.publishPhase()
-	}
 	c.mu.Lock()
 	c.execution = prep.execution
 	c.mu.Unlock()
+	// A steer cannot interrupt a prompt still waiting for its agent binding.
+	// Publish the capability of the newly bound client with the running phase.
+	c.setPhase(ConversationPhaseRunning)
 	if prep.execution != nil {
 		c.publishExecution(turnID, prep.execution)
 	}
@@ -441,7 +437,6 @@ func (c *conversationChat) bindTurn(ctx context.Context, sandboxID uint, started
 		return prep, err
 	}
 	s.SaveOpeningEnvironment(row.ID, sources)
-	prep.switched = selection.ModelID(row) != selection.AppliedModelID(row) || selection.ConfigurationID(row) != selection.AppliedConfigurationID(row) || effort != row.AppliedReasoningEffort || row.CurrentServiceTier != row.AppliedServiceTier
 	return prep, s.RememberAppliedRoute(row.ID, selection.ConfigurationID(row), selection.ModelID(row), effort, row.CurrentServiceTier)
 }
 

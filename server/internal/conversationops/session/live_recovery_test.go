@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,7 +21,59 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
+
+func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
+	var mu sync.Mutex
+	var ops []string
+	original, _ := sandboxtest.ACPServerFramesOnChat(t, func(raw []byte) {
+		var msg struct{ OpID string }
+		if err := json.Unmarshal(raw, &msg); err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		ops = append(ops, strings.TrimPrefix(msg.OpID, "g-"))
+		mu.Unlock()
+	}, map[string]any{"type": "prompt_done", "stopReason": "end_turn"})
+	defer original.Close()
+	var entered atomic.Bool
+	proceed := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(proceed) })
+	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/chat-bindings/") {
+			entered.Store(true)
+			<-proceed
+		}
+		original.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer bridge.Close()
+	defer unblock()
+	s, row := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
+	send := func(text string) string {
+		t.Helper()
+		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ack.UserMsgID
+	}
+	first := send("first")
+	waitFor(t, "binding", entered.Load)
+	second := send("second")
+	if out, err := s.SteerQueued(t.Context(), row.ID, row.UserID, second); err != nil || out != turnqueue.SteerOutcomeNext {
+		t.Fatalf("steer %q: %v", out, err)
+	}
+	unblock()
+	waitFor(t, "queue drained", s.findQueue(row.ID).Idle)
+	messages, err := s.Messages(row.ID, row.UserID)
+	mu.Lock()
+	defer mu.Unlock()
+	if err != nil || len(messages) != 4 || messages[1].Status != models.ConversationMessageStatusOK ||
+		messages[3].Status != models.ConversationMessageStatusOK || !slices.Equal(ops, []string{first, second}) {
+		t.Fatalf("delivered %v, want [%s %s], history length=%d err=%v", ops, first, second, len(messages), err)
+	}
+}
 
 func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 	original, _ := sandboxtest.ACPServer(t)
