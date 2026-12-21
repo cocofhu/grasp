@@ -140,6 +140,9 @@ type Config[T any] struct {
 	// once with a marked copy of item immediately before delivery. If it
 	// returns false, do not offer the item. The session reports the error.
 	SteerTurn func(ctx context.Context, active, item T, claim func(T) bool) SteerResult
+	// RecordJoined stages an acknowledged delivery for the next queue write.
+	// It runs under the persistence lock and must not perform I/O.
+	RecordJoined func(T)
 	// ErrorExtra (optional) adds fields to the error frame for a failed turn,
 	// e.g. a machine-readable code. Its keys override message/interrupted.
 	ErrorExtra func(err error) map[string]any

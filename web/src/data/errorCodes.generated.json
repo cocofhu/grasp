@@ -249,6 +249,7 @@
   "stats_range_invalid",
   "stats_timezone_invalid",
   "stats_window_invalid",
+  "steer_delivery_unknown",
   "team_setup_invalid",
   "team_setup_not_found",
   "team_unavailable",

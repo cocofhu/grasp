@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
@@ -267,5 +269,47 @@ func assertRestoredPrompts(t *testing.T, got, want []string) {
 		if !strings.HasSuffix(got[i], text) {
 			t.Fatalf("restored %v, want %v", got, want)
 		}
+	}
+}
+
+func TestJoinedInlineSteerSurvivesReceiptFailure(t *testing.T) {
+	for _, outage := range []string{"first three writes", "until drain"} {
+		t.Run(outage, func(t *testing.T) {
+			owner, row := readySource(t)
+			peer, _ := newSiblingController(t, owner)
+			chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 2), reply: make(chan gateway.SteerStatus, 2)}
+			defer chat.release()
+			owner.SetChatterForTest(chat)
+			var failed atomic.Int32
+			var healthy atomic.Bool
+			if err := owner.db.Callback().Update().Before("gorm:update").Register("test:receipt-offline", func(tx *gorm.DB) {
+				if tx.Statement.Schema == nil || tx.Statement.Schema.Name != "ChatReceipt" || healthy.Load() {
+					return
+				}
+				if outage == "until drain" || failed.Load() < 3 {
+					failed.Add(1)
+					_ = tx.AddError(errors.New("receipt offline"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := owner.SendWithReferences(row.ID, row.UserID, "first", nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "running", chat.started)
+			input := conversationopsapi.TurnInput{Text: "extra", ClientMessageID: "repeat", Steer: true}
+			chat.reply <- gateway.SteerDelivered
+			result, err := owner.SubmitSteer(t.Context(), row.ID, row.UserID, input)
+			healthy.Store(true)
+			if result != turnqueue.SteerOutcomeJoined || failed.Load() < 3 {
+				t.Fatalf("first result=%q error=%v failed writes=%d", result, err, failed.Load())
+			}
+			chat.release()
+			waitFor(t, "drain", owner.findQueue(row.ID).Idle)
+			got, err := peer.SubmitSteer(t.Context(), row.ID, row.UserID, input)
+			if err != nil || got != turnqueue.SteerOutcomeJoined || len(chat.offered) != 1 || chat.count() != 1 {
+				t.Fatalf("peer retry=%q error=%v offers=%d prompts=%d", got, err, len(chat.offered), chat.count())
+			}
+		})
 	}
 }

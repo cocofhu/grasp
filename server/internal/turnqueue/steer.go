@@ -228,6 +228,11 @@ func (s *Session[T]) applySteerLocked(id string, idx int, item T, result SteerRe
 	if result == SteerJoined {
 		// The Agent already consumed this item. Keep it out of the worker
 		// even if checkpointing this irreversible delivery needs a retry.
+		if s.cfg.RecordJoined != nil {
+			s.persistMu.Lock()
+			s.cfg.RecordJoined(item)
+			s.persistMu.Unlock()
+		}
 		s.queue = remaining
 		return SteerOutcomeJoined, nil
 	}

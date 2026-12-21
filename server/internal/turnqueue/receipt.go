@@ -37,6 +37,35 @@ func (p *PendingStore) Receipt(ctx context.Context, sessionID, requestID, digest
 	return row.TurnID, nil
 }
 
+type joinedReceipt struct{ requestID, turnID string }
+
+// RecordJoined belongs to a single fenced FIFO. Another steer cannot be
+// delivered before its own durable claim flushes any previous decision.
+func (p *PendingStore) RecordJoined(requestID, turnID string) {
+	if p != nil && p.fenced && requestID != "" {
+		p.joined = &joinedReceipt{requestID: requestID, turnID: turnID}
+	}
+}
+
+func updateSteerReceipt(tx *gorm.DB, sessionID, requestID, turnID string, result SteerOutcome) *gorm.DB {
+	return tx.Model(&turnqueueschema.ChatReceipt{}).
+		Where("session_id = ? AND request_id = ? AND turn_id = ? AND steer_outcome = ?", sessionID, requestID, turnID, "").
+		UpdateColumn("steer_outcome", string(result))
+}
+
+func (r *joinedReceipt) flush(tx *gorm.DB, id string) error {
+	entry := updateSteerReceipt(tx, id, r.requestID, r.turnID, SteerOutcomeJoined)
+	if entry.Error != nil || entry.RowsAffected == 1 {
+		return entry.Error
+	}
+	// The submitting handler may already have committed this decision.
+	saved, err := NewPendingStore(tx).steerReceipt(tx.Statement.Context, id, r.requestID, r.turnID)
+	if err != nil || saved != SteerOutcomeJoined {
+		return errors.Join(err, ErrPendingSave)
+	}
+	return nil
+}
+
 // SaveSteerReceipt completes the existing admission. A lost write response
 // may require repeating the same update, never another delivery to the agent.
 func (p *PendingStore) SaveSteerReceipt(ctx context.Context, sessionID, requestID, turnID string, result SteerOutcome) error {
@@ -44,9 +73,7 @@ func (p *PendingStore) SaveSteerReceipt(ctx context.Context, sessionID, requestI
 	defer cancel()
 	var err error
 	for range 3 {
-		entry := p.db.WithContext(ctx).Model(&turnqueueschema.ChatReceipt{}).
-			Where("session_id = ? AND request_id = ? AND turn_id = ? AND steer_outcome = ?", sessionID, requestID, turnID, "").
-			UpdateColumn("steer_outcome", string(result))
+		entry := updateSteerReceipt(p.db.WithContext(ctx), sessionID, requestID, turnID, result)
 		if entry.Error == nil && entry.RowsAffected == 1 {
 			return nil
 		}
@@ -83,10 +110,29 @@ func (p *PendingStore) WaitSteerReceipt(ctx context.Context, sessionID, requestI
 		case <-ctx.Done():
 			return SteerOutcomeUnset, ctx.Err()
 		case <-deadline.C:
-			return SteerOutcomeUnset, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "steer delivery pending", nil)
+			return p.checkSteerTimeout(ctx, sessionID, requestID, turnID)
 		case <-time.After(delay):
 		}
 	}
+}
+
+// Once recovery has retired an unresolved intent, delivery is unknown.
+// Read the receipt last so a concurrent atomic completion wins.
+func (p *PendingStore) checkSteerTimeout(ctx context.Context, sessionID, requestID, turnID string) (SteerOutcome, error) {
+	var pending int64
+	err := p.db.WithContext(ctx).Model(&turnqueueschema.ChatPendingTurn{}).
+		Where("session_id = ? AND id = ?", sessionID, turnID).Count(&pending).Error
+	if err != nil {
+		return SteerOutcomeUnset, err
+	}
+	out, err := p.steerReceipt(ctx, sessionID, requestID, turnID)
+	if err != nil || out != SteerOutcomeUnset {
+		return out, err
+	}
+	if pending == 0 {
+		return SteerOutcomeUnset, apperr.New(http.StatusConflict, apperr.SteerDeliveryUnknown, "steer delivery could not be confirmed", nil)
+	}
+	return SteerOutcomeUnset, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "steer delivery pending", nil)
 }
 
 // DeleteReceipts participates in the session deletion transaction.

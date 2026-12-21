@@ -2,9 +2,13 @@ package turnqueue
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
@@ -48,4 +52,69 @@ func cancelledReceiptContext(parent context.Context) context.Context {
 	ctx, cancel := context.WithCancel(parent)
 	cancel()
 	return ctx
+}
+
+func TestSteerTimeoutDistinguishesRetiredIntentFromPendingDelivery(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "steer.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewPendingStore(db).Fenced()
+	item := PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Payload: []byte("{}")}
+	if err := store.Save("session", []PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(code apperr.Code) {
+		t.Helper()
+		got, err := store.checkSteerTimeout(t.Context(), "session", item.RequestID, item.ID)
+		var typed *apperr.Error
+		if got != SteerOutcomeUnset || !errors.As(err, &typed) || typed.Code != code {
+			t.Fatalf("outcome=%q error=%v want %s", got, err, code)
+		}
+	}
+	check(apperr.SessionRecovering)
+	if err := store.Save("session", nil); err != nil {
+		t.Fatal(err)
+	}
+	check(apperr.SteerDeliveryUnknown)
+	if err := store.SaveSteerReceipt(t.Context(), "session", item.RequestID, item.ID, SteerOutcomeJoined); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.checkSteerTimeout(t.Context(), "session", item.RequestID, item.ID); err != nil || got != SteerOutcomeJoined {
+		t.Fatalf("concurrent confirmation: %q %v", got, err)
+	}
+}
+
+func TestJoinedReceiptCommitsOnlyWithTheQueueEdit(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "atomic.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewPendingStore(db).Fenced()
+	item := PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Payload: []byte("{}")}
+	if err := store.Save("session", []PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	fail := true
+	if err := db.Callback().Delete().Before("gorm:delete").Register("test:fail-removal", func(tx *gorm.DB) {
+		if fail && tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" {
+			_ = tx.AddError(ErrPendingSave)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store.RecordJoined(item.RequestID, item.ID)
+	if err := store.Save("session", nil); !errors.Is(err, ErrPendingSave) {
+		t.Fatalf("expected queue write failure, got %v", err)
+	}
+	if got, err := store.steerReceipt(t.Context(), "session", item.RequestID, item.ID); err != nil || got != SteerOutcomeUnset {
+		t.Fatalf("uncommitted result became visible: %q %v", got, err)
+	}
+	fail = false
+	if err := store.Save("session", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.steerReceipt(t.Context(), "session", item.RequestID, item.ID); err != nil || got != SteerOutcomeJoined {
+		t.Fatalf("lost confirmation on retry: %q %v", got, err)
+	}
 }

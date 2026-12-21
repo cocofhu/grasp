@@ -238,7 +238,8 @@ const (
 	SessionNotFound              Code = "session_not_found"
 	SessionNotRunning            Code = "session_not_running"
 
-	SessionRecovering Code = "session_recovering"
+	SessionRecovering    Code = "session_recovering"
+	SteerDeliveryUnknown Code = "steer_delivery_unknown"
 
 	SettingAboveMax         Code = "setting_above_max"
 	SettingBelowMin         Code = "setting_below_min"
@@ -516,6 +517,7 @@ var codes = []Code{
 	SessionNotRunning,
 
 	SessionRecovering,
+	SteerDeliveryUnknown,
 
 	SettingAboveMax,
 	SettingBelowMin,

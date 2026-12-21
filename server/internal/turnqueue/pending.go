@@ -32,6 +32,7 @@ type PendingTurn struct {
 // stores nothing.
 type PendingStore struct {
 	expected  []PendingTurn
+	joined    *joinedReceipt
 	fenced    bool
 	db        *gorm.DB
 	onDiscard func(context.Context, string, []string) error
@@ -57,6 +58,7 @@ func (p *PendingStore) Fenced() *PendingStore {
 func (p *PendingStore) Expect(items []PendingTurn) {
 	if p != nil {
 		p.expected = items
+		p.joined = nil
 	}
 }
 
@@ -190,13 +192,20 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		err = nil
 	}
 	if err == nil && p.fenced {
-		p.expected = turns
+		p.Expect(turns)
 	}
 	return err
 }
 
 // Settle discarded inputs and update the FIFO in the same transaction.
 func (p *PendingStore) applyQueueEdit(tx *gorm.DB, key string, existing []turnqueueschema.ChatPendingTurn, turns []PendingTurn, policy ClearPolicy) error {
+	// A newer queue revision can win the race with finishPersist. Every
+	// revision that removes the accepted steer must commit its outcome too.
+	if p.joined != nil {
+		if err := p.joined.flush(tx, key); err != nil {
+			return err
+		}
+	}
 	if err := p.discardWaiters(database.WithTx(tx.Statement.Context, tx), key, existing, turns, policy); err != nil {
 		return err
 	}

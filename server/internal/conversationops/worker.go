@@ -23,7 +23,7 @@ const (
 type Turn struct {
 	// CheckAdmission only belongs to the original submitting controller.
 	CheckAdmission func(context.Context) error `json:"-"`
-	// InlineSteer requests a queue promotion only during admission.
+	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:"-"`
 	// Another controller admitted this request while this one was preparing.
 	ReceiptReplay  bool   `json:"-"`
@@ -164,6 +164,11 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		},
 		TurnBeginExtra: func(q *Turn) map[string]any {
 			return map[string]any{"userMsgId": q.ID}
+		},
+		RecordJoined: func(q *Turn) {
+			if q.InlineSteer {
+				pending.RecordJoined(q.ClientMessageID, q.ID)
+			}
 		},
 		BeforeTurn: hooks.BeforeTurn,
 		CancelTurn: hooks.CancelTurn,

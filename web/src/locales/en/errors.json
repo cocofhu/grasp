@@ -244,6 +244,7 @@
     "ssh_key_rsa_too_short": "An RSA public key needs at least 2048 bits.",
     "ssh_key_type_unsupported": "{type} keys are not supported. Use ed25519, ECDSA or RSA.",
     "ssh_keys_unavailable": "SSH keys are unavailable.",
+    "steer_delivery_unknown": "We could not confirm whether the Agent received this message. Check the conversation before sending it again.",
     "stats_range_invalid": "The token usage date range is invalid.",
     "stats_timezone_invalid": "Choose a valid time zone for token usage.",
     "stats_window_invalid": "Choose a valid time window for token usage.",

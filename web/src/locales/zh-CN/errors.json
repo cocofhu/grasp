@@ -244,6 +244,7 @@
     "ssh_key_rsa_too_short": "RSA 公钥至少需要 2048 位",
     "ssh_key_type_unsupported": "不支持 {type} 类型的公钥，请使用 ed25519、ECDSA 或 RSA",
     "ssh_keys_unavailable": "SSH 密钥暂不可用。",
+    "steer_delivery_unknown": "无法确认 Agent 是否收到了这条插话。请先检查会话记录，避免重复发送。",
     "stats_range_invalid": "Token 用量统计的日期范围无效。",
     "stats_timezone_invalid": "请选择有效的 Token 用量统计时区。",
     "stats_window_invalid": "请选择有效的 Token 用量统计时段。",
