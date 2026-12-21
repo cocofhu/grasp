@@ -20,6 +20,10 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 			Where("id = ? AND status IN ?", sessionID, []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).Take(&row).Error; err != nil {
 			return err
 		}
+		// A restarted chat can already be running under the same session ID.
+		if err := s.checkTurn(tx, sessionID, change.TurnID, change.Claim); err != nil {
+			return err
+		}
 		updates := map[string]any{"context_reset_pending": change.Pending, "context_reset_turn_id": "", "last_active_at": &started}
 		status := models.ConversationMessageStatusContextCompact
 		if change.NewContext {

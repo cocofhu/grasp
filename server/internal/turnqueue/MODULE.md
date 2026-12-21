@@ -23,6 +23,8 @@ Each submission receipt identifies a turn by its session and client request ID. 
 
 ## Public API
 
+`PendingStore.Depths` reads active and waiting counts for the requested sessions in one query. `ReadQueue` reads one session in delivery order and can omit payloads for change detection. Neither operation updates the writer's expected snapshot.
+
 The session, pending queue, and stream types expose the current turn state to the conversation service. For an MCP handoff, `PendingStore.SaveFirst` writes the first turn and receipt in the caller’s conversation creation transaction. The worker restores that turn only after commit.
 
 ## Allowed dependencies

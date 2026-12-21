@@ -13,6 +13,7 @@ import (
 type QueueActions struct {
 	RequireOwner  func(id, user string) error
 	Lookup        func(id string) *turnqueue.Session[*Turn]
+	HasPending    func(id string) (bool, error)
 	ClearDeferred func(id string) error
 }
 
@@ -53,9 +54,19 @@ func (q QueueActions) Reorder(id, user string, ids []string) error {
 		return err
 	}
 	if queue := q.Lookup(id); queue != nil {
-		return queue.Reorder(ids)
+		err := queue.Reorder(ids)
+		if !errors.Is(err, turnqueue.ErrItemCountMismatch) && !errors.Is(err, turnqueue.ErrQueueReplaced) {
+			return err
+		}
+	} else if len(ids) == 0 {
+		// An empty order is a no-op only for a genuinely empty cold queue.
+		if pending, err := q.HasPending(id); err != nil || !pending {
+			return err
+		}
 	}
-	return nil
+	// A peer can read the durable queue, but only the worker that commits
+	// the new order may acknowledge it.
+	return apperr.New(http.StatusConflict, apperr.RequestConflict, "queue order could not be applied", nil)
 }
 
 // Remove drops a turn that is still waiting.

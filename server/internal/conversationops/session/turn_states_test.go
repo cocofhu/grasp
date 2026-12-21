@@ -1,11 +1,17 @@
 package session
 
 import (
+	"errors"
+	"net/http"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 func TestTurnStatesAcrossControllers(t *testing.T) {
@@ -53,5 +59,90 @@ func TestTurnStatesAcrossControllers(t *testing.T) {
 	check(conversationapi.TurnSucceeded, conversationapi.TurnSucceeded)
 	if len(agent.seen()) != 2 {
 		t.Fatal("unexpected number of prompts")
+	}
+}
+
+func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
+	owner, row := readySource(t)
+	agent := newRestoreChat(true)
+	owner.SetChatterForTest(agent)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	send := func(text string) string {
+		t.Helper()
+		ack, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: text, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ack.UserMsgID
+	}
+	first := send("first")
+	drain := sync.OnceFunc(func() {
+		close(agent.release)
+		waitFor(t, "owner queue drained", owner.findQueue(row.ID).Idle)
+	})
+	defer drain()
+	waitFor(t, "first turn dispatched", func() bool { return len(agent.seen()) == 1 })
+	second, third := send("second"), send("third")
+	checkViews := func(busy bool, waiting int) {
+		t.Helper()
+		v, err := peer.Get(t.Context(), row.ID, row.UserID)
+		if err != nil || v.Busy != busy || v.Waiting != waiting {
+			t.Errorf("peer detail = %+v, err = %v", v, err)
+		}
+		list, err := peer.List(t.Context(), row.UserID, "")
+		if err != nil || len(list) != 1 || list[0].Busy != busy || list[0].Waiting != waiting {
+			t.Errorf("peer list = %+v, err = %v", list, err)
+		}
+	}
+	checkViews(true, 2)
+	order := []string{third, second}
+	checkConflict := func(ids []string) {
+		t.Helper()
+		var conflict *apperr.Error
+		err := peer.ReorderQueued(row.ID, row.UserID, ids)
+		if !errors.As(err, &conflict) || conflict.Status != http.StatusConflict {
+			t.Errorf("expected conflict from peer, got %v", err)
+		}
+	}
+	checkConflict(nil)
+	checkConflict(order)
+	frames, unsubscribe, err := peer.Subscribe(row.ID, row.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	checkQueueFrame(t, frames, first, second, third)
+	checkConflict(order) // Acquiring an idle stream does not grant queue ownership.
+	if err := owner.ReorderQueued(row.ID, row.UserID, order); err != nil {
+		t.Fatal(err)
+	}
+	checkQueueFrame(t, frames, first, third, second)
+	drain()
+	checkQueueFrame(t, frames, "")
+	checkViews(false, 0)
+	if got := agent.seen(); !slices.Equal(got, []string{"first", "third", "second"}) {
+		t.Fatalf("delivered prompts = %v", got)
+	}
+}
+
+func checkQueueFrame(t *testing.T, frames <-chan turnqueue.Event, active string, waiting ...string) {
+	t.Helper()
+	select {
+	case e := <-frames:
+		items, ok := e.Payload["items"].([]map[string]any)
+		head, _ := e.Payload["activeItem"].(map[string]any)
+		if e.Event != turnqueue.EventQueueState || !ok || len(items) != len(waiting) ||
+			e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
+			(active != "" && (head["id"] != active || head["clientMessageId"] != "first")) {
+			t.Fatalf("unexpected peer snapshot: %v", e.Payload)
+		}
+		for i, id := range waiting {
+			if items[i]["id"] != id || items[i]["text"] == "" {
+				t.Fatalf("waiter %d = %v", i, items[i])
+			}
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for peer snapshot")
 	}
 }

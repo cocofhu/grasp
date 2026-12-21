@@ -289,6 +289,52 @@ func TestPendingStoreStartedByID(t *testing.T) {
 	}
 }
 
+func TestPendingStoreReadOnlyQueueViews(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "views.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewPendingStore(db)
+	for key, turns := range map[string][]PendingTurn{
+		"one":   {{ID: "a", Started: true, Payload: []byte("a")}, {ID: "c", Payload: []byte("c")}, {ID: "b", Payload: []byte("b")}},
+		"two":   {{ID: "d", Payload: []byte("d")}},
+		"other": {{ID: "e", Started: true, Payload: []byte("e")}},
+	} {
+		if err := store.Save(key, turns); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys := []string{"one", "two", "empty"}
+	depths, err := store.Depths(t.Context(), keys)
+	want := map[string]Depth{"one": {Busy: true, Waiting: 2}, "two": {Waiting: 1}}
+	if err != nil || !maps.Equal(depths, want) {
+		t.Fatalf("queue depths = %v, err = %v", depths, err)
+	}
+	for _, payload := range []bool{false, true} {
+		items, err := store.ReadQueue(t.Context(), "one", payload)
+		if err != nil || len(items) != 3 {
+			t.Fatalf("queue read = %v, err = %v", items, err)
+		}
+		for i, id := range []string{"a", "c", "b"} {
+			item := items[i]
+			if item.ID != id || item.Started != (i == 0) || (payload && string(item.Payload) != id) || (!payload && item.Payload != nil) {
+				t.Errorf("position %d, withPayload=%t: %+v", i, payload, item)
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := store.Depths(ctx, keys); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled depths = %v", err)
+	}
+	if _, err := store.ReadQueue(ctx, "one", true); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled read = %v", err)
+	}
+	if _, err := store.Depths(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 	var nilStore *PendingStore
 	if waiting, err := nilStore.WaitingSessions(); waiting != nil || err != nil {

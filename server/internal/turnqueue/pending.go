@@ -278,7 +278,32 @@ func (p *PendingStore) WaitingSessions() ([]string, error) {
 	return keys, err
 }
 
-// Load returns every stored session of each in FIFO order, and the
+func pendingTurn(row turnqueueschema.ChatPendingTurn) PendingTurn {
+	return PendingTurn{ID: row.ID, Started: row.Started, Payload: row.Payload, EnqueuedAt: row.CreatedAt}
+}
+
+// ReadQueue reads a single FIFO in delivery order without claiming it.
+// A watcher can omit the payload until the order or active turn changes.
+func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bool) ([]PendingTurn, error) {
+	if !p.enabled() {
+		return nil, nil
+	}
+	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
+	if !withPayload {
+		db = db.Select("id", "started")
+	}
+	var rows []turnqueueschema.ChatPendingTurn
+	if err := db.Where("session_id = ?", key).Order("position asc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	turns := make([]PendingTurn, len(rows))
+	for i, row := range rows {
+		turns[i] = pendingTurn(row)
+	}
+	return turns, nil
+}
+
+// Load returns every stored session in FIFO order, and the
 // session keys ordered by their oldest turn.
 func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {
 	if !p.enabled() {
@@ -291,8 +316,7 @@ func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {
 	out := map[string][]PendingTurn{}
 	first := map[string]time.Time{}
 	for _, row := range rows {
-		out[row.SessionID] = append(out[row.SessionID], PendingTurn{ID: row.ID, Started: row.Started,
-			Payload: row.Payload, EnqueuedAt: row.CreatedAt})
+		out[row.SessionID] = append(out[row.SessionID], pendingTurn(row))
 		if at, ok := first[row.SessionID]; !ok || row.CreatedAt.Before(at) {
 			first[row.SessionID] = row.CreatedAt
 		}
@@ -360,6 +384,35 @@ func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bo
 // HasPending checks for an unfinished turn without modifying a newer incarnation.
 func (p *PendingStore) HasPending(key string) (bool, error) {
 	return p.HasAnyPending([]string{key})
+}
+
+// Depth is the queue summary shown in conversation lists and details.
+type Depth struct {
+	Busy    bool
+	Waiting int
+}
+
+// Depths reads all requested queues together without loading prompt payloads.
+func (p *PendingStore) Depths(ctx context.Context, keys []string) (map[string]Depth, error) {
+	if len(keys) == 0 || !p.enabled() {
+		return nil, nil
+	}
+	var rows []turnqueueschema.ChatPendingTurn
+	if err := database.NewHandle(p.db).For(ctx).WithContext(ctx).Select("session_id", "started").
+		Where("session_id IN ?", keys).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	depths := make(map[string]Depth)
+	for _, row := range rows {
+		d := depths[row.SessionID]
+		if row.Started {
+			d.Busy = true
+		} else {
+			d.Waiting++
+		}
+		depths[row.SessionID] = d
+	}
+	return depths, nil
 }
 
 // StartedByID reads only the requested FIFO entries, including those driven

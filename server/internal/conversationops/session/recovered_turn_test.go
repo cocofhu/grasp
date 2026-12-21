@@ -219,8 +219,11 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 				t.Fatal("no operation resumed")
 			}
 			if tc.replace {
-				change := conversationapi.ContextChange{TurnID: "replacement", Pending: models.ContextCommandCompact, Text: "compact again"}
-				if err := svc.WriteContextChange(t.Context(), row.ID, change, time.Now()); err != nil {
+				// Simulate the pending reset being replaced while the old
+				// response drains. Only the resumed turn owns this FIFO.
+				if err := svc.db.Model(&row).Updates(map[string]any{
+					"context_reset_pending": models.ContextCommandCompact, "context_reset_turn_id": "",
+				}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}

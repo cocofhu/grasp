@@ -2,6 +2,7 @@ package api
 
 type ContextChange struct {
 	TurnID     string
+	Claim      string
 	Text       string
 	Pending    string
 	NewContext bool

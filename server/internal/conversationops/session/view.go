@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // ConversationSandboxInfo is the sandbox state shown on a session.
@@ -122,7 +123,7 @@ func (s *Service) populateAgentView(ctx context.Context, v *ConversationView, li
 // the container status as unknown.
 var conversationLiveViewBudget = 3 * time.Second
 
-func (s *Service) view(ctx context.Context, row *conversationapi.Session, live bool) ConversationView {
+func (s *Service) view(ctx context.Context, row *conversationapi.Session, live bool, depth turnqueue.Depth) ConversationView {
 	if live {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, conversationLiveViewBudget)
@@ -131,10 +132,7 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 	v := ConversationView{Session: *row, ReasoningEfforts: []string{}, ServiceTiers: s.selection.ServiceTiers(row)}
 	v.AgentLanguage = string(row.Language())
 	s.populateAgentView(ctx, &v, live)
-	if c := s.lookup(row.ID); c != nil {
-		sn := c.sess.Snapshot()
-		v.Busy, v.Waiting = sn.Busy, sn.Waiting
-	}
+	v.Busy, v.Waiting = depth.Busy, depth.Waiting
 	if s.sbx == nil || row.WorkspaceDeleted {
 		return v
 	}
@@ -187,9 +185,17 @@ func (s *Service) List(ctx context.Context, user, status string) ([]Conversation
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	depths, err := s.runtime.PendingStore().Depths(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ConversationView, 0, len(rows))
 	for i := range rows {
-		out = append(out, s.view(ctx, &rows[i], false))
+		out = append(out, s.view(ctx, &rows[i], false, depths[rows[i].ID]))
 	}
 	return out, nil
 }
@@ -201,6 +207,10 @@ func (s *Service) Get(ctx context.Context, id, user string) (*ConversationView, 
 	if err != nil {
 		return nil, err
 	}
-	v := s.view(ctx, row, true)
+	depths, err := s.runtime.PendingStore().Depths(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	v := s.view(ctx, row, true, depths[id])
 	return &v, nil
 }

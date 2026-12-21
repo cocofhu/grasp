@@ -140,6 +140,7 @@ func (s *Service) newChat(id string) *conversationChat {
 		},
 	}
 	c.sess, c.stream = conversationops.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
+	c.observer = conversationops.NewQueueObserver(s.runtime.PendingStore(), id, c.sess, c.stream)
 	return c
 }
 
@@ -245,6 +246,7 @@ func (s *Service) queueActions() conversationops.QueueActions {
 			return err
 		},
 		Lookup:        s.findQueue,
+		HasPending:    s.runtime.PendingStore().HasPending,
 		ClearDeferred: s.runtime.CancelDeferred,
 	}
 }
@@ -290,7 +292,7 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 	if streamID != c.streamID {
 		afterSeq = -1
 	}
-	ch, unsub := conversationops.Subscribe(c.sess, c.stream, afterSeq, func(qs map[string]any, busy bool) {
+	return c.observer.Subscribe(afterSeq, func(qs map[string]any, busy bool) {
 		c.mu.Lock()
 		if busy && c.phase != ConversationPhaseIdle {
 			qs["phase"] = string(c.phase)
@@ -307,7 +309,6 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 		}
 		qs["streamId"] = c.streamID
 	})
-	return ch, unsub, nil
 }
 
 // MessageReceipt checks admission without waking the session or its sandbox.

@@ -93,7 +93,8 @@ func (s *Service) prepareConversationCommand(agentName string, turn *conversatio
 
 func (c *conversationChat) executeContextCommand(ctx context.Context, turn *conversationTurn, started time.Time) error {
 	return c.svc.WriteContextChange(ctx, c.id, conversationapi.ContextChange{
-		TurnID: turn.ID, Text: turn.Text, Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,
+		TurnID: turn.ID, Claim: turn.Claim, Text: turn.Text,
+		Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,
 	}, started)
 }
 

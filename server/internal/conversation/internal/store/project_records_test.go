@@ -63,9 +63,19 @@ func TestVisitOnlyDistinctOwnedCheckouts(t *testing.T) {
 }
 
 func TestContextMarkerAndNativeResetAreAtomic(t *testing.T) {
-	r := projectRecords(t)
+	stale := errors.New("stale command")
+	r := projectRecords(t).WithTurnGuard(func(_ *gorm.DB, _, turn, claim string) error {
+		if claim != "owner-"+turn {
+			return stale
+		}
+		return nil
+	})
 	ctx := t.Context()
 	change := api.ContextChange{TurnID: "new-context", NewContext: true, Pending: models.ContextCommandNew, Text: "reset"}
+	if err := r.WriteContextChange(ctx, "a", change, time.Now()); !errors.Is(err, stale) {
+		t.Fatalf("unguarded command: %v", err)
+	}
+	change.Claim = "owner-new-context"
 	if err := r.WriteContextChange(ctx, "a", change, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +89,7 @@ func TestContextMarkerAndNativeResetAreAtomic(t *testing.T) {
 	if err != nil || peer.ContextResetPending != "" {
 		t.Fatal("peer reset despite failed transcript write", err)
 	}
-	compact := api.ContextChange{TurnID: "compact", Pending: models.ContextCommandCompact}
+	compact := api.ContextChange{TurnID: "compact", Claim: "owner-compact", Pending: models.ContextCommandCompact}
 	if err := r.WriteContextChange(ctx, "a", compact, time.Now()); err != nil {
 		t.Fatal(err)
 	}

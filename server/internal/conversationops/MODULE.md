@@ -70,6 +70,13 @@ An MCP request ID is scoped to its source conversation and tool. If omitted, ide
 
 The live chat tracks the current turn phase and attached sandbox.
 
+Session lists and details read queue depth from durable storage. A viewer
+joining an idle local stream with a nonempty saved queue sees the saved
+active input and waiters. The [observer](subscription.go) shares a one-second
+order check across those viewers until the queue drains, local activity
+resumes or the last viewer leaves. Only the worker can replay agent output
+or commit a new order. A peer rejects reorder requests with HTTP 409.
+
 The [queue runtime](runtime.go) serializes receipts, admission, cancellation of deferred work and recovery by session ID. A pending client request retains its reservation while references are prepared. The registry reclaims each lock after its final caller and reservation leave. Attachment storage, worker creation and handoff publication take place outside the shared registry and recovery metadata locks. The project recovery lock separately protects access to the same guest. If a deferred queue disappears between scans, the runtime confirms its absence under the session lock before admitting new work.
 
 If the startup scan fails, new turns wait for a successful scan. A cancellation that commits during the retry takes precedence over its stale snapshot. Concurrent retries recheck the session under its lock before handing work to a worker.

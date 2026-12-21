@@ -80,6 +80,7 @@ type conversationChat struct {
 	sess     *turnqueue.Session[*conversationTurn]
 	stream   *turnqueue.Stream
 	streamID string
+	observer *conversationops.QueueObserver
 	// Serialize reading and publishing saved settings so concurrent viewers
 	// cannot receive an older selection after a newer one.
 	settingsMu sync.Mutex

@@ -640,14 +640,3 @@ func (r *Runtime[C]) finishRecovery(id string) {
 	}
 	delete(r.deferredRestores, id)
 }
-
-// Subscribe delivers the current queue state, then the requested replay and live events.
-func Subscribe(queue *turnqueue.Session[*Turn], stream *turnqueue.Stream, after int, live func(map[string]any, bool), session func(map[string]any)) (<-chan turnqueue.Event, func()) {
-	return stream.Subscribe(func() (map[string]any, bool) {
-		snapshot := queue.Snapshot()
-		state := snapshot.QueueState()
-		live(state, snapshot.Busy)
-		session(state)
-		return state, snapshot.Busy
-	}, after)
-}

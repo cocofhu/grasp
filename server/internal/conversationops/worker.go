@@ -98,6 +98,10 @@ type QueueHooks struct {
 	Steer        func(context.Context, uint, string, []models.PromptImage, func() bool) turnqueue.SteerResult
 }
 
+func turnView(q *Turn) turnqueue.ItemView {
+	return turnqueue.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
+}
+
 // NewQueue builds the single FIFO and replay stream for a Conversation.
 func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hooks QueueHooks) (*turnqueue.Session[*Turn], *turnqueue.Stream) {
 	stream := turnqueue.NewFoldingStream(streamBuffer, acpchunk.Folder{})
@@ -107,13 +111,11 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		Capacity:       queueCapacity,
 		Full:           apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil),
 		Language:       language,
-		View: func(q *Turn) turnqueue.ItemView {
-			return turnqueue.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
-		},
-		Execute:       hooks.Execute,
-		Publish:       hooks.Publish,
-		Persist:       turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
-		ValidateOrder: validateTurnOrder,
+		View:           turnView,
+		Execute:        hooks.Execute,
+		Publish:        hooks.Publish,
+		Persist:        turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
+		ValidateOrder:  validateTurnOrder,
 		ValidateRemoval: func(q *Turn) error {
 			if !q.ResumeStartedAt.IsZero() {
 				return recoveringTurn()

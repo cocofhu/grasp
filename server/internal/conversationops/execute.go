@@ -3,11 +3,13 @@ package conversationops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // SavedTurn identifies the user row saved before preparing the resident.
@@ -58,7 +60,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	started := time.Now()
 	if q.Command.ChangesContext() {
 		err := steps.ContextCommand(ctx, q, started)
-		if err != nil {
+		if err != nil && !errors.Is(err, turnqueue.ErrQueueReplaced) {
 			if user, saveErr := steps.SaveUser(q, started); saveErr == nil {
 				steps.PreparationFailed(ctx, user, started, err)
 			}
