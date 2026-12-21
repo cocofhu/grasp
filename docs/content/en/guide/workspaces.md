@@ -84,7 +84,7 @@ Read-only chats keep the workspace change snapshots available. Grasp queues the 
 
 ### Reclaim disk space from retained worktrees {#retained}
 
-Retained worktrees use sandbox disk space and count toward workspace archives. Archives exclude `node_modules`, `.venv`, `__pycache__`, `.cache` and `.pnpm-store`. Each compressed archive has a default limit of 4 GiB (`sandbox_backup.max_bytes`). A sandbox that relies on file backups cannot finish stopping if its archive exceeds the limit. Each sandbox keeps one successful restore point by default (`sandbox_backup.keep`). Changing that count does not remove retained worktrees.
+Retained worktrees use sandbox disk space and count toward workspace archives. Archives skip dependency and cache directories named `node_modules`, `.venv`, `__pycache__`, `.cache` or `.pnpm-store`. If a Git repository or worktree has one of these names, the archive preserves the checkout. Each compressed archive has a default limit of 4 GiB (`sandbox_backup.max_bytes`). A sandbox that relies on file backups cannot finish stopping if its archive exceeds the limit. Each sandbox keeps one successful restore point by default (`sandbox_backup.keep`). Changing that count does not remove retained worktrees.
 
 Run this command in a sandbox terminal to list the disk usage in bytes and full path of each retained checkout. The command makes no changes. It uses `WORKSPACE_DIR`, defaulting to `/root/workspace` if unset.
 

@@ -84,7 +84,7 @@ config/dev.local.json
 
 ### 手动清理保留目录 {#retained}
 
-保留工作树会占用沙箱磁盘，并随工作区一起归档。归档会跳过 `node_modules`、`.venv`、`__pycache__`、`.cache` 和 `.pnpm-store`。单份压缩归档默认上限为 4 GiB（`sandbox_backup.max_bytes`）。超出上限时，依赖文件备份的沙箱无法完成停机。每个沙箱默认保留 1 个成功的恢复点（`sandbox_backup.keep`）。调整恢复点数量不会清理保留工作树。
+保留工作树会占用沙箱磁盘，并随工作区一起归档。归档会跳过 `node_modules`、`.venv`、`__pycache__`、`.cache` 和 `.pnpm-store` 等依赖或缓存目录。若 Git 仓库或工作树的根目录与其中一个名称相同，归档仍会保留该仓库或工作树。单份压缩归档默认上限为 4 GiB（`sandbox_backup.max_bytes`）。超出上限时，依赖文件备份的沙箱无法完成停机。每个沙箱默认保留 1 个成功的恢复点（`sandbox_backup.keep`）。调整恢复点数量不会清理保留工作树。
 
 在沙箱终端中运行以下命令，只查看各目录占用的磁盘字节数和完整路径。如果终端没有设置 `WORKSPACE_DIR`，工具默认从 `/root/workspace` 查找。
 
