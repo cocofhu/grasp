@@ -3622,6 +3622,9 @@ describe('useConversationChat', () => {
       mocks.reorderConversationQueue.mockRejectedValueOnce(new Error('item count mismatch'))
       await chat.reorderQueued(1, 0)
       expect(shownIds(chat)).toEqual(['qa', 'qb'])
+      expect(chat.actionError.value).toBe('item count mismatch')
+      expect(chat.link.value).toBe('reconnecting')
+      expect(mocks.reorderConversationQueue).toHaveBeenCalledOnce()
       app.unmount()
     })
 
@@ -3790,6 +3793,7 @@ describe('useConversationChat', () => {
       ws.emit({ type: 'session', event: 'queue_state', busy: true, items: [qa, qb] })
       mocks.removeConversationQueued.mockRejectedValueOnce(new Error('排队消息不存在'))
       expect(await chat.takeQueued('qa')).toBeNull()
+      expect(chat.actionError.value).toBe('排队消息不存在')
       expect(chat.queued.value.map(row => row.id)).toEqual(['qa', 'qb'])
       expect(await chat.takeQueued('missing')).toBeNull()
       expect(mocks.removeConversationQueued).toHaveBeenCalledTimes(1)

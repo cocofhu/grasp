@@ -80,7 +80,9 @@ the details alone. A confirmed deletion ends subscriptions with a terminal
 queue snapshot. A failed read leaves the observer running.
 It skips storage reads while a local pump is running
 and stops after the last viewer leaves. Only the worker can replay agent output
-or commit a new order. A peer rejects reorder requests with HTTP 409.
+or commit an edit. A peer forwards reorder, withdrawal and steer requests
+to the active worker through the queue store. A replaced or unreachable
+worker gives the caller a conflict and the browser refreshes its view.
 
 An inline steer must respect the recorded handoff prompt before admission.
 A conflict leaves no waiter or request receipt. Permanent deletion and

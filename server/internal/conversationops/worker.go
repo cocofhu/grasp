@@ -188,15 +188,22 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 			})
 		},
 	}
-	if claims := pending.Claims(); claims != nil {
-		cfg.HoldActive = func(q *Turn) (func(bool), error) {
-			if q.Claim == "" {
-				return func(bool) {}, nil
+	var queue *turnqueue.Session[*Turn]
+	claims := pending.Claims()
+	cfg.HoldActive = func(q *Turn) (func(bool), error) {
+		release := func(bool) {}
+		if claims != nil && q.Claim != "" {
+			var err error
+			release, err = claims.HoldClaim(q.Claim)
+			if err != nil {
+				return nil, err
 			}
-			return claims.HoldClaim(q.Claim)
 		}
+		stop := queue.ServeEdits(pending, id, q.Claim, func(item *Turn) string { return item.Claim })
+		return func(retire bool) { stop(); release(retire) }, nil
 	}
-	return turnqueue.New(cfg), stream
+	queue = turnqueue.New(cfg)
+	return queue, stream
 }
 
 // AdmissionGuard runs before the FIFO and receipt are written.

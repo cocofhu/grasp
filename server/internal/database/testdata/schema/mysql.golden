@@ -97,6 +97,23 @@ table "chat_pending_turns"
   index "PRIMARY" ("id") unique=true
   index "idx_chat_pending_session" ("session_id") unique=false
 
+table "chat_queue_edits"
+  column "action" type="bigint" nullable=true default=none
+  column "applied" type="tinyint(1)" nullable=true default=none
+  column "claim" type="varchar(64)" nullable=false default=none
+  column "done" type="tinyint(1)" nullable=true default=none
+  column "expires_at" type="bigint" nullable=true default=none
+  column "id" type="varchar(64)" nullable=false default=none
+  column "item_ids" type="text" nullable=true default=none
+  column "session_id" type="varchar(191)" nullable=false default=none
+  column "steer_outcome" type="varchar(16)" nullable=true default=none
+  column "taken" type="tinyint(1)" nullable=true default=none
+  primary key ("id")
+  index "PRIMARY" ("id") unique=true
+  index "idx_chat_queue_edits_claim" ("claim") unique=false
+  index "idx_chat_queue_edits_expires_at" ("expires_at") unique=false
+  index "idx_chat_queue_edits_session_id" ("session_id") unique=false
+
 table "chat_receipts"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "digest" type="varchar(64)" nullable=false default=none

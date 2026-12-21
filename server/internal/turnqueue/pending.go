@@ -31,6 +31,7 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
+	edits     *editRouter
 	expected  []PendingTurn
 	joined    *joinedReceipt
 	fenced    bool
@@ -40,7 +41,7 @@ type PendingStore struct {
 
 // NewPendingStore wraps db.
 func NewPendingStore(db *gorm.DB) *PendingStore {
-	return &PendingStore{db: db}
+	return &PendingStore{db: db, edits: &editRouter{}}
 }
 
 // ErrQueueReplaced signals that another process has advanced the stored FIFO.
@@ -52,7 +53,7 @@ func (p *PendingStore) Fenced() *PendingStore {
 	if !p.enabled() {
 		return nil
 	}
-	return &PendingStore{db: p.db, onDiscard: p.onDiscard, fenced: true}
+	return &PendingStore{db: p.db, edits: p.edits, onDiscard: p.onDiscard, fenced: true}
 }
 
 func (p *PendingStore) Expect(items []PendingTurn) {
@@ -65,7 +66,7 @@ func (p *PendingStore) Expect(items []PendingTurn) {
 // WithDiscard returns a store that settles removed waiters in the same
 // transaction as the FIFO edit. Active turns settle through their worker.
 func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) error) *PendingStore {
-	return &PendingStore{db: p.db, onDiscard: fn}
+	return &PendingStore{db: p.db, edits: p.edits, onDiscard: fn}
 }
 
 // ClearPolicy decides which removed turns need settlement. Returning an

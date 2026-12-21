@@ -106,14 +106,21 @@ func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
 		}
 	}
 	checkConflict(nil)
-	checkConflict(order)
+	checkConflict([]string{second, second})
+	if err := peer.ReorderQueued(row.ID, row.UserID, order); err != nil {
+		t.Fatal(err)
+	}
 	frames, unsubscribe, err := peer.Subscribe(row.ID, row.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
+	checkQueueFrame(t, frames, first, third, second)
+	checkConflict([]string{second})
+	if err := peer.ReorderQueued(row.ID, row.UserID, []string{second, third}); err != nil {
+		t.Fatal(err)
+	}
 	checkQueueFrame(t, frames, first, second, third)
-	checkConflict(order) // Acquiring an idle stream does not grant queue ownership.
 	if err := owner.ReorderQueued(row.ID, row.UserID, order); err != nil {
 		t.Fatal(err)
 	}

@@ -257,7 +257,7 @@ func (s *Service) queueActions() conversationops.QueueActions {
 			return err
 		},
 		Lookup:        s.findQueue,
-		HasPending:    s.runtime.PendingStore().HasPending,
+		Pending:       s.runtime.PendingStore(),
 		ClearDeferred: s.runtime.CancelDeferred,
 	}
 }

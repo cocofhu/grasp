@@ -357,6 +357,10 @@ func (s *Session[T]) restore(items []T, stored []PendingTurn, claim bool) error 
 
 // Remove drops one pending (not active) item.
 func (s *Session[T]) Remove(id string) error {
+	return s.remove(id, nil)
+}
+
+func (s *Session[T]) remove(id string, accepts func(T) bool) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return ErrItemIDRequired
@@ -366,6 +370,10 @@ func (s *Session[T]) Remove(id string) error {
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
+	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+		s.mu.Unlock()
+		return ErrQueueReplaced
+	}
 	if s.steerClaimID == id || (s.hasActive && s.cfg.View(s.active).ID == id) {
 		s.mu.Unlock()
 		return ErrRemoveActive
@@ -394,6 +402,10 @@ func (s *Session[T]) Remove(id string) error {
 
 // Reorder sets the pending order; ids must name every pending item once.
 func (s *Session[T]) Reorder(ids []string) error {
+	return s.reorder(ids, nil)
+}
+
+func (s *Session[T]) reorder(ids []string, accepts func(T) bool) error {
 	if len(ids) == 0 {
 		return ErrItemIDsRequired
 	}
@@ -402,6 +414,10 @@ func (s *Session[T]) Reorder(ids []string) error {
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
+	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+		s.mu.Unlock()
+		return ErrQueueReplaced
+	}
 	if len(s.queue) != len(ids) {
 		s.mu.Unlock()
 		return ErrItemCountMismatch

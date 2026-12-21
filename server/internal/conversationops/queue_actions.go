@@ -13,7 +13,7 @@ import (
 type QueueActions struct {
 	RequireOwner  func(id, user string) error
 	Lookup        func(id string) *turnqueue.Session[*Turn]
-	HasPending    func(id string) (bool, error)
+	Pending       *turnqueue.PendingStore
 	ClearDeferred func(id string) error
 }
 
@@ -48,56 +48,53 @@ func (q QueueActions) CancelPreview(id, user, turnID string) error {
 	return apperr.New(http.StatusConflict, apperr.TurnChanged, "the current reply has changed; retry", nil)
 }
 
-// Reorder applies a new order to matching pending turns.
-func (q QueueActions) Reorder(id, user string, ids []string) error {
-	if err := q.RequireOwner(id, user); err != nil {
-		return err
-	}
-	if queue := q.Lookup(id); queue != nil {
-		err := queue.Reorder(ids)
-		if !errors.Is(err, turnqueue.ErrItemCountMismatch) && !errors.Is(err, turnqueue.ErrQueueReplaced) {
-			return err
-		}
-	} else if len(ids) == 0 {
-		// An empty order is a no-op only for a genuinely empty cold queue.
-		if pending, err := q.HasPending(id); err != nil || !pending {
-			return err
-		}
-	}
-	// A peer can read the durable queue, but only the worker that commits
-	// the new order may acknowledge it.
-	return apperr.New(http.StatusConflict, apperr.RequestConflict, "queue order could not be applied", nil)
-}
-
-// Remove drops a turn that is still waiting.
-func (q QueueActions) Remove(id, user, turnID string) error {
-	if err := q.RequireOwner(id, user); err != nil {
-		return err
-	}
-	if queue := q.Lookup(id); queue != nil {
-		return queue.Remove(turnID)
-	}
-	return queuedTurnNotFound()
-}
-
-// Steer tries to deliver the pending turn to the running agent.
-func (q QueueActions) Steer(ctx context.Context, id, user, turnID string) (turnqueue.SteerOutcome, error) {
+// A subscription may have created an empty local queue. Only a worker with
+// live items can edit them directly. Otherwise address the durable activation.
+func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueue.EditAction, ids []string) (turnqueue.SteerOutcome, error) {
 	if err := q.RequireOwner(id, user); err != nil {
 		return turnqueue.SteerOutcomeUnset, err
 	}
-	queue := q.Lookup(id)
-	if queue == nil {
-		return turnqueue.SteerOutcomeUnset, queuedTurnNotFound()
+	var out turnqueue.SteerOutcome
+	var err error
+	if queue := q.Lookup(id); queue != nil && !queue.Ready() {
+		switch action {
+		case turnqueue.EditRemove:
+			// Preserve the live queue's conflict response for a repeated removal.
+			return turnqueue.SteerOutcomeUnset, queue.Remove(ids[0])
+		case turnqueue.EditReorder:
+			err = queue.Reorder(ids)
+		case turnqueue.EditSteer:
+			out, err = queue.Steer(ctx, ids[0])
+			if errors.Is(err, turnqueue.ErrNotFound) {
+				out, err = q.Pending.ForwardEdit(ctx, id, action, ids)
+			}
+		}
+	} else {
+		out, err = q.Pending.ForwardEdit(ctx, id, action, ids)
 	}
-	out, err := queue.Steer(ctx, turnID)
 	switch {
 	case errors.Is(err, turnqueue.ErrItemActive):
-		// It started on its own meanwhile; that is what steering asked for.
 		return turnqueue.SteerOutcomeNext, nil
-	case errors.Is(err, turnqueue.ErrNotFound):
+	case errors.Is(err, turnqueue.ErrNotFound) && action != turnqueue.EditReorder:
 		return turnqueue.SteerOutcomeUnset, queuedTurnNotFound()
+	case errors.Is(err, turnqueue.ErrQueueReplaced), errors.Is(err, turnqueue.ErrItemCountMismatch):
+		return turnqueue.SteerOutcomeUnset, apperr.New(http.StatusConflict, apperr.RequestConflict, "queue edit could not be confirmed", nil)
 	}
 	return out, err
+}
+
+func (q QueueActions) Reorder(id, user string, ids []string) error {
+	_, err := q.edit(context.Background(), id, user, turnqueue.EditReorder, ids)
+	return err
+}
+
+func (q QueueActions) Remove(id, user, turnID string) error {
+	_, err := q.edit(context.Background(), id, user, turnqueue.EditRemove, []string{turnID})
+	return err
+}
+
+func (q QueueActions) Steer(ctx context.Context, id, user, turnID string) (turnqueue.SteerOutcome, error) {
+	return q.edit(ctx, id, user, turnqueue.EditSteer, []string{turnID})
 }
 
 func queuedTurnNotFound() error {

@@ -54,6 +54,10 @@ var ErrItemActive = errors.New("item is already running")
 // of ctx; unless the runtime already took the item, it then stays at the head
 // of the queue without interrupting the turn, for a cancel to keep or drop.
 func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error) {
+	return s.steer(ctx, id, nil)
+}
+
+func (s *Session[T]) steer(ctx context.Context, id string, accepts func(T) bool) (SteerOutcome, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return SteerOutcomeUnset, ErrItemIDRequired
@@ -61,7 +65,7 @@ func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error)
 	if frame := s.markSteerPending(id); frame != nil {
 		s.publish(*frame)
 	}
-	outcome, frame, err := s.steerGated(ctx, id)
+	outcome, frame, err := s.steerGated(ctx, id, accepts)
 	if frame == nil && err != nil {
 		frame = s.clearSteerPending(id)
 	}
@@ -105,11 +109,15 @@ func (s *Session[T]) clearSteerPending(id string) *sessionFrame {
 
 // steerGated is Steer under the transition gate. The frame, when set, is
 // published once the gate is released.
-func (s *Session[T]) steerGated(ctx context.Context, id string) (SteerOutcome, *sessionFrame, error) {
+func (s *Session[T]) steerGated(ctx context.Context, id string, accepts func(T) bool) (SteerOutcome, *sessionFrame, error) {
 	s.transitionMu.Lock()
 	defer s.transitionMu.Unlock()
 
 	s.mu.Lock()
+	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+		s.mu.Unlock()
+		return SteerOutcomeUnset, nil, ErrQueueReplaced
+	}
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()
 		return SteerOutcomeUnset, nil, ErrItemActive

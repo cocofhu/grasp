@@ -33,4 +33,19 @@ type ChatReceipt struct {
 	CreatedAt    time.Time
 }
 
-func Tables() []any { return []any{&ChatPendingTurn{}, &ChatReceipt{}} }
+// ChatQueueEdit forwards an edit to a specific activation. Only queue IDs
+// are exchanged. The FIFO and receipts remain the durable execution record.
+type ChatQueueEdit struct {
+	ID           string `gorm:"primaryKey;size:64"`
+	SessionID    string `gorm:"size:191;not null;index"`
+	Claim        string `gorm:"size:64;not null;index"`
+	Action       int
+	ItemIDs      []string `gorm:"serializer:json;type:text"`
+	ExpiresAt    int64    `gorm:"index"`
+	Taken        bool
+	Done         bool
+	Applied      bool
+	SteerOutcome string `gorm:"size:16"`
+}
+
+func Tables() []any { return []any{&ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}} }

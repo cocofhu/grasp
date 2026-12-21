@@ -8,7 +8,8 @@
   ],
   "tables": [
     "ChatPendingTurn",
-    "ChatReceipt"
+    "ChatReceipt",
+    "ChatQueueEdit"
   ],
   "deps": []
 }

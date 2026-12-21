@@ -1486,13 +1486,15 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const pending = withdrawing.value
     if (pending.has(turnId)) return false
     pending.add(turnId)
+    actionError.value = ''
     try {
       await transport.removeConversationQueued(id, turnId)
-    } catch {
+    } catch (error) {
       // Without a newer snapshot the response may have been lost after commit.
       // Read the server queue again without repeating the DELETE.
-      if (!disposed && epoch === chatEpoch && revision === queueRevision && link.value === 'open' &&
-          queued.value.some(row => row.id === turnId)) requestResync()
+      if (!disposed && epoch === chatEpoch && revision === queueRevision && queued.value.some(row => row.id === turnId)) {
+        showQueueFailure(error)
+      }
       return false
     } finally {
       pending.delete(turnId)
@@ -1520,10 +1522,14 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const target = queued.value.find((q) => q.id === turnId)
     if (!id || !target || target.local) return
     const epoch = chatEpoch
-    await run(() => transport.steerConversationQueued(id, turnId))
-    if (!actionError.value || epoch !== chatEpoch) return
-    const now = queued.value.find((q) => q.id === turnId)
-    if (!now || now.steer) actionError.value = ''
+    actionError.value = ''
+    try {
+      await transport.steerConversationQueued(id, turnId)
+    } catch (error) {
+      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
+      const now = queued.value.find((q) => q.id === turnId)
+      if (now && !now.steer) showQueueFailure(error)
+    }
   }
 
   /**
@@ -1556,14 +1562,23 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     ids.splice(ids.indexOf(moved.id), 1)
     ids.splice(to, 0, moved.id)
     const seq = ++overlaySeq
+    const revision = queueRevision
+    actionError.value = ''
     orderOverlay.value = ids
     try {
       await transport.reorderConversationQueue(id, ids)
-    } catch {
+    } catch (error) {
       // The server order stays authoritative; a newer queue_state may already be shown.
       if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
-      if (seq === overlaySeq) orderOverlay.value = null
+      if (seq !== overlaySeq || revision !== queueRevision) return
+      orderOverlay.value = null
+      showQueueFailure(error)
     }
+  }
+
+  function showQueueFailure(error: unknown) {
+    actionError.value = conversationErrorText(error, t, te, locale.value)
+    if (link.value === 'open') requestResync()
   }
 
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {

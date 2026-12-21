@@ -6,7 +6,7 @@ Conversation and sessions.
 
 ## Responsibilities
 
-Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns and receipts. The queue invokes delivery callbacks supplied by the chat application.
+Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and short-lived edit requests. The queue invokes delivery callbacks supplied by the chat application.
 
 For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A failed edit leaves the previous queue visible. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
@@ -20,6 +20,7 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 
 <!-- BEGIN GENERATED: owned tables -->
 - `ChatPendingTurn`
+- `ChatQueueEdit`
 - `ChatReceipt`
 <!-- END GENERATED: owned tables -->
 
@@ -57,7 +58,9 @@ Pending turn revisions and queue ordering are shared across reconnects. Cancella
 
 ## In-process state
 
-Per-session workers and replay buffers use the existing queue and stream locks.
+Per-session workers and replay buffers use the existing queue and stream locks. Each controller shares one poller among active workers. It reads edit requests only for claims with waiters.
+
+A remote edit contains only queue IDs, the operation and the active claim. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
 
 ## Tests
 

@@ -96,6 +96,23 @@ table "chat_pending_turns"
   index "idx_chat_pending_session" ("session_id") unique=false
   index "sqlite_autoindex_chat_pending_turns_1" ("id") unique=true
 
+table "chat_queue_edits"
+  column "action" type="INTEGER" nullable=true default=none
+  column "applied" type="numeric" nullable=true default=none
+  column "claim" type="TEXT" nullable=false default=none
+  column "done" type="numeric" nullable=true default=none
+  column "expires_at" type="INTEGER" nullable=true default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "item_ids" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=false default=none
+  column "steer_outcome" type="TEXT" nullable=true default=none
+  column "taken" type="numeric" nullable=true default=none
+  primary key ("id")
+  index "idx_chat_queue_edits_claim" ("claim") unique=false
+  index "idx_chat_queue_edits_expires_at" ("expires_at") unique=false
+  index "idx_chat_queue_edits_session_id" ("session_id") unique=false
+  index "sqlite_autoindex_chat_queue_edits_1" ("id") unique=true
+
 table "chat_receipts"
   column "created_at" type="datetime" nullable=true default=none
   column "digest" type="TEXT" nullable=false default=none
