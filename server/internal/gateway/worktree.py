@@ -388,13 +388,19 @@ def prepare(row):
 
 
 @contextmanager
-def merged_tree(base, target_sha, source_sha, *, publish):
+def merged_tree(base, target, target_sha, source_sha, *, publish):
     # Use the same merge strategy for review and publication. Review writes
     # only to scratch objects. A confirmed merge must retain the resulting
     # tree in the repository so commit-tree can reference it.
     with tempfile.TemporaryDirectory() as scratch:
         fmt = "sha256" if len(source_sha) == 64 else "sha1"
         git(scratch, "init", "--quiet", "--template=", "--object-format=" + fmt)
+        git(scratch, "config", "--local", "core.splitIndex", "false")
+        # Honor the destination worktree's marker style without importing its
+        # hooks, external merge drivers or other executable configuration.
+        style = git(target, "config", "--get", "merge.conflictStyle", allow_failure=True)
+        if style is not None:
+            git(scratch, "config", "--local", "merge.conflictStyle", style)
         objects = directory(base / ".git" / "objects")
         env = GIT_ENV
         if publish:
@@ -434,7 +440,7 @@ def review_merge(base, target, snapshot):
         return False, can_install(base, tip)
     # Paths added by both branches can already be tracked by the target.
     # Only protect paths the actual merge would add to that checkout.
-    with merged_tree(base, old, tip, publish=False) as (repo, tree):
+    with merged_tree(base, target, old, tip, publish=False) as (repo, tree):
         return (True, False) if tree is None else (False, can_install(repo, tree))
 
 
@@ -485,18 +491,22 @@ def prepared_ref(repo, command):
         require(proc.stdout.readline() == "commit: ok\n", "gitFailed")
 
 
-def merge_candidate(base, target_sha, source_sha):
+@contextmanager
+def merge_candidate(base, target, target_sha, source_sha):
     ancestor = git(base, "merge-base", target_sha, source_sha)
     require(ancestor != source_sha, "stale")
     if ancestor == target_sha:
-        return source_sha, None
-    with merged_tree(base, target_sha, source_sha, publish=True) as (repo, tree):
+        yield source_sha, None
+        return
+    with merged_tree(base, target, target_sha, source_sha, publish=True) as (repo, tree):
         if tree is None:
             # The ort strategy records the worktree including conflict
             # markers. Protect those paths just like a clean merge.
-            return None, git(repo, "rev-parse", "--verify", "AUTO_MERGE")
-        return git(base, "commit-tree", tree, "-p", target_sha, "-p", source_sha,
-                   "-m", "Merge commit " + source_sha), None
+            require(git(repo, "rev-parse", "--verify", "MERGE_HEAD") == source_sha, "gitFailed")
+            yield git(repo, "rev-parse", "--verify", "AUTO_MERGE"), Path(repo, ".git")
+        else:
+            yield git(base, "commit-tree", tree, "-p", target_sha, "-p", source_sha,
+                      "-m", "Merge commit " + source_sha), None
 
 
 def merge_paths(target, old, new, *, repo=None):
@@ -612,20 +622,36 @@ def park_tracked(target, admin, old, outgoing, env):
             shutil.rmtree(saved, ignore_errors=True)
 
 
-def record_conflict(target, admin, stage, tip, tree):
-    # Let Git write the real unmerged index, MERGE_HEAD and abort state.
-    # Its checkout must remain private even on the conflict path.
-    baseline = directory(stage / "baseline", create=True)
-    git(target, "checkout-index", "--all", "--prefix=" + str(baseline) + "/")
-    env = {**GIT_ENV, "GIT_DIR": str(admin), "GIT_WORK_TREE": str(baseline)}
-    git(target, "merge", "--no-squash", "--no-ff", "--no-commit", "--no-edit",
-        "--no-overwrite-ignore", "--no-autostash", tip, env=env, allow_failure=True)
-    require(git(target, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) == tip
-            and git(target, "rev-parse", "--verify", "AUTO_MERGE", allow_failure=True) == tree
-            and git(target, "ls-files", "--unmerged", limit=1), "gitFailed")
+@contextmanager
+def stage_conflict(admin, conflict):
+    # Publish the index and merge state from the exact invocation that wrote
+    # AUTO_MERGE. Running merge again against the live index can leave a
+    # different set of conflict markers, or an unreported merge in progress.
+    if conflict is None:
+        yield
+        return
+    locks = {}
+    try:
+        for name in ("index", "ORIG_HEAD", "AUTO_MERGE", "MERGE_MODE", "MERGE_MSG", "MERGE_HEAD"):
+            dest = admin / name
+            require(not dest.is_dir(), "dirty")
+            lock = admin / (name + ".lock")
+            with lock.open("xb") as out:
+                locks[dest] = lock
+                with (conflict / name).open("rb") as src:
+                    shutil.copyfileobj(src, out)
+        require(not os.path.lexists(admin / "MERGE_HEAD"), "dirty")
+        yield
+        # Keep the index locked until all other files are installed.
+        for dest in sorted(locks, key=lambda path: path.name == "index"):
+            locks[dest].replace(dest)
+            del locks[dest]
+    finally:
+        for lock in locks.values():
+            lock.unlink(missing_ok=True)
 
 
-def install_merge(target, old, new, conflict_tip):
+def install_merge(target, old, new, conflict):
     incoming, outgoing, removed_dirs = merge_paths(target, old, new)
     admin = directory(Path(git(target, "rev-parse", "--absolute-git-dir")))
     with tempfile.TemporaryDirectory(dir=admin) as scratch:
@@ -637,40 +663,39 @@ def install_merge(target, old, new, conflict_tip):
         # its checkout to a private worktree so a late edit cannot be lost.
         git(target, "read-tree", old, env=env)
         git(target, "read-tree", "-m", "-u", old, new, env=env)
-        require(not dirty(target), "dirty")
-        with park_tracked(target, admin, old, outgoing, env):
-            # Only empty directories can give way to a file. A new local
-            # entry blocks rmdir or the exclusive link below.
-            for path in sorted(removed_dirs, reverse=True):
-                if path != target and path.parent.resolve() == path.parent:
-                    try:
-                        path.rmdir()
-                    except OSError:
-                        pass
-            for name in incoming:
-                link_file(files / name, target / name)
-            if conflict_tip:
-                record_conflict(target, admin, stage, conflict_tip, new)
-            else:
-                git(target, "read-tree", "-i", "-m", old, new)
+        with stage_conflict(admin, conflict):
+            require(not dirty(target), "dirty")
+            with park_tracked(target, admin, old, outgoing, env):
+                # Only empty directories can give way to a file. A new local
+                # entry blocks rmdir or the exclusive link below.
+                for path in sorted(removed_dirs, reverse=True):
+                    if path != target and path.parent.resolve() == path.parent:
+                        try:
+                            path.rmdir()
+                        except OSError:
+                            pass
+                for name in incoming:
+                    link_file(files / name, target / name)
+                if conflict is None:
+                    git(target, "read-tree", "-i", "-m", old, new)
 
 
 def publish_merge(base, source, target, snapshot):
     old, tip = snapshot["targetSha"], snapshot["headSha"]
-    new, conflict_tree = merge_candidate(base, old, tip)
     ref = "refs/heads/" + snapshot["targetBranch"]
     # Use a separate prepared transaction on the source worktree so
     # its own symbolic HEAD and its branch are both pinned during publish.
-    with prepared_ref(source, "verify HEAD " + tip):
-        with prepared_ref(target, f"update {ref} {new or old} {old}"):
+    with merge_candidate(base, target, old, tip) as (tree, conflict):
+        new = old if conflict else tree
+        with prepared_ref(source, "verify HEAD " + tip), prepared_ref(target, f"update {ref} {new} {old}"):
             # Refresh stat data after an archive restore or an index-only
             # update without staging any local edits.
             git(target, "update-index", "--refresh")
             require(not dirty(source) and not dirty(target), "dirty")
             require(branch(source) == snapshot["branch"] and branch(target) == snapshot["targetBranch"]
                     and commit(source) == tip and commit(target) == old, "stale")
-            install_merge(target, old, new or conflict_tree, tip if conflict_tree else None)
-    return dict(conflict=new is None, sha=new or old)
+            install_merge(target, old, tree, conflict)
+    return dict(conflict=conflict is not None, sha=new)
 
 
 def run():

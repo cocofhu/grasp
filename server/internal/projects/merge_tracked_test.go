@@ -3,6 +3,7 @@ package projects_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/projects/api"
@@ -56,14 +57,26 @@ fi`)
 }
 
 func TestMergeConflictCanStillBeAborted(t *testing.T) {
+	for _, style := range []string{"merge", "diff3"} {
+		t.Run(style, func(t *testing.T) { checkConflictStyle(t, style) })
+	}
+}
+
+func checkConflictStyle(t *testing.T, style string) {
 	f := newFixture(t, "web")
 	target := f.path("", "web")
 	child := f.create(api.SpaceInput{Name: "Prices"})
 	f.commit(child.ID, "web", "150")
 	f.commit("", "web", "130")
+	f.git(target, "config", "--local", "merge.conflictStyle", style)
 	review := f.review(child, "web")
 	if result := f.merge(child, review, 200); !result.Conflict || f.git(target, "rev-parse", "MERGE_HEAD") != review.HeadSHA {
 		t.Fatal("missing conflict state")
+	}
+	data := read(t, filepath.Join(target, "price.txt"))
+	if strings.Contains(data, "|||||||") != (style == "diff3") || f.git(target, "show", "AUTO_MERGE:price.txt") != strings.TrimSpace(data) ||
+		f.git(target, "show", ":1:price.txt") != "100" || f.git(target, "show", ":2:price.txt") != "130" || f.git(target, "show", ":3:price.txt") != "150" {
+		t.Fatalf("unexpected %s conflict: %s", style, data)
 	}
 	f.git(target, "merge", "--abort")
 	if read(t, filepath.Join(target, "price.txt")) != "130\n" || f.git(target, "status", "--porcelain") != "" ||
@@ -108,5 +121,25 @@ fi`)
 	if err != nil || len(saved) != 1 || read(t, saved[0]) != "100\n" || read(t, filepath.Join(target, "price.txt")) != "recreated" ||
 		f.git(target, "rev-parse", "HEAD") != review.TargetSHA {
 		t.Fatalf("recreated path displaced the original or the branch advanced: %v %v", saved, err)
+	}
+}
+
+func TestConflictStateLockFailureLeavesCheckoutClean(t *testing.T) {
+	f := newFixture(t, "web")
+	target := f.path("", "web")
+	child := f.create(api.SpaceInput{Name: "Prices"})
+	f.commit(child.ID, "web", "150")
+	f.commit("", "web", "130")
+	review := f.review(child, "web")
+	held := filepath.Join(target, ".git", "MERGE_HEAD.lock")
+	write(t, held, "other writer")
+	f.merge(child, review, 409)
+	if read(t, held) != "other writer" || read(t, filepath.Join(target, "price.txt")) != "130\n" || f.git(target, "status", "--porcelain") != "" {
+		t.Fatal("conflict setup changed the checkout or displaced a lock")
+	}
+	for _, name := range []string{"MERGE_HEAD", "index.lock", "AUTO_MERGE.lock"} {
+		if _, err := os.Stat(filepath.Join(target, ".git", name)); !os.IsNotExist(err) {
+			t.Fatalf("unexpected %s: %v", name, err)
+		}
 	}
 }
