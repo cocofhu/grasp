@@ -211,7 +211,7 @@ func (s *Service) Delete(ctx context.Context, id, user string) error {
 	if row.Status == models.ConversationStatusStarting || row.Status == models.ConversationStatusRunning || row.Status == models.ConversationStatusClosing {
 		return conversationErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
 	}
-	if err := s.checkSessionIdle(id); err != nil {
+	if err := s.checkSessionsIdle(ctx, []string{id}); err != nil {
 		return err
 	}
 	if err := s.deleteSessionRows(ctx, row); err != nil {

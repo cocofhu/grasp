@@ -64,6 +64,9 @@ func (s *conversationRows) deleteSessionRows(ctx context.Context, row *conversat
 
 // The workspace baseline belongs to the directory and survives a chat ending.
 func deleteSessionChanges(_ context.Context, tx *gorm.DB, id string) error {
+	if err := checkPendingWriters(tx, []string{id}); err != nil {
+		return err
+	}
 	return turnqueue.DeleteReceipts(tx, id)
 }
 

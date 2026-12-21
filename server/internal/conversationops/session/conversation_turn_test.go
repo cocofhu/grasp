@@ -190,6 +190,8 @@ func (drainingChat) Cancel(uint) {}
 
 func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 	s, row := readySource(t)
+	peer, _ := newSiblingController(t, s)
+	peer.RestoreQueuedTurns()
 	chat := drainingChat{entered: make(chan struct{}), release: make(chan struct{})}
 	done := sync.OnceFunc(func() { close(chat.release) })
 	defer done()
@@ -208,13 +210,36 @@ func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 	if err := s.Delete(t.Context(), row.ID, row.UserID); err == nil {
 		t.Fatal("deleted a transcript while its writer was still running")
 	}
+	ctx := t.Context()
+	spaces := []string{row.SpaceID}
+	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces); err == nil {
+		t.Error("peer preflight missed the reply writer")
+	}
+	for _, remove := range []bool{false, true} {
+		if err := peer.RetireWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces, remove); err == nil {
+			t.Fatal("peer retired workspace with unfinished reply")
+		}
+	}
+	if err := peer.Delete(ctx, row.ID, row.UserID); err == nil {
+		t.Fatal("peer deleted unfinished reply")
+	}
+	closed, err := peer.Require(row.ID, row.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.deleteSessionRows(ctx, closed); err == nil {
+		t.Fatal("transaction accepted unfinished reply")
+	}
 	done()
 	waitFor(t, "writer exit", s.findQueue(row.ID).Idle)
 	msgs, err := s.Messages(row.ID, row.UserID)
 	if err != nil || len(msgs) != 2 || msgs[1].Status != models.ConversationMessageStatusStopped || msgs[1].Content != "partial answer" {
 		t.Fatalf("lost partial reply during close: %+v %v", msgs, err)
 	}
-	if err := s.Delete(t.Context(), row.ID, row.UserID); err != nil {
+	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces); err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Delete(t.Context(), row.ID, row.UserID); err != nil {
 		t.Fatal(err)
 	}
 	var n int64

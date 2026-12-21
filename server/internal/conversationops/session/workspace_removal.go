@@ -9,8 +9,10 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
 // requireWritable leaves saved history and individual deletion available
@@ -23,14 +25,26 @@ func (s *Service) requireWritable(id, user string) (*conversationapi.Session, er
 	return row, err
 }
 
-func (s *Service) checkSessionIdle(id string) error {
-	if s.runtime.ConversationRecoveryPending(id) {
-		return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still recovering")
+func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
+	for _, id := range ids {
+		if s.runtime.ConversationRecoveryPending(id) {
+			return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still recovering")
+		}
+		if c := s.lookup(id); c != nil && !c.sess.Ready() {
+			return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+		}
 	}
-	if c := s.lookup(id); c != nil && !c.sess.Ready() {
+	return checkPendingWriters(database.NewHandle(s.db).For(ctx).WithContext(ctx), ids)
+}
+
+// A peer may still be settling a reply after Close. Recheck inside the
+// transaction once the versioned delete or retirement has locked the rows.
+func checkPendingWriters(db *gorm.DB, ids []string) error {
+	pending, err := turnqueue.NewPendingStore(db).HasAnyPending(ids)
+	if err == nil && pending {
 		return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
 	}
-	return nil
+	return err
 }
 
 func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]conversationapi.Session, error) {
@@ -38,17 +52,16 @@ func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID
 	if err != nil {
 		return nil, err
 	}
+	sessionIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		switch row.Status {
 		case models.ConversationStatusClosed, models.ConversationStatusError:
 		default:
 			return nil, conversationErr(http.StatusConflict, apperr.SessionCloseRequired, "close sessions before workspace removal")
 		}
-		if err := s.checkSessionIdle(row.ID); err != nil {
-			return nil, err
-		}
+		sessionIDs = append(sessionIDs, row.ID)
 	}
-	return rows, nil
+	return rows, s.checkSessionsIdle(ctx, sessionIDs)
 }
 
 // PreviewWorkspaceSessions projects only the fields needed for confirmation.
@@ -77,9 +90,11 @@ func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID s
 		return err
 	}
 	retained := make(map[string]bool)
+	var retainedIDs []string
 	if !remove {
 		for _, row := range rows {
 			retained[row.SpaceID] = true
+			retainedIDs = append(retainedIDs, row.ID)
 		}
 	}
 	var expired []string
@@ -89,6 +104,9 @@ func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID s
 		}
 	}
 	if err := s.RetireWorkspaceRows(ctx, rows, remove, deleteSessionChanges, func(tx *gorm.DB) error {
+		if err := checkPendingWriters(tx, retainedIDs); err != nil {
+			return err
+		}
 		return capture.RetireSpaces(tx, expired)
 	}); err != nil {
 		return err
