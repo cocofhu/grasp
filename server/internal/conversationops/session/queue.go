@@ -56,6 +56,11 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 	return conversationops.NewRuntime(&s.mu, pending, ports)
 }
 
+// StopQueueEdits drains remote queue mutations without cancelling Agent turns.
+func (s *Service) StopQueueEdits() {
+	s.runtime.PendingStore().StopEdits()
+}
+
 func (s *Service) lookup(id string) *conversationChat {
 	return s.runtime.Lookup(id)
 }

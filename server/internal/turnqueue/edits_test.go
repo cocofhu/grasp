@@ -3,6 +3,7 @@ package turnqueue
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -178,7 +179,7 @@ func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 	if err := db.Create(&stale).Error; err != nil {
 		t.Fatal(err)
 	}
-	takeEdit(db, &editWorker{apply: func(turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
+	peer.edits.takeEdit(t.Context(), db, &editWorker{apply: func(context.Context, turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
 		t.Error("started expired edit")
 		return SteerOutcomeJoined, nil
 	}}, stale)
@@ -230,5 +231,115 @@ func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
 	defer cancel()
 	if _, err := store.waitEdit(ctx, edit, "head"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
+	}
+}
+
+// A remote waiter can disconnect while the owner is still delivering a steer.
+// Process shutdown must stop that delivery, drain its acknowledgement and
+// leave the active Agent turn alone.
+func TestShutdownDrainsRemoteSteer(t *testing.T) {
+	for _, result := range []SteerResult{SteerJoined, SteerUnconfirmed} {
+		name := "unconfirmed"
+		if result == SteerJoined {
+			name = "acknowledged"
+		}
+		t.Run(name, func(t *testing.T) { checkShutdownDuringSteer(t, result) })
+	}
+}
+
+func checkShutdownDuringSteer(t *testing.T, result SteerResult) {
+	t.Helper()
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	peer := NewPendingStore(db)
+	gate, offered, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	queue := New(Config[*editTurn]{
+		View:    func(q *editTurn) ItemView { return ItemView{ID: q.ID} },
+		Persist: Persister(store.Fenced(), "session", func(q *editTurn) string { return q.ID }),
+		Execute: func(ctx context.Context, q *editTurn) (bool, error) {
+			if q.ID != "active" {
+				t.Errorf("replayed steer %q", q.ID)
+			}
+			<-gate
+			if ctx.Err() != nil {
+				t.Error("draining edits cancelled the active turn")
+			}
+			return false, nil
+		},
+		Publish: func(string, map[string]any) {},
+		SteerTurn: func(ctx context.Context, _, q *editTurn, claim func(*editTurn) bool) SteerResult {
+			if !claim(q) {
+				t.Error("could not claim steer")
+				return SteerDeferred
+			}
+			close(offered)
+			<-ctx.Done()
+			close(cancelled)
+			<-release
+			return result
+		},
+	})
+	defer func() { close(gate); waitFor(t, queue.Idle) }()
+	defer store.StopEdits()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	owner := func(q *editTurn) string { return q.Claim }
+	unregister := queue.ServeEdits(store, "session", "active", owner)
+	defer unregister()
+	for _, id := range []string{"active", "waiter"} {
+		if _, err := queue.Enqueue(&editTurn{ID: id, Claim: id}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, func() bool { return queue.Snapshot().Waiting == 1 })
+	response := make(chan error, 1)
+	go func() {
+		out, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"waiter"})
+		if result == SteerJoined && out != SteerOutcomeJoined {
+			err = errors.New("lost acknowledgement")
+		}
+		response <- err
+	}()
+	waitFor(t, func() bool { return editSignalReceived(offered) })
+	stopped := make(chan struct{})
+	go func() { store.Fenced().StopEdits(); close(stopped) }()
+	waitFor(t, func() bool { return editSignalReceived(cancelled) })
+	if editSignalReceived(stopped) {
+		t.Fatal("stop returned before the delivery settled")
+	}
+	unblock()
+	waitFor(t, func() bool { return editSignalReceived(stopped) })
+	select {
+	case err := <-response:
+		if result == SteerJoined && err != nil || result != SteerJoined && !errors.Is(err, ErrQueueReplaced) {
+			t.Fatalf("reply: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing edit result")
+	}
+	if pending := queue.View().Pending; len(pending) != 0 {
+		t.Fatal("a claimed steer would be replayed")
+	}
+	saved, err := store.ReadQueue(t.Context(), "session", false)
+	want := 1
+	if result != SteerJoined {
+		want = 2
+	}
+	if err != nil || len(saved) != want || saved[0].ID != "active" {
+		t.Fatalf("stored queue: %v %v", saved, err)
+	}
+	stop := queue.ServeEdits(store, "session", "active", owner)
+	defer stop()
+	if len(store.edits.workers) != 0 {
+		t.Fatal("registered a new worker during shutdown")
+	}
+}
+
+func editSignalReceived(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
 	}
 }

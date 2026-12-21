@@ -1,4 +1,4 @@
-// Command server boots the approving backend: config, logging, database +
+// Command server boots the Grasp backend: config, logging, database +
 // seed, the grasp-tool MCP host, the session service
 // engine, and the HTTP/WS API.
 package main
@@ -108,7 +108,7 @@ func main() {
 	srv.RegisterOnShutdown(core.host.CloseToolStreams)
 
 	log.Info().Str("port", port).
-		Str("config_path", cfgPath).Msg("approving server starting")
+		Str("config_path", cfgPath).Msg("grasp server starting")
 
 	app.Store(&public)
 
@@ -130,6 +130,7 @@ func main() {
 	// next process recovers session receipts and resumes pending turns.
 	stopSweeper()
 	conversationRecovery.Stop()
+	project.sessions.StopQueueEdits()
 	core.loginManager.Stop()
 	core.changes.Stop()
 	project.sweeper.Stop()

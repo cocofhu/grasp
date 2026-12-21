@@ -313,3 +313,41 @@ func TestJoinedInlineSteerSurvivesReceiptFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestShutdownPreservesUnansweredRemoteSteerIntent(t *testing.T) {
+	chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 1), reply: make(chan gateway.SteerStatus, 1)}
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	two := queueBehindRunningTurn(t, owner, id, chat.gateChat)
+	q := owner.findQueue(id)
+	active, ok := q.Active()
+	if !ok {
+		t.Fatal("missing active turn")
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := peer.SteerQueued(t.Context(), id, "alice", two)
+		done <- err
+	}()
+	select {
+	case <-chat.offered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing remote steer")
+	}
+	owner.StopQueueEdits()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("unanswered steer was acknowledged")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing shutdown result")
+	}
+	assertStoredSteerTarget(t, owner, id, two, active.ID)
+	chat.release()
+	waitFor(t, "original turn drained", q.Idle)
+	if chat.count() != 1 {
+		t.Fatalf("unconfirmed steer was run again: %d calls", chat.count())
+	}
+}

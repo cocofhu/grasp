@@ -51,5 +51,9 @@ func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uin
 	if claim != nil && !claim() {
 		return turnqueue.SteerDeferred
 	}
-	return runtime.SteerResult(st.Steer(ctx, id, text, images))
+	status, err := st.Steer(ctx, id, text, images)
+	if err != nil && ctx.Err() != nil {
+		return turnqueue.SteerUnconfirmed
+	}
+	return runtime.SteerResult(status, err)
 }

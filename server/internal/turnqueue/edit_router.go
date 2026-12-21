@@ -19,12 +19,15 @@ type editRouter struct {
 	mu      sync.Mutex
 	workers map[string]*editWorker
 	running bool
+	closed  bool
+	cancel  context.CancelFunc
+	tasks   sync.WaitGroup
 }
 
 type editWorker struct {
 	session string
 	waiting func() bool
-	apply   func(turnqueueschema.ChatQueueEdit) (SteerOutcome, error)
+	apply   func(context.Context, turnqueueschema.ChatQueueEdit) (SteerOutcome, error)
 }
 
 // ServeEdits follows the lifetime of the durable activation lock. The
@@ -41,8 +44,10 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 		defer s.mu.Unlock()
 		return s.hasActive && owner(s.active) == claim && len(s.queue) > 0
 	}
-	worker.apply = func(edit turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
-		accepts := func(active T) bool { return owner(active) == claim && time.Now().UnixMilli() < edit.ExpiresAt }
+	worker.apply = func(ctx context.Context, edit turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
+		accepts := func(active T) bool {
+			return ctx.Err() == nil && owner(active) == claim && time.Now().UnixMilli() < edit.ExpiresAt
+		}
 		if len(edit.ItemIDs) > 0 {
 			switch EditAction(edit.Action) {
 			case EditRemove:
@@ -50,7 +55,7 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 			case EditReorder:
 				return SteerOutcomeUnset, s.reorder(edit.ItemIDs, accepts)
 			case EditSteer:
-				return s.steer(context.Background(), edit.ItemIDs[0], accepts)
+				return s.steer(ctx, edit.ItemIDs[0], accepts)
 			}
 		}
 		return SteerOutcomeUnset, ErrQueueReplaced
@@ -58,13 +63,21 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 	r := p.edits
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return func() {}
+	}
 	if r.workers == nil {
 		r.workers = make(map[string]*editWorker)
 	}
 	r.workers[claim] = worker
 	if !r.running {
 		r.running = true
-		go r.poll(p.db)
+		ctx, cancel := context.WithCancel(context.Background())
+		r.cancel = cancel
+		r.tasks.Go(func() {
+			defer cancel()
+			r.poll(ctx, p.db)
+		})
 	}
 	return func() {
 		r.mu.Lock()
@@ -75,10 +88,33 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 	}
 }
 
-func (r *editRouter) poll(db *gorm.DB) {
+// StopEdits stops this controller's poller and drains accepted work before
+// storage closes. Fenced stores and queues share the same router. Never wait
+// in the claim-release callback: the caller can hold the queue lock there.
+func (p *PendingStore) StopEdits() {
+	if p == nil || p.edits == nil {
+		return
+	}
+	r := p.edits
+	r.mu.Lock()
+	r.closed = true
+	clear(r.workers)
+	if r.cancel != nil {
+		r.cancel()
+	}
+	r.mu.Unlock()
+	r.tasks.Wait()
+}
+
+func (r *editRouter) poll(ctx context.Context, db *gorm.DB) {
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
-	for range tick.C {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
 		r.mu.Lock()
 		if len(r.workers) == 0 {
 			r.running = false
@@ -95,28 +131,30 @@ func (r *editRouter) poll(db *gorm.DB) {
 		}
 		for batch := range slices.Chunk(claims, 256) {
 			var edits []turnqueueschema.ChatQueueEdit
-			if err := db.Where("claim IN ? AND taken = ? AND expires_at > ?", batch, false, time.Now().UnixMilli()).Order("expires_at asc").Limit(64).Find(&edits).Error; err != nil {
+			if err := db.WithContext(ctx).Where("claim IN ? AND taken = ? AND expires_at > ?", batch, false, time.Now().UnixMilli()).Order("expires_at asc").Limit(64).Find(&edits).Error; err != nil {
 				continue
 			}
 			for _, edit := range edits {
 				if w := workers[edit.Claim]; w != nil && w.session == edit.SessionID {
-					takeEdit(db, w, edit)
+					r.takeEdit(ctx, db, w, edit)
 				}
 			}
 		}
 	}
 }
 
-func takeEdit(conn *gorm.DB, w *editWorker, edit turnqueueschema.ChatQueueEdit) {
+func (r *editRouter) takeEdit(ctx context.Context, conn *gorm.DB, w *editWorker, edit turnqueueschema.ChatQueueEdit) {
 	// A caller may withdraw an unclaimed request. The conditional update
 	// serializes acceptance against expiry and any overlapping poll.
 	db := conn.Model(&turnqueueschema.ChatQueueEdit{}).Where("id = ?", edit.ID)
-	taken := db.Session(&gorm.Session{}).Where("taken = ? AND expires_at > ?", false, time.Now().UnixMilli()).Update("taken", true)
+	taken := db.WithContext(ctx).Where("taken = ? AND expires_at > ?", false, time.Now().UnixMilli()).Update("taken", true)
 	if taken.Error != nil || taken.RowsAffected != 1 {
 		return
 	}
-	go func() {
-		out, err := w.apply(edit)
+	// The poller itself is tracked until all dispatches have been added.
+	// Use the original DB context to acknowledge an edit even on shutdown.
+	r.tasks.Go(func() {
+		out, err := w.apply(ctx, edit)
 		result := map[string]any{"done": true, "applied": err == nil, "steer_outcome": string(out)}
 		for range 3 {
 			if db.Session(&gorm.Session{}).Updates(result).Error == nil {
@@ -124,5 +162,5 @@ func takeEdit(conn *gorm.DB, w *editWorker, edit turnqueueschema.ChatQueueEdit) 
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
-	}()
+	})
 }

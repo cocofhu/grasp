@@ -26,6 +26,9 @@ const (
 	// while the turn goes on. The turn is left to finish and the item runs
 	// right after it.
 	SteerDeclined
+	// SteerUnconfirmed: cancellation interrupted the wait for the Agent's
+	// reply. A terminating controller must not replay an accepted intent.
+	SteerUnconfirmed
 )
 
 // steerTurnEndGrace bounds a delivery once the active turn has ended. The
@@ -49,12 +52,11 @@ var ErrItemActive = errors.New("item is already running")
 //
 // The whole exchange holds the transition gate. The active turn therefore
 // cannot be replaced meanwhile, and the pump cannot start the item as a turn
-// of its own while it is being delivered into the current one. A cancel of
-// that turn ends the delivery instead of waiting for it, and so does the end
-// of ctx; unless the runtime already took the item, it then stays at the head
-// of the queue without interrupting the turn, for a cancel to keep or drop.
+// of its own while it is being delivered into the current one. A caller
+// disconnect must not hand an unacknowledged delivery back to the queue.
+// The owner poller calls steer directly with its own shutdown context.
 func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error) {
-	return s.steer(ctx, id, nil)
+	return s.steer(context.WithoutCancel(ctx), id, nil)
 }
 
 func (s *Session[T]) steer(ctx context.Context, id string, accepts func(T) bool) (SteerOutcome, error) {
@@ -128,45 +130,71 @@ func (s *Session[T]) steerGated(ctx context.Context, id string, accepts func(T) 
 		return SteerOutcomeUnset, nil, ErrNotFound
 	}
 	item, active, hasActive, turn := s.queue[idx], s.active, s.hasActive, s.turnCtx
-	// Once sent, input may land whatever the caller does; giving up on the
-	// answer would run it a second time. Only cancel and the end of the turn
-	// stop the delivery.
-	deliverCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	deliverCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	s.steerStop = stop
 	s.mu.Unlock()
 
-	result := SteerRejected
-	var claimed bool
-	var claimErr error
+	delivery := steerDelivery{result: SteerRejected}
 	if hasActive && s.cfg.SteerTurn != nil {
 		if turn != nil {
 			grace := steerTurnEndGrace
 			defer context.AfterFunc(turn, func() { time.AfterFunc(grace, stop) })()
 		}
 		claim := func(marked T) bool {
-			claimErr = s.claimSteer(id, marked)
-			claimed = claimErr == nil
-			return claimed
+			if delivery.claimErr = ctx.Err(); delivery.claimErr != nil {
+				return false
+			}
+			delivery.claimErr = s.claimSteer(id, marked)
+			delivery.claimed = delivery.claimErr == nil
+			return delivery.claimed
 		}
-		if err := guardTurn(func() { result = s.cfg.SteerTurn(deliverCtx, active, item, claim) }); err != nil {
-			result = SteerRejected
+		if err := guardTurn(func() { delivery.result = s.cfg.SteerTurn(deliverCtx, active, item, claim) }); err != nil {
+			delivery.result = SteerRejected
 		}
 	}
 
+	delivery.cancelled = deliverCtx.Err() != nil
+	delivery.shutdownErr = ctx.Err()
+	return s.finishSteer(id, item, delivery)
+}
+
+type steerDelivery struct {
+	result      SteerResult
+	claimed     bool
+	claimErr    error
+	cancelled   bool
+	shutdownErr error
+}
+
+func (s *Session[T]) finishSteer(id string, item T, delivery steerDelivery) (SteerOutcome, *sessionFrame, error) {
+	result := delivery.result
 	s.mu.Lock()
 	s.steerStop = nil
 	s.steerClaimID = ""
-	if claimErr != nil {
+	if delivery.claimErr != nil {
 		s.mu.Unlock()
-		return SteerOutcomeUnset, nil, claimErr
+		return SteerOutcomeUnset, nil, delivery.claimErr
 	}
-	if result != SteerJoined && deliverCtx.Err() != nil {
+	if result == SteerUnconfirmed && delivery.shutdownErr != nil {
+		// Shutdown can interrupt a remote delivery after its intent was saved.
+		// Leave the durable marker for recovery. As on a crash, never run that
+		// input again or report it as joined without an acknowledgement.
+		if idx := s.indexLocked(id); delivery.claimed && idx >= 0 {
+			s.queue = slices.Delete(s.queue, idx, idx+1)
+		}
+		delete(s.steerMarks, id)
+		frame := s.queueFrameLocked(s.hasActive)
+		s.mu.Unlock()
+		return SteerOutcomeUnset, &frame, delivery.shutdownErr
+	}
+	if result == SteerUnconfirmed || (result != SteerJoined && delivery.cancelled) {
 		result = SteerDeferred
 	}
 	delete(s.steerMarks, id)
 	// Remove does not take the gate; the item may have left meanwhile.
-	if idx = s.indexLocked(id); idx < 0 {
+	idx := s.indexLocked(id)
+	if idx < 0 {
 		frame := s.queueFrameLocked(s.hasActive)
 		s.mu.Unlock()
 		if result == SteerJoined {
@@ -174,13 +202,13 @@ func (s *Session[T]) steerGated(ctx context.Context, id string, accepts func(T) 
 		}
 		return SteerOutcomeUnset, &frame, ErrNotFound
 	}
-	if claimed {
+	if delivery.claimed {
 		// A handback restores the original value even if moving it to the
 		// front fails. The pump persists its start before it can execute.
 		s.queue[idx] = item
 	}
 	outcome, err := s.applySteerLocked(id, idx, item, result)
-	interrupt := err == nil && hasActive && result == SteerRejected
+	interrupt := err == nil && s.hasActive && result == SteerRejected
 	var cancelFn context.CancelFunc
 	if interrupt {
 		s.cancelRequested = true
@@ -190,7 +218,7 @@ func (s *Session[T]) steerGated(ctx context.Context, id string, accepts func(T) 
 	state := s.persistStateLocked()
 	s.mu.Unlock()
 
-	if result == SteerJoined || (claimed && err != nil) {
+	if result == SteerJoined || (delivery.claimed && err != nil) {
 		// A failed promotion leaves the old order in place. Retry just the
 		// release so a known handback survives a transient write failure.
 		s.finishPersist(state)
