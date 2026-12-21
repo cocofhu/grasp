@@ -170,6 +170,9 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 		result.SpaceID = source.SpaceID
 	}
 	if in.Workspace != nil {
+		input := projectapi.SpaceInput{
+			RequestID: request, ParentID: source.SpaceID, Name: in.Workspace.Name, Branch: in.Workspace.Branch, Repos: in.Workspace.Repos,
+		}
 		if kind == models.WorkspaceToolHandoff {
 			// Check an earlier admission before a changed request can create
 			// another checkout or an old replay can recreate a removed one.
@@ -187,12 +190,18 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 			if _, ok := s.Agents.Get(in.AgentName); !ok {
 				return Result{}, apperr.NewAgentNotFound(in.AgentName)
 			}
-		}
-		input := projectapi.SpaceInput{
-			RequestID: request, ParentID: source.SpaceID, Name: in.Workspace.Name, Branch: in.Workspace.Branch, Repos: in.Workspace.Repos,
-		}
-		if kind == models.WorkspaceToolHandoff {
 			input.HandoffDigest = digest
+			input.CheckHandoff = func(tx context.Context) error {
+				// A direct handoff may have committed since the optimistic lookup.
+				id, err := s.Records.CreationSessionID(tx, key)
+				if err != nil {
+					return err
+				}
+				if id != "" {
+					return apperr.New(http.StatusConflict, apperr.RequestConflict, "handoff request already admitted", nil)
+				}
+				return nil
+			}
 		}
 		space, err := s.Projects.CreateSpace(ctx, source.UserID, source.ProjectID, input)
 		if err != nil {

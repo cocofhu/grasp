@@ -86,7 +86,7 @@ func (s *Store) Create(ctx context.Context, project Project, root TaskSpace) (Pr
 
 // AddSpace serializes clone catalog changes via optimistic concurrency,
 // independently of agents editing files in an existing checkout.
-func (s *Store) AddSpace(ctx context.Context, project *Project, t *TaskSpace) error {
+func (s *Store) AddSpace(ctx context.Context, project *Project, t *TaskSpace, checkHandoff func(context.Context) error) error {
 	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		change := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
 			Select("Repos", "Revision").Updates(&Project{Repos: project.Repos, Revision: project.Revision + 1})
@@ -95,6 +95,13 @@ func (s *Store) AddSpace(ctx context.Context, project *Project, t *TaskSpace) er
 		}
 		if change.RowsAffected != 1 {
 			return changed()
+		}
+		// The project update serializes this reservation with LockHandoffProject.
+		// A conflicting direct admission rolls back the catalog change too.
+		if checkHandoff != nil {
+			if err := checkHandoff(database.WithTx(ctx, tx)); err != nil {
+				return err
+			}
 		}
 		return tx.Create(t).Error
 	})

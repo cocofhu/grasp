@@ -1,3 +1,21 @@
+def check_removal_index(tree, index):
+    # Use NUL-delimited paths so tabs, newlines and non-ASCII names retain
+    # their filesystem spelling. Bound memory even for very large indexes.
+    tail = b""
+    for chunk in iter(lambda: index.read(65536), b""):
+        records = (tail + chunk).split(b"\0")
+        tail = records.pop()
+        for record in records:
+            require(record.startswith(b"H "), "dirty")
+            if record.startswith(b"H 160000 "):
+                # A plain gitlink in a new worktree has no checkout. Even
+                # ignored files or an initialized submodule must block removal.
+                path = tree / os.fsdecode(record.split(b"\t", 1)[1])
+                if os.path.lexists(path):
+                    require(path.is_dir() and path.resolve() == path and not any(path.iterdir()), "dirty")
+    require(not tail, "dirty")
+
+
 def removable_tree(row, caches, parent):
     base = base_repo(row)
     tree = linked(base, row, parent=parent)
@@ -6,14 +24,13 @@ def removable_tree(row, caches, parent):
         "locked", "index.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
         "rebase-merge", "rebase-apply", "sequencer", "BISECT_START")), "dirty")
     # A clean status can hide edits to skip-worktree or assume-unchanged
-    # paths. Reject these and submodules, which have their own Git state.
+    # paths. Verify those flags and each submodule directory independently.
     with tempfile.TemporaryFile() as index:
-        subprocess.run(["git", "-c", "core.fsmonitor=false", "ls-files", "-v", "--stage"],
+        subprocess.run(["git", "-c", "core.fsmonitor=false", "ls-files", "-v", "--stage", "-z"],
                        cwd=tree, env=GIT_ENV, check=True, stdin=subprocess.DEVNULL,
                        stdout=index, stderr=subprocess.DEVNULL, timeout=240)
         index.seek(0)
-        require(all(line.startswith(b"H ") and not line.startswith(b"H 160000 ")
-                    for line in index), "dirty")
+        check_removal_index(tree, index)
 
     require(not git(tree, "status", "--porcelain=v1", "-z", "--untracked-files=normal",
                     "--ignore-submodules=none", limit=1), "dirty")

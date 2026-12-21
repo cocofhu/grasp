@@ -98,11 +98,14 @@ type SpaceInput struct {
 	// HandoffDigest binds the full task before checkout. Only the internal
 	// handoff tool can supply it, never an HTTP workspace creation request.
 	HandoffDigest string `json:"-"`
-	ParentID      string `json:"parentId"`
-	RequestID     string `json:"requestId"`
-	Name          string `json:"name"`
-	Branch        string `json:"branch,omitempty"`
-	Repos         []Pick `json:"repos"`
+	// CheckHandoff checks for a competing direct admission while the project
+	// row is locked. The callback may only read from the current transaction.
+	CheckHandoff func(context.Context) error `json:"-"`
+	ParentID     string                      `json:"parentId"`
+	RequestID    string                      `json:"requestId"`
+	Name         string                      `json:"name"`
+	Branch       string                      `json:"branch,omitempty"`
+	Repos        []Pick                      `json:"repos"`
 }
 
 type Pick struct {

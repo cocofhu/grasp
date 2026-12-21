@@ -89,7 +89,7 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 		return api.Space{}, err
 	}
 	if err := s.publish(ctx, t.Repos, func(tx context.Context) error {
-		return s.store.AddSpace(tx, &project, &t)
+		return s.store.AddSpace(tx, &project, &t, in.CheckHandoff)
 	}); err != nil {
 		return api.Space{}, err
 	}

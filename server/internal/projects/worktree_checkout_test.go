@@ -145,3 +145,54 @@ fi`)
 		t.Fatalf("checkout reused a concurrent branch: %+v", child)
 	}
 }
+
+func TestDeleteWorkspaceRequiresEmptyUninitializedSubmodule(t *testing.T) {
+	f := newFixture(t, "web")
+	base := f.path("", "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	dep := t.TempDir()
+	f.git(dep, "init", "-b", "main")
+	f.git(dep, "commit", "--allow-empty", "-m", "initial dependency")
+	old := f.git(dep, "rev-parse", "HEAD")
+	write(t, filepath.Join(base, ".gitmodules"), "[submodule \"lib\"]\n  path = lib\n  url = "+dep+"\n")
+	f.git(base, "add", ".gitmodules")
+	f.git(base, "update-index", "--add", "--cacheinfo", "160000,"+old+",lib")
+	f.git(base, "commit", "-m", "add submodule")
+	child := f.create(api.SpaceInput{Name: "Work"})
+	repo := f.path(child.ID, "web")
+	changes := f.git(repo, "status", "--porcelain", "--ignore-submodules=none", "--ignored")
+	submodule := f.git(repo, "submodule", "status", "--", "lib")
+	if !child.Ready || changes != "" || !strings.HasPrefix(submodule, "-") {
+		t.Fatalf("expected a clean checkout with an uninitialized submodule, got ready=%v, changes=%q, submodule=%q", child.Ready, changes, submodule)
+	}
+	remove := func() error {
+		_, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, child.ID, api.DeleteInput{})
+		return err
+	}
+	// Git status ignores local files in an uninitialized submodule. Keep
+	// even ignored files, and require the directory to be empty on retry.
+	draft := filepath.Join(repo, "lib", "draft")
+	write(t, draft, "unsaved")
+	status(t, remove(), 409)
+	if got := read(t, draft); got != "unsaved" {
+		t.Fatalf("lost draft: %q", got)
+	}
+	if err := os.Remove(draft); err != nil {
+		t.Fatal(err)
+	}
+	if err := remove(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(repo); !os.IsNotExist(err) {
+		t.Fatalf("removed checkout is still visible: %v", err)
+	}
+
+	initialized := f.create(api.SpaceInput{Name: "Initialized"})
+	linked := f.path(initialized.ID, "web")
+	f.git(linked, "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--", "lib")
+	_, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, initialized.ID, api.DeleteInput{})
+	status(t, err, 409)
+	if got := f.git(filepath.Join(linked, "lib"), "rev-parse", "HEAD"); got != old {
+		t.Fatalf("changed submodule: %s", got)
+	}
+}

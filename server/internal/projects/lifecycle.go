@@ -20,6 +20,14 @@ func (s *Service) SetWorkspaceSessions(sessions api.WorkspaceSessions) {
 // publishes a new or resumed session. BeginRemoval writes the same row, so it
 // either blocks this admission or waits until the session is visible.
 func (s *Service) LockSession(ctx context.Context, user string, loc api.Location) error {
+	// Match BeginRemoval's project-before-space ordering. Lock before the
+	// first ordinary read so repeatable-read transactions see a workspace
+	// reserved while this publication was waiting.
+	if loc.DirectHandoffID != "" {
+		if err := s.store.LockHandoffProject(ctx, loc.ProjectID); err != nil {
+			return lookupError(err)
+		}
+	}
 	t, err := s.store.LockSessionSpace(ctx, loc.ProjectID, loc.SpaceID)
 	if err != nil {
 		return lookupError(err)

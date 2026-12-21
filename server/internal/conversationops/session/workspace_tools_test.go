@@ -3,19 +3,23 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/conversationops/handoff"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 )
 
@@ -540,5 +544,58 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	raw, err := json.Marshal(traces)
 	if err != nil || len(traces) != 4 || strings.Contains(string(raw), task) {
 		t.Fatal("private handoff task leaked into a source trace or trace missing")
+	}
+}
+
+func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
+	for _, offline := range []bool{false, true} {
+		name := "online"
+		if offline {
+			name = "offline"
+		}
+		t.Run(name, func(t *testing.T) {
+			s, src := readySource(t)
+			setGrants(t, s, "agent_handoff", "workspace_create")
+			gate := newGateChat(false)
+			defer gate.release()
+			s.SetChatterForTest(gate)
+			var prepared atomic.Int32
+			t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
+				prepared.Add(1)
+				return []byte(`{"result":{}}`), nil
+			}))
+			peer := New(s.db, s.sbx, s.agents, s.repositories)
+			peer.SetProjects(s.projects, s.env)
+			peer.SetChatterForTest(gate)
+			peer.RestoreQueuedTurns()
+			tool := peer.WorkspaceTools()
+			if offline {
+				unavailable := projects.New(s.db, nil, nil, nil)
+				t.Cleanup(unavailable.Stop)
+				tool.Projects = unavailable
+			}
+			lookup := tool.Existing
+			tool.Existing = func(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
+				seen, err := lookup(ctx, key, user, source, digest)
+				if err != nil || seen != nil {
+					t.Fatal(err, seen)
+				}
+				// Let a second controller complete a conflicting request after the first lookup.
+				direct := runWorkspaceTool(t, s, src, "agent_handoff", map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review here"})
+				waitFor(t, "direct delivered", s.findQueue(direct.TargetSessionID).Idle)
+				return seen, err
+			}
+			args := map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review in child", "workspace": map[string]any{"name": "Topic", "repos": []any{}}}
+			result, err := tool.Execute(t.Context(), src.ID, src.ToolToken, "agent_handoff", args)
+			list, e := s.projects.List(t.Context(), src.UserID)
+			if e != nil || len(list) != 1 {
+				t.Fatalf("list projects: %v, count %d", e, len(list))
+			}
+			n, _ := counts(t, s.db)
+			t.Logf("caller A returned %q, err=%v; sessions=%d dispatched=%d spaces=%d prepareCalls=%d", result, err, n, gate.count(), len(list[0].Spaces), prepared.Load())
+			if failure, ok := errors.AsType[*apperr.Error](err); !ok || failure.Code != apperr.RequestConflict || n != 2 || gate.count() != 1 || len(list[0].Spaces) != 1 || prepared.Load() != 0 {
+				t.Fatal("the losing request created a child workspace")
+			}
+		})
 	}
 }
