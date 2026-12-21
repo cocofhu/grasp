@@ -119,6 +119,8 @@ type Config[T any] struct {
 	// ValidateOrder checks a proposed reorder or steer promotion under the
 	// state lock. It must be read-only and may run during a live delivery.
 	ValidateOrder func([]T) error
+	// ValidateRemoval checks a single withdrawal without blocking unrelated steering.
+	ValidateRemoval func(T) error
 	// CancelTurn asks the runtime to stop its turn (e.g. ACP cancel). Cancel
 	// calls it even with no active item, to stop a turn started elsewhere.
 	CancelTurn func()
@@ -342,6 +344,12 @@ func (s *Session[T]) Remove(id string) error {
 	if idx < 0 {
 		s.mu.Unlock()
 		return ErrNotFound
+	}
+	if s.cfg.ValidateRemoval != nil {
+		if err := s.cfg.ValidateRemoval(s.queue[idx]); err != nil {
+			s.mu.Unlock()
+			return err
+		}
 	}
 	if err := s.dropLocked(s.queue[idx:idx+1], slices.Delete(slices.Clone(s.queue), idx, idx+1), DropWithdrawal); err != nil {
 		s.mu.Unlock()

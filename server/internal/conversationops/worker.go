@@ -55,6 +55,9 @@ func (q *Turn) joinsRunningTurn() bool {
 // or is withdrawn. Other waiters can still change places.
 func validateTurnOrder(items []*Turn) error {
 	for i, item := range items {
+		if i > 0 && !item.ResumeStartedAt.IsZero() {
+			return recoveringTurn()
+		}
 		if i > 0 && item.HandoffContextID != nil {
 			return apperr.New(http.StatusConflict, apperr.RequestConflict, "the queued handoff must remain first", nil)
 		}
@@ -89,6 +92,12 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		Publish:       hooks.Publish,
 		Persist:       turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
 		ValidateOrder: validateTurnOrder,
+		ValidateRemoval: func(q *Turn) error {
+			if !q.ResumeStartedAt.IsZero() {
+				return recoveringTurn()
+			}
+			return nil
+		},
 		MarkCancel: func(q *Turn) (*Turn, bool) {
 			if q.ResumeStartedAt.IsZero() {
 				return q, false

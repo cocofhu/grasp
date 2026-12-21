@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
@@ -95,6 +96,20 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 	if !q.ResumeStartedAt.IsZero() {
 		return c.resumeTurn(ctx, q)
 	}
+	if q.HandoffContextID != nil {
+		// Recovery can read an unfinished input just before the old worker
+		// commits cancellation. Recheck after claiming the FIFO. From here
+		// on, the old worker cannot pass the claim check in StopPreparingInput.
+		var pending time.Time
+		err := c.retryTurnStore(q.ID, func() error {
+			var err error
+			pending, err = c.svc.UnfinishedTurnStart(c.id, q.ID)
+			return err
+		})
+		if err != nil || pending.IsZero() {
+			return true, err
+		}
+	}
 	return conversationops.ExecuteTurn(gateway.WithTurnID(ctx, q.ID), q, conversationops.ExecutionSteps[conversationTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
@@ -140,13 +155,30 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 }
 
 func (c *conversationChat) saveResult(turnID string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput, claim string) error {
-	return c.svc.SaveTurnResult(c.id, turnID, started, conversationturn.TurnResult{
+	result := conversationturn.TurnResult{
 		Claim:     claim,
 		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
 		Failed: out.Err != nil, ResetContext: in.ResetContext,
-	}, c.svc.deliveredTurnFiles)
+	}
+	return c.retryTurnStore(turnID, func() error {
+		return c.svc.SaveTurnResult(c.id, turnID, started, result, c.svc.deliveredTurnFiles)
+	})
+}
+
+// Keep the started row until the idempotent write commits or its owner is
+// gone. A cancelled prompt may also have partial output worth preserving.
+// Retry only storage, never the agent operation.
+func (c *conversationChat) retryTurnStore(id string, attempt func() error) error {
+	for delay := 100 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
+		err := attempt()
+		if err == nil || errors.Is(err, turnqueue.ErrQueueReplaced) || errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		log.Warn().Err(err).Str("session", c.id).Str("turn", id).Dur("retry", delay).Msg("retrying conversation turn storage")
+		time.Sleep(delay)
+	}
 }
 
 // resumeDispatched switches the live queue to the same observation and

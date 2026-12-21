@@ -79,18 +79,20 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 	if row.Status != models.ConversationStatusClosing || row.ChatVersion != pending.ChatVersion {
 		return conversationErr(http.StatusConflict, apperr.RequestConflict, "stale cleanup request")
 	}
-	c := s.lookup(row.ID)
-	if c != nil {
-		if err := c.sess.CancelChecked(true); err != nil {
+	if err := s.runtime.StopClosing(row.ID, func(txCtx context.Context) error {
+		if err := s.LockSession(txCtx, row.ID); err != nil {
 			return err
 		}
-	}
-	// A draining worker still needs its durable claim to save partial output.
-	// It removes the active row after committing the transcript.
-	if c == nil || c.sess.Ready() {
-		if err := s.runtime.ClearStopped(row.ID); err != nil {
+		current, err := s.ChatBinding(txCtx, row.ID)
+		if err != nil {
 			return err
 		}
+		if !current.Closing || current.ChatVersion != row.ChatVersion || current.ChatID != row.ChatID {
+			return conversationErr(http.StatusConflict, apperr.RequestConflict, "stale cleanup request")
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	if row.SandboxID != 0 && row.ChatID != "" {
 		if s.env == nil {

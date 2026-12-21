@@ -114,16 +114,38 @@ func (p *PendingStore) SaveFirst(ctx context.Context, key string, first PendingT
 
 // Save replaces the stored turns of one session with turns, in order.
 func (p *PendingStore) Save(key string, turns []PendingTurn) error {
-	return p.save(key, turns, nil)
+	return p.save(key, turns, nil, nil)
 }
 
 // Clear drops a queue without a live worker. The owner can identify activated
 // turns that never reached the agent and settle them like ordinary waiters.
 func (p *PendingStore) Clear(key string, policy ClearPolicy) error {
-	return p.save(key, nil, policy)
+	return p.ClearIf(key, policy, nil)
 }
 
-func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy) error {
+// ClearIf locks and verifies the owning session in the queue transaction.
+// Acquire the session lock before the FIFO lock, as transcript writers do.
+func (p *PendingStore) ClearIf(key string, policy ClearPolicy, guard func(context.Context) error) error {
+	return p.save(key, nil, policy, guard)
+}
+
+func lockQueueEdit(tx *gorm.DB, key string, guard func(context.Context) error) error {
+	if guard != nil {
+		if err := guard(database.WithTx(tx.Statement.Context, tx)); err != nil {
+			return err
+		}
+	}
+	// PostgreSQL cannot row-lock an empty FIFO. Serialize all editors
+	// before reading, including the first enqueue and a concurrent clear.
+	if tx.Name() == string(config.DatabaseDriverPostgres) {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.turnqueue'), hashtext(?))", key).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy, guard func(context.Context) error) error {
 	if !p.enabled() {
 		return nil
 	}
@@ -133,12 +155,8 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy)
 	}
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
-		// PostgreSQL cannot row-lock an empty FIFO. Serialize all editors
-		// before reading, including the first enqueue and a concurrent clear.
-		if tx.Name() == string(config.DatabaseDriverPostgres) {
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.turnqueue'), hashtext(?))", key).Error; err != nil {
-				return err
-			}
+		if err := lockQueueEdit(tx, key, guard); err != nil {
+			return err
 		}
 		var existing []turnqueueschema.ChatPendingTurn
 		query := tx.Select(fields).Where("session_id = ?", key)

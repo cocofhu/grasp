@@ -508,12 +508,25 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 	}, nil)
 }
 
-// ClearStopped also checks disk after the startup scan: another process
-// may have left a pending row not known to the in-memory registry.
-func (r *Runtime[C]) ClearStopped(id string) error {
+// StopClosing excludes local admission while cancelling the worker. Another
+// controller can still restart the chat, so guard the durable clear separately.
+func (r *Runtime[C]) StopClosing(id string, guard func(context.Context) error) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	return r.clearDeferredLocked(id, stopUnfinished, nil)
+	if chat := r.Lookup(id); chat != nil {
+		queue := r.ports.QueueOf(chat)
+		if err := guard(context.Background()); err != nil {
+			return err
+		}
+		if err := queue.CancelChecked(true); err != nil {
+			return err
+		}
+		// A draining worker needs its claim to save partial output.
+		if !queue.Ready() {
+			return nil
+		}
+	}
+	return r.finishClear(id, r.pending.ClearIf(id, stopUnfinished, guard))
 }
 
 // ClearDeferred drops the saved queue before an ended session can recover it.
@@ -537,7 +550,11 @@ func (r *Runtime[C]) clearDeferredLocked(id string, policy turnqueue.ClearPolicy
 		store = store.Fenced()
 		store.Expect(observed)
 	}
-	if err := store.Clear(id, policy); err != nil {
+	return r.finishClear(id, store.Clear(id, policy))
+}
+
+func (r *Runtime[C]) finishClear(id string, err error) error {
+	if err != nil {
 		if errors.Is(err, turnqueue.ErrQueueReplaced) {
 			r.finishRecovery(id)
 			return nil
