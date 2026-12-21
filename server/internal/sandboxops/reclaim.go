@@ -84,6 +84,9 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	}
 	ctx, cancel := context.WithTimeout(ctx, sandboxSaveTimeout)
 	defer cancel()
+	// Capturing the last diff can write Git objects even with a temporary
+	// index. Include them in the initial workspace stamp and file backup.
+	workspace.Archive(ctx)
 	if kind == models.SandboxRecoveryKindFiles {
 		err = workspace.Save(ctx)
 		// A terminal can switch branches during a long archive.
@@ -92,7 +95,6 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 		}
 	}
 	if err == nil {
-		workspace.Archive(ctx)
 		// A turn or keep-alive choice made during the save wins over release.
 		err = workspace.Recheck(ctx, target.IdleSince)
 	}

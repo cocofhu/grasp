@@ -3,6 +3,9 @@ package resident
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	changesapi "github.com/cocofhu/grasp/internal/changes/api"
@@ -27,6 +30,56 @@ func (c *capturedChanges) Finish(_ context.Context, s changesapi.Scope) {
 func (c *capturedChanges) Refresh(_ context.Context, s changesapi.Scope) error {
 	c.refreshed = append(c.refreshed, s)
 	return nil
+}
+
+func TestFinalGitCapturePrecedesWorkspaceBackup(t *testing.T) {
+	f := newStopFixture(t)
+	live, restored, _ := installArchiveGuest(t)
+	row := f.row(t)
+	row.Repos = []reporef.SessionRepo{{RepositoryID: "web", Name: "web", RepoDirName: "web"}}
+	if err := f.db.Save(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	git := func(root string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir = root
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return string(out)
+	}
+	git(live, "init", "-q", "web")
+	repo := filepath.Join(live, "web")
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, "draft.txt"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("committed")
+	git(repo, "add", "draft.txt")
+	git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "initial")
+	write("draft")
+	var ref string
+	capture := &capturedChanges{}
+	f.sbx.SetWorkspaceChanges(func(worktree.Snapshots) changesapi.Capture {
+		sb := &gateway.Sandbox{WorkspaceDir: live}
+		trees, err := sb.CaptureWorkspaceTrees(t.Context(), []worktree.Query{{Directory: "web"}})
+		if err != nil || len(trees) != 1 || trees[0].Ref == "" || trees[0].Ref == trees[0].Head {
+			t.Fatalf("missing dirty tree: %v %v", trees, err)
+		}
+		ref = trees[0].Ref
+		return capture
+	})
+	f.stop(t)
+	f.resume(t)
+	repo = filepath.Join(restored, "web")
+	if len(capture.finished) != 1 || git(repo, "show", ref+":draft.txt") != "draft" ||
+		git(repo, "status", "--porcelain") != " M draft.txt\n" {
+		t.Fatal("backup did not preserve both the captured tree and the uncommitted edit")
+	}
 }
 
 func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
