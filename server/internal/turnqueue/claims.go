@@ -94,18 +94,34 @@ func (p *PendingStore) AbandonedSessions(local func(string) bool) ([]string, err
 		return nil, err
 	}
 	var keys []string
+	var firstErr error
 	for batch := range slices.Chunk(slices.DeleteFunc(ids, local), 256) {
-		var heads []turnqueueschema.ChatPendingTurn
-		if err := p.db.Select("session_id", "payload").Where("session_id IN ? AND position = ? AND started = ?", batch, 0, true).Find(&heads).Error; err != nil {
-			return keys, err
+		// Decode each row separately. A broken external payload must not
+		// hide abandoned owners later in this batch or the next one.
+		query := p.db.Model(&turnqueueschema.ChatPendingTurn{}).Select("session_id", "payload").
+			Where("session_id IN ? AND position = ? AND started = ?", batch, 0, true)
+		rows, err := query.Rows()
+		if err != nil {
+			return keys, errors.Join(firstErr, err)
 		}
-		for _, head := range heads {
+		for rows.Next() {
+			var head turnqueueschema.ChatPendingTurn
+			// Preserve the file serializer context from the row callback.
+			if err := p.db.WithContext(query.Statement.Context).ScanRows(rows, &head); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
 			if p.Abandoned(head.Payload) {
 				keys = append(keys, head.SessionID)
 			}
 		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return keys, errors.Join(firstErr, err)
+		}
 	}
-	return keys, nil
+	return keys, firstErr
 }
 
 // RetireClaim removes crash evidence after a successful replacement. A

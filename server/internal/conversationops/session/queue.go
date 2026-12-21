@@ -250,12 +250,6 @@ func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conve
 	turn.Admission = &b
 	turn.CheckAdmission = func(ctx context.Context) error { return s.checkAdmission(ctx, id, b) }
 	submitter := conversationops.Submitter{
-		Reload: func() (conversationops.SubmitTarget, error) {
-			if err := s.ReloadSession(row); err != nil {
-				return conversationops.SubmitTarget{}, err
-			}
-			return conversationSubmitTarget(row), nil
-		},
 		PrepareCommand: s.prepareConversationCommand,
 		PrepareReferences: func(ctx context.Context, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
 			return s.References.Prepare(ctx, row, inputs)
@@ -263,7 +257,20 @@ func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conve
 		Enqueue: s.runtime.Enqueue,
 	}
 	if s.sbx != nil {
-		submitter.LockResident = s.sbx.LockRecovery
+		// Limit the resident lock to reading the selection. Network lookups,
+		// attachments and remote delivery run after release. checkAdmission
+		// fences both the original binding and the workspace at commit.
+		submitter.Reload = func() (conversationops.SubmitTarget, error) {
+			unlock, err := s.sbx.LockRecovery(context.Background(), b.SandboxID)
+			if err != nil {
+				return conversationops.SubmitTarget{}, err
+			}
+			defer unlock()
+			if err := s.ReloadSession(row); err != nil {
+				return conversationops.SubmitTarget{}, err
+			}
+			return conversationSubmitTarget(row), nil
+		}
 	}
 	return submitter.Send(conversationSubmitTarget(row), turn, inputs)
 }

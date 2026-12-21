@@ -3,7 +3,9 @@
 package turnqueue
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,6 +64,21 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 		}
 	}
 	check("lost")
+	check("", "lost")
+	// One offline body must not hide another session's abandoned head
+	// in the same discovery batch. Restore it before testing live locks.
+	sum := fmt.Sprintf("%x", sha256.Sum256(held))
+	file := filepath.Join(dir, "payloads", "sha256", sum[:2], sum)
+	if err := os.Rename(file, file+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	found, readErr := store.AbandonedSessions(func(string) bool { return false })
+	if readErr == nil || !slices.Equal(found, []string{"lost"}) {
+		t.Fatalf("missing sibling head: got %v, err=%v", found, readErr)
+	}
+	if err := os.Rename(file+".offline", file); err != nil {
+		t.Fatal(err)
+	}
 	check("", "lost")
 	for _, tc := range []struct {
 		payload []byte

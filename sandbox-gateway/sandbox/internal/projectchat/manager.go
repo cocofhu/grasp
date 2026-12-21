@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -37,10 +36,13 @@ type Manager struct {
 	executable string
 	limit      int
 
-	change   sync.Mutex
-	changing atomic.Bool
+	// Only shutdown takes the exclusive side. An individual binding
+	// serializes on its own chat ID while other workers keep starting.
+	lifetime sync.RWMutex
 	closed   bool
 	mu       sync.RWMutex
+	changing map[string]chan struct{}
+	reserved int
 	chats    map[string]*worker
 }
 
@@ -67,6 +69,7 @@ func New(workspace, password string, limit int) (*Manager, error) {
 	return &Manager{
 		workspace: workspace, homes: homes, executable: executable,
 		secret: []byte(password), limit: limit, chats: make(map[string]*worker),
+		changing: make(map[string]chan struct{}),
 	}, nil
 }
 
@@ -76,12 +79,73 @@ func (m *Manager) lookup(id string) *worker {
 	return m.chats[id]
 }
 
-func (m *Manager) remove(id string) {
+// beginChange admits one mutation per ID. Never wait for filesystem,
+// worker or process I/O while holding the registry mutex.
+func (m *Manager) beginChange(ctx context.Context, id string) (func(), error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		m.lifetime.RLock()
+		if m.closed {
+			m.lifetime.RUnlock()
+			return nil, errBusy
+		}
+		m.mu.Lock()
+		wait := m.changing[id]
+		if wait == nil {
+			done := make(chan struct{})
+			m.changing[id] = done
+			m.mu.Unlock()
+			return func() {
+				m.mu.Lock()
+				delete(m.changing, id)
+				close(done)
+				m.mu.Unlock()
+				m.lifetime.RUnlock()
+			}, nil
+		}
+		m.mu.Unlock()
+		m.lifetime.RUnlock()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-wait:
+		}
+	}
+}
+
+// detach reserves a slot across a slow start or shutdown. Capacity counts
+// both published workers and in-flight reservations, including replacements.
+func (m *Manager) detach(id string, create bool) (*worker, bool) {
 	m.mu.Lock()
-	w := m.chats[id]
+	defer m.mu.Unlock()
+	for key, w := range m.chats {
+		if w.exited() {
+			delete(m.chats, key)
+		}
+	}
+	old := m.chats[id]
+	if old == nil && (!create || len(m.chats)+m.reserved >= m.limit) {
+		return nil, false
+	}
 	delete(m.chats, id)
-	m.mu.Unlock()
+	m.reserved++
+	return old, true
+}
+
+func (m *Manager) finishSlot(id string, w *worker) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reserved--
 	if w != nil {
+		m.chats[id] = w
+	}
+}
+
+func (m *Manager) remove(id string) {
+	if w, ok := m.detach(id, false); ok {
+		defer m.finishSlot(id, nil)
 		w.stop()
 	}
 }
@@ -113,9 +177,14 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 			return nil, errBusy
 		}
 	}
-	m.remove(id)
-	if m.reapExited() >= m.limit {
+	old, ok := m.detach(id, true)
+	if !ok {
 		return nil, errBusy
+	}
+	var next *worker
+	defer func() { m.finishSlot(id, next) }()
+	if old != nil {
+		old.stop()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -125,28 +194,8 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 	if err != nil {
 		return nil, err
 	}
-	m.mu.Lock()
-	m.chats[id] = w
-	m.mu.Unlock()
+	next = w
 	return w, nil
-}
-
-// reapExited runs under change, which serializes all binding changes.
-// Release mu before removing workers so shutdown never waits on a reader.
-func (m *Manager) reapExited() int {
-	m.mu.RLock()
-	count := len(m.chats)
-	var exited []string
-	for id, w := range m.chats {
-		if w.exited() {
-			exited = append(exited, id)
-		}
-	}
-	m.mu.RUnlock()
-	for _, id := range exited {
-		m.remove(id)
-	}
-	return count - len(exited)
 }
 
 // requestBody authenticates platform calls separately from console cookies.
@@ -181,14 +230,12 @@ func (m *Manager) Binding(c *gin.Context) {
 		c.Status(http.StatusBadRequest)
 		return
 	}
-	m.change.Lock()
-	defer m.change.Unlock()
-	if m.closed {
+	finish, err := m.beginChange(c.Request.Context(), id)
+	if err != nil {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
-	m.changing.Store(true)
-	defer m.changing.Store(false)
+	defer finish()
 	if c.Request.Method == http.MethodDelete {
 		m.remove(id)
 		c.Status(http.StatusNoContent)
@@ -242,10 +289,11 @@ func (m *Manager) Proxy(c *gin.Context) {
 
 // RuntimeActivity protects active workers, binding changes and background jobs.
 func (m *Manager) RuntimeActivity() (bool, string) {
-	if m.changing.Load() {
+	m.mu.RLock()
+	if len(m.changing) > 0 {
+		m.mu.RUnlock()
 		return true, "binding"
 	}
-	m.mu.RLock()
 	live := make([]*worker, 0, len(m.chats))
 	for _, w := range m.chats {
 		if !w.exited() {
@@ -276,8 +324,8 @@ func (m *Manager) RuntimeActivity() (bool, string) {
 
 // Close shuts down native sessions before stopping the project runtime.
 func (m *Manager) Close() {
-	m.change.Lock()
-	defer m.change.Unlock()
+	m.lifetime.Lock()
+	defer m.lifetime.Unlock()
 	m.closed = true
 	m.mu.Lock()
 	workers := m.chats

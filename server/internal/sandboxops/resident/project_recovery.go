@@ -108,6 +108,10 @@ func (s *Service) observeProjectPauses(ctx context.Context) {
 			continue
 		}
 		status, err := s.mgr.ProbeStatus(ctx, row.Name)
+		if err == nil && status == string(models.SandboxObservationRunning) && len(row.PendingChatReleases) > 0 {
+			s.retryChatReleases(ctx, &row)
+			continue
+		}
 		if err != nil || (status != string(models.SandboxObservationStopped) && status != string(models.SandboxObservationExited)) {
 			continue
 		}

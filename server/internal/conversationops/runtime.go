@@ -71,7 +71,7 @@ type Runtime[C any] struct {
 func NewRuntime[C any](mu *sync.Mutex, pending *turnqueue.PendingStore, ports RuntimePorts[C]) *Runtime[C] {
 	r := &Runtime[C]{mu: mu, chats: make(map[string]*C), ports: ports, pending: pending}
 	r.deferredRestores = make(map[string]restoreScope)
-	if _, keys, err := r.loadConversationQueues(); err == nil {
+	if keys, err := r.pendingSessions(); err == nil {
 		for _, id := range keys {
 			r.deferredRestores[id] = restoreStartup
 		}
@@ -373,37 +373,47 @@ func (r *Runtime[C]) publishScan(keys []string) {
 }
 
 func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
-	sessions, keys, err := r.loadConversationQueues()
+	keys, err := r.pendingSessions()
 	if err != nil {
-		log.Error().Err(err).Msg("conversation: load queued turns failed")
+		log.Error().Err(err).Msg("conversation: scan queued session IDs")
 		return
 	}
 	r.publishScan(keys)
-	// A previous controller may have drained a queue since the first scan.
-	// Keep FIFO recovery order and recheck missing sessions under their locks.
+	// A peer may have emptied a deferred queue since the previous scan.
+	seen := make(map[string]bool, len(keys))
+	for _, id := range keys {
+		seen[id] = true
+	}
 	r.restoreMu.Lock()
 	for id := range r.deferredRestores {
-		if _, present := sessions[id]; !present {
+		if !seen[id] {
 			keys = append(keys, id)
 		}
 	}
 	r.restoreMu.Unlock()
 	for _, id := range keys {
-		if (allowed == nil || allowed[id]) && r.Deferred(id) {
-			r.restoreSession(id, sessions[id])
+		if (allowed != nil && !allowed[id]) || !r.Deferred(id) {
+			continue
 		}
+		// An unreadable FIFO remains deferred. Never synthesize an empty
+		// snapshot or take a partial queue past the damaged entry.
+		stored, err := r.pending.ReadQueue(context.Background(), id, true)
+		if err != nil {
+			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable queue")
+			continue
+		}
+		r.restoreSession(id, stored)
 	}
 }
 
-// A transient read can affect either the pre-admission scan or the startup
-// restore. Retry only the read, never replay an already restored live FIFO.
-func (r *Runtime[C]) loadConversationQueues() (map[string][]turnqueue.PendingTurn, []string, error) {
-	sessions, keys, err := r.pending.Load()
+// Only a failure to enumerate session IDs justifies blocking all admission.
+func (r *Runtime[C]) pendingSessions() ([]string, error) {
+	keys, err := r.pending.PendingSessions()
 	for retry := 1; err != nil && retry < 3; retry++ {
 		time.Sleep(time.Duration(retry) * 25 * time.Millisecond)
-		sessions, keys, err = r.pending.Load()
+		keys, err = r.pending.PendingSessions()
 	}
-	return sessions, keys, err
+	return keys, err
 }
 
 func (r *Runtime[C]) canRestoreHead(id string, scope restoreScope, payload []byte) bool {

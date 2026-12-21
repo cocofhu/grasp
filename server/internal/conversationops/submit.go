@@ -20,7 +20,6 @@ type SubmitTarget struct {
 
 // Submitter validates a turn and submits it to the session's existing FIFO.
 type Submitter struct {
-	LockResident      func(context.Context, uint) (func(), error)
 	Reload            func() (SubmitTarget, error)
 	PrepareCommand    func(string, *Turn, bool) error
 	PrepareReferences func(context.Context, []refapi.ReferenceInput) ([]models.MessageReference, error)
@@ -48,12 +47,8 @@ func CheckSessionStatus(status models.ConversationStatus) error {
 
 // Send checks the current owned session and returns the pending count at admission.
 func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []refapi.ReferenceInput) (int, error) {
-	if s.LockResident != nil && target.SandboxID != 0 {
-		unlock, err := s.LockResident(context.Background(), target.SandboxID)
-		if err != nil {
-			return 0, err
-		}
-		defer unlock()
+	if s.Reload != nil && target.SandboxID != 0 {
+		var err error
 		target, err = s.Reload()
 		if err != nil {
 			return 0, err

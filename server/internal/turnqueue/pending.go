@@ -317,6 +317,25 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 	return turns, nil
 }
 
+// PendingSessions lists queues by age without reading any external payload.
+// A failed payload read belongs to just one session and must not fail discovery.
+func (p *PendingStore) PendingSessions() ([]string, error) {
+	if !p.enabled() {
+		return nil, nil
+	}
+	var rows []turnqueueschema.ChatPendingTurn
+	err := p.db.Select("session_id").Group("session_id").
+		Order("MIN(created_at) ASC, session_id ASC").Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, len(rows))
+	for i := range rows {
+		keys[i] = rows[i].SessionID
+	}
+	return keys, nil
+}
+
 // Load returns every stored session in FIFO order, and the
 // session keys ordered by their oldest turn.
 func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {

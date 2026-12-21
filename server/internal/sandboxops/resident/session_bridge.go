@@ -6,7 +6,11 @@ import (
 	"errors"
 	"os"
 	"path"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/rs/zerolog/log"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
@@ -102,10 +106,10 @@ func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBi
 		return nil, err
 	}
 	sb.Password = owner.Token
-	// A reconciler can discover a guest that resumed before its controller
-	// recorded readiness. Finish any pending releases before opening a slot.
-	if err := s.releaseClosedChats(ctx, owner, sb); err != nil {
-		return nil, err
+	// Never bind an incarnation awaiting release. Cleanup of other chats
+	// belongs to the project reconciler, outside this chat's admission.
+	if slices.Contains(owner.PendingChatReleases, row.ChatID) {
+		return nil, errors.New("agent session is awaiting release")
 	}
 	return sb, nil
 }
@@ -312,9 +316,25 @@ func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding
 	if s.tools != nil && row.ID != "" {
 		s.tools.ReleaseSession(row.ID, "session closed")
 	}
-	release, err := s.lockSandboxRecovery(ctx, row.SandboxID)
+	unpin, err := s.pinChatRelease(ctx, row)
+	if err != nil || unpin == nil {
+		return err
+	}
+	defer unpin()
+	sb, err := s.conversationHandle(ctx, row.SandboxID)
 	if err != nil {
 		return err
+	}
+	return sb.CloseChat(ctx, row.ChatID)
+}
+
+// pinChatRelease orders a close against a save/resume. Once the running
+// resident has a shared reader lease, a slow DELETE cannot block a sibling
+// from entering. A stopped guest records the exact incarnation for cleanup.
+func (s *Service) pinChatRelease(ctx context.Context, row conversationapi.ChatBinding) (func(), error) {
+	release, err := s.lockSandboxRecovery(ctx, row.SandboxID)
+	if err != nil {
+		return nil, err
 	}
 	defer release()
 	owner, err := s.chatLocation(row)
@@ -322,33 +342,77 @@ func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding
 		// A destroyed resident has already released every worker. Keep the
 		// stop pending on a failed lookup or an ownership mismatch.
 		if exists, checkErr := sandboxrecords.NewRecords(s.db).HasResident(row.SandboxID); checkErr == nil && !exists {
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
 	if owner.Status != models.SandboxStatusRunning {
 		if owner.RecoveryKind == models.SandboxRecoveryKindSnapshot ||
 			(owner.Status == models.SandboxStatusStopped && owner.RecoveryKind == models.SandboxRecoveryKindUnset) {
-			return sandboxrecords.NewRecords(s.db).DeferChatRelease(ctx, owner.ID, row.ChatID)
+			return nil, sandboxrecords.NewRecords(s.db).DeferChatRelease(ctx, owner.ID, row.ChatID)
 		}
-		return nil
+		return nil, nil
 	}
-	sb, err := s.conversationHandle(ctx, row.SandboxID)
+	_, unpin, err := s.holdWorkspace(ctx, owner.ID, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	sb.Password = owner.Token
-	return sb.CloseChat(ctx, row.ChatID)
+	fresh, err := s.chatLocation(row)
+	if err != nil || fresh.Name != owner.Name || fresh.Status != models.SandboxStatusRunning {
+		unpin()
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("resident changed during chat release")
+	}
+	return unpin, nil
+}
+
+// Running guests can be rediscovered after a provider resume outside the
+// controller. Retry their deferred releases independently of incoming turns.
+// The cold restore path still requires cleanup before publishing the guest.
+func (s *Service) retryChatReleases(ctx context.Context, row *sandboxrecord.Resident) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	unlock, err := s.lockSandboxRecovery(ctx, row.ID)
+	if err != nil {
+		return
+	}
+	_, release, err := s.holdWorkspace(ctx, row.ID, false)
+	unlock()
+	if err != nil {
+		return
+	}
+	defer release()
+	current, err := s.Get(row.ID)
+	if err != nil || current.Status != models.SandboxStatusRunning || current.CleanupPending ||
+		current.Name != row.Name || len(current.PendingChatReleases) == 0 {
+		return
+	}
+	sb, err := s.conversationHandle(ctx, row.ID)
+	if err == nil {
+		err = s.releaseClosedChats(ctx, current, sb)
+	}
+	if err != nil {
+		log.Warn().Err(err).Uint("sandbox", row.ID).Msg("defer unfinished chat releases")
+	}
 }
 
 func (s *Service) releaseClosedChats(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
 	if len(row.PendingChatReleases) == 0 {
 		return nil
 	}
+	var released []string
+	var failed error
 	for _, chatID := range row.PendingChatReleases {
 		if err := sb.CloseChat(ctx, chatID); err != nil {
-			return err
+			failed = errors.Join(failed, err)
+			continue
 		}
+		released = append(released, chatID)
 	}
-	return sandboxrecords.NewRecords(s.db).ConfirmChatReleases(ctx, row.ID, row.PendingChatReleases)
+	if len(released) == 0 {
+		return failed
+	}
+	return errors.Join(failed, sandboxrecords.NewRecords(s.db).ConfirmChatReleases(ctx, row.ID, released))
 }
