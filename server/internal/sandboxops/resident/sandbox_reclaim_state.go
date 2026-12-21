@@ -84,47 +84,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 		Release:   release,
 		IdleSince: s.modelIdleSince(row),
 		OpenWorkspace: func(ctx context.Context) (sandboxops.ReclaimWorkspace, error) {
-			sb, err := s.conversationHandle(ctx, id)
-			if err != nil {
-				return sandboxops.ReclaimWorkspace{}, err
-			}
-			var stamp string
-			return sandboxops.ReclaimWorkspace{
-				Activity: sb.RuntimeActivity,
-				Preflight: func(ctx context.Context) error {
-					if row.ProjectID == nil || s.validateWorkspace == nil {
-						return nil
-					}
-					if err := s.validateWorkspace(ctx, row.ProjectOwner, *row.ProjectID, sb.WorktreePreflight()); err != nil {
-						return fmt.Errorf("cannot stop project. Check workspace directories and branches before retrying: %w", err)
-					}
-					return nil
-				},
-				Save: func(ctx context.Context) error {
-					before, err := sb.WorkspaceStamp(ctx)
-					if err != nil {
-						return err
-					}
-					stamp = before
-					return s.saveWorkspace(ctx, row, sb)
-				},
-				Archive: func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
-				Recheck: func(ctx context.Context, idleSince time.Time) error {
-					if err := s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly); err != nil {
-						return err
-					}
-					if stamp != "" {
-						after, err := sb.WorkspaceStamp(ctx)
-						if err != nil {
-							return err
-						}
-						if after != stamp {
-							return workspaceWriteConflict()
-						}
-					}
-					return nil
-				},
-			}, nil
+			return s.openReclaimWorkspace(ctx, id, row, idleOnly)
 		},
 		MarkActivity: func() { s.MarkModelActivity(id) },
 		HasBackup:    func() bool { return s.backups != nil },
@@ -152,6 +112,50 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 			s.invokeConversationPausedHook(id)
 		},
 	}
+}
+
+func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandboxrecord.Resident, idleOnly bool) (sandboxops.ReclaimWorkspace, error) {
+	sb, err := s.conversationHandle(ctx, id)
+	if err != nil {
+		return sandboxops.ReclaimWorkspace{}, err
+	}
+	var stamp string
+	return sandboxops.ReclaimWorkspace{
+		Activity: sb.RuntimeActivity,
+		Preflight: func(ctx context.Context) error {
+			if row.ProjectID == nil || s.validateWorkspace == nil {
+				return nil
+			}
+			if err := s.validateWorkspace(ctx, row.ProjectOwner, *row.ProjectID, sb.WorktreePreflight()); err != nil {
+				return fmt.Errorf("cannot stop project. Check workspace directories and branches before retrying: %w", err)
+			}
+			return nil
+		},
+		Save: func(ctx context.Context) error {
+			before, err := sb.WorkspaceStamp(ctx)
+			if err != nil {
+				return err
+			}
+			stamp = before
+			return s.saveWorkspace(ctx, row, sb)
+		},
+		Archive: func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
+		Recheck: func(ctx context.Context, idleSince time.Time) error {
+			if err := s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly); err != nil {
+				return err
+			}
+			if stamp != "" {
+				after, err := sb.WorkspaceStamp(ctx)
+				if err != nil {
+					return err
+				}
+				if after != stamp {
+					return workspaceWriteConflict()
+				}
+			}
+			return nil
+		},
+	}, nil
 }
 
 func workspaceWriteConflict() error {

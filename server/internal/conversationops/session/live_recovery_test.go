@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/gorilla/websocket"
+
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
@@ -18,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/gorilla/websocket"
 )
 
 func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {

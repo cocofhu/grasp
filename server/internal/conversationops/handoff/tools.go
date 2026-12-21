@@ -192,15 +192,7 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 			}
 			input.HandoffDigest = digest
 			input.CheckHandoff = func(tx context.Context) error {
-				// A direct handoff may have committed since the optimistic lookup.
-				id, err := s.Records.CreationSessionID(tx, key)
-				if err != nil {
-					return err
-				}
-				if id != "" {
-					return apperr.New(http.StatusConflict, apperr.RequestConflict, "handoff request already admitted", nil)
-				}
-				return nil
+				return s.checkHandoffAvailable(tx, key)
 			}
 		}
 		space, err := s.Projects.CreateSpace(ctx, source.UserID, source.ProjectID, input)
@@ -228,4 +220,17 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 	}
 	result.TargetSessionID = target.ID
 	return result, nil
+}
+
+// A direct handoff may have committed since the optimistic lookup. Repeat
+// the check under the project lock before reserving a new workspace.
+func (s Executor) checkHandoffAvailable(tx context.Context, key string) error {
+	id, err := s.Records.CreationSessionID(tx, key)
+	if err != nil {
+		return err
+	}
+	if id != "" {
+		return apperr.New(http.StatusConflict, apperr.RequestConflict, "handoff request already admitted", nil)
+	}
+	return nil
 }
