@@ -113,10 +113,10 @@ func TestEditCannotFollowWorkerToAnotherTurn(t *testing.T) {
 		t.Fatal("cancel a")
 	}
 	waitFor(t, func() bool { item, ok := queue.Active(); return ok && item.id == "b" })
-	if err := queue.remove("c", active); !errors.Is(err, ErrQueueReplaced) {
+	if err := queue.remove(t.Context(), "c", active); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal(err)
 	}
-	if err := queue.reorder([]string{"c"}, active); !errors.Is(err, ErrQueueReplaced) {
+	if err := queue.reorder(t.Context(), []string{"c"}, active); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal(err)
 	}
 	if _, err := queue.steer(t.Context(), "c", active); !errors.Is(err, ErrQueueReplaced) {
@@ -341,5 +341,51 @@ func editSignalReceived(done <-chan struct{}) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func TestShutdownWhileWaitingForLocalSteer(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	hold := make(chan struct{})
+	queue := New(Config[*editTurn]{
+		View:    func(q *editTurn) ItemView { return ItemView{ID: q.ID} },
+		Execute: func(ctx context.Context, q *editTurn) (bool, error) { <-hold; return false, nil },
+		Publish: func(string, map[string]any) {},
+		SteerTurn: func(context.Context, *editTurn, *editTurn, func(*editTurn) bool) SteerResult {
+			t.Error("unexpected steer")
+			return SteerJoined
+		},
+	})
+	defer func() { close(hold); waitFor(t, queue.Idle) }()
+	defer store.StopEdits()
+	unregister := queue.ServeEdits(store, "session", "active", func(q *editTurn) string { return q.Claim })
+	defer unregister()
+	for _, id := range []string{"active", "waiter"} {
+		if _, err := queue.Enqueue(&editTurn{ID: id, Claim: id}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, func() bool { return queue.Snapshot().Waiting == 1 })
+	// A local steer can hold the gate for a whole Agent turn.
+	queue.transitionMu.Lock()
+	defer queue.transitionMu.Unlock()
+	edit := turnqueueschema.ChatQueueEdit{ID: "blocked", SessionID: "session", Claim: "active", Action: int(EditSteer), ItemIDs: []string{"waiter"}, ExpiresAt: time.Now().Add(time.Minute).UnixMilli()}
+	if err := db.Create(&edit).Error; err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return len(queue.View().SteerMarks) == 1 })
+	stopped := make(chan struct{})
+	go func() { store.StopEdits(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown blocked on an unrelated local turn")
+	}
+	if err := db.Take(&edit, "id = ?", edit.ID).Error; err != nil || !edit.Done || edit.Applied {
+		t.Fatalf("blocked edit: %+v %v", edit, err)
+	}
+	if v := queue.View(); len(v.SteerMarks) != 0 || len(v.Pending) != 1 {
+		t.Fatalf("cancelled edit changed queue: %+v", v)
 	}
 }

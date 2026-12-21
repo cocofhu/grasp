@@ -51,9 +51,9 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 		if len(edit.ItemIDs) > 0 {
 			switch EditAction(edit.Action) {
 			case EditRemove:
-				return SteerOutcomeUnset, s.remove(edit.ItemIDs[0], accepts)
+				return SteerOutcomeUnset, s.remove(ctx, edit.ItemIDs[0], accepts)
 			case EditReorder:
-				return SteerOutcomeUnset, s.reorder(edit.ItemIDs, accepts)
+				return SteerOutcomeUnset, s.reorder(ctx, edit.ItemIDs, accepts)
 			case EditSteer:
 				return s.steer(ctx, edit.ItemIDs[0], accepts)
 			}

@@ -154,6 +154,22 @@ type Config[T any] struct {
 	Persist func(active T, hasActive bool, pending []T) error
 }
 
+// The Agent may hold this gate for a full turn while processing an inline
+// steer. A remote edit waiting behind it must be able to leave on shutdown.
+type transitionGate chan struct{}
+
+func (g transitionGate) Lock()   { g <- struct{}{} }
+func (g transitionGate) Unlock() { <-g }
+
+func (g transitionGate) lockContext(ctx context.Context) error {
+	select {
+	case g <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Session is one chat's FIFO and pump. Use New.
 type Session[T any] struct {
 	cfg        Config[T]
@@ -162,7 +178,7 @@ type Session[T any] struct {
 
 	// Serialize native cancellation with active-turn boundaries. The provider
 	// callback may read Snapshot, so it never runs under the state mutex.
-	transitionMu sync.Mutex
+	transitionMu transitionGate
 	mu           sync.Mutex
 	queue        []T
 	active       T
@@ -217,7 +233,7 @@ func New[T any](cfg Config[T]) *Session[T] {
 	if cfg.Full == nil {
 		cfg.Full = errQueueFull
 	}
-	return &Session[T]{cfg: cfg, generation: sessionGeneration.Add(1)}
+	return &Session[T]{cfg: cfg, generation: sessionGeneration.Add(1), transitionMu: make(transitionGate, 1)}
 }
 
 // Snapshot is the refresh-resume view of a session.
@@ -357,16 +373,18 @@ func (s *Session[T]) restore(items []T, stored []PendingTurn, claim bool) error 
 
 // Remove drops one pending (not active) item.
 func (s *Session[T]) Remove(id string) error {
-	return s.remove(id, nil)
+	return s.remove(context.Background(), id, nil)
 }
 
-func (s *Session[T]) remove(id string, accepts func(T) bool) error {
+func (s *Session[T]) remove(ctx context.Context, id string, accepts func(T) bool) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return ErrItemIDRequired
 	}
 	if s.cfg.Drop != nil {
-		s.transitionMu.Lock()
+		if err := s.transitionMu.lockContext(ctx); err != nil {
+			return err
+		}
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
@@ -402,15 +420,17 @@ func (s *Session[T]) remove(id string, accepts func(T) bool) error {
 
 // Reorder sets the pending order; ids must name every pending item once.
 func (s *Session[T]) Reorder(ids []string) error {
-	return s.reorder(ids, nil)
+	return s.reorder(context.Background(), ids, nil)
 }
 
-func (s *Session[T]) reorder(ids []string, accepts func(T) bool) error {
+func (s *Session[T]) reorder(ctx context.Context, ids []string, accepts func(T) bool) error {
 	if len(ids) == 0 {
 		return ErrItemIDsRequired
 	}
 	if s.cfg.Order != nil {
-		s.transitionMu.Lock()
+		if err := s.transitionMu.lockContext(ctx); err != nil {
+			return err
+		}
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()

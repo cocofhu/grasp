@@ -112,7 +112,9 @@ func (s *Session[T]) clearSteerPending(id string) *sessionFrame {
 // steerGated is Steer under the transition gate. The frame, when set, is
 // published once the gate is released.
 func (s *Session[T]) steerGated(ctx context.Context, id string, accepts func(T) bool) (SteerOutcome, *sessionFrame, error) {
-	s.transitionMu.Lock()
+	if err := s.transitionMu.lockContext(ctx); err != nil {
+		return SteerOutcomeUnset, nil, err
+	}
 	defer s.transitionMu.Unlock()
 
 	s.mu.Lock()
