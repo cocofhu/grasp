@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"time"
 
@@ -126,15 +127,31 @@ func (a RecoveryArchives) Restore(ctx context.Context, extract func(context.Cont
 		return err
 	}
 	defer func() { _ = rc.Close() }()
+	// The object may have changed since Verify. Extract only from the same
+	// private file we hashed, before the guest can publish a restore receipt.
+	tmp, err := os.CreateTemp("", "grasp-restore-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
 	h := sha256.New()
-	if err := extract(ctx, io.TeeReader(rc, h)); err != nil {
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(rc, point.Size))
+	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(h, rc); err != nil {
+	var extra [1]byte
+	_, err = io.ReadFull(rc, extra[:])
+	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
-	if hex.EncodeToString(h.Sum(nil)) != point.SHA256 {
+	if n != point.Size || err == nil || hex.EncodeToString(h.Sum(nil)) != point.SHA256 {
 		return errors.New("workspace archive checksum mismatch")
 	}
-	return nil
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return extract(ctx, tmp)
 }

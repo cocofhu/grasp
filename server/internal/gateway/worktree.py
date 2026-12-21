@@ -443,7 +443,15 @@ def review_merge(base, target, snapshot):
 
 
 def dirty(repo):
-    return bool(status(repo)) or git(repo, "rev-parse", "--verify", "MERGE_HEAD", allow_failure=True) is not None
+    if status(repo):
+        return True
+    # Even an empty cherry-pick can have a clean index. Resolve the current
+    # worktree's own administrative directory, including for linked trees.
+    admin = Path(git(repo, "rev-parse", "--absolute-git-dir"))
+    return any(os.path.lexists(admin / marker) for marker in (
+        "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge",
+        "rebase-apply", "sequencer", "BISECT_START",
+    ))
 
 
 def compare(data, merge):

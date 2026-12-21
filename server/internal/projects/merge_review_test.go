@@ -1,6 +1,7 @@
 package projects_test
 
 import (
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -117,5 +118,36 @@ func checkRequiredFilter(t *testing.T, changeAttributes bool) {
 	if !f.merge(child, review, 200).Merged || read(t, filepath.Join(base, "a.txt")) != "new a\n" ||
 		read(t, filepath.Join(base, "z.bad")) != "new z\n" || f.git(base, "status", "--porcelain") != "" {
 		t.Fatal("retry did not install the prepared files")
+	}
+}
+
+func TestMergeRejectsPausedCherryPickWithCleanIndex(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Fix"})
+	f.commit(child.ID, "web", "101")
+	review := f.review(child, "web")
+	if !review.Mergeable {
+		t.Fatalf("initial review %+v", review)
+	}
+	target := f.path("", "web")
+	before := f.git(target, "rev-parse", "HEAD")
+	pick := exec.CommandContext(t.Context(), "git", "cherry-pick", "HEAD")
+	pick.Dir = target
+	if err := pick.Run(); err == nil {
+		t.Fatal("wanted a paused empty cherry-pick")
+	}
+	if f.git(target, "rev-parse", "CHERRY_PICK_HEAD") != before || f.git(target, "status", "--porcelain") != "" {
+		t.Fatal("expected clean, paused operation")
+	}
+	if current := f.review(child, "web"); current.Mergeable || !current.TargetDirty {
+		t.Fatalf("paused review %+v", current)
+	}
+	f.merge(child, review, 409)
+	if f.git(target, "rev-parse", "HEAD") != before || f.git(target, "rev-parse", "CHERRY_PICK_HEAD") != before || f.git(target, "status", "--porcelain") != "" {
+		t.Fatal("merge modified the suspended operation")
+	}
+	f.git(target, "cherry-pick", "--abort")
+	if !f.merge(child, review, 200).Merged {
+		t.Fatal("merge after abort failed")
 	}
 }

@@ -1,29 +1,53 @@
 # Included before worktree.py in the guest. Copy only regular ignored files
 # through directory handles. A worktree can be edited while setup is running.
 
-def _open_include(root, parts, *, create=False):
-    name = parts[0]
-    if len(parts) == 1:
-        if create:
-            return os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                           0o600, dir_fd=root)
-        # O_NONBLOCK avoids waiting on a pipe substituted during traversal.
-        return os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=root)
-    if create:
-        try:
-            os.mkdir(name, 0o700, dir_fd=root)
-        except FileExistsError:
-            pass
-    child = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
+from contextlib import contextmanager
+
+
+@contextmanager
+def _include_parent(root, parts, *, create=False):
+    parent = os.dup(root)
     try:
-        return _open_include(child, parts[1:], create=create)
+        for name in parts[:-1]:
+            if create:
+                try:
+                    os.mkdir(name, 0o700, dir_fd=parent)
+                except FileExistsError:
+                    pass
+            child = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        yield parent
     finally:
-        os.close(child)
+        os.close(parent)
+
+
+def _publish_include(root, parts, data):
+    import secrets
+    with _include_parent(root, parts, create=True) as parent:
+        tmp = ".grasp-include-" + secrets.token_hex(16)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, "wb") as writer:
+                writer.write(data)
+            # Link only after close succeeds. Never replace a user's file,
+            # even one created while we were writing.
+            try:
+                os.link(tmp, parts[-1], src_dir_fd=parent, dst_dir_fd=parent,
+                        follow_symlinks=False)
+            except FileExistsError:
+                return False
+            return True
+        finally:
+            os.unlink(tmp, dir_fd=parent)
 
 
 def _read_include(root, parts, limit):
     import stat
-    with os.fdopen(_open_include(root, parts), "rb") as reader:
+    with _include_parent(root, parts) as parent:
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+    with os.fdopen(fd, "rb") as reader:
         require(stat.S_ISREG(os.fstat(reader.fileno()).st_mode))
         return reader.read(limit + 1)
 
@@ -45,16 +69,7 @@ def _copy_includes(src, dst, paths, verify):
             copies.append((parts, data))
     if verify:
         return len(paths)
-    count = 0
-    for parts, data in copies:
-        try:
-            fd = _open_include(dst, parts, create=True)
-        except FileExistsError:
-            continue
-        with os.fdopen(fd, "wb") as writer:
-            writer.write(data)
-        count += 1
-    return count
+    return sum(_publish_include(dst, parts, data) for parts, data in copies)
 
 
 def included_files(base, tree):
