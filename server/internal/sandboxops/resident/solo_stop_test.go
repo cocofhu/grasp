@@ -252,7 +252,7 @@ func TestSoloRestoreCorruptionKeepsRecoveryAndDoesNotStart(t *testing.T) {
 	f.stop(t)
 	row := f.recovery(t)
 	row.RecoveryPoints[0].SHA256 = strings.Repeat("0", 64)
-	if err := f.sbx.persistRecoveryPoints(residentRecord(row)); err != nil {
+	if err := f.db.Model(row).Select("recovery_points").Updates(row).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.solo.Resume(context.Background(), f.id, "alice"); err != nil {

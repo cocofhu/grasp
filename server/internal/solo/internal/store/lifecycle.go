@@ -129,13 +129,15 @@ func (s *Records) CompleteStop(row *models.SoloSession) bool {
 	return result.Error == nil && result.RowsAffected != 0
 }
 
-func (s *Records) CompleteResume(row *models.SoloSession, rebuildContext bool) {
+// CompleteResume publishes readiness and the first turn's history requirement
+// together. A late callback must not re-arm history after the turn consumed it.
+func (s *Records) CompleteResume(row *models.SoloSession, rebuildContext bool) bool {
 	updates := map[string]any{"status": models.SoloStatusRunning, "error": ""}
 	if rebuildContext {
 		updates["resume_context_pending"] = true
 	}
-	s.lifecycleAttempt(row).Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
-		Updates(updates)
+	result := s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStarting).Updates(updates)
+	return result.Error == nil && result.RowsAffected > 0
 }
 
 func (s *Records) RecordResumeFailure(row *models.SoloSession, message string) {

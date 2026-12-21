@@ -31,6 +31,7 @@ type ResumeTarget struct {
 	SavedSnapshot   bool
 	DetectRecovery  bool
 	Solo            bool
+	ClaimRestore    func(context.Context) (release func(), err error)
 	RecoverOriginal func() error
 	Touch           func()
 	NotifyPaused    func()

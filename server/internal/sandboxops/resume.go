@@ -38,6 +38,15 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target sandboxapi.Resu
 		}
 		return sb, true, err
 	}
+	// A provider pause can turn a read-only attach into a restore. Recheck
+	// ownership before using a recovery point from before the probe.
+	if target.ClaimRestore != nil {
+		release, err := target.ClaimRestore(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		defer release()
+	}
 	if status == string(models.SandboxObservationNotFound) {
 		if _, saved := target.LatestPoint(); !target.SavedFiles || !saved {
 			return nil, false, sandboxapi.ErrSoloSandboxGone

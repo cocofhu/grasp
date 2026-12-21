@@ -204,7 +204,10 @@ func (s *SoloService) reconcileOpening(row *models.SoloSession) {
 	if box.RecoveryPhase != ready {
 		return
 	}
-	if s.MarkResidentReady(row) {
+	// The previous worker may have exited after extraction or after the
+	// reconnect acknowledgement. Only a snapshot retains process memory.
+	rebuild := ready == models.SandboxRecoveryPhaseResumed && box.RecoveryKind != models.SandboxRecoveryKindSnapshot
+	if s.CompleteResume(row, rebuild) {
 		s.publishStatus(row.ID)
 		s.retryDeferredRestores(row.SandboxID)
 	}

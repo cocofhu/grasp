@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 	"github.com/cocofhu/grasp/internal/solobackup"
+	"github.com/cocofhu/grasp/internal/soloflow"
 
 	"github.com/rs/zerolog/log"
 )
@@ -62,6 +62,9 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 			s.AppendSystem(row.ID, prompts.StatusResumed, nil)
 			s.publishStatus(row.ID)
 			return
+		}
+		if errors.Is(err, soloflow.ErrSoloReconnectPending) {
+			return // Periodic recovery will retry the acknowledgement.
 		}
 		if !errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
 			s.failResume(row, err)

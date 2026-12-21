@@ -58,7 +58,7 @@ func New(db *gorm.DB, mgr *sandbox.Manager, skills *agentcatalog.Service, host *
 			return sandboxops.SoloLaunch(db, name).Active(ctx)
 		},
 		Records: sandboxRows, Sessions: soloRows, Closed: errSoloClosed, Stopped: errSoloStopped,
-		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.ensureRunningLocked,
+		Gateway: s.Manager, Get: s.Get, EnsureRunning: s.EnsureRunning, EnsureLocked: s.resumeResidentLocked,
 		Lock: s.lockSoloRecovery, Busy: func(id uint) bool { return s.soloBusy != nil && s.soloBusy(id) },
 		Paused: s.invokeSoloPausedHook, Recovered: s.invokeSoloRecoveredHook, Drop: s.destroyLocalSandbox,
 		Language: s.Language, RowLanguage: s.rowLanguage, RenderFailure: prompts.StoredFailureText,

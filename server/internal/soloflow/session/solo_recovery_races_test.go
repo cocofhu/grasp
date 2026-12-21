@@ -193,3 +193,23 @@ func TestSoloStaleAdoptionAfterStop(t *testing.T) {
 		t.Fatalf("stale observation reclaimed capacity: %+v, %v", capacity, err)
 	}
 }
+
+func TestSoloConcurrentWakeAfterProviderPause(t *testing.T) {
+	s, rs, gw, db, row, box := runningSoloSnapshot(t)
+	ctx := t.Context()
+	_, peer := soloRecoveryPeer(s, rs, db)
+	// The provider paused the guest while the database still says running.
+	gw.SetStatus(box.Name, string(models.SandboxObservationStopped))
+	var starts atomic.Int32
+	gw.OnStart = func(_ sandboxgw.GWStartOptions) {
+		if starts.Add(1) == 1 {
+			_, _, _ = peer.EnsureRunning(ctx, box.ID)
+		}
+	}
+	if _, err := s.Wake(ctx, row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if n := starts.Load(); n != 1 {
+		t.Fatalf("gateway received %d starts for the same guest", n)
+	}
+}

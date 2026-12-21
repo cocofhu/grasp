@@ -31,7 +31,15 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 	if err != nil {
 		return nil, false, err
 	}
-	if row.Purpose == models.SandboxPurposeSolo && (row.Status != models.SandboxStatusRunning || row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing) {
+	return s.resumeResidentLocked(ctx, row)
+}
+
+// Use the same observation that authorized the wake. A second read here
+// could turn a concurrent manual stop into an unrelated restore request.
+func (s *Service) resumeResidentLocked(ctx context.Context, row *sandboxrecord.Resident) (*sandbox.Sandbox, bool, error) {
+	id := row.ID
+	attach := row.Status == models.SandboxStatusRunning && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing
+	if row.Purpose == models.SandboxPurposeSolo && !attach {
 		release, err := s.claimSoloTransition(ctx, id)
 		if err != nil {
 			return nil, false, err
@@ -51,9 +59,35 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*sandbox.Sa
 		}
 		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
 	}
-	return s.resumeGuest(ctx, s.resumeTarget(id, row), func() (sandbox.Spec, error) {
+	target := s.resumeTarget(id, row)
+	if target.Solo && attach {
+		target.ClaimRestore = func(ctx context.Context) (func(), error) {
+			return s.claimPausedGuest(ctx, row)
+		}
+	}
+	return s.resumeGuest(ctx, target, func() (sandbox.Spec, error) {
 		return s.prepareRecoveryInputs(row)
 	})
+}
+
+// A peer may have stopped or even resumed this guest during the probe.
+// Never start the old workspace on behalf of that stale wake request.
+func (s *Service) claimPausedGuest(ctx context.Context, row *sandboxrecord.Resident) (func(), error) {
+	release, err := s.claimSoloTransition(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := s.Get(row.ID)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	if fresh.CleanupPending || fresh.Status != row.Status || fresh.Name != row.Name || fresh.ThreadID != row.ThreadID ||
+		fresh.RecoveryKind != row.RecoveryKind || fresh.RecoveryPhase != row.RecoveryPhase || !fresh.UpdatedAt.Equal(row.UpdatedAt) {
+		release()
+		return nil, sandbox.ErrPausePending
+	}
+	return release, nil
 }
 
 func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ResumeTarget {

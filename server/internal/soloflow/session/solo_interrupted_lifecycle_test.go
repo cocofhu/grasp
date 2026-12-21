@@ -258,3 +258,23 @@ func TestSoloRecoverySkipsResumeWaitingForResident(t *testing.T) {
 		t.Fatalf("Start called %d times, want one", n)
 	}
 }
+
+func TestSoloInterruptedResumeGatewayOutage(t *testing.T) {
+	s, rs, gw, db, row, box := stoppedSolo(t)
+	ctx := t.Context()
+	if ok, err := s.MarkSoloStarting(&row, time.Now()); !ok || err != nil {
+		t.Fatalf("mark starting: %t, %v", ok, err)
+	}
+	// A missing gateway record does not confirm a lost provider snapshot.
+	if err := rs.Manager().DestroyByName(ctx, box.Name); err != nil {
+		t.Fatal(err)
+	}
+	live, peer := soloRecoveryPeer(s, rs, db)
+	peer.RecoverSoloSandboxes(ctx)
+	if got, err := live.Load(row.ID); err != nil || got.Status != models.SoloStatusStarting || got.SandboxID != box.ID {
+		t.Fatalf("gateway 404 settled the resume: %+v, %v", got, err)
+	}
+	gw.SetStatus(box.Name, string(models.SandboxObservationStopped))
+	peer.RecoverSoloSandboxes(ctx)
+	requireRunningSoloGuest(t, live, peer, gw, row)
+}

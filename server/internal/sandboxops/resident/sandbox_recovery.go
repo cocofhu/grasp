@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -30,25 +31,43 @@ func (s *Service) keepRecoveryPoints() int {
 }
 
 func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
-	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID))
+	return s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(ctx, row))
 }
 
 func (s *Service) verifyRecoveryPoint(ctx context.Context, point models.SandboxRecoveryPoint) error {
 	return s.archives.Verify(ctx, point)
 }
 
-func (s *Service) persistRecoveryPoints(row *sandboxrecord.Resident) error {
-	return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(row.ID, row.RecoveryPoints)
-}
+var errRecoveryPointsChanged = errors.New("sandbox recovery points changed")
 
-func (s *Service) writeRecoveryPoints(id uint) func([]models.SandboxRecoveryPoint) error {
+func (s *Service) writeRecoveryPoints(ctx context.Context, row *sandboxrecord.Resident) func([]models.SandboxRecoveryPoint) error {
+	// Save and Prune mutate their input in place between commits.
+	previous := slices.Clone(row.RecoveryPoints)
+	records := sandboxrecords.NewRecords(s.db)
 	return func(points []models.SandboxRecoveryPoint) error {
-		return sandboxrecords.NewRecords(s.db).SaveRecoveryPoints(id, points)
+		matched, err := records.SaveRecoveryPoints(ctx, row.ID, previous, points)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			return errRecoveryPointsChanged
+		}
+		previous = slices.Clone(points)
+		return nil
 	}
 }
 
 func (s *Service) pruneRecoveryPoints(ctx context.Context, row *sandboxrecord.Resident, keep int) error {
-	return s.archives.Prune(ctx, &row.RecoveryPoints, keep, s.writeRecoveryPoints(row.ID))
+	if keep > 0 && len(row.RecoveryPoints) <= keep && !slices.ContainsFunc(row.RecoveryPoints, func(p models.SandboxRecoveryPoint) bool { return p.Deleting }) {
+		return nil
+	}
+	err := s.archives.Prune(ctx, &row.RecoveryPoints, keep, s.writeRecoveryPoints(ctx, row))
+	// A newer save owns retention now. Full removal must retry before it
+	// can delete the row that tracks the remaining objects.
+	if keep > 0 && errors.Is(err, errRecoveryPointsChanged) {
+		return nil
+	}
+	return err
 }
 
 func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.Resident, cause error) {
@@ -113,7 +132,7 @@ func (s *Service) RetryRecoveryCleanup(ctx context.Context) {
 }
 
 func (s *Service) pruneRecoveredResident(ctx context.Context, id uint) {
-	if fresh, err := s.Get(id); err == nil {
+	if fresh, err := s.Get(id); err == nil && fresh.Status != models.SandboxStatusSaving {
 		_ = s.pruneRecoveryPoints(ctx, fresh, s.keepRecoveryPoints())
 	}
 }

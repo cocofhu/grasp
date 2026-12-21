@@ -21,6 +21,10 @@ import (
 
 const soloRecoveryTimeout = 2 * time.Minute
 
+// ErrSoloReconnectPending leaves a restored guest available for another
+// bridge check without requiring another manual resume.
+var ErrSoloReconnectPending = errors.New("solo reconnect pending")
+
 // ResidentRecovery observes and recovers the guest of a persisted Solo session.
 type ResidentRecovery struct {
 	Records  *sandboxrecords.Records
@@ -33,7 +37,7 @@ type ResidentRecovery struct {
 	LaunchActive   func(context.Context, string) (bool, error)
 	Get            func(uint) (*sandboxrecord.Resident, error)
 	EnsureRunning  func(context.Context, uint) (*sandbox.Sandbox, bool, error)
-	EnsureLocked   func(context.Context, uint) (*sandbox.Sandbox, bool, error)
+	EnsureLocked   func(context.Context, *sandboxrecord.Resident) (*sandbox.Sandbox, bool, error)
 	Lock           func(context.Context, uint) (func(), error)
 	Busy           func(uint) bool
 	Paused         func(uint)
@@ -190,7 +194,7 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 	if s.soloSessionStopped(row) {
 		return s.Stopped
 	}
-	sb, warm, err := s.EnsureLocked(ctx, id)
+	sb, warm, err := s.EnsureLocked(ctx, row)
 	if err != nil {
 		if !sandbox.GatewayRecordMissing(err) || !s.retryLegacyAdoption(ctx, row) {
 			s.recordSoloRecoveryFailure(row, err)
@@ -205,6 +209,10 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 	if !warm {
 		s.Sessions.MarkSandboxResumeContext(id)
 	}
+	return s.reconnectSolo(ctx, row, sb, false)
+}
+
+func (s ResidentRecovery) reconnectSolo(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox, resumed bool) error {
 	if err := s.waitSoloBridge(ctx, row, sb); err != nil {
 		// Workspace restoration has already committed. A delayed bridge must
 		// not make the next attempt extract an older archive over this guest.
@@ -216,7 +224,7 @@ func (s ResidentRecovery) EnsureSoloRunning(ctx context.Context, id uint) error 
 	if s.soloSessionClosed(row) {
 		return s.Closed
 	}
-	return s.recordSoloRecovered(row, sb, false)
+	return s.recordSoloRecovered(row, sb, resumed)
 }
 
 func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxrecord.Resident, sb *sandbox.Sandbox) error {
@@ -344,6 +352,15 @@ func (s ResidentRecovery) retryResume(ctx context.Context, session *models.SoloS
 	ctx, cancel := context.WithTimeout(ctx, soloRecoveryTimeout)
 	defer cancel()
 	if _, err := s.ResumeSolo(ctx, id); err != nil {
+		if errors.Is(err, sandboxapi.ErrSoloSandboxGone) {
+			// Only a successful provider observation proves the snapshot is
+			// gone. A gateway lookup failure must leave the request pending.
+			detail := prompts.NewError(prompts.StatusResumeNoPoint, nil)
+			message := s.RenderFailure(session.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": detail}))
+			s.Sessions.RecordResumeFailure(session, message)
+			s.Paused(id)
+			return
+		}
 		// A failed acknowledgement must not turn a restored guest into a
 		// cold restore that would overwrite newer workspace files.
 		log.Warn().Err(err).Uint("sandbox", id).Msg("Solo resume retry deferred")
@@ -432,15 +449,20 @@ func (s ResidentRecovery) ResumeSolo(ctx context.Context, id uint) (bool, error)
 	}
 	row, err := s.Get(id)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", ErrSoloReconnectPending, err)
 	}
 	if row.Status != models.SandboxStatusRunning || row.CleanupPending {
 		return false, errors.New("sandbox changed during resume")
 	}
-	if !warm {
-		s.Sessions.MarkSandboxResumeContext(id)
+	// Attaching to a previous worker's already extracted workspace is
+	// warm at the gateway, but the agent still needs conversation history.
+	if row.RecoveryKind == models.SandboxRecoveryKindFiles {
+		warm = false
 	}
-	return warm, s.recordSoloRecovered(row, sb, true)
+	if err := s.reconnectSolo(ctx, row, sb, true); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrSoloReconnectPending, err)
+	}
+	return warm, nil
 }
 
 // soloSessionStopped keeps background recovery from starting a sandbox the

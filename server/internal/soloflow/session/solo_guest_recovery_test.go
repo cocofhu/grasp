@@ -129,7 +129,10 @@ func waitForSoloNotices(t *testing.T, s *SoloService, row models.SoloSession, n 
 }
 
 func soloRecoveryPeer(s *SoloService, rs *SandboxService, db *gorm.DB) (*SoloService, *SandboxService) {
-	peer := NewSandboxService(db, rs.Manager(), s.agents.(*agentcatalog.Service), nil, SandboxOptions{Max: 3, ModelBinding: sandboxTestModelResolver}, ledgertest.Writer(db))
+	peer := NewSandboxService(db, rs.Manager(), s.agents.(*agentcatalog.Service), nil, SandboxOptions{
+		Max: 3, ModelBinding: sandboxTestModelResolver,
+		BridgeReady: func(context.Context, *sandboxgw.Sandbox) error { return nil },
+	}, ledgertest.Writer(db))
 	return NewSoloService(db, peer, s.agents, s.projects), peer
 }
 

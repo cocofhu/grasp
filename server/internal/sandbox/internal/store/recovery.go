@@ -3,17 +3,39 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
 )
 
-func (s *Records) SaveRecoveryPoints(id uint, points []models.SandboxRecoveryPoint) error {
-	return s.connection().Model(&models.Sandbox{ID: id}).Select("recovery_points").Updates(&models.Sandbox{RecoveryPoints: points}).Error
+// SaveRecoveryPoints compares the last committed list under a row lock. The
+// lock covers only the metadata write, never an archive upload or deletion.
+func (s *Records) SaveRecoveryPoints(ctx context.Context, id uint, previous, next []models.SandboxRecoveryPoint) (bool, error) {
+	var matched bool
+	err := s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+		var row models.Sandbox
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "recovery_points").First(&row, id).Error; err != nil {
+			return err
+		}
+		matched = slices.EqualFunc(row.RecoveryPoints, previous, sameRecoveryPoint)
+		if !matched || slices.EqualFunc(previous, next, sameRecoveryPoint) {
+			return nil
+		}
+		return tx.Model(&row).Select("recovery_points").Updates(&models.Sandbox{RecoveryPoints: next}).Error
+	})
+	return matched, err
+}
+
+func sameRecoveryPoint(a, b models.SandboxRecoveryPoint) bool {
+	// JSON drops the monotonic clock and the location name.
+	a.CreatedAt, b.CreatedAt = a.CreatedAt.UTC(), b.CreatedAt.UTC()
+	return a == b
 }
 
 // Recheck the original guest after activity probes and archive uploads.

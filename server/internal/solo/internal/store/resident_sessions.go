@@ -32,9 +32,7 @@ func (s *Records) SaveOpeningEnvironment(id string, restart int, sources map[str
 // MarkResidentReady lets the opening callback and a peer repair the same
 // attempt without completing a subsequent resume on the same resident.
 func (s *Records) MarkResidentReady(row *models.SoloSession) bool {
-	result := s.lifecycleAttempt(row).Where("status = ?", models.SoloStatusStarting).
-		Updates(map[string]any{"status": models.SoloStatusRunning, "error": ""})
-	return result.Error == nil && result.RowsAffected > 0
+	return s.CompleteResume(row, false)
 }
 
 func (s *Records) MarkResidentStartFailed(id string, sandboxID uint, message string) bool {
