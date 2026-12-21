@@ -25,6 +25,11 @@ func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key stri
 	if _, err := s.toolSource(first.source.ID, first.source.ToolToken, models.WorkspaceToolHandoff, first.create); err != nil {
 		return err
 	}
+	if !first.create {
+		// Dropping the workspace argument on a retry must not silently
+		// redirect an unfinished checkout's task into another directory.
+		loc.DirectHandoffID = first.turn.ClientMessageID
+	}
 	first.turn.HandoffContextID = new(row.ContextID)
 	return queue.AdmitFirst(row.ID, &first.turn, func(save func(context.Context) error) error {
 		err := publish(ctx, row.UserID, loc, func(txCtx context.Context) error {

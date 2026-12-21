@@ -188,9 +188,13 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 				return Result{}, apperr.NewAgentNotFound(in.AgentName)
 			}
 		}
-		space, err := s.Projects.CreateSpace(ctx, source.UserID, source.ProjectID, projectapi.SpaceInput{
+		input := projectapi.SpaceInput{
 			RequestID: request, ParentID: source.SpaceID, Name: in.Workspace.Name, Branch: in.Workspace.Branch, Repos: in.Workspace.Repos,
-		})
+		}
+		if kind == models.WorkspaceToolHandoff {
+			input.HandoffDigest = digest
+		}
+		space, err := s.Projects.CreateSpace(ctx, source.UserID, source.ProjectID, input)
 		if err != nil {
 			return Result{}, err
 		}

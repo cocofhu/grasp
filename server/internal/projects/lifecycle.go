@@ -28,6 +28,13 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 	if err != nil {
 		return err
 	}
+	if loc.DirectHandoffID != "" {
+		if _, found, err := s.store.ByRequest(ctx, project.ID, loc.DirectHandoffID); err != nil {
+			return err
+		} else if found {
+			return conflict("handoff request already reserved a child workspace")
+		}
+	}
 	if !t.Ready || t.RemovalID != "" {
 		return conflict("workspace unavailable for session creation")
 	}

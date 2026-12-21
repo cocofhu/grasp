@@ -63,6 +63,9 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 		return api.Space{}, invalid("expected request UUID and workspace name")
 	}
 	signature := digest(in)
+	if in.HandoffDigest != "" {
+		signature = digest([2]string{signature, in.HandoffDigest})
+	}
 	existing, ok, err := s.store.ByRequest(ctx, project.ID, in.RequestID)
 	if err != nil {
 		return api.Space{}, err

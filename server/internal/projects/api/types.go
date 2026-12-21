@@ -45,6 +45,8 @@ type Location struct {
 	Ready      bool
 	Repos      []reporef.SessionRepo
 	SpaceRepos []reporef.SessionRepo
+	// DirectHandoffID must not already identify a child workspace creation.
+	DirectHandoffID string
 }
 
 type Project struct {
@@ -93,11 +95,14 @@ type ProjectInput struct {
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty
 // working directory. Preserve that distinction in the idempotency digest.
 type SpaceInput struct {
-	ParentID  string `json:"parentId"`
-	RequestID string `json:"requestId"`
-	Name      string `json:"name"`
-	Branch    string `json:"branch,omitempty"`
-	Repos     []Pick `json:"repos"`
+	// HandoffDigest binds the full task before checkout. Only the internal
+	// handoff tool can supply it, never an HTTP workspace creation request.
+	HandoffDigest string `json:"-"`
+	ParentID      string `json:"parentId"`
+	RequestID     string `json:"requestId"`
+	Name          string `json:"name"`
+	Branch        string `json:"branch,omitempty"`
+	Repos         []Pick `json:"repos"`
 }
 
 type Pick struct {
