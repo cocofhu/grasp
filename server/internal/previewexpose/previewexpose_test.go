@@ -133,46 +133,7 @@ func TestRetiredTicketHostSparesPlatformHost(t *testing.T) {
 }
 
 func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
-	t.Run("effective rules matrix", func(t *testing.T) {
-		p, warnings, err := NewPolicy(PolicyOptions{
-			GlobalStrategy:  StrategyAuto,
-			GlobalBaseURL:   "https://shared.other-site.com",
-			PublicAdvertise: "https://grasp.example.com",
-			Production:      true,
-			Connections: []ConnSpec{
-				{ConnID: ""},        // auto -> direct
-				{ConnID: "gw-auto"}, // auto + global base -> subdomain (shared)
-				{ConnID: "gw-own", BaseURL: "https://e2b.third-site.com"}, // auto + own base -> subdomain (own)
-				{ConnID: "gw-none", Strategy: StrategyNone},               // explicit none
-				{ConnID: "dir-sub", Strategy: StrategySubdomain},          // direct explicitly using subdomain (shared)
-				{ConnID: "dir-none", Strategy: StrategyNone},              // direct explicitly none
-			},
-		})
-		if err != nil || len(warnings) != 0 {
-			t.Fatalf("NewPolicy: warn=%v err=%v", warnings, err)
-		}
-		if p.For(t.Context(), "", true).Name() != StrategySubdomain {
-			t.Fatalf("default connection = %s", p.For(t.Context(), "", true).Name())
-		}
-		if p.For(t.Context(), "gw-auto", true).Name() != StrategySubdomain {
-			t.Fatalf("gw-auto = %s", p.For(t.Context(), "gw-auto", true).Name())
-		}
-		if p.For(t.Context(), "gw-auto", true) != p.For(t.Context(), "dir-sub", true) {
-			t.Fatal("connections sharing the same base_url must share one SubdomainExposer instance")
-		}
-		if p.For(t.Context(), "gw-own", true) == p.For(t.Context(), "gw-auto", true) {
-			t.Fatal("connections with distinct base_urls must use distinct SubdomainExposer instances")
-		}
-		if p.For(t.Context(), "gw-none", true).Name() != StrategyNone || p.For(t.Context(), "dir-none", true).Name() != StrategyNone {
-			t.Fatal("explicit none failed")
-		}
-		if p.For(t.Context(), "unknown", false).Name() != StrategyNone || p.For(t.Context(), "unknown", true).Name() != StrategyNone {
-			t.Fatal("unknown connection must fail closed to none")
-		}
-		if len(p.Inbounds(t.Context())) != 2 {
-			t.Fatalf("expected 2 deduplicated inbounds, got %d", len(p.Inbounds(t.Context())))
-		}
-	})
+	t.Run("effective rules matrix", checkEffectivePreviewRules)
 
 	t.Run("explicit conn auto overrides global none", func(t *testing.T) {
 		p, _, err := NewPolicy(PolicyOptions{
@@ -210,47 +171,90 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("validation rejects invalid configs", func(t *testing.T) {
-		badCases := []struct {
-			name string
-			opts PolicyOptions
-		}{
-			{
-				name: "global direct forbidden",
-				opts: PolicyOptions{GlobalStrategy: "direct", PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: ""}}},
-			},
-			{
-				name: "Runner with direct exposure",
-				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: "direct"}}},
-			},
-			{
-				name: "subdomain without base_url",
-				opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: StrategySubdomain}}},
-			},
-			{
-				name: "overlapping distinct base_urls",
-				opts: PolicyOptions{
-					PublicAdvertise: "https://grasp.example.com",
-					Production:      true,
-					Connections: []ConnSpec{
-						{ConnID: "a", BaseURL: "https://preview.other-site.com"},
-						{ConnID: "b", BaseURL: "https://e2b.preview.other-site.com"},
-					},
+	t.Run("validation rejects invalid configs", checkInvalidPreviewRules)
+}
+
+func checkEffectivePreviewRules(t *testing.T) {
+	p, warnings, err := NewPolicy(PolicyOptions{
+		GlobalStrategy:  StrategyAuto,
+		GlobalBaseURL:   "https://shared.other-site.com",
+		PublicAdvertise: "https://grasp.example.com",
+		Production:      true,
+		Connections: []ConnSpec{
+			{ConnID: ""},        // auto -> direct
+			{ConnID: "gw-auto"}, // auto + global base -> subdomain (shared)
+			{ConnID: "gw-own", BaseURL: "https://e2b.third-site.com"}, // auto + own base -> subdomain (own)
+			{ConnID: "gw-none", Strategy: StrategyNone},               // explicit none
+			{ConnID: "dir-sub", Strategy: StrategySubdomain},          // direct explicitly using subdomain (shared)
+			{ConnID: "dir-none", Strategy: StrategyNone},              // direct explicitly none
+		},
+	})
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("NewPolicy: warn=%v err=%v", warnings, err)
+	}
+	if p.For(t.Context(), "", true).Name() != StrategySubdomain {
+		t.Fatalf("default connection = %s", p.For(t.Context(), "", true).Name())
+	}
+	if p.For(t.Context(), "gw-auto", true).Name() != StrategySubdomain {
+		t.Fatalf("gw-auto = %s", p.For(t.Context(), "gw-auto", true).Name())
+	}
+	if p.For(t.Context(), "gw-auto", true) != p.For(t.Context(), "dir-sub", true) {
+		t.Fatal("connections sharing the same base_url must share one SubdomainExposer instance")
+	}
+	if p.For(t.Context(), "gw-own", true) == p.For(t.Context(), "gw-auto", true) {
+		t.Fatal("connections with distinct base_urls must use distinct SubdomainExposer instances")
+	}
+	if p.For(t.Context(), "gw-none", true).Name() != StrategyNone || p.For(t.Context(), "dir-none", true).Name() != StrategyNone {
+		t.Fatal("explicit none failed")
+	}
+	if p.For(t.Context(), "unknown", false).Name() != StrategyNone || p.For(t.Context(), "unknown", true).Name() != StrategyNone {
+		t.Fatal("unknown connection must fail closed to none")
+	}
+	if len(p.Inbounds(t.Context())) != 2 {
+		t.Fatalf("expected 2 deduplicated inbounds, got %d", len(p.Inbounds(t.Context())))
+	}
+}
+
+func checkInvalidPreviewRules(t *testing.T) {
+	badCases := []struct {
+		name string
+		opts PolicyOptions
+	}{
+		{
+			name: "global direct forbidden",
+			opts: PolicyOptions{GlobalStrategy: "direct", PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: ""}}},
+		},
+		{
+			name: "Runner with direct exposure",
+			opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: "direct"}}},
+		},
+		{
+			name: "subdomain without base_url",
+			opts: PolicyOptions{PublicAdvertise: "http://grasp.example.com", Connections: []ConnSpec{{ConnID: "e2b", Strategy: StrategySubdomain}}},
+		},
+		{
+			name: "overlapping distinct base_urls",
+			opts: PolicyOptions{
+				PublicAdvertise: "https://grasp.example.com",
+				Production:      true,
+				Connections: []ConnSpec{
+					{ConnID: "a", BaseURL: "https://preview.other-site.com"},
+					{ConnID: "b", BaseURL: "https://e2b.preview.other-site.com"},
 				},
 			},
-			{
-				name: "unknown strategy",
-				opts: PolicyOptions{GlobalStrategy: "tunnel", PublicAdvertise: "http://grasp.example.com"},
-			},
-		}
-		for _, tc := range badCases {
-			t.Run(tc.name, func(t *testing.T) {
-				if _, _, err := NewPolicy(tc.opts); err == nil {
-					t.Fatalf("expected error for %s", tc.name)
-				}
-			})
-		}
-	})
+		},
+		{
+			name: "unknown strategy",
+			opts: PolicyOptions{GlobalStrategy: "tunnel", PublicAdvertise: "http://grasp.example.com"},
+		},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := NewPolicy(tc.opts); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
 }
 
 func TestSubdomainBindAndDirectExposer(t *testing.T) {

@@ -77,24 +77,7 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	if response := request("PUT", path, strings.Replace(body, `"backend":"cursor"`, `"backend":"trae"`, 1)); response.Code != 400 {
 		t.Fatalf("changed tool accepted: %d %s", response.Code, response.Body)
 	}
-	for _, method := range []string{"POST", "PUT"} {
-		target := modelConfigurationPath
-		if method == "PUT" {
-			target = path
-		}
-		if response := request(method, target, `{"binding":`); response.Code != 400 {
-			t.Fatalf("malformed JSON accepted: %d %s", response.Code, response.Body)
-		}
-	}
-	for _, invalid := range []string{
-		`{"name":"Inherited","backend":"cursor","binding":{"kind":"inherit"}}`,
-		`{"name":"Recursive","backend":"cursor","binding":{"kind":"configuration","configurationId":"` + configuration.ID + `"}}`,
-		`{"name":"Missing key","backend":"cursor","binding":{"kind":"platform","credentialId":"missing"}}`,
-	} {
-		if response := request("POST", modelConfigurationPath, invalid); response.Code != 400 {
-			t.Fatalf("invalid configuration accepted: %d %s", response.Code, response.Body)
-		}
-	}
+	checkInvalidConfigurations(t, request, path, configuration.ID)
 	if response := request("PUT", modelConfigurationPath+"/missing", body); response.Code != 404 {
 		t.Fatalf("update missing: %d %s", response.Code, response.Body)
 	}
@@ -120,5 +103,27 @@ func TestModelConfigurationHandlerLifecycle(t *testing.T) {
 	}
 	if response := request("GET", modelConfigurationPath, ""); response.Code != 500 || strings.Contains(response.Body.String(), "database") {
 		t.Fatalf("database error not masked: %d %s", response.Code, response.Body)
+	}
+}
+
+func checkInvalidConfigurations(t *testing.T, request func(string, string, string) *httptest.ResponseRecorder, path, id string) {
+	t.Helper()
+	for _, method := range []string{"POST", "PUT"} {
+		target := modelConfigurationPath
+		if method == "PUT" {
+			target = path
+		}
+		if response := request(method, target, `{"binding":`); response.Code != 400 {
+			t.Fatalf("malformed JSON accepted: %d %s", response.Code, response.Body)
+		}
+	}
+	for _, invalid := range []string{
+		`{"name":"Inherited","backend":"cursor","binding":{"kind":"inherit"}}`,
+		`{"name":"Recursive","backend":"cursor","binding":{"kind":"configuration","configurationId":"` + id + `"}}`,
+		`{"name":"Missing key","backend":"cursor","binding":{"kind":"platform","credentialId":"missing"}}`,
+	} {
+		if response := request("POST", modelConfigurationPath, invalid); response.Code != 400 {
+			t.Fatalf("invalid configuration accepted: %d %s", response.Code, response.Body)
+		}
 	}
 }

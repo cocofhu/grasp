@@ -187,56 +187,10 @@ func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 		columns: map[string]map[string]bool{"status": {}, "kind": {}},
 	}
 	for _, pkg := range pkgs {
-		for _, file := range pkg.Syntax {
-			for _, decl := range file.Decls {
-				group, ok := decl.(*ast.GenDecl)
-				if !ok || group.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range group.Specs {
-					spec := spec.(*ast.TypeSpec)
-					if !hasEnumMarker(pkg.Fset, group, spec) {
-						continue
-					}
-					obj := pkg.TypesInfo.Defs[spec.Name].(*types.TypeName)
-					if obj.IsAlias() || !types.Identical(obj.Type().Underlying(), types.Typ[types.String]) {
-						guard.invalid[spec] = true
-						continue
-					}
-					guard.enums[namedTypeID(obj.Type())] = enumDefinition{
-						filename:    pkg.Fset.Position(spec.Pos()).Filename,
-						packagePath: pkg.PkgPath,
-						packageName: pkg.Name,
-						constants:   map[string]string{},
-					}
-				}
-			}
-		}
+		guard.collectTypes(pkg)
 	}
 	for _, pkg := range pkgs {
-		scope := pkg.Types.Scope()
-		for _, name := range scope.Names() {
-			c, ok := scope.Lookup(name).(*types.Const)
-			if !ok || c.Val().Kind() != constant.String {
-				continue
-			}
-			typeID := namedTypeID(c.Type())
-			enum, ok := guard.enums[typeID]
-			if !ok || pkg.Fset.Position(c.Pos()).Filename != enum.filename {
-				continue
-			}
-			value := constant.StringVal(c.Val())
-			enum.constants[value] = name
-			if value == "" {
-				continue // the zero value is not a persisted status
-			}
-			switch {
-			case typeID == workspaceToolKindID:
-				guard.columns["kind"][value] = true
-			case strings.HasSuffix(typeID, "Status"), strings.HasSuffix(typeID, "State"):
-				guard.columns["status"][value] = true
-			}
-		}
+		guard.collectConstants(pkg)
 	}
 	for name, enum := range guard.enums {
 		if len(enum.constants) == 0 {
@@ -244,6 +198,60 @@ func newGuard(t *testing.T, pkgs []*packages.Package) enumGuard {
 		}
 	}
 	return guard
+}
+
+func (g enumGuard) collectTypes(pkg *packages.Package) {
+	for _, file := range pkg.Syntax {
+		for _, decl := range file.Decls {
+			group, ok := decl.(*ast.GenDecl)
+			if !ok || group.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range group.Specs {
+				spec := spec.(*ast.TypeSpec)
+				if !hasEnumMarker(pkg.Fset, group, spec) {
+					continue
+				}
+				obj := pkg.TypesInfo.Defs[spec.Name].(*types.TypeName)
+				if obj.IsAlias() || !types.Identical(obj.Type().Underlying(), types.Typ[types.String]) {
+					g.invalid[spec] = true
+					continue
+				}
+				g.enums[namedTypeID(obj.Type())] = enumDefinition{
+					filename:    pkg.Fset.Position(spec.Pos()).Filename,
+					packagePath: pkg.PkgPath,
+					packageName: pkg.Name,
+					constants:   map[string]string{},
+				}
+			}
+		}
+	}
+}
+
+func (g enumGuard) collectConstants(pkg *packages.Package) {
+	scope := pkg.Types.Scope()
+	for _, name := range scope.Names() {
+		c, ok := scope.Lookup(name).(*types.Const)
+		if !ok || c.Val().Kind() != constant.String {
+			continue
+		}
+		typeID := namedTypeID(c.Type())
+		enum, ok := g.enums[typeID]
+		if !ok || pkg.Fset.Position(c.Pos()).Filename != enum.filename {
+			continue
+		}
+		value := constant.StringVal(c.Val())
+		enum.constants[value] = name
+		if value == "" {
+			continue // the zero value is not a persisted status
+		}
+		switch {
+		case typeID == workspaceToolKindID:
+			g.columns["kind"][value] = true
+		case strings.HasSuffix(typeID, "Status"), strings.HasSuffix(typeID, "State"):
+			g.columns["status"][value] = true
+		}
+	}
 }
 
 func hasEnumMarker(fset *token.FileSet, group *ast.GenDecl, spec *ast.TypeSpec) bool {
@@ -282,39 +290,43 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 					g.checkConstantAliases(info, d.node.(*ast.ValueSpec), filename, report)
 				}
 				ast.Inspect(d.node, func(n ast.Node) bool {
-					if spec, ok := n.(*ast.TypeSpec); ok && g.invalid[spec] {
-						report(invalidMarker, spec.Name, "", "//grasp:enum requires a named type with underlying type string")
-					}
-					if expr, ok := n.(ast.Expr); ok {
-						enum, value, bad := g.enumExpression(info, expr)
-						if bad && (!constSpec || g.enums[enum].filename != filename) {
-							report(typedConstant, expr, value, g.typeMessage(pkg.PkgPath, enum, value))
-							return false // a folded expression needs only one diagnostic
-						}
-					}
-					if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-						value, _ := strconv.Unquote(lit.Value)
-						if hardCodedStatus.MatchString(value) {
-							report(sqlLiteral, lit, value, "status hard-coded in SQL text; bind it as a query argument")
-						}
-					}
-					g.checkInterfaceComparisons(info, n, func(expr ast.Expr, message string) {
-						report(interfaceComparison, expr, "", message)
-					})
-					g.checkFieldComparisons(info, n, func(expr ast.Expr, key, message string) {
-						report(plainEnumField, expr, key, message)
-					})
-					if bindings {
-						g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
-							report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching models constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
-						})
-					}
-					return true
+					return g.inspectNode(info, n, pkg.PkgPath, filename, key, constSpec, bindings, report)
 				})
 			}
 		}
 	}
 	return out
+}
+
+func (g enumGuard) inspectNode(info *types.Info, n ast.Node, pkgPath, filename, key string, constSpec, bindings bool, report func(rule, ast.Node, string, string)) bool {
+	if spec, ok := n.(*ast.TypeSpec); ok && g.invalid[spec] {
+		report(invalidMarker, spec.Name, "", "//grasp:enum requires a named type with underlying type string")
+	}
+	if expr, ok := n.(ast.Expr); ok {
+		enum, value, bad := g.enumExpression(info, expr)
+		if bad && (!constSpec || g.enums[enum].filename != filename) {
+			report(typedConstant, expr, value, g.typeMessage(pkgPath, enum, value))
+			return false // a folded expression needs only one diagnostic
+		}
+	}
+	if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+		value, _ := strconv.Unquote(lit.Value)
+		if hardCodedStatus.MatchString(value) {
+			report(sqlLiteral, lit, value, "status hard-coded in SQL text; bind it as a query argument")
+		}
+	}
+	g.checkInterfaceComparisons(info, n, func(expr ast.Expr, message string) {
+		report(interfaceComparison, expr, "", message)
+	})
+	g.checkFieldComparisons(info, n, func(expr ast.Expr, key, message string) {
+		report(plainEnumField, expr, key, message)
+	})
+	if bindings {
+		g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
+			report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching models constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
+		})
+	}
+	return true
 }
 
 func (g enumGuard) checkInterfaceComparisons(info *types.Info, node ast.Node, report func(ast.Expr, string)) {

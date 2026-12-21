@@ -103,21 +103,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 		t.Fatalf("same provider IDs collided: %+v %v", current, err)
 	}
 	for _, id := range []string{old.ID, current.ID} {
-		if _, err := g2.Get(ctx, id); err != nil {
-			t.Fatal(err)
-		}
-		if err := g2.Stop(ctx, id, 1); err != nil {
-			t.Fatal(err)
-		}
-		if err := g2.StartPrepared(ctx, id, GWStartOptions{RuntimeURL: "http://runtime.test/bundle"}); err != nil {
-			t.Fatal(err)
-		}
-		if err := g2.Start(ctx, id); err != nil {
-			t.Fatal(err)
-		}
-		if status, err := g2.LiveStatus(ctx, id); err != nil || status != "running" {
-			t.Fatalf("status: %s %v", status, err)
-		}
+		checkBoundLifecycle(t, ctx, g2, id)
 	}
 	for id, want := range map[string]string{old.ID: "e2b", current.ID: "docker"} {
 		if logs, err := g2.Logs(ctx, id, 12); err != nil || logs != want {
@@ -148,6 +134,25 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 	}
 	if list, err := g2.List(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("destroy: %v %v", list, err)
+	}
+}
+
+func checkBoundLifecycle(t *testing.T, ctx context.Context, g2 *GatewayClient, id string) {
+	t.Helper()
+	if _, err := g2.Get(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := g2.Stop(ctx, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := g2.StartPrepared(ctx, id, GWStartOptions{RuntimeURL: "http://runtime.test/bundle"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g2.Start(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := g2.LiveStatus(ctx, id); err != nil || status != "running" {
+		t.Fatalf("status: %s %v", status, err)
 	}
 }
 

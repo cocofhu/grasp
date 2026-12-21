@@ -132,64 +132,69 @@ func TestRunTurnDisconnectKeepsIncompleteReplyExplicit(t *testing.T) {
 func TestACPBackpressureStopsOnCloseRedialAndReaderRelease(t *testing.T) {
 	for _, action := range []string{"close", "redial", "release"} {
 		t.Run(action, func(t *testing.T) {
-			h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-				switch op {
-				case "connect":
-					_ = conn.WriteJSON(connectedFrame(msg, "lease"))
-				case "flood":
-					for range 10 {
-						_ = conn.WriteJSON(queueStateFrame(true, "other-op", 1))
-					}
-					_ = conn.WriteJSON(queueStateFrame(false, "", 9))
-				case "chat":
-					id := fmt.Sprint(msg["opId"])
-					_ = conn.WriteJSON(tagged(chunkFrame("after backpressure"), id))
-					_ = conn.WriteJSON(tagged(doneFrame(), id))
-				}
-			})
-			c := NewACPClient(h, p).WithPassword(testBridgePassword)
-			c.eventCh = make(chan json.RawMessage, 2)
-			if err := c.Connect(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(c.Close)
-			release := c.acquireReader()
-			t.Cleanup(release)
-			if err := c.send(map[string]any{"op": "flood"}); err != nil {
-				t.Fatal(err)
-			}
-			waitACPCondition(t, func() bool { return len(c.eventCh) == cap(c.eventCh) })
-			switch action {
-			case "close":
-				c.Close()
-				select {
-				case <-c.done:
-				case <-time.After(time.Second):
-					t.Fatal("Close left readLoop blocked on its buffer")
-				}
-				return
-			case "redial":
-				old := c.done
-				c.redial()
-				select {
-				case <-old:
-				default:
-					t.Fatal("redial left the previous readLoop alive")
-				}
-				if err := c.Connect(context.Background()); err != nil {
-					t.Fatal(err)
-				}
-			case "release":
-				release()
-				waitACPCondition(t, func() bool { return c.BridgeState().Waiting == 9 })
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			res, err := c.ChatStructured(ctx, "hi", nil)
-			if err != nil || res == nil || res.Narration != "after backpressure" {
-				t.Fatalf("chat after %s: result=%+v err=%v", action, res, err)
-			}
+			exerciseBackpressure(t, action)
 		})
+	}
+}
+
+func exerciseBackpressure(t *testing.T, action string) {
+	t.Helper()
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+		switch op {
+		case "connect":
+			_ = conn.WriteJSON(connectedFrame(msg, "lease"))
+		case "flood":
+			for range 10 {
+				_ = conn.WriteJSON(queueStateFrame(true, "other-op", 1))
+			}
+			_ = conn.WriteJSON(queueStateFrame(false, "", 9))
+		case "chat":
+			id := fmt.Sprint(msg["opId"])
+			_ = conn.WriteJSON(tagged(chunkFrame("after backpressure"), id))
+			_ = conn.WriteJSON(tagged(doneFrame(), id))
+		}
+	})
+	c := NewACPClient(h, p).WithPassword(testBridgePassword)
+	c.eventCh = make(chan json.RawMessage, 2)
+	if err := c.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	release := c.acquireReader()
+	t.Cleanup(release)
+	if err := c.send(map[string]any{"op": "flood"}); err != nil {
+		t.Fatal(err)
+	}
+	waitACPCondition(t, func() bool { return len(c.eventCh) == cap(c.eventCh) })
+	switch action {
+	case "close":
+		c.Close()
+		select {
+		case <-c.done:
+		case <-time.After(time.Second):
+			t.Fatal("Close left readLoop blocked on its buffer")
+		}
+		return
+	case "redial":
+		old := c.done
+		c.redial()
+		select {
+		case <-old:
+		default:
+			t.Fatal("redial left the previous readLoop alive")
+		}
+		if err := c.Connect(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	case "release":
+		release()
+		waitACPCondition(t, func() bool { return c.BridgeState().Waiting == 9 })
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	res, err := c.ChatStructured(ctx, "hi", nil)
+	if err != nil || res == nil || res.Narration != "after backpressure" {
+		t.Fatalf("chat after %s: result=%+v err=%v", action, res, err)
 	}
 }
 

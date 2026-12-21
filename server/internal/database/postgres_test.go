@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
@@ -73,76 +74,91 @@ func TestPostgresSearchMatchesSQLite(t *testing.T) {
 			t.Cleanup(func() { _ = database.Close(db) })
 
 			t.Run("conversation references", func(t *testing.T) {
-				plugintest.Requires(t, "reference")
-				sessions := []conversationschema.Conversation{
-					{ID: "wanted", UserID: "alice", Title: "CLI_100% report"},
-					{ID: "wildcard", UserID: "alice", Title: "CLIX1000 report"},
-					{ID: "other-user", UserID: "bob", Title: "CLI_100% report"},
-				}
-				if err := db.Create(&sessions).Error; err != nil {
-					t.Fatal(err)
-				}
-				conversation := sessionapp.New(db, nil, nil, nil)
-				plugintest.UseReferences(t, db, conversation.References)
-				scope := references.Scope("alice", "", nil)
-				results, err := conversation.References.SearchScopedReferences(t.Context(), scope,
-					refapi.SearchQuery{Lane: "conversation", Query: "cli_100%"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				items := results.Items.([]conversationwire.ConversationCandidate)
-				if len(items) != 1 || items[0].Target != "wanted" {
-					t.Fatalf("Conversation reference search returned %+v", items)
-				}
+				checkReferenceSearch(t, db)
 			})
 
 			t.Run("audit", func(t *testing.T) {
-				audits := audit.New(db)
-				audits.Record(auditapi.Record{
-					Action: "project.save", ResourceType: "project", ResourceID: "Example",
-					Summary: `Saved project/Example to C:\Workspace`,
-				})
-				for _, filter := range []auditapi.Filter{
-					{Search: `c:\workspace`},
-					{Resource: `c:\workspace`},
-					{Resource: "project/example"},
-					{Action: "PROJECT"},
-				} {
-					items, total, err := audits.ListPage(filter)
-					if err != nil || total != 1 || len(items) != 1 {
-						t.Errorf("audit filter %+v: total=%d rows=%d err=%v", filter, total, len(items), err)
-					}
-				}
+				checkAuditSearch(t, db)
 			})
 
 			t.Run("artifacts", func(t *testing.T) {
-				if err := db.Create(&[]conversationschema.Conversation{{ID: "art", UserID: "alice"}, {ID: "private", UserID: "bob"}}).Error; err != nil {
-					t.Fatal(err)
-				}
-				artifacts := []artifactschema.Artifact{
-					{ID: "report", SessionID: "art", Name: "Report.md"},
-					{ID: "foreign", SessionID: "private", Name: "Private.md"},
-				}
-				if err := db.Create(&artifacts).Error; err != nil {
-					t.Fatal(err)
-				}
-				svc := artifact.New(db, 0).Store
-				items, total := svc.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
-				if total != 1 || len(items) != 1 || items[0].ID != "report" {
-					t.Errorf("artifact list: total=%d items=%+v", total, items)
-				}
-				localized := []artifactschema.Artifact{
-					{ID: "upper", SessionID: "art", Name: "Ébauche.md"},
-					{ID: "lower", SessionID: "art", Name: "ébauche.md"},
-				}
-				if err := db.Create(&localized).Error; err != nil {
-					t.Fatal(err)
-				}
-				items, total = svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "Ébauche"}, 1, 10)
-				if total != 1 || len(items) != 1 || items[0].ID != "lower" {
-					t.Errorf("localized artifact search: total=%d items=%+v", total, items)
-				}
+				checkArtifactSearch(t, db)
 			})
 		})
+	}
+}
+
+func checkReferenceSearch(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	plugintest.Requires(t, "reference")
+	sessions := []conversationschema.Conversation{
+		{ID: "wanted", UserID: "alice", Title: "CLI_100% report"},
+		{ID: "wildcard", UserID: "alice", Title: "CLIX1000 report"},
+		{ID: "other-user", UserID: "bob", Title: "CLI_100% report"},
+	}
+	if err := db.Create(&sessions).Error; err != nil {
+		t.Fatal(err)
+	}
+	conversation := sessionapp.New(db, nil, nil, nil)
+	plugintest.UseReferences(t, db, conversation.References)
+	scope := references.Scope("alice", "", nil)
+	results, err := conversation.References.SearchScopedReferences(t.Context(), scope,
+		refapi.SearchQuery{Lane: "conversation", Query: "cli_100%"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := results.Items.([]conversationwire.ConversationCandidate)
+	if len(items) != 1 || items[0].Target != "wanted" {
+		t.Fatalf("Conversation reference search returned %+v", items)
+	}
+}
+
+func checkAuditSearch(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	audits := audit.New(db)
+	audits.Record(auditapi.Record{
+		Action: "project.save", ResourceType: "project", ResourceID: "Example",
+		Summary: `Saved project/Example to C:\Workspace`,
+	})
+	for _, filter := range []auditapi.Filter{
+		{Search: `c:\workspace`},
+		{Resource: `c:\workspace`},
+		{Resource: "project/example"},
+		{Action: "PROJECT"},
+	} {
+		items, total, err := audits.ListPage(filter)
+		if err != nil || total != 1 || len(items) != 1 {
+			t.Errorf("audit filter %+v: total=%d rows=%d err=%v", filter, total, len(items), err)
+		}
+	}
+}
+
+func checkArtifactSearch(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.Create(&[]conversationschema.Conversation{{ID: "art", UserID: "alice"}, {ID: "private", UserID: "bob"}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	artifacts := []artifactschema.Artifact{
+		{ID: "report", SessionID: "art", Name: "Report.md"},
+		{ID: "foreign", SessionID: "private", Name: "Private.md"},
+	}
+	if err := db.Create(&artifacts).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := artifact.New(db, 0).Store
+	items, total := svc.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
+	if total != 1 || len(items) != 1 || items[0].ID != "report" {
+		t.Errorf("artifact list: total=%d items=%+v", total, items)
+	}
+	localized := []artifactschema.Artifact{
+		{ID: "upper", SessionID: "art", Name: "Ébauche.md"},
+		{ID: "lower", SessionID: "art", Name: "ébauche.md"},
+	}
+	if err := db.Create(&localized).Error; err != nil {
+		t.Fatal(err)
+	}
+	items, total = svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "Ébauche"}, 1, 10)
+	if total != 1 || len(items) != 1 || items[0].ID != "lower" {
+		t.Errorf("localized artifact search: total=%d items=%+v", total, items)
 	}
 }

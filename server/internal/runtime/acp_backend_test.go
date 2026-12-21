@@ -156,36 +156,8 @@ func TestMergeRegionEnv_CodeBuddy(t *testing.T) {
 			t.Fatalf("unexpected base url %q", out[EnvCodeBuddyBaseURL])
 		}
 	})
-	t.Run("internal via region alias", func(t *testing.T) {
-		for _, alias := range []string{"cn", "china", "internal"} {
-			out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
-				"GRASP_CODEBUDDY_API_KEY": "ck_x",
-				EnvCodeBuddyRegion:        alias,
-			}, true)
-
-			if err != nil {
-				t.Fatal(err)
-			}
-			if out[EnvCodeBuddyInternet] != "internal" {
-				t.Fatalf("alias %q → internet=%q want internal", alias, out[EnvCodeBuddyInternet])
-			}
-		}
-	})
-	t.Run("intl aliases map to public", func(t *testing.T) {
-		for _, alias := range []string{"public", "intl", "international"} {
-			out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
-				"GRASP_CODEBUDDY_API_KEY": "ck_x",
-				EnvCodeBuddyRegion:        alias,
-			}, true)
-
-			if err != nil {
-				t.Fatal(err)
-			}
-			if out[EnvCodeBuddyInternet] != "public" {
-				t.Fatalf("alias %q → internet=%q want public", alias, out[EnvCodeBuddyInternet])
-			}
-		}
-	})
+	t.Run("internal via region alias", checkCodeBuddyInternalAliases)
+	t.Run("intl aliases map to public", checkCodeBuddyPublicAliases)
 	t.Run("ioa via region", func(t *testing.T) {
 		out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
 			"GRASP_CODEBUDDY_API_KEY": "ck_x",
@@ -228,75 +200,113 @@ func TestMergeRegionEnv_CodeBuddy(t *testing.T) {
 			t.Fatalf("internet=%q want custom-site", out[EnvCodeBuddyInternet])
 		}
 	})
-	t.Run("staging sets region for settings.json", func(t *testing.T) {
+	t.Run("staging sets region for settings.json", checkCodeBuddyStagingSettings)
+	t.Run("staging keeps custom BASE_URL for settings endpoint", checkCodeBuddyCustomEndpoint)
+	t.Run("explicit official vars win", checkCodeBuddyExplicitEnv)
+}
+
+func checkCodeBuddyInternalAliases(t *testing.T) {
+	for _, alias := range []string{"cn", "china", "internal"} {
 		out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
 			"GRASP_CODEBUDDY_API_KEY": "ck_x",
-			EnvCodeBuddyRegion:        "staging",
+			EnvCodeBuddyRegion:        alias,
+		}, true)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out[EnvCodeBuddyInternet] != "internal" {
+			t.Fatalf("alias %q → internet=%q want internal", alias, out[EnvCodeBuddyInternet])
+		}
+	}
+}
+
+func checkCodeBuddyPublicAliases(t *testing.T) {
+	for _, alias := range []string{"public", "intl", "international"} {
+		out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
+			"GRASP_CODEBUDDY_API_KEY": "ck_x",
+			EnvCodeBuddyRegion:        alias,
 		}, true)
 
 		if err != nil {
 			t.Fatal(err)
 		}
 		if out[EnvCodeBuddyInternet] != "public" {
-			t.Fatalf("internet=%q want public", out[EnvCodeBuddyInternet])
+			t.Fatalf("alias %q → internet=%q want public", alias, out[EnvCodeBuddyInternet])
 		}
-		if out[EnvCodeBuddyRegion] != "staging" {
-			t.Fatalf("region=%q want staging", out[EnvCodeBuddyRegion])
-		}
-		if out[EnvCodeBuddyBaseURL] != "" {
-			t.Fatalf("staging must not invent BASE_URL, got %q", out[EnvCodeBuddyBaseURL])
-		}
-		settings := CodeBuddySettingsForEnv(clicatalog.BackendCodeBuddy, out)
-		if settings == nil {
-			t.Fatal("expected settings for staging")
-		}
-		if settings["endpoint"] != CodeBuddyStagingEndpoint {
-			t.Fatalf("endpoint=%v", settings["endpoint"])
-		}
-		if settings["envRouteMode"] != "staging" {
-			t.Fatalf("envRouteMode=%v", settings["envRouteMode"])
-		}
-		envNested, _ := settings["env"].(map[string]string)
-		if envNested[EnvCodeBuddyInternet] != "public" {
-			t.Fatalf("settings.env=%v", settings["env"])
-		}
-	})
-	t.Run("staging keeps custom BASE_URL for settings endpoint", func(t *testing.T) {
-		custom := "https://staging.example.com"
-		out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
-			"GRASP_CODEBUDDY_API_KEY": "ck_x",
-			EnvCodeBuddyRegion:        "staging",
-			EnvCodeBuddyBaseURL:       custom,
-		}, true)
+	}
+}
 
-		if err != nil {
-			t.Fatal(err)
-		}
-		if out[EnvCodeBuddyBaseURL] != custom {
-			t.Fatalf("base url mutated: %q", out[EnvCodeBuddyBaseURL])
-		}
-		settings := CodeBuddySettingsForEnv(clicatalog.BackendCodeBuddy, out)
-		if settings == nil || settings["endpoint"] != custom {
-			t.Fatalf("settings=%v want endpoint %q", settings, custom)
-		}
-	})
-	t.Run("explicit official vars win", func(t *testing.T) {
-		out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
-			"GRASP_CODEBUDDY_API_KEY": "ck_x",
-			EnvCodeBuddyRegion:        "cn",
-			EnvCodeBuddyInternet:      "ioa",
-		}, true)
+func checkCodeBuddyStagingSettings(t *testing.T) {
+	out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
+		"GRASP_CODEBUDDY_API_KEY": "ck_x",
+		EnvCodeBuddyRegion:        "staging",
+	}, true)
 
-		if err != nil {
-			t.Fatal(err)
-		}
-		if out[EnvCodeBuddyInternet] != "ioa" {
-			t.Fatalf("internet=%q want ioa (explicit)", out[EnvCodeBuddyInternet])
-		}
-		if CodeBuddySettingsForEnv(clicatalog.BackendCodeBuddy, out) != nil {
-			t.Fatal("cn should not write staging settings")
-		}
-	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[EnvCodeBuddyInternet] != "public" {
+		t.Fatalf("internet=%q want public", out[EnvCodeBuddyInternet])
+	}
+	if out[EnvCodeBuddyRegion] != "staging" {
+		t.Fatalf("region=%q want staging", out[EnvCodeBuddyRegion])
+	}
+	if out[EnvCodeBuddyBaseURL] != "" {
+		t.Fatalf("staging must not invent BASE_URL, got %q", out[EnvCodeBuddyBaseURL])
+	}
+	settings := CodeBuddySettingsForEnv(clicatalog.BackendCodeBuddy, out)
+	if settings == nil {
+		t.Fatal("expected settings for staging")
+	}
+	if settings["endpoint"] != CodeBuddyStagingEndpoint {
+		t.Fatalf("endpoint=%v", settings["endpoint"])
+	}
+	if settings["envRouteMode"] != "staging" {
+		t.Fatalf("envRouteMode=%v", settings["envRouteMode"])
+	}
+	envNested, _ := settings["env"].(map[string]string)
+	if envNested[EnvCodeBuddyInternet] != "public" {
+		t.Fatalf("settings.env=%v", settings["env"])
+	}
+}
+
+func checkCodeBuddyCustomEndpoint(t *testing.T) {
+	custom := "https://staging.example.com"
+	out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
+		"GRASP_CODEBUDDY_API_KEY": "ck_x",
+		EnvCodeBuddyRegion:        "staging",
+		EnvCodeBuddyBaseURL:       custom,
+	}, true)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[EnvCodeBuddyBaseURL] != custom {
+		t.Fatalf("base url mutated: %q", out[EnvCodeBuddyBaseURL])
+	}
+	settings := CodeBuddySettingsForEnv(clicatalog.BackendCodeBuddy, out)
+	if settings == nil || settings["endpoint"] != custom {
+		t.Fatalf("settings=%v want endpoint %q", settings, custom)
+	}
+}
+
+func checkCodeBuddyExplicitEnv(t *testing.T) {
+	out, err := mergeAuthEnv(clicatalog.BackendCodeBuddy, map[string]string{
+		"GRASP_CODEBUDDY_API_KEY": "ck_x",
+		EnvCodeBuddyRegion:        "cn",
+		EnvCodeBuddyInternet:      "ioa",
+	}, true)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[EnvCodeBuddyInternet] != "ioa" {
+		t.Fatalf("internet=%q want ioa (explicit)", out[EnvCodeBuddyInternet])
+	}
+	if CodeBuddySettingsForEnv(clicatalog.BackendCodeBuddy, out) != nil {
+		t.Fatal("cn should not write staging settings")
+	}
 }
 
 func TestCodeBuddySettingsForEnv(t *testing.T) {
@@ -346,24 +356,7 @@ func TestMergeRegionEnv_Trae(t *testing.T) {
 			}
 		}
 	})
-	t.Run("intl sets host", func(t *testing.T) {
-		for _, alias := range []string{"intl", "international", "public", "ai"} {
-			out, err := mergeAuthEnv(clicatalog.BackendTrae, map[string]string{
-				"GRASP_TRAE_API_KEY": "trae-lt-x",
-				EnvTraeRegion:        alias,
-			}, true)
-
-			if err != nil {
-				t.Fatal(err)
-			}
-			if out[EnvTraeCLIHost] != TraeIntlHost {
-				t.Fatalf("alias %q host=%q want %q", alias, out[EnvTraeCLIHost], TraeIntlHost)
-			}
-			if out[EnvTraeCLIToken] != "trae-lt-x" {
-				t.Fatalf("token not mapped: %q", out[EnvTraeCLIToken])
-			}
-		}
-	})
+	t.Run("intl sets host", checkTraeIntlHosts)
 	t.Run("unknown region no host mutation", func(t *testing.T) {
 		out, err := mergeAuthEnv(clicatalog.BackendTrae, map[string]string{
 			"GRASP_TRAE_API_KEY": "trae-lt-x",
@@ -391,6 +384,25 @@ func TestMergeRegionEnv_Trae(t *testing.T) {
 			t.Fatalf("host=%q want corp", out[EnvTraeCLIHost])
 		}
 	})
+}
+
+func checkTraeIntlHosts(t *testing.T) {
+	for _, alias := range []string{"intl", "international", "public", "ai"} {
+		out, err := mergeAuthEnv(clicatalog.BackendTrae, map[string]string{
+			"GRASP_TRAE_API_KEY": "trae-lt-x",
+			EnvTraeRegion:        alias,
+		}, true)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out[EnvTraeCLIHost] != TraeIntlHost {
+			t.Fatalf("alias %q host=%q want %q", alias, out[EnvTraeCLIHost], TraeIntlHost)
+		}
+		if out[EnvTraeCLIToken] != "trae-lt-x" {
+			t.Fatalf("token not mapped: %q", out[EnvTraeCLIToken])
+		}
+	}
 }
 
 func TestIsPlatformAuthEnvKey(t *testing.T) {

@@ -93,26 +93,34 @@ func checkBareNode(info *types.Info, node ast.Node, report func(*ast.BasicLit, s
 			}
 		}
 	case *ast.AssignStmt:
-		if n.Tok != token.ASSIGN || len(n.Lhs) != len(n.Rhs) {
-			return
-		}
-		for i, target := range n.Lhs {
-			if sel, ok := ast.Unparen(target).(*ast.SelectorExpr); ok {
-				if field := info.Selections[sel]; field != nil {
-					fieldWrite(n.Rhs[i], field.Recv(), field.Obj())
-				}
+		checkBareAssignment(info, n, fieldWrite)
+	case *ast.CompositeLit:
+		checkBareComposite(info, n, fieldWrite)
+	}
+}
+
+func checkBareAssignment(info *types.Info, n *ast.AssignStmt, fieldWrite func(ast.Expr, types.Type, types.Object)) {
+	if n.Tok != token.ASSIGN || len(n.Lhs) != len(n.Rhs) {
+		return
+	}
+	for i, target := range n.Lhs {
+		if sel, ok := ast.Unparen(target).(*ast.SelectorExpr); ok {
+			if field := info.Selections[sel]; field != nil {
+				fieldWrite(n.Rhs[i], field.Recv(), field.Obj())
 			}
 		}
-	case *ast.CompositeLit:
-		owner := info.TypeOf(n)
-		if _, ok := owner.Underlying().(*types.Struct); !ok {
-			return
-		}
-		for _, elt := range n.Elts {
-			if kv, ok := elt.(*ast.KeyValueExpr); ok {
-				if key, ok := kv.Key.(*ast.Ident); ok {
-					fieldWrite(kv.Value, owner, info.Uses[key])
-				}
+	}
+}
+
+func checkBareComposite(info *types.Info, n *ast.CompositeLit, fieldWrite func(ast.Expr, types.Type, types.Object)) {
+	owner := info.TypeOf(n)
+	if _, ok := owner.Underlying().(*types.Struct); !ok {
+		return
+	}
+	for _, elt := range n.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			if key, ok := kv.Key.(*ast.Ident); ok {
+				fieldWrite(kv.Value, owner, info.Uses[key])
 			}
 		}
 	}

@@ -48,20 +48,7 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	git("init", "-b", "main")
-	git("config", "user.email", "test@example.invalid")
-	git("config", "user.name", "Review Fixture")
-	git("config", "core.trustctime", "false")
-	write(".gitignore", "*.scratch\n")
-	write("README.md", "# Start\n")
-	write("old file.txt", "same content\n")
-	write("removed.md", "# Removed\n")
-	write("00-large.txt", strings.Repeat("a", 512*1024+1))
-	write("tab\tline\n.txt", "old\n")
-	setMtime("00-large.txt")
-	setMtime("tab\tline\n.txt")
-	git("add", ".")
-	git("commit", "-m", "base")
+	seedWorkspaceHistory(git, write, setMtime)
 	initial := git("rev-parse", "HEAD")
 	defer SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "python3", "-")
@@ -132,8 +119,30 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 	if reports[0].FileCount != 8 || reports[1].FileCount != 7 || reports[0].Added-reports[1].Added != 3 {
 		t.Fatalf("incorrect cumulative and turn counts: %+v", reports)
 	}
+	checkTurnFileDiffs(t, reports[1].Files)
+}
+
+func seedWorkspaceHistory(git func(...string) string, write func(string, string), setMtime func(string)) {
+	git("init", "-b", "main")
+	git("config", "user.email", "test@example.invalid")
+	git("config", "user.name", "Review Fixture")
+	git("config", "core.trustctime", "false")
+	write(".gitignore", "*.scratch\n")
+	write("README.md", "# Start\n")
+	write("old file.txt", "same content\n")
+	write("removed.md", "# Removed\n")
+	write("00-large.txt", strings.Repeat("a", 512*1024+1))
+	write("tab\tline\n.txt", "old\n")
+	setMtime("00-large.txt")
+	setMtime("tab\tline\n.txt")
+	git("add", ".")
+	git("commit", "-m", "base")
+}
+
+func checkTurnFileDiffs(t *testing.T, diffs []worktree.FileDiff) {
+	t.Helper()
 	files := map[string]worktree.FileDiff{}
-	for _, file := range reports[1].Files {
+	for _, file := range diffs {
 		files[file.Path] = file
 	}
 	if readme := files["README.md"]; readme.After == nil || readme.Patch == nil ||

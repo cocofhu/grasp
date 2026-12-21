@@ -155,6 +155,11 @@ func TestTimelineCaps(t *testing.T) {
 		t.Fatalf("prose over 64KiB must stay full: %+v", overParts)
 	}
 
+	checkTimelineToolBudget(t)
+}
+
+func checkTimelineToolBudget(t *testing.T) {
+	t.Helper()
 	// Tool details still drop once prose plus details exhaust the budget.
 	budget := &ChatResult{}
 	chunk := strings.Repeat("b", maxStepText)

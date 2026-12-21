@@ -50,7 +50,7 @@ func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, 
 }
 
 func TestDiscoverModelsUsesSavedProtocolCredentialAndPreservesSavedModels(t *testing.T) {
-	for _, test := range []struct{ protocol, scheme, prefix, path string }{
+	for _, test := range []discoveryCase{
 		{modelrouting.ProtocolChat, "bearer", "/gateway/v1/", "/gateway/v1/models"},
 		{modelrouting.ProtocolResponses, "bearer", "/api/v3", "/api/v3/models"},
 		{modelrouting.ProtocolAnthropic, "x-api-key", "", "/v1/models"},
@@ -58,45 +58,52 @@ func TestDiscoverModelsUsesSavedProtocolCredentialAndPreservesSavedModels(t *tes
 		{modelrouting.ProtocolAnthropic, "x-api-key", "/api/anthropic/v1", "/api/anthropic/v1/models"},
 	} {
 		t.Run(test.protocol+test.prefix+test.scheme, func(t *testing.T) {
-			service, _, connection := discoveryFixture(t, func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != test.path || r.Header.Get("Accept") != "application/json" {
-					t.Errorf("unexpected discovery request: %s %s", r.Method, r.URL.Path)
-				}
-				if test.scheme == "bearer" {
-					if r.Header.Get("Authorization") != "Bearer private-model-key" || r.Header.Get("x-api-key") != "" {
-						t.Error("saved bearer account was not used exclusively")
-					}
-				} else if r.Header.Get("x-api-key") != "private-model-key" || r.Header.Get("Authorization") != "" {
-					t.Error("saved API key account was not used exclusively")
-				}
-				if test.protocol == modelrouting.ProtocolAnthropic && (r.Header.Get("anthropic-version") != "2023-06-01" || r.URL.Query().Get("limit") != "1000") {
-					t.Error("Messages protocol version/pagination was not applied")
-				}
-				_, _ = w.Write([]byte(`{"data":[{"id":"kimi-k3.1-pro","display_name":"Kimi","max_input_tokens":128000,"max_output_tokens":8192,"input":["text","image","audio"],"reasoning_efforts":["deep","quiet","deep"],"capabilities":{"tool_calls":true,"vision":{"supported":true},"reasoning":false}},{"id":"kimi-k3.1-pro"},{"id":"other-thinking"},{"id":""},{"id":"extension-model","input":{"modalities":["text"]},"capabilities":{"reasoning":false},"context_window":"128k"},{"id":42}]}`))
-			}, test.protocol, test.scheme, test.prefix)
-			before, err := service.Get(connection.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			models, err := service.DiscoverModels(context.Background(), connection.ID)
-			if err != nil || len(models) != 3 {
-				t.Fatalf("discovery: %+v %v", models, err)
-			}
-			first := models[0]
-			if first.ID != "kimi-k3.1-pro" || first.Name != "Kimi" || first.Source != "discovered" || first.ContextWindow != 128000 || first.MaxTokens != 8192 || strings.Join(first.Input, ",") != "text,image" || strings.Join(first.ReasoningEfforts, ",") != "deep,quiet" || first.Capabilities.ToolCalls == nil || !*first.Capabilities.ToolCalls || first.Capabilities.Vision == nil || !*first.Capabilities.Vision || first.Capabilities.Reasoning == nil || *first.Capabilities.Reasoning {
-				t.Fatalf("explicit metadata was lost: %+v", first)
-			}
-			if models[1].Capabilities.Reasoning != nil || len(models[1].ReasoningEfforts) != 0 {
-				t.Fatal("reasoning support was guessed from the model name")
-			}
-			if models[2].ID != "extension-model" || models[2].Source != "discovered" || models[2].Capabilities.Reasoning == nil || *models[2].Capabilities.Reasoning {
-				t.Fatal("nonstandard optional metadata hid a valid model ID")
-			}
-			stored, err := service.Get(connection.ID)
-			if err != nil || !reflect.DeepEqual(stored, before) {
-				t.Fatal("reading the provider catalog changed the saved connection")
-			}
+			checkDiscoveredModels(t, test)
 		})
+	}
+}
+
+type discoveryCase struct{ protocol, scheme, prefix, path string }
+
+func checkDiscoveredModels(t *testing.T, test discoveryCase) {
+	t.Helper()
+	service, _, connection := discoveryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != test.path || r.Header.Get("Accept") != "application/json" {
+			t.Errorf("unexpected discovery request: %s %s", r.Method, r.URL.Path)
+		}
+		if test.scheme == "bearer" {
+			if r.Header.Get("Authorization") != "Bearer private-model-key" || r.Header.Get("x-api-key") != "" {
+				t.Error("saved bearer account was not used exclusively")
+			}
+		} else if r.Header.Get("x-api-key") != "private-model-key" || r.Header.Get("Authorization") != "" {
+			t.Error("saved API key account was not used exclusively")
+		}
+		if test.protocol == modelrouting.ProtocolAnthropic && (r.Header.Get("anthropic-version") != "2023-06-01" || r.URL.Query().Get("limit") != "1000") {
+			t.Error("Messages protocol version/pagination was not applied")
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"kimi-k3.1-pro","display_name":"Kimi","max_input_tokens":128000,"max_output_tokens":8192,"input":["text","image","audio"],"reasoning_efforts":["deep","quiet","deep"],"capabilities":{"tool_calls":true,"vision":{"supported":true},"reasoning":false}},{"id":"kimi-k3.1-pro"},{"id":"other-thinking"},{"id":""},{"id":"extension-model","input":{"modalities":["text"]},"capabilities":{"reasoning":false},"context_window":"128k"},{"id":42}]}`))
+	}, test.protocol, test.scheme, test.prefix)
+	before, err := service.Get(connection.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := service.DiscoverModels(context.Background(), connection.ID)
+	if err != nil || len(models) != 3 {
+		t.Fatalf("discovery: %+v %v", models, err)
+	}
+	first := models[0]
+	if first.ID != "kimi-k3.1-pro" || first.Name != "Kimi" || first.Source != "discovered" || first.ContextWindow != 128000 || first.MaxTokens != 8192 || strings.Join(first.Input, ",") != "text,image" || strings.Join(first.ReasoningEfforts, ",") != "deep,quiet" || first.Capabilities.ToolCalls == nil || !*first.Capabilities.ToolCalls || first.Capabilities.Vision == nil || !*first.Capabilities.Vision || first.Capabilities.Reasoning == nil || *first.Capabilities.Reasoning {
+		t.Fatalf("explicit metadata was lost: %+v", first)
+	}
+	if models[1].Capabilities.Reasoning != nil || len(models[1].ReasoningEfforts) != 0 {
+		t.Fatal("reasoning support was guessed from the model name")
+	}
+	if models[2].ID != "extension-model" || models[2].Source != "discovered" || models[2].Capabilities.Reasoning == nil || *models[2].Capabilities.Reasoning {
+		t.Fatal("nonstandard optional metadata hid a valid model ID")
+	}
+	stored, err := service.Get(connection.ID)
+	if err != nil || !reflect.DeepEqual(stored, before) {
+		t.Fatal("reading the provider catalog changed the saved connection")
 	}
 }
 

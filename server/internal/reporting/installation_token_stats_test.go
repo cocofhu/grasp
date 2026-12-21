@@ -34,150 +34,161 @@ func assertRankConservesComposition(t *testing.T, comp, rank []TokenStatsModel) 
 func TestBuildModelStatsDemoScenes(t *testing.T) {
 	t.Parallel()
 
-	t.Run("s2_unknown_qualifies_with_other", func(t *testing.T) {
-		totals := map[string]*tokenModelAgg{}
-		for i := 0; i < 12; i++ {
-			totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: string(models.TokenUsageSourceUpstream)}
-		}
-		// Unknown + filled bridge totals high enough to enter Top10 independently.
-		totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: 95, source: string(models.TokenUsageSourceUnknown)}
-		totals["bridge-m"] = &tokenModelAgg{total: 94, filled: true, source: string(models.TokenUsageSourceBridge)}
+	t.Run("s2_unknown_qualifies_with_other", checkRankedUnknownModel)
 
-		comp, rank := buildModelStats(totals, "")
-		if len(comp) != 14 {
-			t.Fatalf("composition len=%d", len(comp))
+	t.Run("s3_unknown_below_top10_folded_into_other", checkFoldedUnknownModel)
+
+	t.Run("s4_at_most_ten_no_other", checkSmallModelRanking)
+}
+
+func checkRankedUnknownModel(t *testing.T) {
+	totals := map[string]*tokenModelAgg{}
+	for i := 0; i < 12; i++ {
+		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: string(models.TokenUsageSourceUpstream)}
+	}
+	// Unknown + filled bridge totals high enough to enter Top10 independently.
+	totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: 95, source: string(models.TokenUsageSourceUnknown)}
+	totals["bridge-m"] = &tokenModelAgg{total: 94, filled: true, source: string(models.TokenUsageSourceBridge)}
+
+	comp, rank := buildModelStats(totals, "")
+	if len(comp) != 14 {
+		t.Fatalf("composition len=%d", len(comp))
+	}
+	if len(rank) != 11 { // Top10 + other
+		t.Fatalf("rank len=%d want 11", len(rank))
+	}
+	checkTopTenFlags(t, rank)
+	var compFilled bool
+	for _, r := range comp {
+		if r.Filled {
+			compFilled = true
 		}
-		if len(rank) != 11 { // Top10 + other
-			t.Fatalf("rank len=%d want 11", len(rank))
+	}
+	if !compFilled {
+		t.Fatal("composition must include filled bucket")
+	}
+	assertRankConservesComposition(t, comp, rank)
+}
+
+func checkFoldedUnknownModel(t *testing.T) {
+	totals := map[string]*tokenModelAgg{}
+	for i := 0; i < 12; i++ {
+		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{
+			total:  int64(120 - i*10), // 120,110,...,10
+			source: string(models.TokenUsageSourceUpstream),
 		}
-		var unkIdx = -1
-		var hasOther, hasFilled bool
-		for i, r := range rank {
-			if r.Other {
-				hasOther = true
-				if r.Unknown {
-					t.Fatal("other must not be marked unknown")
-				}
-				if r.Name != "other" {
-					t.Fatalf("other name=%q", r.Name)
-				}
+	}
+	unkTotal := int64(5)
+	totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: unkTotal, source: string(models.TokenUsageSourceUnknown)}
+
+	comp, rank := buildModelStats(totals, "")
+	if len(comp) != 13 {
+		t.Fatalf("composition len=%d", len(comp))
+	}
+	var hasUnk bool
+	var other *TokenStatsModel
+	for i := range rank {
+		r := &rank[i]
+		if r.Unknown {
+			hasUnk = true
+		}
+		if r.Other {
+			other = r
+		}
+	}
+	if hasUnk {
+		t.Fatal("unknown below Top10 must not appear as its own row")
+	}
+	if other == nil {
+		t.Fatal("expected other remainder")
+	}
+	if other.Unknown {
+		t.Fatal("other.Unknown must be false")
+	}
+	if other.Name != "other" {
+		t.Fatalf("other name=%q", other.Name)
+	}
+	// other = m10(20)+m11(10)+unk(5)=35
+	if other.Total != 35 {
+		t.Fatalf("other.Total=%d want 35 (must include unknown %d)", other.Total, unkTotal)
+	}
+	assertRankConservesComposition(t, comp, rank)
+}
+
+func checkSmallModelRanking(t *testing.T) {
+	totals := map[string]*tokenModelAgg{
+		"m00":                         {total: 50, source: string(models.TokenUsageSourceUpstream)},
+		"m01":                         {total: 40, source: string(models.TokenUsageSourceUpstream)},
+		"m02":                         {total: 30, source: string(models.TokenUsageSourceUpstream)},
+		models.TokenUsageModelUnknown: {total: 20, source: string(models.TokenUsageSourceUnknown)},
+	}
+	comp, rank := buildModelStats(totals, "")
+	if len(comp) != 4 || len(rank) != 4 {
+		t.Fatalf("comp=%d rank=%d want 4", len(comp), len(rank))
+	}
+	var hasOther, hasUnk bool
+	for _, r := range rank {
+		if r.Other {
+			hasOther = true
+		}
+		if r.Unknown {
+			hasUnk = true
+			if r.Name != models.TokenUsageModelUnknownDisplay {
+				t.Fatalf("unknown name=%q", r.Name)
 			}
+		}
+	}
+	if hasOther {
+		t.Fatal("≤10 buckets must not emit other")
+	}
+	if !hasUnk {
+		t.Fatal("unknown must appear under 未知/未分桶 when ≤10")
+	}
+	assertRankConservesComposition(t, comp, rank)
+}
+
+func checkTopTenFlags(t *testing.T, rank []TokenStatsModel) {
+	t.Helper()
+	var unkIdx = -1
+	var hasOther, hasFilled bool
+	for i, r := range rank {
+		if r.Other {
+			hasOther = true
 			if r.Unknown {
-				if unkIdx >= 0 {
-					t.Fatal("duplicate unknown row")
-				}
-				unkIdx = i
-				if r.Name != models.TokenUsageModelUnknownDisplay {
-					t.Fatalf("unknown renamed: %q", r.Name)
-				}
-				if r.Other {
-					t.Fatal("unknown row must not be other")
-				}
+				t.Fatal("other must not be marked unknown")
 			}
-			if r.Filled {
-				hasFilled = true
+			if r.Name != "other" {
+				t.Fatalf("other name=%q", r.Name)
 			}
 		}
-		if !hasOther {
-			t.Fatal("expected other for >10 models")
-		}
-		if unkIdx < 0 {
-			t.Fatal("unknown must appear in ranking independently")
-		}
-		if unkIdx >= 10 {
-			t.Fatalf("unknown must not be forced as extra 11th row, idx=%d", unkIdx)
-		}
-		if !hasFilled {
-			t.Fatal("filled bridge bucket must surface in ranking")
-		}
-		var compFilled bool
-		for _, r := range comp {
-			if r.Filled {
-				compFilled = true
+		if r.Unknown {
+			if unkIdx >= 0 {
+				t.Fatal("duplicate unknown row")
 			}
-		}
-		if !compFilled {
-			t.Fatal("composition must include filled bucket")
-		}
-		assertRankConservesComposition(t, comp, rank)
-	})
-
-	t.Run("s3_unknown_below_top10_folded_into_other", func(t *testing.T) {
-		totals := map[string]*tokenModelAgg{}
-		for i := 0; i < 12; i++ {
-			totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{
-				total:  int64(120 - i*10), // 120,110,...,10
-				source: string(models.TokenUsageSourceUpstream),
-			}
-		}
-		unkTotal := int64(5)
-		totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: unkTotal, source: string(models.TokenUsageSourceUnknown)}
-
-		comp, rank := buildModelStats(totals, "")
-		if len(comp) != 13 {
-			t.Fatalf("composition len=%d", len(comp))
-		}
-		var hasUnk bool
-		var other *TokenStatsModel
-		for i := range rank {
-			r := &rank[i]
-			if r.Unknown {
-				hasUnk = true
+			unkIdx = i
+			if r.Name != models.TokenUsageModelUnknownDisplay {
+				t.Fatalf("unknown renamed: %q", r.Name)
 			}
 			if r.Other {
-				other = r
+				t.Fatal("unknown row must not be other")
 			}
 		}
-		if hasUnk {
-			t.Fatal("unknown below Top10 must not appear as its own row")
+		if r.Filled {
+			hasFilled = true
 		}
-		if other == nil {
-			t.Fatal("expected other remainder")
-		}
-		if other.Unknown {
-			t.Fatal("other.Unknown must be false")
-		}
-		if other.Name != "other" {
-			t.Fatalf("other name=%q", other.Name)
-		}
-		// other = m10(20)+m11(10)+unk(5)=35
-		if other.Total != 35 {
-			t.Fatalf("other.Total=%d want 35 (must include unknown %d)", other.Total, unkTotal)
-		}
-		assertRankConservesComposition(t, comp, rank)
-	})
-
-	t.Run("s4_at_most_ten_no_other", func(t *testing.T) {
-		totals := map[string]*tokenModelAgg{
-			"m00":                         {total: 50, source: string(models.TokenUsageSourceUpstream)},
-			"m01":                         {total: 40, source: string(models.TokenUsageSourceUpstream)},
-			"m02":                         {total: 30, source: string(models.TokenUsageSourceUpstream)},
-			models.TokenUsageModelUnknown: {total: 20, source: string(models.TokenUsageSourceUnknown)},
-		}
-		comp, rank := buildModelStats(totals, "")
-		if len(comp) != 4 || len(rank) != 4 {
-			t.Fatalf("comp=%d rank=%d want 4", len(comp), len(rank))
-		}
-		var hasOther, hasUnk bool
-		for _, r := range rank {
-			if r.Other {
-				hasOther = true
-			}
-			if r.Unknown {
-				hasUnk = true
-				if r.Name != models.TokenUsageModelUnknownDisplay {
-					t.Fatalf("unknown name=%q", r.Name)
-				}
-			}
-		}
-		if hasOther {
-			t.Fatal("≤10 buckets must not emit other")
-		}
-		if !hasUnk {
-			t.Fatal("unknown must appear under 未知/未分桶 when ≤10")
-		}
-		assertRankConservesComposition(t, comp, rank)
-	})
+	}
+	if !hasOther {
+		t.Fatal("expected other for >10 models")
+	}
+	if unkIdx < 0 {
+		t.Fatal("unknown must appear in ranking independently")
+	}
+	if unkIdx >= 10 {
+		t.Fatalf("unknown must not be forced as extra 11th row, idx=%d", unkIdx)
+	}
+	if !hasFilled {
+		t.Fatal("filled bridge bucket must surface in ranking")
+	}
 }
 
 func TestBuildModelStatsUnknownAlias(t *testing.T) {
@@ -189,33 +200,7 @@ func TestBuildModelStatsUnknownAlias(t *testing.T) {
 
 	t.Run("alias_replaces_name_keeps_key_and_unknown", func(t *testing.T) {
 		comp, rank := buildModelStats(totals, "gpt-5")
-		var unkComp, unkRank *TokenStatsModel
-		for i := range comp {
-			if comp[i].Unknown {
-				unkComp = &comp[i]
-			}
-		}
-		for i := range rank {
-			if rank[i].Unknown {
-				unkRank = &rank[i]
-			}
-		}
-		if unkComp == nil || unkRank == nil {
-			t.Fatal("expected unknown row")
-		}
-		if unkComp.ModelKey != models.TokenUsageModelUnknown || unkRank.ModelKey != models.TokenUsageModelUnknown {
-			t.Fatalf("ModelKey mutated: %q / %q", unkComp.ModelKey, unkRank.ModelKey)
-		}
-		if !unkComp.Unknown || !unkRank.Unknown {
-			t.Fatal("Unknown flag cleared")
-		}
-		if unkComp.Name != "gpt-5" || unkRank.Name != "gpt-5" {
-			t.Fatalf("alias Name want gpt-5 got %q / %q", unkComp.Name, unkRank.Name)
-		}
-		// Same display name as real bucket → two rows, not merged.
-		if len(comp) != 2 || len(rank) != 2 {
-			t.Fatalf("must keep two rows: comp=%d rank=%d", len(comp), len(rank))
-		}
+		checkUnknownAlias(t, comp, rank)
 	})
 
 	t.Run("empty_alias_keeps_default_name", func(t *testing.T) {
@@ -226,6 +211,37 @@ func TestBuildModelStatsUnknownAlias(t *testing.T) {
 			}
 		}
 	})
+}
+
+func checkUnknownAlias(t *testing.T, comp, rank []TokenStatsModel) {
+	t.Helper()
+	var unkComp, unkRank *TokenStatsModel
+	for i := range comp {
+		if comp[i].Unknown {
+			unkComp = &comp[i]
+		}
+	}
+	for i := range rank {
+		if rank[i].Unknown {
+			unkRank = &rank[i]
+		}
+	}
+	if unkComp == nil || unkRank == nil {
+		t.Fatal("expected unknown row")
+	}
+	if unkComp.ModelKey != models.TokenUsageModelUnknown || unkRank.ModelKey != models.TokenUsageModelUnknown {
+		t.Fatalf("ModelKey mutated: %q / %q", unkComp.ModelKey, unkRank.ModelKey)
+	}
+	if !unkComp.Unknown || !unkRank.Unknown {
+		t.Fatal("Unknown flag cleared")
+	}
+	if unkComp.Name != "gpt-5" || unkRank.Name != "gpt-5" {
+		t.Fatalf("alias Name want gpt-5 got %q / %q", unkComp.Name, unkRank.Name)
+	}
+	// Same display name as real bucket → two rows, not merged.
+	if len(comp) != 2 || len(rank) != 2 {
+		t.Fatalf("must keep two rows: comp=%d rank=%d", len(comp), len(rank))
+	}
 }
 
 func TestParseTokenStatsWindow(t *testing.T) {

@@ -126,43 +126,7 @@ func TestTruncateTextEvents(t *testing.T) {
 }
 
 func TestAcpEventsThoughtFullTextNoTruncate(t *testing.T) {
-	// plan coverage: g1.1 / g2.2 — Thought >4000 bytes must equal full text,
-	// with no …(truncated) / ...(truncated) suffix (Chinese UTF-8 sample).
-	sample := eventsChineseBoundarySample()
-	if len(sample) <= 4000 {
-		t.Fatalf("sample too short for boundary test: %d bytes", len(sample))
-	}
-	ev := (&ChatResult{Thought: sample}).AcpEvents()
-	if len(ev) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(ev))
-	}
-	if ev[0].Kind != "thought" {
-		t.Fatalf("kind = %q want thought", ev[0].Kind)
-	}
-	if ev[0].Text != sample {
-		t.Fatalf("thought text must equal full Thought (%d bytes), got %d bytes", len(sample), len(ev[0].Text))
-	}
-	if !utf8.ValidString(ev[0].Text) {
-		t.Fatalf("AcpEvents invalid UTF-8: %q", ev[0].Text)
-	}
-	if strings.Contains(ev[0].Text, "…(truncated)") || strings.Contains(ev[0].Text, "...(truncated)") {
-		t.Fatalf("thought must not contain truncated suffix: %q", ev[0].Text[len(ev[0].Text)-32:])
-	}
-	// Exactly 4000 bytes: still full, no suffix.
-	exact := strings.Repeat("a", 4000)
-	evExact := (&ChatResult{Thought: exact}).AcpEvents()
-	if len(evExact) != 1 || evExact[0].Text != exact {
-		t.Fatalf("exactly-4000 thought must be unchanged")
-	}
-	// Short thought unchanged.
-	evShort := (&ChatResult{Thought: "short"}).AcpEvents()
-	if len(evShort) != 1 || evShort[0].Text != "short" {
-		t.Fatalf("short thought = %q", evShort[0].Text)
-	}
-	// Empty thought: no thought event.
-	if len((&ChatResult{}).AcpEvents()) != 0 {
-		t.Fatalf("empty ChatResult should yield no events")
-	}
+	checkThoughtBoundary(t)
 	// Thought >8000 bytes stays full (plan g1.2 / g2.1). Chinese sample stays valid UTF-8.
 	longThought := strings.Repeat("思考需要完整保留到结尾。", 400) + "思考结尾END"
 	if len(longThought) <= 8000 {
@@ -219,6 +183,47 @@ func TestAcpEventsThoughtFullTextNoTruncate(t *testing.T) {
 	}
 	if sealedMsg != longMsg || sealedThought != longThought {
 		t.Fatalf("sealed segment must keep full narration and thought, msg=%d thought=%d", len(sealedMsg), len(sealedThought))
+	}
+}
+
+func checkThoughtBoundary(t *testing.T) {
+	t.Helper()
+	// plan coverage: g1.1 / g2.2 — Thought >4000 bytes must equal full text,
+	// with no …(truncated) / ...(truncated) suffix (Chinese UTF-8 sample).
+	sample := eventsChineseBoundarySample()
+	if len(sample) <= 4000 {
+		t.Fatalf("sample too short for boundary test: %d bytes", len(sample))
+	}
+	ev := (&ChatResult{Thought: sample}).AcpEvents()
+	if len(ev) != 1 {
+		t.Fatalf("expected 1 event, got %d", len(ev))
+	}
+	if ev[0].Kind != "thought" {
+		t.Fatalf("kind = %q want thought", ev[0].Kind)
+	}
+	if ev[0].Text != sample {
+		t.Fatalf("thought text must equal full Thought (%d bytes), got %d bytes", len(sample), len(ev[0].Text))
+	}
+	if !utf8.ValidString(ev[0].Text) {
+		t.Fatalf("AcpEvents invalid UTF-8: %q", ev[0].Text)
+	}
+	if strings.Contains(ev[0].Text, "…(truncated)") || strings.Contains(ev[0].Text, "...(truncated)") {
+		t.Fatalf("thought must not contain truncated suffix: %q", ev[0].Text[len(ev[0].Text)-32:])
+	}
+	// Exactly 4000 bytes: still full, no suffix.
+	exact := strings.Repeat("a", 4000)
+	evExact := (&ChatResult{Thought: exact}).AcpEvents()
+	if len(evExact) != 1 || evExact[0].Text != exact {
+		t.Fatalf("exactly-4000 thought must be unchanged")
+	}
+	// Short thought unchanged.
+	evShort := (&ChatResult{Thought: "short"}).AcpEvents()
+	if len(evShort) != 1 || evShort[0].Text != "short" {
+		t.Fatalf("short thought = %q", evShort[0].Text)
+	}
+	// Empty thought: no thought event.
+	if len((&ChatResult{}).AcpEvents()) != 0 {
+		t.Fatalf("empty ChatResult should yield no events")
 	}
 }
 

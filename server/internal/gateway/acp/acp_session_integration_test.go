@@ -159,37 +159,7 @@ func TestACPQueuedSessionMixedOutcomesDrainOnce(t *testing.T) {
 			progressOnce, previousID = sync.Once{}, id
 		}
 		progressOnce.Do(func() {
-			if written, ok := burstWritten[id]; ok {
-				select {
-				case <-written:
-				case <-time.After(time.Second):
-					t.Error("bridge did not finish writing the burst")
-					return
-				}
-				// A dropping reader reaches the marker while its consumer is
-				// paused; the lossless reader stays at the bounded backlog.
-				marker := 1
-				if id == "failed-2" {
-					marker = 2
-				}
-				deadline := time.NewTimer(50 * time.Millisecond)
-				defer deadline.Stop()
-				tick := time.NewTicker(time.Millisecond)
-				defer tick.Stop()
-				for c.BridgeState().Waiting != marker {
-					select {
-					case <-tick.C:
-					case <-deadline.C:
-						return
-					}
-				}
-			} else if id == "complete-eof" {
-				select {
-				case <-c.done:
-				case <-time.After(time.Second):
-					t.Error("bridge did not close after writing prompt_done")
-				}
-			}
+			waitForBurstOrEOF(t, c, id, burstWritten)
 		})
 	})
 	s := turnqueue.New(turnqueue.Config[string]{View: acpSessionItem, Execute: execute, Publish: j.publish,
@@ -208,6 +178,46 @@ func TestACPQueuedSessionMixedOutcomesDrainOnce(t *testing.T) {
 	if !s.Idle() || !s.Ready() || c.readers.Load() != 0 || c.TurnInFlight() {
 		t.Fatalf("FIFO or ACP lease did not settle: snapshot=%+v readers=%d inFlight=%v", s.Snapshot(), c.readers.Load(), c.TurnInFlight())
 	}
+	j.checkMixedResults(t, order, chunks)
+}
+
+func waitForBurstOrEOF(t *testing.T, c *ACPClient, id string, burstWritten map[string]chan struct{}) {
+	t.Helper()
+	if written, ok := burstWritten[id]; ok {
+		select {
+		case <-written:
+		case <-time.After(time.Second):
+			t.Error("bridge did not finish writing the burst")
+			return
+		}
+		// A dropping reader reaches the marker while its consumer is
+		// paused; the lossless reader stays at the bounded backlog.
+		marker := 1
+		if id == "failed-2" {
+			marker = 2
+		}
+		deadline := time.NewTimer(50 * time.Millisecond)
+		defer deadline.Stop()
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
+		for c.BridgeState().Waiting != marker {
+			select {
+			case <-tick.C:
+			case <-deadline.C:
+				return
+			}
+		}
+	} else if id == "complete-eof" {
+		select {
+		case <-c.done:
+		case <-time.After(time.Second):
+			t.Error("bridge did not close after writing prompt_done")
+		}
+	}
+}
+
+func (j *acpSessionJournal) checkMixedResults(t *testing.T, order []string, chunks int) {
+	t.Helper()
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !reflect.DeepEqual(j.calls, order) {
@@ -295,36 +305,7 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 	t.Cleanup(releaseDropped)
 	t.Cleanup(releasePublisher)
 	cancelTargets := make(chan string, 8)
-	var firstOp string
-	j := &acpSessionJournal{}
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		switch op {
-		case "connect":
-			_ = conn.WriteJSON(connectedFrame(msg, "cancel-fifo"))
-		case "chat":
-			id, opID := fmt.Sprint(msg["text"]), fmt.Sprint(msg["opId"])
-			j.mu.Lock()
-			j.calls = append(j.calls, id)
-			j.mu.Unlock()
-			if id == "first" {
-				firstOp = opID
-				_ = conn.WriteJSON(tagged(chunkFrame("partial first"), opID))
-				return
-			}
-			// Trailing frames are deliberately delivered after the new chat
-			// request, beyond runTurn's initial drainEvents boundary.
-			_ = conn.WriteJSON(tagged(chunkFrame("stale first"), firstOp))
-			_ = conn.WriteJSON(tagged(doneFrame(), firstOp))
-			_ = conn.WriteJSON(tagged(chunkFrame("survivor"), opID))
-			_ = conn.WriteJSON(tagged(doneFrame(), opID))
-		case "cancel":
-			cancelTargets <- fmt.Sprint(msg["opId"])
-			done := tagged(doneFrame(), firstOp)
-			done["data"].(map[string]any)["stopReason"] = "cancelled"
-			_ = conn.WriteJSON(done)
-		}
-	})
-	c := connectAndClient(t, h, p)
+	j, c := startCancelQueueClient(t, cancelTargets)
 	var progressOnce sync.Once
 	execute := j.execute(c, func(id string) {
 		if id == "first" {
@@ -366,14 +347,7 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 					t.Error("native provider cancellation failed")
 				}
 			},
-			Publish: func(event string, payload map[string]any) {
-				j.publish(event, payload)
-				active, _ := payload["activeItem"].(map[string]any)
-				if cancelling.Load() && event == turnqueue.EventQueueState && active["id"] == "first" && payload["waiting"] == 0 {
-					close(delayedPublish)
-					<-releasePublish
-				}
-			},
+			Publish: j.slowCancelPublisher(&cancelling, delayedPublish, releasePublish),
 			OnIdle: func() {
 				registry.DropIfIdle("thread")
 				close(idle)
@@ -412,15 +386,8 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 	releaseDropped()
 	waitACPIntegration(t, delayedPublish, "slow cancellation viewer")
 	waitACPIntegration(t, idle, "surviving accepted message despite slow cancellation viewer")
-	if nativeTarget != "first" || !reflect.DeepEqual(dropped, []string{"drop-1", "drop-2"}) {
-		t.Errorf("cancel boundary: native target=%q dropped=%v", nativeTarget, dropped)
-	}
-	if got, ok := registry.Get("thread"); !ok || got != s {
-		t.Error("idle cleanup discarded a FIFO still pinned by admission")
-	}
-	if c.readers.Load() != 0 || c.TurnInFlight() || !s.Idle() {
-		t.Errorf("cancel leaked ACP consumer or FIFO: readers=%d inFlight=%v snapshot=%+v", c.readers.Load(), c.TurnInFlight(), s.Snapshot())
-	}
+	checkCancelBoundary(t, nativeTarget, dropped)
+	checkPinnedQueueAfterCancel(t, &registry, s, c)
 	final := s.Snapshot()
 	releasePublisher()
 	waitACPIntegration(t, cancelDone, "late cancellation publication")
@@ -437,6 +404,39 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 	} else {
 		releaseReplacement()
 	}
+	j.checkCancelThenAdmit(t)
+}
+
+func checkPinnedQueueAfterCancel(t *testing.T, registry *turnqueue.Registry[*turnqueue.Session[string]], s *turnqueue.Session[string], c *ACPClient) {
+	t.Helper()
+	if got, ok := registry.Get("thread"); !ok || got != s {
+		t.Error("idle cleanup discarded a FIFO still pinned by admission")
+	}
+	if c.readers.Load() != 0 || c.TurnInFlight() || !s.Idle() {
+		t.Errorf("cancel leaked ACP consumer or FIFO: readers=%d inFlight=%v snapshot=%+v", c.readers.Load(), c.TurnInFlight(), s.Snapshot())
+	}
+}
+
+func checkCancelBoundary(t *testing.T, nativeTarget string, dropped []string) {
+	t.Helper()
+	if nativeTarget != "first" || !reflect.DeepEqual(dropped, []string{"drop-1", "drop-2"}) {
+		t.Errorf("cancel boundary: native target=%q dropped=%v", nativeTarget, dropped)
+	}
+}
+
+func (j *acpSessionJournal) slowCancelPublisher(cancelling *atomic.Bool, delayedPublish chan<- struct{}, releasePublish <-chan struct{}) func(string, map[string]any) {
+	return func(event string, payload map[string]any) {
+		j.publish(event, payload)
+		active, _ := payload["activeItem"].(map[string]any)
+		if cancelling.Load() && event == turnqueue.EventQueueState && active["id"] == "first" && payload["waiting"] == 0 {
+			close(delayedPublish)
+			<-releasePublish
+		}
+	}
+}
+
+func (j *acpSessionJournal) checkCancelThenAdmit(t *testing.T) {
+	t.Helper()
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !reflect.DeepEqual(j.calls, []string{"first", "survivor"}) {
@@ -451,4 +451,39 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 	}
 	assertACPQueuedFrames(t, j.frames, "first", turnqueue.EventTurnDone, 1, true)
 	assertACPQueuedFrames(t, j.frames, "survivor", turnqueue.EventTurnDone, 0, false)
+}
+
+func startCancelQueueClient(t *testing.T, cancelTargets chan<- string) (*acpSessionJournal, *ACPClient) {
+	t.Helper()
+	var firstOp string
+	j := &acpSessionJournal{}
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+		switch op {
+		case "connect":
+			_ = conn.WriteJSON(connectedFrame(msg, "cancel-fifo"))
+		case "chat":
+			id, opID := fmt.Sprint(msg["text"]), fmt.Sprint(msg["opId"])
+			j.mu.Lock()
+			j.calls = append(j.calls, id)
+			j.mu.Unlock()
+			if id == "first" {
+				firstOp = opID
+				_ = conn.WriteJSON(tagged(chunkFrame("partial first"), opID))
+				return
+			}
+			// Trailing frames are deliberately delivered after the new chat
+			// request, beyond runTurn's initial drainEvents boundary.
+			_ = conn.WriteJSON(tagged(chunkFrame("stale first"), firstOp))
+			_ = conn.WriteJSON(tagged(doneFrame(), firstOp))
+			_ = conn.WriteJSON(tagged(chunkFrame("survivor"), opID))
+			_ = conn.WriteJSON(tagged(doneFrame(), opID))
+		case "cancel":
+			cancelTargets <- fmt.Sprint(msg["opId"])
+			done := tagged(doneFrame(), firstOp)
+			done["data"].(map[string]any)["stopReason"] = "cancelled"
+			_ = conn.WriteJSON(done)
+		}
+	})
+	c := connectAndClient(t, h, p)
+	return j, c
 }

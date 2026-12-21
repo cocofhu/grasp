@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/crypto"
@@ -72,24 +73,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 			t.Fatal("old credentials entered runtime substitutions")
 		}
 		for _, row := range rows {
-			if _, err := s.Get(row.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-				t.Fatal("old credential was readable")
-			}
-			if _, _, ok := s.ResolveSelectedValue(row.ID); ok {
-				t.Fatal("old credential secret was resolved")
-			}
-			if _, ok := s.ResolveGitValue(row.ID); ok {
-				t.Fatal("old Git credential was resolved")
-			}
-			if _, err := s.Update(row.ID, credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Value: "synthetic-replacement"}); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-				t.Fatal("update converted an old credential")
-			}
-			if err := s.Clear(row.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-				t.Fatal("clear rewrote an old credential")
-			}
-			if err := s.Revoke(row.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
-				t.Fatal("revoke rewrote an old credential")
-			}
+			checkObsoleteCredential(t, s, row)
 		}
 	}
 	if _, err := modelcatalog.NewConnections(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
@@ -118,6 +102,28 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	listed, err := s.List()
 	if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
 		t.Fatal("list mixed current credentials with old slots")
+	}
+}
+
+func checkObsoleteCredential(t *testing.T, s *credential.Service, row credentialtest.Record) {
+	t.Helper()
+	if _, err := s.Get(row.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatal("old credential was readable")
+	}
+	if _, _, ok := s.ResolveSelectedValue(row.ID); ok {
+		t.Fatal("old credential secret was resolved")
+	}
+	if _, ok := s.ResolveGitValue(row.ID); ok {
+		t.Fatal("old Git credential was resolved")
+	}
+	if _, err := s.Update(row.ID, credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Value: "synthetic-replacement"}); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatal("update converted an old credential")
+	}
+	if err := s.Clear(row.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatal("clear rewrote an old credential")
+	}
+	if err := s.Revoke(row.ID); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatal("revoke rewrote an old credential")
 	}
 }
 

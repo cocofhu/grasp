@@ -32,34 +32,39 @@ func TestHandlerErrorsHaveCodes(t *testing.T) {
 				continue
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				lit, ok := n.(*ast.CompositeLit)
-				if !ok {
-					return true
-				}
-				sel, ok := lit.Type.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "H" {
-					return true
-				}
-				var failure ast.Expr
-				for _, elt := range lit.Elts {
-					kv, ok := elt.(*ast.KeyValueExpr)
-					if !ok {
-						continue
-					}
-					switch stringLiteral(kv.Key) {
-					case "code":
-						return true
-					case "error":
-						failure = kv.Value
-					}
-				}
-				if failure != nil {
-					t.Errorf("%s: use a registered API error code", fileset.Position(lit.Pos()))
-				}
-				return true
+				return checkErrorLiteral(t, fileset, n)
 			})
 		}
 	}
+}
+
+func checkErrorLiteral(t *testing.T, fileset *token.FileSet, n ast.Node) bool {
+	t.Helper()
+	lit, ok := n.(*ast.CompositeLit)
+	if !ok {
+		return true
+	}
+	sel, ok := lit.Type.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "H" {
+		return true
+	}
+	var failure ast.Expr
+	for _, elt := range lit.Elts {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		switch stringLiteral(kv.Key) {
+		case "code":
+			return true
+		case "error":
+			failure = kv.Value
+		}
+	}
+	if failure != nil {
+		t.Errorf("%s: use a registered API error code", fileset.Position(lit.Pos()))
+	}
+	return true
 }
 
 func stringLiteral(expr ast.Expr) string {

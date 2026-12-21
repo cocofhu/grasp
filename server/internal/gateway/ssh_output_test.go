@@ -54,25 +54,7 @@ func startSSHOutputServer(t *testing.T, serve func(ssh.Channel, string, []byte) 
 					if err != nil {
 						return
 					}
-					func() {
-						defer channel.Close()
-						for request := range reqs {
-							if request.Type != "exec" {
-								_ = request.Reply(false, nil)
-								continue
-							}
-							var payload struct{ Command string }
-							if ssh.Unmarshal(request.Payload, &payload) != nil {
-								_ = request.Reply(false, nil)
-								return
-							}
-							_ = request.Reply(true, nil)
-							input, _ := io.ReadAll(channel)
-							code := serve(channel, payload.Command, input)
-							_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
-							return
-						}
-					}()
+					serveOutputChannel(channel, reqs, serve)
 				}
 			}()
 		}
@@ -85,6 +67,26 @@ func startSSHOutputServer(t *testing.T, serve func(ssh.Channel, string, []byte) 
 	host, portText, _ := net.SplitHostPort(listener.Addr().String())
 	port, _ := strconv.Atoi(portText)
 	return sshCreds{host: host, port: port, hostKeys: newHostKeyCache()}
+}
+
+func serveOutputChannel(channel ssh.Channel, reqs <-chan *ssh.Request, serve func(ssh.Channel, string, []byte) uint32) {
+	defer channel.Close()
+	for request := range reqs {
+		if request.Type != "exec" {
+			_ = request.Reply(false, nil)
+			continue
+		}
+		var payload struct{ Command string }
+		if ssh.Unmarshal(request.Payload, &payload) != nil {
+			_ = request.Reply(false, nil)
+			return
+		}
+		_ = request.Reply(true, nil)
+		input, _ := io.ReadAll(channel)
+		code := serve(channel, payload.Command, input)
+		_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
+		return
+	}
 }
 
 func TestSSHOutputPreservesStdoutWhenStderrIsEmpty(t *testing.T) {

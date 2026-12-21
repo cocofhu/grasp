@@ -284,143 +284,63 @@ func TestGitHubSearchModes(t *testing.T) {
 }
 
 func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
-	var (
-		mu       sync.Mutex
-		lists    []string
-		counted  []string
-		main     []string
-		mainRaw  []string
-		fullPage bool
-		onlyPRs  bool
-		countErr bool
-		searchRL = "29"
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		switch r.URL.Path {
-		case "/repos/acme/web/issues":
-			lists = append(lists, r.URL.RawQuery)
-			n := 2
-			if fullPage {
-				n = githubPageSize
-			}
-			items := make([]string, n)
-			for i := range items {
-				pr := ""
-				if i%2 == 1 || onlyPRs {
-					pr = `,"pull_request":{}`
-				}
-				items[i] = fmt.Sprintf(`{"number":%d,"title":"T","state":"open","updated_at":"2026-10-%02d"%s}`, i+1, i+1, pr)
-			}
-			_, _ = fmt.Fprint(w, "["+strings.Join(items, ",")+"]")
-		case "/search/issues":
-			q := r.URL.Query().Get("q")
-			w.Header().Set("X-Ratelimit-Resource", "search")
-			w.Header().Set("X-Ratelimit-Remaining", searchRL)
-			w.Header().Set("X-Ratelimit-Reset", fmt.Sprint(time.Now().Add(time.Minute).Unix()))
-			if r.URL.Query().Get("per_page") != "1" {
-				main, mainRaw = append(main, q), append(mainRaw, r.URL.RawQuery)
-				item := `{"number":9,"title":"PR","state":"open","repository_url":"https://api.github.com/repos/acme/web","pull_request":{}}`
-				if strings.Contains(q, "is:issue") {
-					item = `{"number":4,"title":"Issue","state":"open","repository_url":"https://api.github.com/repos/acme/web"}`
-				}
-				_, _ = fmt.Fprint(w, `{"total_count":3,"items":[`+item+`]}`)
-				return
-			}
-			counted = append(counted, q)
-			if countErr {
-				w.WriteHeader(http.StatusForbidden)
-				return
-			}
-			n := 6
-			if strings.Contains(q, "is:pr") {
-				n = 5
-			}
-			if strings.Contains(q, "bug") {
-				n = 1
-			}
-			if !strings.Contains(q, "is:open") {
-				n += 10
-			}
-			_, _ = fmt.Fprintf(w, `{"total_count":%d,"items":[]}`, n)
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-		}
-	}))
+	fixture := &pagingFixture{searchRL: "29"}
+	srv := httptest.NewServer(fixture)
 	t.Cleanup(srv.Close)
-	reset := func() {
-		mu.Lock()
-		lists, counted, main, mainRaw = nil, nil, nil, nil
-		mu.Unlock()
-	}
 	ctx := context.Background()
 	web := []githubRepo{{Owner: "acme", Repo: "web"}}
 	c := NewReferenceClient(srv.URL, srv.Client())
-	countsOf := func(res githubSearchResult) string {
-		if res.Counts == nil {
-			return "nil"
-		}
-		s := func(p *int) string {
-			if p == nil {
-				return "-"
-			}
-			return fmt.Sprint(*p)
-		}
-		return s(res.Counts.Issue) + "/" + s(res.Counts.PR)
-	}
-
 	res, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"}, nil)
-	if err != nil || res.Source != "recent" || countsOf(res) != "6/5" || res.NextPage != 0 || len(res.Items) != 2 {
+	if err != nil || res.Source != "recent" || searchCounts(res) != "6/5" || res.NextPage != 0 || len(res.Items) != 2 {
 		t.Fatalf("recent open: %+v %v", res, err)
 	}
-	sort.Strings(counted)
-	if strings.Join(counted, ",") != "repo:acme/web is:open is:issue,repo:acme/web is:open is:pr" {
-		t.Fatalf("count queries: %q", counted)
+	sort.Strings(fixture.counted)
+	if strings.Join(fixture.counted, ",") != "repo:acme/web is:open is:issue,repo:acme/web is:open is:pr" {
+		t.Fatalf("count queries: %q", fixture.counted)
 	}
-	if len(lists) != 1 || lists[0] != "state=open&sort=updated&direction=desc&per_page=20&page=1" {
-		t.Fatalf("recent path: %q", lists)
+	if len(fixture.lists) != 1 || fixture.lists[0] != "state=open&sort=updated&direction=desc&per_page=20&page=1" {
+		t.Fatalf("recent path: %q", fixture.lists)
 	}
 
-	reset()
-	if _, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"}, nil); err != nil || len(lists)+len(counted) != 0 {
-		t.Fatalf("cached within ttl: %q %q %v", lists, counted, err)
+	fixture.reset()
+	if _, err := c.Search(ctx, githubSearchRequest{Repos: web, State: "open"}, nil); err != nil || len(fixture.lists)+len(fixture.counted) != 0 {
+		t.Fatalf("cached within ttl: %q %q %v", fixture.lists, fixture.counted, err)
 	}
 
 	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, State: "all"}, nil)
-	sort.Strings(counted)
-	if countsOf(res) != "16/15" || strings.Join(counted, ",") != "repo:acme/web is:issue,repo:acme/web is:pr" || !strings.HasPrefix(lists[0], "state=all&") {
-		t.Fatalf("recent all: %s %q %q", countsOf(res), counted, lists)
+	sort.Strings(fixture.counted)
+	if searchCounts(res) != "16/15" || strings.Join(fixture.counted, ",") != "repo:acme/web is:issue,repo:acme/web is:pr" || !strings.HasPrefix(fixture.lists[0], "state=all&") {
+		t.Fatalf("recent all: %s %q %q", searchCounts(res), fixture.counted, fixture.lists)
 	}
 
-	mu.Lock()
-	onlyPRs = true
-	mu.Unlock()
-	reset()
+	fixture.mu.Lock()
+	fixture.onlyPRs = true
+	fixture.mu.Unlock()
+	fixture.reset()
 	issueTab := githubSearchRequest{Repos: web, State: "all", Kinds: []string{string(models.ReferenceKindGitHubIssue)}}
 	res, err = c.Search(ctx, issueTab, nil)
-	if err != nil || res.Source != "search" || len(res.Items) != 1 || res.Items[0].Kind != models.ReferenceKindGitHubIssue || len(lists) != 0 {
-		t.Fatalf("single kind empty query lists that kind: %+v %q %v", res, lists, err)
+	if err != nil || res.Source != "search" || len(res.Items) != 1 || res.Items[0].Kind != models.ReferenceKindGitHubIssue || len(fixture.lists) != 0 {
+		t.Fatalf("single kind empty query lists that kind: %+v %q %v", res, fixture.lists, err)
 	}
-	if main[0] != "repo:acme/web is:issue" || !strings.Contains(mainRaw[0], "&sort=updated&order=desc&per_page=20&page=1") {
-		t.Fatalf("single kind empty query: %q %q", main, mainRaw)
+	if fixture.main[0] != "repo:acme/web is:issue" || !strings.Contains(fixture.mainRaw[0], "&sort=updated&order=desc&per_page=20&page=1") {
+		t.Fatalf("single kind empty query: %q %q", fixture.main, fixture.mainRaw)
 	}
-	if countsOf(res) != "3/15" || strings.Contains(strings.Join(counted, ","), "is:issue") {
-		t.Fatalf("single kind empty query reuses total: %s %q", countsOf(res), counted)
+	if searchCounts(res) != "3/15" || strings.Contains(strings.Join(fixture.counted, ","), "is:issue") {
+		t.Fatalf("single kind empty query reuses total: %s %q", searchCounts(res), fixture.counted)
 	}
-	reset()
+	fixture.reset()
 	issueTab.Page = 2
-	if res, _ := c.Search(ctx, issueTab, nil); res.Counts != nil || len(counted) != 0 || !strings.HasSuffix(mainRaw[0], "&page=2") {
-		t.Fatalf("later pages skip counts: %+v %q %q", res, counted, mainRaw)
+	if res, _ := c.Search(ctx, issueTab, nil); res.Counts != nil || len(fixture.counted) != 0 || !strings.HasSuffix(fixture.mainRaw[0], "&page=2") {
+		t.Fatalf("later pages skip counts: %+v %q %q", res, fixture.counted, fixture.mainRaw)
 	}
-	mu.Lock()
-	onlyPRs = false
-	mu.Unlock()
+	fixture.mu.Lock()
+	fixture.onlyPRs = false
+	fixture.mu.Unlock()
 
-	reset()
+	fixture.reset()
 	res, err = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubPR)}}, nil)
-	if err != nil || countsOf(res) != "1/3" || len(counted) != 1 || counted[0] != "repo:acme/web is:open is:issue bug" || main[0] != "repo:acme/web is:open is:pr bug" {
-		t.Fatalf("single kind search reuses total: %s %q %q %v", countsOf(res), counted, main, err)
+	if err != nil || searchCounts(res) != "1/3" || len(fixture.counted) != 1 || fixture.counted[0] != "repo:acme/web is:open is:issue bug" || fixture.main[0] != "repo:acme/web is:open is:pr bug" {
+		t.Fatalf("single kind search reuses total: %s %q %q %v", searchCounts(res), fixture.counted, fixture.main, err)
 	}
 	if res, _ := c.Search(ctx, githubSearchRequest{Query: "#3", Repos: web}, nil); res.Counts != nil {
 		t.Fatal("exact has no counts")
@@ -428,46 +348,131 @@ func TestGitHubSearchCountsAndRecentPaging(t *testing.T) {
 	if res, _ := c.Search(ctx, githubSearchRequest{Query: "x", Repos: web}, nil); res.Counts != nil {
 		t.Fatal("hint has no counts")
 	}
+	fixture.checkRecentPaging(t, srv, web)
+}
 
-	mu.Lock()
-	fullPage = true
-	mu.Unlock()
-	reset()
-	c = NewReferenceClient(srv.URL, srv.Client())
-	res, _ = c.Search(ctx, githubSearchRequest{Repos: web}, nil)
+type pagingFixture struct {
+	mu                            sync.Mutex
+	lists, counted, main, mainRaw []string
+	fullPage, onlyPRs, countErr   bool
+	searchRL                      string
+}
+
+func (fixture *pagingFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	fixture.mu.Lock()
+	defer fixture.mu.Unlock()
+	switch r.URL.Path {
+	case "/repos/acme/web/issues":
+		fixture.lists = append(fixture.lists, r.URL.RawQuery)
+		n := 2
+		if fixture.fullPage {
+			n = githubPageSize
+		}
+		items := make([]string, n)
+		for i := range items {
+			pr := ""
+			if i%2 == 1 || fixture.onlyPRs {
+				pr = `,"pull_request":{}`
+			}
+			items[i] = fmt.Sprintf(`{"number":%d,"title":"T","state":"open","updated_at":"2026-10-%02d"%s}`, i+1, i+1, pr)
+		}
+		_, _ = fmt.Fprint(w, "["+strings.Join(items, ",")+"]")
+	case "/search/issues":
+		q := r.URL.Query().Get("q")
+		w.Header().Set("X-Ratelimit-Resource", "search")
+		w.Header().Set("X-Ratelimit-Remaining", fixture.searchRL)
+		w.Header().Set("X-Ratelimit-Reset", fmt.Sprint(time.Now().Add(time.Minute).Unix()))
+		if r.URL.Query().Get("per_page") != "1" {
+			fixture.main, fixture.mainRaw = append(fixture.main, q), append(fixture.mainRaw, r.URL.RawQuery)
+			item := `{"number":9,"title":"PR","state":"open","repository_url":"https://api.github.com/repos/acme/web","pull_request":{}}`
+			if strings.Contains(q, "is:issue") {
+				item = `{"number":4,"title":"Issue","state":"open","repository_url":"https://api.github.com/repos/acme/web"}`
+			}
+			_, _ = fmt.Fprint(w, `{"total_count":3,"items":[`+item+`]}`)
+			return
+		}
+		fixture.counted = append(fixture.counted, q)
+		if fixture.countErr {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		n := 6
+		if strings.Contains(q, "is:pr") {
+			n = 5
+		}
+		if strings.Contains(q, "bug") {
+			n = 1
+		}
+		if !strings.Contains(q, "is:open") {
+			n += 10
+		}
+		_, _ = fmt.Fprintf(w, `{"total_count":%d,"items":[]}`, n)
+	default:
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+}
+
+func (fixture *pagingFixture) reset() {
+	fixture.mu.Lock()
+	fixture.lists, fixture.counted, fixture.main, fixture.mainRaw = nil, nil, nil, nil
+	fixture.mu.Unlock()
+}
+
+func searchCounts(res githubSearchResult) string {
+	if res.Counts == nil {
+		return "nil"
+	}
+	s := func(p *int) string {
+		if p == nil {
+			return "-"
+		}
+		return fmt.Sprint(*p)
+	}
+	return s(res.Counts.Issue) + "/" + s(res.Counts.PR)
+}
+
+func (fixture *pagingFixture) checkRecentPaging(t *testing.T, srv *httptest.Server, web []githubRepo) {
+	t.Helper()
+	ctx := t.Context()
+	fixture.mu.Lock()
+	fixture.fullPage = true
+	fixture.mu.Unlock()
+	fixture.reset()
+	c := NewReferenceClient(srv.URL, srv.Client())
+	res, _ := c.Search(ctx, githubSearchRequest{Repos: web}, nil)
 	if res.NextPage != 2 || len(res.Items) != githubPageSize || res.Items[0].UpdatedAt != "2026-10-20" {
 		t.Fatalf("full page: next=%d items=%d", res.NextPage, len(res.Items))
 	}
 	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, Page: 2}, nil)
-	if lists[1] != "state=open&sort=updated&direction=desc&per_page=20&page=2" || res.NextPage != 3 || res.Counts != nil {
-		t.Fatalf("page 2: %q next=%d", lists, res.NextPage)
+	if fixture.lists[1] != "state=open&sort=updated&direction=desc&per_page=20&page=2" || res.NextPage != 3 || res.Counts != nil {
+		t.Fatalf("page 2: %q next=%d", fixture.lists, res.NextPage)
 	}
 	res, _ = c.Search(ctx, githubSearchRequest{Repos: web, Page: githubMaxDepth / githubPageSize}, nil)
 	if res.NextPage != 0 {
 		t.Fatalf("depth cap: next=%d", res.NextPage)
 	}
 
-	mu.Lock()
-	countErr = true
-	mu.Unlock()
+	fixture.mu.Lock()
+	fixture.countErr = true
+	fixture.mu.Unlock()
 	c = NewReferenceClient(srv.URL, srv.Client())
-	res, err = c.Search(ctx, githubSearchRequest{Repos: web}, nil)
+	res, err := c.Search(ctx, githubSearchRequest{Repos: web}, nil)
 	if err != nil || res.Counts != nil || len(res.Items) == 0 {
 		t.Fatalf("count failure is soft: %+v %v", res, err)
 	}
 
-	mu.Lock()
-	countErr, searchRL = false, "1"
-	mu.Unlock()
+	fixture.mu.Lock()
+	fixture.countErr, fixture.searchRL = false, "1"
+	fixture.mu.Unlock()
 	c = NewReferenceClient(srv.URL, srv.Client())
 	_, _ = c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Kinds: []string{string(models.ReferenceKindGitHubIssue)}}, nil)
-	reset()
+	fixture.reset()
 	res, err = c.Search(ctx, githubSearchRequest{Repos: web}, nil)
-	if err != nil || res.Counts != nil || len(counted) != 0 {
-		t.Fatalf("low quota skips counts: %+v %q %v", res, counted, err)
+	if err != nil || res.Counts != nil || len(fixture.counted) != 0 {
+		t.Fatalf("low quota skips counts: %+v %q %v", res, fixture.counted, err)
 	}
 	res, err = c.Search(ctx, githubSearchRequest{Repos: web, Kinds: []string{string(models.ReferenceKindGitHubIssue)}}, nil)
-	if err != nil || res.Source != "recent" || len(main) != 0 {
-		t.Fatalf("low quota lists one kind without search: %+v %q %v", res, main, err)
+	if err != nil || res.Source != "recent" || len(fixture.main) != 0 {
+		t.Fatalf("low quota lists one kind without search: %+v %q %v", res, fixture.main, err)
 	}
 }

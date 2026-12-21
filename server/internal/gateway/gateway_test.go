@@ -52,42 +52,9 @@ func (fg *gatewayFake) handle(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(p, "/")
 	switch {
 	case p == "" && r.Method == http.MethodPost:
-		var raw map[string]json.RawMessage
-		_ = json.NewDecoder(r.Body).Decode(&raw)
-		if _, ok := raw["image"]; ok {
-			http.Error(w, "image is owned by the gateway", http.StatusBadRequest)
-			return
-		}
-		var body struct {
-			Labels    map[string]string `json:"labels"`
-			Resources *GWResources      `json:"resources"`
-		}
-		_ = json.Unmarshal(raw["labels"], &body.Labels)
-		if len(raw["resources"]) > 0 {
-			_ = json.Unmarshal(raw["resources"], &body.Resources)
-		}
-		fg.seq++
-		id := "gw-" + itoa(fg.seq)
-		rec := map[string]any{
-			"id": id, "name": id, "status": "creating",
-			"image": gatewayFakeImage, "labels": body.Labels,
-			"endpoints": map[string]string{},
-		}
-		if body.Resources != nil {
-			rec["resources"] = body.Resources
-		}
-		fg.recs[id] = rec
-		enc(rec)
+		fg.create(w, r, enc)
 	case p == "" && r.Method == http.MethodGet:
-		labels := r.URL.Query()["label"]
-		out := []map[string]any{}
-		for _, rec := range fg.recs {
-			if len(labels) > 0 && !matchLabelFilters(rec, labels) {
-				continue
-			}
-			out = append(out, rec)
-		}
-		enc(map[string]any{"sandboxes": out})
+		fg.list(r, enc)
 	case len(parts) == 1 && r.Method == http.MethodGet:
 		rec := fg.recs[parts[0]]
 		if rec == nil {
@@ -144,6 +111,47 @@ func (fg *gatewayFake) handle(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (fg *gatewayFake) create(w http.ResponseWriter, r *http.Request, enc func(any)) {
+	var raw map[string]json.RawMessage
+	_ = json.NewDecoder(r.Body).Decode(&raw)
+	if _, ok := raw["image"]; ok {
+		http.Error(w, "image is owned by the gateway", http.StatusBadRequest)
+		return
+	}
+	var body struct {
+		Labels    map[string]string `json:"labels"`
+		Resources *GWResources      `json:"resources"`
+	}
+	_ = json.Unmarshal(raw["labels"], &body.Labels)
+	if len(raw["resources"]) > 0 {
+		_ = json.Unmarshal(raw["resources"], &body.Resources)
+	}
+	fg.seq++
+	id := "gw-" + itoa(fg.seq)
+	rec := map[string]any{
+		"id": id, "name": id, "status": "creating",
+		"image": gatewayFakeImage, "labels": body.Labels,
+		"endpoints": map[string]string{},
+	}
+	if body.Resources != nil {
+		rec["resources"] = body.Resources
+	}
+	fg.recs[id] = rec
+	enc(rec)
+}
+
+func (fg *gatewayFake) list(r *http.Request, enc func(any)) {
+	labels := r.URL.Query()["label"]
+	out := []map[string]any{}
+	for _, rec := range fg.recs {
+		if len(labels) > 0 && !matchLabelFilters(rec, labels) {
+			continue
+		}
+		out = append(out, rec)
+	}
+	enc(map[string]any{"sandboxes": out})
 }
 
 func matchLabelFilters(rec map[string]any, filters []string) bool {

@@ -107,39 +107,7 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 	hn, key, _ := seedExposedSubdomainHarness(t, "https://preview-a.other.test", "https://preview-b.third.test", up.URL)
 	validHost := key + ".preview-a.other.test"
 
-	// 1. Base host, unknown key, and malformed key must 404 and never reach /api/health or SPA.
-	for _, host := range []string{"preview-a.other.test", "deadbeefdeadbeefdeadbeefdeadbeef.preview-a.other.test", "bad-key.preview-a.other.test"} {
-		req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
-		req.Host = host
-		w := serve(hn, req)
-		if w.Code != http.StatusNotFound {
-			t.Fatalf("host %q on /api/health: got %d, want 404", host, w.Code)
-		}
-	}
-
-	// 1b. A ticket host under a retired base_url (still routed here by old
-	// wildcard DNS) must 404 rather than reach platform routes.
-	for _, path := range []string{"/api/health", "/", "/login"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Host = key + ".preview-old.retired.test"
-		if w := serve(hn, req); w.Code != http.StatusNotFound || w.Body.String() != "preview not found" {
-			t.Fatalf("retired ticket host %s: got %d %q, want 404", path, w.Code, w.Body.String())
-		}
-	}
-
-	// 1c. Platform trailing-slash redirects never apply to app paths.
-	slashReq := httptest.NewRequest(http.MethodGet, "/api/health/", nil)
-	slashReq.Host = validHost
-	if w := serve(hn, slashReq); w.Code != http.StatusOK || w.Body.String() != "ok:/api/health/" {
-		t.Fatalf("app path /api/health/ on preview host: %d %q, want upstream 200", w.Code, w.Body.String())
-	}
-
-	// 2. Cross-base ownership check: gateway A's key on gateway B's base_url must 404.
-	crossReq := httptest.NewRequest(http.MethodGet, "/app/check", nil)
-	crossReq.Host = key + ".preview-b.third.test"
-	if w := serve(hn, crossReq); w.Code != http.StatusNotFound {
-		t.Fatalf("cross-base ticket got %d, want 404", w.Code)
-	}
+	checkPreviewHostIsolation(t, hn, key, validHost)
 
 	// 3. Valid request: headers/cookies sanitized, Origin rewritten only for own origin, Set-Cookie Domain stripped.
 	req := httptest.NewRequest(http.MethodGet, "/app/check", nil)
@@ -210,6 +178,48 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 		t.Fatalf("redirect rewrite failed: %d loc=%q", wRedir.Code, wRedir.Header().Get("Location"))
 	}
 
+	checkPreviewGeneration(t, hn, validHost)
+}
+
+func checkPreviewHostIsolation(t *testing.T, hn *harness, key, validHost string) {
+	t.Helper()
+	// 1. Base host, unknown key, and malformed key must 404 and never reach /api/health or SPA.
+	for _, host := range []string{"preview-a.other.test", "deadbeefdeadbeefdeadbeefdeadbeef.preview-a.other.test", "bad-key.preview-a.other.test"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+		req.Host = host
+		w := serve(hn, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("host %q on /api/health: got %d, want 404", host, w.Code)
+		}
+	}
+
+	// 1b. A ticket host under a retired base_url (still routed here by old
+	// wildcard DNS) must 404 rather than reach platform routes.
+	for _, path := range []string{"/api/health", "/", "/login"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = key + ".preview-old.retired.test"
+		if w := serve(hn, req); w.Code != http.StatusNotFound || w.Body.String() != "preview not found" {
+			t.Fatalf("retired ticket host %s: got %d %q, want 404", path, w.Code, w.Body.String())
+		}
+	}
+
+	// 1c. Platform trailing-slash redirects never apply to app paths.
+	slashReq := httptest.NewRequest(http.MethodGet, "/api/health/", nil)
+	slashReq.Host = validHost
+	if w := serve(hn, slashReq); w.Code != http.StatusOK || w.Body.String() != "ok:/api/health/" {
+		t.Fatalf("app path /api/health/ on preview host: %d %q, want upstream 200", w.Code, w.Body.String())
+	}
+
+	// 2. Cross-base ownership check: gateway A's key on gateway B's base_url must 404.
+	crossReq := httptest.NewRequest(http.MethodGet, "/app/check", nil)
+	crossReq.Host = key + ".preview-b.third.test"
+	if w := serve(hn, crossReq); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-base ticket got %d, want 404", w.Code)
+	}
+}
+
+func checkPreviewGeneration(t *testing.T, hn *harness, validHost string) {
+	t.Helper()
 	// 7. Generation mismatch returns 410 Gone.
 	if err := hn.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", sandboxtest.LocalID("e2b-sb-1")).Update("name", sandboxtest.LocalID("e2b-sb-2")).Error; err != nil {
 		t.Fatal(err)

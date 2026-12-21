@@ -41,36 +41,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 			if _, ok := opts.RestoreEnv["WORKSPACE_DIR"]; ok {
 				t.Error("cold start attempted to move the workspace")
 			}
-			token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
-			for _, part := range strings.Split(opts.RestoreEnv["SANDBOX_INJECT"], ",") {
-				pair := strings.SplitN(part, "|", 2)
-				id := bundleIDFromURL(pair[0])
-				published = append(published, id)
-				data, ok := store.Get(id, token)
-				if !ok {
-					t.Error("configuration bundle is not downloadable at start")
-					continue
-				}
-				files := untarRuntime(t, data)
-				if pair[1] == "/root/.codex" {
-					if !strings.Contains(files["mcp.json"], "http://current/mcp") {
-						t.Error("MCP configuration is missing")
-					}
-				} else if pair[1] == SSHInjectStagingDir {
-					content, _ := json.Marshal(files)
-					if !strings.Contains(string(content), "fresh-private-token") {
-						t.Error("selected private Git credential is missing")
-					}
-				}
-			}
-			id := bundleIDFromURL(opts.RuntimeURL)
-			published = append(published, id)
-			if data, ok := store.Get(id, token); !ok || string(data) != string(runtimeData) {
-				t.Error("fresh runtime URL is missing")
-			}
-			if opts.RestoreEnv["GRASP_RUNTIME_URL"] != opts.RuntimeURL {
-				t.Error("runtime bootstrap and injected runtime diverge")
-			}
+			published = append(published, checkResumeBundles(t, store, opts, runtimeData)...)
 			w.WriteHeader(200)
 			return
 		}
@@ -87,6 +58,42 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 			t.Error("cold-start bundle expired before asynchronous bootstrap could fetch it")
 		}
 	}
+}
+
+func checkResumeBundles(t *testing.T, store *BundleStore, opts GWStartOptions, runtimeData []byte) []string {
+	t.Helper()
+	var published []string
+	token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
+	for _, part := range strings.Split(opts.RestoreEnv["SANDBOX_INJECT"], ",") {
+		pair := strings.SplitN(part, "|", 2)
+		id := bundleIDFromURL(pair[0])
+		published = append(published, id)
+		data, ok := store.Get(id, token)
+		if !ok {
+			t.Error("configuration bundle is not downloadable at start")
+			continue
+		}
+		files := untarRuntime(t, data)
+		if pair[1] == "/root/.codex" {
+			if !strings.Contains(files["mcp.json"], "http://current/mcp") {
+				t.Error("MCP configuration is missing")
+			}
+		} else if pair[1] == SSHInjectStagingDir {
+			content, _ := json.Marshal(files)
+			if !strings.Contains(string(content), "fresh-private-token") {
+				t.Error("selected private Git credential is missing")
+			}
+		}
+	}
+	id := bundleIDFromURL(opts.RuntimeURL)
+	published = append(published, id)
+	if data, ok := store.Get(id, token); !ok || string(data) != string(runtimeData) {
+		t.Error("fresh runtime URL is missing")
+	}
+	if opts.RestoreEnv["GRASP_RUNTIME_URL"] != opts.RuntimeURL {
+		t.Error("runtime bootstrap and injected runtime diverge")
+	}
+	return published
 }
 
 func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {

@@ -51,26 +51,28 @@ func startEchoSSHD(t *testing.T) string {
 					if err != nil {
 						continue
 					}
-					go func() {
-						defer func() { _ = ch.Close() }()
-						for req := range reqs {
-							if req.Type != "exec" {
-								_ = req.Reply(true, nil)
-								continue
-							}
-							var p struct{ Command string }
-							_ = ssh.Unmarshal(req.Payload, &p)
-							_ = req.Reply(true, nil)
-							_, _ = fmt.Fprintf(ch, "sandbox:%s", p.Command)
-							_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
-							return
-						}
-					}()
+					go serveEchoChannel(ch, reqs)
 				}
 			}()
 		}
 	}()
 	return ln.Addr().String()
+}
+
+func serveEchoChannel(ch ssh.Channel, reqs <-chan *ssh.Request) {
+	defer func() { _ = ch.Close() }()
+	for req := range reqs {
+		if req.Type != "exec" {
+			_ = req.Reply(true, nil)
+			continue
+		}
+		var p struct{ Command string }
+		_ = ssh.Unmarshal(req.Payload, &p)
+		_ = req.Reply(true, nil)
+		_, _ = fmt.Fprintf(ch, "sandbox:%s", p.Command)
+		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+		return
+	}
 }
 
 type testSSHKeyAuthorizer struct {
