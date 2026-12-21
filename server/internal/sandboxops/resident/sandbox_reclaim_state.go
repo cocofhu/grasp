@@ -177,11 +177,26 @@ func workspaceWriteConflict() error {
 }
 
 func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimRelease {
+	retry := row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing
 	return sandboxops.ReclaimRelease{
-		Name:          row.Name,
-		RecordFailure: func(ctx context.Context, err error) { s.recordReclaimFailure(ctx, row, err) },
-		Teardown:      func() { s.teardownLive(id) },
-		Prune:         func(ctx context.Context, keep int) error { return s.pruneRecoveryPoints(ctx, row, keep) },
+		Name: row.Name,
+		Stop: func(ctx context.Context, keep int) error {
+			switch row.RecoveryKind {
+			case models.SandboxRecoveryKindFiles:
+				return s.stopFileGuest(ctx, row, keep, retry)
+			case models.SandboxRecoveryKindSnapshot:
+				return s.mgr.Stop(ctx, row.Name, keep)
+			default:
+				return errors.New("release recovery kind is missing")
+			}
+		},
+		RecordFailure: func(ctx context.Context, err error) {
+			if row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+				s.recordReclaimFailure(ctx, row, err)
+			}
+		},
+		Teardown: func() { s.teardownLive(id) },
+		Prune:    func(ctx context.Context, keep int) error { return s.pruneRecoveryPoints(ctx, row, keep) },
 	}
 }
 
@@ -194,38 +209,53 @@ func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Res
 		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
 		return nil
 	}
-	return s.finishSavedGuestRelease(ctx, release, func(ctx context.Context) error {
-		if row.RecoveryKind == models.SandboxRecoveryKindFiles {
-			point, ok := row.LatestRecoveryPoint()
-			if !ok {
-				return errors.New("release recovery point is missing")
-			}
-			if err := s.verifyRecoveryPoint(ctx, point); err != nil {
-				return err
-			}
-			return s.recheckFileRelease(ctx, row, point)
-		}
-		if row.RecoveryKind != models.SandboxRecoveryKindSnapshot {
-			return errors.New("release recovery kind is missing")
-		}
-		return nil
-	})
+	return s.finishSavedGuestRelease(ctx, release)
 }
 
-// A provider may reject Stop before touching a running guest. Once the
-// original lease ends, its saved archive cannot authorize later edits to be
-// discarded. Pending or stopped workloads still need the same release retry.
-func (s *Service) recheckFileRelease(ctx context.Context, row *sandboxrecord.Resident, point sandboxrecord.RecoveryPoint) error {
-	status, err := s.mgr.ProbeStatus(ctx, row.Name)
+// Only the first point belongs to this release. An older archive cannot
+// authorize deletion when the current one is unavailable.
+func (s *Service) stopFileGuest(ctx context.Context, row *sandboxrecord.Resident, keep int, retry bool) error {
+	if len(row.RecoveryPoints) == 0 || row.RecoveryPoints[0].Deleting || row.RecoveryPoints[0].Key == "" {
+		return errors.New("release recovery point is missing")
+	}
+	point := row.RecoveryPoints[0]
+	if retry {
+		status, err := s.mgr.ProbeStatus(ctx, row.Name)
+		if err != nil {
+			return err
+		}
+		if status != string(models.SandboxObservationRunning) && !workloadReleasedStatus(status) && status != string(models.SandboxObservationPending) {
+			return errors.New("cannot confirm workspace status before release")
+		}
+	}
+	plan, err := s.mgr.PrepareFileStop(ctx, row.Name)
 	if err != nil {
+		// An older Runner has no preparation endpoint. A first request
+		// could not have sealed the guest or sent a confirmation yet.
+		if !retry && gateway.GatewayRecordMissing(err) {
+			if status, probeErr := s.mgr.ProbeStatus(ctx, row.Name); probeErr == nil && status == string(models.SandboxObservationRunning) {
+				return errors.Join(errors.New("update the Runner to support guarded file stops"), s.withdrawFileRelease(row))
+			}
+		}
 		return err
 	}
-	if workloadReleasedStatus(status) || status == string(models.SandboxObservationPending) {
-		return nil
+	if !retry && !plan.Seal {
+		return errors.New("original workspace is no longer running")
 	}
-	if status != string(models.SandboxObservationRunning) {
-		return errors.New("cannot confirm workspace status before release")
+	if plan.Seal {
+		if err := s.sealFileGuest(ctx, row, point, retry); err != nil {
+			return err
+		}
+	} else if err := s.verifyRecoveryPoint(ctx, point); err != nil {
+		return err
 	}
+	return s.mgr.ConfirmFileStop(ctx, row.Name, keep, plan)
+}
+
+// The mount remains read-only through provider destruction, including a
+// lost response. A new preparation supersedes the previous confirmation
+// before we can make a retained workspace writable again.
+func (s *Service) sealFileGuest(ctx context.Context, row *sandboxrecord.Resident, point sandboxrecord.RecoveryPoint, retry bool) error {
 	sb, err := s.conversationHandle(ctx, row.ID)
 	if err != nil {
 		return err
@@ -234,16 +264,31 @@ func (s *Service) recheckFileRelease(ctx context.Context, row *sandboxrecord.Res
 	if err != nil {
 		return err
 	}
-	if !busy && !s.modelBusy(row) && !s.externalInUse(row) && point.WorkspaceStamp != "" {
-		err = verifyWorkspaceStamp(ctx, sb, point.WorkspaceStamp)
-		if !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+	withdraw := func() error {
+		if err := sb.SetWorkspaceReadOnly(ctx, point.Key, false); err != nil {
 			return err
 		}
+		return s.withdrawFileRelease(row)
 	}
-	// Reopen the original guest. Only a new save may stop it now.
+	if busy || s.modelBusy(row) || s.externalInUse(row) || point.WorkspaceStamp == "" || (retry && s.verifyRecoveryPoint(ctx, point) != nil) {
+		return withdraw()
+	}
+	if err := sb.SetWorkspaceReadOnly(ctx, point.Key, true); err != nil {
+		return errors.Join(withdraw(), err)
+	}
+	if err := verifyWorkspaceStamp(ctx, sb, point.WorkspaceStamp); err != nil {
+		return errors.Join(withdraw(), err)
+	}
+	return nil
+}
+
+// Reopen the original guest. Only a new save may stop it now.
+func (s *Service) withdrawFileRelease(row *sandboxrecord.Resident) error {
+	if len(row.RecoveryPoints) > 0 {
+		row.RecoveryPoints[0].Deleting = true
+	}
 	records := sandboxrecords.NewRecords(s.db)
-	if err := records.ReconcileRecovery(row.ID, row.WorkspaceLeases.Writer, row.Status,
-		row.RecoveryKind, string(models.SandboxStatusRunning), ""); err != nil {
+	if err := records.WithdrawFileRelease(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPoints); err != nil {
 		return err
 	}
 	row.Status, row.RecoveryPhase = models.SandboxStatusRunning, models.SandboxRecoveryPhaseUnset

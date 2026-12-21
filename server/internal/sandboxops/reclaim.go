@@ -24,6 +24,7 @@ type ReclaimWorkspace struct {
 // ReclaimRelease owns the effects tied to an existing release attempt.
 type ReclaimRelease struct {
 	Name          string
+	Stop          func(context.Context, int) error
 	RecordFailure func(context.Context, error)
 	RecordStopped func() error
 	Teardown      func()
@@ -100,7 +101,7 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 		err = target.MarkReleasing()
 	}
 	if err == nil {
-		err = r.stop(ctx, target.Release.Name)
+		err = target.Release.Stop(ctx, r.Keep())
 	}
 	if err != nil {
 		target.Release.RecordFailure(ctx, err)
@@ -116,11 +117,8 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 
 // FinishSavedReleaseLocked retries a durable release that may be halfway through
 // deleting a provider workload. It finishes that Stop before freeing capacity.
-func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release ReclaimRelease, verify func(context.Context) error) error {
-	if err := verify(ctx); err != nil {
-		return err
-	}
-	if err := r.stop(ctx, release.Name); err != nil {
+func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release ReclaimRelease) error {
+	if err := release.Stop(ctx, r.Keep()); err != nil {
 		release.RecordFailure(ctx, err)
 		return err
 	}
@@ -129,9 +127,4 @@ func (r Reclaimer) FinishSavedReleaseLocked(ctx context.Context, release Reclaim
 	}
 	release.Teardown()
 	return release.Prune(ctx, r.Keep())
-}
-
-func (r Reclaimer) stop(ctx context.Context, name string) error {
-	// The gateway retains the specification and provider restore-point IDs.
-	return r.Gateway().Stop(ctx, name, r.Keep())
 }

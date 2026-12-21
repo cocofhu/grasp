@@ -266,3 +266,54 @@ func TestSnapshotAndCleanupPendingAreNotAcknowledgedAsComplete(t *testing.T) {
 		t.Fatalf("record survived confirmed cleanup: %v", err)
 	}
 }
+
+func TestFileStopRejectsSupersededAndReplayedConfirmations(t *testing.T) {
+	router, _, svc := testRouter(t, nil)
+	ctx := t.Context()
+	sb, err := svc.Create(ctx, service.CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunning(t, svc, sb.ID)
+	request := func(action, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+sb.ID+"/"+action, bytes.NewBufferString(body)))
+		return w
+	}
+	prepare := func(seal bool) string {
+		w := request("prepare-stop", "")
+		var offer struct {
+			Ticket string
+			Seal   bool
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &offer) != nil || offer.Ticket == "" || offer.Seal != seal {
+			t.Fatalf("invalid preparation: %s", w.Body.String())
+		}
+		return fmt.Sprintf(`{"backupKeep":1,"ticket":%q}`, offer.Ticket)
+	}
+	old := prepare(true)
+	next := prepare(true)
+	if request("confirm-stop", "{}").Code != http.StatusBadRequest || request("confirm-stop", old).Code == http.StatusOK {
+		t.Fatal("invalid release accepted")
+	}
+	if status, err := svc.Status(ctx, sb.ID); err != nil || status != driver.StatusRunning {
+		t.Fatalf("preparation stopped guest: %s %v", status, err)
+	}
+	if w := request("confirm-stop", next); w.Code != http.StatusOK {
+		t.Fatal(w.Body.String())
+	}
+	if request("confirm-stop", next).Code == http.StatusOK {
+		t.Fatal("confirmation replayed")
+	}
+	if w := request("confirm-stop", prepare(false)); w.Code != http.StatusOK {
+		t.Fatal(w.Body.String())
+	}
+	stale := prepare(false)
+	if w := request("start", ""); w.Code != http.StatusOK {
+		t.Fatal(w.Body.String())
+	}
+	waitRunning(t, svc, sb.ID)
+	if request("confirm-stop", stale).Code == http.StatusOK {
+		t.Fatal("stale offer released replacement")
+	}
+}

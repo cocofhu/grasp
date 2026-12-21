@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
@@ -194,6 +196,48 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 // Stop releases runtime resources after the caller has committed its file
 // archive, or waits for an E2B snapshot to become durable before reporting success.
 func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
+	return s.stop(ctx, id, keep, "")
+}
+
+type fileStop struct {
+	ticket  string
+	updated time.Time
+	status  string
+}
+
+// PrepareFileStop invalidates any earlier confirmation before the caller
+// inspects or unlocks a retained workspace. An offer cannot outlive this
+// gateway process or survive a workload replacement.
+func (s *SandboxService) PrepareFileStop(ctx context.Context, id string) (string, bool, error) {
+	unlock := s.lockLifecycle(id)
+	defer unlock()
+	if _, snapshot := s.drv.(driver.SnapshotPauser); snapshot {
+		return "", false, errors.New("snapshot driver cannot release a file archive")
+	}
+	sb, err := s.store.Get(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	running := sb.Status == models.StatusRunning && !sb.WorkloadReleased
+	if !running && sb.Status != models.StatusStopping && !(sb.Status == models.StatusStopped && sb.WorkloadReleased) {
+		return "", false, errors.New("cannot confirm original file workload")
+	}
+	offer := fileStop{ticket: rand.Text(), updated: sb.UpdatedAt, status: sb.Status}
+	s.fileStops.Store(id, offer)
+	return offer.ticket, running, nil
+}
+
+// ConfirmFileStop consumes a single preparation under the same lifecycle
+// lock as the destructive operation. Only the server that sealed and checked
+// the workspace may confirm its offer.
+func (s *SandboxService) ConfirmFileStop(ctx context.Context, id string, keep int, ticket string) error {
+	if ticket == "" {
+		return errors.New("missing file release ticket")
+	}
+	return s.stop(ctx, id, keep, ticket)
+}
+
+func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket string) error {
 	if keep < 1 {
 		return fmt.Errorf("backupKeep must be positive")
 	}
@@ -202,6 +246,14 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		return err
+	}
+	if ticket != "" {
+		offer := fileStop{ticket: ticket, updated: sb.UpdatedAt, status: sb.Status}
+		if !s.fileStops.CompareAndDelete(id, offer) {
+			return errors.New("file release preparation changed")
+		}
+	} else {
+		s.fileStops.Delete(id)
 	}
 	if sb.Status == models.StatusDeleting {
 		return fmt.Errorf("sandbox deletion is in progress")
@@ -265,6 +317,7 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 	if sb.Status != models.StatusStopped && sb.Status != models.StatusDeleting {
 		sb.WorkloadReleased = false
 	}
+	s.fileStops.Delete(sb.ID)
 	sb.Status = models.StatusDeleting
 	if err := s.store.Save(ctx, sb); err != nil {
 		return err

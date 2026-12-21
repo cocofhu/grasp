@@ -6,8 +6,10 @@ package sandboxtest
 type sandboxRoute string
 
 const (
-	routeStatus sandboxRoute = "status"
-	routeStart  sandboxRoute = "start"
-	routeStop   sandboxRoute = "stop"
-	routeLogs   sandboxRoute = "logs"
+	routeStatus      sandboxRoute = "status"
+	routeStart       sandboxRoute = "start"
+	routeStop        sandboxRoute = "stop"
+	routePrepareStop sandboxRoute = "prepare-stop"
+	routeConfirmStop sandboxRoute = "confirm-stop"
+	routeLogs        sandboxRoute = "logs"
 )

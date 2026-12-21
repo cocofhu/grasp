@@ -65,6 +65,13 @@ echo "root:${PASSWORD}" | chpasswd
 
 # 默认工作目录 / code-server 端口
 WORKSPACE_DIR=${WORKSPACE_DIR:-/root/workspace}
+# Give the workspace its own mount before any checkout, worker or shell can
+# keep a writable handle into the underlying directory. Kubernetes usually
+# already supplies one. Snapshot guests need no mount capability.
+mkdir -p -- "$WORKSPACE_DIR"
+if [[ "$WORKSPACE_DIR" != / ]] && ! mountpoint -q -- "$WORKSPACE_DIR"; then
+    mount --bind -- "$WORKSPACE_DIR" "$WORKSPACE_DIR" 2>/dev/null || echo "Dedicated workspace mount unavailable" >&2
+fi
 
 # 提前解析 agent provider 与配置根：契约注入（默认落到 CONFIG_ROOT）与 backend 都要用。
 # 未设置时回落 cursor。运行时 AGENT_PROVIDER 单活。

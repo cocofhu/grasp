@@ -114,6 +114,7 @@ type Residents interface {
 }
 
 type Reconciliation interface {
+	WithdrawFileRelease(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
 	ReconnectResident(id uint, observed, name string, services sandboxapi.ResidentServices) (bool, error)
 	FailReconnect(id uint, observed, message string) (bool, error)
 	RecordBridgePending(id uint, message string)

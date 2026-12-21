@@ -8,11 +8,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
@@ -190,4 +194,104 @@ func TestRejectedArchivePreservesPreviousRestorePoint(t *testing.T) {
 		_ = rc.Close()
 		t.Fatal("rejected archive was not cleaned up")
 	}
+}
+
+func TestReleaseLosesArchiveWithOriginalStillRunning(t *testing.T) {
+	f := newStopFixture(t)
+	live, restored, rel := installArchiveGuest(t)
+	ctx := t.Context()
+	id := f.recovery(t).ID
+	f.fg.FailStop = true
+	if err := f.sbx.Stop(ctx, id); err == nil {
+		t.Fatal("expected failed Stop")
+	}
+	f.fg.FailStop = false
+	f.sbx.teardownLive(id)
+	row := f.recovery(t)
+	if err := f.store.Delete(ctx, row.RecoveryPoints[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{"pending", "stopped"} {
+		f.fg.SetStatus(row.Name, status)
+		f.sbx.RetryRecoveryCleanup(ctx)
+		if r := f.recovery(t); r.RecoveryPhase != models.SandboxRecoveryPhaseReleasing || r.RecoveryPoints[0].Deleting {
+			t.Fatalf("uncertain guest lost its recovery point: %s", status)
+		}
+	}
+	f.fg.SetStatus(row.Name, "running")
+	if _, warm, err := f.sbx.EnsureRunning(ctx, id); err != nil || !warm {
+		t.Fatalf("failed to return to live guest: warm=%v err=%v", warm, err)
+	}
+	if r := f.recovery(t); r.RecoveryPhase != "" || !r.RecoveryPoints[0].Deleting {
+		t.Fatal("missing archive still published")
+	}
+	if err := os.WriteFile(filepath.Join(live, rel), []byte("v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.stop(t)
+	f.resume(t)
+	if got, err := os.ReadFile(filepath.Join(restored, rel)); err != nil || string(got) != "v2" {
+		t.Fatalf("restored %q, %v", got, err)
+	}
+}
+
+func TestEditAtReleaseBoundaryKeepsOriginal(t *testing.T) {
+	for _, at := range []string{"before releasing", "provider stop"} {
+		t.Run(at, func(t *testing.T) {
+			f := newStopFixture(t)
+			live, restored, rel := installArchiveGuest(t)
+			draft := filepath.Join(live, rel)
+			written := make(chan error, 1)
+			write := sync.OnceFunc(func() { written <- os.WriteFile(draft, []byte("v2"), 0600) })
+			if at == "before releasing" {
+				// After the last comparison but before release is authorized.
+				if err := f.db.Callback().Update().Before("gorm:update").Register("test:last-edit", func(tx *gorm.DB) {
+					if update, ok := tx.Statement.Dest.(*sandboxschema.Sandbox); ok && update.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+						write()
+					}
+				}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				// The provider has received Stop but the workspace is still live.
+				f.fg.OnStop = write
+			}
+			confirmed := false
+			f.fg.OnConfirmStop = func() { confirmed = true }
+			err := f.sbx.Stop(t.Context(), f.recovery(t).ID)
+			select {
+			case err := <-written:
+				if err != nil {
+					t.Fatal(err)
+				}
+			default:
+				t.Fatal("writer not triggered")
+			}
+			row := f.recovery(t)
+			if !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || confirmed || row.Status != models.SandboxStatusRunning || row.RecoveryPhase != "" || !row.RecoveryPoints[0].Deleting {
+				t.Fatalf("released a modified workspace: confirmed=%v status=%s phase=%s err=%v", confirmed, row.Status, row.RecoveryPhase, err)
+			}
+			f.stop(t)
+			f.resume(t)
+			if got, err := os.ReadFile(filepath.Join(restored, rel)); !confirmed || err != nil || string(got) != "v2" {
+				t.Fatalf("retry restored %q, confirmed=%v err=%v", got, confirmed, err)
+			}
+		})
+	}
+}
+
+func TestOldRunnerNeverReceivesDestructiveFileStop(t *testing.T) {
+	f := newStopFixture(t)
+	f.fg.LegacyStop = true
+	stops := 0
+	f.fg.OnStop = func() { stops++ }
+	id := f.recovery(t).ID
+	if err := f.sbx.Stop(t.Context(), id); err == nil || !strings.Contains(err.Error(), "update the Runner") {
+		t.Fatalf("expected Runner compatibility error: %v", err)
+	}
+	if row := f.recovery(t); stops != 0 || row.Status != models.SandboxStatusRunning || row.RecoveryPhase != "" {
+		t.Fatalf("unexpected release: stops=%d phase=%s", stops, row.RecoveryPhase)
+	}
+	f.fg.LegacyStop = false
+	f.stop(t)
 }

@@ -263,6 +263,34 @@ func (h *Handler) Start(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "starting"})
 }
 
+// PrepareFileStop returns an offer without changing workload state.
+func (h *Handler) PrepareFileStop(c *gin.Context) {
+	ticket, seal, err := h.svc.PrepareFileStop(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.notFoundOr500(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ticket": ticket, "seal": seal})
+}
+
+// ConfirmFileStop releases only the workload observed during preparation.
+func (h *Handler) ConfirmFileStop(c *gin.Context) {
+	var opts struct {
+		Ticket     string `json:"ticket"`
+		BackupKeep int    `json:"backupKeep"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
+	if err := c.ShouldBindJSON(&opts); err != nil || opts.BackupKeep < 1 || opts.Ticket == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file release"})
+		return
+	}
+	if err := h.svc.ConfirmFileStop(c.Request.Context(), c.Param("id"), opts.BackupKeep, opts.Ticket); err != nil {
+		h.notFoundOr500(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
+}
+
 // Stop handles POST /sandboxes/:id/stop.
 func (h *Handler) Stop(c *gin.Context) {
 	opts := driver.StopOptions{BackupKeep: 1}

@@ -31,6 +31,8 @@ func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 		v1.GET("/sandboxes/:id", h.Get)
 		v1.POST("/sandboxes/:id/start", h.Start)
 		v1.POST("/sandboxes/:id/stop", h.Stop)
+		v1.POST("/sandboxes/:id/prepare-stop", h.PrepareFileStop)
+		v1.POST("/sandboxes/:id/confirm-stop", h.ConfirmFileStop)
 		v1.POST("/sandboxes/:id/reinstall", h.Reinstall)
 		v1.DELETE("/sandboxes/:id", h.Destroy)
 		v1.GET("/sandboxes/:id/status", h.Status)

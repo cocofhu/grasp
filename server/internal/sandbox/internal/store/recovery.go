@@ -71,6 +71,18 @@ func (s *Records) MarkReleasing(id uint, owner string, points []sandboxrecord.Re
 	})
 }
 
+// WithdrawFileRelease restores access to the confirmed original guest and
+// retires the rejected archive in the same transaction. It must never displace
+// a previous verified backup during retention cleanup.
+func (s *Records) WithdrawFileRelease(id uint, owner string, points []sandboxrecord.RecoveryPoint) error {
+	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
+		return savedTransition(q.Where("recovery_phase = ? AND recovery_kind = ? AND cleanup_pending = ?", models.SandboxRecoveryPhaseReleasing, models.SandboxRecoveryKindFiles, false).
+			Select("status", "recovery_phase", "recovery_points", "error").Updates(&sandboxschema.Sandbox{
+			Status: models.SandboxStatusRunning, RecoveryPoints: points,
+		}))
+	})
+}
+
 func (s *Records) StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
 		return savedTransition(q.Where("status = ? AND recovery_phase = ?", models.SandboxStatusSaving, models.SandboxRecoveryPhaseReleasing).

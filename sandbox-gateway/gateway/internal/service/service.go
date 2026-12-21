@@ -60,6 +60,7 @@ type SandboxService struct {
 	imagePullMu    sync.Mutex
 	imagePullWait  map[string]*imagePullFlight
 	lifecycleLocks sync.Map
+	fileStops      sync.Map
 	// Process-local attempts distinguish an active async handoff from a
 	// creating record left behind by an earlier crashed gateway process.
 	provisioning sync.Map

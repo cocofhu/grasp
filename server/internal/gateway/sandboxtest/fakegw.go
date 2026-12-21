@@ -7,6 +7,7 @@ package sandboxtest
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateway"
 )
+
+const runningStatus = "running"
 
 const managedLabel = "grasp.managed"
 
@@ -40,6 +43,7 @@ type record struct {
 	endpoints map[string]string
 	logs      string // canned PID1 stdout/stderr for GET …/logs
 	workspace string
+	ticket    string
 }
 
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
@@ -61,7 +65,8 @@ type FakeGateway struct {
 	FailLogs   bool // GET /sandboxes/:id/logs returns 500
 	FailStatus bool // GET /sandboxes/:id/status returns 503
 	FailStart  bool // POST /sandboxes/:id/start returns 500
-	FailStop   bool // POST /sandboxes/:id/stop returns 500
+	FailStop   bool // Reject the initial stop request.
+	LegacyStop bool // Runner predates guarded file stops.
 	FailDelete bool // DELETE /sandboxes/:id returns 500 without removing its status
 
 	// PausePending makes stop and start return a confirmed pending pause. Use
@@ -70,10 +75,11 @@ type FakeGateway struct {
 	// FailStartTimes makes the next N POST /sandboxes/:id/start calls return 500.
 	FailStartTimes int
 	// Driver is reported by GET /healthz (empty -> "docker").
-	Driver       gateway.Driver
-	BeforeCreate func()
-	OnStart      func(gateway.GWStartOptions)
-	OnStop       func()
+	Driver        gateway.Driver
+	BeforeCreate  func()
+	OnStart       func(gateway.GWStartOptions)
+	OnStop        func()
+	OnConfirmStop func()
 
 	ListCalls int // number of GET /sandboxes (list) calls served
 }
@@ -246,7 +252,7 @@ func (fg *FakeGateway) SeedSession(id, addr string) {
 	fg.SetEndpoints(id, map[string]string{"session": addr})
 }
 
-func (fg *FakeGateway) Seed(id string) { fg.SetStatus(id, "running") }
+func (fg *FakeGateway) Seed(id string) { fg.SetStatus(id, runningStatus) }
 
 // SetLogs sets canned PID1 logs returned by GET /sandboxes/:id/logs.
 func (fg *FakeGateway) SetLogs(id, content string) {
@@ -300,7 +306,7 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 		fg.delete(w, parts[0])
 	case len(parts) == 2 && sandboxRoute(parts[1]) == routeStatus && r.Method == http.MethodGet:
 		fg.status(w, parts[0])
-	case len(parts) == 2 && (sandboxRoute(parts[1]) == routeStop || sandboxRoute(parts[1]) == routeStart) && r.Method == http.MethodPost:
+	case len(parts) == 2 && (sandboxRoute(parts[1]) == routeStop || sandboxRoute(parts[1]) == routePrepareStop || sandboxRoute(parts[1]) == routeConfirmStop || sandboxRoute(parts[1]) == routeStart) && r.Method == http.MethodPost:
 		fg.stopStart(w, r, parts[0], sandboxRoute(parts[1]))
 	case len(parts) == 2 && sandboxRoute(parts[1]) == routeLogs && r.Method == http.MethodGet:
 		fg.logs(w, parts[0])
@@ -334,7 +340,7 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)
 	rec := &record{
-		id: id, status: "running", image: DefaultImage, labels: req.Labels,
+		id: id, status: runningStatus, image: DefaultImage, labels: req.Labels,
 		env: req.Env, endpoints: fg.endpointsFor(), workspace: req.WorkspaceDir,
 	}
 	fg.recs[id] = rec
@@ -419,7 +425,15 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 		_, _ = w.Write([]byte(`{"error_code":"pause_pending"}`))
 		return
 	}
-	if action == routeStop && fg.OnStop != nil {
+	if fg.LegacyStop && (action == routePrepareStop || action == routeConfirmStop) {
+		http.NotFound(w, r)
+		return
+	}
+	if action == routeConfirmStop {
+		fg.confirmFileStop(w, r, id)
+		return
+	}
+	if (action == routeStop || action == routePrepareStop) && fg.OnStop != nil {
 		fg.OnStop()
 	}
 	if action == routeStart && fg.FailStart {
@@ -438,8 +452,20 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 			return
 		}
 	}
-	if action == routeStop && fg.FailStop {
+	if (action == routeStop || action == routePrepareStop) && fg.FailStop {
 		http.Error(w, "stop failed", http.StatusInternalServerError)
+		return
+	}
+	if action == routePrepareStop {
+		fg.mu.Lock()
+		defer fg.mu.Unlock()
+		rec := fg.recs[id]
+		if rec == nil {
+			http.NotFound(w, r)
+			return
+		}
+		rec.ticket = rand.Text()
+		writeJSON(w, map[string]any{"ticket": rec.ticket, "seal": rec.status == runningStatus})
 		return
 	}
 	var opts gateway.GWStartOptions
@@ -465,10 +491,26 @@ func (fg *FakeGateway) stopStart(w http.ResponseWriter, r *http.Request, id stri
 					rec.env[key] = value
 				}
 			}
-			rec.status = "running"
+			rec.status = runningStatus
 		}
 	}
 	fg.mu.Unlock()
+	w.WriteHeader(http.StatusOK)
+}
+
+func (fg *FakeGateway) confirmFileStop(w http.ResponseWriter, r *http.Request, id string) {
+	if fg.OnConfirmStop != nil {
+		fg.OnConfirmStop()
+	}
+	var opts struct{ Ticket string }
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	rec := fg.recs[id]
+	if rec == nil || json.NewDecoder(r.Body).Decode(&opts) != nil || opts.Ticket == "" || opts.Ticket != rec.ticket {
+		http.Error(w, "stale file stop", http.StatusConflict)
+		return
+	}
+	rec.ticket, rec.status = "", "stopped"
 	w.WriteHeader(http.StatusOK)
 }
 

@@ -45,7 +45,7 @@ type Service struct {
 	tools                   sessionScope
 	removeResident          func(context.Context, uint) error
 	reclaimWithGuest        func(context.Context, sandboxops.ReclaimTarget, bool) error
-	finishSavedGuestRelease func(context.Context, sandboxops.ReclaimRelease, func(context.Context) error) error
+	finishSavedGuestRelease func(context.Context, sandboxops.ReclaimRelease) error
 	resumeGuest             func(context.Context, sandboxops.ResumeTarget, func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
 	mcpEndpoint             string
