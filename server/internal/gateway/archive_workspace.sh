@@ -11,5 +11,8 @@ exclude=(-false)
 for name in "$@"; do
     exclude+=(-o -name "$name")
 done
-find . -type d \( "${exclude[@]}" \) ! -path '*/.git/*' -prune -o -print0 |
+# A clone or linked worktree can itself have a cache name. Keep the
+# checkout and continue pruning dependencies inside it.
+find . -type d \( "${exclude[@]}" \) ! -path '*/.git/*' \
+    ! -exec test -e '{}/.git' \; -prune -o -print0 |
     tar -czf - --no-recursion --null --files-from=-
