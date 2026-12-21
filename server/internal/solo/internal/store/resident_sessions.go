@@ -23,8 +23,9 @@ func (s *Records) RunningResidentSession(id string, sandboxID uint) (models.Solo
 	return row, err
 }
 
-func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
-	s.connection().Model(&models.SoloSession{ID: id}).Select("EnvSources").
+func (s *Records) SaveOpeningEnvironment(id string, restart int, sources map[string]string) {
+	s.connection().Model(&models.SoloSession{ID: id}).
+		Where("restarts = ? AND status = ?", restart, models.SoloStatusStarting).Select("EnvSources").
 		Updates(&models.SoloSession{EnvSources: sources})
 }
 
@@ -84,12 +85,6 @@ func (s *Records) StartupSessions() []models.SoloSession {
 	s.connection().Where("status IN ? AND sandbox_id <> 0", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 		Or("status = ? AND sandbox_id = 0 AND restarts > 0", models.SoloStatusStarting).Find(&rows)
 	return rows
-}
-
-func (s *Records) MarkResidentRecovered(id string) bool {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStarting).
-		Updates(map[string]any{"status": models.SoloStatusRunning, "error": ""})
-	return result.Error == nil && result.RowsAffected > 0
 }
 
 func (s *Records) MarkResidentGone(id string, sandboxID uint, message string) bool {

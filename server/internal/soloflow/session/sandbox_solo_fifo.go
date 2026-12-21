@@ -56,6 +56,10 @@ func (s *SoloService) lookup(id string) *soloChat {
 
 // RestoreQueuedTurns restores previously unfinished turns once the sandbox hooks are wired.
 func (s *SoloService) RestoreQueuedTurns() {
+	s.failedRestarts.Range(func(key, _ any) bool {
+		s.retryRestartFailure(key.(restartAttempt))
+		return true
+	})
 	s.runtime.RestoreQueuedTurns()
 }
 

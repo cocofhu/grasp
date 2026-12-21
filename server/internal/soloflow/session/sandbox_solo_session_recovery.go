@@ -11,7 +11,7 @@ import (
 )
 
 func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) error {
-	sid := row.ID
+	sid, restart := row.ID, row.Restarts
 	configuration, model := chatConfigurationID(row), chatModelID(row)
 	language := row.Language()
 	runID := ""
@@ -20,7 +20,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 	}
 	sb, err := s.sbx.OpenSoloSandbox(ctx, soloflow.SoloSandboxOptions{
 		Profile: row.AgentName, SessionID: sid, Repos: row.Repos, InitialModelID: model,
-		RunID: runID, Restart: row.Restarts,
+		RunID: runID, Restart: restart,
 		Language:               language,
 		InitialConfigurationID: configuration,
 		ReasoningEffort:        row.CurrentReasoningEffort,
@@ -29,7 +29,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 			return s.BindOpeningResident(admission, row, sandboxID, configuration, model)
 		},
 		OnEnv: func(sources map[string]string) {
-			s.SaveOpeningEnvironment(sid, sources)
+			s.SaveOpeningEnvironment(sid, restart, sources)
 		},
 		OnReady: func(sandboxID uint) {
 			if s.MarkResidentReady(sid, sandboxID) {
@@ -65,7 +65,7 @@ func (s *SoloService) openSandbox(ctx context.Context, row *models.SoloSession) 
 func (s *SoloService) onSandboxRecovered(sandboxID uint) {
 	rows := s.SessionsWithResidentStatus(sandboxID, models.SoloStatusStarting)
 	for _, row := range rows {
-		if s.MarkResidentRecovered(row.ID) {
+		if s.MarkResidentReady(row.ID, sandboxID) {
 			s.publishStatus(row.ID)
 		}
 	}
@@ -147,7 +147,7 @@ func (s *SoloService) ReconcileSandboxReferences() {
 			}
 			// No resident can send the ready or failure callback. Match the
 			// interrupted generation only, in case admission has since won.
-			s.SaveSoloRestartError(&row, prompts.Text(row.Language(), prompts.SoloSandboxStartFailed, nil))
+			s.recordRestartFailure(&row, prompts.Text(row.Language(), prompts.SoloSandboxStartFailed, nil))
 			continue
 		}
 		exists, err := s.residentRecords.HasResident(row.SandboxID)
@@ -155,6 +155,38 @@ func (s *SoloService) ReconcileSandboxReferences() {
 			s.onSandboxGone(row.SandboxID)
 		}
 	}
+}
+
+type restartAttempt struct {
+	id, user string
+	restarts int
+}
+
+// A binding and the error update can fail during the same write outage.
+// Only retry known failures here. StartupSessions covers a process exit.
+func (s *SoloService) recordRestartFailure(row *models.SoloSession, message string) {
+	key := restartAttempt{row.ID, row.UserID, row.Restarts}
+	if _, err := s.SaveSoloRestartError(row, message); err != nil {
+		s.failedRestarts.Store(key, message)
+		log.Warn().Err(err).Str("session", row.ID).Msg("deferred Solo restart failure")
+	}
+}
+
+func (s *SoloService) retryRestartFailure(key restartAttempt) bool {
+	message, ok := s.failedRestarts.Load(key)
+	if !ok {
+		return false
+	}
+	row := &models.SoloSession{ID: key.id, UserID: key.user, Restarts: key.restarts, Status: models.SoloStatusStarting}
+	saved, err := s.SaveSoloRestartError(row, message.(string))
+	if err != nil {
+		return false
+	}
+	s.failedRestarts.Delete(key)
+	if saved {
+		s.publishStatus(key.id)
+	}
+	return saved
 }
 
 func (s *SoloService) destroySandbox(ctx context.Context, sandboxID uint) error {

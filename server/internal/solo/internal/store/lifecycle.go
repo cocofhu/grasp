@@ -12,12 +12,21 @@ import (
 	"github.com/cocofhu/grasp/internal/solo/api"
 )
 
-// sessionVersion matches the binding seen before a lifecycle operation called
-// the gateway. Restarts distinguishes successive attempts with no resident.
-func sessionVersion(db *gorm.DB, row *models.SoloSession) *gorm.DB {
+// sessionBinding also identifies a restart that has not yet acquired a resident.
+func sessionBinding(db *gorm.DB, row *models.SoloSession) *gorm.DB {
 	return db.Model(&models.SoloSession{}).
-		Where("id = ? AND user_id = ? AND status = ? AND sandbox_id = ? AND restarts = ?",
-			row.ID, row.UserID, row.Status, row.SandboxID, row.Restarts)
+		Where("id = ? AND user_id = ? AND sandbox_id = ? AND restarts = ?",
+			row.ID, row.UserID, row.SandboxID, row.Restarts)
+}
+
+func sessionVersion(db *gorm.DB, row *models.SoloSession) *gorm.DB {
+	q := sessionBinding(db, row).Where("status = ?", row.Status)
+	if row.Status == models.SoloStatusStopped {
+		// Resume advances last_active_at even when the user saves again
+		// without a turn. Both snapshots have the same sandbox and restarts.
+		q = q.Where(map[string]any{"last_active_at": row.LastActiveAt})
+	}
+	return q
 }
 
 func requireSessionMatch(result *gorm.DB) error {
@@ -30,8 +39,8 @@ func requireSessionMatch(result *gorm.DB) error {
 	return nil
 }
 
-func (s *Records) MarkSoloStopping(id string) (bool, error) {
-	result := s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusRunning).
+func (s *Records) MarkSoloStopping(row *models.SoloSession) (bool, error) {
+	result := sessionVersion(s.connection(), row).
 		Updates(map[string]any{"status": models.SoloStatusStopping, "error": ""})
 	return result.RowsAffected != 0, result.Error
 }
@@ -39,6 +48,12 @@ func (s *Records) MarkSoloStopping(id string) (bool, error) {
 func (s *Records) MarkSoloStarting(row *models.SoloSession, now time.Time) (bool, error) {
 	stopped := *row
 	stopped.Status = models.SoloStatusStopped
+	// MySQL persists milliseconds. Two resumes in one tick must still
+	// invalidate requests holding the previous stop's timestamp.
+	now = now.Truncate(time.Millisecond)
+	if prev := row.LastActiveAt; prev != nil && !now.After(*prev) {
+		now = prev.Truncate(time.Millisecond).Add(time.Millisecond)
+	}
 	result := sessionVersion(s.connection(), &stopped).
 		Updates(map[string]any{"status": models.SoloStatusStarting, "error": "", "last_active_at": &now})
 	return result.RowsAffected != 0, result.Error
@@ -56,7 +71,7 @@ func (s *Records) ClaimStoppedRelease(ctx context.Context, sandboxID uint) error
 	}
 	return s.MarkSoloClosed(ctx, &models.SoloSession{
 		ID: release.SessionID, UserID: release.UserID, Status: models.SoloStatusStopped,
-		SandboxID: sandboxID, Restarts: release.Restarts,
+		SandboxID: sandboxID, Restarts: release.Restarts, LastActiveAt: release.LastActiveAt,
 	}, time.Now())
 }
 
@@ -81,32 +96,34 @@ func (s *Records) SaveSoloRestart(ctx context.Context, row *models.SoloSession, 
 	}))
 }
 
-func (s *Records) SaveSoloRestartError(row *models.SoloSession, message string) {
-	sessionVersion(s.connection(), row).
+// SaveSoloRestartError settles only an unbound attempt. A later admission,
+// close or restart makes the failure obsolete, including on a delayed retry.
+func (s *Records) SaveSoloRestartError(row *models.SoloSession, message string) (bool, error) {
+	result := sessionVersion(s.connection(), row).
 		Updates(map[string]any{"status": models.SoloStatusError, "error": message})
+	return result.RowsAffected != 0, result.Error
 }
 
-func (s *Records) RecordStopFailure(id string, status models.SoloStatus, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStopping).
+func (s *Records) RecordStopFailure(row *models.SoloSession, status models.SoloStatus, message string) {
+	sessionBinding(s.connection(), row).Where("status = ?", models.SoloStatusStopping).
 		Updates(map[string]any{"status": status, "error": message})
 }
 
-func (s *Records) CompleteStop(id string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status IN ?", id,
-		[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping, models.SoloStatusStopped}).
+func (s *Records) CompleteStop(row *models.SoloSession) {
+	sessionBinding(s.connection(), row).Where("status = ?", models.SoloStatusStopping).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
 }
 
-func (s *Records) CompleteResume(id string, rebuildContext bool) {
+func (s *Records) CompleteResume(row *models.SoloSession, rebuildContext bool) {
 	updates := map[string]any{"status": models.SoloStatusRunning, "error": ""}
 	if rebuildContext {
 		updates["resume_context_pending"] = true
 	}
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status IN ?", id, []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
+	sessionBinding(s.connection(), row).Where("status IN ?", []models.SoloStatus{models.SoloStatusStarting, models.SoloStatusRunning}).
 		Updates(updates)
 }
 
-func (s *Records) RecordResumeFailure(id, message string) {
-	s.connection().Model(&models.SoloSession{}).Where("id = ? AND status = ?", id, models.SoloStatusStarting).
+func (s *Records) RecordResumeFailure(row *models.SoloSession, message string) {
+	sessionBinding(s.connection(), row).Where("status = ?", models.SoloStatusStarting).
 		Updates(map[string]any{"status": models.SoloStatusStopped, "error": message})
 }

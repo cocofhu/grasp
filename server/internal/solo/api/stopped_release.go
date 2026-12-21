@@ -1,6 +1,9 @@
 package api
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // StoppedRelease identifies the saved workspace observed by a delete or
 // restart request. Other cancellations do not require a stopped session.
@@ -8,6 +11,7 @@ type StoppedRelease struct {
 	SessionID, UserID string
 	SandboxID         uint
 	Restarts          int
+	LastActiveAt      *time.Time
 }
 
 type stoppedReleaseKey struct{}

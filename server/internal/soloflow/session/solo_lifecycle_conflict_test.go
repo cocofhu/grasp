@@ -67,6 +67,119 @@ func TestSoloResumeWinsBeforeRelease(t *testing.T) {
 	}
 }
 
+func TestSoloStaleReleaseAfterAnotherStop(t *testing.T) {
+	s, residents, gateway, db, row, box := stoppedSolo(t)
+	ctx := t.Context()
+	tick := time.Now().Truncate(time.Millisecond)
+	if err := db.Model(&row).Update("last_active_at", tick).Error; err != nil {
+		t.Fatal(err)
+	}
+	s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeCancel: func() {
+		// Resume and save again within the same database clock tick.
+		if ok, err := s.MarkSoloStarting(&row, tick); err != nil || !ok {
+			t.Fatalf("resume: %v, %v", ok, err)
+		}
+		if !s.MarkResidentReady(row.ID, box.ID) {
+			t.Fatal("resume did not reach running")
+		}
+		s.ConfirmManualSandboxStop(box.ID)
+	}}
+	requireLifecycleConflict(t, s.Delete(ctx, row.ID, row.UserID))
+	residents.RetryRecoveryCleanup(ctx)
+	current, err := s.Load(row.ID)
+	if err != nil || current.Status != models.SoloStatusStopped || current.LastActiveAt == nil || !current.LastActiveAt.After(tick) {
+		t.Fatalf("lost newer stop: %+v, %v", current, err)
+	}
+	live, err := residents.Get(box.ID)
+	if err != nil || live.CleanupPending || !gateway.Has(box.Name) {
+		t.Fatalf("new snapshot was released: %+v, %v", live, err)
+	}
+	if err := s.Delete(ctx, row.ID, row.UserID); err != nil {
+		t.Fatalf("fresh delete: %v", err)
+	}
+}
+
+func TestSoloLateCallbacksDuringRestart(t *testing.T) {
+	s, _, _, _, row, _ := stoppedSolo(t)
+	ctx := t.Context()
+	s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeOpen: func() {
+		// The restart is committed, but it has no sandbox yet.
+		s.RecordResumeFailure(&row, "late failure")
+		s.CompleteResume(&row, true)
+		s.CompleteStop(&row)
+		s.SaveOpeningEnvironment(row.ID, row.Restarts, map[string]string{"OLD": "stale"})
+		current, err := s.Load(row.ID)
+		if err != nil || current.Status != models.SoloStatusStarting || current.SandboxID != 0 ||
+			current.Restarts != 1 || current.ResumeContextPending || current.Error != "" || len(current.EnvSources) != 0 {
+			t.Fatalf("old callback changed the new attempt: %+v, %v", current, err)
+		}
+	}}
+	if _, err := s.Restart(ctx, row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "replacement after late callbacks", func() bool {
+		current, err := s.Load(row.ID)
+		return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID != 0
+	})
+}
+
+func failedRestartDuringOutage(t *testing.T) (*SoloService, models.SoloSession) {
+	t.Helper()
+	s, _, _, db, row, _ := stoppedSolo(t)
+	ctx := t.Context()
+	s.sbx = &beforeSoloOperation{SoloResidents: s.sbx, beforeOpen: func() {
+		// Lose both binding and the attempt to record its failure.
+		s.RestoreQueuedTurns()
+		if err := db.Exec("CREATE TRIGGER offline BEFORE UPDATE ON solo_sessions BEGIN SELECT RAISE(ABORT, 'offline'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if _, err := s.Restart(ctx, row.ID, row.UserID); err == nil {
+		t.Fatal("unbound restart succeeded")
+	}
+	s.RestoreQueuedTurns()
+	if err := db.Exec("DROP TRIGGER offline").Error; err != nil {
+		t.Fatal(err)
+	}
+	current, err := s.Load(row.ID)
+	if err != nil || current.Status != models.SoloStatusStarting || current.SandboxID != 0 {
+		t.Fatalf("unexpected interrupted restart: %+v, %v", current, err)
+	}
+	return s, row
+}
+
+func TestSoloRestartAfterTemporaryWriteOutage(t *testing.T) {
+	for _, mode := range []string{"periodic", "immediate"} {
+		t.Run(mode, func(t *testing.T) {
+			s, row := failedRestartDuringOutage(t)
+			if mode == "periodic" {
+				s.RestoreQueuedTurns()
+				if current, err := s.Load(row.ID); err != nil || current.Status != models.SoloStatusError || current.Error == "" {
+					t.Fatalf("failure was not retried: %+v, %v", current, err)
+				}
+			}
+			if _, err := s.Restart(t.Context(), row.ID, row.UserID); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "restart after write outage", func() bool {
+				current, err := s.Load(row.ID)
+				return err == nil && current.Status == models.SoloStatusRunning && current.SandboxID != 0 && current.Restarts == 2
+			})
+		})
+	}
+}
+
+func TestSoloRestartFailureRetryPreservesClose(t *testing.T) {
+	s, row := failedRestartDuringOutage(t)
+	if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	s.RestoreQueuedTurns()
+	if current, err := s.Load(row.ID); err != nil || current.Status != models.SoloStatusClosed {
+		t.Fatalf("late retry overwrote close: %+v, %v", current, err)
+	}
+}
+
 func TestSoloInterruptedRestartIsRetryable(t *testing.T) {
 	s, residents, _, db, row, _ := stoppedSolo(t)
 	ctx := t.Context()

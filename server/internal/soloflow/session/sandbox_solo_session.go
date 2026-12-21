@@ -139,6 +139,8 @@ type SoloService struct {
 	workflowTurns *chatsession.WorkflowTurns
 	workflowLocks [64]sync.Mutex
 	workflowTools WorkflowTools
+	// failedRestarts retains only failed status writes until recovery or a user retry.
+	failedRestarts sync.Map // restartAttempt -> failure text
 
 	// mu guards the chat registry, github and pausedSandboxes.
 	mu     sync.Mutex

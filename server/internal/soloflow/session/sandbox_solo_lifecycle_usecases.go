@@ -41,7 +41,7 @@ func (s *SoloService) Stop(ctx context.Context, id, user string) (*SoloSessionVi
 			}
 			return false
 		},
-		MarkStopping: func() (bool, error) { return s.MarkSoloStopping(id) },
+		MarkStopping: func() (bool, error) { return s.MarkSoloStopping(row) },
 		Publish:      func() { s.publishStatus(id) },
 		Finish:       func() { s.finishStop(snapshot) },
 	})
@@ -129,6 +129,7 @@ func (s *SoloService) releaseInactive(ctx context.Context, row *models.SoloSessi
 	}
 	ctx = soloapi.WithStoppedRelease(ctx, soloapi.StoppedRelease{
 		SessionID: row.ID, UserID: row.UserID, SandboxID: row.SandboxID, Restarts: row.Restarts,
+		LastActiveAt: row.LastActiveAt,
 	})
 	if err := s.destroySandbox(ctx, row.SandboxID); err != nil {
 		return err
@@ -143,6 +144,10 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 	if err != nil {
 		return nil, err
 	}
+	if row.Status == models.SoloStatusStarting && row.SandboxID == 0 &&
+		s.retryRestartFailure(restartAttempt{row.ID, row.UserID, row.Restarts}) {
+		row.Status = models.SoloStatusError
+	}
 	err = soloflow.RestartSession(ctx, soloLifecycleTarget(row), soloflow.RestartSteps{
 		CheckAgent:  func() error { return s.checkLifecycleAgent(row.AgentName) },
 		Destroy:     func(ctx context.Context) error { return s.releaseInactive(ctx, row) },
@@ -156,7 +161,7 @@ func (s *SoloService) Restart(ctx context.Context, id, user string) (*SoloSessio
 			return nil
 		},
 		Open:          func(ctx context.Context) error { return s.openSandbox(ctx, row) },
-		RecordFailure: func(err error) { s.SaveSoloRestartError(row, prompts.StoredFailureText(row.Language(), err)) },
+		RecordFailure: func(err error) { s.recordRestartFailure(row, prompts.StoredFailureText(row.Language(), err)) },
 		OpenError: func(err error) error {
 			var limit sandboxops.ErrSandboxLimit
 			if errors.As(err, &limit) {

@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
@@ -19,6 +20,7 @@ import (
 	sandbox "github.com/cocofhu/grasp/internal/sandboxgw"
 
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 )
 
 // agentContainerExtra carries the launch knobs of Solo agent containers.
@@ -42,6 +44,28 @@ type agentContainerExtra struct {
 	InitialChatModel           string
 	InitialChatReasoningEffort *string
 	InitialChatServiceTier     *string
+}
+
+// Check after preparation, which can outlive a close. Serialize with removal
+// only for this check, so a slow image pull does not block other operations.
+func (s *Service) beginResidentLaunch(ctx context.Context, id uint, name string) (bool, error) {
+	unlock, err := s.lockSoloRecovery(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	row, err := sandboxrecords.NewRecords(s.db).Get(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if row.Name != name || row.Status != models.SandboxStatusCreating || row.CleanupPending {
+		return false, nil
+	}
+	_, busy := s.launching.LoadOrStore(id, struct{}{})
+	return !busy, nil
 }
 
 func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, sharedToken string, platformSpecs []sandbox.MCPServerSpec, agent agentapi.Agent, extra agentContainerExtra) {
@@ -76,6 +100,18 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 	spec, specs, backend := prepared.Spec, prepared.MCP, prepared.Backend
 	home, modelFingerprint := spec.ConfigHome, prepared.ModelFingerprint
 	configRoot, gitCredentials := spec.ConfigRoot, spec.GitCredentials
+
+	ok, err := s.beginResidentLaunch(ctx, id, name)
+	if !ok {
+		_ = os.RemoveAll(home)
+		if err != nil {
+			fail(err)
+		} else if extra.OnFail != nil {
+			extra.OnFail(fmt.Errorf("sandbox reservation cancelled during preparation"))
+		}
+		return
+	}
+	defer s.launching.Delete(id)
 
 	var initialize func(context.Context, *sandbox.Sandbox)
 	if extra.Resident {

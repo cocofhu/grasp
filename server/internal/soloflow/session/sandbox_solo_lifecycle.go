@@ -43,12 +43,12 @@ func (s *SoloService) finishStop(row models.SoloSession) {
 		}
 		incomplete := prompts.Args{"Detail": err}
 		message := prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusStopIncomplete, incomplete))
-		s.RecordStopFailure(row.ID, status, message)
+		s.RecordStopFailure(&row, status, message)
 		s.AppendSystem(row.ID, prompts.StatusStopIncomplete, incomplete)
 		s.publishStatus(row.ID)
 		return
 	}
-	s.CompleteStop(row.ID)
+	s.CompleteStop(&row)
 	s.AppendSystem(row.ID, prompts.StatusStoppedSaved, nil)
 	s.publishStatus(row.ID)
 }
@@ -58,7 +58,7 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 	if row.SandboxID != 0 {
 		warm, err := s.sbx.ResumeSolo(ctx, row.SandboxID)
 		if err == nil {
-			s.CompleteResume(row.ID, !warm && s.HasDialogue(row.ID))
+			s.CompleteResume(&row, !warm && s.HasDialogue(row.ID))
 			s.AppendSystem(row.ID, prompts.StatusResumed, nil)
 			s.publishStatus(row.ID)
 			return
@@ -75,6 +75,6 @@ func (s *SoloService) finishResume(row models.SoloSession) {
 func (s *SoloService) failResume(row models.SoloSession, err error) {
 	log.Warn().Err(err).Str("session", row.ID).Msg("solo resume failed; session kept stopped")
 	msg := prompts.StoredFailureText(row.Language(), prompts.NewError(prompts.StatusResumeIncomplete, prompts.Args{"Detail": err}))
-	s.RecordResumeFailure(row.ID, msg)
+	s.RecordResumeFailure(&row, msg)
 	s.publishStatus(row.ID)
 }

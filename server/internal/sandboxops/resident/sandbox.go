@@ -89,6 +89,9 @@ type Service struct {
 	// Per-resident locks serialize recovery with explicit destruction without
 	// making one unavailable sandbox block every other session.
 	soloRecoveryLocks sync.Map
+	// A gateway create can replace the reserved name with a provider ID.
+	// Keep the reservation until the actual name and live handle are saved.
+	launching sync.Map
 	// modelActive tracks model turns concurrent with an idle-reclamation probe.
 	modelActive map[uint]time.Time
 	// externalSessions counts open user connections (SSH gateway) per sandbox;

@@ -14,6 +14,9 @@ func (s *Service) Destroy(ctx context.Context, id uint) error {
 }
 
 func (s *Service) loadRemoval(id uint) (sandboxapi.Removal, error) {
+	// The recovery lock excludes new launches. Check before reading the name
+	// so a finishing launch cannot leave us holding a stale placeholder.
+	_, launching := s.launching.Load(id)
 	row, err := s.Get(id)
 	if err != nil {
 		return sandboxapi.Removal{}, err
@@ -28,7 +31,7 @@ func (s *Service) loadRemoval(id uint) (sandboxapi.Removal, error) {
 	}
 	return sandboxapi.Removal{
 		Name: row.Name, HomeDir: row.HomeDir, Solo: row.Purpose == models.SandboxPurposeSolo,
-		Busy: func() bool { return s.isBusyRow(row) },
+		Busy: func() bool { return launching || s.isBusyRow(row) },
 		ArchiveWorkspace: func(ctx context.Context) {
 			if archive {
 				s.archiveWorkspaceChanges(ctx, row, nil)
