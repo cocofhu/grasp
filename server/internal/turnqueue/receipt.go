@@ -87,26 +87,32 @@ func updateSteerReceipt(tx *gorm.DB, sessionID, requestID, turnID string, result
 // controller sees admission. Commit next with activation, preserving
 // any queued or joined decision that already reached the client.
 func recordStandaloneSteer(tx *gorm.DB, key string, previous []turnqueueschema.ChatPendingTurn, head PendingTurn) error {
-	if !head.standaloneSteer || head.RequestID == "" {
+	if !head.standaloneSteer {
 		return nil
 	}
 	if len(previous) > 0 && previous[0].Started && previous[0].ID == head.ID {
 		return nil
 	}
-	return updateSteerReceipt(tx, key, head.RequestID, head.ID, SteerOutcomeNext).Error
+	return commitSteerDecision(tx, key, head.RequestID, head.ID, SteerOutcomeNext)
 }
 
 func (r *joinedReceipt) flush(tx *gorm.DB, id string) error {
-	entry := updateSteerReceipt(tx, id, r.requestID, r.turnID, SteerOutcomeJoined)
+	return commitSteerDecision(tx, id, r.requestID, r.turnID, SteerOutcomeJoined)
+}
+
+// A zero-row update can mean a concurrent decision or a skipped write.
+// Resolve it inside the FIFO transaction before authorizing dispatch.
+func commitSteerDecision(tx *gorm.DB, id, requestID, turnID string, outcome SteerOutcome) error {
+	entry := updateSteerReceipt(tx, id, requestID, turnID, outcome)
 	if entry.Error != nil || entry.RowsAffected == 1 {
 		return entry.Error
 	}
-	// The submitting handler may already have committed this decision.
-	saved, err := NewPendingStore(tx).steerReceipt(tx.Statement.Context, id, r.requestID, r.turnID)
-	if err != nil || saved != SteerOutcomeJoined {
-		return errors.Join(err, ErrPendingSave)
+	saved, err := NewPendingStore(tx).steerReceipt(tx.Statement.Context, id, requestID, turnID)
+	preserveEarlier := outcome == SteerOutcomeNext && (saved == SteerOutcomeQueued || saved == SteerOutcomeJoined)
+	if err == nil && (saved == outcome || preserveEarlier) {
+		return nil
 	}
-	return nil
+	return errors.Join(err, ErrPendingSave)
 }
 
 // ConfirmSteer handles a live or replayed user_steer. The input UUID is

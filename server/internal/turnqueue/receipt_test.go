@@ -167,8 +167,38 @@ func TestStandaloneSteerReceiptCommitsWithActivation(t *testing.T) {
 	}
 }
 
+func TestStandaloneSteerRequiresDurableDecision(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db).Fenced()
+	item := PendingTurn{ID: "turn", RequestID: "request", Payload: []byte("{}")}
+	if err := store.Save("session", []PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	const skip = "CREATE TRIGGER skip BEFORE UPDATE OF steer_outcome ON chat_receipts BEGIN SELECT RAISE(IGNORE); END"
+	if err := db.Exec(skip).Error; err != nil {
+		t.Fatal(err)
+	}
+	item.Started, item.standaloneSteer = true, true
+	if err := store.Save("session", []PendingTurn{item}); !errors.Is(err, ErrPendingSave) {
+		t.Fatalf("skipped decision authorized dispatch: %v", err)
+	}
+	q, err := store.ReadQueue(t.Context(), "session", false)
+	if err != nil || len(q) != 1 || q[0].Started {
+		t.Fatalf("unconfirmed activation persisted: %+v %v", q, err)
+	}
+	if err := db.Exec("DROP TRIGGER skip").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save("session", []PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := store.steerReceipt(t.Context(), "session", item.RequestID, item.ID); err != nil || saved != SteerOutcomeNext {
+		t.Fatalf("decision after retry: %q %v", saved, err)
+	}
+}
+
 func TestStandaloneSteerKeepsSettledOutcome(t *testing.T) {
-	for _, outcome := range []SteerOutcome{SteerOutcomeQueued, SteerOutcomeJoined} {
+	for _, outcome := range []SteerOutcome{SteerOutcomeNext, SteerOutcomeQueued, SteerOutcomeJoined} {
 		store := NewPendingStore(databasetest.TemporarySQLite(t)).Fenced()
 		item := PendingTurn{ID: "turn", RequestID: "request", Payload: []byte("{}")}
 		if err := store.Save("session", []PendingTurn{item}); err != nil {
