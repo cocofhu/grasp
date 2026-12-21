@@ -36,6 +36,7 @@ const box = vi.hoisted(() => ({
   currentReasoningEffort: undefined as undefined | import('vue').Ref<string>,
   modelChangePending: undefined as undefined | import('vue').Ref<boolean>,
   setCurrentReasoningEffort: undefined as undefined | ReturnType<typeof vi.fn>,
+  loadError: undefined as undefined | import('vue').Ref<string>,
   actionError: undefined as undefined | import('vue').Ref<string>,
   setCurrentModel: undefined as undefined | ReturnType<typeof vi.fn>,
   close: vi.fn(async () => true),
@@ -90,7 +91,7 @@ vi.mock('@/lib/conversation/useConversationChat', () => ({
     historyState: box.historyState,
     historySyncFailed: box.historySyncFailed,
     retryHistory: box.retryHistory,
-    loadError: ref(''),
+    loadError: box.loadError = ref(''),
     actionError: box.actionError,
     status: box.status,
     closed: computed(() => box.status?.value === 'closed'),
@@ -303,6 +304,19 @@ describe('ConversationPane', () => {
     vi.mocked(api.cliModels).mockResolvedValueOnce({ models: [{ id: 'primary', name: 'Primary', vendor: 'cursor' }] } as never)
     currentModelId.value = 'primary'
   }
+
+  it('keeps the unsent draft available to copy after the conversation is deleted', async () => {
+    await prepareComposerModel()
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="conversation-input"]').setValue('draft to keep')
+      box.loadError!.value = 'Missing conversation'
+      await flushPromises()
+      expect(wrapper.get<HTMLTextAreaElement>('textarea[readonly]').element.value).toBe('draft to keep')
+      expect(wrapper.find('[data-testid="conversation-input"]').exists()).toBe(false)
+    } finally { wrapper.unmount() }
+  })
 
   it.each(['before', 'after', 'attachment', 'unchanged', 'session'])('protects the draft across a network error and late confirmation (%s)', async change => {
     await prepareComposerModel()

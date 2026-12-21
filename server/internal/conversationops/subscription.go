@@ -99,7 +99,7 @@ func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.Pen
 		w = &queueWatch{cancel: cancel, saved: saved, version: initial}
 		o.watch = w
 		go o.followQueue(ctx, w, before.Revision)
-	} else if !sameQueue(w.saved, saved) || historyChanged(w.version, initial) || sessionChanged(w.version, initial) {
+	} else if !sameQueue(w.saved, saved) || historyChanged(w.version, initial) || sessionChanged(w.version, initial) || settingsChanged(w.version, initial) {
 		// This viewer may have seen a short-lived turn between two polls.
 		// Even a return to the old snapshot must now be broadcast.
 		w.refresh = true
@@ -129,6 +129,12 @@ func sessionChanged(a, b *conversationapi.Session) bool {
 		a.SandboxID != b.SandboxID || a.WorkspaceDeleted != b.WorkspaceDeleted)
 }
 
+func settingsChanged(a, b *conversationapi.Session) bool {
+	return a != nil && b != nil && (a.CurrentConfigurationID != b.CurrentConfigurationID ||
+		a.CurrentModelID != b.CurrentModelID || a.CurrentReasoningEffort != b.CurrentReasoningEffort ||
+		a.CurrentServiceTier != b.CurrentServiceTier)
+}
+
 // Watch for the full subscription lifetime, including gaps between peer
 // turns. A local worker already publishes every queue transition itself.
 func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
@@ -151,6 +157,12 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 			if err != nil {
 				continue
 			}
+			if version == nil {
+				state := before.QueueState()
+				state["sessionDeleted"] = true
+				o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepFinal)
+				return
+			}
 		}
 		current, err := o.store.ReadQueue(ctx, o.id, false)
 		if err != nil {
@@ -162,7 +174,8 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 			w.saved = nil
 		}
 		history, lifecycle := historyChanged(w.version, version), sessionChanged(w.version, version)
-		changed := w.refresh || history || lifecycle || !sameQueue(w.saved, current)
+		details := lifecycle || settingsChanged(w.version, version)
+		changed := w.refresh || history || details || !sameQueue(w.saved, current)
 		w.refresh = false
 		o.mu.Unlock()
 		if !changed {
@@ -185,7 +198,7 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		if history || lifecycle {
 			state["historyChanged"] = true
 		}
-		if lifecycle {
+		if details {
 			state["sessionChanged"] = true
 		}
 		o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)

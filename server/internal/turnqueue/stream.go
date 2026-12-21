@@ -58,6 +58,8 @@ const (
 	KeepBegin
 	// KeepEnd sends the frame and clears the turn.
 	KeepEnd
+	// KeepFinal closes all subscriptions after an irreversible session deletion.
+	KeepFinal
 )
 
 // Stream numbers frames, keeps the active turn for replay and fans frames out
@@ -72,6 +74,7 @@ type Stream struct {
 	max     int
 	subs    map[*subscriber]struct{}
 	nextSeq int
+	final   *Event
 	turn    []turnFrame
 	fold    TextFolder
 }
@@ -129,6 +132,10 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 	s.emitMu.Lock()
 	defer s.emitMu.Unlock()
 	s.mu.Lock()
+	if s.final != nil {
+		s.mu.Unlock()
+		return
+	}
 	ev.Seq = s.nextSeq
 	s.nextSeq++
 	switch keep {
@@ -138,6 +145,9 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 		s.appendTurnLocked(ev)
 	case KeepEnd:
 		s.turn = nil
+	case KeepFinal:
+		s.turn = nil
+		s.final = &ev
 	case KeepNone:
 	}
 	subs := make([]*subscriber, 0, len(s.subs))
@@ -147,13 +157,16 @@ func (s *Stream) Emit(ev Event, keep Keep) {
 	s.mu.Unlock()
 	for _, sub := range subs {
 		sub.send(ev)
+		if keep == KeepFinal {
+			sub.close()
+		}
 	}
 }
 
 // Subscribe returns a channel that first carries a queue_state built by head,
 // then (when head reports busy) the active turn's frames after afterSeq, then
 // live frames. head runs under the stream lock and must not emit. The channel
-// closes when the returned func is called.
+// closes on a final event or when the returned func is called.
 func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), afterSeq int) (<-chan Event, func()) {
 	s.mu.Lock()
 	qs, busy := head()
@@ -167,7 +180,14 @@ func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), a
 	for _, ev := range replay {
 		ch <- ev
 	}
-	s.subs[sub] = struct{}{}
+	if s.final != nil {
+		// Authorization may have raced with deletion. End the subscription
+		// immediately, without missing the terminal event.
+		ch <- *s.final
+		sub.close()
+	} else {
+		s.subs[sub] = struct{}{}
+	}
 	s.mu.Unlock()
 
 	var once sync.Once

@@ -337,3 +337,20 @@ func TestConcurrentModelAndEffortPatchesKeepBothChoices(t *testing.T) {
 		t.Fatalf("lost concurrent selection: %+v %v", view, err)
 	}
 }
+
+func TestIdlePeerSeesModelAndEffortChanges(t *testing.T) {
+	owner, row, group := routeSettingsFixture(t)
+	peer := New(owner.db, nil, owner.agents, owner.repositories)
+	frames, cancel, err := peer.Subscribe(row.ID, row.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	checkQueueFrame(t, frames, "")
+	for _, effort := range []string{"low", "high"} {
+		if _, err := owner.SetCurrentModelRouteSettings(t.Context(), row.ID, row.UserID, &group, new("aux"), &effort, nil); err != nil {
+			t.Fatal(err)
+		}
+		checkIdlePeerUpdate(t, frames, "sessionChanged")
+	}
+}

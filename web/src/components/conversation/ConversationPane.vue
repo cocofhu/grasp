@@ -577,6 +577,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
     <div v-else-if="loadError" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <Icon name="alert" :size="22" class="text-err" />
       <p class="conversation-error-text text-[13px] text-txt2">{{ loadError }}</p>
+      <textarea v-if="input" readonly :value="input" :aria-label="t('pages.conversation.chat.unsent')" rows="4" class="w-full max-w-lg rounded-lg border border-line bg-transparent p-3 text-sm text-txt" />
       <AppButton size="sm" @click="chat.load()">{{ t('common.buttons.retry') }}</AppButton>
     </div>
 

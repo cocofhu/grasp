@@ -45,8 +45,12 @@ func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 // SubscriptionVersion reads only the change markers for an already authorized viewer.
 func (s *Records) SubscriptionVersion(ctx context.Context, id string) (*api.Session, error) {
 	var row conversationschema.Conversation
-	err := s.db.For(ctx).WithContext(ctx).Select("history_revision", "chat_version", "status", "sandbox_id", "workspace_deleted").
+	err := s.db.For(ctx).WithContext(ctx).Select("history_revision", "chat_version", "status", "sandbox_id", "workspace_deleted",
+		"current_configuration_id", "current_model_id", "current_reasoning_effort", "current_service_tier").
 		Take(&row, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
 	return (*api.Session)(&row), err
 }
 

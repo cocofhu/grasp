@@ -1036,6 +1036,63 @@ describe('useConversationChat', () => {
     } finally { app.unmount() }
   })
 
+  it.each(['sidebar', 'socket'])('reloads another controller’s model and capabilities from the %s', async (source) => {
+    const initial = session({ currentModelId: 'aux', updatedAt: '2026-12-20T12:00:00Z' })
+    mocks.getConversation.mockResolvedValue(initial)
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await flushPromises()
+      const summary = { ...initial, currentModelId: 'aux2', updatedAt: '2026-12-20T12:01:00Z' }
+      mocks.getConversation.mockResolvedValue({ ...summary, reasoningEfforts: ['high'] })
+      if (source === 'sidebar') {
+        mocks.listConversations.mockResolvedValueOnce({ sessions: [summary] })
+        await useConversations().refresh()
+      } else {
+        socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [], sessionChanged: true })
+      }
+      await flushPromises()
+      expect(chat.currentModelId.value).toBe('aux2')
+      expect(chat.session.value?.reasoningEfforts).toEqual(['high'])
+    } finally { app.unmount() }
+  })
+
+  it.each(['sidebar', 'socket'])('stops sending and reconnecting after confirmed deletion via the %s', async (source) => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      await flushPromises()
+      expect(chat.canSend.value).toBe(true)
+      if (source === 'sidebar') {
+        // An omitted row with a successful detail read is still usable.
+        mocks.listConversations.mockResolvedValueOnce({ sessions: [] }).mockResolvedValueOnce({ sessions: [] })
+        await useConversations().refresh()
+        await flushPromises()
+        expect(chat.canSend.value).toBe(true)
+        expect(socket.readyState).toBe(1)
+        mocks.getConversation.mockRejectedValueOnce({ status: 404, code: 'session_not_found' })
+        await useConversations().refresh()
+      } else {
+        socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [], sessionDeleted: true })
+      }
+      await flushPromises()
+      expect(chat.loadError.value).toBe('会话不存在')
+      expect(chat.canSend.value).toBe(false)
+      expect(await chat.send('unsent')).toBe(false)
+      expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+      expect(socket.readyState).toBe(3)
+      socket.onclose?.()
+      expect(chat.link.value).toBe('idle')
+      expect(useConversations().sessions.value).toHaveLength(0)
+    } finally { app.unmount() }
+  })
+
   it('reloads a complete short peer turn even when the queue never looked busy', async () => {
     const { chat, app } = mountChat()
     try {

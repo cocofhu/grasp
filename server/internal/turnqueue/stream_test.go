@@ -380,3 +380,28 @@ func TestStreamSlowSubscriberClosesOnUndeliverableFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamEndsSubscriptionsThatRaceWithDeletion(t *testing.T) {
+	stream := NewStream(4)
+	head := func() (map[string]any, bool) { return nil, false }
+	early, stop := stream.Subscribe(head, -1)
+	defer stop()
+	stream.Session(EventQueueState, map[string]any{"sessionDeleted": true}, KeepFinal)
+	stream.Session(EventQueueState, nil, KeepNone)
+	late, leave := stream.Subscribe(head, -1)
+	defer leave()
+	for _, ch := range []<-chan Event{early, late} {
+		ev := drain(t, ch, 2)
+		if ev[1].Payload["sessionDeleted"] != true {
+			t.Fatalf("missed deletion: %+v", ev)
+		}
+		select {
+		case _, ok := <-ch:
+			if ok {
+				t.Fatal("event after deletion")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("live subscription after deletion")
+		}
+	}
+}

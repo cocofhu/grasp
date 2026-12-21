@@ -161,6 +161,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   let streamId: string | undefined
   let resyncs = 0
   let sessionGeneration = 0
+  let retryDetails = false
   let settingsEpoch = 0
   let settingSequence = 0
   let pendingSettings = 0
@@ -188,7 +189,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   const reconnect = createWsReconnectController({
     connect: () => openWs(),
-    shouldReconnect: () => !disposed && !!sessionId.value && !session.value?.workspaceDeleted,
+    shouldReconnect: () => !disposed && !!session.value && !session.value.workspaceDeleted,
   })
 
   const status = computed(() => session.value?.workspaceDeleted ? 'closed' : session.value?.status ?? 'starting')
@@ -290,15 +291,16 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   function schedulePoll() {
     if (pollTimer) clearTimeout(pollTimer)
     pollTimer = undefined
-    if (disposed || session.value?.workspaceDeleted) return
-    const st = session.value?.status
+    if (disposed || !session.value || session.value.workspaceDeleted) return
+    const st = session.value.status
     const transitioning = st === 'starting' || st === 'closing'
     const retrySync = historySyncFailures.value > 0 && historySyncFailures.value <= HISTORY_SYNC_RETRIES
     const catchUp = retrySync || (st === 'running' && (link.value !== 'open' || historyState.value !== 'ready'))
-    if (!transitioning && !catchUp) return
+    if (!transitioning && !catchUp && !retryDetails) return
     pollTimer = setTimeout(() => {
       pollTimer = undefined
-      if (transitioning) void refreshSession()
+      if (retryDetails) syncSessionDetails()
+      else if (transitioning) void refreshSession()
       if (!latestPageRequest && (catchUp || historyState.value === 'error')) void refetchMessages()
       schedulePoll()
     }, SANDBOX_POLL_MS)
@@ -314,13 +316,21 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       const row = controller
         ? await readWithTimeout(controller, signal => transport.getConversation(id, signal))
         : await transport.getConversation(id)
-      if (!disposed && generation === sessionGeneration) {
+      if (!disposed && generation === sessionGeneration && id === sessionId.value) {
+        retryDetails = false
         if (syncLifecycle && session.value && (saving || sequence !== settingSequence)) {
           setSession({ ...row, ...modelSettings(session.value) })
         } else if (sequence === settingSequence) setSession(row)
       }
       return row
-    } catch {
+    } catch (error) {
+      if (disposed || controller?.signal.aborted || generation !== sessionGeneration || id !== sessionId.value) return
+      const failure = error as { status?: number; code?: string } | undefined
+      if (failure?.code === 'session_not_found' || (failure?.status === 404 && !failure.code)) {
+        sessionDeleted()
+        return
+      }
+      if (syncLifecycle) retryDetails = true
       schedulePoll()
     }
   }
@@ -928,6 +938,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (!sessionStateCursor.acceptServer(frame)) return
     switch (frame.event) {
       case 'queue_state': {
+        if (frame.sessionDeleted === true) {
+          sessionDeleted()
+          return
+        }
         const serverActiveId = String(frame.activeItem?.id || frame.userMsgId || '')
         if (subscriptionSnapshot) {
           reconnectThrough ||= interruptedStreamId(persistedHistory, activeTurn.value, openSends, serverActiveId)
@@ -1041,6 +1055,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (initial) void refetchMessages()
     let firstFrame = true
     const receive = (frame: any) => {
+      if (ws !== sock) return
       const first = firstFrame
       firstFrame = false
       onFrame(frame, first)
@@ -1165,14 +1180,14 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     sock?.close()
   }
 
-  async function load() {
+  function resetChat() {
     initialRead?.abort()
     executions.clear()
     if (pollTimer) clearTimeout(pollTimer)
     pollTimer = undefined
-    const id = sessionId.value
+    retryDetails = false
     chatEpoch++
-    const generation = ++sessionGeneration
+    sessionGeneration++
     settingsEpoch++
     settingSequence++
     pendingSettings = 0
@@ -1214,6 +1229,21 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     loadError.value = ''
     actionError.value = ''
     session.value = null
+    loading.value = false
+  }
+
+  function sessionDeleted() {
+    const id = sessionId.value
+    if (session.value?.id !== id) return
+    resetChat()
+    loadError.value = t('errors.session_not_found')
+    sessions.remove(id)
+  }
+
+  async function load() {
+    resetChat()
+    const id = sessionId.value
+    const generation = sessionGeneration
     loading.value = !!id
     if (!id) return
     const controller = new AbortController()
@@ -1559,6 +1589,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   function syncSessionDetails() {
     // Supersede stale detail reads without invalidating an in-flight setting.
     sessionGeneration++
+    retryDetails = false
     void refreshSession(undefined, true)
   }
 
@@ -1566,7 +1597,13 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   // sandbox actions know whether a running conversation's guest is paused.
   watch(() => sessions.sessions.value.find(row => row.id === sessionId.value), row => {
     const current = session.value
-    if (transport.conversationChatProtocols || !row || current?.id !== row.id || current.workspaceDeleted || toRaw(row) === current) return
+    if (transport.conversationChatProtocols || !current || current.id !== sessionId.value || toRaw(row) === current) return
+    // A paged list can omit a live conversation. Confirm deletion by ID.
+    if (!row) {
+      syncSessionDetails()
+      return
+    }
+    if (current.workspaceDeleted) return
     if (row.workspaceDeleted) {
       sessionGeneration++
       setSession(row)
@@ -1576,6 +1613,14 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       if (Date.parse(row.updatedAt) < Date.parse(current.updatedAt)) return
       syncSessionDetails()
       void refetchMessages()
+      return
+    }
+    if (!pendingSettings && !(Date.parse(row.updatedAt) < Date.parse(current.updatedAt)) &&
+        ((row.currentConfigurationId || '') !== currentConfigurationId.value ||
+         (row.currentModelId || '') !== currentModelId.value ||
+         (row.reasoningEffort || '') !== currentReasoningEffort.value ||
+         (row.serviceTier || '') !== currentServiceTier.value)) {
+      syncSessionDetails()
       return
     }
     const summary = row.sandbox
