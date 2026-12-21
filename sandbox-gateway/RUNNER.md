@@ -145,3 +145,46 @@ cluster, provider pause and resume with refreshed identity, desktop client
 behavior and the Server's connection and bandwidth limits. A container
 recreation only tests the transport lifecycle. It does not prove that the
 application archive was restored.
+
+### Test workspace recovery on a live provider
+
+`TestLiveRunnerWorkspaceResume` creates and destroys a real sandbox. Use a
+dedicated test pool with its own state. The provider can charge for the
+workload. No model key is required. The test checks the reported driver before
+allocating. Run only the named test, since other live tests start coding agents.
+
+1. Build the bundle with `./scripts/build-sandbox-runtime.sh /tmp/grasp-test-runtime`.
+   Prepare a matching guest image or E2B template. For Kubernetes apply the
+   [example RBAC](deploy/k8s/rbac.example.yaml) to the test cluster and select
+   a working StorageClass.
+2. Run a separate Runner configured for the selected provider with
+   `GRASP_RUNNER_ID=local`. Point `GRASP_RUNNER_SERVERS` at the test TLS
+   listener. Set `SBGW_API_KEYS` on Runner and `GRASP_RUNNER_SECRET` in the test
+   process from the same fresh pool secret. Provide any provider credentials
+   only to Runner. It can start before the test and retry its connection.
+3. Set the listener addresses below to private interfaces. Both the Runner
+   and guests must be able to reach the machine TLS listener. The certificate
+   in `GRASP_LINK_TLS_DIR` must cover the advertised hostname. Forward only
+   `/sandbox-inject/` from the guest-facing HTTPS origin to the HTTP download
+   listener. Keep both listeners separate from production traffic.
+
+```sh
+cd server
+export GRASP_LIVE_RUNNER=1
+export GRASP_LIVE_RESUME_DRIVER=kubernetes  # docker, kubernetes or e2b
+export GRASP_RUNTIME_BUNDLE=/tmp/grasp-test-runtime/sandbox-runtime.tgz
+export GRASP_LINK_TLS_DIR=/private/test-tls
+export GRASP_LINK_TLS_ADDR=192.0.2.10:9443
+export GRASP_LIVE_INJECT_LISTEN=127.0.0.1:9080
+export GRASP_LIVE_INJECT_ADVERTISE=https://test-bundles.example.org
+go test -count=1 -timeout=25m -v ./internal/gateway -run '^TestLiveRunnerWorkspaceResume$'
+```
+
+The test writes a random file through the Runtime SSH stream. On Docker and
+Kubernetes it archives the workspace outside the guest, seals and rechecks
+the mount, releases the workload, recreates it and restores the archive.
+On E2B it requests native pause with one recovery point and resumes the
+same allocation. Both paths check the file and Runtime activity after wake.
+Check the test pool for leftover allocations if the test process is killed.
+Use the installation's own backup store, Ingress, IDE and desktop for the
+remaining deployment checks.

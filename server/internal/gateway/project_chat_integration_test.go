@@ -245,7 +245,11 @@ func liveOptions(t *testing.T) ManagerOptions {
 		t.Fatal("GRASP_RUNTIME_BUNDLE must point to the built sandbox-runtime.tgz")
 	}
 	store := NewBundleStore()
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	listen := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
+	if listen == "" {
+		listen = "0.0.0.0:0"
+	}
+	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +260,10 @@ func liveOptions(t *testing.T) ManagerOptions {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	advertise := fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
+	advertise := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_ADVERTISE"))
+	if advertise == "" {
+		advertise = fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
+	}
 	return ManagerOptions{
 		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
 		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: advertise,

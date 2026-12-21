@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,5 +276,49 @@ func TestListenerSettingsRejected(t *testing.T) {
 				t.Fatal("retired switch accepted")
 			}
 		})
+	}
+}
+
+func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
+	f, err := os.Open("../../../deploy/k8s/rbac.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	decoder := yaml.NewDecoder(f)
+	for {
+		var manifest struct {
+			Kind     string
+			Metadata struct{ Name, Namespace string }
+			Rules    []struct {
+				Groups    []string `yaml:"apiGroups"`
+				Resources []string
+				Verbs     []string
+			}
+		}
+		if err := decoder.Decode(&manifest); err == io.EOF {
+			t.Fatal("missing sandbox Runner role")
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if manifest.Kind != "Role" || manifest.Metadata.Name != "sandbox-gateway" || manifest.Metadata.Namespace != "grasp-sandboxes" {
+			continue
+		}
+		allowed := func(resource, verb string) bool {
+			for _, rule := range manifest.Rules {
+				if slices.Contains(rule.Groups, "") && slices.Contains(rule.Resources, resource) && slices.Contains(rule.Verbs, verb) {
+					return true
+				}
+			}
+			return false
+		}
+		// Verify deletion of the named secret and clean up any orphaned pods.
+		if !allowed("secrets", "get") || !allowed("pods", "delete") {
+			t.Error("Runner cannot confirm workload cleanup")
+		}
+		if allowed("secrets", "list") || allowed("services", "create") {
+			t.Error("Runner does not need a secret inventory or sandbox Services")
+		}
+		return
 	}
 }
