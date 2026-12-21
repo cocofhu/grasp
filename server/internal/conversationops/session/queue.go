@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/blob"
@@ -173,40 +175,46 @@ func (s *Service) findQueue(id string) *turnqueue.Session[*conversationTurn] {
 // QueueTurn keeps the caller's correlation ID separate from the server-assigned
 // user message ID used by the queue and saved history.
 func (s *Service) QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error) {
-	ack, _, err := s.admitTurn(id, user, input)
-	return ack, err
+	turn, waiting, err := s.admitTurn(id, user, input)
+	if err != nil {
+		return conversationopsapi.TurnWaiting{}, err
+	}
+	return conversationopsapi.TurnWaiting{Waiting: waiting, UserMsgID: turn.ID}, nil
 }
 
 // Only the controller that created the receipt may offer this input to the
 // agent. A replay can arrive on another controller while delivery is pending.
-func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput) (ack conversationopsapi.TurnWaiting, replay bool, err error) {
+func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput) (*conversationTurn, int, error) {
 	row, err := s.requireWritable(id, user)
 	if err != nil {
-		return ack, false, err
+		return nil, 0, err
 	}
 	turn := &conversationTurn{
 		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer,
 		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
 	}
-	if input.ClientMessageID != "" {
+	if input.Steer && input.ClientMessageID == "" {
+		// The owner may finish this input before we can offer it as a steer.
+		// Keep this receipt outside the namespace of client-supplied UUIDs.
+		turn.InternalReceiptID = "steer:" + uuid.NewString()
+	}
+	if key, _ := turn.ReceiptKey(); key != "" {
 		turn.RequestDigest, err = conversationops.ContentDigest(input)
 		if err != nil {
-			return ack, false, err
+			return nil, 0, err
 		}
-		original, release, err := s.runtime.BeginSubmission(id, input.ClientMessageID, turn.RequestDigest)
+		original, release, err := s.runtime.BeginSubmission(id, key, turn.RequestDigest)
 		if err != nil {
-			return ack, false, err
+			return nil, 0, err
 		}
 		if original != "" {
-			return conversationopsapi.TurnWaiting{UserMsgID: original}, true, nil
+			turn.ID, turn.ReceiptReplay = original, true
+			return turn, 0, nil
 		}
 		defer release()
 	}
 	waiting, err := s.sendConversationTurn(row, turn, input.References)
-	if err != nil {
-		return ack, false, err
-	}
-	return conversationopsapi.TurnWaiting{Waiting: waiting, UserMsgID: turn.ID}, turn.ReceiptReplay, nil
+	return turn, waiting, err
 }
 
 // SendPreview queues a share turn with references already validated without the owner's credentials.

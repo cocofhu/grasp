@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 调用插话接口时即使省略 `clientMessageId`，已作为下一轮执行的消息也会返回 `next`。如需重试，请从首次请求起使用同一个 `clientMessageId`。
 - 同一工作区内，其他会话可以在一个会话查询引用或关闭时继续发送消息。启动时某个会话的排队消息文件无法读取，其他会话仍可恢复和发送。
 - 默认工作区首次克隆仓库时，找不到指定分支会停止启动并报错。再次启动已有工作区会保留当前分支和本地修改。
 

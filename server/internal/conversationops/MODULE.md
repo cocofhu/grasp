@@ -88,6 +88,8 @@ For cancellation, a peer can discard an undispatched input only if the durable s
 
 The executing worker checks the original chat version and workspace lock when admitting a peer input. Close and startup cleanup preserve a live reply writer until it commits its terminal state.
 
+An inline steer without a client request ID gets a private receipt key before admission. The key travels with the queued input across controllers and restarts. It lets the submitter read the outcome after the queue drains and stays out of client events. Each unkeyed submission is independent. To retry an interrupted request, supply the same client ID from the first attempt onward.
+
 An inline steer must respect the recorded handoff prompt before admission.
 A conflict leaves no waiter or request receipt. Permanent deletion and
 workspace retirement check for unfinished writers across all controllers

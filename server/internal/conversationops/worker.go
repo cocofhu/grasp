@@ -26,6 +26,9 @@ type Turn struct {
 	CheckAdmission func(context.Context) error `json:"-"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:",omitempty"`
+	// InternalReceiptID correlates a single inline steer when the caller
+	// omitted its own key. It never appears as a client ID in queue events.
+	InternalReceiptID string `json:",omitempty"`
 	// Another controller admitted this request while this one was preparing.
 	ReceiptReplay  bool   `json:"-"`
 	Claim          string `json:",omitempty"`
@@ -170,7 +173,8 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		},
 		RecordJoined: func(q *Turn) {
 			if q.InlineSteer {
-				pending.RecordJoined(q.ClientMessageID, q.ID)
+				key, _ := q.ReceiptKey()
+				pending.RecordJoined(key, q.ID)
 			}
 		},
 		BeforeTurn: hooks.BeforeTurn,
@@ -212,9 +216,12 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 // AdmissionGuard runs before the FIFO and receipt are written.
 func (q *Turn) AdmissionGuard() func(context.Context) error { return q.CheckAdmission }
 
-// ReceiptKey attaches the admission key only to direct user submissions.
+// ReceiptKey identifies the same admission on the submitting and owning servers.
 func (q *Turn) ReceiptKey() (string, string) {
-	return q.ClientMessageID, q.RequestDigest
+	if q.ClientMessageID != "" {
+		return q.ClientMessageID, q.RequestDigest
+	}
+	return q.InternalReceiptID, q.RequestDigest
 }
 
 // StartsInlineSteer identifies a steer that the pump is starting as its own turn.
