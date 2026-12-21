@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -103,4 +104,87 @@ func restartDuringCommand(t *testing.T, s *Service, row *conversationapi.Session
 		t.Fatal("chat did not restart", err)
 	}
 	return reopened
+}
+
+func TestRestartRestoresOnlyCurrentContextOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, pending string
+		history                bool
+	}{
+		{"empty", "", "", false},
+		{"ordinary", "", models.ContextRestore, true},
+		{"after new", "/new", models.ContextRestore, true},
+		{"pending new", "/new", chatcmd.New, false},
+		{"pending compact", "/compact", chatcmd.Compact, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, row := readySource(t)
+			s.SetChatterForTest(newRestoreChat(false))
+			send := func(text string) {
+				t.Helper()
+				if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text}); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "queue drained", s.findQueue(row.ID).Idle)
+			}
+			if tc.command != "" {
+				send("discarded-marker")
+				send(tc.command)
+			}
+			if tc.history {
+				send("package orbitZ99")
+			}
+			reopened := restartDuringCommand(t, s, row)
+			if reopened.ContextResetPending != tc.pending || reopened.ContextResetTurnID != "" {
+				t.Fatalf("reset after restart = %q owner=%q", reopened.ContextResetPending, reopened.ContextResetTurnID)
+			}
+			next := newRestoreChat(false)
+			s.SetChatterForTest(next)
+			send("continue")
+			send("follow-up")
+			got := next.seen()
+			if len(got) != 2 || got[1] != "follow-up" || !strings.Contains(got[0], "continue") ||
+				strings.Contains(got[0], "package orbitZ99") != tc.history ||
+				strings.Contains(got[0], "discarded-marker") != (tc.command == "/compact") {
+				t.Fatalf("unexpected context: %q", got)
+			}
+			if current, err := s.Load(row.ID); err != nil || current.ContextResetPending != "" || current.ContextResetTurnID != "" {
+				t.Fatal("successful prompt did not consume the reset", err)
+			}
+		})
+	}
+}
+
+func TestCancelledRestartKeepsContextForRetry(t *testing.T) {
+	s, row := readySource(t)
+	submit := func(text string) {
+		t.Helper()
+		if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.SetChatterForTest(newRestoreChat(false))
+	submit("package orbitZ99")
+	waitFor(t, "initial turn", s.findQueue(row.ID).Idle)
+	restartDuringCommand(t, s, row)
+	blocked := newRestoreChat(true)
+	defer close(blocked.release)
+	s.SetChatterForTest(blocked)
+	submit("continue")
+	waitFor(t, "first restored prompt", func() bool { return len(blocked.seen()) == 1 })
+	if err := s.Cancel(row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "cancelled", s.findQueue(row.ID).Idle)
+	current, err := s.Load(row.ID)
+	if err != nil || current.ContextResetPending != models.ContextRestore {
+		t.Fatal("cancelled turn consumed the reset", err)
+	}
+	next := newRestoreChat(false)
+	s.SetChatterForTest(next)
+	submit("retry")
+	waitFor(t, "retry finished", s.findQueue(row.ID).Idle)
+	if got := next.seen(); len(got) != 1 || !strings.Contains(got[0], "package orbitZ99") {
+		t.Fatalf("context missing on retry: %q", got)
+	}
 }

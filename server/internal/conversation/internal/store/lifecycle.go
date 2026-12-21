@@ -48,6 +48,25 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 	if next.Status == models.ConversationStatusClosed {
 		values["closed_at"] = now
 	}
+	if next.ChatID != old.ChatID && next.ChatID != "" {
+		// A fresh CLI home has no native context. Preserve explicit commands,
+		// but never let an earlier worker consume the new worker's reset.
+		if next.ContextResetPending == "" {
+			var message conversationschema.ConversationMessage
+			history := s.historyQuery(ctx, old.ID, old.ContextID).Select("id").
+				Where("role IN ?", []models.ConversationMessageRole{models.ConversationMessageRoleUser, models.ConversationMessageRoleAssistant}).
+				Limit(1).Find(&message)
+			if history.Error != nil {
+				return false, history.Error
+			}
+			if history.RowsAffected != 0 {
+				next.ContextResetPending = models.ContextRestore
+			}
+		}
+		next.ContextResetTurnID = ""
+		values["context_reset_pending"] = next.ContextResetPending
+		values["context_reset_turn_id"] = next.ContextResetTurnID
+	}
 	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
 		Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
