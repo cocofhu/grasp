@@ -296,7 +296,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	turn.Claim = uuid.NewString()
 	turn.Preparing = !turn.Command.ChangesContext()
 	turn.Images = images
-	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, turn.checkAdmissionOrder)
+	n, err := r.admitPrepared(id, turn)
 	if err != nil && turn.ClientMessageID != "" {
 		// A peer can win the receipt insert after both preflight reads.
 		// Never treat an uncertain write of our own ID as another admission.
@@ -438,6 +438,12 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		}
 	}
 	if err != nil || target.Status == models.ConversationStatusClosing || target.Status == models.ConversationStatusClosed || target.Status == models.ConversationStatusError {
+		// Startup can overlap an existing worker saving its last partial reply.
+		// The fenced clear below applies only to the snapshot checked here.
+		if _, live := r.liveWriter(stored); live {
+			r.finishRecovery(id)
+			return
+		}
 		_ = r.clearDeferredLocked(id, stopUnfinished, stored)
 		return
 	}
@@ -595,7 +601,7 @@ func (r *Runtime[C]) CancelDeferred(id string) error {
 func (r *Runtime[C]) StopClosing(id string, guard func(context.Context) error) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	if chat := r.Lookup(id); chat != nil {
+	if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
 		queue := r.ports.QueueOf(chat)
 		if err := guard(context.Background()); err != nil {
 			return err
@@ -608,7 +614,7 @@ func (r *Runtime[C]) StopClosing(id string, guard func(context.Context) error) e
 			return nil
 		}
 	}
-	return r.finishClear(id, r.pending.ClearIf(id, stopUnfinished, guard))
+	return r.closeRemote(id, guard)
 }
 
 // ClearDeferred drops the saved queue before an ended session can recover it.

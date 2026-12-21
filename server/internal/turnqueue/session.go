@@ -116,9 +116,11 @@ type Config[T any] struct {
 	OnIdle func()
 	// Accept, Drop and Order persist changes before the queue exposes them.
 	// They run under the state lock and must not call back into Session.
-	Accept func(item T) error
-	Drop   func([]T, DropReason) error
-	Order  func([]T) error
+	// DecodeAdmission rebuilds the transactional guards on the queue owner.
+	DecodeAdmission func([]byte) (T, Admit[T], error)
+	Accept          func(item T) error
+	Drop            func([]T, DropReason) error
+	Order           func([]T) error
 	// ValidateOrder checks a proposed reorder or steer promotion under the
 	// state lock. It must be read-only and may run during a live delivery.
 	ValidateOrder func([]T) error
@@ -475,12 +477,12 @@ func (s *Session[T]) reorder(ctx context.Context, ids []string, accepts func(T) 
 // Cancel stops the active turn. With clearQueue the pending items are dropped
 // too; otherwise the pump moves on to the next one.
 func (s *Session[T]) Cancel(clearQueue bool) {
-	_, _ = s.cancel(clearQueue, "")
+	_, _ = s.cancel(clearQueue, "", nil)
 }
 
 // CancelChecked reports a durable queue error to the owner.
 func (s *Session[T]) CancelChecked(clearQueue bool) error {
-	_, err := s.cancel(clearQueue, "")
+	_, err := s.cancel(clearQueue, "", nil)
 	return err
 }
 
@@ -497,18 +499,22 @@ func (s *Session[T]) CancelActiveChecked(turnID string, clearQueue bool) (bool, 
 	if turnID == "" {
 		return false, nil
 	}
-	return s.cancel(clearQueue, turnID)
+	return s.cancel(clearQueue, turnID, nil)
 }
 
-func (s *Session[T]) cancel(clearQueue bool, turnID string) (bool, error) {
+func (s *Session[T]) cancel(clearQueue bool, turnID string, accepts func(T) bool) (bool, error) {
 	s.mu.Lock()
+	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+		s.mu.Unlock()
+		return false, ErrQueueReplaced
+	}
 	if s.steerStop != nil && (turnID == "" || s.hasActive && s.cfg.View(s.active).ID == turnID) {
 		s.steerStop()
 	}
 	s.mu.Unlock()
 	s.transitionMu.Lock()
 	s.mu.Lock()
-	if turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID) {
+	if turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID || accepts != nil && !accepts(s.active)) {
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 		return false, nil

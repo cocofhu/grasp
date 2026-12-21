@@ -45,10 +45,42 @@ type turnEnd struct {
 }
 
 type steerAck struct {
-	Op      bridgeOp    `json:"op"`
-	SteerID string      `json:"steerId"`
-	Status  SteerStatus `json:"status"`
-	Message string      `json:"message"`
+	Op       bridgeOp    `json:"op"`
+	TurnOpID string      `json:"turnOpId"`
+	SteerID  string      `json:"steerId"`
+	Status   SteerStatus `json:"status"`
+	Message  string      `json:"message"`
+}
+
+type steerIntentKey struct{}
+type steerIntent struct{ target, item string }
+
+// WithSteerIntent binds the bridge operation and input to the two IDs saved
+// in the durable delivery intent. A new client can correlate replayed events.
+func WithSteerIntent(ctx context.Context, target, item string) context.Context {
+	return context.WithValue(ctx, steerIntentKey{}, steerIntent{target, item})
+}
+
+func steerPrefix(target string) string { return "s-" + target + "." }
+
+// DeliveredSteer accepts only delivery events belonging to this operation.
+func DeliveredSteer(raw json.RawMessage, target string) string {
+	if target == "" || !bytes.Contains(raw, []byte(`"user_steer"`)) {
+		return ""
+	}
+	f := decodeFrame(raw)
+	if f.Op != bridgeOpEvent || f.OpID != "g-"+target || f.ev.Type != bridgeEventUserSteer {
+		return ""
+	}
+	var data struct{ SteerID, OpID string }
+	if json.Unmarshal(f.Data, &data) != nil || data.OpID != "" && data.OpID != f.OpID {
+		return ""
+	}
+	id, ok := strings.CutPrefix(data.SteerID, steerPrefix(target))
+	if !ok || uuid.Validate(id) != nil {
+		return ""
+	}
+	return id
 }
 
 type pendingSteer struct {
@@ -62,14 +94,14 @@ type pendingSteer struct {
 func (c *ACPClient) SupportsSteer() bool { return c.steerable.Load() }
 
 // Steer delivers text (and attachments) into the turn this client has in
-// flight. A status other than SteerDelivered means the input did not reach
-// the turn and the caller still owns it; SteerFailed comes with the reason.
+// flight. An empty status after sending is ambiguous. Only explicit negative
+// responses or a local failure before transmission allow another attempt.
 //
 // An agent may take the input only at the turn's next step, behind a long
 // tool call, so the wait is bounded by the turn rather than a fixed timeout.
 func (c *ACPClient) Steer(ctx context.Context, text string, images []models.PromptImage) (SteerStatus, error) {
 	if !c.IsConnected() {
-		return "", fmt.Errorf("%w: not connected", ErrConnClosed)
+		return SteerFailed, fmt.Errorf("%w: not connected", ErrConnClosed)
 	}
 	opID := c.InFlightOpID()
 	if opID == "" {
@@ -87,6 +119,12 @@ func (c *ACPClient) Steer(ctx context.Context, text string, images []models.Prom
 		return SteerFailed, err
 	}
 	steerID := "s-" + uuid.NewString()
+	if intent, ok := ctx.Value(steerIntentKey{}).(steerIntent); ok {
+		if opID != "g-"+intent.target {
+			return SteerNoTurn, nil
+		}
+		steerID = steerPrefix(intent.target) + intent.item
+	}
 	ack := make(chan steerAck, 1)
 	c.steerMu.Lock()
 	if c.steerWaits == nil {
@@ -124,7 +162,12 @@ func (c *ACPClient) Steer(ctx context.Context, text string, images []models.Prom
 		case <-settle:
 			return "", fmt.Errorf("steer unanswered %s after the turn ended", steerSettleWait)
 		case <-done:
-			return "", fmt.Errorf("%w: connection closed", ErrConnClosed)
+			select {
+			case a := <-ack:
+				return a.Status, nil
+			default:
+				return "", fmt.Errorf("%w: connection closed", ErrConnClosed)
+			}
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
@@ -139,9 +182,10 @@ func (c *ACPClient) observeSteerAck(raw []byte) {
 		return
 	}
 	c.steerMu.Lock()
-	ch := c.steerWaits[a.SteerID].ack
+	pending := c.steerWaits[a.SteerID]
+	ch := pending.ack
 	c.steerMu.Unlock()
-	if ch != nil {
+	if ch != nil && (a.TurnOpID == "" || a.TurnOpID == pending.opID) {
 		select {
 		case ch <- a:
 		default:
@@ -164,6 +208,15 @@ func steerImageMetadata(images []models.PromptImage) []models.PromptImage {
 	return attachments
 }
 
+func matchesSteerOperation(event map[string]json.RawMessage, op string) bool {
+	raw, found := event["opId"]
+	if !found {
+		return true
+	}
+	var id string
+	return json.Unmarshal(raw, &id) == nil && id == op
+}
+
 // recordSteerAttachments adds metadata from the local request to the bridge's
 // delivery event. Bridge-supplied references are discarded before persistence.
 func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
@@ -183,6 +236,13 @@ func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
 	c.steerMu.Lock()
 	pending := c.steerWaits[steerID]
 	c.steerMu.Unlock()
+	if pending.ack != nil && pending.opID == f.OpID && f.Op == bridgeOpEvent && matchesSteerOperation(event, f.OpID) {
+		// The bridge emits this event only after the Agent took the input.
+		select {
+		case pending.ack <- steerAck{SteerID: steerID, Status: SteerDelivered}:
+		default:
+		}
+	}
 	const attachmentsKey = "steerAttachments"
 	_, supplied := event[attachmentsKey]
 	if pending.opID == "" || pending.opID != f.OpID || len(pending.attachments) == 0 {

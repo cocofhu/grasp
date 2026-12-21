@@ -21,7 +21,8 @@ const (
 
 // Turn is the persisted payload of one waiting Conversation turn.
 type Turn struct {
-	// CheckAdmission only belongs to the original submitting controller.
+	// Admission identifies the session version seen by the original sender.
+	Admission      *AdmissionBinding           `json:"-"`
 	CheckAdmission func(context.Context) error `json:"-"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:"-"`
@@ -108,13 +109,14 @@ func validateTurnOrder(items []*Turn) error {
 
 // QueueHooks access the live chat and resident used by the original session.
 type QueueHooks struct {
-	BeforeCancel func(*Turn) error
-	Execute      func(context.Context, *Turn) (bool, error)
-	Publish      func(string, map[string]any)
-	BeforeTurn   func(*Turn, <-chan struct{})
-	CancelTurn   func()
-	SteerTarget  func() (sandboxID uint, running bool)
-	Steer        func(context.Context, uint, string, []models.PromptImage, func() bool) turnqueue.SteerResult
+	CheckAdmission func(context.Context, AdmissionBinding) error
+	BeforeCancel   func(*Turn) error
+	Execute        func(context.Context, *Turn) (bool, error)
+	Publish        func(string, map[string]any)
+	BeforeTurn     func(*Turn, <-chan struct{})
+	CancelTurn     func()
+	SteerTarget    func() (sandboxID uint, running bool)
+	Steer          func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult
 }
 
 func turnView(q *Turn) turnqueue.ItemView {
@@ -126,15 +128,16 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 	stream := turnqueue.NewFoldingStream(streamBuffer, acpchunk.Folder{})
 	pending = pending.Fenced()
 	cfg := turnqueue.Config[*Turn]{
-		ExpectSnapshot: pending.Expect,
-		Capacity:       queueCapacity,
-		Full:           apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil),
-		Language:       language,
-		View:           turnView,
-		Execute:        hooks.Execute,
-		Publish:        hooks.Publish,
-		Persist:        turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
-		ValidateOrder:  validateTurnOrder,
+		ExpectSnapshot:  pending.Expect,
+		DecodeAdmission: hooks.decodeAdmission,
+		Capacity:        queueCapacity,
+		Full:            apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil),
+		Language:        language,
+		View:            turnView,
+		Execute:         hooks.Execute,
+		Publish:         hooks.Publish,
+		Persist:         turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
+		ValidateOrder:   validateTurnOrder,
 		ValidateRemoval: func(q *Turn) error {
 			if q.ResumingTurn() {
 				return recoveringTurn()
@@ -181,7 +184,7 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 			if hooks.Steer == nil || !q.joinsRunningTurn() {
 				return turnqueue.SteerRejected
 			}
-			return hooks.Steer(ctx, sid, q.Text, q.Images, func() bool {
+			return hooks.Steer(ctx, sid, active.ID, q, func() bool {
 				marked := *q
 				marked.SteerTargetID = active.ID
 				return claim(&marked)

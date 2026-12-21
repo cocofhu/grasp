@@ -20,6 +20,8 @@ const (
 	EditRemove  EditAction = 1
 	EditReorder EditAction = 2
 	EditSteer   EditAction = 3
+	editClose   EditAction = 4
+	editAppend  EditAction = 5
 )
 
 const editWindow = 3 * time.Second
@@ -44,6 +46,10 @@ func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditA
 	if err != nil {
 		return SteerOutcomeUnset, err
 	}
+	return p.sendEdit(ctx, key, queue[0].ID, claim, action, ids)
+}
+
+func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, action EditAction, ids []string) (SteerOutcome, error) {
 	edit := turnqueueschema.ChatQueueEdit{
 		ID: rand.Text(), SessionID: key, Claim: claim, Action: int(action),
 		ExpiresAt: time.Now().Add(editWindow).UnixMilli(),
@@ -61,7 +67,7 @@ func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditA
 		return SteerOutcomeUnset, err
 	}
 	defer p.db.Where("id = ?", edit.ID).Delete(&turnqueueschema.ChatQueueEdit{})
-	return p.waitEdit(ctx, edit, queue[0].ID)
+	return p.waitEdit(ctx, edit, head)
 }
 
 func checkTargets(queue []PendingTurn, action EditAction, ids []string) error {
@@ -135,6 +141,9 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		}
 		if row.Done {
 			if !row.Applied {
+				if SteerOutcome(row.SteerOutcome) == unconfirmedEdit {
+					return SteerOutcomeUnset, errors.Join(ErrQueueReplaced, ErrSteerUnconfirmed)
+				}
 				return SteerOutcomeUnset, ErrQueueReplaced
 			}
 			return SteerOutcome(row.SteerOutcome), nil

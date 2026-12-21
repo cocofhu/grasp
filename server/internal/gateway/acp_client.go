@@ -57,6 +57,16 @@ var (
 	ErrSandboxTurnTimeout = acp.ErrSandboxTurnTimeout
 )
 
+// WithSteerIntent binds the input to the persisted operation and waiter.
+func WithSteerIntent(ctx context.Context, target, item string) context.Context {
+	return acp.WithSteerIntent(ctx, target, item)
+}
+
+// DeliveredSteer reads the original waiter ID from a matching delivery event.
+func DeliveredSteer(raw json.RawMessage, target string) string {
+	return acp.DeliveredSteer(raw, target)
+}
+
 // WithCancelOnResume restricts a saved cancellation to its original operation.
 func WithCancelOnResume(ctx context.Context) context.Context { return acp.WithCancelOnResume(ctx) }
 

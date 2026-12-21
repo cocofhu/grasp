@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -191,5 +192,24 @@ func TestSteerWaitEnds(t *testing.T) {
 	c.Close()
 	if _, err := c.Steer(context.Background(), "x", nil); !errors.Is(err, ErrConnClosed) {
 		t.Fatalf("steer on a closed client = %v", err)
+	}
+}
+
+func TestDeliveredSteerRequiresMatchingOperation(t *testing.T) {
+	const item = "b3070f26-e538-431b-b9ee-43fe5cf20c4a"
+	raw := `{"op":"event","opId":"g-active","data":{"type":"user_steer","opId":"g-active","steerId":"s-active.` + item + `"}}`
+	if got := DeliveredSteer(json.RawMessage(raw), "active"); got != item {
+		t.Fatalf("delivery id %q", got)
+	}
+	for _, wrong := range []string{
+		strings.Replace(raw, "s-active.", "s-other.", 1),
+		strings.Replace(raw, "g-active", "g-other", 1),
+		strings.Replace(raw, `"opId":"g-active","steerId"`, `"opId":"g-other","steerId"`, 1),
+		strings.Replace(raw, "user_steer", "agent_message_chunk", 1),
+		strings.Replace(raw, item, "missing", 1),
+	} {
+		if id := DeliveredSteer(json.RawMessage(wrong), "active"); id != "" {
+			t.Fatalf("unrelated event confirmed %q", id)
+		}
 	}
 }

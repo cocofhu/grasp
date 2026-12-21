@@ -20,6 +20,8 @@ func SteerResult(status gateway.SteerStatus, err error) turnqueue.SteerResult {
 		return turnqueue.SteerDeferred
 	case err == nil && status == gateway.SteerUnsupported:
 		return turnqueue.SteerRejected
+	case status != gateway.SteerFailed && status != gateway.SteerDeclined:
+		return turnqueue.SteerUnconfirmed
 	case err != nil:
 		log.Warn().Err(err).Str("status", string(status)).Msg("steer: native delivery failed; the input runs after the turn")
 	}

@@ -78,30 +78,42 @@ func (s *Service) clearDeferredQueue(id string) {
 	_ = s.runtime.ClearDeferred(id) // Closed sessions retry cleanup at recovery.
 }
 
+func (s *Service) beforeCancel(id string, q *conversationTurn) error {
+	if q.PendingResult != nil {
+		return nil
+	}
+	if !q.ResumeStartedAt.IsZero() {
+		// A closing chat releases the entire binding. A detached observer
+		// can stop without waiting for another guest connection.
+		if binding, err := s.ChatBinding(context.Background(), id); err == nil && binding.Closing {
+			return nil
+		}
+		client := s.env.SessionClient(id)
+		if client == nil || !client.IsConnected() || client.InFlightOpID() != "g-"+q.ID {
+			return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
+		}
+		return nil
+	}
+	if q.HandoffContextID == nil {
+		return nil
+	}
+	if err := s.StopPreparingInput(id, q.ID, q.Claim); err != nil {
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
+			return err
+		}
+		return turnqueue.ErrPendingSave
+	}
+	return nil
+}
+
 func (s *Service) newChat(id string) *conversationChat {
 	c := &conversationChat{svc: s, id: id, streamID: rand.Text()}
 	hooks := conversationops.QueueHooks{
+		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding) error {
+			return s.checkAdmission(ctx, id, binding)
+		},
 		BeforeCancel: func(q *conversationTurn) error {
-			if q.PendingResult != nil {
-				return nil
-			}
-			if !q.ResumeStartedAt.IsZero() {
-				client := s.env.SessionClient(id)
-				if client == nil || !client.IsConnected() || client.InFlightOpID() != "g-"+q.ID {
-					return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
-				}
-				return nil
-			}
-			if q.HandoffContextID == nil {
-				return nil
-			}
-			if err := s.StopPreparingInput(id, q.ID, q.Claim); err != nil {
-				if errors.Is(err, turnqueue.ErrQueueReplaced) {
-					return err
-				}
-				return turnqueue.ErrPendingSave
-			}
-			return nil
+			return s.beforeCancel(id, q)
 		},
 		Execute: c.execute,
 		Publish: c.publish,
@@ -140,8 +152,9 @@ func (s *Service) newChat(id string) *conversationChat {
 			c.mu.Unlock()
 			return sid, running
 		},
-		Steer: func(ctx context.Context, sid uint, text string, images []models.PromptImage, claim func() bool) turnqueue.SteerResult {
-			return s.steerSandboxTurn(ctx, id, sid, text, images, claim)
+		Steer: func(ctx context.Context, sid uint, target string, item *conversationTurn, claim func() bool) turnqueue.SteerResult {
+			ctx = gateway.WithSteerIntent(ctx, target, item.ID)
+			return s.steerSandboxTurn(ctx, id, sid, item.Text, item.Images, claim)
 		},
 	}
 	c.sess, c.stream = conversationops.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
@@ -219,19 +232,23 @@ func (s *Service) LockWorkspaceAdmission(ctx context.Context, sandboxID uint) er
 	return err
 }
 
-func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []refapi.ReferenceInput) (int, error) {
-	// ReloadSession mutates row. Preserve the worker the sender addressed.
-	id, chat, version, sandboxID := row.ID, row.ChatID, row.ChatVersion, row.SandboxID
-	turn.CheckAdmission = func(ctx context.Context) error {
-		if err := s.LockWorkspaceAdmission(ctx, sandboxID); err != nil {
-			return err
-		}
-		ok, err := s.LockChatAdmission(ctx, id, chat, version, sandboxID)
-		if err == nil && !ok {
-			return conversationErr(http.StatusConflict, apperr.RequestConflict, "session changed before admission")
-		}
+func (s *Service) checkAdmission(ctx context.Context, id string, b conversationops.AdmissionBinding) error {
+	if err := s.LockWorkspaceAdmission(ctx, b.SandboxID); err != nil {
 		return err
 	}
+	ok, err := s.LockChatAdmission(ctx, id, b.ChatID, b.Version, b.SandboxID)
+	if err == nil && !ok {
+		return conversationErr(http.StatusConflict, apperr.RequestConflict, "session changed before admission")
+	}
+	return err
+}
+
+func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []refapi.ReferenceInput) (int, error) {
+	// ReloadSession mutates row. Preserve the worker the sender addressed.
+	id := row.ID
+	b := conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
+	turn.Admission = &b
+	turn.CheckAdmission = func(ctx context.Context) error { return s.checkAdmission(ctx, id, b) }
 	submitter := conversationops.Submitter{
 		Reload: func() (conversationops.SubmitTarget, error) {
 			if err := s.ReloadSession(row); err != nil {

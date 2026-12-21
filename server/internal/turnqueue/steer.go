@@ -12,6 +12,8 @@ import (
 // turn (Config.SteerTurn).
 type SteerResult int
 
+var ErrSteerUnconfirmed = errors.New("steer delivery not confirmed")
+
 const (
 	// SteerRejected: the running turn cannot take input at all (the agent
 	// does not support it). The turn is interrupted and the item runs next.
@@ -26,8 +28,8 @@ const (
 	// while the turn goes on. The turn is left to finish and the item runs
 	// right after it.
 	SteerDeclined
-	// SteerUnconfirmed: cancellation interrupted the wait for the Agent's
-	// reply. A terminating controller must not replay an accepted intent.
+	// SteerUnconfirmed: the bridge may have accepted the input. Keep it
+	// out of the executable FIFO even when the caller is still connected.
 	SteerUnconfirmed
 )
 
@@ -178,8 +180,8 @@ func (s *Session[T]) finishSteer(id string, item T, delivery steerDelivery) (Ste
 		s.mu.Unlock()
 		return SteerOutcomeUnset, nil, delivery.claimErr
 	}
-	if result == SteerUnconfirmed && delivery.shutdownErr != nil {
-		// Shutdown can interrupt a remote delivery after its intent was saved.
+	if result == SteerUnconfirmed {
+		// A disconnect can interrupt delivery after its intent was saved.
 		// Leave the durable marker for recovery. As on a crash, never run that
 		// input again or report it as joined without an acknowledgement.
 		if idx := s.indexLocked(id); delivery.claimed && idx >= 0 {
@@ -188,9 +190,9 @@ func (s *Session[T]) finishSteer(id string, item T, delivery steerDelivery) (Ste
 		delete(s.steerMarks, id)
 		frame := s.queueFrameLocked(s.hasActive)
 		s.mu.Unlock()
-		return SteerOutcomeUnset, &frame, delivery.shutdownErr
+		return SteerOutcomeUnset, &frame, errors.Join(ErrSteerUnconfirmed, delivery.shutdownErr)
 	}
-	if result == SteerUnconfirmed || (result != SteerJoined && delivery.cancelled) {
+	if result != SteerJoined && delivery.cancelled {
 		result = SteerDeferred
 	}
 	delete(s.steerMarks, id)

@@ -2,6 +2,7 @@ package turnqueue
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -12,8 +13,8 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
-// A controller shares one poller across all its FIFOs. No database probe is
-// needed when there are no waiters. Never hold the directory lock across a
+// A controller shares one poller across all its FIFOs. An active worker can receive
+// a close or a new input even when there are no waiters. Never hold the directory lock across a
 // queue lock, a database read or an Agent call.
 type editRouter struct {
 	mu      sync.Mutex
@@ -42,7 +43,7 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 			return false
 		}
 		defer s.mu.Unlock()
-		return s.hasActive && owner(s.active) == claim && len(s.queue) > 0
+		return s.hasActive && owner(s.active) == claim
 	}
 	worker.apply = func(ctx context.Context, edit turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
 		accepts := func(active T) bool {
@@ -50,6 +51,14 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 		}
 		if len(edit.ItemIDs) > 0 {
 			switch EditAction(edit.Action) {
+			case editAppend:
+				return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit.ItemIDs[0], accepts)
+			case editClose:
+				ok, err := s.cancel(true, edit.ItemIDs[0], accepts)
+				if !ok && err == nil {
+					err = ErrQueueReplaced
+				}
+				return SteerOutcomeUnset, err
 			case EditRemove:
 				return SteerOutcomeUnset, s.remove(ctx, edit.ItemIDs[0], accepts)
 			case EditReorder:
@@ -155,6 +164,9 @@ func (r *editRouter) takeEdit(ctx context.Context, conn *gorm.DB, w *editWorker,
 	// Use the original DB context to acknowledge an edit even on shutdown.
 	r.tasks.Go(func() {
 		out, err := w.apply(ctx, edit)
+		if errors.Is(err, ErrSteerUnconfirmed) {
+			out = unconfirmedEdit
+		}
 		result := map[string]any{"done": true, "applied": err == nil, "steer_outcome": string(out)}
 		for range 3 {
 			if db.Session(&gorm.Session{}).Updates(result).Error == nil {

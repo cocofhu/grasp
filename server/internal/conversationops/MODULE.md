@@ -80,9 +80,11 @@ the details alone. A confirmed deletion ends subscriptions with a terminal
 queue snapshot. A failed read leaves the observer running.
 It skips storage reads while a local pump is running
 and stops after the last viewer leaves. Only the worker can replay agent output
-or commit an edit. A peer forwards reorder, withdrawal and steer requests
+or commit an edit. A peer forwards new inputs, close, reorder, withdrawal and steer requests
 to the active worker through the queue store. A replaced or unreachable
 worker gives the caller a conflict and the browser refreshes its view.
+
+The executing worker checks the original chat version and workspace lock when admitting a peer input. Close and startup cleanup preserve a live reply writer until it commits its terminal state.
 
 An inline steer must respect the recorded handoff prompt before admission.
 A conflict leaves no waiter or request receipt. Permanent deletion and

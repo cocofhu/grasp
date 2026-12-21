@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/rs/zerolog/log"
+
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
@@ -71,7 +74,13 @@ func (c *conversationChat) onAcp(raw json.RawMessage) {
 	c.mu.Lock()
 	c.reply.Add(raw)
 	c.events.Add(raw)
+	target := c.turnID
 	c.mu.Unlock()
+	if item := gateway.DeliveredSteer(raw, target); item != "" {
+		if err := c.svc.runtime.PendingStore().ConfirmSteer(c.id, item); err != nil {
+			log.Warn().Err(err).Str("session", c.id).Msg("conversation: record steer delivery")
+		}
+	}
 	c.stream.Acp(raw)
 }
 

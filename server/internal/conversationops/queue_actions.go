@@ -73,6 +73,8 @@ func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueu
 		out, err = q.Pending.ForwardEdit(ctx, id, action, ids)
 	}
 	switch {
+	case errors.Is(err, turnqueue.ErrSteerUnconfirmed):
+		return turnqueue.SteerOutcomeUnset, apperr.Wrap(err, http.StatusConflict, apperr.SteerDeliveryUnknown, "steer delivery could not be confirmed", nil)
 	case errors.Is(err, turnqueue.ErrItemActive):
 		return turnqueue.SteerOutcomeNext, nil
 	case errors.Is(err, turnqueue.ErrNotFound) && action != turnqueue.EditReorder:

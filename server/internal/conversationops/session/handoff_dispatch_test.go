@@ -211,8 +211,17 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	if n, active := pendingTurnCount(t, restarted, id); n != 1 || active != 1 || len(before.seen()) != 0 {
 		t.Fatalf("stale dispatch %v, remaining %d/%d", before.seen(), n, active)
 	}
-	if _, err := old.SendWithReferences(id, source.UserID, "must not replace winner", nil, nil); err == nil {
-		t.Fatal("old controller overwrote the winning controller's active turn")
+	// A retired controller can append to the new owner's queue. It cannot
+	// replace the winning turn or dispatch the input locally.
+	if _, err := old.SendWithReferences(id, source.UserID, "must not replace winner", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	view := restarted.findQueue(id).View()
+	if len(view.Pending) != 1 || view.Pending[0].Text != "must not replace winner" || len(before.seen()) != 0 {
+		t.Fatal("input was not appended to the winning controller's queue")
+	}
+	if err := old.RemoveQueued(id, source.UserID, view.Pending[0].ID); err != nil {
+		t.Fatal(err)
 	}
 	resumed()
 	waitFor(t, "winner completed", restarted.findQueue(id).Idle)

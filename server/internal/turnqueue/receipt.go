@@ -66,6 +66,17 @@ func (r *joinedReceipt) flush(tx *gorm.DB, id string) error {
 	return nil
 }
 
+// ConfirmSteer handles a live or replayed user_steer. The input UUID is
+// unique within the session. A late event cannot replace a settled decision.
+func (p *PendingStore) ConfirmSteer(sessionID, turnID string) error {
+	if !p.enabled() {
+		return nil
+	}
+	return p.db.Model(&turnqueueschema.ChatReceipt{}).
+		Where("session_id = ? AND turn_id = ? AND steer_outcome = ?", sessionID, turnID, "").
+		UpdateColumn("steer_outcome", string(SteerOutcomeJoined)).Error
+}
+
 // SaveSteerReceipt completes the existing admission. A lost write response
 // may require repeating the same update, never another delivery to the agent.
 func (p *PendingStore) SaveSteerReceipt(ctx context.Context, sessionID, requestID, turnID string, result SteerOutcome) error {

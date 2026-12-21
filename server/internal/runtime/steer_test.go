@@ -21,8 +21,8 @@ func TestSteerResult(t *testing.T) {
 		{gateway.SteerUnsupported, nil, turnqueue.SteerRejected},
 		{gateway.SteerDeclined, nil, turnqueue.SteerDeclined},
 		{gateway.SteerFailed, boom, turnqueue.SteerDeclined},
-		{gateway.SteerDelivered, boom, turnqueue.SteerDeclined},
-		{"", context.DeadlineExceeded, turnqueue.SteerDeclined},
+		{gateway.SteerDelivered, boom, turnqueue.SteerUnconfirmed},
+		{"", context.DeadlineExceeded, turnqueue.SteerUnconfirmed},
 	} {
 		if got := SteerResult(tc.status, tc.err); got != tc.want {
 			t.Errorf("SteerResult(%q, %v) = %v, want %v", tc.status, tc.err, got, tc.want)

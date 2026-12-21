@@ -16,6 +16,8 @@ Each submission receipt identifies a turn by its session and client request ID. 
 
 The owning Server stops its shared edit poller before storage shutdown. It waits for accepted edits to settle outside the queue and registration locks. A client disconnect cannot cancel delivery. If shutdown interrupts a claimed steer before an answer arrives, preserve the intent for recovery and report the edit as unconfirmed. A confirmed join still commits.
 
+The bridge steer ID identifies the target operation and queued input. A matching live or replayed delivery event confirms the receipt even when the acknowledgement was lost. An ambiguous disconnect never promotes the input to a new turn.
+
 For an inline steer accepted by the running agent, the queue writer saves the decision in the same transaction that removes the waiter. The next queue edit carries the same decision if the transaction fails. The submitter also checks or saves the outcome independently of the HTTP connection. A duplicate waits briefly for the original result. An unresolved input still in the queue returns a retryable error. If recovery has retired the input without a confirmed outcome, the caller gets `steer_delivery_unknown` and the server never repeats the delivery.
 
 ## Owned tables
@@ -60,9 +62,9 @@ Pending turn revisions and queue ordering are shared across reconnects. Cancella
 
 ## In-process state
 
-Per-session workers and replay buffers use the existing queue and stream locks. Each controller shares one poller among active workers. It reads edit requests only for claims with waiters.
+Per-session workers and replay buffers use the existing queue and stream locks. Each controller shares one poller among active workers. It checks active claims even when the only item is the running prompt, so a peer can append an input or close a session.
 
-A remote edit contains only queue IDs, the operation and the active claim. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
+A remote edit contains the operation, the active claim and IDs. An append sends an immutable object reference for the prepared input. The owner reconstructs the admission guard and commits the waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
 
 ## Tests
 
