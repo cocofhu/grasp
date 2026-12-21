@@ -362,9 +362,9 @@ type SandboxConfig struct {
 	// ends a turn that has shown no output, CPU or IO for this long (after one
 	// resume). 0 = default 1200. The settings page can override it at runtime.
 	ChatIdleTimeoutSeconds int `yaml:"chat_idle_timeout_seconds"`
-	// CreateTimeoutSeconds bounds how long approving waits for the gateway to
+	// CreateTimeoutSeconds bounds how long grasp waits for the gateway to
 	// report a running sandbox (cold-start: image pull + PVC attach + git clone
-	// + boot). Must stay >= the gateway's FinalizeTimeout, else approving gives
+	// + boot). Must stay >= the gateway's FinalizeTimeout, else grasp gives
 	// up before provisioning finishes. 0 = default 1200 (20 min).
 	CreateTimeoutSeconds int `yaml:"sandbox_create_timeout_seconds"`
 	// IdleTTLMinutes is how long after the last model turn ended an E2B sandbox

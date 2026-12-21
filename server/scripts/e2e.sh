@@ -2,7 +2,7 @@
 # Local runner for the real-sandbox end-to-end tests.
 #
 # These are the GRASP_LIVE-gated tests in internal/runtime/: they launch a
-# real approving-sandbox container via Docker, drive the Cursor agent over ACP, and
+# real universal-sandbox container via Docker, drive the Cursor agent over ACP, and
 # assert the declared `produces` file is harvested back. The default `go test`
 # run stays credential-free on the mock provider; this script opts into the
 # live path. It mirrors the CI `server:e2e` job (see .github/workflows/ci-server.yml) but talks
@@ -10,7 +10,7 @@
 #
 # Usage:
 #   GRASP_CURSOR_API_KEY=crsr_xxx server/scripts/e2e.sh
-#   GRASP_CURSOR_API_KEY=crsr_xxx SANDBOX_IMAGE=approving-sandbox:dev \
+#   GRASP_CURSOR_API_KEY=crsr_xxx SANDBOX_IMAGE=universal-sandbox:local \
 #     server/scripts/e2e.sh -run TestCursorLiveRunAgent
 #
 # Any extra args are passed straight through to `go test`.
@@ -30,7 +30,7 @@ docker info >/dev/null 2>&1 || fail "docker daemon is not reachable (is Docker r
 
 # The Runner selected by GRASP_SANDBOX_DEFAULT_RUNNER owns the image (SBGW_DOCKER_IMAGE).
 # SANDBOX_IMAGE only pre-pulls the image that Runner is configured with.
-SANDBOX_IMAGE="${SANDBOX_IMAGE:-approving-sandbox:dev}"
+SANDBOX_IMAGE="${SANDBOX_IMAGE:-universal-sandbox:local}"
 export GRASP_LIVE=1
 
 if ! docker image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1; then

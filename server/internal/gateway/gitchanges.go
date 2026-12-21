@@ -10,7 +10,7 @@ import (
 
 // GitChanges computes a VCS-neutral change report for a single git working
 // tree at dir, entirely over the SSH data plane (no in-sandbox HTTP service).
-// It replaces the universal-sandbox's missing GET /api/changes: approving runs
+// It replaces the universal-sandbox's missing GET /api/changes: grasp runs
 // git itself via one batched shell script and parses the result. ok=false when
 // dir is not a git repository. Best-effort: a partial/empty report degrades
 // gracefully rather than failing the caller.

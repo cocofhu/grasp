@@ -41,12 +41,10 @@ const (
 
 func main() {
 	logging.Setup()
-	// Capture termination before startup can expose readiness. Recovery may
-	// still be running when the first signal arrives; keep it buffered for the
-	// existing drain path once all shutdown dependencies have been initialized.
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
-	defer signal.Stop(quit)
+	// A signal during runner discovery must interrupt the wait before any
+	// reconciliation starts. Later signals take the normal drain path.
+	process, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stopSignals()
 
 	cfg, cfgPath, setupCode := loadServerConfig(os.Args[1:])
 	if setupCode {
@@ -55,6 +53,10 @@ func main() {
 		}
 		return
 	}
+	runServer(process, cfg, cfgPath)
+}
+
+func runServer(process context.Context, cfg *config.Config, cfgPath string) {
 	db := openServerDatabase(cfg)
 	defer func() { _ = database.Close(db) }()
 	authModule := identity.NewAuth(db, config.GetConfig)
@@ -73,6 +75,18 @@ func main() {
 	port := strconv.Itoa(cfg.Server.Port)
 	var app atomic.Pointer[http.Handler]
 	srv := serveMachineLinks(cfg, sbxGateway, &app, port)
+	err = waitSandboxGatewayReady(process, cfg, sbxGateway)
+	if process.Err() != nil {
+		_ = srv.Close()
+		gatewayTimers.Stop()
+		authModule.Stop()
+		log.Info().Msg("shutdown during runner discovery")
+		return
+	}
+	if err != nil {
+		log.Fatal().Err(err).Msg("runner unavailable before startup reconciliation")
+	}
+	go logSandboxGatewayEnvironment(process, sbxGateway)
 
 	configureKeySource(cfg)
 
@@ -119,8 +133,8 @@ func main() {
 	})
 	conversationRecovery.Start(sweeperCtx)
 
-	sig := <-quit
-	log.Info().Str("signal", sig.String()).Msg("signal received")
+	<-process.Done()
+	log.Info().Str("signal", context.Cause(process).Error()).Msg("signal received")
 
 	coord.BeginDraining()
 	log.Info().Msg("drain started")
@@ -184,8 +198,6 @@ func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, ap
 		log.Fatal().Err(err).Msg("start machine link HTTPS")
 	}
 	serveHTTP(srv, port)
-	waitSandboxGatewayReady(cfg, sbxGateway)
-	go logSandboxGatewayEnvironment(sbxGateway)
 	return srv
 }
 
@@ -252,18 +264,16 @@ func serveHTTP(srv *http.Server, port string) {
 	}()
 }
 
-func waitSandboxGatewayReady(cfg *config.Config, gw *gateway.GatewayClient) {
-	ctx, cancel := context.WithTimeout(context.Background(), cfg.SandboxCreateTimeout())
+func waitSandboxGatewayReady(parent context.Context, cfg *config.Config, gw *gateway.GatewayClient) error {
+	ctx, cancel := context.WithTimeout(parent, cfg.SandboxCreateTimeout())
 	defer cancel()
-	if err := gw.WaitTransportReady(ctx); err != nil {
-		log.Fatal().Err(err).Msg("runner unavailable before startup reconciliation")
-	}
+	return gw.WaitTransportReady(ctx)
 }
 
 // logSandboxGatewayEnvironment reports the image the gateway owns, since it is
 // no longer part of the Grasp configuration. Failure is informational only.
-func logSandboxGatewayEnvironment(gw *gateway.GatewayClient) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func logSandboxGatewayEnvironment(parent context.Context, gw *gateway.GatewayClient) {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	defer gw.DiscoverDrivers(ctx)
 	info, err := gw.Capabilities(ctx)

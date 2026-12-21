@@ -75,7 +75,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 		password := uuid.NewString()
 		sb, err := h.Sbx.Manager().Create(c.Request.Context(), gateway.Spec{
 			Env:    map[string]string{gateway.BridgePasswordEnv: password},
-			Labels: map[string]string{"approving.doctor": "true"},
+			Labels: map[string]string{"grasp.doctor": "true"},
 		})
 		if err != nil {
 			writeErrorStatus(c, http.StatusBadGateway, err)

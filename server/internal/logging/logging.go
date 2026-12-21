@@ -38,7 +38,7 @@ func Setup() zerolog.Logger {
 	} else {
 		lg = zerolog.New(os.Stdout).With().Timestamp().Logger()
 	}
-	lg = lg.With().Str("svc", "approving").Logger()
+	lg = lg.With().Str("svc", "grasp").Logger()
 	zerolog.DefaultContextLogger = &lg
 	return lg
 }

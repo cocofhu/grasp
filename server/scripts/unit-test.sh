@@ -9,7 +9,7 @@ export GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"
 export GOSUMDB="${GOSUMDB:-sum.golang.google.cn}"
 
 echo "==> warm CGO sqlite (database package)"
-go test -c -o /tmp/approving-database.test ./internal/database/
+go test -c -o /tmp/grasp-database.test ./internal/database/
 
 TIMEOUT="${TEST_TIMEOUT:-20m}"
 echo "==> go test ./... -count=1 -timeout ${TIMEOUT}"
