@@ -4,7 +4,7 @@ navTitle: Runner 与预览
 description: 配置 Runner 资源池、后端驱动与预览暴露策略，并排查沙箱启动与网络连通性问题。
 section: deploy
 order: 30
-keywords: [Gateway, 网关, preview, 预览, Runner, Runtime, subdomain, E2B, healthz]
+keywords: [Gateway, 网关, preview, 预览, Runner, Runtime, subdomain, E2B, healthcheck]
 ---
 
 ## 连接 Runner {#connect}
@@ -28,3 +28,5 @@ Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。�
 ## 排查启动异常 {#diagnose}
 
 在 Runner 服务环境执行 `sandbox-gateway -healthcheck`，再查看 Server 的 `/api/health`。如果资源已创建但项目没有就绪，检查沙箱内到 Server 的路由、证书信任和运行包下载。恢复时请成套使用原资源池密钥和数据库。
+
+任一资源池可用时 Server 即可启动。离线池里的项目仍保留原绑定，实时状态暂时未知。新建沙箱失败时，请先检查默认池。Server 不会自动改用其他池。

@@ -39,15 +39,18 @@ keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, M
 Server、Runner 和 Runtime 包使用同一提交构建，首次部署使用独立存储。为每个资源池在 `sandbox.runners` 中填写唯一的 `id` 和 `api_key_env`。默认池 `local` 使用 `GRASP_RUNNER_SECRET`。多个资源池时，使用 `sandbox.default_runner` 指定新建沙箱的资源池。已有项目保持原绑定。
 
 Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须同时允许 Runner 与沙箱访问。
+
+任一已配置的 Runner 通过能力探测后，Server 即可启动对账。离线池中的沙箱显示状态未知，其他池继续服务已有项目。默认池离线时，新建项目环境会失败，请在该池恢复后重试。尚未确认的创建请求仍占用配额，直到找到对应实例或所有资源池都返回完整清单。
+
 ## 镜像与运行时包 {#runtime-bundle}
 
 镜像只放环境，Grasp 的逻辑放在运行时包里，随 Grasp 服务一起发布：
 
 - **新沙箱**在创建时按 `GRASP_RUNTIME_URL` 下载运行时包。没有这个地址时容器直接退出，所以镜像不能脱离 Grasp 单独运行。
-- **运行中的沙箱**在每次被使用时比对版本，不一致就经 SSH 推送新包，并在空闲时重启 `backend`。凭据、克隆仓库这类只在启动时执行一次的步骤不会重跑，相关改动只对新沙箱生效。
+- **运行中的沙箱**保留已安装的 Runtime。要加载新包，请新建或冷重建沙箱。恢复 E2B 快照时可能仍使用保存快照时的版本。
 - **兼容性**由镜像能力等级 `IMAGE_LEVEL` 保证。运行时包声明所需的最低等级，镜像不够时启动失败并提示重建镜像。
 
-因此，只有系统软件、Agent CLI、工具链、code-server 或 sshd 变化时才需要更新镜像。升级时先升级 Grasp 服务，再升级沙箱镜像。
+Server、Runner 和运行时包应使用同一提交构建。系统软件、Agent CLI、工具链、code-server、sshd 或引导脚本变化时，请同步更新镜像。
 
 ## 数据存放 {#data}
 

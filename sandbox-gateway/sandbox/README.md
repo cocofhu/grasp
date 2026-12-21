@@ -23,7 +23,7 @@ Grasp 的逻辑——`startup.sh` 等脚本、`backend` 和 `web/`——打成**
   **没有 `GRASP_RUNTIME_URL` 时容器直接失败退出**：镜像不能脱离 Grasp 单独运行。
 - 运行时随新建或冷恢复的沙箱加载。Runner 管理资源，Runtime 主动向 Server 注册。
 - 兼容性：镜像写入 `/etc/grasp-image-level`（来自 `IMAGE_LEVEL`），运行时包 MANIFEST 带 `min_image`。镜像版本不够时 bootstrap 退出码 4，
-  日志提示“请重建沙箱镜像”；Grasp 对这类沙箱不再推送。服务端与镜像一起发布，不支持不带 bootstrap 的镜像。
+  日志提示“请重建沙箱镜像”。服务端与镜像一起发布，不支持不带 bootstrap 的镜像。
 
 `grasp-bootstrap.sh` 子命令（`fetch` / `install-stdin` / `version`）与退出码（0 成功 · 1 失败 · 2 用法错误 · 4 镜像版本不够）是与 Grasp 服务端的契约，
 改动它们必须同时给 `IMAGE_LEVEL` 加 1。什么时候需要重建镜像：只有系统软件、Agent CLI、工具链、code-server、sshd 或 `grasp-bootstrap.sh` 变了才需要；
@@ -39,7 +39,7 @@ Grasp 在同一条经过认证的 SSH 连接中安装辅助文件、文件权限
 辅助工具安装失败仍按原有方式降级，后续连接可以重试。
 
 这些改动只使用镜像已有的软件，随服务端运行时包发布，不需要重建环境模板或提高 `IMAGE_LEVEL`。
-SSH 启动配置属于 `startup.sh` 的一次性步骤，只对新建或重新执行启动流程的沙箱生效；单独热更新后台运行时不会重跑这个步骤。
+SSH 启动配置属于 `startup.sh` 的一次性步骤，只对新建或重新执行启动流程的沙箱生效。升级服务端后，运行中的沙箱仍保留已有版本。
 
 ### Conversation 沙箱停止后的恢复
 

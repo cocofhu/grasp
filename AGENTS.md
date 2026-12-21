@@ -276,8 +276,8 @@ ROOT="$PWD/.."   # if cwd is sandbox-gateway; else set to repo root
 ## Sandbox image and runtime bundle (沙箱镜像与运行时包)
 
 The sandbox image is environment only; Grasp's in-sandbox logic ships as a
-runtime bundle served by the server (`GRASP_RUNTIME_URL` at create, SSH push to
-running sandboxes). Details: `sandbox-gateway/sandbox/README.md`.
+runtime bundle served by the server through `GRASP_RUNTIME_URL` when creating
+or cold-recreating a sandbox. Running sandboxes keep their installed Runtime. Details: `sandbox-gateway/sandbox/README.md`.
 
 1. Logic changes (sandbox `scripts/`, `cmd/`, `internal/`, `web/`, page scripts)
    go into the runtime bundle: release the server. Do not rebuild the image for them.

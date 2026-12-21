@@ -16,6 +16,10 @@ None.
 
 ## Public API
 
+[Inventory](runner_inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
+
+[Input publication](project_inputs.go) owns the short-lived bundles and their revocation during project creation and recovery. [Repository inputs](repository_env.go) prepare the checkout environment independently of connection management.
+
 [Spec.ForProject, OpenChat and CloseChat](project_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. The [configuration entry point](config_home.go) supplies the host base directory. The [builder](confighome/builder.go) stages user files and authorized MCP transports for the selected provider. [SSH synchronization](config_home_sync.go) transfers the tree to a remote guest.
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.

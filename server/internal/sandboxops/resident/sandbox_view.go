@@ -129,8 +129,8 @@ func (s *Service) EnsureRunningByName(ctx context.Context, name string) error {
 	return s.resumeForAccess(ctx, row)
 }
 
-// List observes all managed sandboxes in one gateway request. An unavailable
-// gateway leaves the saved project list readable with unknown live status.
+// List observes each pool once. A failed observation leaves that pool's
+// saved projects visible with unknown live status.
 func (s *Service) List(ctx context.Context) ([]sandboxapi.View, error) {
 	rows, err := sandboxrecords.NewRecords(s.db).List()
 	if err != nil {

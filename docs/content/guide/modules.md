@@ -109,8 +109,8 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 | 包 | 职责 |
 | --- | --- |
-| `gateway` | 控制面调用网关、WSP 和 SSH 的客户端 |
-| `previewexpose` | 计算应用预览暴露策略，包括直连、通配子域名反向代理和关闭 |
+| `gateway` | 管理 Runner 资源池，通过 Runtime 访问项目服务 |
+| `previewexpose` | 配置通配子域名预览或关闭独立域名预览 |
 | `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
 | `models` | 提供图片、用量等共享值类型。业务表由各模块定义 |
 | `worktree` | 定义 Git 签出、校验、合并、移除与快照接口 |
@@ -120,17 +120,17 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | `config` | YAML 配置与热加载，优先级为环境变量、配置文件、代码默认值 |
 | `logging`、`shutdown`、`textutil`、`version` | JSON 日志、排空状态、脱敏与截断、版本号 |
 
-`acpchunk` 负责处理 ACP 数据帧。网关客户端位于 `internal/gateway`。
+`acpchunk` 负责处理 ACP 数据帧。Runner 客户端位于 `internal/gateway`。
 
 #### 沙箱客户端 {#server-sandbox}
 
 | 文件 | 作用 |
 | --- | --- |
-| `manager.go` | `Manager` 通过 sandbox-gateway 创建和销毁沙箱，定义沙箱规格、仓库和 Git 凭据 |
-| `gateway.go`、`gateway_connections.go` | 网关客户端和命名连接。已有沙箱的 ID 记录所属连接，修改默认网关不会改变它们的绑定 |
+| `manager.go`、`project_inputs.go`、`repository_env.go` | 通过 Runner 分配项目资源，准备启动包和仓库参数 |
+| `gateway.go`、`gateway_connections.go`、`runner_inventory.go` | 解析资源池并区分各池的清单是否完整。修改默认池后，已有沙箱保持原绑定 |
 | `gateway_bridge.go` | 把本地客户端连接转接到 Runtime 具名流 |
 | `acp/` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
-| `ssh.go`、`runtime_ensure.go` | SSH 连接；检查运行中的沙箱的运行时包版本，不一致时推送并按需重启服务 |
+| `ssh.go`、`runtime_bundle.go` | 建立 SSH 连接，为新建或冷重建的沙箱加载运行时包 |
 | `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
 | `workspace_archive.go` | 以 gzip tar 流式归档和恢复工作区，排除可重建的依赖和缓存目录 |
 | `idle_activity.go`、`memory_trim.go` | 判断沙箱内是否仍有模型回合在执行，用于空闲回收；E2B 空闲内存归还 |
@@ -160,7 +160,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | 加一种 @ 引用来源 | 在 `plugins/reference/server/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `plugins.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
-| 加一种沙箱云厂商 | 见[扩展点约定](#seams)。按现有网关契约实现适配网关，或在独立的网关 Go 模块实现 `driver.Driver`。 |
+| 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
 | 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
 | 加一种代码托管实现 | 在 `codehosting/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/codehosting/api/SEAM.md) |
 | 加一个对话命令 | `chatcmd`。 |
@@ -182,13 +182,13 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 | 包 | 职责 |
 | --- | --- |
-| `api` | 路由、Bearer key 中间件和处理函数。`connect.go` 实现带鉴权的 v2 TCP 数据通道 |
-| `service` | 沙箱生命周期：创建、停止、启动、重装、销毁。启动时对账已有沙箱；建立数据连接时重新解析当前端点，不依赖保存过的地址 |
+| `api` | 通过 Runner 已认证的控制连接处理沙箱生命周期请求 |
+| `service` | 启动时对账已有沙箱，通过所选驱动创建、停止、恢复、重装和删除沙箱 |
 | `driver` | `Driver` 接口（创建、启动、停止、销毁、重装、查询等）及 `docker`、`kubernetes`、`e2b` 三种实现，另有测试用的 `fake` |
 | `store`、`database`、`models` | 沙箱记录和创建规格。数据库默认 SQLite，也支持 MySQL 和 PostgreSQL |
 | `config` | 配置文件、环境变量、资源默认值与校验 |
 
-配置项见[网关参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。
+配置项见[Runner 参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。
 
 ## 沙箱内 backend 与运行时 {#sandbox}
 

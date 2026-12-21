@@ -1,19 +1,8 @@
-# 本地源码开发环境:gateway + 后端(go run,源码挂载)+ 前端(Vite dev server,HMR)。
-# 默认一键启动请用 GHCR 发布栈: `./start.sh -d` (compose.release.yaml)。
-# 本文件仅给源码开发: `./start.sh dev -d` 或 `HOST_REPO_DIR=$PWD docker compose up --build`。
-#
-# 为什么后端用 network_mode: host(仅 Linux 宿主验证过):
-#      这些 loopback 端口(ACP WebSocket、SSH 数据面),必须与宿主共享网络。
-#   2. 前端 vite dev server 默认代理 /api 到 http://localhost:8080,
-#      同样共享 host 网络后无需再配 host.docker.internal / 端口映射。
-# Mac/Windows(Docker Desktop)不支持真正的 host 网络,请改回桥接网络 +
-# 端口映射,并把 GRASP_SANDBOX_WORK_DIR 等路径相应调整。
-#
-# 后端不再直连 Docker——沙箱全部由 sandbox-gateway 创建/管理(见 server/internal/
-# sandbox/gateway.go)。但 ConfigHome(rules/skills + mcp.json)仍是一个宿主目录,
-# 由网关的 docker 驱动 bind-mount 进沙箱,因此它在后端容器内外必须是*完全相同的
-# 绝对路径*(网关的宿主 dockerd 按该路径在宿主文件系统上解析挂载源)。为此下面把
-# ${HOST_REPO_DIR}/.devdata/sandbox-home(GRASP_SANDBOX_WORK_DIR)原样挂到自身。
+# 本地源码开发请在仓库根目录运行 ./start.sh dev -d。
+# 脚本准备 Runner 的池密钥、TLS 证书和 Runtime 包。发布版用 ./start.sh -d。
+# Server 和 Runner 在 Linux 上使用主机网络。Runner 与项目 Runtime 分别通过
+# HTTPS 地址连接 Server。前端开发服务器代理本机的 8080 端口。
+# GRASP_SANDBOX_WORK_DIR 保存 Server 准备的配置文件。
 
 services:
   server:
@@ -63,7 +52,7 @@ services:
       - ./.devdata/db:/data
       - go-mod-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
-      # ConfigHome 宿主目录,与宿主保持同一绝对路径供网关 bind-mount,见上方说明。
+      # 让 Server 在容器重建后仍能找到项目配置。
       - ${HOST_REPO_DIR}/.devdata/sandbox-home:${HOST_REPO_DIR}/.devdata/sandbox-home
     restart: unless-stopped
 
@@ -87,12 +76,17 @@ services:
       SBGW_DRIVER: docker
       # 留空则用 config.local.yaml 的 docker.image(universal-sandbox:local)。
       SBGW_DOCKER_IMAGE: ${GRASP_GATEWAY_SANDBOX_IMAGE:-}
-      # Default local-demo Bearer; overrides empty auth.apiKeys in config.local.yaml.
     volumes:
       - "./.devdata/link-tls/tls.crt:/runner.crt:ro"
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
       - gateway-data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 10s
     restart: unless-stopped
 
   web:

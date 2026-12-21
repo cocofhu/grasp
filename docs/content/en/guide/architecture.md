@@ -39,15 +39,18 @@ Allow WebSocket upgrades at `/_grasp/runner` and `/_grasp/runtime` before applic
 Build Grasp Server, Runner and the Runtime bundle from one revision. Give each pool a stable ID in `sandbox.runners` and an independent secret via `api_key_env`. The default pool is `local` using `GRASP_RUNNER_SECRET`. When there is more than one pool, set `sandbox.default_runner`. Existing allocations keep their pool.
 
 On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a reachable HTTPS origin as `GRASP_RUNNER_SERVERS`. Both Runner and the projects need access to this origin. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
+
+Server starts reconciliation when any configured Runner answers the capability probe. An offline pool reports unknown live status. The other pools keep serving their projects. If the default pool is offline, restore it before retrying a new allocation. An unconfirmed allocation keeps its quota until the responsible pool is known or every pool has returned a full inventory.
+
 ## Image and runtime bundle {#runtime-bundle}
 
 The image holds only the environment. Grasp's logic ships in the runtime bundle, released with the Grasp server:
 
 - **New sandboxes** download the bundle from `GRASP_RUNTIME_URL` at creation. Without that URL the container exits, so the image cannot run without Grasp.
-- **Running sandboxes** compare versions each time they are used. On a mismatch, Grasp pushes the new bundle over SSH and restarts `backend` once it is idle. One-time startup steps such as credentials and cloning do not rerun, so those changes only reach new sandboxes.
+- **Running sandboxes** keep their installed Runtime. Create a sandbox or perform a cold recreation to load a new bundle. Resuming an E2B snapshot may restore the previous version.
 - **Compatibility** is tracked by the image capability level `IMAGE_LEVEL`. The bundle declares the minimum level it needs; an older image fails to start and asks for a rebuild.
 
-As a result, the image only needs updating when system packages, agent CLIs, toolchains, code-server or sshd change. Upgrade the Grasp server first, then the sandbox image.
+Build Server, Runner and the bundle from the same revision. Update the image when the system packages, Agent CLIs, toolchain, code-server, sshd or bootstrap script change.
 
 ## Where data lives {#data}
 

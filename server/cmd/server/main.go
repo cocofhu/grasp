@@ -192,8 +192,8 @@ func main() {
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
 	injectStore := gateway.NewBundleStore()
-	// Grasp's in-sandbox runtime (scripts + backend), served
-	// to new sandboxes at start and pushed to running ones (EnsureRuntime).
+	// New and cold-recreated guests fetch the bundled scripts and backend.
+	// Running guests keep their installed Runtime.
 	runtimeBundle := gateway.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
 	if _, _, err := runtimeBundle.Current(); err != nil {
 		log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")

@@ -55,7 +55,7 @@ The code lives in `server/`: a Go service using Gin for HTTP and GORM for data a
 | `share` | Issues one-time tickets for the signed-in preview drawer and manages embedded sessions |
 | `sshgateway` | SSH entry for local IDEs. The `sbx-<id>` user name selects the sandbox and registered public keys authenticate |
 | `browser` | Sandbox desktop preview: dials the sandbox CDP (`9222`) for pick and navigate, and streams websockify (`6080`) to the UI through noVNC |
-| `previewexpose` | Decides per gateway connection how app previews reach browsers: direct, wildcard-subdomain reverse proxy, or off |
+| `previewexpose` | Configure a wildcard preview domain or disable separate preview domains |
 
 ### Orchestration and sessions {#server-orchestration}
 
@@ -79,20 +79,20 @@ The `repositories` module stores Git repository settings. The `projects` module 
 
 | Package | Responsibility |
 | --- | --- |
-| `gateway` | Connects the server to the sandbox gateway, WSP and SSH |
+| `gateway` | Manage Runner pools and connect to project services through Runtime |
 | `worktree` | Defines the operations available to a checkout lease or a Git snapshot reader |
 | `changes` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
 | `sandboxops/archive` | Stores compressed workspace archives locally or in an S3-compatible bucket for sandbox recovery |
 
-The gateway client lives in `internal/gateway`.
+The Runner client lives in `internal/gateway`.
 
 | File | Role |
 | --- | --- |
-| `manager.go` | `Manager` creates and destroys sandboxes through sandbox-gateway and defines sandbox specs, repositories and Git credentials |
-| `gateway.go`, `gateway_connections.go` | Gateway client and named connections. Existing sandbox IDs record their connection, so changing the default gateway leaves them bound where they were |
+| `manager.go`, `project_inputs.go`, `repository_env.go` | Allocate project resources through Runner and prepare bootstrap bundles and repository settings |
+| `gateway.go`, `gateway_connections.go`, `runner_inventory.go` | Resolve Runner pools and track the completeness of each inventory. Existing sandboxes retain their pool when the default changes |
 | `gateway_bridge.go` | Adapts local clients to Runtime streams |
 | `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
-| `ssh.go`, `runtime_ensure.go` | SSH connections; checks the runtime bundle version of running sandboxes and pushes updates, restarting services as needed |
+| `ssh.go`, `runtime_bundle.go` | Open SSH sessions and load bundles for newly created or cold-recreated sandboxes |
 | `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
 | `workspace_archive.go` | Streams workspace archives and restores as gzip tar, excluding regenerable dependency and cache directories |
 | `idle_activity.go`, `memory_trim.go` | Tells whether a model turn is still running in the sandbox, for idle reclaim; returns idle memory on E2B |
@@ -131,7 +131,7 @@ The gateway client lives in `internal/gateway`.
 | Add an @ reference source | Register the source in `plugins/reference/server/module.go` and `plugins/reference/web/source/index.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
 | Add a feature-level plugin | Give the feature a directory and `plugin.yaml` under `plugins/`, update `plugins.yaml`, and regenerate the registries. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
-| Add a sandbox provider | See the [seam conventions](#seams). Implement the existing gateway contract in an adapter gateway or implement `driver.Driver` in the separate gateway Go module. |
+| Add a sandbox provider | Implement `driver.Driver` in the Runner module. Keep the Server and Runtime protocols shared across drivers. |
 | Add a preview exposure strategy | Register the provider in `previewexpose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
 | Add a code hosting provider | Register the provider, credential key and delivery instructions in `codehosting/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/codehosting/api/SEAM.md) |
 
@@ -141,13 +141,13 @@ The code lives in `sandbox-gateway/gateway/`: a separate Go service, also built 
 
 | Package | Responsibility |
 | --- | --- |
-| `api` | Routes, bearer-key middleware and handlers. `connect.go` implements the authenticated v2 TCP data channel |
-| `service` | Sandbox lifecycle: create, stop, start, reinstall and destroy. Reconciles existing sandboxes on startup and resolves current endpoints for each data connection instead of trusting stored addresses |
+| `api` | Serve sandbox lifecycle requests over the authenticated Runner control connection |
+| `service` | Reconcile sandboxes at startup and use the selected driver to create, stop, resume, reinstall or delete them |
 | `driver` | The `Driver` interface (create, start, stop, destroy, reinstall, get and more) with `docker`, `kubernetes` and `e2b` implementations, plus `fake` for tests |
 | `store`, `database`, `models` | Sandbox records and creation specs. SQLite by default, with MySQL and PostgreSQL supported |
 | `config` | Configuration file, environment variables, resource defaults and validation |
 
-For settings, see [Gateway options](/en/help/gateway-reference/); for the interface, see the [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).
+See [Runner options](/en/help/gateway-reference/) and the [Runner control API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).
 
 ## In-sandbox backend and runtime {#sandbox}
 

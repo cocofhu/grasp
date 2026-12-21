@@ -142,7 +142,6 @@ function ideLayer(wrapper: VueWrapper) {
   return wrapper.find('[data-testid="sandbox-console-ide-pane"] [data-testid="hard-load-layer"]')
 }
 
-
 async function mountConsole(
   tabQuery?: string,
   opts?: { empty?: boolean; holdMeta?: boolean; sandbox?: Partial<SandboxView> },

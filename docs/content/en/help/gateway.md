@@ -4,7 +4,7 @@ navTitle: Runner and previews
 description: Configure Runner pools, backend drivers, and preview exposure policies, and diagnose sandbox startup issues.
 section: deploy
 order: 30
-keywords: [gateway, preview, Runner, Runtime, subdomain, E2B, healthz, sandbox]
+keywords: [gateway, preview, Runner, Runtime, subdomain, E2B, healthcheck, sandbox]
 ---
 
 ## Connect a Runner {#connect}
@@ -28,3 +28,5 @@ Allow WebSocket upgrades at `/_grasp/runner` and `/_grasp/runtime` before applic
 ## Startup diagnostics {#diagnose}
 
 Run `sandbox-gateway -healthcheck` in the Runner service. Check `/api/health` on Server. If allocation works but a project cannot start, check its runtime bundle, TLS trust and access to Server from inside the project. Restore the original pool credential and databases together.
+
+Server can start with a single available pool. An offline pool leaves its existing projects bound and their live status unknown. Check the default pool first if new allocations fail. Server never silently moves a project to another pool.

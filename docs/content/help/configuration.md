@@ -15,14 +15,14 @@ keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部
 | 模型、编码工具与推理参数 | 「设置 → 凭据 → 模型组」，再绑定至智能体 | 会话中切换从下一轮生效。 |
 | Git 仓库、克隆授权与提交身份 | 「设置 → 仓库」 | 沙箱下次启动或恢复时解析。 |
 | 沙箱容量、空闲回收、内存与 Agent 无活动超时 | 「设置 → 常规」 | 保存后由运行时应用，各字段时机见[常规设置](/help/settings/)。 |
-| 端口、数据库、用户与网关连接 | Grasp YAML 或服务端环境变量 | 修改后重启对应服务。 |
-| 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的沙箱网关 YAML | 重启网关后新建沙箱验证。 |
+| 端口、数据库、用户与 Runner 资源池 | Grasp YAML 或服务端环境变量 | 修改后重启对应服务。 |
+| 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的 Runner YAML | 重启 Runner 后新建沙箱验证。 |
 
-Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙箱网关通过 `-config` 或 `SBGW_CONFIG` 指定配置。每次部署需准备一份 Grasp 服务端配置和一份与目标后端匹配的网关配置。
+Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；Runner 通过 `-config` 或 `SBGW_CONFIG` 指定配置。在 Server 端登记各个资源池，再为每个 Runner 设置对应的驱动配置。
 
 ## 选择沙箱后端 {#backends}
 
-| 后端 | 适用场景 | 网关配置重点 |
+| 后端 | 适用场景 | Runner 配置重点 |
 | --- | --- | --- |
 | Docker | 本机演示或单机自托管 | 容器镜像、资源上限与网络；未设资源限制时共享宿主机 CPU 与内存。 |
 | Kubernetes | 复用现有集群调度沙箱 | 集群访问凭证、命名空间、调度策略、存储类与资源配额；默认每沙箱 `2` CPU、`4096` MiB 内存、`25` GiB 磁盘。 |
@@ -30,14 +30,14 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 按目标后端查阅对应部署教程：[Docker](/help/deploy-docker/) · [Kubernetes](/help/deploy-kubernetes/) · [E2B](/help/deploy-e2b/) · [公有云沙箱](/help/deploy-cloud/)。
 
-镜像与模板统一由沙箱网关管理。发布版 Compose 中的 `SANDBOX_IMAGE` 会映射到 Docker 网关镜像配置。Docker 与 Kubernetes 沙箱会持续运行至手动停止、关闭会话或取消运行；E2B 默认空闲回收时间为 `360` 分钟，详见[沙箱生命周期](/help/sandbox-lifecycle/)。
+Runner 管理沙箱镜像与模板。发布版 Compose 将 `SANDBOX_IMAGE` 传给 Docker Runner。关闭单个会话后，项目沙箱仍会保留。E2B 默认空闲回收时间为 `360` 分钟，详见[沙箱生命周期](/help/sandbox-lifecycle/)。
 
 ## 判断哪个值生效 {#precedence}
 
 - 服务端常规配置按 **进程环境变量 → YAML → 内置默认值** 解析。
 - 支持在「设置 → 常规」中编辑的字段按 **进程环境变量 → 界面保存值 → YAML → 内置默认值** 解析；设置了对应环境变量时会锁定界面字段。
 - Compose 根目录的 `.env` 仅向编排模板传参，服务进程通过 `environment` 或挂载的配置文件读取实际值；新增变量时请核对容器侧的注入映射。
-- Grasp 的内存覆盖默认为 `0`（跟随网关或模板规格）。若历史安装曾在界面保存过非零覆盖值，改回 `0` 后新建沙箱即恢复跟随网关配置。
+- Grasp 的内存覆盖默认为 `0`（跟随 Runner 或模板规格）。若历史安装曾在界面保存过非零覆盖值，改回 `0` 后新建沙箱即恢复跟随 Runner 配置。
 
 ## 区分四类时限 {#time-limits}
 
@@ -45,7 +45,7 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 | --- | --- |
 | `sandbox.idle_ttl_minutes`（默认 `360` 分钟） | E2B 沙箱在完整模型回合结束且队列为空后开始计时，到期后自动保存快照并回收。 |
 | `sandbox.chat_idle_timeout_seconds`（默认 `1200` 秒） | 对话回合执行期间持续无输出与无活动时，用于判定回合是否卡住。 |
-| `sandbox.sandbox_create_timeout_seconds`（默认 `1200` 秒） | 等待沙箱网关报告沙箱就绪（含冷启动初始化），需与网关的初始化超时（`server.finalizeTimeoutSeconds`）配合设置。 |
+| `sandbox.sandbox_create_timeout_seconds`（默认 `1200` 秒） | 等待 Runner 报告沙箱就绪（含冷启动初始化），需与 Runner 的初始化超时（`server.finalizeTimeoutSeconds`）配合设置。 |
 
 ## 凭据、入口与备份 {#secrets}
 
@@ -70,7 +70,7 @@ Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；沙
 
 ## 检查配置是否生效 {#verify}
 
-1. 分别访问 Grasp `/api/health` 与沙箱网关 `/healthz`，并核对启动日志中打印的后端类型与配置来源。
+1. 访问 Grasp 的 `/api/health`。在每个 Runner 容器内按服务配置执行 `/usr/local/bin/sandbox-gateway -healthcheck`。成功表示此 Runner 已连接至少一个 Server。再从启动日志核对资源池和驱动。
 2. 打开「设置 → 常规」，确认各项参数的生效值、配置来源与环境变量锁定状态。
-3. 使用目标 Agent 新建一个 会话，核对所连网关、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
-4. 如需查阅网关与沙箱内部完整参数，见[网关参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。
+3. 使用目标 Agent 新建会话，核对所连资源池、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
+4. 如需查阅 Runner 与沙箱内部完整参数，见[Runner 参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。

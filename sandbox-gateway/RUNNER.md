@@ -85,6 +85,21 @@ For local Docker use `./start.sh dev`. Without a TLS ingress, configure
 `tls.crt` and `tls.key`. Set `GRASP_RUNNER_CA_FILE` on Runner to a PEM file of
 trusted public certificates for private CAs. Only Server needs the private key.
 
+## Availability across pools
+
+Server starts reconciliation once one configured Runner answers its capability
+probe. New projects use the configured default pool. When it is offline, new
+allocations fail. Restore that pool before retrying. Other pools
+continue to serve their existing projects. An unavailable pool reports unknown
+live status. Its missing inventory cannot release reservations or retire local
+adapters. The server can adopt a confirmed allocation in an available pool.
+Unconfirmed creates without a pool-qualified ID retain their quota until they
+can be accounted for.
+
+Use the root `docker-compose.yml` through `./start.sh dev -d` for development
+and `compose.release.yaml` for published images. Both start the Runner with
+its pool ID, Server origin and secret.
+
 ## Network and lifecycle
 
 - Set one origin per Server replica. Both the Runner and every guest must
