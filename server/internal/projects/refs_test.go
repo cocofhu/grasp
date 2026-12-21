@@ -26,6 +26,26 @@ func TestBranchIdentitySurvivesSameNamedTags(t *testing.T) {
 	}
 }
 
+func TestFirstCheckoutWithStaleDefaultBranch(t *testing.T) {
+	for _, ref := range []string{"main", "", "missing"} {
+		t.Run("base="+ref, func(t *testing.T) {
+			f := newFixture(t)
+			f.repositories["web"].DefaultBranch = "old-default"
+			child := f.create(api.SpaceInput{Name: "Review", Branch: "feature",
+				Repos: []api.Pick{{RepositoryID: "web", BaseRef: ref}}})
+			if ref == "missing" {
+				if child.Ready || child.Repos[0].Error != "missingBase" {
+					t.Fatalf("invalid explicit base: %+v", child)
+				}
+				return
+			}
+			if !child.Ready || child.Repos[0].BaseSHA != f.git(f.path("", "web"), "rev-parse", "origin/main") {
+				t.Fatalf("checkout: %+v", child)
+			}
+		})
+	}
+}
+
 func TestDefaultBranchAndExplicitReferences(t *testing.T) {
 	f := newFixture(t, "web")
 	base := f.path("", "web")

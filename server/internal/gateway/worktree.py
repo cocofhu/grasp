@@ -80,10 +80,9 @@ def base_repo(row, allow_clone=False):
     require(re.fullmatch(r"[A-Za-z0-9._-]+", name) and name not in (".", "..", ".git", SPACES))
     repo = ROOT / name
     if allow_clone and not repo.exists() and not repo.is_symlink():
-        args = ["clone", "--quiet"]
-        if row["defaultBranch"]:
-            args += ["--branch", row["defaultBranch"]]
-        if git(ROOT, *args, "--", row["url"], str(repo), allow_failure=True) is None:
+        # Fetch the advertised refs first. A stale catalog default must not
+        # prevent start_commit from resolving an explicit base or main.
+        if git(ROOT, "clone", "--quiet", "--", row["url"], str(repo), allow_failure=True) is None:
             raise Failure("cloneFailed")
         for key in ("commitName", "commitEmail"):
             if row[key]:
@@ -232,8 +231,7 @@ def start_commit(row, source):
         name = row["defaultBranch"]
         if name and name != "main":
             candidates.extend(["refs/heads/" + name, "refs/remotes/origin/" + name])
-        elif not name:
-            candidates.append("refs/remotes/origin/HEAD")
+        candidates.append("refs/remotes/origin/HEAD")
     else:
         require(not ref.startswith("-") and "\x00" not in ref and
                 git(source, "check-ref-format", "--allow-onelevel", ref, allow_failure=True) is not None,
