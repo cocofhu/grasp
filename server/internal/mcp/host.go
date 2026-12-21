@@ -65,9 +65,8 @@ type Host struct {
 	scopes []ScopeSource
 	// When configured, session grants are refreshed from storage on every call.
 	activeSrc SessionSource
-	// The active preview registration for each session.
+	// Local registrations are used only when there is no shared store.
 	previewMem    map[string]PreviewPort
-	previewBase   string
 	previewExpose previewexposeapi.Selector
 	previewStore  PreviewStore
 	previewOps    PreviewSandboxOps

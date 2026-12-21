@@ -57,12 +57,12 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
 	}
-	endpoint := sandboxapi.ResidentEndpoint{Host: "current", ACPPort: 4321, CodeServerPort: 2222}
-	if changed, err := rows.ReconnectResident(row.ID, row.Name, "second", endpoint); err != nil || !changed {
+	services := sandboxapi.ResidentServices{ACP: true, IDE: true}
+	if changed, err := rows.ReconnectResident(row.ID, row.Name, "second", services); err != nil || !changed {
 		t.Fatalf("initial observation %t %v", changed, err)
 	}
-	if changed, err := rows.ReconnectResident(row.ID, row.Name, "stale", sandboxapi.ResidentEndpoint{}); err != nil || changed {
-		t.Fatalf("stale endpoint %t %v", changed, err)
+	if changed, err := rows.ReconnectResident(row.ID, row.Name, "stale", sandboxapi.ResidentServices{}); err != nil || changed {
+		t.Fatalf("stale services %t %v", changed, err)
 	}
 	if changed, err := rows.FailReconnect(row.ID, row.Name, "late error"); err != nil || changed {
 		t.Fatalf("stale error %t %v", changed, err)
@@ -71,11 +71,17 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 		t.Fatal("late pause overwrote the current guest")
 	}
 	current, err := rows.Get(row.ID)
-	if err != nil || current.Name != "second" || current.Host != endpoint.Host || current.ACPPort != endpoint.ACPPort || current.CodeServerPort != endpoint.CodeServerPort || current.Status != models.SandboxStatusRunning || current.Error != "" {
+	if err != nil || current.Name != "second" || current.SupportsACP != services.ACP || current.SupportsIDE != services.IDE || current.Status != models.SandboxStatusRunning || current.Error != "" {
 		t.Fatalf("current guest changed after late observation: %v", err)
 	}
 	if rows.DataPlanePassword("first") != "" || rows.DataPlanePassword("  ") != "" || rows.DataPlanePassword(" second ") != "fixture" {
 		t.Fatal("data-plane lookup did not follow the current allocation")
+	}
+	if changed, err := rows.ReconnectResident(row.ID, current.Name, current.Name, sandboxapi.ResidentServices{ACP: true}); err != nil || !changed {
+		t.Fatalf("service update %t %v", changed, err)
+	}
+	if refreshed, err := rows.Get(row.ID); err != nil || !refreshed.SupportsACP || refreshed.SupportsIDE {
+		t.Fatalf("reconnect did not clear the retired IDE service: %v", err)
 	}
 	if changed, err := rows.FailReconnect(row.ID, current.Name, "confirmed"); err != nil || !changed {
 		t.Fatalf("current failure %t %v", changed, err)
@@ -95,7 +101,7 @@ func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 	if found, err := rows.MarkCleanupPending(row.ID); err != nil || !found {
 		t.Fatalf("mark for removal %t %v", found, err)
 	}
-	if changed, err := rows.ReconnectResident(row.ID, row.Name, "late", sandboxapi.ResidentEndpoint{}); err != nil || changed {
+	if changed, err := rows.ReconnectResident(row.ID, row.Name, "late", sandboxapi.ResidentServices{}); err != nil || changed {
 		t.Fatalf("reconnected removing guest %t %v", changed, err)
 	}
 	if changed, err := rows.FailReconnect(row.ID, row.Name, "late"); err != nil || changed {
@@ -103,5 +109,44 @@ func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 	}
 	if rows.RecordPaused(row.ID, row.Name) {
 		t.Fatal("paused removing guest")
+	}
+}
+
+func TestProjectRetryRequiresReleasedReservationRegardlessOfServices(t *testing.T) {
+	rows := sandboxrecords.NewRecords(databasetest.TemporarySQLite(t))
+	for _, tc := range []struct {
+		name                     string
+		state                    models.SandboxStartState
+		pending, services, retry bool
+	}{
+		{name: "recoverable", state: models.SandboxStartNormal},
+		{name: "checking", state: models.SandboxStartChecking},
+		{name: "cleanup", state: models.SandboxStartReleased, pending: true},
+		{name: "released", state: models.SandboxStartReleased, services: true, retry: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := record.Resident{Name: tc.name, ProjectID: &tc.name, ProjectOwner: "alice",
+				Status: models.SandboxStatusError, StartState: tc.state, CleanupPending: tc.pending,
+				SupportsACP: tc.services, SupportsIDE: tc.services}
+			if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
+				t.Fatal(err)
+			}
+			replacement := record.Resident{ID: row.ID, Name: tc.name + "-next", StartState: models.SandboxStartAllocating}
+			err := rows.RetryProjectStart(t.Context(), row.Name, &replacement)
+			if (err == nil) != tc.retry {
+				t.Fatalf("retry=%t, err=%v", tc.retry, err)
+			}
+			got, err := rows.Get(row.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.retry {
+				if got.Name != replacement.Name || got.Status != models.SandboxStatusCreating || got.SupportsACP || got.SupportsIDE {
+					t.Fatal("replacement inherited old services or did not start")
+				}
+			} else if got.Name != row.Name || got.Status != row.Status || got.StartState != tc.state {
+				t.Fatal("protected project was replaced")
+			}
+		})
 	}
 }

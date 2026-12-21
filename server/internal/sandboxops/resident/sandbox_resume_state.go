@@ -145,8 +145,8 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
 			_ = records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, failedStatus, message)
 		},
-		RecordRunning: func(endpoint sandboxapi.ResidentEndpoint) error {
-			return records.RecordResumed(id, row.WorkspaceLeases.Writer, endpoint, row.GitBindingsFingerprint, time.Now())
+		RecordRunning: func(services sandboxapi.ResidentServices) error {
+			return records.RecordResumed(id, row.WorkspaceLeases.Writer, services, row.GitBindingsFingerprint, time.Now())
 		},
 	}
 }

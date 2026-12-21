@@ -35,7 +35,7 @@ func TestConversationGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	conversationLiveViewBudget = 100 * time.Millisecond
 	defer func() { conversationLiveViewBudget = budget }()
 
-	box := sandboxschema.Sandbox{Name: sandboxtest.LocalID("overloaded"), Status: "running", CodeServerPort: 8744}
+	box := sandboxschema.Sandbox{Name: sandboxtest.LocalID("overloaded"), Status: "running", SupportsIDE: true}
 	if err := db.Create(&box).Error; err != nil {
 		t.Fatal(err)
 	}

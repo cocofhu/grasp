@@ -56,7 +56,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	_ = preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "chat-px", Port: 9090, Label: "web",
-		SandboxName: name, Host: "http://127.0.0.1:1", Healthy: true, RegisteredAt: time.Now(),
+		SandboxName: name, Healthy: true, RegisteredAt: time.Now(),
 	})
 
 	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder(), notify: make(chan bool)}
@@ -131,10 +131,10 @@ func TestPreviewProxyRejectsIncompleteRegistration(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	stale := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Error("preview proxy contacted the saved address")
+		t.Error("preview proxy used the public URL as a Runtime address")
 	}))
 	defer stale.Close()
-	rec := mcp.PreviewPort{SessionID: "chat", Port: 9090, Host: stale.URL, Healthy: true}
+	rec := mcp.PreviewPort{SessionID: "chat", Port: 9090, URL: stale.URL, Healthy: true}
 	check := func(status int) {
 		t.Helper()
 		if err := preview.ReplacePreview(rec); err != nil {

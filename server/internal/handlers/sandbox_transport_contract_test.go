@@ -3,7 +3,6 @@ package handlers_test
 import (
 	"context"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -84,20 +83,12 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	address := upstream.Listener.Addr().String()
-	_, portText, err := net.SplitHostPort(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := strconv.Atoi(portText)
-	if err != nil {
-		t.Fatal(err)
-	}
 	const name = "m4-transport-proxy"
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: 532, ProjectID: new("project-532"), ProjectOwner: "admin", Name: sandboxtest.LocalID(name),
-		Status: models.SandboxStatusRunning, CodeServerPort: port, ACPPort: port,
+		Status: models.SandboxStatusRunning, SupportsIDE: true, SupportsACP: true,
 	})
 	server := httptest.NewServer(hn.r)
 	t.Cleanup(server.Close)

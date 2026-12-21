@@ -20,13 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
-// acpHostPort resolves the live ACP host/port for a sandbox, preferring the
-// in-memory connection and falling back to attaching to the running container.
-func (s *Service) acpHostPort(ctx context.Context, id uint) (string, int, error) {
-	host, port, _, err := s.acpConnection(ctx, id)
-	return host, port, err
-}
-
 // acpConnection keeps the bridge secret with its resolved address. The persisted
 // token survives platform restarts, when there is no in-memory ACP connection.
 func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, string, error) {
@@ -46,7 +39,10 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 		return "", 0, "", err
 	}
 	port, err := strconv.Atoi(portString)
-	return host, port, row.Token, err
+	if err != nil || host == "" || port < 1 || port > 65535 {
+		return "", 0, "", errors.New("invalid session endpoint")
+	}
+	return host, port, row.Token, nil
 }
 
 func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatModelSettings, error) {
@@ -57,52 +53,31 @@ func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatM
 	return gateway.GetChatModelSettings(ctx, host, port, password)
 }
 
-// ACPUpstream returns the reachable "host:port" for the sandbox ACP bridge
-// (session endpoint). Aligns iframe reverse-proxy dialing with chat/events.
+// ACPUpstream resolves the same live session endpoint used by chat.
 func (s *Service) ACPUpstream(ctx context.Context, id uint) (string, error) {
-	// Prefer the gateway-published session endpoint when available so K8s
-	// ClusterIP/node hosts win over a stale DB host.
-	if row, err := s.Get(id); err == nil && s.mgr != nil && row.Name != "" {
-		if addr, eerr := s.mgr.EndpointAddr(ctx, row.Name, "session"); eerr == nil && strings.TrimSpace(addr) != "" {
-			return addr, nil
-		}
-	}
-	host, port, err := s.acpHostPort(ctx, id)
+	host, port, _, err := s.acpConnection(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	return fmt.Sprintf("%s:%d", host, port), nil
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
 }
 
-// IDEUpstream returns the reachable "host:port" for the sandbox code-server
-// (ide endpoint). Never hard-codes 127.0.0.1; Docker gateways that publish
-// loopback endpoints still resolve to 127.0.0.1:<port> naturally.
+// IDEUpstream uses the adapter returned by the current attach or restore.
 func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
-	row, err := s.Get(id)
+	if s.mgr == nil || s.mgr.Gateway() == nil {
+		return "", errors.New("runner unavailable")
+	}
+	sb, _, err := s.EnsureRunning(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	if err := s.resumeForAccess(ctx, row); err != nil {
-		return "", err
+	if sb.IDEAddress == "" {
+		return "", errors.New("sandbox has no IDE endpoint")
 	}
-	if s.mgr == nil || s.mgr.Gateway() == nil {
-		return "", fmt.Errorf("runner unavailable")
-	}
-	addr, err := s.mgr.EndpointAddr(ctx, row.Name, "ide")
-	if err == nil {
-		return addr, nil
-	}
-	if err := s.resumeForAccess(ctx, row); err != nil {
-		return "", err
-	}
-	return s.mgr.EndpointAddr(ctx, row.Name, "ide")
+	return sb.IDEAddress, nil
 }
 
-// resumeForAccess restores the project workspace for an explicit IDE or
-// terminal request. Polling/list endpoints never call it.
+// resumeForAccess restores the project for an explicit terminal or preview request.
 func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Resident) error {
 	if s.mgr == nil || row.Name == "" {
 		return nil
@@ -163,22 +138,20 @@ func (s *Service) EnsureRunningByName(ctx context.Context, name string) error {
 	return s.resumeForAccess(ctx, row)
 }
 
-// List returns all interactive sandboxes with live-derived status.
-// Container statuses are filled from a single batch docker ps (ListStatuses)
-// instead of N serial inspects. If Docker is unavailable, every row gets
-// ContainerStatus "unknown" and the list still succeeds (HTTP 200).
+// List observes all managed sandboxes in one gateway request. An unavailable
+// gateway leaves the saved project list readable with unknown live status.
 func (s *Service) List(ctx context.Context) ([]sandboxapi.View, error) {
 	rows, err := sandboxrecords.NewRecords(s.db).List()
 	if err != nil {
 		return nil, err
 	}
-	statusMap, dockerErr := s.mgr.ListStatuses(ctx)
-	if dockerErr != nil {
-		log.Warn().Err(dockerErr).Msg("sandbox list: batch docker ps failed; container status unknown")
+	statusMap, listErr := s.mgr.ListStatuses(ctx)
+	if listErr != nil {
+		log.Warn().Err(listErr).Msg("sandbox list: gateway status unavailable")
 	}
 	out := make([]sandboxapi.View, 0, len(rows))
 	for i := range rows {
-		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, dockerErr != nil).PublicView())
+		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, listErr != nil).PublicView())
 	}
 	return out, nil
 }
@@ -204,8 +177,8 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 	}
 	return &sandboxapi.ConnectionRecord{
 		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),
-		Running:        row.Status == models.SandboxStatusRunning,
-		CodeServerPort: row.CodeServerPort, ACPPort: row.ACPPort, Token: row.Token,
+		Running:     row.Status == models.SandboxStatusRunning,
+		SupportsIDE: row.SupportsIDE, SupportsACP: row.SupportsACP, Token: row.Token,
 	}, nil
 }
 
@@ -256,11 +229,9 @@ func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandbox
 	return s.viewWithStatus(ctx, row, nil, false)
 }
 
-// viewWithStatus builds a sandboxops.ResidentView. When statusMap is non-nil (batch List path),
-// ContainerStatus is looked up from the map (missing → "not_found"). When
-// dockerFailed is true, every row gets "unknown". Otherwise (GetView path) a
-// single docker inspect is used via mgr.Status.
-func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, dockerFailed bool) sandboxops.ResidentView {
+// viewWithStatus uses the list result when available. Only the detail view
+// queries the gateway for one sandbox.
+func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, listFailed bool) sandboxops.ResidentView {
 	busy := s.modelBusy(row)
 	s.mu.Lock()
 	connected := false
@@ -274,7 +245,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 
 	var containerStatus models.SandboxObservationStatus
 	switch {
-	case dockerFailed:
+	case listFailed:
 		containerStatus = models.SandboxObservationUnknown
 	case statusMap != nil:
 		if st, ok := statusMap[row.Name]; ok {
@@ -291,8 +262,8 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 		ContainerStatus: containerStatus,
 		Busy:            busy,
 		Connected:       connected,
-		HasCodeServer:   row.CodeServerPort > 0,
-		HasACP:          row.ACPPort > 0,
+		HasCodeServer:   row.SupportsIDE,
+		HasACP:          row.SupportsACP,
 	}
 	v.DestroyAt = nil
 	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalInUse(row) {

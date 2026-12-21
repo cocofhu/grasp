@@ -27,7 +27,9 @@ None.
 
 ## Invariants
 
-Startup probes recheck the resident ID, gateway name, running state and recovery flags before updating the endpoint or publishing a failure. A response for an earlier allocation cannot replace the current one.
+Startup probes recheck the resident ID, gateway name, running state and recovery flags before updating the advertised services or publishing a failure. A response for an earlier allocation cannot replace the current one.
+
+The resident stores the ACP and IDE capabilities of the last successful allocation. Adapter hosts and ports stay with the controller that opened them. The start state determines whether a failed reservation can be retried. Retrying clears the old service flags.
 
 Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated project releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
 

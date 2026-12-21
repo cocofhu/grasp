@@ -6,7 +6,7 @@ Artifacts, previews, and tools.
 
 ## Responsibilities
 
-Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, project and current sandbox. The session owns its pinned artifact and preview registration. A new preview in a sibling chat uses its own published port when the project injector is occupied.
+Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, project and current sandbox. The session owns its pinned artifact and preview registration. Each chat can register its own application port or external URL. The shared registration is authoritative across controllers.
 
 ## Owned tables
 
@@ -33,7 +33,7 @@ Only the current session binding can set a preview. Agent permissions and langua
 
 ## In-process state
 
-Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. On each request the [runtime interface](registry.go) resolves the live endpoint and checks the upstream marker for switched injectors. A missing resolution returns an error without probing the saved host.
+Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. On each request the [runtime interface](registry.go) resolves and probes the live endpoint. The local address stays with that request. A late probe can update health only for its own registration ID, even if a newer preview uses the same port.
 
 ## Tests
 

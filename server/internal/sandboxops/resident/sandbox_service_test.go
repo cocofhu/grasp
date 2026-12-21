@@ -115,7 +115,7 @@ func TestSandboxListGetView(t *testing.T) {
 		t.Fatal("getview missing should error")
 	}
 
-	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-t1"), Token: "fixture-private-password", Status: "running", ACPPort: 1, CodeServerPort: 2}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-t1"), Token: "fixture-private-password", Status: "running", SupportsACP: true, SupportsIDE: true}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
 	ds.fg.SetEndpoints(row.Name, map[string]string{
@@ -382,38 +382,36 @@ func TestSandboxACPConnection(t *testing.T) {
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), Status: "running", Host: "127.0.0.1", ACPPort: 8765, Token: "test-password"}
+	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-ev"), Status: "running", SupportsACP: true, Token: "test-password"}
 	db.Create(row)
 	if _, _, _, err := s.acpConnection(ctx, row.ID); err == nil {
-		t.Fatal("stale persisted connection accepted")
+		t.Fatal("connection accepted without a gateway allocation")
 	}
 	ds.fg.SeedSession(row.Name, "127.0.0.1:48765")
 	if host, port, token, err := s.acpConnection(ctx, row.ID); err != nil || host != "127.0.0.1" || port != 48765 || token != row.Token {
 		t.Fatalf("live connection: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
 	}
-	// No cached host/port and the container is not running.
+	// Stopped and missing allocations have no live session.
 	dead := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-noconn"), Status: "stopped"}
 	db.Create(dead)
-	if _, _, err := s.acpHostPort(ctx, dead.ID); err == nil {
+	if _, err := s.ACPUpstream(ctx, dead.ID); err == nil {
 		t.Fatal("dead sandbox should error")
 	}
-	if _, _, err := s.acpHostPort(ctx, 999); err == nil {
+	if _, err := s.ACPUpstream(ctx, 999); err == nil {
 		t.Fatal("missing sandbox should error")
 	}
 }
 
-func TestSandboxAcpHostPortAttach(t *testing.T) {
+func TestSandboxACPUsesLiveSession(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	ctx := context.Background()
 
-	// A row with no cached host/port but a running container -> acpHostPort
-	// attaches to derive the port.
 	row := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-attach"), Status: "running"}
 	db.Create(row)
 	ds.setStatus(row.Name, "running")
-	if host, port, err := s.acpHostPort(ctx, row.ID); err != nil || host == "" || port == 0 {
+	if host, port, _, err := s.acpConnection(ctx, row.ID); err != nil || host == "" || port == 0 {
 		t.Fatalf("attach: %s:%d err=%v", host, port, err)
 	}
 }

@@ -93,7 +93,7 @@ func TestLateAllocationChecksGatewayOwnership(t *testing.T) {
 			svc.conversationBridgeReady = func(ctx context.Context, sb *gateway.Sandbox) error {
 				id = sb.ID
 				if adopted {
-					changed, err := records.CompleteStart(row.ID, row.Name, sb.ID, sandboxapi.ResidentEndpoint{ACPPort: sb.Port}, "", time.Now())
+					changed, err := records.CompleteStart(row.ID, row.Name, sb.ID, sandboxapi.ResidentServices{ACP: sb.Port > 0}, "", time.Now())
 					if err != nil || !changed {
 						t.Fatalf("adoption: %v %v", changed, err)
 					}

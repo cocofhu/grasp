@@ -62,9 +62,9 @@ func (s *Records) runningAllocation(id uint, observed string) *gorm.DB {
 		Where("start_state = ? AND recovery_phase = ?", models.SandboxStartNormal, models.SandboxRecoveryPhaseUnset)
 }
 
-func (s *Records) ReconnectResident(id uint, observed, name string, endpoint sandboxapi.ResidentEndpoint) (bool, error) {
+func (s *Records) ReconnectResident(id uint, observed, name string, services sandboxapi.ResidentServices) (bool, error) {
 	result := s.runningAllocation(id, observed).Updates(map[string]any{
-		"error": "", "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
+		"error": "", "name": name, "supports_acp": services.ACP, "supports_ide": services.IDE,
 	})
 	return result.RowsAffected == 1, result.Error
 }

@@ -216,7 +216,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	ds.setStatus("paused", "exited")
 	svc.ReconcileOnStartup(t.Context())
 	row, err := svc.Get(reserved)
-	if err != nil || row.Name != sandboxtest.LocalID("guest") || row.ACPPort == 0 || row.Status != models.SandboxStatusRunning {
+	if err != nil || row.Name != sandboxtest.LocalID("guest") || !row.SupportsACP || row.Status != models.SandboxStatusRunning {
 		t.Fatalf("lost guest after restart: %v %v", row, err)
 	}
 	row, err = svc.Get(paused)

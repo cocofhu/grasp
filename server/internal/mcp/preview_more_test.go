@@ -246,15 +246,14 @@ func TestParsePreviewPortTypes(t *testing.T) {
 	}
 }
 
-func TestActivePreviewPrefersMemory(t *testing.T) {
+func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 	h := NewHost(&memStore{})
 	store := &memPreviewStore{ports: []PreviewPort{{
 		SessionID: "r", Port: 1, Label: "db", ProxyURL: "/preview/r/1/",
 	}}}
-	h.SetPreviewStore(store)
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:1"})
 
-	// A newly registered memory value supersedes the persisted value.
+	// Without a shared store, registrations belong to this host.
 	h.mu.Lock()
 	h.previewMem = map[string]PreviewPort{"r": {
 		SessionID: "r", Port: 2, Label: "mem", ProxyURL: "/preview/r/2/",
@@ -264,11 +263,22 @@ func TestActivePreviewPrefersMemory(t *testing.T) {
 		t.Fatalf("active=%+v ok=%v", active, ok)
 	}
 
+	h.SetPreviewStore(store)
+	if active, ok := h.ActivePreview("r"); !ok || active.Port != 1 {
+		t.Fatalf("persisted registration not visible: %+v", active)
+	}
+
 	reg, err := h.setPreviewPort("r", 3000, "web")
 	if err != nil || reg.ProxyURL == "" {
 		t.Fatalf("setPreviewPort: %v %+v", err, reg)
 	}
 	ops := h.previewOps.(*fakePreviewOps)
+	if err := store.ReplacePreview(PreviewPort{SessionID: "r", Port: 3001}); err != nil {
+		t.Fatal(err)
+	}
+	if active, ok := h.ActivePreview("r"); !ok || active.Port != 3001 {
+		t.Fatalf("another controller replaced the preview: %+v", active)
+	}
 	if len(ops.shown) != 1 || ops.shown[0] != "sb:3000" {
 		t.Fatalf("shown=%v", ops.shown)
 	}

@@ -72,11 +72,10 @@ func (s *Records) FailStart(id uint, reservation, message string, released bool)
 	return result.RowsAffected != 0, result.Error
 }
 
-func (s *Records) CompleteStart(id uint, reservation, name string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error) {
+func (s *Records) CompleteStart(id uint, reservation, name string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) (bool, error) {
 	result := s.initialStart(id, reservation).Updates(map[string]any{
 		"git_bindings_fingerprint": gitFingerprint, "start_state": models.SandboxStartNormal,
-		"status": models.SandboxStatusRunning, "name": name, "host": endpoint.Host, "acp_port": endpoint.ACPPort,
-		"code_server_port": endpoint.CodeServerPort, "error": "",
+		"status": models.SandboxStatusRunning, "name": name, "supports_acp": services.ACP, "supports_ide": services.IDE, "error": "",
 		"last_active_at": at, "model_active_at": at, "updated_at": at,
 	})
 	return result.RowsAffected != 0, result.Error

@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,19 +22,6 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
-
-func reasoningPeerAddr(t *testing.T, peer *httptest.Server) (string, int) {
-	t.Helper()
-	host, rawPort, err := net.SplitHostPort(strings.TrimPrefix(peer.URL, "http://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := strconv.Atoi(rawPort)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return host, port
-}
 
 func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {
 	selected, effort := "", ""
@@ -68,7 +53,6 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 		}
 	}))
 	defer peer.Close()
-	host, port := reasoningPeerAddr(t, peer)
 	conversation, _, fg, _ := newConversationFixture(t, 0, 3)
 	fg.SeedSession("live-dsh", peer.Listener.Addr().String())
 	connection := modelconfigtest.Connection{ID: "dsh-live", State: "active", Models: []modelrouting.Model{{ID: "kimi"}}}
@@ -84,7 +68,7 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("live-dsh"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
+	sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("live-dsh"), SupportsACP: true, Token: "fixture", Status: "running", Profile: "agentA"}
 	if err := conversation.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +130,6 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 		t.Run(currentBackend, func(t *testing.T) {
 			peer := httptest.NewServer(http.HandlerFunc(serveEmptyEffortChoices))
 			defer peer.Close()
-			host, port := reasoningPeerAddr(t, peer)
 			conversation, _, fg, db := newConversationFixture(t, 0, 3)
 			fg.SeedSession("old-live-route", peer.Listener.Addr().String())
 			connection := modelconfigtest.Connection{ID: "target-account", State: "active", Models: []modelrouting.Model{{ID: "same-model", ReasoningEfforts: []string{"low", "high"}}}}
@@ -172,7 +155,7 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 			if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 				t.Fatal(err)
 			}
-			sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("old-live-route"), Host: host, ACPPort: port, Token: "fixture", Status: "running", Profile: "agentA"}
+			sandboxRow := sandboxschema.Sandbox{Name: sandboxtest.LocalID("old-live-route"), SupportsACP: true, Token: "fixture", Status: "running", Profile: "agentA"}
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}

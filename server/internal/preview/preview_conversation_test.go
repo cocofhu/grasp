@@ -185,8 +185,12 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatalf("preview did not check the listener: checked=%v", checked)
 	}
 	rec, err := svc.ActivePreview(sessionID)
-	if err != nil || rec == nil || rec.Port != 3080 || !rec.Healthy || rec.Host != app.URL || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.ExposeKey == "" {
+	if err != nil || rec == nil || rec.Port != 3080 || !rec.Healthy || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.ExposeKey == "" {
 		t.Fatalf("persisted preview = %+v, %v", rec, err)
+	}
+
+	if upstream, healthy := svc.ProbeRegisteredPort(t.Context(), *rec); !healthy || upstream != app.URL {
+		t.Fatalf("registration did not resolve to the live Runtime: %q %t", upstream, healthy)
 	}
 
 	host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")

@@ -23,7 +23,7 @@ type records interface {
 
 	UpdatePulling(uint) error
 	UpdateCreating(uint) error
-	CompleteStart(id uint, reservation, name string, endpoint api.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error)
+	CompleteStart(id uint, reservation, name string, services api.ResidentServices, gitFingerprint string, at time.Time) (bool, error)
 	Occupied() (int64, error)
 	ReserveRecovery(uint) error
 	ReleaseRecovery(uint) error

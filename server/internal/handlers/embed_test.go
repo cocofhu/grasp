@@ -95,7 +95,7 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
-		Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true, RegisteredAt: time.Now(),
+		Healthy: true, RegisteredAt: time.Now(),
 		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)

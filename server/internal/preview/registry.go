@@ -24,7 +24,7 @@ import (
 
 // Runtime resolves a preview against its current sandbox and reads authorized files.
 type Runtime interface {
-	ContainerIP(context.Context, string) (string, error)
+	SessionHost(context.Context, string) (string, error)
 	ConnectionID(string) (string, error)
 	HostForPort(context.Context, string, int) (string, error)
 	Status(context.Context, string) string
@@ -66,7 +66,7 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 	row := previewschema.SessionPreviewPort{
 		SessionID: rec.SessionID,
 		Kind:      rec.Kind, Port: rec.Port, ExternalURL: rec.URL, Label: rec.Label,
-		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName, Host: rec.Host,
+		ProxyURL: rec.ProxyURL, SandboxName: rec.SandboxName,
 		ExposeStrategy: strings.TrimSpace(rec.ExposeStrategy), ExposeKey: exposeKey, Healthy: rec.Healthy,
 		KeepalivePID: rec.KeepalivePID, RegisteredAt: rec.RegisteredAt,
 	}
@@ -114,40 +114,30 @@ func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
 		exposeKey = *row.ExposeKey
 	}
 	return &previewapi.PreviewPort{
-		SessionID: row.SessionID, Kind: row.Kind,
+		RegistrationID: row.ID, SessionID: row.SessionID, Kind: row.Kind,
 		Port: row.Port, URL: row.ExternalURL, Label: row.Label,
-		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName, Host: row.Host,
+		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName,
 		ExposeStrategy: row.ExposeStrategy, ExposeKey: exposeKey, Healthy: row.Healthy,
 		KeepalivePID: row.KeepalivePID, RegisteredAt: row.RegisteredAt,
 	}, nil
 }
 
-func (s *Service) UpdatePreviewHealth(sessionID string, port int, healthy bool) error {
+// A replacement always gets a new row, even for the same session and port.
+func (s *Service) UpdatePreviewHealth(registrationID uint, healthy bool) error {
 	return s.db.Model(&previewschema.SessionPreviewPort{}).
-		Where("session_id = ? AND port = ?", sessionID, port).
+		Where("id = ? AND healthy <> ?", registrationID, healthy).
 		Update("healthy", healthy).Error
 }
 
-// UpdatePreviewHost persists the resolved upstream host so subsequent proxy
-// requests (or a split-out proxy service) can dial it without re-resolving the
-// container IP through the sandbox manager.
-func (s *Service) UpdatePreviewHost(sessionID string, port int, host string) error {
-	return s.db.Model(&previewschema.SessionPreviewPort{}).
-		Where("session_id = ? AND port = ?", sessionID, port).
-		Update("host", host).Error
-}
-
-// ContainerIP resolves the sandbox container's bridge IP (used at registration
-// to persist an upstream host, and by the proxy to self-heal a stale host after
-// a container restart).
-func (s *Service) ContainerIP(ctx context.Context, sandboxName string) (string, error) {
+// SessionHost returns the current local session host for the desktop adapter.
+func (s *Service) SessionHost(ctx context.Context, sandboxName string) (string, error) {
 	if s.mgr == nil || sandboxName == "" {
 		return "", fmt.Errorf("no sandbox manager")
 	}
-	return s.mgr.ContainerIP(ctx, sandboxName)
+	return s.mgr.SessionHost(ctx, sandboxName)
 }
 
-// SandboxForSession returns the docker container name for a session sandbox.
+// SandboxForSession returns the allocation name for a session.
 func (s *Service) SandboxForSession(sessionID string) (string, bool) {
 	row, ok := s.PreviewSandbox(sessionID)
 	return row.Name, ok
@@ -221,7 +211,6 @@ func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port 
 
 // DirectPreview checks the current session's Agent permission.
 func (s *Service) DirectPreview(sessionID string) bool {
-
 	_, caps, _, ok := s.ConversationMCPBinding(sessionID)
 	return ok && caps.CanPreview()
 }
@@ -277,9 +266,9 @@ func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		ip, err := s.ContainerIP(ctx, sandboxName)
-		if err == nil && ip != "" {
-			err = s.opts.ShowDesktopURL(ctx, sandboxName, ip, fmt.Sprintf("http://127.0.0.1:%d/", port))
+		host, err := s.SessionHost(ctx, sandboxName)
+		if err == nil && host != "" {
+			err = s.opts.ShowDesktopURL(ctx, sandboxName, host, fmt.Sprintf("http://127.0.0.1:%d/", port))
 		}
 		if err != nil {
 			log.Debug().Str("sandbox", sandboxName).Int("port", port).Err(err).Msg("show preview on desktop failed")

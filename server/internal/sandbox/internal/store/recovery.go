@@ -108,11 +108,11 @@ func (s *Records) RecordResumeFailure(id uint, owner string, status, message str
 	})
 }
 
-func (s *Records) RecordResumed(id uint, owner string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error {
+func (s *Records) RecordResumed(id uint, owner string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
 		return q.Updates(map[string]any{
 			"status": models.SandboxStatusRunning, "error": "", "last_active_at": at, "model_active_at": at,
-			"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
+			"supports_acp": services.ACP, "supports_ide": services.IDE,
 			"git_bindings_fingerprint": gitFingerprint,
 		}).Error
 	})

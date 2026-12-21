@@ -161,7 +161,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	// A direct connection alone must not expose an unbound registration.
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "r-dir", Kind: PreviewKindPort, Port: 5173,
-		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
+		SandboxName: "sb-direct", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-dir"); got.DirectURL != "" {
 		t.Fatalf("unbound direct row DirectURL = %q", got.DirectURL)
@@ -169,7 +169,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "authorized", Kind: PreviewKindPort, Port: 5173,
-		SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
+		SandboxName: "sb-direct", Healthy: true,
 		ExposeStrategy: "direct", Mode: PreviewModeDirect, DirectURL: "http://stale.invalid/",
 	})
 	if got := activePreviewOrFail(t, h, "authorized"); got.DirectURL != "" {
@@ -191,7 +191,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 		sessionID := "r-switched-" + string(stored.Strategy)
 		h.replacePreviewMem(PreviewPort{
 			SessionID: sessionID, Kind: PreviewKindPort, Port: 5174 + i,
-			SandboxName: "sb-direct", Host: "http://10.0.0.5:18080", Healthy: true,
+			SandboxName: "sb-direct", Healthy: true,
 			ExposeStrategy: string(stored.Strategy), ExposeKey: stored.Key, DirectURL: "http://stale.invalid/",
 		})
 		if got := activePreviewOrFail(t, h, sessionID); got.DirectURL != "" {
@@ -202,7 +202,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	// Subdomain registrations require the key returned at bind time.
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "r-e2b-incomplete", ExposeStrategy: previewexposeapi.StrategySubdomain, Kind: PreviewKindPort, Port: 5173,
-		SandboxName: "sb-e2b", Host: "http://127.0.0.1:43210", Healthy: true,
+		SandboxName: "sb-e2b", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-e2b-incomplete"); got.DirectURL != "" {
 		t.Fatalf("subdomain registration without key must not lazy-bind, got %q", got.DirectURL)
@@ -211,7 +211,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	// Unknown connection fails closed to none.
 	h.replacePreviewMem(PreviewPort{
 		SessionID: "r-unk", ExposeStrategy: "direct", Kind: PreviewKindPort, Port: 5173,
-		SandboxName: "sb-unknown", Host: "http://10.0.0.9:18080", Healthy: true,
+		SandboxName: "sb-unknown", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-unk"); got.DirectURL != "" {
 		t.Fatalf("unknown connection must fail closed, got %q", got.DirectURL)
@@ -243,7 +243,7 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	reg, err := h.savePreviewPort(canceled, ops, "r1", "sb", 5173, "App", "http://127.0.0.1:43210", 123)
+	reg, err := h.savePreviewPort(canceled, ops, "r1", "sb", 5173, "App", 123)
 	if err != nil {
 		t.Fatalf("savePreviewPort must degrade instead of failing: %v", err)
 	}

@@ -20,8 +20,8 @@ func TestStatelessPreviewExposureBoundaries(t *testing.T) {
 		{StrategyNone, registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{})},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			target := api.Target{Upstream: "http://[2001:db8::1]:18080"}
-			got, err := tt.exposer.Bind(ctx, target)
+
+			got, err := tt.exposer.Bind(ctx)
 			if err != nil || got != (api.Binding{Strategy: api.Name(tt.name)}) {
 				t.Fatalf("Bind on canceled context = (%+v, %v)", got, err)
 			}
@@ -39,26 +39,26 @@ func TestSubdomainPreviewExposureBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	exposer := registeredExposer(t.Context(), newRegistry(), api.Subdomain, base)
-	target := api.Target{Upstream: "http://127.0.0.1:18080"}
-	if binding, err := exposer.Bind(nil, target); err != nil || binding.Strategy != api.Subdomain || !origin.ValidKey(binding.Key) {
+
+	if binding, err := exposer.Bind(nil); err != nil || binding.Strategy != api.Subdomain || !origin.ValidKey(binding.Key) {
 		t.Fatalf("Bind on nil context = (%+v, %v)", binding, err)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if binding, err := exposer.Bind(ctx, target); err != context.Canceled || binding != (api.Binding{}) {
+	if binding, err := exposer.Bind(ctx); err != context.Canceled || binding != (api.Binding{}) {
 		t.Fatalf("Bind on canceled context = (%+v, %v), want empty binding and context.Canceled", binding, err)
 	}
 
 	key := strings.Repeat("0123456789abcdef", 2)
-	if got := exposer.URL(t.Context(), target, api.Binding{Strategy: api.Subdomain, Key: key}); got != "https://"+key+".preview.other-site.com:9443/" {
+	if got := exposer.URL(t.Context(), api.Binding{Strategy: api.Subdomain, Key: key}); got != "https://"+key+".preview.other-site.com:9443/" {
 		t.Fatalf("non-default port URL = %q", got)
 	}
 	for _, binding := range []api.Binding{
 		{Key: key},
 		{Strategy: api.Subdomain, Key: strings.ToUpper(key)},
 	} {
-		if got := exposer.URL(t.Context(), target, binding); got != "" {
+		if got := exposer.URL(t.Context(), binding); got != "" {
 			t.Errorf("URL with invalid binding %+v = %q, want empty", binding, got)
 		}
 	}

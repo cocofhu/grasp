@@ -10,12 +10,9 @@ import (
 	"github.com/cocofhu/grasp/internal/textutil"
 )
 
-// archiveLog captures a container's combined stdout/stderr and upserts it into
-// the sandbox_logs table (keyed by container name), retaining diagnostic
-// output independently of any chat. Best-effort: a container
-// that is already gone (empty output) is skipped so we never clobber a prior
-// good snapshot with an empty one. Read failures are logged and skipped — they
-// must not block teardown.
+// archiveLog keeps diagnostic output by gateway allocation ID across chats.
+// A missing or empty log leaves the previous snapshot intact. A read failure
+// must never block teardown.
 func (s *Service) archiveLog(ctx context.Context, name string) {
 	if name == "" {
 		return

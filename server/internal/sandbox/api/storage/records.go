@@ -67,7 +67,7 @@ type Startup interface {
 	AdoptPausedStart(id uint, reservation, name string) bool
 	CheckStart(id uint, reservation, message string) error
 	FailStart(id uint, reservation, message string, released bool) (bool, error)
-	CompleteStart(id uint, reservation, name string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) (bool, error)
+	CompleteStart(id uint, reservation, name string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) (bool, error)
 	UpdatePulling(id uint) error
 	UpdateCreating(id uint) error
 	PendingStarts() ([]sandboxrecord.Resident, error)
@@ -96,7 +96,7 @@ type Recovery interface {
 	WorkspaceLeases
 	ResumeGuestAfterInterruptedSave(id uint, owner string) error
 	RecordResumeFailure(id uint, owner string, status, message string) error
-	RecordResumed(id uint, owner string, endpoint sandboxapi.ResidentEndpoint, gitFingerprint string, at time.Time) error
+	RecordResumed(id uint, owner string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) error
 	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
 	MarkCleanupPending(id uint) (bool, error)
 	ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error
@@ -114,7 +114,7 @@ type Residents interface {
 }
 
 type Reconciliation interface {
-	ReconnectResident(id uint, observed, name string, endpoint sandboxapi.ResidentEndpoint) (bool, error)
+	ReconnectResident(id uint, observed, name string, services sandboxapi.ResidentServices) (bool, error)
 	FailReconnect(id uint, observed, message string) (bool, error)
 	RecordBridgePending(id uint, message string)
 }

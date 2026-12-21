@@ -21,11 +21,11 @@ type Resident struct {
 	Name                   string `json:"name"`
 	Profile                string `json:"profile"`
 
-	Status         models.SandboxStatus     `json:"status"`
-	StartState     models.SandboxStartState `json:"-"`
-	Host           string                   `json:"-"`
-	ACPPort        int                      `json:"-"`
-	CodeServerPort int                      `json:"-"`
+	Status     models.SandboxStatus     `json:"status"`
+	StartState models.SandboxStartState `json:"-"`
+	// Service availability survives a pause. Each controller resolves its own adapters.
+	SupportsACP bool `json:"-"`
+	SupportsIDE bool `json:"-"`
 
 	Repos           []reporef.SessionRepo       `json:"-"`
 	Token           string                      `json:"-"`

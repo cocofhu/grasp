@@ -7,11 +7,11 @@ type ConnectionRecord struct {
 	ID           uint
 	Name         string
 
-	Status         string
-	Running        bool
-	CodeServerPort int
-	ACPPort        int
-	Token          string
+	Status      string
+	Running     bool
+	SupportsIDE bool
+	SupportsACP bool
+	Token       string
 }
 
 // DoctorSandboxCreated identifies the guest created by the local diagnostic.

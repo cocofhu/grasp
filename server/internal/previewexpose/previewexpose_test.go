@@ -50,13 +50,13 @@ func TestParseBaseAndMatchHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sub.URL(t.Context(), api.Target{}, api.Binding{Strategy: api.Subdomain, Key: key}); got != "https://"+key+".preview.example.com/" {
+	if got := sub.URL(t.Context(), api.Binding{Strategy: api.Subdomain, Key: key}); got != "https://"+key+".preview.example.com/" {
 		t.Fatalf("URL = %q", got)
 	}
-	if got := sub.URL(t.Context(), api.Target{}, api.Binding{Strategy: api.None, Key: key}); got != "" {
+	if got := sub.URL(t.Context(), api.Binding{Strategy: api.None, Key: key}); got != "" {
 		t.Fatalf("mismatched strategy must return empty URL, got %q", got)
 	}
-	if got := sub.URL(t.Context(), api.Target{}, api.Binding{Strategy: api.Subdomain, Key: "not-a-key"}); got != "" {
+	if got := sub.URL(t.Context(), api.Binding{Strategy: api.Subdomain, Key: "not-a-key"}); got != "" {
 		t.Fatalf("invalid key must return empty URL, got %q", got)
 	}
 
@@ -256,7 +256,7 @@ func TestPolicyEffectiveRulesAndValidation(t *testing.T) {
 func TestSubdomainBindAndDirectExposer(t *testing.T) {
 	base, _ := origin.ParseBase("http://preview.other.test")
 	sub := registeredExposer(t.Context(), newRegistry(), api.Subdomain, base)
-	b, err := sub.Bind(context.Background(), api.Target{})
+	b, err := sub.Bind(context.Background())
 	if err != nil {
 		t.Fatalf("Bind: %v", err)
 	}
@@ -265,11 +265,11 @@ func TestSubdomainBindAndDirectExposer(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := sub.Bind(ctx, api.Target{}); err == nil {
+	if _, err := sub.Bind(ctx); err == nil {
 		t.Fatal("expected canceled context error")
 	}
 
-	if got := registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{}).URL(t.Context(), api.Target{Upstream: "http://10.0.0.5:18080"}, api.Binding{Strategy: "direct"}); got != "" {
+	if got := registeredExposer(t.Context(), newRegistry(), api.None, origin.Base{}).URL(t.Context(), api.Binding{Strategy: "direct"}); got != "" {
 		t.Fatalf("None().URL = %q", got)
 	}
 }

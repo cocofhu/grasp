@@ -41,16 +41,15 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	if _, err := hn.host.WriteArtifact(sessionID, token, "demo.html", "<p>demo</p>", "html"); err != nil {
 		t.Fatal(err)
 	}
+	// A local tool call replaces an earlier shared registration.
+	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
+		t.Fatal(err)
+	}
 	const activeURL = "https://app.example.com/second"
 	_, body := hn.host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_preview","arguments":{"url":"`+activeURL+`"}}}`))
 	if active, ok := hn.host.ActivePreview(sessionID); !ok || active.URL != activeURL {
 		t.Fatalf("set_preview response: %s", body)
 	}
-	// The live host registration takes precedence over an older persisted value.
-	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
-		t.Fatal(err)
-	}
-
 	pin := func() bool {
 		t.Helper()
 		_, body := hn.host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"demo.html"}}}`))
@@ -83,6 +82,18 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 		t.Fatalf("resources: %d %s (%v)", res.Code, res.Body, err)
 	}
 
+	// A later registration on another controller must also replace the local URL.
+	const remoteURL = "https://app.example.com/third"
+	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, URL: remoteURL, Healthy: true}); err != nil {
+		t.Fatal(err)
+	}
+	res = hn.do(http.MethodGet, path, nil)
+	resources.Preview = nil
+	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || res.Code != http.StatusOK ||
+		resources.Preview == nil || resources.Preview.URL != remoteURL || resources.PreviewArtifact != "demo.html" {
+		t.Fatalf("updated preview: %d %s (%v)", res.Code, res.Body, err)
+	}
+
 	next := row
 	next.ID, next.ToolToken, next.ChatID = "conversation-next", mcp.NewToken(), "second-worker"
 	if err := hn.db.Create(&next).Error; err != nil {
@@ -98,7 +109,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	res = hn.do(http.MethodGet, "/api/conversations/conversation-next/resources", nil)
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "conversation-next") || strings.Contains(res.Body.String(), "demo.html") || !strings.Contains(res.Body.String(), "retained.txt") {
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "conversation-next") || strings.Contains(res.Body.String(), "demo.html") || strings.Contains(res.Body.String(), remoteURL) || !strings.Contains(res.Body.String(), "retained.txt") {
 		t.Fatalf("other conversation in shared sandbox: %d %s", res.Code, res.Body)
 	}
 

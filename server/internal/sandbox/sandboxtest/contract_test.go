@@ -80,9 +80,9 @@ func checkStart(t *testing.T, store records) {
 	requireOK(t, store.UpdateCreating(row.ID))
 	requireStatus(t, store, row.ID, models.SandboxStatusCreating)
 
-	endpoint := api.ResidentEndpoint{Host: "sandbox.test", ACPPort: 5555, CodeServerPort: 4200}
+	services := api.ResidentServices{ACP: true, IDE: true}
 	now := epoch.Add(time.Hour)
-	stored, err := store.CompleteStart(row.ID, row.Name, "running-box", endpoint, "git-binding", now)
+	stored, err := store.CompleteStart(row.ID, row.Name, "running-box", services, "git-binding", now)
 	if err != nil || !stored {
 		t.Fatalf("CompleteStart = %t, %v", stored, err)
 	}
@@ -92,7 +92,7 @@ func checkStart(t *testing.T, store records) {
 	}
 	got := getResident(t, store, row.ID)
 	if got.Name != "running-box" || got.Status != models.SandboxStatusRunning ||
-		got.Host != endpoint.Host || got.ACPPort != endpoint.ACPPort || got.CodeServerPort != endpoint.CodeServerPort ||
+		got.SupportsACP != services.ACP || got.SupportsIDE != services.IDE ||
 		got.GitBindingsFingerprint != "git-binding" || got.Error != "" ||
 		got.LastActiveAt == nil || !got.LastActiveAt.Equal(now) || got.ModelActiveAt == nil || !got.ModelActiveAt.Equal(now) ||
 		!got.UpdatedAt.Equal(now) {
@@ -100,7 +100,7 @@ func checkStart(t *testing.T, store records) {
 	}
 	_, err = store.ByName(row.Name)
 	requireNotFound(t, err)
-	stored, err = store.CompleteStart(absentID, "placeholder", "absent", endpoint, "", now)
+	stored, err = store.CompleteStart(absentID, "placeholder", "absent", services, "", now)
 	if err != nil || stored {
 		t.Fatalf("CompleteStart on missing resident = %t, %v", stored, err)
 	}

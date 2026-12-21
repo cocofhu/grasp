@@ -71,7 +71,6 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 
 	publicOrigin := strings.TrimRight(exp.URL(
 		ctx,
-		previewexposeapi.Target{Upstream: reg.Host},
 		previewexposeapi.Binding{Strategy: previewexposeapi.Name(reg.ExposeStrategy), Key: reg.ExposeKey},
 	), "/")
 	if publicOrigin == "" {

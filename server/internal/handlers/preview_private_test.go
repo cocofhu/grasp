@@ -36,7 +36,7 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "private-session", Kind: mcp.PreviewKindPort, Port: 5174,
-		ProxyURL: "/preview/private-session/5174/", Host: "http://127.0.0.1:9",
+		ProxyURL:    "/preview/private-session/5174/",
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)

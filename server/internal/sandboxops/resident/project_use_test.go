@@ -144,7 +144,7 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	if _, err := a.ReservationStatus(ctx, id, "expired"); err == nil {
 		t.Fatal("stale recovery could reserve a slot")
 	}
-	if a.RecordResumed(id, "expired", sandboxapi.ResidentEndpoint{}, "", time.Now()) == nil ||
+	if a.RecordResumed(id, "expired", sandboxapi.ResidentServices{}, "", time.Now()) == nil ||
 		a.RecordResumeFailure(id, "expired", "stopped", "late") == nil ||
 		a.ReleaseOwnedRecovery(id, "expired") == nil ||
 		a.ReconcileRecovery(id, "expired", models.SandboxStatusRunning, models.SandboxRecoveryKindFiles, "stopped", "late") == nil {

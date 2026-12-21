@@ -431,7 +431,6 @@ func main() {
 	}
 	host.SetPreviewStore(previewSvc)
 	host.SetPreviewSandboxOps(previewSvc)
-	host.SetPreviewBaseURL(cfg.Server.PublicAdvertise)
 	host.SetPreviewExposePolicy(previewExposePolicy)
 
 	notificationSvc := notification.New(db, conversation.NewRecords(db))

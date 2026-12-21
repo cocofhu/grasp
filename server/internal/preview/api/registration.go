@@ -28,8 +28,8 @@ type PreviewPort struct {
 	Label       string                       `json:"label,omitempty"`
 	ProxyURL    string                       `json:"proxyUrl"`
 	SandboxName string                       `json:"-"`
-	// Host is an internal hint. Each request resolves its current Runtime service.
-	Host string `json:"-"`
+	// RegistrationID prevents an old probe from updating a later registration.
+	RegistrationID uint `json:"-"`
 	// ExposeStrategy is the persisted resolved preview exposure strategy (never "auto").
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the persisted opaque route key for inbound exposure strategies.

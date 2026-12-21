@@ -15,9 +15,9 @@ func StrategyName(exp previewexposeapi.Exposer) string {
 }
 
 // RecordURL exposes only registrations bound under the current strategy.
-func RecordURL(ctx context.Context, exp previewexposeapi.Exposer, target previewexposeapi.Target, binding previewexposeapi.Binding) string {
+func RecordURL(ctx context.Context, exp previewexposeapi.Exposer, binding previewexposeapi.Binding) string {
 	if exp == nil || string(binding.Strategy) != exp.Name() {
 		return ""
 	}
-	return exp.URL(ctx, target, binding)
+	return exp.URL(ctx, binding)
 }

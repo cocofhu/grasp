@@ -20,14 +20,14 @@ type Sandbox struct {
 	// The fingerprint identifies which Git credentials were installed.
 	GitBindingsFingerprint string `json:"-"`
 	ID                     uint   `gorm:"primaryKey" json:"id"`
-	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // docker container name
+	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // gateway allocation ID or start reservation
 	Profile                string `json:"profile"`
 
-	Status         models.SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
-	StartState     models.SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
-	Host           string                   `json:"-"`
-	ACPPort        int                      `json:"-"`
-	CodeServerPort int                      `json:"-"`
+	Status     models.SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
+	StartState models.SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
+	// Service availability survives a pause. Each controller resolves its own adapters.
+	SupportsACP bool `gorm:"not null;default:false" json:"-"`
+	SupportsIDE bool `gorm:"column:supports_ide;not null;default:false" json:"-"`
 
 	// Repos holds initial repository bindings for the default workspace.
 	Repos []reporef.SessionRepo `gorm:"serializer:json" json:"-"`
@@ -55,14 +55,11 @@ type Sandbox struct {
 	UpdatedAt       time.Time                     `json:"updatedAt"`
 }
 
-// SandboxLog is an archived snapshot of a sandbox container's stdout/stderr
-// (docker logs), captured just before the container is torn down so the raw
-// startup/exec output survives for post-mortem troubleshooting (e.g. a failed
-// git clone). Keyed by container name.
+// SandboxLog keeps the tail of the gateway log for an allocation after teardown.
 type SandboxLog struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"size:191;uniqueIndex" json:"name"`   // docker container name
-	Content   string    `gorm:"serializer:filetext" json:"content"` // captured docker logs (tail-capped)
+	Name      string    `gorm:"size:191;uniqueIndex" json:"name"`   // gateway allocation ID or start reservation
+	Content   string    `gorm:"serializer:filetext" json:"content"` // captured gateway output
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

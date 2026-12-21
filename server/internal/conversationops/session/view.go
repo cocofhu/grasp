@@ -162,7 +162,7 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 	summary := &ConversationSandboxInfo{
 		KeepAlive: record.KeepAlive,
 		ID:        record.ID, Name: record.Name, Status: record.Status, Error: record.Error,
-		HasCodeServer: record.CodeServerPort > 0, CreatedAt: record.CreatedAt.Format(time.RFC3339),
+		HasCodeServer: record.SupportsIDE, CreatedAt: record.CreatedAt.Format(time.RFC3339),
 		RecoveryKind: kind, ModelActiveAt: record.ModelActiveAt, ExternalSessions: max(s.sbx.ExternalSessions(record.ID), record.WorkspaceLeases.ExternalCount(time.Now())),
 	}
 	if live {

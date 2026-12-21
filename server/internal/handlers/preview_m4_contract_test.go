@@ -25,14 +25,14 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	contract.request("preview_empty", http.MethodGet, base+"/preview", nil, http.StatusOK)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 3000, Label: "Initial",
-		Host: "http://127.0.0.1:3000", ProxyURL: "/preview/m4-preview/3000/", Healthy: true, RegisteredAt: stamp,
+		ProxyURL: "/preview/m4-preview/3000/", Healthy: true, RegisteredAt: stamp,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	contract.request("preview_registered", http.MethodGet, base+"/preview", nil, http.StatusOK)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 3001, Label: "Replacement",
-		Host: "http://127.0.0.1:3001", ProxyURL: "/preview/m4-preview/3001/", Healthy: false, RegisteredAt: stamp.Add(time.Minute),
+		ProxyURL: "/preview/m4-preview/3001/", Healthy: false, RegisteredAt: stamp.Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}

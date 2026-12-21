@@ -33,8 +33,7 @@ func RunContractTests(t *testing.T, name api.Name, newProvider api.Provider) {
 			t.Fatalf("Name() = %q, want %q", got, name)
 		}
 
-		target := api.Target{Upstream: " \thttp://[2001:db8::1]:18080/// "}
-		binding, err := exposer.Bind(ctx, target)
+		binding, err := exposer.Bind(ctx)
 		if err != nil || binding.Strategy != name {
 			t.Fatalf("Bind() = (%+v, %v), want strategy %q", binding, err, name)
 		}
@@ -43,21 +42,21 @@ func RunContractTests(t *testing.T, name api.Name, newProvider api.Provider) {
 
 		switch name {
 		case api.None:
-			checkStateless(t, canceled, exposer, target, binding, "")
+			checkStateless(t, canceled, exposer, binding, "")
 		case api.Subdomain:
-			checkSubdomain(t, canceled, exposer, target, binding)
+			checkSubdomain(t, canceled, exposer, binding)
 		default:
 			t.Fatalf("no contract cases for provider %q", name)
 		}
 	})
 }
 
-func checkStateless(t *testing.T, canceled context.Context, exposer api.Exposer, target api.Target, binding api.Binding, wantURL string) {
+func checkStateless(t *testing.T, canceled context.Context, exposer api.Exposer, binding api.Binding, wantURL string) {
 	t.Helper()
 	if binding.Key != "" {
 		t.Errorf("stateless Bind() returned key %q", binding.Key)
 	}
-	if got, err := exposer.Bind(canceled, target); got != binding || err != nil {
+	if got, err := exposer.Bind(canceled); got != binding || err != nil {
 		t.Errorf("Bind() after cancellation = (%+v, %v), want (%+v, nil)", got, err, binding)
 	}
 	if _, ok := exposer.(api.Inbound); ok {
@@ -65,28 +64,28 @@ func checkStateless(t *testing.T, canceled context.Context, exposer api.Exposer,
 	}
 
 	for _, b := range []api.Binding{{}, {Strategy: api.Subdomain, Key: subdomainKey}} {
-		if got := exposer.URL(canceled, target, b); got != wantURL {
+		if got := exposer.URL(canceled, b); got != wantURL {
 			t.Errorf("URL() with binding %+v = %q, want %q", b, got, wantURL)
 		}
 	}
-	if got := exposer.URL(t.Context(), api.Target{}, binding); got != "" {
-		t.Errorf("URL() with empty upstream = %q, want empty", got)
+	if got := exposer.URL(t.Context(), binding); got != "" {
+		t.Errorf("URL() with the provider binding = %q, want empty", got)
 	}
 }
 
-func checkSubdomain(t *testing.T, canceled context.Context, exposer api.Exposer, target api.Target, binding api.Binding) {
+func checkSubdomain(t *testing.T, canceled context.Context, exposer api.Exposer, binding api.Binding) {
 	t.Helper()
 	if len(binding.Key) != 32 || !origin.ValidKey(binding.Key) {
 		t.Errorf("Bind() returned a non-canonical key %q", binding.Key)
 	}
-	if got, err := exposer.Bind(canceled, target); got != (api.Binding{}) || err != context.Canceled {
+	if got, err := exposer.Bind(canceled); got != (api.Binding{}) || err != context.Canceled {
 		t.Errorf("Bind() after cancellation = (%+v, %v), want empty binding and context.Canceled", got, err)
 	}
 
 	fixed := api.Binding{Strategy: api.Subdomain, Key: subdomainKey}
 	const wantURL = "https://" + subdomainKey + ".preview.other-site.com:9443/"
 	for _, ctx := range []context.Context{t.Context(), canceled} {
-		if got := exposer.URL(ctx, target, fixed); got != wantURL {
+		if got := exposer.URL(ctx, fixed); got != wantURL {
 			t.Errorf("URL() = %q, want %q", got, wantURL)
 		}
 	}
@@ -95,7 +94,7 @@ func checkSubdomain(t *testing.T, canceled context.Context, exposer api.Exposer,
 		{Strategy: api.None, Key: subdomainKey},
 		{Strategy: api.Subdomain, Key: strings.ToUpper(subdomainKey)},
 	} {
-		if got := exposer.URL(t.Context(), target, b); got != "" {
+		if got := exposer.URL(t.Context(), b); got != "" {
 			t.Errorf("URL() with binding %+v = %q, want empty", b, got)
 		}
 	}

@@ -25,7 +25,7 @@ func New(_ context.Context, base origin.Base) api.Exposer {
 
 func (s *exposer) Name() string { return api.StrategySubdomain }
 
-func (s *exposer) Bind(ctx context.Context, _ api.Target) (api.Binding, error) {
+func (s *exposer) Bind(ctx context.Context) (api.Binding, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return api.Binding{}, err
@@ -38,7 +38,7 @@ func (s *exposer) Bind(ctx context.Context, _ api.Target) (api.Binding, error) {
 	return api.Binding{Strategy: api.Subdomain, Key: key}, nil
 }
 
-func (s *exposer) URL(_ context.Context, _ api.Target, b api.Binding) string {
+func (s *exposer) URL(_ context.Context, b api.Binding) string {
 	if b.Strategy != api.Subdomain || !origin.ValidKey(b.Key) {
 		return ""
 	}

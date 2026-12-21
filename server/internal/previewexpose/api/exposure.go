@@ -24,11 +24,6 @@ const (
 	StrategyNone      = string(None)
 )
 
-// Target describes a registered preview's upstream sandbox endpoint.
-type Target struct {
-	Upstream string
-}
-
 // Binding records the strategy selected when registering a preview.
 type Binding struct {
 	Strategy Name
@@ -38,8 +33,8 @@ type Binding struct {
 // Exposer binds a preview and computes its browser-facing URL.
 type Exposer interface {
 	Name() string
-	Bind(ctx context.Context, target Target) (Binding, error)
-	URL(ctx context.Context, target Target, binding Binding) string
+	Bind(ctx context.Context) (Binding, error)
+	URL(ctx context.Context, binding Binding) string
 }
 
 // Inbound is the optional Host matcher. A claimed host stays inside the

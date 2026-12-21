@@ -138,10 +138,8 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	servePreviewUpstream(c, proxy, target, prefix)
 }
 
-// livePreviewUpstream verifies generation binding (when requireBound), wakes
-// a paused sandbox using the request context, touches activity, and refreshes
-// the registered upstream host. Writes the HTTP error response and returns
-// ok=false on failure.
+// livePreviewUpstream verifies the project binding, wakes a paused sandbox,
+// records activity and resolves a fresh address for this request.
 func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (string, bool) {
 	sandboxName := reg.SandboxName
 	if sandboxName == "" {
@@ -172,30 +170,23 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (str
 	}
 	defer cancel()
 	h.Sbx.TouchActivityByName(sandboxName)
-	return h.refreshPreviewHost(ctx, c, reg)
+	return h.probePreview(ctx, c, reg)
 }
 
-// refreshPreviewHost probes reg's port in its running sandbox, persists the
-// health result and a moved upstream (container IPs change across restarts),
-// and returns the host to dial. ok is false once a 503 has been written.
-func (h *Handlers) refreshPreviewHost(ctx context.Context, c *gin.Context, reg mcp.PreviewPort) (host string, ok bool) {
-	sessionID, port := reg.SessionID, reg.Port
-	fresh, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
-	if err := h.Preview.UpdatePreviewHealth(sessionID, port, healthy); err != nil {
-		log.Warn().Err(err).Str("sessionId", sessionID).Int("port", port).
-			Msg("persist preview health failed")
+// The upstream belongs to this controller and is valid only for this request.
+func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg mcp.PreviewPort) (string, bool) {
+	address, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
+	if healthy != reg.Healthy && reg.RegistrationID != 0 {
+		if err := h.Preview.UpdatePreviewHealth(reg.RegistrationID, healthy); err != nil {
+			log.Warn().Err(err).Str("sessionId", reg.SessionID).Int("port", reg.Port).
+				Msg("persist preview health failed")
+		}
 	}
 	if !healthy {
 		c.String(http.StatusServiceUnavailable, "preview service unavailable")
 		return "", false
 	}
-	if fresh != reg.Host {
-		if err := h.Preview.UpdatePreviewHost(sessionID, port, fresh); err != nil {
-			log.Warn().Err(err).Str("sessionId", sessionID).Int("port", port).
-				Msg("persist preview host failed")
-		}
-	}
-	return fresh, true
+	return address, true
 }
 
 // servePreviewUpstream strips the mount prefix so the app sees root paths,

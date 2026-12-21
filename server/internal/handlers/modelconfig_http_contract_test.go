@@ -2,7 +2,6 @@ package handlers_test
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -252,10 +251,10 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		_, _ = w.Write([]byte(`{"configured":true,"default":"fixture-primary","models":[{"id":"fixture-primary","name":"Fixture model","reasoningEfforts":["high"],"serviceTiers":["fast"]}]}`))
 	}))
 	t.Cleanup(bridge.Close)
-	address := bridge.Listener.Addr().(*net.TCPAddr)
+	hn.fg.SeedSession("catalog-conversation-sandbox", bridge.Listener.Addr().String())
 	sandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("catalog-conversation-sandbox"), ProjectID: &project, ProjectOwner: "admin",
 		Profile: visitWireAgent, Status: models.SandboxStatusRunning,
-		Host: address.IP.String(), ACPPort: address.Port, Token: bridgePassword}
+		SupportsACP: true, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: sandbox.Profile,
 		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning})
@@ -263,7 +262,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name, Host: strings.TrimRight(embedDirectURL, "/"),
+		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name,
 		Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)

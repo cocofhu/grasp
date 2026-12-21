@@ -2,7 +2,6 @@ package handlers_test
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -44,17 +43,9 @@ func m4DesktopBridge(t *testing.T, statusResponse string) string {
 
 func seedM4Desktop(t *testing.T, hn *harness, id uint, state models.SandboxStatus, address string) {
 	t.Helper()
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	acpPort, err := strconv.Atoi(port)
-	if err != nil {
-		t.Fatal(err)
-	}
 	hn.fg.SeedSession("m4-desktop-"+strconv.FormatUint(uint64(id), 10), address)
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
-		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-desktop-" + strconv.FormatUint(uint64(id), 10)), Host: host, ACPPort: acpPort,
+		ID: id, ProjectID: new("desktop-" + strconv.Itoa(int(id))), ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-desktop-" + strconv.FormatUint(uint64(id), 10)), SupportsACP: true,
 		Status: state, Token: "m4-desktop-fixture-password",
 	})
 }

@@ -16,7 +16,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-func TestRuntimeRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testing.T) {
+func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer synthetic-key" {
 			http.Error(w, "unauthorized", 401)
@@ -29,21 +29,21 @@ func TestRuntimeRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testi
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
 	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	row := sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: new("transport"), Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", Host: "127.0.0.1", ACPPort: 9, CodeServerPort: 9}
+	row := sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: new("transport"), Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", SupportsACP: true, SupportsIDE: true}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	// Even an old live object must not override the newly resolved endpoint.
+	// The saved service flags carry no addresses. Resolve the live allocation.
 	host, port, token, err := s.acpConnection(context.Background(), row.ID)
-	if err != nil || host != "127.0.0.1" || port == 9 || port == 0 || token != row.Token {
+	if err != nil || host != "127.0.0.1" || port == 0 || token != row.Token {
 		t.Fatalf("stale ACP connection retained: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
 	}
 	ide, err := s.IDEUpstream(context.Background(), row.ID)
-	if err != nil || !strings.HasPrefix(ide, "127.0.0.1:") || ide == "127.0.0.1:9" {
+	if err != nil || !strings.HasPrefix(ide, "127.0.0.1:") {
 		t.Fatalf("stale IDE retained: %s %v", ide, err)
 	}
 	view, err := s.GetView(context.Background(), row.ID)
-	if err != nil || view == nil {
+	if err != nil || view == nil || !view.HasACP || !view.HasCodeServer {
 		t.Fatalf("server-local endpoints were not identified: %+v %v", view, err)
 	}
 	server.Close()
@@ -54,26 +54,46 @@ func TestRuntimeRefreshesPersistedPortsAndNeverFallsBackWhenUnavailable(t *testi
 	}))
 	t.Cleanup(stalePreview.Close)
 	preview := preview.New(nil, s.mgr, preview.Options{})
-	if base, healthy := preview.ProbeRegisteredPort(context.Background(), mcp.PreviewPort{SandboxName: row.Name, Host: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
+	if base, healthy := preview.ProbeRegisteredPort(context.Background(), mcp.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
 		t.Fatalf("preview probed a stale local endpoint: base=%s healthy=%t probes=%d", base, healthy, staleProbes.Load())
 	}
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
-		t.Fatal("ACP fell back to saved loopback port")
+		t.Fatal("ACP fell back to a retired adapter")
 	}
 	if _, err := s.ACPUpstream(context.Background(), row.ID); err == nil {
-		t.Fatal("ACP proxy fell back to saved loopback port")
+		t.Fatal("ACP proxy fell back to a retired adapter")
 	}
 	if _, err := s.IDEUpstream(context.Background(), row.ID); err == nil {
-		t.Fatal("IDE fell back to saved loopback port")
+		t.Fatal("IDE fell back to a retired adapter")
 	}
 	row.Name = "gw_removed_cmV0YWluZWQ"
 	if err := s.db.Save(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
-		t.Fatal("removed gateway binding fell back to saved loopback port")
+		t.Fatal("removed gateway binding fell back to a retired adapter")
 	}
 	if _, err := s.IDEUpstream(context.Background(), row.ID); err == nil {
-		t.Fatal("removed gateway binding fell back to saved IDE port")
+		t.Fatal("removed gateway binding fell back to a retired IDE adapter")
+	}
+}
+
+func TestACPUpstreamResolvesMissingSessionOnce(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "no-session", "status": "running", "workspaceDir": "/root/workspace"})
+	}))
+	t.Cleanup(server.Close)
+	g := sandboxtest.Client(server.URL, "fixture")
+	t.Cleanup(func() { _ = g.Close() })
+	s := newSandboxService(t, newTestDB(t), &dockerState{})
+	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("no-session"), Status: "running", SupportsACP: true}
+	if err := s.db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if addr, err := s.ACPUpstream(t.Context(), row.ID); err == nil || addr != "" || calls.Load() != 1 {
+		t.Fatalf("missing session resolved to %q, err=%v, requests=%d", addr, err, calls.Load())
 	}
 }

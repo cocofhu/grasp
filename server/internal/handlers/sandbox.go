@@ -256,7 +256,7 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 		return
 	}
 	row, err := h.Sbx.ConnectionRecord(id)
-	if err != nil || row.CodeServerPort == 0 {
+	if err != nil || !row.SupportsIDE {
 		c.String(http.StatusNotFound, "no code-server for this sandbox")
 		return
 	}
@@ -279,7 +279,7 @@ func (h *Handlers) SandboxACPProxy(c *gin.Context) {
 		return
 	}
 	row, err := h.Sbx.ConnectionRecord(id)
-	if err != nil || row.ACPPort == 0 {
+	if err != nil || !row.SupportsACP {
 		c.String(http.StatusNotFound, "no ACP bridge for this sandbox")
 		return
 	}

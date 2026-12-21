@@ -128,8 +128,8 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		}
 		return
 	}
-	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
-	saved, err := records.CompleteStart(row.ID, row.Name, sb.ID, endpoint, row.GitBindingsFingerprint, time.Now())
+	services := sandboxops.ServicesFor(sb)
+	saved, err := records.CompleteStart(row.ID, row.Name, sb.ID, services, row.GitBindingsFingerprint, time.Now())
 	if err != nil {
 		check(err)
 		return

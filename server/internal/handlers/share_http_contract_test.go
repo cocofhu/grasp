@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -123,7 +122,7 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: sessionID, Port: 18080, Label: "Direct", Host: strings.TrimRight(embedDirectURL, "/"),
+		SessionID: sessionID, Port: 18080, Label: "Direct",
 		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)

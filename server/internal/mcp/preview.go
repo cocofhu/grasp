@@ -42,9 +42,7 @@ type PreviewSandboxOps interface {
 	// once it no longer depends on the Agent's terminal, and
 	// *AttachedListenerError while it does. It never restarts the listener.
 	DetachedListener(ctx context.Context, sandboxName string, port int) (pid int, err error)
-	// PreviewUpstream resolves the reachable base URL (http://host:port) for an
-	// in-sandbox app port via the gateway, so the registration can persist an
-	// upstream host for the proxy to dial.
+	// PreviewUpstream distinguishes an unavailable runtime from an unresponsive app.
 	PreviewUpstream(ctx context.Context, sandboxName string, port int) (string, bool)
 }
 
@@ -165,13 +163,6 @@ func ValidatePreviewURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
-// SetPreviewBaseURL sets the browser-facing base URL used to build proxy links.
-func (h *Host) SetPreviewBaseURL(base string) {
-	h.mu.Lock()
-	h.previewBase = strings.TrimRight(strings.TrimSpace(base), "/")
-	h.mu.Unlock()
-}
-
 // SetPreviewExposePolicy wires the per-connection preview exposure policy.
 func (h *Host) SetPreviewExposePolicy(p previewexposeapi.Selector) {
 	h.mu.Lock()
@@ -179,15 +170,18 @@ func (h *Host) SetPreviewExposePolicy(p previewexposeapi.Selector) {
 	h.mu.Unlock()
 }
 
-// SetPreviewStore wires DB persistence for preview ports.
-func (h *Host) SetPreviewStore(s PreviewStore) { h.previewStore = s }
+// SetPreviewStore makes the shared store authoritative across controllers.
+func (h *Host) SetPreviewStore(s PreviewStore) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.previewStore = s
+	if s != nil {
+		clear(h.previewMem)
+	}
+}
 
 // SetPreviewSandboxOps wires sandbox lookup and health probes.
 func (h *Host) SetPreviewSandboxOps(ops PreviewSandboxOps) { h.previewOps = ops }
-
-func (h *Host) previewProxyURL(sessionID string, port int) string {
-	return fmt.Sprintf("/preview/%s/%d/", sessionID, port)
-}
 
 // ActivePreview returns the active preview for a session.
 func (h *Host) ActivePreview(sessionID string) (PreviewPort, bool) {
@@ -203,11 +197,8 @@ func (h *Host) activePreviewRaw(sessionID string) (PreviewPort, bool) {
 	mem, hasMem := h.previewMem[sessionID]
 	store := h.previewStore
 	h.mu.RUnlock()
-	if hasMem {
-		return mem, true
-	}
 	if store == nil {
-		return PreviewPort{}, false
+		return mem, hasMem
 	}
 	stored, err := store.ActivePreview(sessionID)
 	if err != nil {
@@ -229,10 +220,12 @@ func (h *Host) PreviewByExposeKey(key string) (PreviewPort, bool) {
 	}
 	h.mu.RLock()
 	store := h.previewStore
-	for _, candidate := range h.previewMem {
-		if candidate.ExposeKey == key {
-			h.mu.RUnlock()
-			return h.annotatePreviewTransport(candidate), true
+	if store == nil {
+		for _, candidate := range h.previewMem {
+			if candidate.ExposeKey == key {
+				h.mu.RUnlock()
+				return h.annotatePreviewTransport(candidate), true
+			}
 		}
 	}
 	h.mu.RUnlock()
@@ -249,6 +242,20 @@ func (h *Host) PreviewByExposeKey(key string) (PreviewPort, bool) {
 		return PreviewPort{}, false
 	}
 	return h.annotatePreviewTransport(*stored), true
+}
+
+// Never shadow a shared registration with a process-local copy.
+func (h *Host) replacePreview(rec PreviewPort) error {
+	h.mu.Lock()
+	store := h.previewStore
+	if store == nil {
+		h.replacePreviewMem(rec)
+	}
+	h.mu.Unlock()
+	if store == nil {
+		return nil
+	}
+	return store.ReplacePreview(rec)
 }
 
 func (h *Host) replacePreviewMem(rec PreviewPort) {
@@ -351,15 +358,7 @@ func (h *Host) setPreviewPort(sessionID string, port int, label string) (Preview
 	if err != nil {
 		return PreviewRegistration{}, err
 	}
-	host := ""
-	if base, ok := ops.PreviewUpstream(ctx, sandboxName, port); ok && base != "" {
-		host = base
-	}
-	reg, err := h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, label, host, keepalivePID)
-	if err != nil {
-		return PreviewRegistration{}, err
-	}
-	return reg, nil
+	return h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, label, keepalivePID)
 }
 
 func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int) (int, error) {
@@ -378,15 +377,10 @@ func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessi
 	return 0, prompts.NewError(prompts.McpPreviewDetachUnknown, prompts.Args{"Port": port, "Err": err})
 }
 
-func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int, label, host string, keepalivePID int) (PreviewRegistration, error) {
-	h.mu.RLock()
-	store := h.previewStore
-	h.mu.RUnlock()
-
+func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int, label string, keepalivePID int) (PreviewRegistration, error) {
 	previous, found := h.activePreviewRaw(sessionID)
 	exp := h.previewExposer(ctx, sandboxName)
 	strategy := previewview.StrategyName(exp)
-	target := previewexposeapi.Target{Upstream: host}
 
 	binding := previewexposeapi.Binding{Strategy: previewexposeapi.None}
 	reused := false
@@ -398,7 +392,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	var bindNote string
 	if exp != nil && !reused {
 		var err error
-		binding, err = exp.Bind(ctx, target)
+		binding, err = exp.Bind(ctx)
 		if err != nil {
 			log.Warn().Err(err).Str("session_id", sessionID).
 				Str("sandbox", sandboxName).Str("strategy", strategy).
@@ -408,22 +402,17 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 		}
 	}
 
-	proxyURL := h.previewProxyURL(sessionID, port)
+	proxyURL := fmt.Sprintf("/preview/%s/%d/", sessionID, port)
 	rec := PreviewPort{
 		SessionID: sessionID, Kind: models.PreviewPortKindPort,
 		Port: port, Label: strings.TrimSpace(label),
-		ProxyURL: proxyURL, SandboxName: sandboxName, Host: host,
+		ProxyURL: proxyURL, SandboxName: sandboxName,
 		ExposeStrategy: string(binding.Strategy), ExposeKey: binding.Key, Healthy: true,
 		KeepalivePID: keepalivePID, RegisteredAt: time.Now(),
 	}
-	if store != nil {
-		if err := store.ReplacePreview(rec); err != nil {
-			return PreviewRegistration{}, err
-		}
+	if err := h.replacePreview(rec); err != nil {
+		return PreviewRegistration{}, err
 	}
-	h.mu.Lock()
-	h.replacePreviewMem(rec)
-	h.mu.Unlock()
 
 	// An isolated subdomain adds a new-tab link; the VNC desktop shows the app either way.
 	if desk, ok := ops.(PreviewDesktop); ok {
@@ -431,7 +420,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	}
 	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote}
 	if h.previewDirect(sessionID) {
-		reg.PublicURL = previewview.RecordURL(ctx, exp, target, binding)
+		reg.PublicURL = previewview.RecordURL(ctx, exp, binding)
 		reg.Picked = reg.PublicURL != ""
 	}
 	return reg, nil
@@ -455,23 +444,15 @@ func (h *Host) setPreviewURL(sessionID, rawURL, label string) (string, error) {
 	if sandboxName != "" {
 		defer h.lockPreviewKey("sandbox:" + sandboxName)()
 	}
-	h.mu.RLock()
-	store := h.previewStore
-	h.mu.RUnlock()
 	rec := PreviewPort{
 		SessionID: sessionID, Kind: models.PreviewPortKindURL,
 		SandboxName: sandboxName,
 		URL:         normalized, Label: strings.TrimSpace(label),
 		Healthy: true, RegisteredAt: time.Now(),
 	}
-	if store != nil {
-		if err := store.ReplacePreview(rec); err != nil {
-			return "", err
-		}
+	if err := h.replacePreview(rec); err != nil {
+		return "", err
 	}
-	h.mu.Lock()
-	h.replacePreviewMem(rec)
-	h.mu.Unlock()
 	return normalized, nil
 }
 
@@ -528,6 +509,6 @@ func (h *Host) annotatePreviewTransport(p PreviewPort) PreviewPort {
 	ctx := context.Background()
 	exp := h.previewExposer(ctx, p.SandboxName)
 	binding := previewexposeapi.Binding{Strategy: previewexposeapi.Name(p.ExposeStrategy), Key: p.ExposeKey}
-	p.DirectURL = previewview.RecordURL(ctx, exp, previewexposeapi.Target{Upstream: p.Host}, binding)
+	p.DirectURL = previewview.RecordURL(ctx, exp, binding)
 	return p
 }

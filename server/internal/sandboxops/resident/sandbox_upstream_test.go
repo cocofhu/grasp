@@ -23,7 +23,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 
 	row := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("up-sb"), ProjectID: new("up-sb"), ProjectOwner: "alice", Status: "running",
-		Host: "10.0.0.8", ACPPort: 34567, CodeServerPort: 8080,
+		SupportsACP: true, SupportsIDE: true,
 		Token: "tok",
 	}
 	if err := db.Create(&row).Error; err != nil {
@@ -37,16 +37,27 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	})
 
 	addr, err := s.ACPUpstream(ctx, row.ID)
-	if err != nil || addr == "" {
+	if err != nil || addr != "10.0.0.8:34567" {
 		t.Fatalf("ACPUpstream: %q %v", addr, err)
 	}
 	ide, err := s.IDEUpstream(ctx, row.ID)
-	if err != nil || ide == "" {
+	if err != nil || ide != "10.0.0.8:8080" {
 		t.Fatalf("IDEUpstream: %q %v", ide, err)
 	}
 
-	// no code-server port
-	row2 := sandboxschema.Sandbox{Name: sandboxtest.LocalID("up-sb2"), ProjectID: new("up-sb2"), ProjectOwner: "alice", Status: "running", ACPPort: 1}
+	ds.fg.SetEndpoints(row.Name, map[string]string{"session": "[::1]:12345"})
+	if got, err := s.ACPUpstream(ctx, row.ID); err != nil || got != "[::1]:12345" {
+		t.Fatalf("changed session address: %q %v", got, err)
+	}
+	for _, malformed := range []string{"invalid", ":1234", "localhost:0", "localhost:65536", "localhost:x"} {
+		ds.fg.SetEndpoints(row.Name, map[string]string{"session": malformed})
+		if got, err := s.ACPUpstream(ctx, row.ID); err == nil || got != "" {
+			t.Fatalf("invalid session address %q accepted as %q", malformed, got)
+		}
+	}
+
+	// A registered guest without a live allocation has no IDE.
+	row2 := sandboxschema.Sandbox{Name: sandboxtest.LocalID("up-sb2"), ProjectID: new("up-sb2"), ProjectOwner: "alice", Status: "running", SupportsACP: true}
 	db.Create(&row2)
 	if _, err := s.IDEUpstream(ctx, row2.ID); err == nil {
 		t.Fatal("expected no code-server error")
@@ -55,7 +66,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	// Never trust a stale listener after an allocation changes.
 	row3 := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("up-sb3"), ProjectID: new("up-sb3"), ProjectOwner: "alice", Status: "running",
-		Host: "192.168.1.9", CodeServerPort: 9090,
+		SupportsIDE: true,
 	}
 	db.Create(&row3)
 	ds.setStatus(row3.Name, "running")

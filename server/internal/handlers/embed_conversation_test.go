@@ -61,7 +61,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		}
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: sessionID, Port: 8899, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey, SandboxName: sb.Name, Host: strings.TrimRight(embedDirectURL, "/"), Healthy: true,
+		SessionID: sessionID, Port: 8899, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey, SandboxName: sb.Name, Healthy: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

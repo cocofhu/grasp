@@ -10,7 +10,7 @@ The `platform` module owns the `previewexpose` seam in `server/architecture.json
 
 | Role | Package | Responsibility |
 | --- | --- | --- |
-| Definition | [`previewexpose/api`](exposure.go) | Target, binding, selector, exposure interfaces and registry |
+| Definition | [`previewexpose/api`](exposure.go) | Binding, selector, exposure interfaces and registry |
 | Provider | [`provider/subdomain`](../provider/subdomain/subdomain.go) | Bind a random key and match incoming requests to the configured origin |
 | Provider | [`provider/none`](../provider/none/none.go) | Leave standalone browser exposure disabled |
 | Consumer | `mcp` | Bind and present preview registrations |
@@ -23,7 +23,8 @@ origin share one inbound provider instance. The composition root supplies the
 same policy to MCP and HTTP.
 
 Binding uses the caller's context. Subdomain binding checks cancellation
-before drawing a key. URL construction and Host matching are pure. A claimed
+before drawing a key. URL construction depends on the configured origin and
+binding only. Providers never see a controller-local address. A claimed
 host remains in the preview trust boundary even with an invalid or retired
 key. The MCP projection exposes a browser URL only when the current session is
 authorized and the stored strategy matches the selected provider. A registration
@@ -34,7 +35,7 @@ without a strategy must be bound before it can expose a URL.
 [`previewexposetest.RunContractTests`](../previewexposetest/contract.go) covers
 provider identity, binding, key format, URL, cancellation, and optional Host
 matching. Each provider calls the shared suite. `TestRegisteredPreviewProvidersRunContract`
-runs the suite for the three factories from the production registry. The
+runs the suite for the two factories from the production registry. The
 policy tests verify that canonical-equivalent origins share an instance.
 
 ## Add a provider

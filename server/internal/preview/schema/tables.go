@@ -18,12 +18,7 @@ type SessionPreviewPort struct {
 	Label       string                 `json:"label,omitempty"`
 	ProxyURL    string                 `json:"proxyUrl"`
 	SandboxName string                 `json:"-"`
-	// Host is the resolved upstream base the proxy dials, e.g.
-	// "http://172.17.0.5:9090". Persisting it decouples the proxy read-path from
-	// the co-located sandbox manager so the preview proxy can later be split into
-	// a standalone service that only reads the DB (or a control-plane API).
-	Host    string `json:"-"`
-	Healthy bool   `json:"healthy"`
+	Healthy     bool                   `json:"healthy"`
 	// ExposeStrategy records the resolved preview exposure strategy (subdomain or none).
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).

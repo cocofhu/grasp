@@ -26,9 +26,9 @@ func TestManagerNetworkHelpers(t *testing.T) {
 		t.Fatal("Gateway nil")
 	}
 
-	ip, err := m.ContainerIP(ctx, localID("net-1"))
+	ip, err := m.SessionHost(ctx, localID("net-1"))
 	if err != nil || ip == "" {
-		t.Fatalf("ContainerIP: %q %v", ip, err)
+		t.Fatalf("SessionHost: %q %v", ip, err)
 	}
 	addr, err := m.HostForPort(ctx, localID("net-1"), 3000)
 	if err != nil || addr == "" {
@@ -44,7 +44,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 	if _, err := m.EndpointAddr(ctx, localID("missing"), "session"); err == nil {
 		t.Fatal("missing endpoint")
 	}
-	if _, err := m.ContainerIP(ctx, localID("missing")); err == nil {
+	if _, err := m.SessionHost(ctx, localID("missing")); err == nil {
 		t.Fatal("missing ip")
 	}
 	logs, err := m.Logs(ctx, localID("net-1"), 100)

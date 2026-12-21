@@ -486,8 +486,6 @@ func TestSandboxProxySuccess(t *testing.T) {
 	}))
 	defer upstream.Close()
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
-	_, portStr, _ := strings.Cut(upHost, ":")
-	port, _ := strconv.Atoi(portStr)
 
 	sbName := sandboxtest.LocalID("grasp-sb-px")
 	h.fg.Seed(sbName)
@@ -496,7 +494,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
-	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Status: "running", CodeServerPort: port, ACPPort: port})
+	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin", Name: sbName, Status: "running", SupportsIDE: true, SupportsACP: true})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
@@ -545,8 +543,6 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	}))
 	defer upstream.Close()
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
-	_, portStr, _ := strings.Cut(upHost, ":")
-	port, _ := strconv.Atoi(portStr)
 
 	sbName := sandboxtest.LocalID("grasp-sb-autologin")
 	h.fg.Seed(sbName)
@@ -557,7 +553,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	})
 	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Status: "running",
-		CodeServerPort: port, ACPPort: port, Token: "tok-secret",
+		SupportsIDE: true, SupportsACP: true, Token: "tok-secret",
 	})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
@@ -598,7 +594,6 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	defer upstream.Close()
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 	_, portStr, _ := strings.Cut(upHost, ":")
-	port, _ := strconv.Atoi(portStr)
 
 	// Publish a non-loopback host in gateway endpoints (same port as the real
 	// upstream via /etc/hosts is unavailable in CI). Instead assert the
@@ -615,7 +610,7 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	})
 	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Status: "running",
-		Host: "10.42.9.10", CodeServerPort: port, ACPPort: port,
+		SupportsIDE: true, SupportsACP: true,
 	})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
@@ -671,7 +666,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 	})
 	h.db.Create(&sandboxschema.Sandbox{ProjectID: new("test-project"), ProjectOwner: "admin",
 		Name: sbName, Status: "running",
-		Host: "127.0.0.1", CodeServerPort: 1, ACPPort: 1,
+		SupportsIDE: true, SupportsACP: true,
 	})
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)

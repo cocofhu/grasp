@@ -20,7 +20,7 @@ func TestPreviewProxySandboxRecycled(t *testing.T) {
 	hn.fg.SetStatus(sandboxtest.LocalID("sb-dead"), "stopped")
 	_ = preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "run-d", Port: 3000,
-		Host: "http://127.0.0.1:9", SandboxName: sandboxtest.LocalID("sb-dead"), RegisteredAt: time.Now(),
+		SandboxName: sandboxtest.LocalID("sb-dead"), RegisteredAt: time.Now(),
 	})
 
 	w := httptest.NewRecorder()
@@ -44,8 +44,8 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 		"3000":    "127.0.0.1:1", // closed port → probe fail
 	})
 	_ = preview.ReplacePreview(mcp.PreviewPort{
-		SessionID: "run-u", Port: 3000,
-		Host: "http://127.0.0.1:1", SandboxName: sandboxtest.LocalID("sb-uh"), RegisteredAt: time.Now(),
+		SessionID: "run-u", Port: 3000, Healthy: true,
+		SandboxName: sandboxtest.LocalID("sb-uh"), RegisteredAt: time.Now(),
 	})
 
 	w := httptest.NewRecorder()
@@ -54,5 +54,8 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 	hn.r.ServeHTTP(w, req)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("want 503 got %d %s", w.Code, w.Body.String())
+	}
+	if current, err := preview.ActivePreview("run-u"); err != nil || current == nil || current.Healthy {
+		t.Fatalf("failed probe did not update the registration: %+v %v", current, err)
 	}
 }

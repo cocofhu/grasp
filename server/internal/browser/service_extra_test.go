@@ -178,7 +178,7 @@ func TestAudioWebSocketURL(t *testing.T) {
 
 }
 
-func TestResolvePreviewEndpointsUsesContainerIP(t *testing.T) {
+func TestResolvePreviewEndpointsUsesSessionHost(t *testing.T) {
 	s, _ := newResolverService(map[string]string{
 		"cdp":   "10.88.0.12:9222",
 		"novnc": "10.88.0.12:6080",

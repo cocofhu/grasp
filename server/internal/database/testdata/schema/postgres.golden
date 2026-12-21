@@ -376,13 +376,10 @@ table "sandbox_logs"
   index "sandbox_logs_pkey" ("id") unique=true
 
 table "sandboxes"
-  column "acp_port" type="bigint" nullable=true default=none
   column "cleanup_pending" type="boolean" nullable=false default="false"
-  column "code_server_port" type="bigint" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "error" type="text" nullable=true default=none
   column "git_bindings_fingerprint" type="text" nullable=true default=none
-  column "host" type="text" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('sandboxes_id_seq'::regclass)"
   column "keep_alive" type="boolean" nullable=false default="false"
   column "last_active_at" type="timestamp with time zone" nullable=true default=none
@@ -397,6 +394,8 @@ table "sandboxes"
   column "repos" type="text" nullable=true default=none
   column "start_state" type="character varying(16)" nullable=false default="''::character varying"
   column "status" type="text" nullable=true default=none
+  column "supports_acp" type="boolean" nullable=false default="false"
+  column "supports_ide" type="boolean" nullable=false default="false"
   column "token" type="text" nullable=true default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   column "workspace_leases" type="text" nullable=true default=none
@@ -412,7 +411,6 @@ table "session_preview_ports"
   column "expose_strategy" type="text" nullable=true default=none
   column "external_url" type="text" nullable=true default=none
   column "healthy" type="boolean" nullable=true default=none
-  column "host" type="text" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('session_preview_ports_id_seq'::regclass)"
   column "keepalive_p_id" type="bigint" nullable=true default=none
   column "kind" type="text" nullable=true default="'port'::text"

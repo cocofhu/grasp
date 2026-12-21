@@ -67,7 +67,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	}
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: "chat-sub", Kind: mcp.PreviewKindPort, Port: 5173,
-		ProxyURL: "/preview/chat-sub/5173/", Host: upstreamURL,
+		ProxyURL:       "/preview/chat-sub/5173/",
 		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: key,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {

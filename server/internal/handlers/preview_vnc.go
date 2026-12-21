@@ -74,7 +74,7 @@ type desktopVNCOptions struct {
 	clipboardState vncClipboardStateReader
 }
 
-// resolveDesktopSandbox returns the container IP of a running sandbox, or an
+// resolveDesktopSandbox returns the current session adapter host, or an
 // HTTP status and message for a recycled or unreachable one.
 func (h *Handlers) resolveDesktopSandbox(ctx context.Context, sandboxName string) (string, int, string) {
 	if h.Sbx == nil {
@@ -89,11 +89,11 @@ func (h *Handlers) resolveDesktopSandbox(ctx context.Context, sandboxName string
 	if status := mgr.Status(rctx, sandboxName); status != string(models.SandboxObservationRunning) {
 		return "", http.StatusGone, "sandbox recycled"
 	}
-	ip, err := mgr.ContainerIP(rctx, sandboxName)
-	if err != nil || ip == "" {
+	host, err := mgr.SessionHost(rctx, sandboxName)
+	if err != nil || host == "" {
 		return "", http.StatusBadGateway, "sandbox host unavailable"
 	}
-	return ip, 0, ""
+	return host, 0, ""
 }
 
 // serveDesktopVNC upgrades c and proxies noVNC (RFB over WebSocket) to the

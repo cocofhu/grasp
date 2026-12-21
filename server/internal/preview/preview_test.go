@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -48,14 +47,17 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	if err != nil || got == nil || got.Label != "web2" || got.Healthy {
 		t.Fatalf("replace registration: %+v, %v", got, err)
 	}
-	if err := svc.UpdatePreviewHealth("r1", 3000, true); err != nil {
+	if err := svc.UpdatePreviewHealth(got.RegistrationID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.UpdatePreviewHost("r1", 3000, "http://10.0.0.1:3000"); err != nil {
+	if active.RegistrationID == 0 || active.RegistrationID == got.RegistrationID {
+		t.Fatal("replacement reused the old registration")
+	}
+	if err := svc.UpdatePreviewHealth(active.RegistrationID, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err = svc.ActivePreview("r1")
-	if err != nil || got == nil || !got.Healthy || got.Host != "http://10.0.0.1:3000" {
+	if err != nil || got == nil || !got.Healthy || got.Label != "web2" {
 		t.Fatalf("after updates: %+v", got)
 	}
 }
@@ -116,7 +118,7 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 	svc.ShowPreviewOnDesktop("", 3000)
 	svc.ShowPreviewOnDesktop("sb", 3000) // no-op without browser
 
-	if _, err := svc.ContainerIP(context.Background(), "x"); err == nil {
+	if _, err := svc.SessionHost(context.Background(), "x"); err == nil {
 		t.Fatal("nil mgr should error")
 	}
 	if _, ok := svc.PreviewUpstream(context.Background(), "x", 80); ok {
@@ -142,12 +144,12 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	bsvc.SetReadyProbe(func(context.Context, string, string) bool { return true })
 	svc := previewtest.New(db, mgr, preview.Options{ShowDesktopURL: bsvc.ShowURL})
 
-	ip, err := svc.ContainerIP(context.Background(), sandboxtest.LocalID("sb-prev"))
+	ip, err := svc.SessionHost(context.Background(), sandboxtest.LocalID("sb-prev"))
 	if err != nil {
-		t.Fatalf("ContainerIP: %v", err)
+		t.Fatalf("SessionHost: %v", err)
 	}
 	if ip == "" {
-		t.Fatal("empty ContainerIP")
+		t.Fatal("empty SessionHost")
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -218,18 +220,26 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	svc := previewtest.New(databasetest.TemporarySQLite(t), mgr, preview.Options{})
 	{
-		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173}
+		rec := mcp.PreviewPort{SandboxName: id, Port: 5173}
 		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); ok || host != "" || hits.Load() != 0 {
 			t.Fatalf("missing endpoint used saved registration: %q, healthy=%t hits=%d", host, ok, hits.Load())
 		}
 	}
 	fg.Seed(id)
-	addr := strings.TrimPrefix(current.URL, "http://")
-	fg.SetEndpoints(id, map[string]string{"5173": addr, "18081": addr})
-	{
-		rec := mcp.PreviewPort{SandboxName: id, Host: stale.URL, Port: 5173}
-		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); !ok || host != current.URL || hits.Load() != 0 {
-			t.Fatalf("current endpoint not used: %q, healthy=%t hits=%d", host, ok, hits.Load())
-		}
+	rec := mcp.PreviewPort{SessionID: "chat", SandboxName: id, Port: 5173}
+	if err := svc.ReplacePreview(rec); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := svc.ActivePreview(rec.SessionID)
+	if err != nil || saved == nil {
+		t.Fatalf("registration: %+v %v", saved, err)
+	}
+	fg.SetEndpoints(id, map[string]string{"5173": stale.Listener.Addr().String()})
+	if host, ok := svc.ProbeRegisteredPort(t.Context(), *saved); !ok || host != stale.URL || hits.Load() != 1 {
+		t.Fatalf("initial endpoint: %q, healthy=%t hits=%d", host, ok, hits.Load())
+	}
+	fg.SetEndpoints(id, map[string]string{"5173": current.Listener.Addr().String()})
+	if host, ok := svc.ProbeRegisteredPort(t.Context(), *saved); !ok || host != current.URL || hits.Load() != 1 {
+		t.Fatalf("current endpoint not used: %q, healthy=%t hits=%d", host, ok, hits.Load())
 	}
 }

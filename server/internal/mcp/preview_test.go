@@ -9,7 +9,6 @@ import (
 
 func TestSetPreviewGateAndReplace(t *testing.T) {
 	h := NewHost(&memStore{})
-	h.SetPreviewBaseURL("http://app.example.com")
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5173"})
 	tok := grantScope(h, "r1")
 	h.SetActiveSession("r1", capsPreview, "")

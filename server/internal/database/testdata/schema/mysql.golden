@@ -376,13 +376,10 @@ table "sandbox_logs"
   index "idx_sandbox_logs_name" ("name") unique=true
 
 table "sandboxes"
-  column "acp_port" type="bigint" nullable=true default=none
   column "cleanup_pending" type="tinyint(1)" nullable=false default="0"
-  column "code_server_port" type="bigint" nullable=true default=none
   column "created_at" type="datetime(3)" nullable=true default=none
   column "error" type="longtext" nullable=true default=none
   column "git_bindings_fingerprint" type="longtext" nullable=true default=none
-  column "host" type="longtext" nullable=true default=none
   column "id" type="bigint unsigned" nullable=false default=none
   column "keep_alive" type="tinyint(1)" nullable=false default="0"
   column "last_active_at" type="datetime(3)" nullable=true default=none
@@ -397,6 +394,8 @@ table "sandboxes"
   column "repos" type="longtext" nullable=true default=none
   column "start_state" type="varchar(16)" nullable=false default=""
   column "status" type="longtext" nullable=true default=none
+  column "supports_acp" type="tinyint(1)" nullable=false default="0"
+  column "supports_ide" type="tinyint(1)" nullable=false default="0"
   column "token" type="longtext" nullable=true default=none
   column "updated_at" type="datetime(3)" nullable=true default=none
   column "workspace_leases" type="longtext" nullable=true default=none
@@ -412,7 +411,6 @@ table "session_preview_ports"
   column "expose_strategy" type="longtext" nullable=true default=none
   column "external_url" type="longtext" nullable=true default=none
   column "healthy" type="tinyint(1)" nullable=true default=none
-  column "host" type="longtext" nullable=true default=none
   column "id" type="bigint unsigned" nullable=false default=none
   column "keepalive_p_id" type="bigint" nullable=true default=none
   column "kind" type="varchar(191)" nullable=true default="port"

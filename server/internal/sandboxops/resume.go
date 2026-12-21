@@ -11,6 +11,11 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
+// ServicesFor captures supported services without exporting controller-local addresses.
+func ServicesFor(sb *gateway.Sandbox) sandboxapi.ResidentServices {
+	return sandboxapi.ResidentServices{ACP: sb.Port > 0, IDE: sb.IDEAddress != ""}
+}
+
 // ResumePoint represents the verified backup source for a workspace.
 type ResumePoint struct {
 	Key     string
@@ -34,7 +39,7 @@ type ResumeTarget struct {
 	Reserve         func() (release func(keep bool), err error)
 	Teardown        func()
 	RecordFailure   func(error, bool)
-	RecordRunning   func(sandboxapi.ResidentEndpoint) error
+	RecordRunning   func(sandboxapi.ResidentServices) error
 }
 
 // Resumer reconnects an existing workload or restores the latest saved point.
@@ -143,7 +148,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 		target.RecordFailure(err, stopped)
 		return nil, false, err
 	}
-	if err := target.RecordRunning(sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}); err != nil {
+	if err := target.RecordRunning(ServicesFor(sb)); err != nil {
 		return nil, false, err
 	}
 	return sb, snapshot, nil

@@ -122,7 +122,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 	if changed, err := records.FailStart(row.ID, row.Name, "stale", true); err != nil || changed {
 		t.Fatalf("stale failure: changed=%v err=%v", changed, err)
 	}
-	if changed, err := records.CompleteStart(row.ID, row.Name, "stale", sandboxapi.ResidentEndpoint{}, "", time.Now()); err != nil || changed {
+	if changed, err := records.CompleteStart(row.ID, row.Name, "stale", sandboxapi.ResidentServices{}, "", time.Now()); err != nil || changed {
 		t.Fatalf("stale adoption: changed=%v err=%v", changed, err)
 	}
 	svc.RecoverProjectSandboxes(t.Context())

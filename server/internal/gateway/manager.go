@@ -298,7 +298,7 @@ type Sandbox struct {
 	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
 	Host           string // session endpoint host
 	Port           int    // Server-local session adapter port
-	CodeServerPort int    // Server-local IDE adapter port (0 if none)
+	IDEAddress     string // Server-local IDE adapter for this live handle
 	SSHHost        string // ssh endpoint host
 	SSHPort        int    // ssh endpoint port
 	WorkspaceDir   string // resolved WORKSPACE_DIR inside the sandbox
@@ -376,13 +376,16 @@ func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
 		return nil, err
 	}
 	sh, sp := hostPortOf(sb.Endpoint("session"))
-	_, ide := hostPortOf(sb.Endpoint("ide"))
+	ide := strings.TrimSpace(sb.Endpoint("ide"))
+	if _, port := hostPortOf(ide); port <= 0 || port > 65535 {
+		ide = ""
+	}
 	sshHost, sshPort := hostPortOf(sb.Endpoint("ssh"))
 	if sshHost == "" {
 		sshHost = sh
 	}
 	out := &Sandbox{runtimeBinding: sb.RuntimeBinding,
-		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, CodeServerPort: ide,
+		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, IDEAddress: ide,
 		SSHHost: sshHost, SSHPort: sshPort, WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
 	}
 	if sb.Resources != nil {
@@ -777,7 +780,7 @@ func (m *Manager) ListManaged(ctx context.Context) ([]GWSandbox, error) {
 	return owned, nil
 }
 
-// ListStatuses returns an id→status map for all approving-managed sandboxes.
+// ListStatuses returns an id→status map for all managed sandboxes.
 func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 	all, err := m.ListManaged(ctx)
 	if err != nil {
@@ -801,13 +804,13 @@ func (m *Manager) ExecPTYWithToken(ctx context.Context, id, token string, comman
 	return sb.creds().openTerminal(ctx, command)
 }
 
-// ContainerIP returns the host of the current local session adapter.
-func (m *Manager) ContainerIP(ctx context.Context, id string) (string, error) {
-	sb, err := m.gw.Get(ctx, id)
+// SessionHost returns the host of the current local session adapter.
+func (m *Manager) SessionHost(ctx context.Context, id string) (string, error) {
+	addr, err := m.EndpointAddr(ctx, id, "session")
 	if err != nil {
 		return "", err
 	}
-	host, _ := hostPortOf(sb.Endpoint("session"))
+	host, _ := hostPortOf(addr)
 	if host == "" {
 		return "", fmt.Errorf("no reachable host for sandbox %s", id)
 	}

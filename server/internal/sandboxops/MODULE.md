@@ -45,7 +45,7 @@ Idle suspension checks every active conversation, external connection and guest 
 
 ## In-process state
 
-The live registry maps a conversation ID to its current ACP client. Codex credential refresh uses a chat key and the private configuration path. The [sandbox store](../sandbox/MODULE.md) preserves guest status and recovery points. An application restart recreates chat connections on demand.
+The live registry maps a conversation ID to its current ACP client. Codex credential refresh uses a chat key and the private configuration path. The [sandbox store](../sandbox/MODULE.md) preserves guest status and recovery points. An application restart recreates chat connections on demand. [Proxy access](resident/sandbox_view.go) resolves the current session endpoint once per request. An IDE request uses the adapter from the guest it just attached or restored.
 
 ## Tests
 

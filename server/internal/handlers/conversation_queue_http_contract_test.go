@@ -43,7 +43,7 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	hn.fg.ACPPort = port
 	project := "project-m4-conversation-queue-session"
 	sandbox := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("m4-conversation-queue"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", Host: "127.0.0.1", ACPPort: port,
+		Name: sandboxtest.LocalID("m4-conversation-queue"), ProjectID: &project, ProjectOwner: "admin", Token: "test-password", SupportsACP: true,
 		Status: models.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)

@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )
@@ -156,9 +155,9 @@ func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row
 	if err != nil {
 		return false
 	}
-	endpoint := sandboxapi.ResidentEndpoint{Host: sb.Host, ACPPort: sb.Port, CodeServerPort: sb.CodeServerPort}
+	services := ServicesFor(sb)
 	if row.StartState != models.SandboxStartChecking {
-		changed, err := s.Records.ReconnectResident(row.ID, row.Name, name, endpoint)
+		changed, err := s.Records.ReconnectResident(row.ID, row.Name, name, services)
 		return err == nil && changed
 	}
 	// A running provider guest may still be preparing its checkout.
@@ -170,6 +169,6 @@ func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row
 			return false
 		}
 	}
-	changed, err := s.Records.CompleteStart(row.ID, row.Name, name, endpoint, row.GitBindingsFingerprint, time.Now())
+	changed, err := s.Records.CompleteStart(row.ID, row.Name, name, services, row.GitBindingsFingerprint, time.Now())
 	return err == nil && changed
 }
