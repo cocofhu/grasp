@@ -92,11 +92,17 @@ type Archives interface {
 	RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error
 }
 
-type Recovery interface {
-	WorkspaceLeases
+type Resumption interface {
+	DeferChatRelease(ctx context.Context, id uint, chatID string) error
+	ConfirmChatReleases(ctx context.Context, id uint, chatIDs []string) error
 	ResumeGuestAfterInterruptedSave(id uint, owner string) error
 	RecordResumeFailure(id uint, owner string, status, message string) error
 	RecordResumed(id uint, owner string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) error
+}
+
+type Recovery interface {
+	WorkspaceLeases
+	Resumption
 	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
 	MarkCleanupPending(id uint) (bool, error)
 	ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error

@@ -102,6 +102,11 @@ func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBi
 		return nil, err
 	}
 	sb.Password = owner.Token
+	// A reconciler can discover a guest that resumed before its controller
+	// recorded readiness. Finish any pending releases before opening a slot.
+	if err := s.releaseClosedChats(ctx, owner, sb); err != nil {
+		return nil, err
+	}
 	return sb, nil
 }
 
@@ -322,6 +327,10 @@ func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding
 		return err
 	}
 	if owner.Status != models.SandboxStatusRunning {
+		if owner.RecoveryKind == models.SandboxRecoveryKindSnapshot ||
+			(owner.Status == models.SandboxStatusStopped && owner.RecoveryKind == models.SandboxRecoveryKindUnset) {
+			return sandboxrecords.NewRecords(s.db).DeferChatRelease(ctx, owner.ID, row.ChatID)
+		}
 		return nil
 	}
 	sb, err := s.conversationHandle(ctx, row.SandboxID)
@@ -330,4 +339,16 @@ func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding
 	}
 	sb.Password = owner.Token
 	return sb.CloseChat(ctx, row.ChatID)
+}
+
+func (s *Service) releaseClosedChats(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
+	if len(row.PendingChatReleases) == 0 {
+		return nil
+	}
+	for _, chatID := range row.PendingChatReleases {
+		if err := sb.CloseChat(ctx, chatID); err != nil {
+			return err
+		}
+	}
+	return sandboxrecords.NewRecords(s.db).ConfirmChatReleases(ctx, row.ID, row.PendingChatReleases)
 }

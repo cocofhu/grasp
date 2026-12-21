@@ -72,6 +72,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, id uint) (*gateway.Sa
 			return sandboxapi.ErrWorkspaceBusy
 		}
 		row.WorkspaceLeases = current.WorkspaceLeases
+		row.PendingChatReleases = current.PendingChatReleases
 		return nil
 	}
 	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
@@ -93,6 +94,9 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxops.ResumeTarget{
 		Validate: func(ctx context.Context, sb *gateway.Sandbox) error {
+			if err := s.releaseClosedChats(ctx, row, sb); err != nil {
+				return err
+			}
 			if row.ProjectID == nil || s.validateWorkspace == nil {
 				return nil
 			}
