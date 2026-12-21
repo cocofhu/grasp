@@ -18,7 +18,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 4. 配置沙箱网关与 Grasp 并启动；
 5. 完成端到端验证。
 
-部署边界（Grasp 与网关同机共享 host 网络、凭据仅驻留网关等）与 [E2B 部署](/help/deploy-e2b/#boundary)一致，此处不再赘述。
+按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Runner 和沙箱内的 Runtime 主动连接 Grasp，服务商凭据保存在 Runner。
 
 ## 与标准 E2B 的区别 {#differences}
 
@@ -41,7 +41,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 | 地域 | 选定单个 AGS 地域（如 `ap-guangzhou`）；镜像仓库、镜像预热与沙箱工具均位于该地域 |
 | 镜像仓库 | 同地域 **TCR 企业版**（推荐用于生产）或 **CCR 个人版**（适用于试用） |
 | 构建机 | Linux amd64 主机，已安装 Docker 与 Python 3；建议与目标仓库同地域（完整镜像约 4 GB，跨区推送耗时可能超过 10 分钟） |
-| 运行主机 | 同 [E2B 部署](/help/deploy-e2b/#boundary)：Linux amd64、Docker Compose，Grasp 与网关同机部署 |
+| 运行主机 | Linux amd64 和 Docker Compose。Runner 与 AGS 沙箱均须能通过 HTTPS 和 WebSocket 访问 `GRASP_RUNNER_SERVERS`。 |
 | 回连地址 | 一个**公网可达的 HTTPS 地址**，供 AGS 沙箱访问 Grasp 回连入口（`GRASP_MCP_ADVERTISE`） |
 
 ### 1. 拉取镜像的 CAM 角色 {#role}
@@ -129,7 +129,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise`（TCR 企业版）或 `personal`（CCR 个人版） |
 | `--role-arn` | 前一步创建的镜像拉取角色 ARN |
 | `--tool-name` | 新建沙箱工具名称；每次发布递增版本号（如 `grasp-standard-v2`） |
-| `--name` | 网关 YAML 中的模板名，对应 Grasp 命名连接里的 `profile` |
+| `--name` | 网关 YAML 中的模板名，对应 `sandbox.runners[]` 里的 `profile` |
 | `--cpu-count` / `--memory-mb` | 沙箱计算规格；内存须为 `1024` 的整数倍 |
 | `--storage-gib` | 磁盘档位，默认 `20`，可选 `1`、`5`、`10`、`20` |
 | `--minimum-workspace-gib` | 创建时 `/root/workspace` 最低可用空间，默认为磁盘档位减 `1` 且须小于磁盘档位 |
@@ -214,7 +214,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up
 docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-在网页端使用安装码创建首位管理员。如需启用桌面模板，在 Grasp 命名连接中指定 `profile: desktop`。
+在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.runners[]` 中指定 `profile: desktop`。
 
 ## 第 4 步：部署验证与已知限制 {#verify}
 

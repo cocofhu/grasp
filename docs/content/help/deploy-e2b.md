@@ -1,23 +1,21 @@
 ---
 title: 用 E2B 部署
 navTitle: E2B 部署
-description: 从固定摘要镜像构建 E2B 模板，将 E2B 沙箱网关与 Grasp 同机部署，配置内网例外、暂停恢复并完成验证；同样适用于腾讯云 Agent Sandbox。
+description: 从固定摘要镜像构建 E2B 模板，配置 Runner 和 Runtime 回连 Grasp，验证内网访问、沙箱暂停和恢复。
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
 ---
 
-Runner 和项目沙箱均需通过 HTTPS 与 WebSocket 访问 `GRASP_RUNNER_SERVERS`。
-
-E2B 驱动支持接入 E2B Cloud、自托管 E2B / Embed 以及腾讯云 Agent Sandbox（AGS，见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)）。与 Docker、Kubernetes 后端相比，E2B 沙箱支持**保留内存状态的暂停与恢复**，且自动空闲回收仅对 E2B 生效。端到端完整验证覆盖自托管 E2B / Embed；接入 E2B Cloud 时同样须按下方清单逐项验证。
+E2B 驱动支持 E2B Cloud、自托管 E2B / Embed 和[腾讯云 Agent Sandbox](/help/deploy-ags/)。E2B 支持保留内存状态的暂停与恢复。自动空闲回收仅对 E2B 生效。部署后请在目标服务上逐项验收。
 
 ## 部署边界 {#boundary}
 
 - Linux amd64 宿主机，模板与宿主机架构保持一致。
-- Grasp 与沙箱网关**必须在同一台宿主机**共享网络（`network_mode: host`）。沙箱实例（guest）的 SSH、会话、IDE、CDP、noVNC 及应用端口均由网关映射为宿主机 `127.0.0.1` 端口，不能拆分至两台主机部署。
-- E2B API Key 与沙箱实例访问凭据仅保存在网关侧；浏览器仅通过 Grasp 的 `/preview/...` 访问预览。
-- 沙箱实例回连 Grasp 的入口仅应转发 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，切勿暴露 `/api/` 或完整 Web 界面；用户入口与沙箱回连入口建议分开配置。
-- 网关控制面仅监听 loopback，严禁将 E2B 管理端口、中继服务、CDP 或动态端口暴露至公网。
+- Compose 示例使用 host 网络。Server 和 Runner 可以分开部署。Runner 和每台沙箱都要能访问 `GRASP_RUNNER_SERVERS` 中的每个 HTTPS 地址。
+- 入口须在 Server 就绪前放行 `/_grasp/runner` 和 `/_grasp/runtime` 的 WebSocket 升级，保留鉴权和身份请求头。Runner 负责创建、暂停和恢复，沙箱内的 Runtime 承载 SSH、IDE、会话和预览流量。
+- E2B 凭据只交给 Runner。用户通过 Grasp 访问沙箱，无需为 Runner 开放入站端口或映射沙箱端口。
+- `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/`、`/sandbox-inject/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
 
 ## 1. 从固定镜像构建模板 {#template}
 
@@ -42,12 +40,12 @@ python3 -m venv /tmp/grasp-e2b-builder
 | --- | --- |
 | `--image` | 固定摘要的不可变 OCI 镜像引用 |
 | `--alias` | E2B 构建管理别名；每次构建使用新版本号，避免覆盖其他部署引用 |
-| `--name` | 网关 YAML 中的模板名称，对应 Grasp 命名连接里的 `profile` |
+| `--name` | 网关 YAML 中的模板名称，对应 `sandbox.runners[]` 里的 `profile` |
 | `--minimum-workspace-gib` | 创建时 `/root/workspace` 必须满足的最低可用空间（并非磁盘硬配额） |
 
 构建完成后，脚本会基于返回的 `templateID` 拉起一个禁用公网出入站、300 秒后自动销毁的**探针沙箱**，校验 CPU、内存、引导程序摘要、`IMAGE_LEVEL`、各编码工具 CLI 与实际可用空间，校验完毕自动销毁。成功结果中包含可直接复用的 `gatewayTemplates` 片段；如仅需校验参数计划，可附加 `--dry-run`。
 
-如需使用桌面镜像，请以桌面版镜像摘要附加 `--desktop` 另行构建模板（至少 `4` CPU、`8192` MiB 内存、`30` GiB 空间），并在命名连接中通过 `profile: desktop` 指定。
+如需使用桌面镜像，请以桌面版镜像摘要附加 `--desktop` 另行构建模板（至少 `4` CPU、`8192` MiB 内存、`30` GiB 空间），并在 `sandbox.runners[]` 中通过 `profile: desktop` 指定。
 
 腾讯云 Agent Sandbox（AGS）不走上述模板构建流程，而是将镜像发布为沙箱工具，详见[接入腾讯云 Agent Sandbox](/help/deploy-ags/)。
 
@@ -87,7 +85,7 @@ GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
-GRASP_MCP_ADVERTISE=https://grasp.example.com
+GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
 注意区分两把密钥：`E2B_API_KEY` 用于网关调用 E2B 接口，`GRASP_RUNNER_SECRET` 用于 Grasp 与网关之间的内部鉴权，切勿混用。
@@ -95,6 +93,7 @@ GRASP_MCP_ADVERTISE=https://grasp.example.com
 ```bash
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建首位管理员：
@@ -103,7 +102,7 @@ Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建�
 docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-Runner 和项目沙箱均需通过 HTTPS 与 WebSocket 访问 `GRASP_RUNNER_SERVERS`。
+健康检查只验证 Runner 已连接。请另外创建项目并打开终端，确认沙箱内的 Runtime 也已连通。
 
 ## 3. 内网访问 {#internal-network}
 
@@ -128,7 +127,7 @@ services:
 - 自动空闲回收与手动「停止环境」复用同一保存路径，`sandbox.idle_ttl_minutes`（默认 `360`）仅对 E2B 生效。
 - `sandbox_backup.keep: 1` 时采用原生内存暂停，恢复时重连原沙箱实例；`keep > 1` 时创建具名内存快照并保留最近 `N` 份。
 - 模型回合结束 10 分钟后，Grasp 会在沙箱实例内部清理页面缓存并整理内存，将空闲内存归还宿主机，且不停止实例。
-- 内存快照不包含活动网络连接：终端、模型请求与 Agent 控制通道在恢复后自动重建。
+- 恢复后 Runtime 会重新连接 Server。请重新打开已断开的终端和预览，重试请求前先核对会话记录。
 - 网关数据卷保存沙箱实例的恢复凭据（目录权限 `0700`，文件权限 `0600`），应视同敏感凭据纳入备份，切勿执行 `docker compose down -v` 删除。
 
 更多生命周期细节见[沙箱生命周期](/help/sandbox-lifecycle/)。

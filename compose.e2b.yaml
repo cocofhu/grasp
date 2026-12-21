@@ -1,5 +1,5 @@
 # Independent E2B deployment. Existing start.sh/Compose/Kubernetes modes do not
-# read this file. Linux host networking lets Grasp use private loopback tunnels.
+# read this file. Runner and guest Runtime connect out to the Server over WSS.
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:

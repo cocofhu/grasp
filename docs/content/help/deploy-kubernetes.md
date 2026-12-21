@@ -14,7 +14,7 @@ keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, In
 | 文件 | 用途 |
 | --- | --- |
 | `rbac.example.yaml` | 两个命名空间、ServiceAccount 与最小作用域 RBAC |
-| `stack.example.yaml` | 控制面两项服务的 ConfigMap、PVC、Deployment 与 ClusterIP Service |
+| `stack.example.yaml` | Server 与 Runner 的配置、PVC 和 Deployment，以及指向 Server 的 `grasp` 和 `grasp-links` 两个 Service |
 | `ingress.example.yaml` | 可选 HTTPS 入口（需集群已有 Ingress Controller 与证书） |
 
 ## 部署前确认 {#before}
@@ -61,9 +61,13 @@ kubectl auth can-i create deployments.apps -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
 kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
+kubectl auth can-i get secrets -n grasp-sandboxes \
+  --as=system:serviceaccount:grasp-system:sandbox-gateway
+kubectl auth can-i delete pods -n grasp-sandboxes \
+  --as=system:serviceaccount:grasp-system:sandbox-gateway
 ```
 
-两条检查均应输出 `yes`。网关仅被授予 `grasp-sandboxes` 命名空间内 Deployment、Secret、PVC 的管理权限及 Pod 读取权限，切勿赋予 `cluster-admin`。
+每条检查都应返回 `yes`。Runner 在专用的 `grasp-sandboxes` 命名空间内管理 Deployment、Secret 和 PVC，读取 Pod 状态和日志，并在释放资源时删除残留 Pod。读取单个 Secret 用于确认清理结果。集群级权限仅用于读取和修正该命名空间的标签。请将其他服务的密钥放在不同的命名空间。
 
 以下命令为新部署生成密钥。恢复同一版本的备份时，请使用备份中原有的加密主密钥。
 
@@ -120,7 +124,7 @@ kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 ## 5. 部署验证 {#verify}
 
 ```bash
-kubectl -n grasp-sandboxes get deployments,pods,pvc,services
+kubectl -n grasp-sandboxes get deployments,pods,pvc
 kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 ```
 
@@ -137,7 +141,7 @@ kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 
 ## 数据与升级 {#data}
 
-网关的 **Stop** 会将沙箱副本缩容至 `0` 并保留 PVC；**Destroy** 会连同删除该沙箱的 Deployment、Secret 与 PVC。Grasp 的停止与清理流程可能触发 Destroy。切勿通过删除命名空间来重启服务，否则会一并删除全部 PVC。
+停止项目沙箱时，Grasp 先归档工作区、校验备份，再将工作区挂载设为只读并复核文件状态。Runner 确认释放后会删除沙箱的 Deployment、Secret 和 PVC。唤醒时，Runner 重新创建工作负载，Grasp 从备份恢复工作区。请将备份保存在独立的持久存储中。底层 PV 的保留取决于存储类的回收策略。不要通过删除命名空间来重启服务。
 
 升级前请停止新任务并暂停写入，完整备份两个控制面 PVC、需保留的沙箱卷、ConfigMap、Secret 与当前镜像 digest。更新 ConfigMap 或 Secret 后须执行 `kubectl rollout restart`。从备份恢复时，请先保持 `orphanGC.enabled: false`，核对数据库记录与集群实际资源一致后再重新开启，防止误删沙箱。
 

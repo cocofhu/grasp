@@ -18,7 +18,7 @@ This guide covers the complete setup sequence:
 4. Configure and start the gateway and Grasp.
 5. Verify the deployment end to end.
 
-Deployment boundaries (Grasp and the gateway on one host, credentials scoped to the gateway, and callback path restrictions) match [E2B deployment](/en/help/deploy-e2b/#boundary).
+Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Runner and the guest Runtime open outbound WebSockets to Grasp. Keep provider credentials on Runner.
 
 ## Differences from standard E2B {#differences}
 
@@ -41,7 +41,7 @@ Under `tencent-ags`, the gateway adapts in two places: AGS always reports `envd`
 | Region | Choose one AGS region (such as `ap-guangzhou`); the registry, precache, and sandbox tools all live in that region |
 | Registry | **TCR Enterprise** in the same region (recommended for production) or **CCR Personal** (for trials) |
 | Build host | Linux amd64 with Docker and Python 3, ideally in the same Tencent Cloud region (full images are ~4 GB; cross-region pushes can exceed 10 minutes) |
-| Runtime host | Same as [E2B deployment](/en/help/deploy-e2b/#boundary): Linux amd64, Docker Compose, Grasp and gateway on the same host |
+| Runtime hosts | Linux amd64 and Docker Compose. Both Runner and AGS guests must reach `GRASP_RUNNER_SERVERS` over HTTPS and WebSocket. |
 | Callback address | An **internet-reachable HTTPS address** for sandbox callbacks to Grasp (`GRASP_MCP_ADVERTISE`) |
 
 ### 1. CAM role for image pulls {#role}
@@ -129,7 +129,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise` (TCR Enterprise) or `personal` (CCR Personal) |
 | `--role-arn` | Pull role ARN created in the previous step |
 | `--tool-name` | New sandbox tool name; increment the version per release (such as `grasp-standard-v2`) |
-| `--name` | Template key in the gateway YAML, matching `profile` in Grasp named connections |
+| `--name` | Template key in the gateway YAML, matching `profile` in `sandbox.runners[]` |
 | `--cpu-count` / `--memory-mb` | Sandbox compute size; memory must be a multiple of `1024` |
 | `--storage-gib` | Disk tier: `1`, `5`, `10`, or `20` (default `20`) |
 | `--minimum-workspace-gib` | Minimum free space required in `/root/workspace` at startup; defaults to disk tier minus `1` and must remain below the tier |
@@ -214,7 +214,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up
 docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on a Grasp named connection.
+Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on `sandbox.runners[]`.
 
 ## Step 4: Verify and known limitations {#verify}
 

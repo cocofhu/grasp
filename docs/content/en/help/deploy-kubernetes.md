@@ -14,7 +14,7 @@ The reference deployment has three parts: Grasp and the sandbox gateway in the c
 | File | Purpose |
 | --- | --- |
 | `rbac.example.yaml` | Both namespaces, ServiceAccounts, and scoped RBAC |
-| `stack.example.yaml` | ConfigMaps, PVCs, Deployments, and ClusterIP Services for both control-plane services |
+| `stack.example.yaml` | Server and Runner configuration, PVCs and Deployments, plus the `grasp` and `grasp-links` Services for Server |
 | `ingress.example.yaml` | Optional HTTPS ingress (requires an existing Ingress controller and TLS certificate) |
 
 ## Before you start {#before}
@@ -61,9 +61,13 @@ kubectl auth can-i create deployments.apps -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
 kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
+kubectl auth can-i get secrets -n grasp-sandboxes \
+  --as=system:serviceaccount:grasp-system:sandbox-gateway
+kubectl auth can-i delete pods -n grasp-sandboxes \
+  --as=system:serviceaccount:grasp-system:sandbox-gateway
 ```
 
-Both checks should return `yes`. The gateway is scoped strictly to managing Deployments, Secrets, and PVCs and reading Pods inside `grasp-sandboxes`; never grant it `cluster-admin`.
+Every check should return `yes`. Runner manages Deployments, Secrets and PVCs in `grasp-sandboxes`. It reads individual Secrets to confirm deletion, reads Pod status and logs, and deletes residual Pods. Cluster-wide permissions cover only the named sandbox namespace and its labels. Keep unrelated credentials outside this namespace.
 
 Generate secrets for a new deployment with the following commands. When restoring a backup of the same version, use its original encryption key.
 
@@ -120,7 +124,7 @@ In default-deny clusters, create NetworkPolicies covering every row above. Wheth
 ## 5. Verify the deployment {#verify}
 
 ```bash
-kubectl -n grasp-sandboxes get deployments,pods,pvc,services
+kubectl -n grasp-sandboxes get deployments,pods,pvc
 kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 ```
 
@@ -137,7 +141,7 @@ Configure model and Git credentials in Grasp and launch a test session. Once the
 
 ## Data and upgrades {#data}
 
-Gateway **Stop** scales a sandbox Deployment to `0` while keeping its PVC; **Destroy** deletes its Deployment, Service, Secret, and PVC. Grasp stop and cleanup operations may invoke Destroy. Never delete the namespace to restart services, as that deletes all PVCs inside it.
+When stopping a project sandbox, Grasp archives the workspace, verifies the backup, seals the workspace mount and rechecks its contents. Runner then deletes the Deployment, Secret and PVC. On wake, Runner recreates the workload and Grasp restores the workspace from the backup. Keep backups on independent persistent storage. The StorageClass reclaim policy determines what happens to the old PV. Never delete a namespace to restart a service.
 
 Before upgrading, pause new tasks and writes, and back up both control-plane PVCs, any sandbox volumes you need to keep, ConfigMaps, Secrets, and current image digests. After modifying a ConfigMap or Secret, run `kubectl rollout restart`. During disaster recovery, keep `orphanGC.enabled: false` until the database and cluster state match so active sandboxes are not pruned prematurely.
 

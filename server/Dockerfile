@@ -110,8 +110,7 @@ FROM debian:bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends --only-upgrade libgnutls30 perl-base && \
     rm -rf /var/lib/apt/lists/*
-# 后端不再直连 Docker:沙箱由 sandbox-gateway 经 REST 创建、数据面走 SSH,
-# 因此运行镜像无需 docker CLI / dockerd,只需 CA 证书(HTTPS 连网关 / git)。
+# Runner and Runtime open outbound links to Server. Only the Docker Runner needs the Docker CLI.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY --from=build /out/grasp-server /app/grasp-server
