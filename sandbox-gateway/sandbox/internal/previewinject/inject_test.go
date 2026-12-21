@@ -7,6 +7,25 @@ import (
 
 const scriptURL = "http://app.example/preview-pick.js"
 
+func TestInjectHTML_BeforeAppTakesOverFragment(t *testing.T) {
+	t.Parallel()
+	const pick = `<script src="/__grasp/preview-pick.js"></script>`
+	const inert = `<template><script>example()</script></template>`
+	for _, app := range []string{
+		`<script>history.replaceState(null, "", "#1")</script>`,
+		`<script src="/router.js"></script>`,
+	} {
+		in := []byte("<html><body>" + inert + app + "</body></html>")
+		got := InjectHTML(in, ScriptPath)
+		if !strings.Contains(string(got), inert+pick+app) {
+			t.Errorf("pick must read the embed fragment before the app: %s", got)
+		}
+		if again := InjectHTML(got, ScriptPath); string(again) != string(got) {
+			t.Errorf("second injection changed the page: %s", again)
+		}
+	}
+}
+
 func TestInjectHTML_BeforeBody(t *testing.T) {
 	t.Parallel()
 	in := []byte("<html><body><h1>hi</h1></body></html>")
@@ -98,7 +117,7 @@ func TestRewriteHTMLOnlyChangesCSPMetaElements(t *testing.T) {
 	}
 	if !strings.Contains(got, `style-src-elem &#39;self&#39; &#39;nonce-test-nonce&#39;`) ||
 		!strings.Contains(got, `object-src &#39;none&#39;`) ||
-		!strings.Contains(got, `<script src="/__grasp/preview-pick.js" nonce="test-nonce"></script></body>`) {
+		!strings.Contains(got, `<script src="/__grasp/preview-pick.js" nonce="test-nonce"></script><script>const re =`) {
 		t.Fatalf("expected scoped meta rewrite and injection: %s", got)
 	}
 }

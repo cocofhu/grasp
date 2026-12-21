@@ -64,6 +64,11 @@ func scanHTML(doc []byte, origin string) previewHTML {
 					page.policies = append(page.policies, htmlTag{start, offset, token})
 				}
 			case atom.Script:
+				// Read and strip the drawer ticket before a synchronous app
+				// script can replace the fragment with its own route.
+				if page.insertAt == len(doc) {
+					page.insertAt = start
+				}
 				src := attribute(token, "src")
 				if page.script == nil && src >= 0 {
 					path := strings.TrimSpace(token.Attr[src].Val)

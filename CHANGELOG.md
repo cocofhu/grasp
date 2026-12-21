@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复直连预览中演示文稿或前端路由在启动时改写网址锚点，导致取点、产物和对话按钮不可用的问题。
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 
 ## 5.2.0 — 2026-12-16
