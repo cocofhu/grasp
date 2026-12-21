@@ -34,6 +34,24 @@ func newGatewayBridge(client *GatewayClient) *gatewayBridge {
 	return &gatewayBridge{client: client, ctx: ctx, cancel: cancel, listeners: map[string]*gatewayListener{}}
 }
 
+// A sibling controller can release and recreate the same native ID. Keep
+// the current binding's listeners across reconnects, and retire only offline
+// predecessors when we see the new Runtime.
+func (b *gatewayBridge) retireOffline(nativeID, binding string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.client.guests.Connected(binding) {
+		return
+	}
+	for key, ln := range b.listeners {
+		if ln.nativeID == nativeID && ln.binding != binding && !b.client.guests.Connected(ln.binding) {
+			ln.cancel()
+			_ = ln.listener.Close()
+			delete(b.listeners, key)
+		}
+	}
+}
+
 func (b *gatewayBridge) listen(nativeID string, port int, binding string, t link.Target) (string, error) {
 	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(t.Service)) + "/" + strconv.Itoa(port)
 	b.mu.Lock()

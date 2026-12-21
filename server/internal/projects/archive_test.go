@@ -121,3 +121,39 @@ func TestColdRestorePreservesRepositoriesMatchingCacheNames(t *testing.T) {
 		})
 	}
 }
+
+func TestColdRestorePreservesTrackedFilesInDependencyDirectories(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Feature", Repos: []api.Pick{{RepositoryID: "web", Branch: "feature"}}})
+	for _, dir := range []string{filepath.Join(f.workspace, "web"), f.path(child.ID, "web")} {
+		cache := filepath.Join(dir, "testdata", "node_modules", "pkg")
+		if err := os.MkdirAll(cache, 0700); err != nil {
+			t.Fatal(err)
+		}
+		modified, removed := filepath.Join(cache, "index\nfile.js"), filepath.Join(cache, "removed.js")
+		write(t, modified, "original")
+		write(t, removed, "will be deleted")
+		f.git(dir, "add", "-f", modified, removed)
+		f.git(dir, "commit", "-m", "tracked fixtures")
+		write(t, modified, "unstaged change")
+		write(t, filepath.Join(cache, "untracked"), "regenerated")
+		if err := os.Remove(removed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coldRestoreProject(t, f)
+	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{filepath.Join(f.workspace, "web"), f.path(child.ID, "web")} {
+		cache := filepath.Join(dir, "testdata", "node_modules", "pkg")
+		if got := read(t, filepath.Join(cache, "index\nfile.js")); got != "unstaged change" {
+			t.Fatalf("tracked contents after recovery: %q", got)
+		}
+		for _, name := range []string{"removed.js", "untracked"} {
+			if _, err := os.Stat(filepath.Join(cache, name)); !os.IsNotExist(err) {
+				t.Fatalf("unexpected %s after recovery: %v", name, err)
+			}
+		}
+	}
+}
