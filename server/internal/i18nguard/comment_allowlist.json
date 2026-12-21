@@ -231,8 +231,5 @@
   "server/internal/turnqueue/stream.go#29bd854f61e16b0cee3d636d992e16684fc9e3eef988a9ab43258aa52f470f6b": "1: Existing Chinese Go comment.",
   "server/internal/turnqueue/stream.go#7d5fc1598a8044cabc6d01e3ae6f141a86656b6595571843bf2cb28eef10af3c": "1: Existing Chinese Go comment.",
   "server/internal/turnqueue/stream_test.go#21634f6dbc403ec184304bfe3fb5f83a3387b44d7793ad013f2d9b58452bc451": "1: Existing Chinese Go comment.",
-  "server/internal/handlers/chat_subscription.go#8c2e8ee06383973ab084585173f418bb2fd6dbcb38a08ca18dbcf23c66d2d2ab": "1: Existing Chinese Go comment.",
-  "server/internal/handlers/chat_subscription.go#cd97faa85c3f124a1c1cecaf3644483b60628c83a03d7227569acca0d1d74941": "1: Existing Chinese Go comment.",
-  "server/internal/handlers/chat_subscription.go#e868c6d279db02a1eebf4a3994dfa7e9e3817e55bc235de3023a610a30a00462": "1: Existing Chinese Go comment.",
   "server/internal/textutil/truncate_test.go#d5de1530f3ce51ba71cd3c133bead0889c1370816720a10ff323182cce0943f0": "1: Existing Chinese Go comment."
 }
