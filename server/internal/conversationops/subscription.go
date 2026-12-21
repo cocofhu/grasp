@@ -24,9 +24,10 @@ type QueueObserver struct {
 }
 
 type queueWatch struct {
-	revision uint64
-	viewers  int
-	cancel   context.CancelFunc
+	saved   []turnqueue.PendingTurn
+	refresh bool
+	viewers int
+	cancel  context.CancelFunc
 }
 
 func NewQueueObserver(store *turnqueue.PendingStore, id string, queue *turnqueue.Session[*Turn], stream *turnqueue.Stream) *QueueObserver {
@@ -47,21 +48,16 @@ func (o *QueueObserver) Subscribe(after int, live func(map[string]any, bool), se
 			return nil, nil, err
 		}
 	}
-	var observing bool
 	ch, unsub := o.stream.Subscribe(func() (map[string]any, bool) {
 		local := o.queue.Snapshot()
 		state := local.QueueState()
 		if len(saved) > 0 && local.Revision == before.Revision {
-			observing = true
 			state = peer.QueueState()
 		}
 		live(state, local.Busy)
 		session(state)
 		return state, local.Busy
 	}, after)
-	if !observing {
-		return ch, unsub, nil
-	}
 	stop := o.observe(before, saved)
 	return ch, sync.OnceFunc(func() {
 		stop()
@@ -95,22 +91,15 @@ func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.Pen
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	w := o.watch
-	if w == nil || w.revision < before.Revision {
-		if w != nil {
-			w.cancel()
-		}
+	if w == nil {
 		ctx, cancel := context.WithCancel(context.Background())
-		w = &queueWatch{cancel: cancel, revision: before.Revision}
+		w = &queueWatch{cancel: cancel, saved: saved}
 		o.watch = w
-		go func() {
-			defer cancel()
-			o.followQueue(ctx, before, saved)
-			o.mu.Lock()
-			defer o.mu.Unlock()
-			if o.watch == w {
-				o.watch = nil
-			}
-		}()
+		go o.followQueue(ctx, w, before.Revision)
+	} else if !sameQueue(w.saved, saved) {
+		// This viewer may have seen a short-lived turn between two polls.
+		// Even a return to the old snapshot must now be broadcast.
+		w.refresh = true
 	}
 	w.viewers++
 	return func() {
@@ -124,31 +113,53 @@ func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.Pen
 	}
 }
 
-func (o *QueueObserver) followQueue(ctx context.Context, before turnqueue.Snapshot, saved []turnqueue.PendingTurn) {
+func sameQueue(a, b []turnqueue.PendingTurn) bool {
+	return slices.EqualFunc(a, b, func(a, b turnqueue.PendingTurn) bool { return a.ID == b.ID && a.Started == b.Started })
+}
+
+// Watch for the full subscription lifetime, including gaps between peer
+// turns. A local worker already publishes every queue transition itself.
+func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	same := func(a, b turnqueue.PendingTurn) bool { return a.ID == b.ID && a.Started == b.Started }
-	for len(saved) > 0 {
+	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
-		if o.queue.Snapshot().Revision != before.Revision {
-			return
-		}
-		current, err := o.store.ReadQueue(ctx, o.id, false)
-		if err != nil || slices.EqualFunc(saved, current, same) {
+		before := o.queue.Snapshot()
+		if before.Busy || before.Waiting != 0 || !o.queue.Idle() {
 			continue
 		}
-		rows, next, err := o.readSnapshot(ctx, before)
+		current, err := o.store.ReadQueue(ctx, o.id, false)
 		if err != nil {
 			continue
 		}
-		if ctx.Err() != nil || o.queue.Snapshot().Revision != before.Revision {
+		o.mu.Lock()
+		if before.Revision != revision {
+			revision = before.Revision
+			w.saved = nil
+		}
+		changed := w.refresh || !sameQueue(w.saved, current)
+		w.refresh = false
+		o.mu.Unlock()
+		if !changed {
+			continue
+		}
+		rows, next, err := o.readSnapshot(ctx, before)
+		if err != nil || o.queue.Snapshot().Revision != revision || !o.queue.Idle() {
+			o.mu.Lock()
+			w.refresh = true
+			o.mu.Unlock()
+			continue
+		}
+		if ctx.Err() != nil {
 			return
 		}
+		o.mu.Lock()
+		w.saved = rows
+		o.mu.Unlock()
 		o.stream.Session(turnqueue.EventQueueState, next.QueueState(), turnqueue.KeepNone)
-		saved = rows
 	}
 }

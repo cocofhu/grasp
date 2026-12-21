@@ -128,13 +128,18 @@ func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
 
 func checkQueueFrame(t *testing.T, frames <-chan turnqueue.Event, active string, waiting ...string) {
 	t.Helper()
+	checkPeerFrame(t, frames, active, "first", waiting...)
+}
+
+func checkPeerFrame(t *testing.T, frames <-chan turnqueue.Event, active, clientID string, waiting ...string) {
+	t.Helper()
 	select {
 	case e := <-frames:
 		items, ok := e.Payload["items"].([]map[string]any)
 		head, _ := e.Payload["activeItem"].(map[string]any)
 		if e.Event != turnqueue.EventQueueState || !ok || len(items) != len(waiting) ||
 			e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
-			(active != "" && (head["id"] != active || head["clientMessageId"] != "first")) {
+			(active != "" && (head["id"] != active || head["clientMessageId"] != clientID)) {
 			t.Fatalf("unexpected peer snapshot: %v", e.Payload)
 		}
 		for i, id := range waiting {
@@ -175,5 +180,37 @@ func checkPeerDrain(t *testing.T, frames <-chan turnqueue.Event, remaining ...st
 		case <-deadline:
 			t.Fatalf("peer still has turns %v after drain", remaining)
 		}
+	}
+}
+
+func TestPeerSubscriptionSurvivesIdleAndDrain(t *testing.T) {
+	owner, row := readySource(t)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	frames, unsubscribe, err := peer.Subscribe(row.ID, row.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	checkQueueFrame(t, frames, "")
+	for _, key := range []string{"first", "second"} {
+		agent := newRestoreChat(true)
+		owner.SetChatterForTest(agent)
+		ack, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: key, ClientMessageID: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		drain := sync.OnceFunc(func() {
+			close(agent.release)
+			waitFor(t, "owner queue drained", owner.findQueue(row.ID).Idle)
+		})
+		defer drain()
+		waitFor(t, "owner running", func() bool { return len(agent.seen()) == 1 })
+		checkPeerFrame(t, frames, ack.UserMsgID, key)
+		if peer.ActiveCount() != 0 {
+			t.Fatal("observation started a worker")
+		}
+		drain()
+		checkQueueFrame(t, frames, "")
 	}
 }

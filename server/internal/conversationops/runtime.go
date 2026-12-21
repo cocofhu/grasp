@@ -327,7 +327,14 @@ func (r *Runtime[C]) discoverWaiting() {
 		log.Warn().Err(err).Msg("conversation: scan waiting queues")
 		return
 	}
-	for _, id := range keys {
+	abandoned, err := r.pending.AbandonedSessions(func(id string) bool {
+		chat := r.Lookup(id)
+		return chat != nil && !r.ports.QueueOf(chat).Idle()
+	})
+	if err != nil {
+		log.Warn().Err(err).Msg("conversation: scan abandoned activations")
+	}
+	for _, id := range append(keys, abandoned...) {
 		_, unlock := r.lockSession(id)
 		if chat := r.Lookup(id); chat == nil || r.ports.QueueOf(chat).Idle() {
 			r.restoreMu.Lock()
@@ -399,8 +406,9 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		return
 	}
 	// Discovery may race a peer activating the head or appending a waiter.
-	// Only startup recovery may take over an already started operation.
-	if scope == restoreWaiting && len(stored) != 0 && stored[0].Started {
+	// Validate the owner on this exact snapshot. A takeover between the
+	// scan and this read must be left alone even if the turn ID is unchanged.
+	if scope == restoreWaiting && len(stored) != 0 && stored[0].Started && !r.pending.Abandoned(stored[0].Payload) {
 		r.finishRecovery(id)
 		return
 	}
@@ -441,6 +449,9 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	if err := r.ports.QueueOf(r.acquireLocked(id)).ClaimSaved(turns, stored); err != nil {
 		log.Warn().Err(err).Str("session", id).Msg("conversation: defer queue takeover until next scan")
 		return
+	}
+	if stored[0].Started {
+		r.pending.RetireClaim(stored[0].Payload)
 	}
 	r.finishRecovery(id)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")

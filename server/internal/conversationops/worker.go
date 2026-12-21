@@ -170,6 +170,14 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 			})
 		},
 	}
+	if claims := pending.Claims(); claims != nil {
+		cfg.HoldActive = func(q *Turn) (func(), error) {
+			if q.Claim == "" {
+				return func() {}, nil
+			}
+			return claims.HoldClaim(q.Claim)
+		}
+	}
 	return turnqueue.New(cfg), stream
 }
 

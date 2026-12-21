@@ -58,7 +58,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 A worker must own the saved turn before it can persist input, dispatch to the agent or settle the result. Recovery can replace that claim. The previous worker then stops without changing the new owner’s transcript. Recovery clears a stale queue only if the saved entries still match the snapshot it inspected.
 
-After startup, each recovery sweep also checks for queues committed before another controller could start a worker. Discovery skips local workers and queues with an active head. If a peer activates a newly discovered head before takeover, the waiting-only recovery leaves it with that peer.
+After startup, each recovery sweep also checks for queues committed before another controller could start a worker. Discovery skips local workers. For a started head, periodic recovery requires evidence that the owning process exited. It checks the exact claim again on the snapshot used for takeover. Losing the conditional write leaves the peer in charge. Controllers must share the payload store and its advisory file locks for this detection.
 
 Ordinary prompts retain a durable `Preparing` marker through sandbox startup. A replacement worker checks cancellation and the transcript after acquiring the queue. It can finish preparing a saved input until the dispatch checkpoint clears the marker. It never replays a dispatched prompt. Turn status reads the persisted queue before the transcript so every controller sees acknowledged waiters and a terminal reply takes precedence.
 
@@ -73,8 +73,9 @@ The live chat tracks the current turn phase and attached sandbox.
 Session lists and details read queue depth from durable storage. A viewer
 joining an idle local stream with a nonempty saved queue sees the saved
 active input and waiters. The [observer](subscription.go) shares a one-second
-order check across those viewers until the queue drains, local activity
-resumes or the last viewer leaves. Only the worker can replay agent output
+order check for the full lifetime of the subscription, including idle periods
+and later admissions. It skips storage reads while a local pump is running
+and stops after the last viewer leaves. Only the worker can replay agent output
 or commit a new order. A peer rejects reorder requests with HTTP 409.
 
 The [queue runtime](runtime.go) serializes receipts, admission, cancellation of deferred work and recovery by session ID. A pending client request retains its reservation while references are prepared. The registry reclaims each lock after its final caller and reservation leave. Attachment storage, worker creation and handoff publication take place outside the shared registry and recovery metadata locks. The project recovery lock separately protects access to the same guest. If a deferred queue disappears between scans, the runtime confirms its absence under the session lock before admitting new work.

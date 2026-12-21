@@ -141,3 +141,16 @@ func (s *Store) Verify(ctx context.Context, ref string) error {
 	}
 	return nil
 }
+
+// ClaimStore supports process-lifetime ownership on the same shared storage
+// that holds the pending payloads. A missing marker never proves abandonment.
+type ClaimStore interface {
+	HoldClaim(key string) (func(), error)
+	ClaimAbandoned(key string) (bool, error)
+}
+
+// Claims returns nil for providers without process-lifetime locking.
+func (s *Store) Claims() ClaimStore {
+	claims, _ := s.backend.(ClaimStore)
+	return claims
+}
