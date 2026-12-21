@@ -9,10 +9,6 @@ export function contextSlashCommand(text: string): ContextCommand | undefined {
   if (value === '/compact') return 'compact'
 }
 
-export function isPlatformSlashCommand(text: string): boolean {
-  return !!contextSlashCommand(text) || /^\/skill(?:\s|$)/.test(text.trimStart())
-}
-
 export function readSkillCommand(text: string): { name: string; task: string } | undefined {
   const match = /^\/skill\s+([^\s/\\]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
   if (!match || match[1] === '.' || match[1] === '..') return

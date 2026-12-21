@@ -4,11 +4,22 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
+
+func steerTexts(parts []models.AcpPart) []string {
+	var out []string
+	for _, p := range parts {
+		if p.Kind == models.AcpPartSteer && strings.TrimSpace(p.Text) != "" {
+			out = append(out, strings.TrimSpace(p.Text))
+		}
+	}
+	return out
+}
 
 func steerFrames(raw ...string) []json.RawMessage {
 	out := make([]json.RawMessage, len(raw))
@@ -47,13 +58,13 @@ func TestUserSteerIsATimelineStep(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("parts = %+v", got)
 	}
-	if s := models.SteerTexts(got); !reflect.DeepEqual(s, []string{"also this", "and that"}) {
+	if s := steerTexts(got); !reflect.DeepEqual(s, []string{"also this", "and that"}) {
 		t.Fatalf("steers = %v", s)
 	}
 
 	// A same-turn segment boundary keeps the steer on the open row.
 	events = AggregateFrames(lang.ZH, steerFrames(steer("keep me"), chunk("a"), `{"op":"event","data":{"type":"turn_segment"}}`, chunk("b")))
-	if s := models.SteerTexts(timelineParts(t, events)); !reflect.DeepEqual(s, []string{"keep me"}) {
+	if s := steerTexts(timelineParts(t, events)); !reflect.DeepEqual(s, []string{"keep me"}) {
 		t.Fatalf("steers after a segment = %v", s)
 	}
 }
@@ -62,7 +73,7 @@ func TestLiveTurnRecordsUserSteer(t *testing.T) {
 	c := &ACPClient{}
 	res := &ChatResult{}
 	c.dispatchEventData(json.RawMessage(`{"op":"event","opId":"g-1","data":{"type":"user_steer","text":"live steer"}}`), res)
-	if s := models.SteerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, []string{"live steer"}) {
+	if s := steerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, []string{"live steer"}) {
 		t.Fatalf("steers = %v", s)
 	}
 }
@@ -72,7 +83,7 @@ func TestAttachmentOnlySteerIsRecorded(t *testing.T) {
 	want := []string{"[附件] diagram.pdf、图片 ×1"}
 
 	replayed := AggregateFrames(lang.ZH, steerFrames(`{"op":"event","data":`+data+`}`))
-	if s := models.SteerTexts(timelineParts(t, replayed)); !reflect.DeepEqual(s, want) {
+	if s := steerTexts(timelineParts(t, replayed)); !reflect.DeepEqual(s, want) {
 		t.Fatalf("replayed steers = %v", s)
 	}
 	if got := timelineParts(t, replayed)[0].ImageURLs; !reflect.DeepEqual(got, []string{"data:image/png;base64,AAAA"}) {
@@ -80,7 +91,7 @@ func TestAttachmentOnlySteerIsRecorded(t *testing.T) {
 	}
 	res := &ChatResult{}
 	(&ACPClient{}).dispatchEventData(json.RawMessage(`{"op":"event","opId":"g-1","data":`+data+`}`), res)
-	if s := models.SteerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, want) {
+	if s := steerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, want) {
 		t.Fatalf("live steers = %v", s)
 	}
 	if got := timelineParts(t, res.AcpEvents())[0].ImageURLs; !reflect.DeepEqual(got, []string{"data:image/png;base64,AAAA"}) {
@@ -124,7 +135,7 @@ func TestAttachmentOnlySteerInEnglish(t *testing.T) {
 	data := `{"type":"user_steer","opId":"g-1","text":" ","fileNames":["diagram.pdf"],"imageURLs":["data:image/png;base64,AAAA"]}`
 	frame := `{"op":"event","data":` + data + `}`
 	want := []string{"[attachments] diagram.pdf, 1 image"}
-	if s := models.SteerTexts(timelineParts(t, AggregateFrames(lang.EN, steerFrames(frame)))); !reflect.DeepEqual(s, want) {
+	if s := steerTexts(timelineParts(t, AggregateFrames(lang.EN, steerFrames(frame)))); !reflect.DeepEqual(s, want) {
 		t.Fatalf("replayed steers = %v", s)
 	}
 	reply := NewReply(lang.EN)
@@ -135,7 +146,7 @@ func TestAttachmentOnlySteerInEnglish(t *testing.T) {
 	c := (&ACPClient{}).WithLanguage(lang.EN)
 	res := &ChatResult{language: c.language}
 	c.dispatchEventData(json.RawMessage(`{"op":"event","opId":"g-1","data":`+data+`}`), res)
-	if s := models.SteerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, want) {
+	if s := steerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, want) {
 		t.Fatalf("live steers = %v", s)
 	}
 }

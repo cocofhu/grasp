@@ -1,7 +1,6 @@
 package resident
 
 import (
-	"errors"
 	"path/filepath"
 	"testing"
 
@@ -49,9 +48,4 @@ func newTestDB(t *testing.T) *gorm.DB {
 		_ = database.Close(db)
 	})
 	return db
-}
-
-func hasCode(err error, code apperr.Code) bool {
-	var coded *apperr.Error
-	return errors.As(err, &coded) && coded.Code == code
 }

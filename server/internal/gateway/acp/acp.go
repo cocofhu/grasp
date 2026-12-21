@@ -76,14 +76,6 @@ func chatMessage(text string, images []models.PromptImage, opID string) map[stri
 	return msg
 }
 
-type userChatCommandKey struct{}
-
-// WithUserChatCommand routes the validated user command to the bridge's
-// console command handler. Normal chat prompts remain opaque.
-func WithUserChatCommand(ctx context.Context) context.Context {
-	return context.WithValue(ctx, userChatCommandKey{}, true)
-}
-
 // turnLimitFields adds the per-turn limits the bridge enforces: idleSec (the
 // no-activity limit N) and deadlineSec (the turn's hard stop, a minute past
 // ctx's deadline so the platform reports its own timeout first).

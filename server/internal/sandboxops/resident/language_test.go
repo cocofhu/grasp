@@ -6,10 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 
 func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
@@ -27,18 +25,5 @@ func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
 	long := prompts.StoredFailureText(lang.ZH, errors.New(strings.Repeat("长", maxFailureText)))
 	if len(long) > maxFailureText || !utf8.ValidString(long) {
 		t.Fatalf("cut %d bytes, valid=%v", len(long), utf8.ValidString(long))
-	}
-}
-
-func TestPreviewLanguageBelongsToSession(t *testing.T) {
-	db := newTestDB(t)
-	for _, language := range []lang.Tag{lang.EN, lang.ZH} {
-		row := conversationschema.Conversation{ID: string(language), SandboxID: 1, AgentLanguage: string(language)}
-		if err := db.Create(&row).Error; err != nil {
-			t.Fatal(err)
-		}
-		if got := sandboxops.PreviewAgentLanguage(db, row.ID); got != language {
-			t.Fatalf("language=%q", got)
-		}
 	}
 }

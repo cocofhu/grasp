@@ -25,9 +25,6 @@ const (
 	// earlier process steps so the recent ones fit. The last non-empty
 	// message is always kept, in full, with no ellipsis.
 	MaxTimelineSteps = 120
-	// maxStepText is the former per-step prose cap. Thought and message text
-	// are no longer cut to it; tests still use it as the size that used to truncate.
-	maxStepText = 8000
 	// maxTimelineText budgets tool details. Prose is counted so later tool
 	// input/output can be dropped, but thought and message text are not cut.
 	maxTimelineText = 64 << 10

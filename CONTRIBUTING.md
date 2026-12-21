@@ -95,45 +95,18 @@ Non-web path changes do not trigger `ci-web`, so these three are not in play;
 the always-on `ci` / `gate` job is **not** a substitute for `web-e2e`.
 
 `test:e2e:ci` covers the critical paths below; the exact spec list is maintained
-in [`web/package.json`](web/package.json). This is a subset of the full suite
-(target wall time usually under 5–8 minutes with `workers: 1`). Coverage includes:
+in [`web/package.json`](web/package.json). The suite exercises project and
+conversation workspaces, file attachments, artifact previews, installation
+settings, onboarding, model routing and mobile browser behavior.
 
-- `gate-mobile-fill.spec.ts` — gate mobile approve / reject
-- `clarify-inbox-product.spec.ts` — clarify inbox product surface
-- `delete-run-list.spec.ts` — run list delete / cancel / placeholders
-- `cancel-run.spec.ts` — cancel run across statuses
-- `agent-create-wizard.spec.ts` — agent create wizard happy path
-- `board-workspace.spec.ts` — workspace board and its separate usage entry
-- `workspace-{credentials,shared-env,audit}.spec.ts` — workspace
-  configuration, secret masking and execution audit
-- `artifact-library.spec.ts`, `conversation-workspace.spec.ts` — artifact
-  filtering/version previews and chat-side artifact panels
-- `clarify-question-layout.spec.ts` — long question metadata clearance,
-  Chinese/English, narrow screens and selection/submission after resizing
-- `run-detail-mobile.spec.ts` — run detail mobile layout (assertions aligned to
-  5 KPI cards: wall / node-sum / gap / total-tokens / token-rate; trim further
-  if CI flake appears)
-- `yume-motion.spec.ts` — character tail attachment, sidebar motion, and
-  reduced-motion behavior without shifting the surrounding layout
-- `confirm-flow-clip.spec.ts` — draft-dependent confirm visibility, smooth
-  toolbar transitions, reduced motion, and narrow input layouts
-- `artifacts-page-version.spec.ts` — artifact versions, read-only historical
-  previews, and responsive HTML preview toolbar actions
-- `desktop-sidebar-hide.spec.ts` — hide/reopen persistence and mobile drawer
-  behavior when returning to desktop
-- `mobile-browser-contract.spec.ts` — every production workspace route plus the
-  public approval shell at mobile Chromium and WebKit widths, with viewport
-  overflow, load-time scale, and focused-form scale assertions
-
-Reproduce locally (same entry as CI):
+Run the CI suite locally with
 
 ```bash
 cd web && npm ci && npx playwright install chromium webkit && npm run test:e2e:ci
 ```
 
-For the broader mobile interaction matrix (Agent Studio, gates, run detail,
-workspace settings, audit, credentials, preview shell and responsive artifact
-toolbars) run both mobile engines locally:
+Run the mobile projects, settings, navigation and artifact checks on both
+Chromium and WebKit with
 
 ```bash
 cd web && npm run test:e2e:mobile:critical

@@ -177,9 +177,6 @@
     "uploadTo": "→ {path}/",
     "format": {
       "empty": "—",
-      "imageCountFull": "{n}张图",
-      "imageCountChip": "{n}图",
-      "imageCountBadge": "{n} 张图",
       "lines": "{n} 行",
       "chars": "{n} 字符"
     },

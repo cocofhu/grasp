@@ -9,6 +9,9 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
+// The former limit is a regression boundary, not a runtime restriction.
+const maxStepText = 8000
+
 func msgChunk(r *ChatResult, s string) {
 	dispatchSessionUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"text": s}}, r)
 }

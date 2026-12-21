@@ -339,7 +339,7 @@ func TestSessionQueueRefreshCapturesVersionAndActiveIdentityTogether(t *testing.
 
 func TestSessionSnapshotWatermarkDistinguishesRetiredAndNewSessions(t *testing.T) {
 	retired := New(Config[string]{}).Snapshot()
-	floor := CurrentSessionGeneration()
+	floor := sessionGeneration.Load()
 	next := New(Config[string]{}).Snapshot()
 	if retired.SessionGeneration > floor || next.SessionGeneration <= floor {
 		t.Fatalf("idle snapshot cannot distinguish retired/new sessions: retired=%d floor=%d next=%d", retired.SessionGeneration, floor, next.SessionGeneration)

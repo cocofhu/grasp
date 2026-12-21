@@ -2,10 +2,7 @@
 package chatcmd
 
 import (
-	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -106,42 +103,6 @@ func SkillNames(paths []string) []string {
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
-}
-
-func InstalledSkill(name string, configHomes ...string) bool {
-	if !ValidSkillName(name) {
-		return false
-	}
-	for _, home := range configHomes {
-		if home != "" && installedSkillIn(home, name) {
-			return true
-		}
-	}
-	return false
-}
-
-func installedSkillIn(home, name string) bool {
-	config, err := os.OpenRoot(home)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = config.Close() }()
-	skills, err := config.OpenRoot("skills")
-	if err != nil {
-		return false
-	}
-	defer func() { _ = skills.Close() }()
-	entries, err := fs.ReadDir(skills.FS(), ".")
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if entry.Name() == name {
-			info, err := skills.Stat(filepath.Join(entry.Name(), "SKILL.md"))
-			return err == nil && info.Mode().IsRegular()
-		}
-	}
-	return false
 }
 
 // WithSkill prepends the instruction to use skill name, in the Agent's

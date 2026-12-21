@@ -197,11 +197,6 @@ type persistState[T any] struct {
 // after a server restart, while every session in one process remains ordered.
 var sessionGeneration atomic.Uint64
 
-// CurrentSessionGeneration is the creation watermark for an authoritative
-// snapshot. Capture it before collecting the session map: an omitted session
-// at or below this watermark has retired, while later creations remain valid.
-func CurrentSessionGeneration() uint64 { return sessionGeneration.Load() }
-
 type sessionFrame struct {
 	event   string
 	payload map[string]any

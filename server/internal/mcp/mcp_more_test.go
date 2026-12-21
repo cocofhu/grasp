@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -123,17 +122,6 @@ func TestCallToolErrorBranches(t *testing.T) {
 
 func itoa(i int) string {
 	return strconv.Itoa(i)
-}
-
-// hanOutsideFixture reports Han characters in md that the fixture json did
-// not supply.
-func hanOutsideFixture(md, fixture string) bool {
-	for _, r := range md {
-		if unicode.Is(unicode.Han, r) && !strings.ContainsRune(fixture, r) {
-			return true
-		}
-	}
-	return false
 }
 
 // TestScopeSourceDecidesAuthorization: authorization is read from the owning

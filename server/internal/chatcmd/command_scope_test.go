@@ -1,7 +1,6 @@
 package chatcmd
 
 import (
-	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -18,11 +17,5 @@ func TestExplicitContextAndSkillCommands(t *testing.T) {
 	names := SkillNames([]string{"skills/build/SKILL.md", "outside/secret/SKILL.md", "skills/build/SKILL.md", "skills/nested/other/SKILL.md", "skills/qa/SKILL.md"})
 	if !slices.Equal(names, []string{"build", "qa"}) {
 		t.Fatalf("skills %q", names)
-	}
-	dir := t.TempDir()
-	for _, name := range []string{"..", "missing", "other/name"} {
-		if InstalledSkill(name, "", filepath.Join(dir, "unknown"), dir) {
-			t.Fatalf("unavailable %q skill accepted", name)
-		}
 	}
 }

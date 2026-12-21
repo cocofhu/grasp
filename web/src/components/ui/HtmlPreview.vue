@@ -82,10 +82,7 @@ const props = withDefaults(
      */
     inspectable?: boolean
     /**
-     * Fill the parent box instead of sizing from document scrollHeight.
-     * Used by Run-detail mobile visual gates and desktop Inbox/Run-detail
-     * visual HTML (shell = flex remainder ∩ ≈60vh): iframe scrolls internally;
-     * short docs leave blank space inside the frame (top-aligned).
+     * Fill the artifact panel and let the iframe scroll internally.
      */
     fillParent?: boolean
     /** CommentPin badges overlaid on the iframe viewport (opaque-origin bounds). */

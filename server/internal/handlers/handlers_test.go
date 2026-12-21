@@ -822,17 +822,6 @@ func TestDoctorArtifactSessionIsLoopbackAndTokenProtected(t *testing.T) {
 	}
 }
 
-func decodePageItems(b []byte, out *[]map[string]any) error {
-	var env struct {
-		Items []map[string]any `json:"items"`
-	}
-	if err := json.Unmarshal(b, &env); err != nil {
-		return err
-	}
-	*out = env.Items
-	return nil
-}
-
 // seedInstallation configures the installation profile directly.
 func (hn *harness) seedInstallation(body any) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)

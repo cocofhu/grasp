@@ -232,30 +232,3 @@ function toModelRow(modelKey: string, u: ModelTokenUsage): ModelUsageRow {
     unknown: modelKey === TOKEN_USAGE_UNKNOWN_MODEL,
   }
 }
-
-/** Merge by-model maps (same key = component sum; filled OR). */
-export function mergeTokenUsageByModel(
-  ...parts: Array<TokenUsageByModel | null | undefined>
-): TokenUsageByModel | null {
-  let out: TokenUsageByModel | null = null
-  for (const part of parts) {
-    if (part == null) continue
-    if (out == null) out = {}
-    for (const [k, u] of Object.entries(part)) {
-      const prev = out[k]
-      if (!prev) {
-        out[k] = { ...u }
-        continue
-      }
-      out[k] = {
-        inputTokens: (prev.inputTokens || 0) + (u.inputTokens || 0),
-        outputTokens: (prev.outputTokens || 0) + (u.outputTokens || 0),
-        cacheReadTokens: (prev.cacheReadTokens || 0) + (u.cacheReadTokens || 0),
-        cacheWriteTokens: (prev.cacheWriteTokens || 0) + (u.cacheWriteTokens || 0),
-        filled: !!(prev.filled || u.filled),
-        source: prev.filled || u.filled ? TOKEN_USAGE_SOURCE_BRIDGE : prev.source || u.source,
-      }
-    }
-  }
-  return out
-}

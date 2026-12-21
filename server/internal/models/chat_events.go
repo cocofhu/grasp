@@ -77,14 +77,3 @@ func SteerText(l lang.Tag, text string, fileNames []string, images int) string {
 	}
 	return text + "\n" + line
 }
-
-// SteerTexts lists the input a reply's turn took mid-flight, in order.
-func SteerTexts(parts []AcpPart) []string {
-	var out []string
-	for _, p := range parts {
-		if p.Kind == AcpPartSteer && strings.TrimSpace(p.Text) != "" {
-			out = append(out, strings.TrimSpace(p.Text))
-		}
-	}
-	return out
-}

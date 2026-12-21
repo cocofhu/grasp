@@ -183,9 +183,6 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	defer c.trackOperation(opID)()
 	idle := c.agentIdle()
 	msg := chatMessage(text, images, opID)
-	if ctx.Value(userChatCommandKey{}) == true {
-		msg["op"] = "chat_command"
-	}
 	turnLimitFields(msg, ctx, idle)
 	if check, ok := ctx.Value(dispatchCheckKey{}).(func() error); ok {
 		if err := check(); err != nil {

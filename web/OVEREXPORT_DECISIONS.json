@@ -69,12 +69,6 @@
       "reason": "attachment-internal constant"
     },
     {
-      "symbol": "formatImageCountBadge",
-      "file": "shared/compositeText.ts",
-      "decision": "converge",
-      "reason": "text-internal helper"
-    },
-    {
       "symbol": "captureStructuredElement",
       "file": "conversation/exportStructuredArtifact.ts",
       "decision": "converge",

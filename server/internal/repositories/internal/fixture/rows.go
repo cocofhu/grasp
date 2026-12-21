@@ -16,7 +16,3 @@ func Create(db *gorm.DB, row *Row) error {
 func First(db *gorm.DB, row *Row) error {
 	return db.First((*store.Repository)(row)).Error
 }
-
-func Delete(db *gorm.DB, id string) error {
-	return db.Delete(&store.Repository{}, "id = ?", id).Error
-}

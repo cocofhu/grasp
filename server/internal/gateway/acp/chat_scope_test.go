@@ -125,6 +125,12 @@ func TestScopedContextResetAndOpCancellation(t *testing.T) {
 			_ = conn.WriteJSON(map[string]any{"op": "cancel_ack", "opId": "other", "status": "removed"})
 			_ = conn.WriteJSON(map[string]any{"op": "cancel_ack", "opId": msg["opId"], "status": "removed"})
 		case "chat_command":
+			t.Error("a user prompt must not enter the sandbox console command handler")
+			_ = conn.WriteJSON(tagged(doneFrame(), msg["opId"].(string)))
+		case "chat":
+			if msg["text"] != "/clear" {
+				t.Errorf("changed prompt: %v", msg["text"])
+			}
 			_ = conn.WriteJSON(tagged(doneFrame(), msg["opId"].(string)))
 		}
 	})
@@ -137,7 +143,7 @@ func TestScopedContextResetAndOpCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := c.ChatStructured(WithUserChatCommand(ctx), "/clear", nil); err != nil {
+	if _, err := c.ChatStructured(ctx, "/clear", nil); err != nil {
 		t.Fatal(err)
 	}
 }

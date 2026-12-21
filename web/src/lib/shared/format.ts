@@ -54,11 +54,6 @@ export function fmtCompactDuration(sec: number): string {
   return `${(n / 60).toFixed(1)}m`
 }
 
-export function truncateText(s: string, maxLen: number): string {
-  if (!s || s.length <= maxLen) return s
-  return s.slice(0, maxLen) + '…'
-}
-
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`

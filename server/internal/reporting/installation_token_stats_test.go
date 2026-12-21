@@ -8,20 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [16]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
-}
-
 func sumModelTotals(rows []TokenStatsModel) int64 {
 	var n int64
 	for _, r := range rows {

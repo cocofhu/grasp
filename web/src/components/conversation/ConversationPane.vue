@@ -42,7 +42,7 @@ import { githubRepoOf } from '@/lib/conversation/referenceDisplay'
 import { inlineReferences, referenceLabel } from '@/lib/conversation/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/lib/shared/attachments'
 import type { ClarifyImage, ReactAnnotation, ReactQuestion } from '@/lib/shared/types'
-import { chatImageSrc } from '@/lib/shared/compositeText'
+import { imgSrc } from '@/lib/shared/imageSource'
 import { lastMessageText } from '@/lib/chat/messagePreview'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useToast } from '@/lib/composables/useToast'
@@ -156,7 +156,7 @@ async function loadAttachment(turnId: string, image: ClarifyImage) {
 }
 function transcriptImageSrc(image: ClarifyImage) {
   if (embedded && image.ref?.startsWith('blob:')) return attachmentURLs.get(image.ref) || ''
-  return chatImageSrc(image)
+  return imgSrc(image)
 }
 
 const { scroller, followBottom, onScroll, scrollDown } = useChatTailScroll()

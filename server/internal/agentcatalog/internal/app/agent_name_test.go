@@ -42,6 +42,7 @@ func TestNormalizeAndValidateAgentName_demoSamples(t *testing.T) {
 		{name: "dot rejected write", input: "clarify.v1", wantOK: false},
 		{name: "fullwidth hyphen", input: "需求－澄清", wantOK: false},
 		{name: "slash", input: "a/b", wantOK: false},
+		{name: "parent traversal", input: "../evil", wantOK: false},
 		{name: "backslash", input: `a\b`, wantOK: false},
 		{name: "empty", input: "  ", wantOK: false},
 		{name: "dot alone", input: ".", wantOK: false},

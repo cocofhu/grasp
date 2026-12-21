@@ -307,3 +307,24 @@ func TestRetryCommittedInputPreservesOriginalReferences(t *testing.T) {
 		t.Fatalf("accepted conflicting input: %v", err)
 	}
 }
+
+func TestSessionLanguageUsesTheStoredAgentLanguage(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "language.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	records := store.NewRecords(db)
+	if got := records.SessionLanguage("missing"); got != lang.Default {
+		t.Fatalf("missing session language = %q", got)
+	}
+	for _, language := range []lang.Tag{lang.EN, lang.ZH} {
+		row := conversationschema.Conversation{ID: string(language), SandboxID: 1, AgentLanguage: string(language)}
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		if got := records.SessionLanguage(row.ID); got != language {
+			t.Fatalf("language=%q", got)
+		}
+	}
+}

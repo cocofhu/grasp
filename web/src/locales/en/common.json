@@ -177,9 +177,6 @@
     "uploadTo": "→ {path}/",
     "format": {
       "empty": "—",
-      "imageCountFull": "{n} image(s)",
-      "imageCountChip": "{n} img",
-      "imageCountBadge": "{n} images",
       "lines": "{n} lines",
       "chars": "{n} chars"
     },

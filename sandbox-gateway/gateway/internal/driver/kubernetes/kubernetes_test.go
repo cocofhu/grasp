@@ -420,10 +420,6 @@ func TestStatusNotFoundAndRunning(t *testing.T) {
 	}
 }
 
-type errString string
-
-func (e errString) Error() string { return string(e) }
-
 func TestResolveResourcesAndRequests(t *testing.T) {
 	d := NewFromClient(fake.NewSimpleClientset(), Options{
 		Namespace:          "sandboxes",

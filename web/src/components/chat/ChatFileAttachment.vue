@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { attachmentByteLength, attachmentDetails, attachmentDisplayName, attachmentDownloadUrl, attachmentKind, attachmentMime, SITE_ATTACH_MAX_BYTES } from '@/lib/shared/attachments'
-import { imgSrc } from '@/lib/shared/compositeText'
+import { imgSrc } from '@/lib/shared/imageSource'
 import type { ClarifyImage } from '@/lib/shared/types'
 
 const props = defineProps<{ attachment: ClarifyImage; label?: string; src?: string; compact?: boolean; loading?: boolean }>()

@@ -530,13 +530,6 @@ export type ReferenceSearchLane = components['schemas']['ReferenceSearchLane']
 export type ReferenceSearchResult<T> = Omit<components['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
 
 /**
- * How a steered queue item was handled: joined the running turn; runs next
- * (a turn that cannot take input at all was interrupted); or queued, waiting
- * for a running turn that handed it back to finish.
- */
-export type SteerOutcome = 'joined' | 'next' | 'queued'
-
-/**
  * A queue item's steer state from the server: being offered to the running
  * turn, or handed back and waiting for that turn to finish.
  */

@@ -4,25 +4,6 @@ import type { ContextCommand } from '../chat/chatCommands'
 
 export type AgentLanguage = 'zh-CN' | 'en'
 
-export interface SandboxEnvEntry {
-  key: string
-  value: string
-  secret?: boolean
-}
-
-/** Installation-wide variable (vars.*); secret values masked on read. */
-export interface InstallationVariable {
-  name: string
-  type: string
-  value?: any
-  desc?: string
-  ask?: boolean
-  required?: boolean
-  editable?: boolean
-  options?: string
-  secret?: boolean
-}
-
 type InstallationWireDetails = components['schemas']['InstallationDetails']
 export type Installation = Pick<InstallationWireDetails, 'name' | 'description'>
   & Partial<Omit<InstallationWireDetails, 'name' | 'description'>>
@@ -135,10 +116,7 @@ export interface GlobalTokenStatsFilterOption {
   name: string
 }
 
-export type TokenLedgerSource = 'conversation'
-
 export type { TokenAccountingStatus, TokenUsageEventRow, TokenUsageEventsPage } from '../api/apiTypes'
-export type TokenLedgerStatus = 'ok' | 'failed' | 'cancelled'
 
 export interface GlobalTokenStats {
   accounting?: TokenAccountingStatus
@@ -232,15 +210,6 @@ export interface AgentPart {
   durationMs?: number
 }
 
-// 一次内置 MCP 工具调用的记录(入参/结果均已截断,仅供调试)。
-export interface McpCall {
-  at: string
-  tool: string
-  args?: string
-  result?: string
-  isError?: boolean
-}
-
 /** Per-execution LLM token usage. Absent/undefined = not reported (UI —). */
 export interface TokenUsage {
   inputTokens: number
@@ -332,12 +301,6 @@ export interface ClarifyImage {
   name?: string
   /** Decoded byte length when known. */
   sizeBytes?: number
-}
-
-/** Paragraph variable composite value: text + optional image attachments. */
-export type CompositeText = {
-  text: string
-  images?: ClarifyImage[]
 }
 
 export interface ReactOption {

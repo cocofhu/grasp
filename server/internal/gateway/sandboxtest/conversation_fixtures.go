@@ -1,17 +1,13 @@
 package sandboxtest
 
 import (
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/prompts"
 )
 
 func WaitFor(t *testing.T, what string, cond func() bool) {
@@ -24,14 +20,6 @@ func WaitFor(t *testing.T, what string, cond func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", what)
-}
-
-func AssertConversationEnglishClient(t *testing.T, client *gateway.ACPClient) {
-	t.Helper()
-	res, _ := client.ReplayTurn([]json.RawMessage{json.RawMessage(`{"op":"event","data":{"type":"prompt_done","stopReason":"stuck"}}`)})
-	if want := prompts.Text(lang.EN, prompts.TurnAgentIdle, nil); res.ErrorText != want {
-		t.Fatalf("Conversation turn error = %q, want %q", res.ErrorText, want)
-	}
 }
 
 func FixtureModelBinding() *modelrouting.AgentBinding {

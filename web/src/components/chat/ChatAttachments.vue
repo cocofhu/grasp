@@ -6,7 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
 import type { ClarifyImage } from '@/lib/shared/types'
 import { attachmentDisplayName, isImageAttachment } from '@/lib/shared/attachments'
-import { chatImageSrc } from '@/lib/shared/compositeText'
+import { imgSrc } from '@/lib/shared/imageSource'
 
 const { t } = useI18n()
 
@@ -22,10 +22,10 @@ defineEmits<{ preview: [src: string, label: string]; remove: [index: number] }>(
         mode="previewable"
         :size="sent ? 'md' : 'sm'"
         thumb-class="rounded-md"
-        :src="chatImageSrc(image)"
+        :src="imgSrc(image)"
         :label="attachmentDisplayName(image, index)"
         :alt="attachmentDisplayName(image, index)"
-        @preview="$emit('preview', chatImageSrc(image), attachmentDisplayName(image, index))"
+        @preview="$emit('preview', imgSrc(image), attachmentDisplayName(image, index))"
       />
       <ChatFileAttachment v-else :attachment="image" :compact="!sent" />
       <ChatAttachmentDetails v-if="!sent && isImageAttachment(image) && image.readState !== 'reading'" :attachment="image" :index="index" />
