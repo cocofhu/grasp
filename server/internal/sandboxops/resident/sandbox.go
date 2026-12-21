@@ -54,7 +54,7 @@ type Service struct {
 	modelBinding            func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 	selectedCredential      envauth.SelectedCredentialFunc
 	gitCredential           envauth.GitCredentialFunc
-	repository              func(id string) (name, email, credentialID string, ok bool)
+	repository              envauth.RepositoryLookup
 	// Atomic tunables are read from lifecycle and admission paths under different locks.
 	idleTTL          atomic.Int64
 	max              atomic.Int64
@@ -118,7 +118,7 @@ type Options struct {
 	// GitCredential resolves the secret and host of a repository's credential.
 	GitCredential envauth.GitCredentialFunc
 	// Repository reads a repository's current commit author and credential ID.
-	Repository func(id string) (name, email, credentialID string, ok bool)
+	Repository envauth.RepositoryLookup
 }
 
 func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, opts Options, ledger ledgerapi.Writer) *Service {

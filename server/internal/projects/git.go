@@ -61,17 +61,22 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 	if err := sb.ValidateWorktrees(ctx, checks); err != nil {
 		return checkoutError(checks, err)
 	}
-	// A live preflight never changes the running sandbox's Git catalog.
-	credentials, restoring := sb.(worktree.Credentials)
+	// Check the same bindings before release and on restore. A live
+	// preflight must not change the running sandbox's Git catalog.
+	ready := installed(spaces)
+	credentials, err := s.gitCredentials(project, ready, "")
+	if err != nil || len(credentials) == 0 {
+		return err
+	}
+	guest, restoring := sb.(worktree.Credentials)
 	if !restoring {
 		return nil
 	}
 	// Startup supplies credentials for the initial clones. A cold restore
 	// also needs repositories that were added through subsequent workspaces.
-	ready := installed(spaces)
 	for _, sp := range spaces {
 		if sp.ID == project.DefaultSpaceID && len(ready) > len(sp.Repos) {
-			return s.refreshGit(ctx, project, credentials, ready, "")
+			return guest.RefreshProjectGit(ctx, credentials)
 		}
 	}
 	return nil

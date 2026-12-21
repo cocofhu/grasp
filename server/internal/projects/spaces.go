@@ -347,6 +347,17 @@ func installed(spaces []store.TaskSpace) map[string]bool {
 // New repositories need Git credentials even when the sandbox is already
 // running. Never re-prime the whole sandbox to provision one more repository.
 func (s *Service) refreshGit(ctx context.Context, project store.Project, sb worktree.Credentials, ready map[string]bool, candidate string) error {
+	credentials, err := s.gitCredentials(project, ready, candidate)
+	if err != nil || len(credentials) == 0 {
+		return err
+	}
+	return sb.RefreshProjectGit(ctx, credentials)
+}
+
+// An existing checkout keeps its original URL. A catalog move can happen
+// even after backup, so restoring files must not require the new location.
+// Only the same URL can supply credentials. New clones still require a match.
+func (s *Service) gitCredentials(project store.Project, ready map[string]bool, candidate string) ([]hostingapi.GitCredential, error) {
 	var credentials []hostingapi.GitCredential
 	for _, base := range project.Repos {
 		if !ready[base.RepositoryID] && base.RepositoryID != candidate {
@@ -354,24 +365,24 @@ func (s *Service) refreshGit(ctx context.Context, project store.Project, sb work
 		}
 		repository, err := s.repositories.Get(base.RepositoryID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if repository.RepoURL != base.RepoURL {
-			return conflict("repository location changed")
+			if base.RepositoryID == candidate {
+				return nil, conflict("repository location changed")
+			}
+			continue
 		}
 		if repository.CredentialID == "" {
 			continue
 		}
 		item, err := codehosting.ResolveRepositoryCredential(base.RepoDirName, base.RepoURL, repository.CredentialID, s.resolve)
 		if err != nil {
-			return apperr.Wrap(err, http.StatusBadRequest, apperr.CredentialInvalid, "repository credential unavailable", nil)
+			return nil, apperr.Wrap(err, http.StatusBadRequest, apperr.CredentialInvalid, "repository credential unavailable", nil)
 		}
 		credentials = append(credentials, item)
 	}
-	if len(credentials) > 0 {
-		return sb.RefreshProjectGit(ctx, credentials)
-	}
-	return nil
+	return credentials, nil
 }
 
 func complete(t *store.TaskSpace) bool {

@@ -19,17 +19,17 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )
 
-func serviceRepoLookup(repositories ...repositoryapi.Repository) func(string) (name, email, credentialID string, ok bool) {
+func serviceRepoLookup(repositories ...repositoryapi.Repository) func(string) (url, name, email, credentialID string, ok bool) {
 	byID := map[string]*repositoryapi.Repository{}
 	for i := range repositories {
 		byID[repositories[i].ID] = &repositories[i]
 	}
-	return func(id string) (name, email, credentialID string, ok bool) {
+	return func(id string) (url, name, email, credentialID string, ok bool) {
 		p, ok := byID[id]
 		if !ok {
-			return "", "", "", false
+			return "", "", "", "", false
 		}
-		return p.CommitName, p.CommitEmail, p.CredentialID, true
+		return p.RepoURL, p.CommitName, p.CommitEmail, p.CredentialID, true
 	}
 }
 
@@ -40,7 +40,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	ds := &dockerState{acpPort: port}
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
-	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p-web", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, repositoryapi.Repository{ID: "p-api", CredentialID: "gh"})
+	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p-web", RepoURL: "https://github.com/team/web.git", CredentialID: "gh", CommitName: "Bot", CommitEmail: "bot@example.com"}, repositoryapi.Repository{ID: "p-api", RepoURL: "https://github.com/team/api.git", CredentialID: "gh"})
 	repos := []reporef.SessionRepo{
 		{RepositoryID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
@@ -116,7 +116,7 @@ func TestRepoCredentialFailureBlocksSandboxStart(t *testing.T) {
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
 	s.gitCredential = serviceGitValue
-	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p", CredentialID: "gone"})
+	s.repository = serviceRepoLookup(repositoryapi.Repository{ID: "p", RepoURL: "https://github.com/team/web.git", CredentialID: "gone"})
 	repos := []reporef.SessionRepo{{RepositoryID: "p", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"}}
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-invalid", repos)
 	if err != nil {

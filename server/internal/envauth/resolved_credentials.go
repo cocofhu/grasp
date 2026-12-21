@@ -17,6 +17,10 @@ type GitCredentialValue struct {
 
 type GitCredentialFunc func(credentialID string) (GitCredentialValue, bool)
 
+// RepositoryLookup reads the current URL and Git identity from the same
+// catalog row. The caller can compare the URL to the project's checkout.
+type RepositoryLookup func(id string) (url, name, email, credentialID string, ok bool)
+
 // EnvSource identifies which layer supplied a Conversation environment key.
 //
 //grasp:enum

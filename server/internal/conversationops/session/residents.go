@@ -48,7 +48,7 @@ type conversationResidentHooks interface {
 type conversationResidentWorkspace interface {
 	WorkspaceCaptureBinder() capture.BindCapture
 	GitCredentialResolver() envauth.GitCredentialFunc
-	RepositoryCommitLookup() func(id string) (name, email, credentialID string, ok bool)
+	RepositoryCommitLookup() envauth.RepositoryLookup
 }
 
 type conversationResidentChat interface {

@@ -36,7 +36,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   conversation owner to check active sessions and handle retained history.
 - Validate checks directories and Git metadata before release and again before
   resuming agents. The live check is read-only. Recovery can repair worktree
-  links and refresh credentials. Both checks accept a paused rebase if its
+  links and refresh credentials. Both checks use the project's original URL
+  for existing checkouts. A different catalog URL cannot supply credentials
+  to an existing checkout or replace its remote. Both checks accept a paused rebase if its
   recorded branch and original tip match the managed checkout. Review, merge
   and removal still require the attached branch.
 

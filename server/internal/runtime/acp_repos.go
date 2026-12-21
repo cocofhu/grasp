@@ -24,7 +24,7 @@ func safeRepoName(name string) bool {
 // CloneReposWithRepositoryAuth turns frozen repositories into the ordered clone
 // list. A branch override is keyed by directory. The optional repository lookup
 // adds the current commit author and credential for each repository.
-func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[string]string, repository func(string) (name, email, credentialID string, ok bool)) ([]gateway.RepoSpec, []RepoCredential) {
+func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[string]string, repository envauth.RepositoryLookup) ([]gateway.RepoSpec, []RepoCredential) {
 	seen := map[string]bool{}
 	var specs []gateway.RepoSpec
 	var creds []RepoCredential
@@ -43,7 +43,7 @@ func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[stri
 			spec.Branch = b
 		}
 		if repository != nil {
-			if author, email, credentialID, ok := repository(r.RepositoryID); ok {
+			if currentURL, author, email, credentialID, ok := repository(r.RepositoryID); ok && currentURL == repoURL {
 				spec.AuthorName, spec.AuthorEmail = author, email
 				if id := strings.TrimSpace(credentialID); id != "" {
 					creds = append(creds, RepoCredential{Repo: name, URL: repoURL, CredentialID: id})
@@ -59,7 +59,7 @@ func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, branches map[stri
 // for owner/repo among the scope's repositories: an exact repository scope
 // beats a host scope; the first equal match wins. A credential that no longer
 // resolves is skipped. Empty means anonymous.
-func GitHubReferenceToken(resolve envauth.GitCredentialFunc, repository func(string) (string, string, string, bool), repos []reporef.SessionRepo, owner, repo string) string {
+func GitHubReferenceToken(resolve envauth.GitCredentialFunc, repository envauth.RepositoryLookup, repos []reporef.SessionRepo, owner, repo string) string {
 	if resolve == nil {
 		return ""
 	}

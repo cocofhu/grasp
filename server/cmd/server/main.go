@@ -214,12 +214,12 @@ func main() {
 	repositoryLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
 	repositorySvc := repositories.New(db, credentialSvc.ResolveGitValue, repositoryLifecycle)
 	repositorySvc.Start()
-	repositoryLookup := func(id string) (name, email, credentialID string, ok bool) {
+	repositoryLookup := func(id string) (url, name, email, credentialID string, ok bool) {
 		p, err := repositorySvc.Get(id)
 		if err != nil || p == nil {
-			return "", "", "", false
+			return "", "", "", "", false
 		}
-		return p.CommitName, p.CommitEmail, p.CredentialID, true
+		return p.RepoURL, p.CommitName, p.CommitEmail, p.CredentialID, true
 	}
 	codexLogins := runtime.NewCodexLoginHub(nil)
 	codexLoginMgr := codexlogin.New(credentialSvc, codexLogins, codexlogin.Config{

@@ -657,6 +657,9 @@ func TestFailedExtraRepositoryCannotPoisonOtherCheckouts(t *testing.T) {
 		t.Fatalf("restore: %v", err)
 	}
 	f.repositories["api"].CredentialID = "revoked"
+	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb.WorktreePreflight()); err == nil {
+		t.Fatal("preflight accepted a missing credential required on restore")
+	}
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err == nil {
 		t.Fatal("missing recovery credential for active repository")
 	}

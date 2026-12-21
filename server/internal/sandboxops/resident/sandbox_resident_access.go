@@ -33,7 +33,7 @@ func (s *Service) GitCredentialResolver() envauth.GitCredentialFunc {
 	return s.gitCredential
 }
 
-func (s *Service) RepositoryCommitLookup() func(id string) (name, email, credentialID string, ok bool) {
+func (s *Service) RepositoryCommitLookup() envauth.RepositoryLookup {
 	return s.repository
 }
 
