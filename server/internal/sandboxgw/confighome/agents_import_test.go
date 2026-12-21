@@ -41,6 +41,21 @@ func TestMemoryFileImportsAgentsMD(t *testing.T) {
 		{name: "agent memory file keeps content", work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Own notes.\r\n\r\n"}, memory: "CLAUDE.md", want: "Own notes.\n\n@AGENTS.md\n", wantFile: true},
 		{name: "existing import", work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Own notes.\n  @AGENTS.md  \nMore.\n"}, memory: "CLAUDE.md", want: "Own notes.\n  @AGENTS.md  \nMore.\n", wantFile: true},
 		{
+			name: "multiline inline example only", memory: "CLAUDE.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Example:\n`\n@AGENTS.md\n`\n"},
+			want: "Example:\n`\n@AGENTS.md\n`\n\n@AGENTS.md\n",
+		},
+		{
+			name: "multiline inline example and live import in same paragraph", memory: "CODEBUDDY.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CODEBUDDY.md": "Example:\n``\n@AGENTS.md\n``\n@AGENTS.md\n"},
+			want: "Example:\n``\n@AGENTS.md\n``\n@AGENTS.md\n",
+		},
+		{
+			name: "inline sibling is not a standalone line", memory: "CLAUDE.md", wantFile: true,
+			work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "`Example:` @AGENTS.md\n"},
+			want: "`Example:` @AGENTS.md\n\n@AGENTS.md\n",
+		},
+		{
 			name: "fenced example only", memory: "CLAUDE.md", wantFile: true,
 			work: map[string]string{"AGENTS.md": "# Role\n", "CLAUDE.md": "Example:\n```md\n@AGENTS.md\n```\n"},
 			want: "Example:\n```md\n@AGENTS.md\n```\n\n@AGENTS.md\n",
