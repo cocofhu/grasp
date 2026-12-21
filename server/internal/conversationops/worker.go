@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/chatcmd"
+	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
@@ -20,12 +21,17 @@ const (
 
 // Turn is the persisted payload of one waiting Conversation turn.
 type Turn struct {
-	Claim          string `json:",omitempty"`
-	CancelOnResume bool   `json:",omitempty"`
+	// CheckAdmission only belongs to the original submitting controller.
+	CheckAdmission func(context.Context) error `json:"-"`
+	Claim          string                      `json:",omitempty"`
+	CancelOnResume bool                        `json:",omitempty"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
 	ResumeStartedAt time.Time `json:",omitzero"`
-	RequestDigest   string    `json:",omitempty"`
+	// Checkpoint a completed response if its transcript transaction fails.
+	// Recovery then needs no live guest or second prompt.
+	PendingResult   *conversationturn.TurnResult `json:",omitempty"`
+	RequestDigest   string                       `json:",omitempty"`
 	ID              string
 	ClientMessageID string `json:",omitempty"`
 	Text            string
@@ -140,6 +146,9 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 	}
 	return turnqueue.New(cfg), stream
 }
+
+// AdmissionGuard runs before the FIFO and receipt are written.
+func (q *Turn) AdmissionGuard() func(context.Context) error { return q.CheckAdmission }
 
 // ReceiptKey attaches the admission key only to direct user submissions.
 func (q *Turn) ReceiptKey() (string, string) {

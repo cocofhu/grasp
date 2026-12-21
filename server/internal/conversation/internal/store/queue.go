@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
@@ -32,14 +33,10 @@ func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids
 		Update("status", models.ConversationMessageStatusStopped).Error
 }
 
-func (s *Records) SessionsUsingSandbox(sandboxID uint) []string {
-	var sessions []conversationschema.Conversation
-	s.connection().Where("sandbox_id = ?", sandboxID).Find(&sessions)
-	ids := make([]string, 0, len(sessions))
-	for _, session := range sessions {
-		ids = append(ids, session.ID)
-	}
-	return ids
+func (s *Records) SessionsUsingSandbox(sandboxID uint) ([]string, error) {
+	var ids []string
+	err := s.connection().Model(&conversationschema.Conversation{}).Where("sandbox_id = ?", sandboxID).Pluck("id", &ids).Error
+	return ids, err
 }
 
 // UnfinishedTurnStart permits observation only after the input was stored
@@ -87,6 +84,40 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) err
 			return errors.New("handoff cancellation was not saved")
 		}
 		return nil
+	})
+}
+
+// FailTurnStorage records a terminal failure without requiring the rejected
+// assistant insert. A previously committed answer wins over a lost acknowledgement.
+func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
+	return s.connection().Transaction(func(tx *gorm.DB) error {
+		var session conversationschema.Conversation
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "context_id", "agent_language").
+			Take(&session, "id = ?", sessionID).Error; err != nil {
+			return err
+		}
+		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+			return err
+		}
+		reason := prompts.Text(session.Language(), prompts.StatusTurnFailed, nil)
+		var count int64
+		if err := tx.Model(&conversationschema.ConversationMessage{}).Where("id = ? AND session_id = ?", turnID, sessionID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count == 0 {
+			// Even a rejected user payload needs a visible outcome for its receipt.
+			return tx.Create(&conversationschema.ConversationMessage{
+				ID: turnID, SessionID: sessionID, ContextID: session.ContextID, Role: models.ConversationMessageRoleSystem,
+				Content: reason, Status: models.ConversationMessageStatusFailed, Error: reason,
+			}).Error
+		}
+		started, err := unfinishedTurnStart(tx, sessionID, turnID)
+		if err != nil || started.IsZero() {
+			return err
+		}
+		return tx.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", sessionID).
+			Where("id = ? OR (role = ? AND turn_id = ?)", turnID, models.ConversationMessageRoleAssistant, turnID).
+			Updates(map[string]any{"status": models.ConversationMessageStatusFailed, "error": reason}).Error
 	})
 }
 

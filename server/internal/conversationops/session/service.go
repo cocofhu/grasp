@@ -127,7 +127,11 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 		sbx.SetConversationSandboxRecoveredHook(s.onSandboxRecovered)
 		sbx.SetConversationSandboxPausedHook(s.onSandboxPaused)
 		sbx.SetConversationBusyLookup(func(id uint) bool {
-			for _, sessionID := range s.SessionsUsingSandbox(id) {
+			ids, err := s.SessionsUsingSandbox(id)
+			if err != nil {
+				return true
+			}
+			for _, sessionID := range ids {
 				if c := s.lookup(sessionID); c != nil {
 					snapshot := c.sess.Snapshot()
 					if snapshot.Busy || snapshot.Waiting > 0 {
@@ -138,7 +142,8 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 					return true
 				}
 			}
-			return false
+			pending, err := s.runtime.PendingStore().HasAnyPending(ids)
+			return pending || err != nil
 		})
 	}
 	return s

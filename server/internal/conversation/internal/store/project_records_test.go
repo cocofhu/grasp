@@ -281,3 +281,29 @@ func TestReferenceInstructionsRequireAnchorFromTargetSession(t *testing.T) {
 		t.Fatal("did not return the target's pinned instructions")
 	}
 }
+
+func TestRetryCommittedInputPreservesOriginalReferences(t *testing.T) {
+	r := projectRecords(t).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
+	input := conversationturn.UserTurn{ID: "ack", Text: "check the attached revision", References: []models.MessageReference{{ID: "item"}}}
+	save := func(anchor string) (conversationturn.SavedUser, error) {
+		return r.SaveUserMessage("a", input, time.Now(), func(_ *api.Session, _ []models.MessageReference) []models.MessageReference {
+			return []models.MessageReference{{ID: "item", Anchor: anchor}}
+		})
+	}
+	if _, err := save("first"); err != nil {
+		t.Fatal(err)
+	}
+	// The transaction committed, but the controller lost its acknowledgement.
+	got, err := save("newer")
+	if err != nil || len(got.References) != 1 || got.References[0].Anchor != "first" {
+		t.Fatalf("wrong references on retry: %+v %v", got, err)
+	}
+	rows, err := r.Messages("a", "u")
+	if err != nil || len(rows) != 1 || rows[0].ID != input.ID {
+		t.Fatalf("unexpected repeated input: %v %v", rows, err)
+	}
+	input.Text = "different request"
+	if _, err := save("other"); !errors.Is(err, gorm.ErrInvalidData) {
+		t.Fatalf("accepted conflicting input: %v", err)
+	}
+}

@@ -855,6 +855,10 @@ func (s *Session[T]) persist(st persistState[T]) error {
 		s.snapshotLost = true
 		return saveErr
 	}
+	var conflict *apperr.Error
+	if errors.As(saveErr, &conflict) && conflict.Status == http.StatusConflict {
+		return conflict
+	}
 	if saveErr != nil {
 		log.Warn().Err(saveErr).Msg("chat pending turns save failed")
 		return ErrPendingSave

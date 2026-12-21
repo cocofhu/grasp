@@ -75,6 +75,7 @@ type Creation interface {
 }
 
 type SessionLifecycle interface {
+	LockChatAdmission(ctx context.Context, id, chatID string, version uint64, sandboxID uint) (bool, error)
 	LockSession(ctx context.Context, id string) error
 	PendingChatCloses(ctx context.Context) ([]api.Session, error)
 	SaveConversationCloseError(row *api.Session, message string) error
@@ -101,7 +102,7 @@ type Settings interface {
 
 type Queue interface {
 	StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error
-	SessionsUsingSandbox(sandboxID uint) []string
+	SessionsUsingSandbox(sandboxID uint) ([]string, error)
 	UnfinishedTurnStart(sessionID, turnID string) (time.Time, error)
 	StopPreparingInput(sessionID, turnID string, claim string) error
 	SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
@@ -109,7 +110,9 @@ type Queue interface {
 }
 
 type Turns interface {
-	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string)
+	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) error
+	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
+	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
 	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 		pin func(*api.Session, []models.MessageReference) []models.MessageReference,

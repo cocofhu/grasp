@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/models"
@@ -22,6 +24,16 @@ func (s *Records) SaveConversationCloseError(row *api.Session, message string) e
 	return s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, models.ConversationStatusClosing).
 		Update("error", message).Error
+}
+
+// LockChatAdmission serializes submission with close, restart and deletion.
+func (s *Records) LockChatAdmission(ctx context.Context, id, chatID string, version uint64, sandboxID uint) (bool, error) {
+	var row conversationschema.Conversation
+	result := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("id").Where("id = ? AND chat_id = ? AND chat_version = ? AND sandbox_id = ?", id, chatID, version, sandboxID).
+		Where("status IN ?", []models.ConversationStatus{models.ConversationStatusRunning, models.ConversationStatusStarting}).
+		Limit(1).Find(&row)
+	return result.RowsAffected == 1, result.Error
 }
 
 // TransitionChat changes a specific session incarnation. A restart issues a

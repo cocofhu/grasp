@@ -40,7 +40,7 @@ func (s *Records) checkTurn(tx *gorm.DB, sessionID, turnID, claim string) error 
 
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
-func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) {
+func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) error {
 	status := models.ConversationMessageStatusFailed
 	if ctx.Err() != nil {
 		status = models.ConversationMessageStatusStopped
@@ -48,7 +48,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 	// A cancelled worker must still commit its terminal reply independently.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(database.WithTx(ctx, nil)), 10*time.Second)
 	defer cancel()
-	if perr := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session conversationschema.Conversation
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "agent_language").
 			Take(&session, "id = ?", sessionID).Error; err != nil {
@@ -68,9 +68,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		}
 		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"status", "error", "duration_ms", "turn_id"})}).Create(&reply).Error
-	}); perr != nil {
-		log.Warn().Err(perr).Str("session", sessionID).Msg("conversation preparation failure persist failed")
-	}
+	})
 }
 
 // SaveHandoffMessage records the plain-text first turn in the transaction
@@ -112,8 +110,23 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		if err := s.checkTurn(tx, sessionID, input.ID, input.Claim); err != nil {
 			return err
 		}
-		if err := tx.Create(&userMsg).Error; err != nil {
-			return err
+		// The server may have lost the previous commit acknowledgement.
+		// Keep the exact pinned references and timestamp of that first write.
+		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&userMsg)
+		if created.Error != nil {
+			return created.Error
+		}
+		if created.RowsAffected == 0 {
+			var stored conversationschema.ConversationMessage
+			if err := tx.Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, models.ConversationMessageRoleUser).
+				Take(&stored).Error; err != nil {
+				return err
+			}
+			if stored.ContextID != row.ContextID || stored.Content != input.Text || stored.Status != models.ConversationMessageStatusUnset {
+				return gorm.ErrInvalidData
+			}
+			userMsg = stored
+			return nil
 		}
 		updates := map[string]any{"last_active_at": &started}
 		session := tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID)
@@ -124,6 +137,22 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		return session.Updates(updates).Error
 	})
 	return conversationturn.SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}, err
+}
+
+// ClaimRestoredContext binds a reset created by the wake that followed
+// SaveUserMessage. A newer explicit context command must remain untouched.
+func (s *Records) ClaimRestoredContext(sessionID, contextID, turnID, claim string) error {
+	return s.connection().Transaction(func(tx *gorm.DB) error {
+		if err := lockTurnSession(tx, sessionID); err != nil {
+			return err
+		}
+		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+			return err
+		}
+		return tx.Model(&conversationschema.Conversation{}).
+			Where("id = ? AND context_id = ? AND context_reset_pending = ?", sessionID, contextID, models.ContextRestore).
+			UpdateColumn("context_reset_turn_id", turnID).Error
+	})
 }
 
 func (s *Records) RecordConversationPromptFailure(turnID, message string) {

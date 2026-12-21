@@ -93,6 +93,10 @@ func conversationSandboxSessionError(row *conversationapi.Session) error {
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bool, error) {
+	if q.PendingResult != nil {
+		err := c.commitResult(ctx, q, q.ResumeStartedAt, *q.PendingResult)
+		return ctx.Err() != nil, err
+	}
 	if !q.ResumeStartedAt.IsZero() {
 		return c.resumeTurn(ctx, q)
 	}
@@ -101,7 +105,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 		// commits cancellation. Recheck after claiming the FIFO. From here
 		// on, the old worker cannot pass the claim check in StopPreparingInput.
 		var pending time.Time
-		err := c.retryTurnStore(q.ID, func() error {
+		err := c.retryTurnStore(ctx, q, func() error {
 			var err error
 			pending, err = c.svc.UnfinishedTurnStart(c.id, q.ID)
 			return err
@@ -116,14 +120,21 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			if q.HandoffContextID != nil {
 				return conversationops.SavedTurn{ID: q.ID, ContextID: *q.HandoffContextID}, nil
 			}
-			row, err := c.svc.SaveUserMessage(c.id, conversationturn.UserTurn{
-				Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
-				PreviewShared: q.PreviewShared, References: q.References,
-			}, started, c.svc.References.Pin)
+			var row conversationturn.SavedUser
+			err := c.retryTurnStore(ctx, q, func() error {
+				var err error
+				row, err = c.svc.SaveUserMessage(c.id, conversationturn.UserTurn{
+					Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
+					PreviewShared: q.PreviewShared, References: q.References,
+				}, started, c.svc.References.Pin)
+				return err
+			})
 			return conversationops.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
 		},
 		PreparationFailed: func(ctx context.Context, user conversationops.SavedTurn, started time.Time, err error) {
-			c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText, q.Claim)
+			_ = c.retryTurnStore(ctx, q, func() error {
+				return c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText, q.Claim)
+			})
 		},
 		Prepare: c.prepareTurn,
 		BuildInput: func(q *conversationTurn, refs []models.MessageReference, prep conversationTurnPrep) conversationops.TurnInput {
@@ -131,6 +142,9 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent: func(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
+			if in.Err == nil && prep.row.ContextResetPending == models.ContextRestore && prep.row.ContextResetTurnID != q.ID {
+				in.Err = c.svc.ClaimRestoredContext(c.id, prep.row.ContextID, q.ID, q.Claim)
+			}
 			if in.Err == nil {
 				// Preparation can outlive our controller. Verify ownership before
 				// every dispatch and clear the handoff marker in the same edit.
@@ -145,40 +159,91 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return out
 		},
 		ResumeDispatched: c.resumeDispatched,
-		SaveResult: func(id string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
+		SaveResult: func(_ string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
 			if errors.Is(out.Err, turnqueue.ErrQueueReplaced) {
 				return out.Err
 			}
-			return c.saveResult(id, started, prep, in, out, q.Claim)
+			return c.saveResult(ctx, q, started, prep, in, out)
 		},
 	})
 }
 
-func (c *conversationChat) saveResult(turnID string, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput, claim string) error {
+func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
 	result := conversationturn.TurnResult{
-		Claim:     claim,
+		Claim:     q.Claim,
 		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
 		Failed: out.Err != nil, ResetContext: in.ResetContext,
 	}
-	return c.retryTurnStore(turnID, func() error {
-		return c.svc.SaveTurnResult(c.id, turnID, started, result, c.svc.deliveredTurnFiles)
+	return c.commitResult(ctx, q, started, result)
+}
+
+// On the first unsuccessful write, keep the generated output in the active
+// queue item. A successor can retry the same transaction with its own claim.
+func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn, started time.Time, result conversationturn.TurnResult) error {
+	result.Claim = q.Claim
+	checkpointed := q.PendingResult != nil
+	return c.retryTurnStore(ctx, q, func() error {
+		err := c.svc.SaveTurnResult(c.id, q.ID, started, result, c.svc.deliveredTurnFiles)
+		if err == nil || retiredWorker(err) || checkpointed || ctx.Err() != nil {
+			return err
+		}
+		saved := *q
+		saved.HandoffContextID = nil
+		saved.ResumeStartedAt = started
+		saved.PendingResult = &result
+		if saveErr := c.sess.CheckpointActive(&saved); saveErr != nil {
+			return errors.Join(err, saveErr)
+		}
+		checkpointed = true
+		return err
 	})
 }
 
-// Keep the started row until the idempotent write commits or its owner is
-// gone. A cancelled prompt may also have partial output worth preserving.
-// Retry only storage, never the agent operation.
-func (c *conversationChat) retryTurnStore(id string, attempt func() error) error {
-	for delay := 100 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
+func (c *conversationChat) settleLostTurn(ctx context.Context, q *conversationTurn) error {
+	return c.retryTurnStore(ctx, q, func() error {
+		_, err := c.svc.SettleOwnedTurn(c.id, q.ID, q.Claim)
+		return err
+	})
+}
+
+// Retry only storage. If the payload remains unwritable, record a smaller
+// terminal failure under the same claim before letting the FIFO advance.
+// A database outage keeps the original work pending until storage returns.
+func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTurn, attempt func() error) error {
+	const maxAttempts = 7
+	delay, cancelled := 100*time.Millisecond, ctx.Done()
+	for tries := 1; ; tries++ {
 		err := attempt()
-		if err == nil || errors.Is(err, turnqueue.ErrQueueReplaced) || errors.Is(err, gorm.ErrRecordNotFound) {
+		if err == nil || retiredWorker(err) {
 			return err
 		}
-		log.Warn().Err(err).Str("session", c.id).Str("turn", id).Dur("retry", delay).Msg("retrying conversation turn storage")
-		time.Sleep(delay)
+		if tries >= maxAttempts || tries >= 2 && ctx.Err() != nil {
+			failed := c.svc.FailTurnStorage(c.id, q.ID, q.Claim)
+			if failed == nil {
+				log.Error().Err(err).Str("session", c.id).Str("turn", q.ID).Msg("recorded turn storage failure")
+				return prompts.NewError(prompts.StatusTurnFailed, nil)
+			}
+			if retiredWorker(failed) {
+				return failed
+			}
+			err = errors.Join(err, failed)
+		}
+		log.Warn().Err(err).Str("session", c.id).Str("turn", q.ID).Dur("retry", delay).Msg("retrying conversation turn storage")
+		select {
+		case <-time.After(delay):
+		case <-cancelled:
+			// Interrupt the backoff once. If the entire store is down, later
+			// attempts must still observe the backoff.
+			cancelled = nil
+		}
+		delay = min(5*time.Second, delay*2)
 	}
+}
+
+func retiredWorker(err error) bool {
+	return errors.Is(err, turnqueue.ErrQueueReplaced) || errors.Is(err, gorm.ErrRecordNotFound)
 }
 
 // resumeDispatched switches the live queue to the same observation and
@@ -225,8 +290,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	if row.Status != models.ConversationStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
-		_, err = s.SettleOwnedTurn(c.id, q.ID, q.Claim)
-		return true, err
+		return true, c.settleLostTurn(ctx, q)
 	}
 	applied := *row
 	applied.CurrentConfigurationID = row.AppliedConfigurationID
@@ -250,14 +314,13 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, out.Err
 	}
 	if errors.Is(out.Err, gateway.ErrTurnUnavailable) {
-		_, err = s.SettleOwnedTurn(c.id, q.ID, q.Claim)
-		return true, err
+		return true, c.settleLostTurn(ctx, q)
 	}
 	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
 		out.Status = models.ConversationMessageStatusStopped
 		out.ErrorText = prompts.Text(row.Language(), prompts.StatusTurnStopped, nil)
 	}
-	if err = c.saveResult(q.ID, q.ResumeStartedAt, prep, in, out, q.Claim); err != nil {
+	if err = c.saveResult(ctx, q, q.ResumeStartedAt, prep, in, out); err != nil {
 		return ctx.Err() != nil, err
 	}
 	return out.Status == models.ConversationMessageStatusStopped, out.Err

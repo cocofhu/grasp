@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
@@ -33,7 +34,10 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 			}
 			return conversationops.RestoreTarget{Status: row.Status, SandboxID: row.SandboxID}, nil
 		},
-		SessionIDs:  s.SessionsUsingSandbox,
+		SessionIDs: func(id uint) []string {
+			ids, _ := s.SessionsUsingSandbox(id)
+			return ids
+		},
 		Settle:      s.SettleOwnedTurn,
 		ResumeStart: s.UnfinishedTurnStart,
 		CanResume:   func() bool { return s.env != nil && s.chat == nil },
@@ -73,6 +77,9 @@ func (s *Service) newChat(id string) *conversationChat {
 	c := &conversationChat{svc: s, id: id, streamID: rand.Text()}
 	hooks := conversationops.QueueHooks{
 		BeforeCancel: func(q *conversationTurn) error {
+			if q.PendingResult != nil {
+				return nil
+			}
 			if !q.ResumeStartedAt.IsZero() {
 				client := s.env.SessionClient(id)
 				if client == nil || !client.IsConnected() || client.InFlightOpID() != "g-"+q.ID {
@@ -183,6 +190,24 @@ func (s *Service) SendPreview(id, user, text string, images []models.PromptImage
 }
 
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []refapi.ReferenceInput) (int, error) {
+	// ReloadSession mutates row. Preserve the worker the sender addressed.
+	id, chat, version, sandboxID := row.ID, row.ChatID, row.ChatVersion, row.SandboxID
+	turn.CheckAdmission = func(ctx context.Context) error {
+		if sandboxID != 0 && s.sbx != nil {
+			err := s.residentRecords.LockWorkspaceAdmission(ctx, sandboxID)
+			if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+				return conversationErr(http.StatusConflict, apperr.SessionBusy, "workspace recovery in progress")
+			}
+			if err != nil {
+				return err
+			}
+		}
+		ok, err := s.LockChatAdmission(ctx, id, chat, version, sandboxID)
+		if err == nil && !ok {
+			return conversationErr(http.StatusConflict, apperr.RequestConflict, "session changed before admission")
+		}
+		return err
+	}
 	submitter := conversationops.Submitter{
 		Reload: func() (conversationops.SubmitTarget, error) {
 			if err := s.ReloadSession(row); err != nil {

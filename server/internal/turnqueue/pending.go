@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"time"
 
@@ -297,6 +298,10 @@ func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {
 	return out, keys, nil
 }
 
+type guardedInput interface {
+	AdmissionGuard() func(context.Context) error
+}
+
 // Persister builds complete FIFO snapshots. A failed encoding must never
 // replace the durable queue with a partial list.
 func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bool, []T) error {
@@ -327,17 +332,31 @@ func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bo
 				return err
 			}
 		}
-		return p.Save(key, turns)
+		// Enqueue appends a single waiter. Check its owner in the admission
+		// transaction only, never on activation, cancellation or replay.
+		var guard func(context.Context) error
+		if p.fenced && len(pending) > 0 {
+			last := pending[len(pending)-1]
+			if item, ok := any(last).(guardedInput); ok && !slices.ContainsFunc(p.expected, func(t PendingTurn) bool { return t.ID == id(last) }) {
+				guard = item.AdmissionGuard()
+			}
+		}
+		return p.save(key, turns, nil, guard)
 	}
 }
 
 // HasPending checks for an unfinished turn without modifying a newer incarnation.
 func (p *PendingStore) HasPending(key string) (bool, error) {
-	if !p.enabled() {
+	return p.HasAnyPending([]string{key})
+}
+
+// HasAnyPending includes turns admitted by other controllers.
+func (p *PendingStore) HasAnyPending(keys []string) (bool, error) {
+	if !p.enabled() || len(keys) == 0 {
 		return false, nil
 	}
 	var n int64
-	err := p.db.Model(&turnqueueschema.ChatPendingTurn{}).Where("session_id = ?", key).Count(&n).Error
+	err := p.db.Model(&turnqueueschema.ChatPendingTurn{}).Where("session_id IN ?", keys).Count(&n).Error
 	return n > 0, err
 }
 

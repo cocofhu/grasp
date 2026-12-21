@@ -438,6 +438,9 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if q.PendingResult != nil {
+			return started.IsZero(), nil
+		}
 		// Activation can precede sandbox preparation by minutes. A handoff
 		// still carrying its admission marker has never reached the agent.
 		// A terminal transcript wins over a stale active snapshot.

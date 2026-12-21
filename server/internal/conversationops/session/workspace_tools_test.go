@@ -29,10 +29,27 @@ func readySource(t *testing.T) (*Service, *conversationapi.Session) {
 func readySourceAt(t *testing.T, port int) (*Service, *conversationapi.Session) {
 	t.Helper()
 	s, _, _, _ := newConversationFixture(t, port, 1)
+	// The database status changes before the startup hook finishes publishing.
+	// Wait for its last query before tests install fault injection callbacks.
+	started := make(chan struct{})
+	ready := sync.OnceFunc(func() { close(started) })
+	s.sbx.SetConversationSandboxRecoveredHook(func(id uint) {
+		s.onSandboxRecovered(id)
+		ready()
+	})
 	v, err := s.Create(t.Context(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, s, nil), RequestID: uuid.NewString(), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	waitFor(t, "project recovery hook", func() bool {
+		select {
+		case <-started:
+			return true
+		default:
+			return false
+		}
+	})
+	s.sbx.SetConversationSandboxRecoveredHook(s.onSandboxRecovered)
 	waitFor(t, "initial project", func() bool {
 		r, err := s.Load(v.ID)
 		return err == nil && r.Status != models.ConversationStatusStarting
