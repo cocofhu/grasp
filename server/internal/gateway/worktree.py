@@ -138,7 +138,24 @@ def replace_link(path, value):
         os.replace(replacement, path)
 
 
-def linked(base, row, repair=False, receipt=None, parent=None, retained=False):
+def paused_rebase(tree, meta, expected):
+    # A stopped rebase temporarily detaches HEAD. Accept it only for validation
+    # and only when Git recorded this worktree's own branch and original tip.
+    ref = "refs/heads/" + expected
+    for name in ("rebase-merge", "rebase-apply"):
+        state = meta / name
+        if not state.exists():
+            continue
+        directory(state)
+        head, original = state / "head-name", state / "orig-head"
+        require(all(p.is_file() and not p.is_symlink() and p.stat().st_size <= 4096
+                    for p in (head, original)))
+        return (git(tree, "rev-parse", "--symbolic-full-name", "HEAD") == "HEAD" and
+                head.read_text().strip() == ref and original.read_text().strip() == commit(tree, ref))
+    return False
+
+
+def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False, allow_rebase=False):
     if not row["space"]:
         return base
     tree = directory((parent or space(row["space"])) / row["repo"])
@@ -171,7 +188,7 @@ def linked(base, row, repair=False, receipt=None, parent=None, retained=False):
     if retained:
         require(git(tree, "rev-parse", "--symbolic-full-name", "HEAD") in
                 ("HEAD", "refs/heads/" + expected))
-    else:
+    elif not (allow_rebase and paused_rebase(tree, meta, expected)):
         require(branch(tree) == expected)
     commit(tree)
     if receipt is not None:
@@ -187,7 +204,7 @@ def validate(trees, *, repair):
             if not row["repo"]:
                 space(row["space"])
                 continue
-            linked(base_repo(row), row, repair=repair)
+            linked(base_repo(row), row, repair=repair, allow_rebase=True)
         except Failure:
             if repair:
                 raise
@@ -242,7 +259,8 @@ def start_commit(row, source):
 
 
 def status(repo):
-    return git(repo, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal", limit=65536)
+    return git(repo, "status", "--porcelain=v1", "-z", "--no-renames",
+               "--ignore-submodules=none", "--untracked-files=normal", limit=65536)
 
 
 def occupied(base, name):
@@ -251,7 +269,21 @@ def occupied(base, name):
                     "refs/heads/" + name, "refs/remotes/origin/" + name, "refs/tags/" + name))
 
 
-def add_worktree(base, target, sha, row):
+def checkout_branch(base, tree, stem, auto):
+    attempts = 1000 if auto else 1
+    for number in range(1, attempts + 1):
+        name = stem if number == 1 else f"{stem}-{number}"
+        if auto and occupied(base, name):
+            continue
+        if git(tree, "switch", "--quiet", "--no-track", "-c", name, allow_failure=True) is not None:
+            return name
+        # Only a concurrent ref creation can justify a new candidate.
+        require(occupied(base, name) and
+                git(tree, "rev-parse", "--symbolic-full-name", "HEAD") == "HEAD", "gitFailed")
+    raise Failure("branchConflict")
+
+
+def add_worktree(base, target, sha, row, result):
     stem = row["branch"]
     require(stem and not stem.startswith("-") and stem != "HEAD" and "\x00" not in stem and
             git(base, "check-ref-format", "refs/heads/" + stem, allow_failure=True) is not None,
@@ -259,20 +291,27 @@ def add_worktree(base, target, sha, row):
     if not row["autoBranch"]:
         require(git(base, "show-ref", "--verify", "--quiet", "refs/heads/" + stem,
                     allow_failure=True) is None, "branchConflict")
-        git(base, "worktree", "add", "--quiet", "-b", stem, "--", str(target), sha)
-        return stem
 
-    # Git's -b is the final arbiter if another checkout wins between listing
-    # and creating the ref. Never force a ref or reuse an occupied directory.
-    for number in range(1, 1001):
-        name = stem if number == 1 else f"{stem}-{number}"
-        if occupied(base, name):
-            continue
-        if git(base, "worktree", "add", "--quiet", "-b", name, "--", str(target), sha,
-               allow_failure=True) is not None:
-            return name
-        require(not target.exists() and not target.is_symlink() and occupied(base, name), "gitFailed")
-    raise Failure("branchConflict")
+    # worktree add -b creates a ref even when checkout subsequently fails.
+    # Finish checkout first. Move the prepared directory into place only
+    # after recording its branch. Never clean up a user-visible path.
+    with tempfile.TemporaryDirectory(dir=target.parent.parent) as staging:
+        tree = Path(staging) / target.name
+        git(base, "worktree", "add", "--quiet", "--detach", "--", str(tree), sha)
+        try:
+            require(not os.path.lexists(target))
+            name = checkout_branch(base, tree, stem, row["autoBranch"])
+            result["branch"] = name
+            meta, moved = link_metadata(base, tree)
+            require(not moved and branch(tree) == name and commit(tree) == sha)
+            with (meta / "grasp.json").open("x", encoding="utf-8") as marker:
+                json.dump(result, marker)
+            require(not os.path.lexists(target))
+            git(base, "worktree", "move", "--", str(tree), str(target))
+            require(link_metadata(base, target) == (meta, False))
+        finally:
+            if tree.exists():
+                git(base, "worktree", "remove", "--", str(tree), allow_failure=True)
 
 
 def checkout_receipt(row):
@@ -307,12 +346,7 @@ def checkout(row, result):
     paths = [entry[3:].decode("utf-8", "replace") for entry in changed.split(b"\0") if entry]
     result.update(space=row["space"], requestedBranch=row["branch"], ref=row["ref"], base=sha,
                   skipped=paths[:100], truncated=len(paths) > 100 or len(changed) > 65536)
-    name = add_worktree(base, target, sha, row)
-    result["branch"] = name
-    meta, moved = link_metadata(base, target)
-    require(not moved and branch(target) == name and commit(target) == sha)
-    with (meta / "grasp.json").open("x", encoding="utf-8") as marker:
-        json.dump(result, marker)
+    add_worktree(base, target, sha, row, result)
 
 
 def prepare(row):
@@ -396,6 +430,7 @@ def compare(data, merge):
         patch = b""
         if not data.get("summaryOnly"):
             patch = git(source, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+                        "--ignore-submodules=none", "--submodule=short",
                         target_sha + "..." + source_sha, "--", limit=cap)
         conflict, mergeable = review_merge(base, target, snapshot)
         return dict(snapshot, diff=patch[:cap].decode("utf-8", "replace"), truncated=len(patch) > cap,
@@ -440,7 +475,7 @@ def check_new_paths(target, old, new, *, repo=None):
     # A gitlink cannot be published with link(2), even on a clean checkout.
     limit = 4 * 1024 * 1024
     raw = git(repo or target, "diff-tree", "-r", "-z", "--no-renames", "--raw",
-              "--diff-filter=ADT", old, new, "--", limit=limit)
+              "--ignore-submodules=none", "--diff-filter=ADT", old, new, "--", limit=limit)
     require(len(raw) <= limit, "dirty")
     added, removed, removed_dirs = [], set(), set()
     records = iter(raw.split(b"\0"))
