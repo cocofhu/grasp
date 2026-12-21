@@ -23,29 +23,12 @@ const defaultConfigurations = [
   { id: 'cfg-opencode', name: 'OpenCode日常模型', backend: 'opencode', state: 'active', revision: 1, binding: { kind: 'connection', connectionId: 'service-opencode', modelId: 'vendor/main' } },
 ]
 const defaultConnections = [{ id: 'service-opencode', name: 'OpenCode模型服务', providerId: 'deepseek', protocol: 'openai-chat-completions', baseUrl: 'https://models.example.test/v1', credentialId: 'model-key', auth: { scheme: 'bearer' }, models: [{ id: 'vendor/main', source: 'manual' }], state: 'active', revision: 1 }]
-const getSharedAgentConfig = vi.fn(async () => ({
-  env: {},
-  files: [],
-  mcp: [],
-  layout: {},
-}))
 vi.mock('@/lib/api/api', () => ({
   api: {
     createAgent: (payload: unknown) => createAgent(payload),
     listModelConnections: () => listModelConnections(),
     listModelConfigurations: () => listModelConfigurations(),
         listToolCapabilities: async () => ({ items: ['cursor','claude_code','codebuddy','trae','codex'].map((toolId) => ({ toolId, modes: ['platform'], protocols: [], adapterState: 'existing' })).concat([{ toolId: 'opencode', modes: ['connection'], protocols: ['openai-chat-completions'], adapterState: 'existing' }]) }),
-    listAgentTeamTemplates: async () => ({
-      items: [
-        { id: 'test', embedName: 'TestAgent' },
-        {
-          id: 'preflight',
-          embedName: 'PreflightAgent',
-        },
-        { id: 'implement', embedName: 'ImplementAgent' },
-      ],
-    }),
-    getSharedAgentConfig: () => getSharedAgentConfig(),
     listCredentials: () => listCredentials(),
   },
 }))
@@ -87,14 +70,8 @@ function railLabels(): string[] {
   )
 }
 
-async function useLocalBindings(kind: 'model') {
-  const toggle = document.body.querySelector<HTMLButtonElement>(`[data-testid="agent-inherit-${kind}"]`)
-  if (toggle?.getAttribute('aria-checked') === 'true') { toggle.click(); await flushPromises() }
-}
-
 async function openSelect(testId: string) {
   await flushPromises()
-  if (testId === 'model-binding-configuration-select') await useLocalBindings('model')
   const trigger = document.body.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] [data-test="app-select-trigger"]`)
   expect(trigger).toBeTruthy()
   trigger!.click()
@@ -123,7 +100,6 @@ async function chooseModel(id = 'cfg-cursor') {
 
 beforeEach(() => {
   createAgent.mockClear()
-  getSharedAgentConfig.mockResolvedValue({ env: {}, files: [], mcp: [], layout: {} })
   listCredentials.mockResolvedValue({ items: structuredClone(defaultCredentials) })
   listModelConfigurations.mockResolvedValue({ items: structuredClone(defaultConfigurations) })
   listModelConnections.mockResolvedValue({ items: structuredClone(defaultConnections) })
@@ -184,7 +160,7 @@ describe('AgentCreateWizard 3-step IA', () => {
     buttonByText('下一步').click()
     await wrapper.vm.$nextTick()
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="model-binding-inherited-summary"]')).toBeTruthy()
+    expect(document.body.querySelector('[data-testid="model-binding-configuration-select"]')).toBeTruthy()
     expect(document.body.textContent).not.toContain('如何获取')
     expect(document.body.querySelector('[data-test="api-key-input"]')).toBeNull()
     expect(document.body.textContent).not.toContain('CURSOR_API_KEY')
@@ -264,62 +240,6 @@ describe('AgentCreateWizard 3-step IA', () => {
     await chooseSelect('model-binding-configuration-select', 'cfg-trae')
     expect(document.body.querySelector('[data-testid="coding-tool-picker"]')).toBeNull()
     expect(document.body.querySelector('[data-testid="agent-model-region"]')).toBeNull()
-    wrapper.unmount()
-  })
-
-  // plan g3.1 — search test; name unchanged; posts templateId
-  it('template dropdown: pick test keeps name qa-1 and posts templateId', async () => {
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'zh-CN',
-      messages: {
-        'zh-CN': { ...commonZh, ...pagesZh },
-        en: { ...commonEn, ...pagesEn },
-      },
-    })
-    const wrapper = mount(AgentCreateWizard, {
-      attachTo: document.body,
-      props: { open: true, existingNames: [] },
-      global: { plugins: [i18n], stubs: { Teleport: false, RouterLink: { template: '<a><slot/></a>' } } },
-    })
-    await flushPromises()
-    fillName('qa-1')
-    await wrapper.vm.$nextTick()
-    expect((document.body.querySelector('#wiz-name-input') as HTMLInputElement).value).toBe('qa-1')
-
-    const trigger = document.body.querySelector(
-      '[data-testid="agent-template-select-trigger"]',
-    ) as HTMLButtonElement
-    trigger.click()
-    await flushPromises()
-    const search = document.body.querySelector(
-      '[data-testid="agent-template-select-search"]',
-    ) as HTMLInputElement
-    search.value = 'TestAgent'
-    search.dispatchEvent(new Event('input', { bubbles: true }))
-    await flushPromises()
-    const testOpt = document.body.querySelector(
-      '[data-testid="agent-template-select-option-test"]',
-    ) as HTMLElement
-    expect(testOpt).toBeTruthy()
-    testOpt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-    await flushPromises()
-
-    expect((document.body.querySelector('#wiz-name-input') as HTMLInputElement).value).toBe('qa-1')
-    expect(document.body.textContent).not.toContain('职责 / 用途简述')
-
-    buttonByText('下一步').click()
-    await wrapper.vm.$nextTick()
-    await chooseModel()
-    buttonByText('下一步').click()
-    await wrapper.vm.$nextTick()
-    buttonByText('创建并进入 Studio').click()
-    await vi.waitFor(() => {
-      expect(createAgent).toHaveBeenCalled()
-    })
-    const payload = createAgent.mock.calls.at(-1)?.[0] as { name: string; templateId?: string }
-    expect(payload.name).toBe('qa-1')
-    expect(payload.templateId).toBe('test')
     wrapper.unmount()
   })
 
@@ -440,116 +360,4 @@ describe('AgentCreateWizard reusable model configurations', () => {
     expect(createAgent).not.toHaveBeenCalled()
     wrapper.unmount()
   })
-})
-
-
-describe('Agent creation default inheritance', () => {
-  async function openInheritedWizard(name: string) {
-    getSharedAgentConfig.mockResolvedValue({ acpBackend: 'codebuddy', modelBinding: { kind: 'configuration', configurationId: 'cfg-codebuddy' }, files: [], mcp: [], env: {}, layout: {} })
-    const wrapper = mountWizard(); await flushPromises(); fillName(name)
-    buttonByText('下一步').click(); await flushPromises()
-    return wrapper
-  }
-  it('creates with the inherited model default without posting an empty model ID', async () => {
-    const wrapper = await openInheritedWizard('inherited-agent')
-    const inheritModel = document.body.querySelector<HTMLButtonElement>('[data-testid="agent-inherit-model"]')!
-    expect(inheritModel.getAttribute('aria-checked')).toBe('true')
-    expect(document.body.querySelector('[data-testid="model-binding-inherited-summary"]')?.textContent).toContain('codebuddy日常模型')
-    expect(document.body.querySelector('[data-testid="model-binding-configuration-select"]')).toBeNull()
-    buttonByText('下一步').click(); await flushPromises()
-    expect(document.body.querySelector('[data-testid="agent-inherit-git"]')).toBeNull()
-    expect(document.body.textContent).toContain('codebuddy日常模型')
-    buttonByText('创建并进入 Studio').click(); await vi.waitFor(() => expect(createAgent).toHaveBeenCalled())
-    const payload = createAgent.mock.calls.at(-1)![0] as Record<string, unknown>
-    expect(payload).toMatchObject({ inheritModel: true })
-    expect(payload).not.toHaveProperty('modelBinding')
-    expect(payload).not.toHaveProperty('inheritGit')
-    wrapper.unmount()
-  })
-  it('retains a local model when toggling inheritance', async () => {
-    const wrapper = await openInheritedWizard('skip-inherited-git')
-    await chooseModel('cfg-cursor')
-    document.body.querySelector<HTMLButtonElement>('[data-testid="agent-inherit-model"]')!.click(); await flushPromises()
-    expect(document.body.querySelector('[data-testid="model-binding-inherited-summary"]')?.textContent).toContain('codebuddy日常模型')
-    document.body.querySelector<HTMLButtonElement>('[data-testid="agent-inherit-model"]')!.click(); await flushPromises()
-    expect(document.body.querySelector('[data-testid="model-binding-configuration-select"]')?.textContent).toContain('cursor日常模型')
-    buttonByText('下一步').click(); await flushPromises()
-    buttonByText('创建并进入 Studio').click(); await vi.waitFor(() => expect(createAgent).toHaveBeenCalled())
-    expect(createAgent.mock.calls.at(-1)![0]).toMatchObject({ inheritModel: false, modelBinding: { kind: 'configuration', configurationId: 'cfg-cursor' } })
-    wrapper.unmount()
-  })
-  it('blocks inheritance when defaults have no named model and allows selecting a local model instead', async () => {
-    const wrapper = mountWizard(); await flushPromises(); fillName('missing-default')
-    buttonByText('下一步').click(); await flushPromises()
-    expect(document.body.querySelector('[data-testid="agent-inherit-model"]')!.getAttribute('aria-checked')).toBe('true')
-    expect(buttonByText('下一步').disabled).toBe(true)
-    expect(document.body.textContent).toContain('请先在默认配置中选择模型')
-    document.body.querySelector<HTMLButtonElement>('[data-testid="agent-inherit-model"]')!.click(); await flushPromises()
-    await chooseModel('cfg-cursor'); expect(buttonByText('下一步').disabled).toBe(false)
-    wrapper.unmount()
-  })
-  it('recovers inherited-model navigation when the defaults retry succeeds', async () => {
-    getSharedAgentConfig.mockRejectedValue(new Error('defaults unavailable'))
-    const wrapper = mountWizard(); await flushPromises(); fillName('retry-defaults')
-    buttonByText('下一步').click(); await flushPromises()
-    expect(document.body.querySelector('[data-testid="agent-inherit-model"]')!.getAttribute('aria-checked')).toBe('true')
-    expect(buttonByText('下一步').disabled).toBe(true)
-    getSharedAgentConfig.mockResolvedValue({ acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: 'cfg-cursor' }, files: [], mcp: [], env: {}, layout: {} })
-    buttonByText('重试').click(); await flushPromises()
-    expect(document.body.querySelector('[data-testid="model-binding-inherited-summary"]')?.textContent).toContain('cursor日常模型')
-    expect(buttonByText('下一步').disabled).toBe(false)
-    buttonByText('下一步').click(); await flushPromises()
-    expect(buttonByText('创建并进入 Studio')).toBeTruthy()
-    wrapper.unmount()
-  })
-
-  it('shows a chosen icon on review and sends it, or omits it when left unset', async () => {
-    const wrapper = mountWizard()
-    await flushPromises()
-    expect(document.querySelector('[data-test="agent-identity-mark"] svg')).toBeTruthy()
-    fillName('icon-agent')
-    await wrapper.vm.$nextTick()
-    expect(document.querySelector('[data-test="agent-identity-mark"]')?.textContent).toContain('I')
-    document.querySelector<HTMLButtonElement>('[data-test="agent-identity-mark"]')!.click()
-    await flushPromises()
-    const search = document.querySelector<HTMLInputElement>('[data-test="agent-identity-search"]')!
-    search.value = '烧瓶'
-    search.dispatchEvent(new Event('input', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-    document.querySelector<HTMLButtonElement>('[data-test="agent-identity-color-purple"]')!.click()
-    document.querySelector<HTMLButtonElement>('[data-test="agent-identity-icon-flask"]')!.click()
-    await wrapper.vm.$nextTick()
-    expect(document.querySelector('[data-test="agent-identity-picker"]')).toBeNull()
-    expect(document.querySelector('[data-test="agent-identity-mark"] svg')).toBeTruthy()
-    expect(document.querySelector('[data-test="agent-identity-mark"]')?.textContent).not.toContain('I')
-
-    buttonByText('下一步').click()
-    await flushPromises()
-    await chooseModel()
-    buttonByText('下一步').click()
-    await wrapper.vm.$nextTick()
-    expect(document.body.textContent).toContain('已选图标')
-    expect(document.querySelector('[data-testid="wizard-identity-review"]')?.textContent).toContain('紫')
-    buttonByText('创建并进入 Studio').click()
-    await vi.waitFor(() => expect(createAgent).toHaveBeenCalled())
-    expect(createAgent.mock.calls.at(-1)![0].icon).toEqual({ iconId: 'flask', color: 'purple' })
-    wrapper.unmount()
-
-    createAgent.mockClear()
-    const plain = mountWizard()
-    await flushPromises()
-    fillName('plain-agent')
-    await plain.vm.$nextTick()
-    buttonByText('下一步').click()
-    await flushPromises()
-    await chooseModel()
-    buttonByText('下一步').click()
-    await plain.vm.$nextTick()
-    expect(document.body.textContent).toContain('不选图标，使用首字母')
-    buttonByText('创建并进入 Studio').click()
-    await vi.waitFor(() => expect(createAgent).toHaveBeenCalled())
-    expect(createAgent.mock.calls.at(-1)![0]).not.toHaveProperty('icon')
-    plain.unmount()
-  })
-
 })

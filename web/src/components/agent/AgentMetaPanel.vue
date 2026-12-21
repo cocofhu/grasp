@@ -10,7 +10,7 @@ const { t } = useI18n()
 <template>
   <div class="scroll-area min-h-0 flex-1 overflow-auto p-4">
     <div class="max-w-3xl space-y-4">
-      <AgentRuntimeBindings :key="agentName" :draft="draft" inheritance collapse-inherited />
+      <AgentRuntimeBindings :key="agentName" :draft="draft" />
       <section class="min-w-0 space-y-2" data-testid="agent-language">
         <h3 class="m-0 text-[13px] font-semibold text-txt">{{ t('common.agentLanguage.label') }}</h3>
         <AgentLanguageSelect v-model="draft.language" class="w-48" />

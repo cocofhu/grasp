@@ -25,7 +25,7 @@ func TestAgentBodyRejectsEmojiAndBadIcon(t *testing.T) {
 		}
 	}
 	var ok agentBody
-	raw := `{"name":"a","inheritModel":false,"icon":{"iconId":"flask","color":"purple"}}`
+	raw := `{"name":"a","icon":{"iconId":"flask","color":"purple"}}`
 	if err := json.Unmarshal([]byte(raw), &ok); err != nil {
 		t.Fatal(err)
 	}

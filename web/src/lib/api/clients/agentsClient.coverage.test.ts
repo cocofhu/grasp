@@ -21,20 +21,15 @@ describe('agentsClient request coverage', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('builds agent, team, installation bundle, and revision requests', async () => {
+  it('builds agent, installation bundle, and revision requests', async () => {
     const agent = { name: 'agent / one', description: 'reviewer' } as never
 
     await agentsClient.listAgents()
     await agentsClient.getAgent('agent / one')
     await agentsClient.bootstrapOnboarding({
-      modelConfigurationId: 'model-team',
-      gitBindings: { items: [{ credentialId: 'git-team' }] },
+      modelConfigurationId: 'model-local',
+      language: 'en',
     })
-    const teamBody = { prefix: 'Pay', modelConfigurationId: 'model-team' } as const
-    await agentsClient.bootstrapAgentTeam(teamBody)
-    await agentsClient.getAgentTeamBootstrap('team / 1')
-    await agentsClient.retryAgentTeamBootstrap('team / 1')
-    await agentsClient.listAgentTeamTemplates()
     await agentsClient.createAgent(agent)
     await agentsClient.saveAgent(agent, { reason: 'update' })
     await agentsClient.renameAgent('agent / one', 'renamed')
@@ -49,11 +44,7 @@ describe('agentsClient request coverage', () => {
     }))
     expect(fetchMock).toHaveBeenCalledWith('/api/installation/bootstrap-onboarding', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ modelConfigurationId: 'model-team', gitBindings: { items: [{ credentialId: 'git-team' }] } }),
-    }))
-    expect(fetchMock).toHaveBeenCalledWith('/api/agent-teams/bootstrap', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify(teamBody),
+      body: JSON.stringify({ modelConfigurationId: 'model-local', language: 'en' }),
     }))
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/agents/agent%20%2F%20one/workspace/revisions/sha%20%2F%201/restore',

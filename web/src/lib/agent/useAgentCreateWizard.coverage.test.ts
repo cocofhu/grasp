@@ -5,7 +5,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAgentCreateWizard } from './useAgentCreateWizard'
-const mocks = vi.hoisted(() => ({ createAgent: vi.fn(), listAgentTeamTemplates: vi.fn(), listModelConfigurations: vi.fn() }))
+const mocks = vi.hoisted(() => ({ createAgent: vi.fn(), listModelConfigurations: vi.fn() }))
 vi.mock('@/lib/api/api', () => ({ api: mocks }))
 const config = { id: 'cfg', name: 'Team model', backend: 'cursor', state: 'active' }
 const mounted: ReturnType<typeof mount>[] = []
@@ -16,18 +16,11 @@ function setup(open = true, existingNames: string[] = []) {
  mounted.push(wrapper); return { w, props, emit }
 }
 beforeEach(() => {
- vi.clearAllMocks(); mocks.createAgent.mockResolvedValue({ name: 'created' }); mocks.listAgentTeamTemplates.mockResolvedValue({ items: [] })
+ vi.clearAllMocks(); mocks.createAgent.mockResolvedValue({ name: 'created' })
  mocks.listModelConfigurations.mockResolvedValue({ items: [config] })
 })
 afterEach(() => { mounted.splice(0).forEach(w => w.unmount()); document.body.innerHTML = '' })
 describe('Agent wizard with explicit saved model', () => {
- it('inherits by default and turns off only model inheritance after an explicit local model choice', async () => {
-  const { w } = setup(); await flushPromises()
-  expect(w.draft.value).toMatchObject({ inheritModel: true })
-  w.draft.value.modelBinding = { kind: 'configuration', configurationId: 'cfg' }
-  expect(w.draft.value).toMatchObject({ inheritModel: false })
-  expect(w.effectiveModel.value?.configurationId).toBe('cfg')
- })
  it('resets on opening and focuses the name', async () => {
   const input = document.createElement('input'); input.id = 'wiz-name-input'; document.body.append(input)
   const { w, props } = setup(false); w.draft.value.name = 'old'; w.createError.value = 'old'; props.open = true
@@ -70,11 +63,7 @@ describe('Agent wizard with explicit saved model', () => {
   w.draft.value.name = 'valid'; w.draft.value.acpBackend = 'opencode'; w.draft.value.modelBinding = { kind: 'configuration', configurationId: 'cfg' }
   await w.submitCreate(); expect(w.draft.value.step).toBe(1); expect(w.createError.value).toContain('different coding tool'); expect(mocks.createAgent).not.toHaveBeenCalled()
  })
- it('loads templates, keeps role pack names explicit and tolerates option loading errors', async () => {
-  mocks.listAgentTeamTemplates.mockResolvedValue({ items: [{ id: 'planner', name: 'Planner' }] })
-  const { w } = setup(); await flushPromises(); w.draft.value.description = 'old'; w.onTemplateSelect('planner')
-  expect(w.showDescField.value).toBe(false); expect(w.draft.value.description).toBe('')
-  expect(w.draft.value.name).toBe('')
+ it('blocks submission if the model catalog is unavailable', async () => {
   mocks.listModelConfigurations.mockRejectedValue(new Error('offline')); const failed = setup(); await flushPromises()
   failed.w.draft.value.name = 'valid'; await failed.w.submitCreate(); expect(mocks.createAgent).not.toHaveBeenCalled()
  })

@@ -8,8 +8,6 @@ import { api, type CredentialItem, type ModelBinding, type ModelConfiguration } 
 import ModelBindingEditor from '@/components/agent/ModelBindingEditor.vue'
 import InstallationCredentialsPanel from '@/components/installation/InstallationCredentialsPanel.vue'
 import { bindingProblem, credentialUsable, useRoutingCopy } from '@/lib/agent/modelRouting'
-import type { AgentTemplate } from '@/lib/api/apiTypes'
-import OnboardingTeamCard from './OnboardingTeamCard.vue'
 import { setLocale } from '@/lib/shared/locale'
 import { setTheme, type ThemeName } from '@/lib/shared/theme'
 import type { AppLocale } from '@/lib/shared/loadLocaleMessages'
@@ -17,18 +15,13 @@ import { useToast } from '@/lib/composables/useToast'
 import {
   ONBOARDING_STEPS,
   DEFAULT_AGENT_NAME,
-  applyDefaultTeamNames,
   assembleBootstrapBody,
-  deriveOnboardingAgentNames,
   freshOnboardingDraft,
   suppressOnboarding,
-  teamNameIssues,
-  teamValid,
   type OnboardingBootstrapResult,
   type OnboardingDraft,
   type OnboardingMode,
   type OnboardingStepId,
-  type OnboardingTemplateId,
 } from '@/lib/onboarding/onboardingWizard'
 
 type OnboardingCompletedResult = OnboardingBootstrapResult
@@ -70,12 +63,8 @@ const models = ref<ModelConfiguration[]>([])
 const credentials = ref<CredentialItem[]>([])
 const credentialsReady = computed(() => credentials.value.some(item => ['model_api', 'tool_auth'].includes(item.purpose || '') && credentialUsable(item)))
 const c = useRoutingCopy()
-const templates = ref<AgentTemplate[]>([])
-const templatesState = ref<'loading' | 'ready' | 'error'>('loading')
-const showTeamErrors = ref(false)
 
 const steps = ONBOARDING_STEPS
-const wizardStepCount = steps.length - 1
 const activeIndex = computed(() => (phase.value === 'success' ? steps.length - 1 : draft.value.step))
 const currentStep = computed(() => steps[activeIndex.value] || steps[0]!)
 const languageOptions: { id: AppLocale; label: string; hint: string }[] = [
@@ -121,7 +110,7 @@ function selectSavedModel(model: ModelConfiguration) {
   models.value = [...models.value.filter(row => row.id !== model.id), model]
   modelBinding.value = { kind: 'configuration', configurationId: model.id }
   resourceEditing.value = false
-  if (props.open && currentStep.value.id === 'model') goToStep('team')
+  if (props.open && currentStep.value.id === 'model') goToStep('summary')
   void refreshResources()
 }
 function completeCredentialStep(credential: CredentialItem) {
@@ -139,65 +128,31 @@ watch([activeIndex, () => props.open], async () => {
   stepHeading.value?.focus({ preventScroll: true })
 }, { immediate: true })
 const summaryItems = computed(() => [
-  { id: 'backend', label: t('pages.onboarding.steps.model'), value: backendSummary.value, ok: true },
-  { id: 'agents', label: 'Agent', value: t('pages.onboarding.summary.agentsWithDefault', { n: enabledTeam.value.length }), ok: true },
+  { id: 'backend', label: t('pages.onboarding.summary.model'), value: backendSummary.value },
+  { id: 'agents', label: t('pages.onboarding.summary.agent'), value: DEFAULT_AGENT_NAME },
 ])
 const wizardTitle = computed(() => {
   if ((props.mode || 'firstInstall') === 'retry') return t('pages.onboarding.titleRetry')
   return t('pages.onboarding.title')
 })
 
-/** Names the server would derive for the chosen language. */
-const defaultAgentNames = computed<string[]>(() => deriveOnboardingAgentNames(draft.value.language))
-const nameIssues = computed(() => teamNameIssues(draft.value.team))
-const enabledTeam = computed(() => draft.value.team.filter((m) => m.enabled))
-const successAgentNames = computed(() => {
-  const team = result.value?.agentIds?.length ? result.value.agentIds : enabledTeam.value.map(member => member.name).filter(Boolean)
-  return [...new Set([...team, ...(result.value?.defaultAgentId ? [result.value.defaultAgentId] : [])])]
-})
-
-watch(defaultAgentNames, (names) => applyDefaultTeamNames(draft.value.team, names), { immediate: true })
-
 watch(
   () => props.open,
   (open) => {
     if (!open) { resourceRequest++; return }
-    const inheritAppLocale = false
-    draft.value = freshOnboardingDraft({ inheritAppLocale })
-    // Opening the wizard must not overwrite the user's saved locale with browser/OS.
-    if (!inheritAppLocale) {
-      void setLocale(draft.value.language)
-    }
+    draft.value = freshOnboardingDraft()
+    void setLocale(draft.value.language)
     creating.value = false
     createError.value = ''
     phase.value = 'wizard'
     result.value = null
     modelValid.value = false
-    showTeamErrors.value = false
     resourceEditing.value = false
-    applyDefaultTeamNames(draft.value.team, defaultAgentNames.value)
     stepAnimKey.value++
-    void loadTemplates()
     void refreshResources()
   },
   { immediate: true },
 )
-
-async function loadTemplates() {
-  templatesState.value = 'loading'
-  try {
-    const res = await api.listAgentTeamTemplates()
-    templates.value = (res?.items || []) as AgentTemplate[]
-    templatesState.value = 'ready'
-  } catch {
-    templates.value = []
-    templatesState.value = 'error'
-  }
-}
-
-function templateFor(id: OnboardingTemplateId): AgentTemplate | undefined {
-  return templates.value.find((x) => x.id === id)
-}
 
 function closeWizard() {
   if (creating.value || resourceEditing.value) return
@@ -221,7 +176,6 @@ function selectTheme(name: ThemeName) {
   setTheme(name)
 }
 
-function validatePrefs(): boolean { return true }
 
 function validateCredentials(): boolean {
   if (!resourcesLoading.value && !resourcesError.value && credentialsReady.value) return true
@@ -233,19 +187,6 @@ function validateModel(): boolean {
   if (!resourcesLoading.value && !resourcesError.value && modelValid.value && draft.value.modelConfigurationId) return true
   toast.error(c.value.selectConfiguration)
   return false
-}
-
-function validateTeam(): boolean {
-  if (teamValid(draft.value.team)) return true
-  showTeamErrors.value = true
-  toast.error(t('pages.onboarding.team.toastFixNames'))
-  return false
-}
-
-function memberIssue(id: OnboardingTemplateId) {
-  const issue = nameIssues.value[id]
-  if (issue === 'required' && !showTeamErrors.value) return ''
-  return issue
 }
 
 function goToStep(id: OnboardingStepId) {
@@ -262,15 +203,13 @@ function goPrev() {
 function goNext() {
   if (creating.value || resourceEditing.value) return
   const id = currentStep.value.id
-  if (id === 'prefs' && !validatePrefs()) return
   if (id === 'credentials' && !validateCredentials()) return
   if (id === 'model' && !validateModel()) return
-  if (id === 'team' && !validateTeam()) return
   if (id === 'summary') {
     void submitBootstrap()
     return
   }
-  draft.value.step = Math.min(draft.value.step + 1, wizardStepCount - 1)
+  draft.value.step++
   stepAnimKey.value++
 }
 
@@ -284,10 +223,8 @@ async function runBootstrap(body: ReturnType<typeof assembleBootstrapBody>) {
 
 async function submitBootstrap() {
   const checks: [OnboardingStepId, () => boolean][] = [
-    ['prefs', validatePrefs],
     ['credentials', validateCredentials],
     ['model', validateModel],
-    ['team', validateTeam],
   ]
   const failed = checks.find(([, ok]) => !ok())
   if (failed) {
@@ -393,9 +330,9 @@ function editAgents() {
                     {{ t('pages.onboarding.success.created') }}
                   </div>
                   <ul class="mt-3 space-y-2" data-testid="onboarding-success-agents">
-                    <li v-for="n in successAgentNames" :key="n" class="flex items-center gap-2.5 text-[13px] text-txt">
-                      <span class="onb-avatar">{{ n.slice(0, 1) }}</span
-                      ><span>{{ n }}<span v-if="n === result?.defaultAgentId" class="ml-2 text-[11px] text-txt3">{{ t('pages.onboarding.defaultAgent.emptyShort') }}</span></span>
+                    <li class="flex items-center gap-2.5 text-[13px] text-txt">
+                      <span class="onb-avatar" aria-hidden="true">A</span>
+                      {{ result?.defaultAgentId }}
                     </li>
                   </ul>
                 </section>
@@ -450,7 +387,7 @@ function editAgents() {
                   {{
                     t('pages.onboarding.stepOf', {
                       n: activeIndex + 1,
-                      total: wizardStepCount,
+                      total: steps.length,
                     })
                   }}
                 </div>
@@ -528,54 +465,6 @@ function editAgents() {
                   </section>
                 </template>
 
-                <template v-else-if="currentStep.id === 'team'">
-                  <p class="onb-lede">{{ t('pages.onboarding.team.meta') }}</p>
-                  <p v-if="templatesState === 'loading'" class="onb-note mt-4" data-testid="onboarding-team-loading">
-                    {{ t('pages.onboarding.team.loading') }}
-                  </p>
-                  <div
-                    v-else-if="templatesState === 'error'"
-                    class="onb-note is-warn mt-4 flex items-center gap-3"
-                    data-testid="onboarding-team-load-error"
-                  >
-                    <Icon name="alert" :size="14" />
-                    <span class="flex-1">{{ t('pages.onboarding.team.loadError') }}</span>
-                    <AppButton size="sm" variant="outline" data-testid="onboarding-team-retry" @click="loadTemplates">
-                      {{ t('pages.onboarding.team.retry') }}
-                    </AppButton>
-                  </div>
-                  <div class="onb-team mt-6">
-                  <template v-for="(m, i) in draft.team" :key="m.templateId">
-                    <div v-if="i" class="onb-team-arrow" :class="{ 'is-off': !m.enabled }" aria-hidden="true">
-                      <Icon name="chevron-right" :size="13" />
-                    </div>
-                    <OnboardingTeamCard
-                      :index="i"
-                      :member="m"
-                      :capabilities="templateFor(m.templateId)?.capabilities"
-                      :name-placeholder="t('pages.onboarding.team.namePlaceholder')"
-                      :default-model-id="selectedModel?.id || ''"
-                      :default-model-backend="selectedModel?.backend"
-                      :model-configurations="models"
-                      :issue="memberIssue(m.templateId)"
-                      @update:model="m.modelConfigurationId = $event"
-                    />
-                  </template>
-                </div>
-                  <p class="onb-hint mt-3">
-                    {{ t('pages.onboarding.team.foot') }}
-                  </p>
-                  <section class="onb-card mt-4" data-testid="onboarding-default-agent">
-                    <div class="flex items-start gap-3">
-                      <span class="onb-avatar shrink-0">S</span>
-                      <div>
-                        <div class="onb-card-title">{{ DEFAULT_AGENT_NAME }}</div>
-                        <p class="onb-card-desc">{{ t('pages.onboarding.defaultAgent.description') }}</p>
-                      </div>
-                    </div>
-                  </section>
-                </template>
-
                 <template v-else-if="currentStep.id === 'summary'">
                   <p class="onb-lede">
                     {{ t('pages.onboarding.summary.meta') }}
@@ -588,12 +477,11 @@ function editAgents() {
                       <div
                         v-for="item in summaryItems"
                         :key="item.id"
-                        :class="{ 'col-span-2': 'wide' in item }"
                         :data-testid="`onboarding-review-${item.id}`"
                       >
                         <dt>{{ item.label }}</dt>
                         <dd :title="item.value">
-                          <span class="onb-dot" :class="{ 'is-ok': item.ok }" /><span class="truncate">{{ item.value }}</span>
+                          <span class="truncate">{{ item.value }}</span>
                         </dd>
                       </div>
                     </dl>
@@ -740,34 +628,8 @@ function editAgents() {
   background: rgb(var(--c-base));
   padding: 18px 20px;
 }
-.onb-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.onb-card-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  color: rgb(var(--c-accent-2));
-  background: rgb(var(--c-accent) / 0.1);
-}
 .onb-card-title {
   font-size: 14px;
-  font-weight: 600;
-  color: rgb(var(--c-txt));
-}
-.onb-card-desc {
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: rgb(var(--c-txt3));
-}
-.onb-sub {
-  font-size: 12.5px;
   font-weight: 600;
   color: rgb(var(--c-txt));
 }
@@ -783,48 +645,6 @@ function editAgents() {
   font-size: 11.5px;
   line-height: 1.6;
   color: rgb(var(--c-txt3));
-}
-.onb-error {
-  margin-top: 4px;
-  font-size: 12px;
-  color: rgb(var(--c-err));
-}
-.onb-input {
-  width: 100%;
-  height: 36px;
-  border-radius: 9px;
-  border: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-surface));
-  padding: 0 12px;
-  font-size: 13px;
-  color: rgb(var(--c-txt));
-  outline: none;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-.onb-input.is-lg {
-  height: 42px;
-  font-size: 14px;
-}
-.onb-input.is-area {
-  height: auto;
-  padding: 8px 12px;
-  font-size: 12px;
-}
-.onb-input::placeholder {
-  font-family: theme('fontFamily.sans');
-  color: rgb(var(--c-txt3));
-}
-.onb-input:hover {
-  border-color: rgb(var(--c-line-strong));
-}
-.onb-input:focus {
-  border-color: rgb(var(--c-accent));
-  box-shadow: 0 0 0 3px rgb(var(--c-accent) / 0.16);
-}
-.onb-input.is-invalid {
-  border-color: rgb(var(--c-err));
 }
 .onb-seg {
   display: inline-flex;
@@ -859,187 +679,6 @@ function editAgents() {
     0 1px 2px rgb(0 0 0 / 0.12),
     inset 0 0 0 1px rgb(var(--c-line));
 }
-.onb-tile {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-surface));
-  text-align: left;
-  transition:
-    border-color 0.15s,
-    background 0.15s,
-    box-shadow 0.15s;
-}
-.onb-tile.is-compact {
-  align-items: center;
-  padding: 10px 12px;
-}
-.onb-tile:hover {
-  border-color: rgb(var(--c-line-strong));
-}
-.onb-tile[aria-checked='true'] {
-  border-color: rgb(var(--c-accent));
-  background: rgb(var(--c-accent-dim));
-  box-shadow: 0 0 0 3px rgb(var(--c-accent) / 0.12);
-}
-.onb-tile-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  color: rgb(var(--c-txt2));
-  background: rgb(var(--c-elevated));
-}
-.onb-tile[aria-checked='true'] .onb-tile-icon {
-  color: rgb(var(--c-accent-2));
-  background: rgb(var(--c-accent) / 0.14);
-}
-.onb-check {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  border: 1px solid rgb(var(--c-line-strong));
-  color: transparent;
-}
-.onb-tile[aria-checked='true'] .onb-check {
-  border-color: rgb(var(--c-accent));
-  background: rgb(var(--c-accent));
-  color: #fff;
-}
-.onb-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  color: rgb(var(--c-txt2));
-  background: rgb(var(--c-elevated));
-}
-.onb-cred {
-  border-radius: 14px;
-  border: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-base));
-  overflow: hidden;
-}
-.onb-cred-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 18px;
-  border-bottom: 1px solid rgb(var(--c-line));
-  background: rgb(var(--c-elevated) / 0.6);
-}
-.onb-cred-body {
-  padding: 16px 18px 18px;
-}
-.onb-text-btn {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: rgb(var(--c-accent-2));
-}
-.onb-text-btn:hover {
-  text-decoration: underline;
-}
-.onb-howto {
-  margin-top: 18px;
-}
-.onb-howto-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  margin-top: 10px;
-}
-.onb-howto-steps li {
-  display: flex;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: rgb(var(--c-txt3));
-}
-.onb-steps-num {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  color: rgb(var(--c-accent-2));
-  background: rgb(var(--c-accent) / 0.12);
-}
-.onb-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid rgb(var(--c-line));
-  font-size: 12px;
-  color: rgb(var(--c-txt2));
-}
-.onb-link:hover {
-  color: rgb(var(--c-accent-2));
-  border-color: rgb(var(--c-accent) / 0.5);
-}
-.onb-rows {
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
-  background: rgb(var(--c-surface));
-  overflow: hidden;
-}
-.onb-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-}
-.onb-row + .onb-row {
-  border-top: 1px solid rgb(var(--c-line));
-}
-.onb-row:hover {
-  background: rgb(var(--c-elevated) / 0.6);
-}
-.onb-switch {
-  position: relative;
-  flex-shrink: 0;
-  width: 34px;
-  height: 20px;
-  border-radius: 999px;
-  background: rgb(var(--c-line-strong));
-  transition: background 0.18s;
-}
-.onb-switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-  transition: transform 0.18s;
-}
-.onb-row[aria-checked='true'] .onb-switch {
-  background: rgb(var(--c-accent));
-}
-.onb-row[aria-checked='true'] .onb-switch::after {
-  transform: translateX(14px);
-}
 .onb-note {
   padding: 10px 12px;
   border-radius: 10px;
@@ -1048,44 +687,13 @@ function editAgents() {
   color: rgb(var(--c-txt2));
   background: rgb(var(--c-elevated));
 }
-.onb-note.is-warn {
-  color: rgb(var(--c-warn));
-  background: rgb(var(--c-warn) / 0.1);
-}
 .onb-note.is-err {
   color: rgb(var(--c-err));
   background: rgb(var(--c-err) / 0.1);
 }
-.onb-team {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr) 20px minmax(0, 1fr);
-  align-items: stretch;
-}
-.onb-team-arrow {
-  display: grid;
-  place-items: center;
-  align-self: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  color: rgb(var(--c-accent-2));
-  background: rgb(var(--c-accent) / 0.12);
-  margin: 0 -4px;
-  z-index: 1;
-}
-.onb-team-arrow.is-off {
-  color: rgb(var(--c-txt3));
-  background: rgb(var(--c-elevated));
-}
-.onb-canvas {
-  padding: 16px 20px 14px;
-  background:
-    radial-gradient(circle, rgb(var(--c-line-strong) / 0.55) 1px, transparent 1.2px) 0 0 / 16px 16px,
-    rgb(var(--c-base));
-}
 .onb-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: 12px 20px;
 }
 .onb-summary > div {
@@ -1110,16 +718,6 @@ function editAgents() {
   white-space: nowrap;
   color: rgb(var(--c-txt));
   font-weight: 500;
-}
-.onb-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: rgb(var(--c-txt3));
-}
-.onb-dot.is-ok {
-  background: rgb(var(--c-ok));
 }
 .onb-footer {
   display: flex;
@@ -1146,10 +744,6 @@ function editAgents() {
   font-weight: 600;
   color: rgb(var(--c-accent-2));
   background: rgb(var(--c-accent) / 0.12);
-}
-.onb-avatar.is-flow {
-  color: rgb(var(--c-ok));
-  background: rgb(var(--c-ok) / 0.12);
 }
 .onb-status {
   display: flex;

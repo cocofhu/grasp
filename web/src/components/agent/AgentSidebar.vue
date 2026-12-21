@@ -3,14 +3,13 @@ import { nextTick, onBeforeUnmount, onMounted, ref, useId, type CSSProperties } 
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ResourceList, { type ResourceListItem } from '@/components/ui/ResourceList.vue'
-const props = defineProps<{ nodes: ResourceListItem[]; pinned?: ResourceListItem[]; activeKey: string; hideCreateTeam?: boolean }>()
+defineProps<{ nodes: ResourceListItem[]; pinned?: ResourceListItem[]; activeKey: string }>()
 const emit = defineEmits<{
   (e: 'select', key: string): void
   (e: 'rename', agentName: string): void
   (e: 'delete', agentName: string): void
   (e: 'import'): void
   (e: 'create-agent'): void
-  (e: 'create-team'): void
   (e: 'export-installation-agents'): void
 }>()
 const { t } = useI18n()
@@ -133,20 +132,15 @@ function onListScroll() {
   if (context.value) context.value = null
 }
 
-function runMoreAction(action: 'import' | 'export' | 'team') {
+function runMoreAction(action: 'import' | 'export') {
   void closeMore()
   if (action === 'import') emit('import')
-  else if (action === 'export') emit('export-installation-agents')
-  else emit('create-team')
+  else emit('export-installation-agents')
 }
 
 function onContext(event: MouseEvent, name: string) {
   event.preventDefault()
   void closeMore()
-  if (props.nodes.some((node) => node.id === name && node.locked)) {
-    context.value = null
-    return
-  }
   contextStyle.value = { visibility: 'hidden' }
   context.value = { name, x: event.clientX, y: event.clientY }
   void nextTick(() => placeContext())
@@ -191,7 +185,6 @@ onBeforeUnmount(() => {
       <div v-if="moreOpen" :id="menuId" ref="moreMenu" role="menu" :aria-labelledby="triggerId" data-testid="agent-tree-more-menu" class="agent-actions-menu fixed z-[9999] max-h-[calc(100dvh-16px)] w-52 max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-card" :style="moreStyle" @keydown="onMenuKeydown">
         <button type="button" role="menuitem" tabindex="-1" data-testid="agent-tree-import" @click="runMoreAction('import')"><Icon name="input" :size="15" />{{ t('pages.agentStudio.exportImport.import') }}</button>
         <button type="button" role="menuitem" tabindex="-1" data-testid="agent-tree-export" @click="runMoreAction('export')"><Icon name="download" :size="15" />{{ t('pages.agentStudio.exportImport.export') }}</button>
-        <button v-if="!hideCreateTeam" type="button" role="menuitem" tabindex="-1" data-testid="agent-tree-create-team" @click="runMoreAction('team')"><Icon name="users" :size="15" />{{ t('pages.agentStudio.tree.newTeam') }}</button>
       </div>
       <div
         v-if="context"

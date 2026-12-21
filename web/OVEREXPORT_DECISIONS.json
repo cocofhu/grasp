@@ -45,12 +45,6 @@
       "reason": "IO-internal helper"
     },
     {
-      "symbol": "teamDraftAsWizardDraft",
-      "file": "agent/agentTeamWizard.ts",
-      "decision": "converge",
-      "reason": "wizard-internal mapper"
-    },
-    {
       "symbol": "UNNAMED_WORKFLOW_SNAPSHOT",
       "file": "conversation/artifactGroups.ts",
       "decision": "converge",
@@ -109,12 +103,6 @@
       "file": "shared/locale.ts",
       "decision": "converge",
       "reason": "locale-internal helper"
-    },
-    {
-      "symbol": "clearOnboardingDismiss",
-      "file": "onboarding/onboardingWizard.ts",
-      "decision": "converge",
-      "reason": "onboarding-internal helper"
     },
     {
       "symbol": "MANAGED_REGION_KEYS",

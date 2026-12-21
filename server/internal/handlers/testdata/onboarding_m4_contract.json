@@ -13,12 +13,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentIds": [
-        "Clarify",
-        "Implement",
-        "TestReview",
-        "Deliver"
-      ],
       "defaultAgentId": "Assistant"
     }
   },
@@ -29,18 +23,6 @@
     "body": {
       "code": "invalid_request_body",
       "message": "invalid request body"
-    }
-  },
-  "invalid_team": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "onboarding_template_required",
-      "message": "template \"clarify\" is required",
-      "params": {
-        "template": "clarify"
-      }
     }
   },
   "missing_model": {
@@ -57,12 +39,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentIds": [
-        "Clarify",
-        "Implement",
-        "TestReview",
-        "Deliver"
-      ],
       "defaultAgentId": "Assistant"
     }
   },

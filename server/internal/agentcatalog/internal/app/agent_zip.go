@@ -23,7 +23,6 @@ const AgentExportSchemaVersion = 1
 
 // agentExportJSON is the root agent.json inside an export ZIP.
 type agentExportJSON struct {
-	InheritModel       bool                                 `json:"inheritModel"`
 	ModelBinding       *modelrouting.AgentBinding           `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string                   `json:"credentialBindings,omitempty"`
 	Name               string                               `json:"name"`
@@ -36,6 +35,25 @@ type agentExportJSON struct {
 	Icon               *AgentIcon                           `json:"icon,omitempty"`
 	SchemaVersion      int                                  `json:"schemaVersion"`
 	ExportedAt         string                               `json:"exportedAt"`
+}
+
+func (e *agentExportJSON) UnmarshalJSON(data []byte) error {
+	if err := profile.RejectEmojiIdentity(data); err != nil {
+		return err
+	}
+	if err := profile.RejectUnknownIconFields(data); err != nil {
+		return err
+	}
+	type plain agentExportJSON
+	var next plain
+	if err := json.Unmarshal(data, &next); err != nil {
+		return err
+	}
+	if err := profile.ValidateAgentIcon(next.Icon); err != nil {
+		return err
+	}
+	*e = agentExportJSON(next)
+	return nil
 }
 
 // ExportZIP builds a portable ZIP for one agent from on-disk state.
@@ -64,7 +82,6 @@ func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) erro
 	}
 	layout := layoutWithDefaults(a.Layout)
 	export := agentExportJSON{
-		InheritModel:       a.InheritModel,
 		Name:               name,
 		ModelBinding:       a.ModelBinding,
 		CredentialBindings: a.CredentialBindings,
@@ -267,7 +284,6 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 	}
 
 	agent := Agent{
-		InheritModel:       export.InheritModel,
 		Name:               targetName,
 		CredentialBindings: export.CredentialBindings,
 		AcpBackend:         export.AcpBackend,

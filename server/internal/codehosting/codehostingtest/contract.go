@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -52,14 +51,6 @@ func RunContractTests(t *testing.T, newProvider func() api.Provider) {
 		input.Origin, input.Scope = "", "https://code.example:8443/Team/Repo"
 		if _, err := p.MatchRepository(ctx, input); !errors.Is(err, models.ErrGitCredentialHost) {
 			t.Errorf("repository without a credential origin: %v", err)
-		}
-	})
-
-	t.Run("shipped delivery instructions", func(t *testing.T) {
-		zh := p.DeliveryInstructions(ctx, lang.ZH)
-		en := p.DeliveryInstructions(ctx, lang.EN)
-		if zh == "" || en == "" || zh == en || p.DeliveryInstructions(ctx, "") != zh {
-			t.Fatal("delivery role lost its localized provider instructions or default")
 		}
 	})
 }

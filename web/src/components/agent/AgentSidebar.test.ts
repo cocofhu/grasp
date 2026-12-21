@@ -46,11 +46,11 @@ describe('Agent list sidebar', () => {
     expect(wrapper.emitted('select')).toEqual([['beta']])
     wrapper.unmount()
   })
-  it('keeps import, export and team creation, without an Agent management entry', async () => {
+  it('keeps import and export alongside individual creation', async () => {
     const wrapper = mountSidebar()
     expect(document.querySelector('[data-testid="agent-tree-manage"]')).toBeNull()
     await wrapper.get('[data-testid="agent-tree-create-agent"]').trigger('click')
-    for (const action of ['import', 'export', 'create-team']) {
+    for (const action of ['import', 'export']) {
       await wrapper.get('[data-testid="agent-tree-more"]').trigger('click')
       expect(document.querySelector('[data-testid="agent-tree-manage"]')).toBeNull()
       menuAction(action).click()
@@ -61,11 +61,10 @@ describe('Agent list sidebar', () => {
     expect(wrapper.emitted('import')).toHaveLength(1)
     expect(wrapper.emitted('export-installation-agents')).toEqual([[]])
     expect(wrapper.emitted('create-agent')).toEqual([[]])
-    expect(wrapper.emitted('create-team')).toHaveLength(1)
     wrapper.unmount()
   })
-  it('hides team creation only for embedded callers and closes its menus on request', async () => {
-    const wrapper = mountSidebar({ hideCreateTeam: true })
+  it('only shows import and export and closes the menu on request', async () => {
+    const wrapper = mountSidebar()
     await wrapper.get('[data-testid="agent-tree-more"]').trigger('click')
     expect(document.querySelector('[data-testid="agent-tree-create-team"]')).toBeNull()
     expect(document.querySelector('[data-testid="agent-tree-manage"]')).toBeNull()
@@ -96,11 +95,11 @@ describe('Agent list sidebar', () => {
     await key('ArrowDown')
     expect(document.activeElement).toBe(menuAction('export'))
     await key('End')
-    expect(document.activeElement).toBe(menuAction('create-team'))
+    expect(document.activeElement).toBe(menuAction('export'))
     await key('ArrowDown')
     expect(document.activeElement).toBe(menuAction('import'))
     await key('ArrowUp')
-    expect(document.activeElement).toBe(menuAction('create-team'))
+    expect(document.activeElement).toBe(menuAction('export'))
     await key('Home')
     expect(document.activeElement).toBe(menuAction('import'))
     await key('Escape')
@@ -109,7 +108,7 @@ describe('Agent list sidebar', () => {
     expect(trigger.attributes('aria-expanded')).toBe('false')
     await trigger.trigger('keydown', { key: 'ArrowUp' })
     await flushPromises()
-    expect(document.activeElement).toBe(menuAction('create-team'))
+    expect(document.activeElement).toBe(menuAction('export'))
     const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     document.activeElement!.dispatchEvent(tab)
     await flushPromises()
@@ -141,26 +140,6 @@ describe('Agent list sidebar', () => {
     expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(trigger.attributes('aria-expanded')).toBe('false')
   })
-  it('shows a lock and no menu for a canonical Agent', async () => {
-    const wrapper = mountSidebar({
-      nodes: [
-        { id: '需求澄清', label: '需求澄清', icon: 'robot', locked: true, lockTitle: '会话需要此 Agent，不能删除或重命名。' },
-        { id: '自建', label: '自建', icon: 'robot' },
-      ],
-    })
-    expect(wrapper.get('[data-resource-key="需求澄清"]').find('[data-testid="resource-lock"]').attributes('title')).toBe('会话需要此 Agent，不能删除或重命名。')
-    expect(wrapper.get('[data-resource-key="自建"]').find('[data-testid="resource-lock"]').exists()).toBe(false)
-    const lockedEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })
-    wrapper.get('[data-resource-key="需求澄清"]').element.dispatchEvent(lockedEvent)
-    await flushPromises()
-    expect(lockedEvent.defaultPrevented).toBe(true)
-    expect(document.querySelector('[data-testid="agent-row-menu"]')).toBeNull()
-    expect(wrapper.emitted('rename')).toBeUndefined()
-    expect(wrapper.emitted('delete')).toBeUndefined()
-    expect(wrapper.emitted('select')).toBeUndefined()
-    wrapper.unmount()
-  })
-
   it('right-click on an operable row offers only rename and delete without changing selection', async () => {
     const wrapper = mountSidebar({ pinned: [{ id: '__installation_defaults__', label: 'Agent 默认配置' }] })
     const pinnedEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 12 })

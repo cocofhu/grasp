@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundConfigurationIds, effectiveModelAgent, modelRouteValue, parseModelRoute } from './modelBindings'
+import { boundConfigurationIds, modelRouteValue, parseModelRoute } from './modelBindings'
 import type { ModelConfiguration } from '@/lib/api/apiTypes'
 
 describe('group-qualified model routing', () => {
@@ -15,13 +15,6 @@ describe('group-qualified model routing', () => {
     expect(parseModelRoute('vendor/model')).toEqual({ modelId: 'vendor/model' })
     expect(parseModelRoute('@group:broken')).toEqual({ modelId: '@group:broken' })
     expect(parseModelRoute('@group:[1,2]')).toEqual({ modelId: '@group:[1,2]' })
-  })
-  it('projects defaults only for Agents that explicitly inherit', () => {
-    const local = { name: 'Coder', acpBackend: 'codex' as const, modelBinding: { kind: 'configuration' as const, configurationId: 'local' } }
-    const defaults = { acpBackend: 'opencode' as const, modelBinding: { kind: 'configuration' as const, configurationId: 'shared', configurationIds: ['shared', 'other'] } }
-    expect(effectiveModelAgent(local, defaults)).toBe(local)
-    expect(effectiveModelAgent({ ...local, inheritModel: true }, defaults).modelBinding).toEqual(defaults.modelBinding)
-    expect(effectiveModelAgent({ ...local, inheritModel: true }, undefined).modelBinding).toBeUndefined()
   })
   it('resolves all mode from the current active catalog and keeps an unavailable default explicit', () => {
     const binding = { kind: 'configuration' as const, configurationId: 'default', allConfigurations: true }

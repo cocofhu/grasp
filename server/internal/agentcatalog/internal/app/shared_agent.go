@@ -9,18 +9,14 @@ import (
 	"sync"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 // sharedAgentDisk mirrors agent.json under data/shared-agent/.
 type sharedAgentDisk struct {
-	AcpBackend   clicatalog.Backend         `json:"acpBackend,omitempty"`
-	ModelBinding *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
-	MCP          []MCPServer                `json:"mcp,omitempty"`
-	Env          map[string]string          `json:"env,omitempty"`
-	Layout       *AgentLayout               `json:"layout,omitempty"`
+	MCP    []MCPServer       `json:"mcp,omitempty"`
+	Env    map[string]string `json:"env,omitempty"`
+	Layout *AgentLayout      `json:"layout,omitempty"`
 }
 
 // SharedAgentService persists the shared Agent baseline on disk:
@@ -28,14 +24,8 @@ type sharedAgentDisk struct {
 //	<root>/workspace/**  -- shared working-dir tree
 //	<root>/agent.json    -- mcp / env / layout / meta
 type SharedAgentService struct {
-	root         string
-	mu           sync.Mutex
-	resolveModel func(*modelrouting.AgentBinding) (string, error)
-}
-
-// SetModelResolver validates the installation default model configuration.
-func (s *SharedAgentService) SetModelResolver(model func(*modelrouting.AgentBinding) (string, error)) {
-	s.resolveModel = model
+	root string
+	mu   sync.Mutex
 }
 
 // DefaultSharedAgentRoot derives the shared-config root next to profiles
@@ -50,15 +40,11 @@ func DefaultSharedAgentRoot(profilesRoot string) string {
 
 // NewSharedAgentService builds the service. root empty → DefaultSharedAgentRoot("").
 func NewSharedAgentService(root string) *SharedAgentService {
-	return NewShared(root, nil)
-}
-
-func NewShared(root string, resolve func(*modelrouting.AgentBinding) (string, error)) *SharedAgentService {
 	if strings.TrimSpace(root) == "" {
 		root = DefaultSharedAgentRoot("")
 	}
 	_ = os.MkdirAll(root, 0o755)
-	return &SharedAgentService{root: root, resolveModel: resolve}
+	return &SharedAgentService{root: root}
 }
 
 // Root returns the on-disk root.
@@ -85,7 +71,6 @@ func (s *SharedAgentService) Get() SharedAgentConfig {
 		mcps = []MCPServer{}
 	}
 	return SharedAgentConfig{
-		AcpBackend: cfg.AcpBackend, ModelBinding: cfg.ModelBinding,
 		Files:  files,
 		MCP:    mcps,
 		Env:    env,
@@ -100,27 +85,6 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 	if err := envauth.RejectSecretEnvKeys(cfg.Env); err != nil {
 		return err
 	}
-	if cfg.ModelBinding != nil {
-		if err := modelrouting.ValidateConfigurationReference(cfg.ModelBinding); err != nil {
-			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
-		}
-		if s.resolveModel == nil {
-			return fmt.Errorf("%w: model configuration resolver unavailable", profile.ErrInvalidAgent)
-		}
-		backend, err := s.resolveModel(cfg.ModelBinding)
-		if err != nil {
-			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
-		}
-		if _, err := profile.ParseAcpBackend(backend); err != nil {
-			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
-		}
-		cfg.AcpBackend = clicatalog.Backend(backend)
-		if err := validateAdditionalModelConfigurations(cfg.ModelBinding, s.resolveModel, nil); err != nil {
-			return fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
-		}
-	} else {
-		cfg.AcpBackend = clicatalog.BackendUnset
-	}
 	cfg.Env = envauth.ModelIndependentEnv(cfg.Env)
 	dir := s.root
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -128,7 +92,6 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 	}
 	layout := layoutWithDefaults(cfg.Layout)
 	disk := sharedAgentDisk{
-		AcpBackend: cfg.AcpBackend, ModelBinding: cfg.ModelBinding,
 		MCP:    cfg.MCP,
 		Env:    cfg.Env,
 		Layout: &layout,
@@ -175,24 +138,15 @@ func (s *SharedAgentService) WorkDir() string {
 	return ""
 }
 
-// ExtendOverlay merges ordinary defaults and the selected model inheritance.
+// ExtendOverlay merges shared workspace settings without changing the Agent model.
 func ExtendOverlay(shared SharedAgentConfig, agent Agent) Agent {
 	out := agent
-	if agent.InheritModel {
-		out.ModelBinding, out.AcpBackend = shared.ModelBinding, shared.AcpBackend
-	}
 	out.Files = mergeFiles(shared.Files, agent.Files)
 	out.MCP = mergeMCP(shared.MCP, agent.MCP)
 	out.Layout = layoutWithDefaults(mergeLayout(shared.Layout, agent.Layout))
-	if agent.InheritModel && (strings.TrimSpace(agent.Layout.ConfigRoot) == "" || agent.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(agent.AcpBackend)) {
-		out.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(out.AcpBackend)
-	}
 	out.Env = envauth.OverlayEnv(envauth.ModelIndependentEnv(shared.Env), agent.Env)
 	if out.Env == nil {
 		out.Env = map[string]string{}
-	}
-	if agent.InheritModel {
-		envauth.ApplyInheritedModelEnv(out.Env, shared.Env)
 	}
 	return out
 }

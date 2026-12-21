@@ -11,7 +11,6 @@ import (
 // Agent is a reusable, user-defined Agent identity: a working directory (file
 // tree) plus the MCP servers and environment variables it runs with.
 type Agent struct {
-	InheritModel       bool                       `json:"inheritModel"`
 	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
 	Name               string                     `json:"name"`
 	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
@@ -87,24 +86,13 @@ type AgentIcon struct {
 }
 
 // SharedAgentConfig is the installation-wide Agent baseline used as the extend layer
-// at chat startup. Shape mirrors Agent without a Name.
+// at chat startup. Coding tools and models belong to individual Agents.
 // Empty config is valid.
 type SharedAgentConfig struct {
-	AcpBackend   clicatalog.Backend         `json:"acpBackend,omitempty"`
-	ModelBinding *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
-	Files        []AgentFile                `json:"files"`
-	MCP          []MCPServer                `json:"mcp"`
-	Env          map[string]string          `json:"env"`
-	Layout       AgentLayout                `json:"layout"`
-}
-
-// TeamRoleTemplate describes one built-in Agent template.
-type TeamRoleTemplate struct {
-	ID          string `json:"id"`
-	EmbedName   string `json:"embedName"`
-	RoleLabelZH string `json:"roleLabelZh"`
-	// Capabilities is the template's declared capability set (from agent.json).
-	Capabilities *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`
+	Files  []AgentFile       `json:"files"`
+	MCP    []MCPServer       `json:"mcp"`
+	Env    map[string]string `json:"env"`
+	Layout AgentLayout       `json:"layout"`
 }
 
 // MCPPreset is one built-in MCP server template.

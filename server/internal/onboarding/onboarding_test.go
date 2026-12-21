@@ -3,7 +3,6 @@ package onboarding_test
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,13 +11,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
@@ -59,127 +55,20 @@ func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
 	}
 }
 
-func TestOnboardingBootstrapRejectsCustomNames(t *testing.T) {
+func TestOnboardingRetryPreservesExistingRoleAndDoesNotRecreateOthers(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
-		ModelConfigurationID: "model-onboarding",
-		Agents: []onboardingapi.OnboardingAgentChoice{
-			{TemplateID: "clarify", Name: " 产品澄清 "},
-			{TemplateID: "implement", Name: "编码", ModelConfigurationID: "model-onboarding-alt"},
-			{TemplateID: "test_review", Name: "测试评审"},
-			{TemplateID: "deliver", Name: "交付"},
-		},
-	})
-	if !errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam) {
-		t.Fatalf("want ErrOnboardingInvalidTeam, got %v", err)
+	existing := agentapi.Agent{Name: "Implement", AcpBackend: "cursor", ModelBinding: modelrouting.ConfigurationReference("model-onboarding-alt")}
+	if err := svc.Skills.Save(existing); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(svc.Skills.List()); n != 0 {
-		t.Fatalf("custom names must not create agents, got %d", n)
-	}
-}
-
-func TestOnboardingBootstrapSetsModelOnCanonicalName(t *testing.T) {
-	svc := newOnboardingHarness(t)
-	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
-		ModelConfigurationID: "model-onboarding",
-		Agents: []onboardingapi.OnboardingAgentChoice{
-			{TemplateID: "clarify", Name: "需求澄清"},
-			{TemplateID: "implement", Name: "实现", ModelConfigurationID: "model-onboarding-alt"},
-			{TemplateID: "test_review"},
-			{TemplateID: "deliver", Name: "交付"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("bootstrap: %v", err)
-	}
-	if got := strings.Join(res.AgentIDs, ","); got != "需求澄清,实现,测试评审,交付" {
-		t.Fatalf("agents = %s", got)
-	}
-	impl, ok := svc.Skills.Get("实现")
-	if !ok || impl.ModelBinding == nil || impl.ModelBinding.ConfigurationID != "model-onboarding-alt" {
-		t.Fatalf("implement model binding = %#v", impl.ModelBinding)
-	}
-	if clarify, _ := svc.Skills.Get("需求澄清"); clarify.ModelBinding == nil || clarify.ModelBinding.ConfigurationID != "model-onboarding" {
-		t.Fatalf("clarify must reference selected configuration: %#v", clarify.ModelBinding)
-	}
-}
-
-func TestOnboardingBootstrapRejectsMissingRole(t *testing.T) {
-	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
-		ModelConfigurationID: "model-onboarding",
-		Agents: []onboardingapi.OnboardingAgentChoice{
-			{TemplateID: "clarify"},
-			{TemplateID: "implement"},
-		},
-	})
-	if !errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam) {
-		t.Fatalf("want ErrOnboardingInvalidTeam, got %v", err)
-	}
-	if n := len(svc.Skills.List()); n != 0 {
-		t.Fatalf("missing role must not create agents, got %d", n)
-	}
-}
-
-func TestOnboardingBootstrapKeepsExistingAndFillsMissing(t *testing.T) {
-	svc := newOnboardingHarness(t)
-	kept := agentapi.Agent{Name: "需求澄清", AcpBackend: clicatalog.BackendCursor, Env: map[string]string{"MARKER": "keep"}}
-	if err := svc.Skills.Save(kept); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	res, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"})
-	if err != nil {
-		t.Fatalf("bootstrap: %v", err)
-	}
-	if got := strings.Join(res.AgentIDs, ","); got != "需求澄清,实现,测试评审,交付" {
-		t.Fatalf("agents = %s", got)
-	}
-	got, ok := svc.Skills.Get("需求澄清")
-	if !ok || got.Env["MARKER"] != "keep" {
-		t.Fatalf("existing agent overwritten: %+v", got.Env)
-	}
-	if _, ok := svc.Skills.Get("交付"); !ok {
-		t.Fatal("missing canonical name was not created")
-	}
-	if n := len(svc.Skills.List()); n != 5 {
-		t.Fatalf("agents = %d, want four roles and Conversation", n)
-	}
-}
-
-func TestOnboardingBootstrapRejectsInvalidTeam(t *testing.T) {
-	cases := map[string][]onboardingapi.OnboardingAgentChoice{
-		"missing clarify": {{TemplateID: "implement"}, {TemplateID: "test_review"}},
-		"unknown":         {{TemplateID: "clarify"}, {TemplateID: "implement"}, {TemplateID: "deploy"}},
-		"duplicate id":    {{TemplateID: "clarify"}, {TemplateID: "implement"}, {TemplateID: "implement"}},
-		"duplicate name":  {{TemplateID: "clarify", Name: "同名"}, {TemplateID: "implement", Name: "同名"}},
-	}
-	for name, team := range cases {
-		t.Run(name, func(t *testing.T) {
-			svc := newOnboardingHarness(t)
-			_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Agents: team})
-			if !errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam) {
-				t.Fatalf("want ErrOnboardingInvalidTeam, got %v", err)
-			}
-			if n := len(svc.Skills.List()); n != 0 {
-				t.Fatalf("no agents should be created, got %d", n)
-			}
-		})
-	}
-	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
-		ModelConfigurationID: "model-onboarding",
-		Agents: []onboardingapi.OnboardingAgentChoice{
-			{TemplateID: "clarify", Name: "a/b"},
-			{TemplateID: "implement", Name: "实现"},
-			{TemplateID: "test_review", Name: "测试评审"},
-			{TemplateID: "deliver", Name: "交付"},
-		},
-	})
-	if !errors.Is(err, profile.ErrInvalidAgentName) {
-		t.Fatalf("want ErrInvalidAgentName, got %v", err)
-	}
-	if n := len(svc.Skills.List()); n != 0 {
-		t.Fatalf("invalid name must not create agents, got %d", n)
+	for _, language := range []string{"en", "zh-CN", "en"} {
+		if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"}); err != nil {
+			t.Fatal(err)
+		}
+		agent, ok := svc.Skills.Get(existing.Name)
+		if !ok || len(svc.Skills.List()) != 2 || agent.ModelBinding == nil || agent.ModelBinding.ConfigurationID != existing.ModelBinding.ConfigurationID {
+			t.Fatalf("setup modified the role roster: %+v", svc.Skills.List())
+		}
 	}
 }
 
@@ -231,14 +120,11 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 	return &onboardingFixture{Service: svc, Credentials: creds}
 }
 
-func TestOnboardingRejectsInvalidModelOverrideBeforeSaving(t *testing.T) {
+func TestOnboardingRejectsInvalidAlternateBeforeSaving(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Agents: []onboardingapi.OnboardingAgentChoice{{TemplateID: "clarify"}, {TemplateID: "implement", ModelConfigurationID: "missing"}, {TemplateID: "test_review"}, {TemplateID: "deliver"}}})
-	if err == nil {
-		t.Fatal("missing model override accepted")
-	}
-	if len(svc.Skills.List()) != 0 {
-		t.Fatal("invalid model created partial resources")
+	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", ModelConfigurationIDs: []string{"model-onboarding", "missing"}})
+	if err == nil || len(svc.Skills.List()) != 0 || len(svc.SharedAgent.Get().MCP) != 0 {
+		t.Fatalf("invalid alternate should leave setup untouched: %v", err)
 	}
 }
 
@@ -273,27 +159,24 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 	}
 }
 
-// An English wizard creates English Agents: their language and their role
-// packs, the Conversation Agent included.
-func TestOnboardingBootstrapCreatesAgentsInWizardLanguage(t *testing.T) {
+func TestOnboardingBootstrapCreatesAssistantInWizardLanguage(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string(nil), svc.Skills.Builtins().CanonicalOnboardingNames(lang.EN)...), onboarding.DefaultAgentName) {
-		agent, ok := svc.Skills.Get(name)
-		if !ok {
-			t.Fatalf("missing Agent %s", name)
-		}
-		if agent.Language != "en" {
-			t.Errorf("%s language = %q, want en", name, agent.Language)
-		}
-		md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.ContainsFunc(string(md), func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
-			t.Errorf("%s AGENTS.md is not English:\n%s", name, md)
-		}
+	name := onboarding.DefaultAgentName
+	agent, ok := svc.Skills.Get(name)
+	if !ok {
+		t.Fatalf("missing Agent %s", name)
+	}
+	if agent.Language != "en" {
+		t.Errorf("%s language = %q, want en", name, agent.Language)
+	}
+	md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsFunc(string(md), func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+		t.Errorf("%s AGENTS.md is not English:\n%s", name, md)
 	}
 }

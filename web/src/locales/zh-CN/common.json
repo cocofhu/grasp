@@ -211,7 +211,7 @@
     },
     "agentLanguage": {
       "label": "Agent 语言",
-      "agentHint": "此语言用于新会话中的工具说明和内置角色。",
+      "agentHint": "此语言用于新会话中的工具说明。",
       "createHint": "决定平台给这个 Agent 的说明使用哪种语言，创建后可在 Agent 设置中修改。",
       "overridden": "这些 Agent 自己的语言不同，它们工作区里的文件仍是原来的语言：{agents}",
       "current": "Agent 语言：{language}"

@@ -37,7 +37,7 @@ const rawError = ref('')
 const envHelpOpen = ref(false)
 const envHelpSection = ref<EnvCredentialHelpSection>('inject')
 
-const currentRegionPolicy = computed(() => getRegionPolicy(props.draft.acpBackend))
+const currentRegionPolicy = computed(() => props.context === 'shared' ? undefined : getRegionPolicy(props.draft.acpBackend))
 // The runtime lets these hand-written official vars win over the model group's site.
 const SITE_OVERRIDE_KEYS: Partial<Record<string, string>> = { codebuddy: 'CODEBUDDY_INTERNET_ENVIRONMENT', trae: 'TRAECLI_HOST' }
 function overridesSite(key: string, value: string): boolean {
@@ -57,7 +57,7 @@ const credentialsRoute = computed(() => ({ path: '/settings/credentials' }))
 const rawHasSecretEnvKey = computed(() => props.draft.env.some((e) => isSecretEnvKey(e.k)))
 
 function storedRegion(): string {
-  const policy = getRegionPolicy(props.draft.acpBackend)
+  const policy = currentRegionPolicy.value
   if (!policy) return ''
   return props.draft.env.find((e) => e.k === policy.regionEnvKey)?.v || ''
 }
@@ -89,10 +89,12 @@ function onEnvRaw(text: string) {
     if (typeof obj !== 'object' || Array.isArray(obj)) throw new Error(t('pages.agentStudio.dialogs.jsonObject'))
     const incoming = obj as Record<string, string>
     if (Object.keys(incoming).some(key => MODEL_RUNTIME_ENV_KEYS.has(key))) throw new Error(t('pages.agentStudio.cliModel.managedBy'))
-    const policy = getRegionPolicy(props.draft.acpBackend)
+    const policy = currentRegionPolicy.value
     if (policy) incoming[policy.regionEnvKey] = storedRegion()
     props.draft.env = recToKV(
-      normalizeRegions(incoming, props.draft.acpBackend, 'preserve-special').env,
+      props.context === 'shared'
+        ? Object.fromEntries(Object.entries(incoming).filter(([key]) => !isManagedRegionKey(key)))
+        : normalizeRegions(incoming, props.draft.acpBackend, 'preserve-special').env,
     )
     rawError.value = ''
   } catch (e: any) {
@@ -160,6 +162,7 @@ watch(
     <EnvCredentialHelpModal
       :open="envHelpOpen"
       :section="envHelpSection"
+      :shared="context === 'shared'"
       :backend="draft.acpBackend || 'cursor'"
       @close="envHelpOpen = false"
     />

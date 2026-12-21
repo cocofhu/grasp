@@ -25,7 +25,6 @@ const (
 	AgentNameTaken                 Code = "agent_name_taken"
 	AgentNoBackend                 Code = "agent_no_backend"
 	AgentNotFound                  Code = "agent_not_found"
-	AgentProtected                 Code = "agent_protected"
 	AgentServiceUnavailable        Code = "agent_service_unavailable"
 	AgentTargetNameRequired        Code = "agent_target_name_required"
 	AgentToolUngrantable           Code = "agent_tool_ungrantable"
@@ -166,12 +165,7 @@ const (
 	Nonce                          Code = "nonce"
 	NotificationSessionRequired    Code = "notification_session_required"
 	NotificationsUnavailable       Code = "notifications_unavailable"
-	OnboardingAgentNameDuplicate   Code = "onboarding_agent_name_duplicate"
-	OnboardingAgentNameFixed       Code = "onboarding_agent_name_fixed"
 	OnboardingModelRequired        Code = "onboarding_model_required"
-	OnboardingTemplateDuplicate    Code = "onboarding_template_duplicate"
-	OnboardingTemplateRequired     Code = "onboarding_template_required"
-	OnboardingTemplateUnknown      Code = "onboarding_template_unknown"
 	OnboardingUnavailable          Code = "onboarding_unavailable"
 	OpenCodeCatalogUnavailable     Code = "opencode_catalog_unavailable"
 	PageInvalid                    Code = "page_invalid"
@@ -262,9 +256,6 @@ const (
 	StatsRangeInvalid       Code = "stats_range_invalid"
 	StatsTimezoneInvalid    Code = "stats_timezone_invalid"
 	StatsWindowInvalid      Code = "stats_window_invalid"
-	TeamSetupInvalid        Code = "team_setup_invalid"
-	TeamSetupNotFound       Code = "team_setup_not_found"
-	TeamUnavailable         Code = "team_unavailable"
 	TitleRequired           Code = "title_required"
 	TokenPricingInvalid     Code = "token_pricing_invalid"
 	TokenStatsTimeout       Code = "token_stats_timeout"
@@ -304,7 +295,6 @@ var codes = []Code{
 	AgentNameTaken,
 	AgentNoBackend,
 	AgentNotFound,
-	AgentProtected,
 	AgentServiceUnavailable,
 	AgentTargetNameRequired,
 	AgentToolUngrantable,
@@ -445,12 +435,7 @@ var codes = []Code{
 	Nonce,
 	NotificationSessionRequired,
 	NotificationsUnavailable,
-	OnboardingAgentNameDuplicate,
-	OnboardingAgentNameFixed,
 	OnboardingModelRequired,
-	OnboardingTemplateDuplicate,
-	OnboardingTemplateRequired,
-	OnboardingTemplateUnknown,
 	OnboardingUnavailable,
 	OpenCodeCatalogUnavailable,
 	PageInvalid,
@@ -541,9 +526,6 @@ var codes = []Code{
 	StatsRangeInvalid,
 	StatsTimezoneInvalid,
 	StatsWindowInvalid,
-	TeamSetupInvalid,
-	TeamSetupNotFound,
-	TeamUnavailable,
 	TitleRequired,
 	TokenPricingInvalid,
 	TokenStatsTimeout,

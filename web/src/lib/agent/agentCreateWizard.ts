@@ -1,4 +1,4 @@
-import type { Agent, AgentCapabilities, AgentFile, AgentIcon, MCPServer, ModelBinding } from '@/lib/api/api'
+import type { Agent, AgentFile, AgentIcon, MCPServer, ModelBinding } from '@/lib/api/api'
 import { validateAgentName, normalizeAgentName } from '@/lib/agent/agentIO'
 import { stripSecretKeysFromKV, stripSecretKeysFromRecord } from '@/lib/agent/secretEnvKeys'
 import type { AgentLanguage } from '@/lib/shared/types'
@@ -41,16 +41,10 @@ export type WizardCommand = { name: string; content: string }
 export type WizardSkipped = Partial<Record<WizardStepId, boolean>>
 
 export type WizardDraft = {
-  inheritModel?: boolean
   modelBinding?: ModelBinding
   step: number
   name: string
   description: string
-  /**
-   * Role pack id for POST /agents templateId.
-   * Empty / "blank" = generic agent (default rule). Selection never rewrites name (plan g1.4).
-   */
-  templateId: string
   acpBackend: WizardBackendId
   configRoot: string
   env: WizardKV[]
@@ -81,21 +75,14 @@ export const WIZARD_STEPS: WizardStepDef[] = [
 const DEFAULT_CONFIG_ROOT = '/root/.cursor'
 const DEFAULT_WORKSPACE_DIR = '/root/workspace'
 
-/** Starting capabilities of a blank Agent: no grants. */
-function blankAgentCapabilities(): AgentCapabilities {
-  return {}
-}
-
 /** First coding tool the build ships; custom manifests may leave out any given tool. */
 const INITIAL_BACKEND = (ACP_BACKENDS[0]?.id ?? '') as WizardBackendId
 
 export function freshDraft(language: AgentLanguage = 'zh-CN'): WizardDraft {
   return {
-    inheritModel: true,
     step: 0,
     name: '',
     description: '',
-    templateId: 'blank',
     acpBackend: INITIAL_BACKEND,
     modelBinding: { kind: 'configuration', configurationId: '' },
     configRoot: configRootFor(INITIAL_BACKEND),
@@ -111,18 +98,11 @@ export function freshDraft(language: AgentLanguage = 'zh-CN'): WizardDraft {
   }
 }
 
-/** True when a role pack template is selected (not blank). */
-export function hasRoleTemplate(draft: WizardDraft): boolean {
-  const id = (draft.templateId || 'blank').trim()
-  return id !== '' && id !== 'blank'
-}
-
 export function configRootFor(backend: WizardBackendId): string {
   return ACP_BACKENDS.find((b) => b.id === backend)?.configRoot || DEFAULT_CONFIG_ROOT
 }
 
 export function applyAcpBackend(draft: WizardDraft, id: WizardBackendId): void {
-  draft.inheritModel = false
   if (draft.acpBackend !== id) draft.modelBinding = { kind: 'configuration', configurationId: '' }
   draft.acpBackend = id
   draft.configRoot = configRootFor(id)
@@ -215,7 +195,6 @@ function draftMcpToApi(m: WizardMCP): MCPServer {
 
 function collectFiles(draft: WizardDraft): AgentFile[] {
   const files: AgentFile[] = []
-  if (hasRoleTemplate(draft)) return files
   const name = draft.name.trim() || 'agent'
   const ruleContent =
     draft.rulesEdited && draft.rulesContent.trim()
@@ -242,12 +221,8 @@ function collectFiles(draft: WizardDraft): AgentFile[] {
   return files
 }
 
-/** Assemble POST /agents payload. Skip Rules still writes default rule.
- * Token-class keys are always stripped from env (write them in Installation-wide Agent config).
- * When templateId is set (not blank), payload includes templateId and omits default identity files
- * so the server can copy the embed pack and its capabilities; blank Agents start with
- * blankAgentCapabilities(). */
-export function assembleCreatePayload(draft: WizardDraft): Agent & { templateId?: string } {
+/** Serialize the user's files and model references without credentials. */
+export function assembleCreatePayload(draft: WizardDraft): Agent {
   const name = normalizeAgentName(draft.name)
   const envDraft: WizardDraft = {
     ...draft,
@@ -255,16 +230,13 @@ export function assembleCreatePayload(draft: WizardDraft): Agent & { templateId?
   }
   const env = stripSecretKeysFromRecord(normalizeWizardRegions(envDraft))
   for (const key of ['ACP_BRIDGE_MODEL', 'ACP_BRIDGE_REASONING_EFFORT', 'GRASP_OPENCODE_PROVIDER', 'GRASP_OPENCODE_BASE_URL', 'GRASP_OPENCODE_MODEL_VISION']) delete env[key]
-  const useTemplate = hasRoleTemplate(draft)
   const files = collectFiles(draft)
   return {
     name,
-    ...(draft.inheritModel !== undefined ? { inheritModel: draft.inheritModel } : {}),
     acpBackend: draft.acpBackend,
-    ...(!draft.inheritModel || draft.modelBinding?.configurationId?.trim()
+    ...(draft.modelBinding?.configurationId?.trim()
       ? { modelBinding: { kind: 'configuration' as const, configurationId: draft.modelBinding?.configurationId || '', ...(draft.modelBinding?.allConfigurations ? { allConfigurations: true } : draft.modelBinding?.configurationIds ? { configurationIds: [...draft.modelBinding.configurationIds] } : {}) } }
       : {}),
-    ...(useTemplate ? { templateId: draft.templateId.trim() } : {}),
     files,
     mcp: draft.mcp.filter((m) => m.name.trim()).map(draftMcpToApi),
     env,
@@ -274,7 +246,7 @@ export function assembleCreatePayload(draft: WizardDraft): Agent & { templateId?
     },
     ...(draft.icon ? { icon: { iconId: draft.icon.iconId, color: draft.icon.color } } : {}),
     language: draft.language,
-    ...(useTemplate ? {} : { capabilities: blankAgentCapabilities() }),
+    capabilities: {},
   }
 }
 
@@ -309,7 +281,6 @@ export function buildReviewSummary(draft: WizardDraft, names: WizardReviewNames 
   const authConfigured = !!draft.modelBinding?.configurationId
   const apiKeySkipped = !authConfigured
 
-  const templateDetail = hasRoleTemplate(draft) ? draft.templateId.trim() : 'blank'
   const items: ReviewSummaryItem[] = [
     { key: 'name', kind: 'ok', labelKey: 'pages.agentStudio.wizard.review.name', detail: name },
     {
@@ -317,12 +288,6 @@ export function buildReviewSummary(draft: WizardDraft, names: WizardReviewNames 
       kind: draft.icon ? 'ok' : 'empty',
       labelKey: draft.icon ? 'pages.agentStudio.wizard.review.icon' : 'pages.agentStudio.wizard.review.iconNone',
       detail: draft.icon ? `${draft.icon.iconId} · ${draft.icon.color}` : undefined,
-    },
-    {
-      key: 'template',
-      kind: 'ok',
-      labelKey: 'pages.agentStudio.wizard.review.template',
-      detail: templateDetail,
     },
     {
       key: 'acp',

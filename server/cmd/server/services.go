@@ -127,7 +127,7 @@ func startInstallationServices(cfg *config.Config, db *gorm.DB) *installationSer
 	core.models = modelconfig.New(db)
 	core.models.Start()
 
-	core.shared = agentcatalog.NewShared(agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot), core.resolveModelConfiguration)
+	core.shared = agentcatalog.NewShared(agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot))
 	// The catalog provides model choices; saved model configurations determine execution.
 	core.catalog = opencodecatalog.New(cfg.Sandbox.OpenCodeCatalogURL)
 	core.sshKeyPath = gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
@@ -371,7 +371,6 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		InjectBundles:       core.bundles,
 		Blobs:               core.blobs,
 		Onboarding:          onboarding.New(core.agents, core.shared, onboardingModels),
-		Team:                onboarding.NewTeam(core.installation, core.agents, onboardingModels),
 	}
 	wireArtifactMCPPersistence(core.host, h, project.preview)
 	h.Maintenance = maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance)

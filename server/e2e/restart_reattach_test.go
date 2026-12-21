@@ -423,24 +423,18 @@ func (s *stack) onboard(model restartModel) {
 	body := map[string]any{
 		"modelConfigurationId": configuration.ID,
 		"language":             "en",
-		"agents": []map[string]any{
-			{"templateId": "clarify", "name": "Clarify"},
-			{"templateId": "implement", "name": "Implement"},
-			{"templateId": "test_review", "name": "TestReview"},
-			{"templateId": "deliver", "name": "Deliver"},
-		},
 	}
 	s.mustDo(http.MethodPost, "/api/installation/bootstrap-onboarding", body, nil)
 	var agent map[string]any
-	s.mustDo(http.MethodGet, "/api/agents/Implement", nil, &agent)
+	s.mustDo(http.MethodGet, "/api/agents/Assistant", nil, &agent)
 	binding, _ := agent["modelBinding"].(map[string]any)
 	if agent["acpBackend"] != "opencode" || binding["kind"] != "configuration" || binding["configurationId"] != configuration.ID {
 		s.t.Fatal("onboarding did not bind the Agent to the selected OpenCode model configuration")
 	}
 	caps, _ := agent["capabilities"].(map[string]any)
 	tools, _ := caps["tools"].([]any)
-	if len(tools) != 1 || tools[0] != "set_preview" {
-		s.t.Fatalf("unexpected Implement grants: %v", tools)
+	if len(tools) != 13 || tools[0] != "ask_question" || tools[3] != "set_preview" {
+		s.t.Fatalf("unexpected Assistant grants: %v", tools)
 	}
 }
 
@@ -465,7 +459,7 @@ func (s *stack) createProject(name string) string {
 }
 
 func chatRequest(project string) map[string]any {
-	return map[string]any{"projectId": project, "agentName": "Implement", "requestId": uuid.NewString()}
+	return map[string]any{"projectId": project, "agentName": "Assistant", "requestId": uuid.NewString()}
 }
 
 func (s *stack) createChat(project string) chatView {

@@ -2,7 +2,7 @@
   post:
     operationId: bootstrapOnboarding
     tags: [onboarding]
-    summary: Configure the built-in Agents
+    summary: Configure the default Assistant
     security: [{InstallationSession: []}]
     requestBody:
       required: true
@@ -20,69 +20,4 @@
       '403': {$ref: '#/components/responses/OnboardingFailure'}
       '412': {$ref: '#/components/responses/OnboardingFailure'}
       '500': {$ref: '#/components/responses/OnboardingFailure'}
-      '503': {$ref: '#/components/responses/OnboardingDraining'}
-
-/agent-teams/bootstrap:
-  post:
-    operationId: bootstrapAgentTeam
-    tags: [onboarding]
-    summary: Begin provisioning a team from built-in roles
-    security: [{InstallationSession: []}]
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/TeamBootstrapRequest'}
-    responses:
-      '202':
-        description: Current state of the new provisioning session.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TeamBootstrapSession'}
-      '400': {$ref: '#/components/responses/OnboardingFailure'}
-      '401': {$ref: '#/components/responses/OnboardingFailure'}
-      '403': {$ref: '#/components/responses/OnboardingFailure'}
-      '409': {$ref: '#/components/responses/OnboardingFailure'}
-      '500': {$ref: '#/components/responses/OnboardingFailure'}
-      '503': {$ref: '#/components/responses/OnboardingDraining'}
-
-/agent-teams/bootstrap/{id}:
-  parameters: &teamBootstrapID
-    - name: id
-      in: path
-      required: true
-      description: Team provisioning session ID.
-      schema: {type: string}
-  get:
-    operationId: getAgentTeamBootstrap
-    tags: [onboarding]
-    summary: Read a team provisioning session and its progress
-    security: [{InstallationSession: []}]
-    responses:
-      '200':
-        description: Current team provisioning state and progress events.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TeamBootstrapSession'}
-      '401': {$ref: '#/components/responses/OnboardingFailure'}
-      '404': {$ref: '#/components/responses/OnboardingFailure'}
-      '503': {$ref: '#/components/responses/OnboardingFailure'}
-
-/agent-teams/bootstrap/{id}/retry:
-  parameters: *teamBootstrapID
-  post:
-    operationId: retryAgentTeamBootstrap
-    tags: [onboarding]
-    summary: Continue provisioning a failed team
-    security: [{InstallationSession: []}]
-    responses:
-      '202':
-        description: Current state of the retried provisioning session.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/TeamBootstrapSession'}
-      '400': {$ref: '#/components/responses/OnboardingFailure'}
-      '401': {$ref: '#/components/responses/OnboardingFailure'}
-      '403': {$ref: '#/components/responses/OnboardingFailure'}
-      '404': {$ref: '#/components/responses/OnboardingFailure'}
       '503': {$ref: '#/components/responses/OnboardingDraining'}

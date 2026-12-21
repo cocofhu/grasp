@@ -95,7 +95,6 @@ describe('Agent switcher', () => {
     }
     await openMenuAction('import')
     await openMenuAction('export')
-    await openMenuAction('create-team')
 
     await trigger.trigger('click')
     await wrapper.get('[data-testid="agent-tree-create-agent"]').trigger('click')
@@ -112,7 +111,6 @@ describe('Agent switcher', () => {
 
     expect(wrapper.emitted('import')).toHaveLength(1)
     expect(wrapper.emitted('export-installation-agents')).toHaveLength(1)
-    expect(wrapper.emitted('create-team')).toHaveLength(1)
     expect(wrapper.emitted('create-agent')).toHaveLength(1)
     expect(wrapper.emitted('rename')).toEqual([['beta']])
     expect(wrapper.emitted('delete')).toEqual([['beta']])

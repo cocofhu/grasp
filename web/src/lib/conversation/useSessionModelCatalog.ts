@@ -2,7 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { api } from '@/lib/api/api'
 import { cliCatalogFailed, loadCliModels } from '@/lib/agent/cliCatalog'
 import type { Agent, CliCatalogModel, CredentialItem, ModelConfiguration, ModelConnection } from '@/lib/api/apiTypes'
-import { boundConfigurationIds, effectiveModelAgent, parseModelRoute } from '@/lib/agent/modelBindings'
+import { boundConfigurationIds, parseModelRoute } from '@/lib/agent/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
 import { boundModelChoices, configurationCatalog, type ConfiguredModelChoice } from './configuredModels'
 
@@ -104,9 +104,8 @@ export function useSessionModelCatalog(agentName: Ref<string>, scopedSource?: ()
         api.listModelConnections().then(value => ({ ok: true, items: value.items })).catch(() => ({ ok: false, items: [] as ModelConnection[] })),
         Promise.resolve().then(() => api.listCredentials?.()).then(value => value?.items).catch(() => undefined),
       ])
-      const defaults = listed.some(agent => agent.inheritModel) ? await api.getSharedAgentConfig() : undefined
       if (generation !== loadGeneration) return
-      agents.value = listed.map(agent => effectiveModelAgent(agent, defaults))
+      agents.value = listed
       configurations.value = configs.items
       if (services.ok) connections.value = services.items
       if (keys !== undefined) credentials.value = keys

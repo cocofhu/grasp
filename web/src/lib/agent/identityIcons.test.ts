@@ -37,7 +37,6 @@ describe('identity icon catalog', () => {
   it('leaves letter avatars on surfaces outside the Conversation selector', () => {
     const untouched = [
       'components/agent/AgentSidebar.vue',
-      'components/agent/CreateAgentTeamWizard.vue',
     ]
     for (const rel of untouched) {
       const source = readFileSync(join(srcRoot, rel), 'utf8')

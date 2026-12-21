@@ -205,21 +205,6 @@ describe('named Agent model selector', () => {
     w.unmount()
   })
 
-  it('summarizes inherited all mode without exposing editing controls', async () => {
-    const w = setup('', { kind: 'configuration', configurationId: 'profile', allConfigurations: true })
-    await w.setProps({ summary: true, summarySource: 'Agent defaults' }); await flushPromises()
-    const summary = w.get('[data-testid="model-binding-inherited-summary"]')
-    expect(w.get('[data-testid="model-binding-all-summary"]').text()).toBe('Use all active configurations')
-    expect(summary.get('[data-icon="layers"]').exists()).toBe(true)
-    expect(summary.find('[data-provider-logo]').exists()).toBe(false)
-    expect(summary.text()).toContain('Agent defaults · Default model configuration：Team Claude')
-    expect(w.text()).toContain('Agent defaults')
-    expect(w.find('[role="radiogroup"]').exists()).toBe(false)
-    expect(w.findComponent(AppSelect).exists()).toBe(false)
-    expect(w.emitted('update:modelValue')).toBeUndefined()
-    w.unmount()
-  })
-
   it('requires an explicit default and supports read-only or restricted forms', async () => {
     const w = setup(''); await flushPromises()
     const useAll = w.get('[data-testid="model-binding-all-configurations"]')

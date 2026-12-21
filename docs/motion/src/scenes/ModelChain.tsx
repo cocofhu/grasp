@@ -5,21 +5,21 @@ import { Badge, Beam, C, Card, FONT, Hud, Icon, Lang, Logo, MONO, Ripple, Scene,
 const T = {
   zh: {
     label: "Grasp · 模型组与智能体", creds: "账号", platform: "Claude Code 平台授权", api: "兼容 API 账号", group: "模型组 · 主力", tool: "编码工具", account: "账号", main: "主模型", aux: "辅助模型", reasoning: "推理",
-    agent: "实现 Agent", inherit: "继承默认配置", chosen: "选择模型组", backup: "备选", defaultMark: "默认组", session: "Conversation · 本轮", run: "运行信息",
+    agent: "Assistant", allActive: "全部已启用", chosen: "仅选定配置", backup: "备选", defaultMark: "默认组", session: "Conversation · 本轮", run: "运行信息",
     steps: [
       ["保存账号", "在凭据里保存工具平台授权或兼容的 API 账号，密钥只放在这里。", "账号"],
       ["组成模型组", "模型组把编码工具、账号、主模型、辅助模型和推理参数存成一条配置。", "模型组"],
-      ["绑定到 Agent", "Agent 继承默认配置，或选一个或多个组并指定默认组。", "绑定"],
+      ["绑定到 Agent", "为 Agent 选定可用的模型组，并指定默认组。", "绑定"],
       ["每轮按选择执行", "会话里切换模型组从下一轮生效，回复旁的运行信息记录实际的工具、模型和用量。", "执行"],
     ],
   },
   en: {
     label: "Grasp · Model groups and agents", creds: "Accounts", platform: "Claude Code platform login", api: "Compatible API account", group: "Model group · Primary", tool: "Coding tool", account: "Account", main: "Main model", aux: "Auxiliary", reasoning: "Reasoning",
-    agent: "Implement agent", inherit: "Inherit defaults", chosen: "Choose groups", backup: "Backup", defaultMark: "Default", session: "Conversation · this turn", run: "Run info",
+    agent: "Assistant", allActive: "All active configurations", chosen: "Selected configurations", backup: "Backup", defaultMark: "Default", session: "Conversation · this turn", run: "Run info",
     steps: [
       ["Save accounts", "Save tool platform logins or compatible API accounts under Credentials; secrets live only there.", "Accounts"],
       ["Build a model group", "A group stores the coding tool, account, main and auxiliary models, and reasoning settings.", "Group"],
-      ["Bind it to an agent", "Agents inherit defaults or pick groups with a default.", "Bind"],
+      ["Bind it to an agent", "Choose the permitted groups and a default for this agent.", "Bind"],
       ["Each turn follows the choice", "Switching groups takes effect next turn; run info records the actual tool, model and usage.", "Run"],
     ],
   },
@@ -73,7 +73,7 @@ export const ModelChain: React.FC<{ lang: Lang }> = ({ lang }) => {
       <Card x={1130} y={400} w={400} h={440} start={S[2]} glow={lit(f, S[2], S[3])}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "22px 24px 8px" }}><Icon name="user" size={30} /><span style={{ fontFamily: FONT, fontSize: 26, fontWeight: 600, color: C.ink }}>{t.agent}</span></div>
         <div style={{ padding: "8px 24px" }}>
-          {[t.inherit, t.chosen].map((opt, i) => {
+          {[t.allActive, t.chosen].map((opt, i) => {
             const on = i === 1 ? f >= S[2] + 30 : f < S[2] + 30;
             return (
               <div key={opt} style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10, padding: "12px 14px", borderRadius: 14, border: `1.5px solid ${on ? C.violet : "#ebe7f8"}`, background: on ? "#f3efff" : "#fff", fontSize: 19, fontWeight: 600, color: on ? C.violetDeep : C.text }}>

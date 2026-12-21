@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   listCredentials: vi.fn(),
   listModelConnections: vi.fn(),
   listToolCapabilities: vi.fn(),
-  listAgentTeamTemplates: vi.fn(),
   bootstrapOnboarding: vi.fn(),
   openLaunch: vi.fn(),
   error: vi.fn(),
@@ -22,7 +21,6 @@ vi.mock('@/lib/api/api', () => ({
     listCredentials: mocks.listCredentials,
     listModelConnections: mocks.listModelConnections,
     listToolCapabilities: mocks.listToolCapabilities,
-    listAgentTeamTemplates: mocks.listAgentTeamTemplates,
     bootstrapOnboarding: mocks.bootstrapOnboarding,
   },
 }))
@@ -111,16 +109,15 @@ async function chooseModel(w: Wrapper, id = 'model-main', valid = true) {
   w.findComponent(ModelPicker).vm.$emit('validity', valid)
   await flushPromises()
 }
-async function toTeam(w: Wrapper) {
+async function toSummary(w: Wrapper) {
   await next(w)
   await next(w)
   await chooseModel(w)
   await next(w)
-  expect(activeStep(w)).toBe('onboarding-rail-team')
+  expect(activeStep(w)).toBe('onboarding-rail-summary')
 }
 async function complete(w: Wrapper) {
-  await toTeam(w)
-  await next(w)
+  await toSummary(w)
   await next(w)
   expect(w.find('[data-testid="onboarding-success"]').exists()).toBe(true)
 }
@@ -149,9 +146,7 @@ beforeEach(async () => {
       { toolId: 'opencode', adapterState: 'existing', modes: ['connection'], protocols: ['openai-chat-completions'] },
     ],
   })
-  mocks.listAgentTeamTemplates.mockResolvedValue({ items: [] })
   mocks.bootstrapOnboarding.mockResolvedValue({
-    agentIds: ['需求澄清', '实现', '测试评审', '交付'],
     defaultAgentId: 'Assistant',
   })
 })
@@ -162,7 +157,7 @@ describe('OnboardingWizard', () => {
   it('shows credentials before model configuration in one outer onboarding dialog', async () => {
     const w = await mountWizard()
     expect(activeStep(w)).toBe('onboarding-rail-prefs')
-    for (const id of ['prefs', 'credentials', 'model', 'team', 'summary', 'done'])
+    for (const id of ['prefs', 'credentials', 'model', 'summary', 'done'])
       expect(w.find(`[data-testid="onboarding-rail-${id}"]`).exists()).toBe(true)
     expect(w.find('[data-testid="onboarding-rail-key"]').exists()).toBe(false)
     expect(w.findAll('[role="dialog"]')).toHaveLength(1)
@@ -198,7 +193,7 @@ describe('OnboardingWizard', () => {
     modelPanel.vm.$emit('modelSaved', modelRows[0])
     await flushPromises()
     expect((w.vm as any).draft.modelConfigurationId).toBe('model-main')
-    expect(activeStep(w)).toBe('onboarding-rail-team')
+    expect(activeStep(w)).toBe('onboarding-rail-summary')
     w.unmount()
   })
   it.each([
@@ -229,7 +224,7 @@ describe('OnboardingWizard', () => {
     expect(w.get('[data-testid="onboarding-prev"]').attributes('disabled')).toBeUndefined()
     w.unmount()
   })
-  it('blocks missing or invalid model configuration before the team step', async () => {
+  it('blocks missing or invalid model configuration before confirmation', async () => {
     const w = await mountWizard()
     await next(w)
     await next(w)
@@ -240,12 +235,12 @@ describe('OnboardingWizard', () => {
     expect(activeStep(w)).toBe('onboarding-rail-model')
     await chooseModel(w)
     await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-team')
+    expect(activeStep(w)).toBe('onboarding-rail-summary')
     w.unmount()
   })
   it('blocks a previously valid model when resource refresh fails', async () => {
     const w = await mountWizard()
-    await toTeam(w)
+    await toSummary(w)
     mocks.listCredentials.mockRejectedValueOnce(new Error('offline'))
     const vm = w.vm as any
     await vm.refreshResources()
@@ -260,8 +255,7 @@ describe('OnboardingWizard', () => {
   it('submits configuration without a repository without inline secrets', async () => {
     mocks.listCredentials.mockResolvedValue({ items: [{ id: 'model-key', purpose: 'model_api', configured: true }, githubToken] })
     const w = await mountWizard()
-    await toTeam(w)
-    await next(w)
+    await toSummary(w)
     await next(w)
     const body = mocks.bootstrapOnboarding.mock.calls[0][0]
     expect(body).toMatchObject({
@@ -283,112 +277,32 @@ describe('OnboardingWizard', () => {
     expect(w.emitted('completed')).toHaveLength(1)
     w.unmount()
   })
-  it('keeps canonical names read-only and sends every role with its model', async () => {
+  it('moves directly from the model to confirmation and provisions one Assistant', async () => {
     const w = await mountWizard()
-    await toTeam(w)
-    const name = w.get('[data-testid="onboarding-team-name-implement"]')
-    expect(name.attributes('readonly')).toBeDefined()
-    expect((name.element as HTMLInputElement).value).toBe('实现')
-    expect(w.find('[data-testid="onboarding-team-toggle-test_review"]').exists()).toBe(false)
-    await w.get('[data-testid="onboarding-team-model-implement"] [data-test="app-select-trigger"]').trigger('click')
-    await w.get('[data-test="app-select-option-model-review"]').trigger('click')
+    await toSummary(w)
+    expect(w.get('[data-testid="onboarding-review-agents"]').text()).toContain('Assistant')
+    expect(w.find('[data-testid="onboarding-rail-team"]').exists()).toBe(false)
+    expect(mocks.bootstrapOnboarding).not.toHaveBeenCalled()
     await next(w)
-    expect(w.find('[data-testid="onboarding-review-agents"]').exists()).toBe(true)
-    await next(w)
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents).toEqual([
-      { templateId: 'clarify', name: '需求澄清' },
-      { templateId: 'implement', name: '实现', modelConfigurationId: 'model-review' },
-      { templateId: 'test_review', name: '测试评审' },
-      { templateId: 'deliver', name: '交付' },
-    ])
-    w.unmount()
-  })
-  it('drops a per-agent model group after choosing the wizard default again', async () => {
-    const w = await mountWizard()
-    await toTeam(w)
-    const trigger = () => w.get('[data-testid="onboarding-team-model-implement"] [data-test="app-select-trigger"]')
-    const implement = () => (w.vm as { draft: { team: { templateId: string; modelConfigurationId: string }[] } }).draft.team.find((member) => member.templateId === 'implement')
-    expect(trigger().text()).toContain('Main model')
-    await trigger().trigger('click')
-    expect(w.findAll('[role="option"]')).toHaveLength(2)
-    expect(w.find('[data-test="app-select-option-model-off"]').exists()).toBe(false)
-    expect(w.get('[data-test="app-select-option-model-main"]').attributes('aria-selected')).toBe('true')
-    await w.get('[data-test="app-select-option-model-review"]').trigger('click')
-    expect(implement()?.modelConfigurationId).toBe('model-review')
-    expect(trigger().text()).toContain('Review model')
-    await trigger().trigger('click')
-    await w.get('[data-test="app-select-option-model-main"]').trigger('click')
-    expect(implement()?.modelConfigurationId).toBe('')
-    expect(trigger().text()).toContain('Main model')
-      await w.get('[data-testid="onboarding-prev"]').trigger('click')
-      await flushPromises()
-    expect(activeStep(w)).toBe('onboarding-rail-model')
-    await chooseModel(w, 'model-review')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-team')
-    expect(implement()?.modelConfigurationId).toBe('')
-    expect(trigger().text()).toContain('Review model')
-    await next(w)
-    await next(w)
-    const agents = mocks.bootstrapOnboarding.mock.calls[0][0].agents as { templateId: string; modelConfigurationId?: string }[]
-    expect(agents.find((agent) => agent.templateId === 'implement')).not.toHaveProperty('modelConfigurationId')
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].modelConfigurationId).toBe('model-review')
-    w.unmount()
-  })
-  it('creates the default Agent separately from the four roles', async () => {
-    const w = await mountWizard()
-    await toTeam(w)
-    expect(w.get('[data-testid="onboarding-default-agent"]').text()).toContain('Assistant')
-    expect(w.findAll('[data-testid^="onboarding-team-card-"]')).toHaveLength(4)
-    await next(w)
-    expect(w.find('[data-testid="onboarding-preview-node-Assistant"]').exists()).toBe(false)
-    expect(w.find('[data-testid="onboarding-preview-node-assistant"]').exists()).toBe(false)
-    await next(w)
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents).toHaveLength(4)
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].agents.some((agent: { name: string }) => agent.name === 'Assistant')).toBe(false)
+    expect(mocks.bootstrapOnboarding).toHaveBeenCalledWith({ language: 'zh-CN', modelConfigurationId: 'model-main' })
     const agents = w.get('[data-testid="onboarding-success-agents"]')
+    expect(agents.findAll('li')).toHaveLength(1)
     expect(agents.text()).toContain('Assistant')
-    expect(agents.text()).toContain('pages.onboarding.defaultAgent.emptyShort')
-    expect(w.find('[data-testid="onboarding-success-default-agent-language"]').exists()).toBe(false)
-    expect(agents.findAll('li')).toHaveLength(5)
-    expect(w.emitted('completed')?.[0]?.[0]).toMatchObject({ defaultAgentId: 'Assistant', agentIds: ['需求澄清', '实现', '测试评审', '交付'] })
+    expect(w.emitted('completed')?.[0]?.[0]).toEqual({ defaultAgentId: 'Assistant' })
     w.unmount()
   })
   it('explains how to change the language of a customized Agent after onboarding', async () => {
     mocks.bootstrapOnboarding.mockResolvedValueOnce({
-      agentIds: [], defaultAgentId: 'Assistant', defaultAgentLanguageKept: true,
+      defaultAgentId: 'Assistant', defaultAgentLanguageKept: true,
     })
     const w = await mountWizard()
     await complete(w)
     expect(w.get('[data-testid="onboarding-success-default-agent-language"]').text()).toContain('pages.onboarding.defaultAgent.languageKept')
     w.unmount()
   })
-  it('does not let a name edit leave the canonical team', async () => {
-    const w = await mountWizard()
-    await toTeam(w)
-    const name = w.get('[data-testid="onboarding-team-name-test_review"]')
-    expect(name.attributes('readonly')).toBeDefined()
-    expect((name.element as HTMLInputElement).value).toBe('测试评审')
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-summary')
-    expect(w.find('[data-testid="onboarding-team-name-error-test_review"]').exists()).toBe(false)
-    w.unmount()
-  })
-  it('keeps the default team usable when template descriptions fail to load', async () => {
-    mocks.listAgentTeamTemplates.mockRejectedValueOnce(new Error('offline'))
-    const w = await mountWizard()
-    await toTeam(w)
-    expect(w.find('[data-testid="onboarding-team-load-error"]').exists()).toBe(true)
-    for (const id of ['clarify', 'implement', 'test_review', 'deliver'])
-      expect(w.find(`[data-testid="onboarding-team-card-${id}"]`).exists()).toBe(true)
-    await next(w)
-    expect(activeStep(w)).toBe('onboarding-rail-summary')
-    w.unmount()
-  })
   it('surfaces bootstrap failures and does not emit completion', async () => {
     const w = await mountWizard()
-    await toTeam(w)
-    await next(w)
+    await toSummary(w)
     mocks.bootstrapOnboarding.mockRejectedValueOnce(new Error('configuration disabled'))
     await next(w)
     expect(w.get('[data-testid="onboarding-create-error"]').text()).toContain('configuration disabled')
@@ -414,7 +328,7 @@ describe('OnboardingWizard', () => {
       await w.get(`[data-testid="${selector}"]`).trigger('click')
       expect(w.emitted('close')).toHaveLength(1)
       expect(isOnboardingSuppressed()).toBe(true)
-      expect(shouldAutoOpenOnboarding([], [])).toBe(false)
+      expect(shouldAutoOpenOnboarding([])).toBe(false)
       w.unmount()
     }
   })
@@ -428,8 +342,7 @@ describe('OnboardingWizard', () => {
   })
   it('a blocked close does not write the dismissal flag', async () => {
     const w = await mountWizard()
-    await toTeam(w)
-    await next(w)
+    await toSummary(w)
     mocks.bootstrapOnboarding.mockReturnValueOnce(new Promise(() => {}))
     await w.get('[data-testid="onboarding-next"]').trigger('click')
     await flushPromises()
@@ -442,8 +355,7 @@ describe('OnboardingWizard', () => {
     const w = await mountWizard({ mode: 'retry' })
     expect(activeStep(w)).toBe('onboarding-rail-prefs')
     expect(w.get('[data-testid="onboarding-title"]').text()).toContain('titleRetry')
-    await toTeam(w)
-    await next(w)
+    await toSummary(w)
     await next(w)
     expect(mocks.bootstrapOnboarding.mock.calls[0][0].modelConfigurationId).toBe('model-main')
     w.unmount()

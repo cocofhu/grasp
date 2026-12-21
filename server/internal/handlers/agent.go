@@ -31,11 +31,9 @@ func (h *Handlers) GetAgent(c *gin.Context) {
 }
 
 type agentBody struct {
-	InheritModel       bool                       `json:"inheritModel"`
 	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding"`
 	Name               string                     `json:"name"`
 	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
-	TemplateID         string                     `json:"templateId"`
 	AcpBackend         string                     `json:"acpBackend"`
 	Language           string                     `json:"language,omitempty"`
 	Files              []agentapi.AgentFile       `json:"files"`
@@ -55,7 +53,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	type plain agentBody
-	next := plain{InheritModel: true}
+	var next plain
 	if err := json.Unmarshal(data, &next); err != nil {
 		return err
 	}
@@ -68,8 +66,7 @@ func (b *agentBody) UnmarshalJSON(data []byte) error {
 
 func (b agentBody) toAgent(name string) agentapi.Agent {
 	return agentapi.Agent{
-		InheritModel: b.InheritModel,
-		Name:         name, CredentialBindings: b.CredentialBindings, AcpBackend: clicatalog.Backend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
+		Name: name, CredentialBindings: b.CredentialBindings, AcpBackend: clicatalog.Backend(b.AcpBackend), ModelBinding: b.ModelBinding, Language: b.Language,
 		Files: b.Files, MCP: b.MCP, Env: b.Env, Layout: b.Layout, Capabilities: b.Capabilities,
 		Icon: b.Icon,
 	}
@@ -84,7 +81,6 @@ func agentSaveStatus(err error) int {
 }
 
 // CreateAgent registers a new user-defined Agent.
-// Optional templateId copies an embedded role pack workspace (name stays client-supplied).
 func (h *Handlers) CreateAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
@@ -101,14 +97,6 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		return
 	}
 	agent := b.toAgent(name)
-	templateID := strings.TrimSpace(b.TemplateID)
-	if templateID != "" {
-		if err := h.Agents.Builtins().ApplyCreateTemplate(templateID, &agent); err != nil {
-			writeErrorStatus(c, http.StatusBadRequest, err)
-			return
-		}
-	}
-
 	if err := h.Agents.Save(agent); err != nil {
 		writeErrorStatus(c, agentSaveStatus(err), err)
 		return
@@ -138,10 +126,6 @@ func (h *Handlers) SaveAgent(c *gin.Context) {
 
 func (h *Handlers) DeleteAgent(c *gin.Context) {
 	name := c.Param("name")
-	if h.Agents.Builtins().IsProtectedOnboardingAgentName(name) {
-		writeError(c, profile.ErrProtectedOnboardingAgent)
-		return
-	}
 	if err := h.Agents.Delete(name); err != nil {
 		writeError(c, err)
 		return
@@ -164,17 +148,9 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	if h.Agents.Builtins().IsProtectedOnboardingAgentName(old) || h.Agents.Builtins().IsProtectedOnboardingAgentName(b.Name) {
-		writeError(c, profile.ErrProtectedOnboardingAgent)
-		return
-	}
 	name, err := profile.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
 		writeErrorStatus(c, http.StatusBadRequest, err)
-		return
-	}
-	if h.Agents.Builtins().IsProtectedOnboardingAgentName(name) {
-		writeError(c, profile.ErrProtectedOnboardingAgent)
 		return
 	}
 	if !h.Agents.Exists(old) {

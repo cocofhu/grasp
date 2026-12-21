@@ -35,16 +35,15 @@ func TestM4AgentcatalogHTTPContract(t *testing.T) {
 	contract.request("empty_agents", http.MethodGet, agents, nil, http.StatusOK)
 	contract.request("missing_agent", http.MethodGet, item, nil, http.StatusNotFound)
 	contract.request("malformed_create", http.MethodPost, agents, 1, http.StatusBadRequest)
-	contract.request("bad_template", http.MethodPost, agents, map[string]any{"name": "reviewer", "templateId": "missing"}, http.StatusBadRequest)
 	contract.request("empty_after_rejected_create", http.MethodGet, agents, nil, http.StatusOK)
 	create := map[string]any{
-		"name": "reviewer", "inheritModel": false, "acpBackend": "opencode",
+		"name": "reviewer", "acpBackend": "opencode",
 		"files": []map[string]string{{"path": "AGENTS.md", "content": "Original instructions\n"}},
 	}
 	contract.request("create_agent", http.MethodPost, agents, create, http.StatusCreated)
 	contract.request("duplicate_create", http.MethodPost, agents, create, http.StatusConflict)
 	contract.request("read_created", http.MethodGet, item, nil, http.StatusOK)
-	contract.request("create_second", http.MethodPost, agents, map[string]any{"name": "analyst", "inheritModel": false, "acpBackend": "opencode"}, http.StatusCreated)
+	contract.request("create_second", http.MethodPost, agents, map[string]any{"name": "analyst", "acpBackend": "opencode"}, http.StatusCreated)
 	contract.request("sorted_agents", http.MethodGet, agents, nil, http.StatusOK)
 
 	contract.request("rename_missing", http.MethodPost, "/api/agents/missing/rename", map[string]any{"name": "other"}, http.StatusNotFound)
@@ -57,7 +56,6 @@ func TestM4AgentcatalogHTTPContract(t *testing.T) {
 	contract.request("delete_already_missing", http.MethodDelete, renamed, nil, http.StatusOK)
 	contract.request("list_after_delete", http.MethodGet, agents, nil, http.StatusOK)
 
-	contract.request("role_templates", http.MethodGet, "/api/agent-teams/templates", nil, http.StatusOK)
 	contract.request("mcp_presets", http.MethodGet, "/api/mcp-presets", nil, http.StatusOK)
 	contract.request("empty_shared", http.MethodGet, shared, nil, http.StatusOK)
 	contract.request("bad_shared_body", http.MethodPut, shared, 1, http.StatusBadRequest)
@@ -94,21 +92,21 @@ func TestM4AgentcatalogRevisionsHTTPContract(t *testing.T) {
 	contract.request("restore_missing_agent", http.MethodPost, revs+"/"+missingSHA+"/restore", map[string]string{}, http.StatusNotFound)
 
 	contract.request("create", http.MethodPost, "/api/agents", map[string]any{
-		"name": "reviewer", "inheritModel": false, "acpBackend": "opencode",
+		"name": "reviewer", "acpBackend": "opencode",
 		"files": []map[string]string{{"path": "AGENTS.md", "content": "Before\n"}},
 	}, http.StatusCreated)
 	contract.request("list_without_sidecar", http.MethodGet, revs, nil, http.StatusOK)
 	contract.request("reject_bad_save", http.MethodPut, item, map[string]any{
-		"inheritModel": false, "acpBackend": "opencode",
-		"language": "fr",
-		"files":    []map[string]string{{"path": "AGENTS.md", "content": "Do not write"}},
+		"acpBackend": "opencode",
+		"language":   "fr",
+		"files":      []map[string]string{{"path": "AGENTS.md", "content": "Do not write"}},
 	}, http.StatusBadRequest)
 	contract.request("list_after_rejected_save", http.MethodGet, revs, nil, http.StatusOK)
 	contract.request("read_after_rejected_save", http.MethodGet, item, nil, http.StatusOK)
 	started := time.Now().Truncate(time.Second)
 	contract.request("save", http.MethodPut, item, map[string]any{
-		"inheritModel": false, "acpBackend": "opencode",
-		"language": "en", "reason": " edit instructions ",
+		"acpBackend": "opencode",
+		"language":   "en", "reason": " edit instructions ",
 		"files": []map[string]string{{"path": "AGENTS.md", "content": "After\n"}},
 	}, http.StatusOK)
 	history := contract.request("list_after_save", http.MethodGet, revs, nil, http.StatusOK).(map[string]any)["revisions"].([]any)
@@ -187,18 +185,16 @@ func m4NormalizeAgentRevisions(t *testing.T, history []any, labels map[string]st
 
 func TestCreateAgentPreservesExplicitEmptyGrants(t *testing.T) {
 	hn := newHarness(t)
-	for _, template := range []string{"", "clarify"} {
-		name := "empty" + template
-		w := hn.do(http.MethodPost, "/api/agents", map[string]any{
-			"name": name, "inheritModel": false, "acpBackend": "cursor", "templateId": template,
-			"mcp": []any{}, "capabilities": map[string]any{"tools": []string{}},
-		})
-		if w.Code != http.StatusCreated {
-			t.Fatalf("create %s: %d %s", name, w.Code, w.Body)
-		}
-		agent, ok := hn.h.Agents.Get(name)
-		if !ok || len(agent.MCP) != 0 || agent.Capabilities == nil || len(agent.Capabilities.Tools) > 0 {
-			t.Fatalf("unexpected grants for %s: %+v", name, agent)
-		}
+	name := "empty"
+	w := hn.do(http.MethodPost, "/api/agents", map[string]any{
+		"name": name, "acpBackend": "cursor",
+		"mcp": []any{}, "capabilities": map[string]any{"tools": []string{}},
+	})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create %s: %d %s", name, w.Code, w.Body)
+	}
+	agent, ok := hn.h.Agents.Get(name)
+	if !ok || len(agent.MCP) != 0 || agent.Capabilities == nil || len(agent.Capabilities.Tools) > 0 {
+		t.Fatalf("unexpected grants for %s: %+v", name, agent)
 	}
 }

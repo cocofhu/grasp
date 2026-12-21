@@ -125,7 +125,7 @@ async function boot() {
   if (model) env.unshift({ k: 'ACP_BRIDGE_MODEL', v: model })
   if (params.get('effort')) env.push({ k: 'ACP_BRIDGE_REASONING_EFFORT', v: params.get('effort')! })
   const draft = reactive({
-    name: 'ImplementAgent',
+    name: 'Assistant',
     acpBackend: backend,
     aiCredentialId: backend === 'codex' ? 'c2' : 'c1',
     openCodeCredentialId: '',
@@ -148,7 +148,7 @@ async function boot() {
         h('div', { class: 'mx-auto flex max-w-[860px] flex-col', 'data-testid': 'harness' }, [
           view === 'meta'
             ? h('div', { class: 'flex h-[900px] flex-col', 'data-testid': 'shot' }, [
-                h(AgentMetaPanel, { draft: draft as never, agentName: 'ImplementAgent' }),
+                h(AgentMetaPanel, { draft: draft as never, agentName: 'Assistant' }),
               ])
             : view === 'shared'
               ? h('div', { class: 'flex h-[1100px] flex-col', 'data-testid': 'shot' }, [h(InstallationSharedAgentPanel)])

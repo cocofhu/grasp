@@ -15,65 +15,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Configure the built-in Agents */
+        /** Configure the default Assistant */
         post: operations["bootstrapOnboarding"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agent-teams/bootstrap": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Begin provisioning a team from built-in roles */
-        post: operations["bootstrapAgentTeam"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agent-teams/bootstrap/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Team provisioning session ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** Read a team provisioning session and its progress */
-        get: operations["getAgentTeamBootstrap"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agent-teams/bootstrap/{id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Team provisioning session ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Continue provisioning a failed team */
-        post: operations["retryAgentTeamBootstrap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -109,90 +52,6 @@ export interface operations {
             403: components["responses"]["OnboardingFailure"];
             412: components["responses"]["OnboardingFailure"];
             500: components["responses"]["OnboardingFailure"];
-            503: components["responses"]["OnboardingDraining"];
-        };
-    };
-    bootstrapAgentTeam: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TeamBootstrapRequest"];
-            };
-        };
-        responses: {
-            /** @description Current state of the new provisioning session. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamBootstrapSession"];
-                };
-            };
-            400: components["responses"]["OnboardingFailure"];
-            401: components["responses"]["OnboardingFailure"];
-            403: components["responses"]["OnboardingFailure"];
-            409: components["responses"]["OnboardingFailure"];
-            500: components["responses"]["OnboardingFailure"];
-            503: components["responses"]["OnboardingDraining"];
-        };
-    };
-    getAgentTeamBootstrap: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Team provisioning session ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current team provisioning state and progress events. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamBootstrapSession"];
-                };
-            };
-            401: components["responses"]["OnboardingFailure"];
-            404: components["responses"]["OnboardingFailure"];
-            503: components["responses"]["OnboardingFailure"];
-        };
-    };
-    retryAgentTeamBootstrap: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Team provisioning session ID. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current state of the retried provisioning session. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamBootstrapSession"];
-                };
-            };
-            400: components["responses"]["OnboardingFailure"];
-            401: components["responses"]["OnboardingFailure"];
-            403: components["responses"]["OnboardingFailure"];
-            404: components["responses"]["OnboardingFailure"];
             503: components["responses"]["OnboardingDraining"];
         };
     };

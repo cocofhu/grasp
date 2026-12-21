@@ -86,7 +86,7 @@ export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   }
   apiState.online = true
   const result = res.status === 204 ? undefined : await res.json()
-  if (isMutationMethod(method) && /^(?:\/installation\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/workspace\/(?:shared-agent-config|bootstrap-onboarding)$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$)|\/agent-teams\/bootstrap$)/.test(path)) invalidateModelCatalog()
+  if (isMutationMethod(method) && /^(?:\/installation\/(?:model-configurations|model-connections|credentials)(?:\/|$)|\/installation\/bootstrap-onboarding$|\/agents(?:$|\/[^/]+$|\/[^/]+\/rename$))/.test(path)) invalidateModelCatalog()
   return result as T
 }
 

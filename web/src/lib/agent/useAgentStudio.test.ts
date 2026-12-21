@@ -152,7 +152,6 @@ describe('useAgentStudio', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
 
     studio.openCreateAgent()
-    studio.openCreateTeam()
     studio.openSidebarSheet()
     expect(studio.showSidebarSheet.value).toBe(true)
     studio.closeSidebarSheet()
@@ -161,21 +160,10 @@ describe('useAgentStudio', () => {
     studio.leaveConfirmCancel()
     studio.openSettingsInFiles()
     studio.discardUnsavedChanges()
-    await studio.refreshAgentsList()
     studio.showToast('ok')
     studio.chooseAgent('agent-b')
     studio.chooseAgentFromSheet('agent-a')
     studio.onWizardCreated({ name: 'agent-c', acpBackend: 'cursor' } as never)
-    studio.onTeamBootstrapStarted({
-      id: 'sess-1',
-      status: 'running',
-      events: [],
-      resources: [],
-      createdAt: '2026-01-01T00:00:00Z',
-    })
-    await studio.onTeamBootstrapRefresh()
-    studio.onTeamBootstrapDone('agent-a')
-    studio.onTeamBootstrapDone()
     await studio.load()
     await studio.save()
     await studio.select('agent-a')
@@ -183,22 +171,17 @@ describe('useAgentStudio', () => {
     app.unmount()
   })
 
-  it('locks canonical agents in the list and refuses rename or delete', async () => {
+  it('allows rename and delete for existing role names', async () => {
     mocks.listAgents.mockResolvedValue([
       { name: '需求澄清', acpBackend: 'cursor' },
       { name: '自建', acpBackend: 'cursor' },
     ])
     const { studio, app } = await withAgentStudio('/agents?agent=自建')
     await flushPromises()
-    const locked = studio.treeNodes.value.find((row) => row.id === '需求澄清')
-    const custom = studio.treeNodes.value.find((row) => row.id === '自建')
-    expect(locked?.locked).toBe(true)
-    expect(locked?.lockTitle).toContain('不能删除或重命名')
-    expect(custom?.locked).toBeFalsy()
     studio.openRenameAgent('需求澄清')
     studio.confirmDeleteAgent('需求澄清')
-    expect(studio.promptCfg.value).toBeNull()
-    expect(studio.confirmCfg.value).toBeNull()
+    expect(studio.promptCfg.value?.title).toBeTruthy()
+    expect(studio.confirmCfg.value?.title).toBeTruthy()
     expect(mocks.renameAgent).not.toHaveBeenCalled()
     expect(mocks.deleteAgent).not.toHaveBeenCalled()
     studio.openRenameAgent('自建')
@@ -301,13 +284,11 @@ describe('useAgentStudio', () => {
     app.unmount()
   })
 
-  it('creates in the workspace and keeps team creation available', async () => {
+  it('opens the individual Agent wizard', async () => {
     const { studio, app } = await withAgentStudio()
     await flushPromises()
     studio.openCreateAgent()
     expect(studio.showCreateWizard.value).toBe(true)
-    studio.openCreateTeam()
-    expect(studio.showTeamWizard.value).toBe(true)
     app.unmount()
   })
 

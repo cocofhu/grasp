@@ -42,7 +42,7 @@ func (s *AgentService) SetModelConfigurationResolver(resolve func(*modelrouting.
 	s.resolveModelConfiguration = resolve
 }
 
-// SetSharedAgent supplies the default model settings for this installation.
+// SetSharedAgent supplies shared workspace settings for this installation.
 func (s *AgentService) SetSharedAgent(shared *SharedAgentService) { s.shared = shared }
 
 func (s *AgentService) Effective(agent Agent) Agent {

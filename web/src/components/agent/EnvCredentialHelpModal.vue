@@ -15,6 +15,7 @@ const props = withDefaults(
     open: boolean
     section?: string | null
     backend?: BackendId
+    shared?: boolean
     /** Raise overlay above create-wizard (z-50) without changing AppModal API. */
     elevated?: boolean
   }>(),
@@ -32,6 +33,7 @@ function normalizeSection(raw: unknown): EnvCredentialHelpSection {
   return raw === 'git' || raw === 'acp' || raw === 'inject' ? raw : 'inject'
 }
 
+const sections = computed(() => props.shared ? SECTIONS.filter((id) => id !== 'acp') : SECTIONS)
 const authBackend = computed(() => props.backend || 'cursor')
 const authKeysLabel = computed(() => BACKEND_AUTH_KEYS[authBackend.value])
 
@@ -91,7 +93,7 @@ function onChip(id: EnvCredentialHelpSection) {
   >
     <div class="mb-3.5 flex flex-wrap gap-1.5" data-test="env-credential-help">
       <button
-        v-for="id in SECTIONS"
+        v-for="id in sections"
         :key="id"
         type="button"
         class="rounded-md border px-2 py-1 text-[11px]"
@@ -128,7 +130,7 @@ function onChip(id: EnvCredentialHelpSection) {
       </div>
     </section>
 
-    <section data-help-section="acp" class="scroll-mt-2">
+    <section v-if="!shared" data-help-section="acp" class="scroll-mt-2">
       <h3 class="mb-2 mt-0 text-[13px] font-semibold text-txt">
         {{ t('pages.agentStudio.envHelp.chip.acp') }}
       </h3>

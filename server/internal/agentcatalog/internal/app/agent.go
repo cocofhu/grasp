@@ -84,7 +84,6 @@ func validateAgentLanguage(language string) error {
 // agentConfig is the on-disk shape of agent.json (working-dir files live under
 // the workspace/ subfolder).
 type agentConfig struct {
-	InheritModel       bool                                 `json:"inheritModel"`
 	ModelBinding       *modelrouting.AgentBinding           `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string                   `json:"credentialBindings,omitempty"`
 	AcpBackend         clicatalog.Backend                   `json:"acpBackend,omitempty"`
@@ -142,7 +141,6 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 		env = map[string]string{}
 	}
 	return Agent{
-		InheritModel:       cfg.InheritModel,
 		Name:               name,
 		CredentialBindings: cfg.CredentialBindings,
 		ModelBinding:       cfg.ModelBinding,
@@ -239,12 +237,12 @@ func underRoot(root, rel string) (string, error) {
 }
 
 func (s *AgentService) readConfig(name string) (agentConfig, bool) {
-	cfg := agentConfig{InheritModel: true}
+	var cfg agentConfig
 	b, err := os.ReadFile(filepath.Join(s.root, sanitize(name), "agent.json"))
 	if err != nil {
 		return cfg, errors.Is(err, fs.ErrNotExist)
 	}
-	// Never run an invalid local binding with the installation default.
+	// An invalid binding must not turn into an unconfigured draft.
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		return agentConfig{}, false
 	}
@@ -317,37 +315,28 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	if err := s.prepareAgentBindings(&a); err != nil {
 		return agentWrite{}, err
 	}
-	effective := s.Effective(a)
-	if a.InheritModel && effective.ModelBinding == nil {
-		return agentWrite{}, fmt.Errorf("%w: installation default model is not configured", profile.ErrInvalidAgent)
-	}
-	backend, err := profile.ParseAcpBackend(string(effective.AcpBackend))
+	backend, err := profile.ParseAcpBackend(string(a.AcpBackend))
 	if err != nil {
 		return agentWrite{}, err
 	}
-	if effective.ModelBinding != nil && s.validateModelBinding != nil {
-		if err := s.validateModelBinding(string(backend), effective.ModelBinding); err != nil {
+	if a.ModelBinding != nil && s.validateModelBinding != nil {
+		if err := s.validateModelBinding(string(backend), a.ModelBinding); err != nil {
 			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
 	}
-	if effective.ModelBinding != nil {
-		if err := validateAdditionalModelConfigurations(effective.ModelBinding, s.resolveModelConfiguration, s.validateModelBinding); err != nil {
+	if a.ModelBinding != nil {
+		if err := validateAdditionalModelConfigurations(a.ModelBinding, s.resolveModelConfiguration, s.validateModelBinding); err != nil {
 			return agentWrite{}, fmt.Errorf("%w: %v", profile.ErrInvalidAgent, err)
 		}
-	}
-	storedBackend := backend
-	if a.InheritModel {
-		storedBackend = profile.NormalizeAcpBackend(string(a.AcpBackend))
 	}
 	layout := layoutWithDefaults(a.Layout)
 	if strings.TrimSpace(a.Layout.ConfigRoot) == "" {
-		layout.ConfigRoot = profile.DefaultConfigRootForBackend(storedBackend)
+		layout.ConfigRoot = profile.DefaultConfigRootForBackend(backend)
 	}
 	cfg := agentConfig{
-		InheritModel:       a.InheritModel,
 		CredentialBindings: a.CredentialBindings,
 		ModelBinding:       a.ModelBinding,
-		AcpBackend:         storedBackend,
+		AcpBackend:         backend,
 		Language:           a.Language,
 		MCP:                a.MCP,
 		Env:                a.Env,
@@ -390,7 +379,7 @@ func (s *AgentService) prepareAgentBindings(a *Agent) error {
 		}
 		a.Env = withoutModelRoutingEnv(a.Env)
 	}
-	if !a.InheritModel && a.ModelBinding != nil && s.resolveModelConfiguration != nil {
+	if a.ModelBinding != nil && s.resolveModelConfiguration != nil {
 		previousBackend := a.AcpBackend
 		resolvedBackend, err := s.resolveModelConfiguration(a.ModelBinding)
 		if err != nil {
@@ -439,15 +428,9 @@ func (s *AgentService) Delete(name string) error {
 }
 
 func (s *AgentService) deleteUnlocked(name string) error {
-	if s.Builtins().IsProtectedOnboardingAgentName(name) {
-		return profile.ErrProtectedOnboardingAgent
-	}
 	n := sanitize(name)
 	if n == "" {
 		return fmt.Errorf("invalid agent name")
-	}
-	if s.Builtins().IsProtectedOnboardingAgentName(n) {
-		return profile.ErrProtectedOnboardingAgent
 	}
 	if s.vcs != nil {
 		_ = s.vcs.DeleteAgent(n)
@@ -461,13 +444,7 @@ func (s *AgentService) deleteUnlocked(name string) error {
 func (s *AgentService) Rename(old, newName string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.Builtins().IsProtectedOnboardingAgentName(old) || s.Builtins().IsProtectedOnboardingAgentName(newName) {
-		return profile.ErrProtectedOnboardingAgent
-	}
 	o, n := sanitize(old), sanitize(newName)
-	if s.Builtins().IsProtectedOnboardingAgentName(o) || s.Builtins().IsProtectedOnboardingAgentName(n) {
-		return profile.ErrProtectedOnboardingAgent
-	}
 	if o == "" || n == "" {
 		return fmt.Errorf("invalid agent name")
 	}

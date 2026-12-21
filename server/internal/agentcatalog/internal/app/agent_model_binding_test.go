@@ -84,14 +84,11 @@ func TestAgentRejectsMixedBindingsOnDisk(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	data := []byte(`{"inheritModel":false,"modelBinding":{"kind":"configuration","configurationId":"daily","auxiliaryModelIds":["other"]}}`)
+	data := []byte(`{"modelBinding":{"kind":"configuration","configurationId":"daily","auxiliaryModelIds":["other"]}}`)
 	if err := os.WriteFile(filepath.Join(dir, "agent.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, found := NewAgentService(root).Get("mixed"); found {
 		t.Fatal("invalid local configuration remained available for execution")
-	}
-	if got := NewSharedAgentService(dir).Get(); got.ModelBinding != nil {
-		t.Fatal("loaded an invalid installation model configuration")
 	}
 }

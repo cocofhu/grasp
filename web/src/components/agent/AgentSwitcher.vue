@@ -5,14 +5,13 @@ import Icon from '@/components/ui/Icon.vue'
 import AgentSidebar from '@/components/agent/AgentSidebar.vue'
 import type { ResourceListItem } from '@/components/ui/ResourceList.vue'
 
-defineProps<{ label: string; nodes: ResourceListItem[]; pinned?: ResourceListItem[]; activeKey: string; hideCreateTeam?: boolean }>()
+defineProps<{ label: string; nodes: ResourceListItem[]; pinned?: ResourceListItem[]; activeKey: string }>()
 const emit = defineEmits<{
   (e: 'select', key: string): void
   (e: 'rename', agentName: string): void
   (e: 'delete', agentName: string): void
   (e: 'import'): void
   (e: 'create-agent'): void
-  (e: 'create-team'): void
   (e: 'export-installation-agents'): void
 }>()
 const { t } = useI18n()
@@ -104,13 +103,11 @@ onBeforeUnmount(() => {
         :nodes="nodes"
         :pinned="pinned"
         :active-key="activeKey"
-        :hide-create-team="hideCreateTeam"
         @select="onSelect"
         @rename="hide(); emit('rename', $event)"
         @delete="hide(); emit('delete', $event)"
         @import="hide(); emit('import')"
         @create-agent="hide(); emit('create-agent')"
-        @create-team="hide(); emit('create-team')"
         @export-installation-agents="hide(); emit('export-installation-agents')"
       />
     </div>

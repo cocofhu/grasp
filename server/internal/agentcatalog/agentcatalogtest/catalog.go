@@ -10,4 +10,4 @@ func New(root string) *agentcatalog.Service {
 	return agentcatalog.New(root, agentcatalog.Options{ValidateCapabilities: agentcapabilities.Validate})
 }
 
-func NewShared(root string) *agentcatalog.Shared { return agentcatalog.NewShared(root, nil) }
+func NewShared(root string) *agentcatalog.Shared { return agentcatalog.NewShared(root) }

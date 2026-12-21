@@ -162,10 +162,6 @@ func registerWorkspaceRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/installation/shared-agent-config", h.GetSharedAgent)
 	api.PUT("/installation/shared-agent-config", h.PutSharedAgent)
 
-	api.GET("/agent-teams/templates", h.ListAgentTeamTemplates)
-	api.POST("/agent-teams/bootstrap", h.BootstrapAgentTeam)
-	api.GET("/agent-teams/bootstrap/:id", h.GetAgentTeamBootstrap)
-	api.POST("/agent-teams/bootstrap/:id/retry", h.RetryAgentTeamBootstrap)
 }
 
 func registerRepositoryRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
@@ -282,7 +278,7 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
-	// Loopback-only, token-protected sessions used by `approving doctor
+	// Loopback-only, token-protected sessions used by `grasp doctor
 	// --run-demo` to exercise the live MCP HTTP control plane.
 	r.POST("/_internal/doctor/artifact-sessions", h.DoctorArtifactSession)
 	r.DELETE("/_internal/doctor/artifact-sessions/:id", h.DoctorArtifactSession)

@@ -19,7 +19,6 @@ func TestCollectChineseCommentsIncludesTestsAndExcludesProductFixtures(t *testin
 		"server/testdata/source.go":            code,
 		"server/internal/prompts/source.go":    code,
 		"server/internal/locales/source.go":    code,
-		"server/internal/team_embed/source.go": code,
 		"server/internal/vendor/source.go":     code,
 		"server/.hidden/source.go":             code,
 		"server/internal/node_modules/code.go": code,

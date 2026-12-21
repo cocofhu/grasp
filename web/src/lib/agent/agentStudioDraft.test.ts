@@ -46,16 +46,8 @@ describe('capabilities draft round-trip', () => {
 })
 
 describe('credential binding round-trip', () => {
-  it('defaults model inheritance to true and preserves an explicit false choice', () => {
-    const defaults = toDraft(baseAgent)
-    expect(defaults).toMatchObject({ inheritModel: true })
-    expect(fromDraft(defaults)).toMatchObject({ inheritModel: true })
-    const local = toDraft({ ...baseAgent, inheritModel: false })
-    expect(local).toMatchObject({ inheritModel: false })
-    expect(fromDraft(local)).toMatchObject({ inheritModel: false })
-  })
-  it('omits an empty dormant model reference while inheriting and preserves a selected local model', () => {
-    const draft = toDraft({ ...baseAgent, inheritModel: true, modelBinding: { kind: 'configuration', configurationId: '' } })
+  it('omits an empty model reference and preserves a selected local model', () => {
+    const draft = toDraft({ ...baseAgent, modelBinding: { kind: 'configuration', configurationId: '' } })
     expect(fromDraftRaw(draft)).not.toHaveProperty('modelBinding')
     expect(fromDraft(draft)).not.toHaveProperty('modelBinding')
     draft.modelBinding = { kind: 'configuration', configurationId: 'local-model' }

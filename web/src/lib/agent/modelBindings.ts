@@ -1,9 +1,4 @@
-import type { Agent, ModelBinding, ModelConfiguration, SharedAgentConfig } from '@/lib/api/apiTypes'
-
-/** Only selectors project inheritance; editing keeps the Agent's local values. */
-export function effectiveModelAgent(agent: Agent, defaults?: SharedAgentConfig): Agent {
-  return agent.inheritModel ? { ...agent, modelBinding: defaults?.modelBinding, acpBackend: defaults?.acpBackend || agent.acpBackend } : agent
-}
+import type { ModelBinding, ModelConfiguration } from '@/lib/api/apiTypes'
 
 /** The default is first in selectors; stored additional-group order is stable. */
 export function boundConfigurationIds(binding?: ModelBinding | null, configurations: ModelConfiguration[] = []): string[] {

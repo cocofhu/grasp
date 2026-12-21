@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo, type WebSocketRoute } from '@playwright/test'
+import { expect, test, type Locator, type Page, type WebSocketRoute } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import codingTools from '../src/data/codingtools.generated.json' with { type: 'json' }
@@ -143,8 +143,6 @@ async function settleVisualTransitions(page: Page) {
 }
 
 async function chooseBoundConfiguration(page: Page, value: string) {
-  const inherit = page.getByTestId('agent-inherit-model')
-  if (await inherit.count() && await inherit.getAttribute('aria-checked') === 'true') await inherit.click()
   await page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]').click()
   const panel = page.locator('[data-test="app-select-panel"]:not([aria-hidden="true"])')
   await panel.locator('[data-test="app-select-search"]').fill('Team')
@@ -155,22 +153,6 @@ async function addModelConfiguration(page: Page) {
   await page.getByTestId('installation-credential-create').click()
   await page.getByTestId('installation-add-model').click()
   await expect(page.getByTestId('model-configuration-form')).toBeVisible()
-}
-
-async function captureRuntimeBindings(page: Page, name: string, testInfo: TestInfo) {
-  await mkdir(testInfo.outputDir, { recursive: true })
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 960 })
-    if (width === 390 && name === 'agent-inherit-model') {
-      await expect(page.getByTestId('studio-mobile-back-files')).toBeVisible()
-    } else if (name === 'agent-inherit-model') {
-      await expect(page.getByTestId('model-binding-inherited-summary')).toBeVisible()
-    } else {
-      await expect(page.getByTestId('model-binding-configuration-select')).toBeVisible()
-    }
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), fullPage: true, animations: 'disabled' })
-  }
-  await page.setViewportSize({ width: 1440, height: 960 })
 }
 
 test('API accounts edit Base on one page without a separate connections list or another credential selection', async ({ page }, testInfo) => {
@@ -348,94 +330,20 @@ test('Agent binds a saved tool-credential-model configuration by ID', async ({ p
   await expect.poll(() => state.agentWrites.length).toBe(1)
   expect(state.agentWrites[0]).toMatchObject({ acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'configured-model' } })
   expect(state.agentWrites[0]).not.toHaveProperty('value')
+  expect(state.agentWrites[0]).not.toHaveProperty('inheritModel')
   expect((state.agentWrites[0]?.env || {}) as object).not.toHaveProperty('ACP_BRIDGE_MODEL')
 })
 
-test('Agent defaults save a model, and a new Agent inherits it after reload', async ({ page }, testInfo) => {
-  const state = await setup(page, [connection('responses-service', 'openai-responses', 'vendor/raw/responses')])
-  state.configurations.push({ id: 'team-codex', name: 'Team Codex default', backend: 'codex', binding: { kind: 'connection', connectionId: 'responses-service', modelId: 'vendor/raw/responses' }, state: 'active', revision: 1 })
-  state.credentials.push(
-    { id: 'gitlab-team', name: 'GitLab team', purpose: 'git', type: 'git', provider: 'gitlab', host: 'https://git.example.test', configured: true, enabled: true },
-    { id: 'github-team', name: 'GitHub team', purpose: 'git', type: 'git', provider: 'github', host: 'https://github.com', configured: true, enabled: true },
-  )
+test('Shared settings only offer resources shared by agents', async ({ page }) => {
+  const state = await setup(page, [])
   await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
-  await page.getByTestId('shared-agent-subtab-meta').click()
-  await expect(page.getByTestId('coding-tool-picker')).toHaveCount(0)
-  await chooseBoundConfiguration(page, 'team-codex')
-  await expect(page.getByTestId('meta-config-root')).toHaveCount(0)
-  await expect(page.getByTestId('meta-workspace-dir')).toHaveCount(0)
-  await expect(page.getByTestId('agent-runtime-bindings').locator('a[href="/settings/credentials"]')).toHaveCount(0)
-  await expect(page.getByTestId('git-credential-add')).toHaveCount(0)
-  await page.getByTestId('shared-agent-save').click()
-  await expect.poll(() => state.sharedWrites.length).toBe(1)
-  expect(state.sharedWrites[0]).toMatchObject({
-    acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'team-codex' },
-    layout: expect.objectContaining({ configRoot: '/root/.codex' }),
-  })
-  expect(state.sharedWrites[0]).not.toHaveProperty('gitBindings')
-  await page.reload()
-  await page.getByTestId('shared-agent-subtab-meta').click()
-  await expect(page.getByTestId('model-binding-configuration-select')).toContainText('Team Codex default')
-  await captureRuntimeBindings(page, 'agent-default-model', testInfo)
-
-  await page.goto('/agent-create-wizard.html')
-  await page.locator('#wiz-name-input').fill('inherits-team-defaults')
-  await page.getByRole('button', { name: /^下一步/ }).click()
-  await expect(page.getByTestId('agent-inherit-model')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('model-binding-inherited-summary')).toContainText('Team Codex default')
-  await expect(page.getByTestId('model-binding-configuration-select')).toHaveCount(0)
-  await page.getByRole('button', { name: /^下一步/ }).click()
-  await expect(page.locator('.step-pane')).toContainText('Team Codex default')
-  await expect(page.locator('.step-pane')).not.toContainText('GitHub team')
-  await page.getByRole('button', { name: /创建并进入 Studio/ }).click()
-  await expect(page.getByTestId('created-name')).toHaveText('inherits-team-defaults')
-  expect(state.agentWrites).toHaveLength(1)
-  expect(state.agentWrites[0]).toMatchObject({ inheritModel: true })
-  for (const key of ['inheritGit', 'gitBindings']) expect(state.agentWrites[0]).not.toHaveProperty(key)
-  expect(state.agentWrites[0]).not.toHaveProperty('modelBinding')
-  expect(JSON.stringify(state.agentWrites[0])).not.toContain('vendor/raw/responses')
-  expect(JSON.stringify(state.agentWrites[0])).not.toContain('gitlab-team')
-
-  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=inherits-team-defaults&studioTab=meta')}`)
-  await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('agent-inherit-default')).toHaveCount(1)
-  const inheritedCard = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
-  await expect(inheritedCard).toContainText('Codex')
-  await expect(inheritedCard).toContainText('平台默认')
-  await expect(inheritedCard).not.toContainText('Team Codex default')
-  await expect(inheritedCard.locator('[title="Team Codex default"]')).toHaveCount(1)
-  for (const id of ['agent-inherit-model', 'model-binding-configuration-select', 'meta-config-root', 'meta-workspace-dir', 'agent-git-credential-picker']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await page.setViewportSize({ width: 1440, height: 960 })
-  const card = page.getByTestId('agent-inherit-default')
-  const cardSize = () => card.evaluate(element => {
-    const { width, height } = element.getBoundingClientRect()
-    return { width, height }
-  })
-  const inheritedSize = await cardSize()
-  expect(inheritedSize.height).toBe(120)
-  await expect(inheritedCard.locator('[data-provider-logo="codex"]')).toBeVisible()
-  await mkdir(testInfo.outputDir, { recursive: true })
-  await page.screenshot({ path: testInfo.outputPath('agent-inherit-card-on-desktop.png'), fullPage: true, animations: 'disabled' })
-  await page.getByTestId('agent-inherit-default-switch').click()
-  await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'false')
-  await expect(card.getByTestId('agent-inherit-custom-summary')).toContainText('自定义配置')
-  await expect(card.getByTestId('agent-inherit-custom-summary')).toContainText('仅用于当前 Agent')
-  await expect(inheritedCard).toHaveCount(0)
-  await expect(page.getByTestId('model-binding-configuration-select')).toBeVisible()
-  for (const id of ['meta-config-root', 'meta-workspace-dir', 'agent-credential-bindings']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await expect(page.getByTestId('agent-runtime-bindings').locator('a[href="/settings/credentials"]')).toHaveCount(0)
-  await expect.poll(cardSize).toEqual(inheritedSize)
-  await page.screenshot({ path: testInfo.outputPath('agent-inherit-card-off-desktop.png'), fullPage: true, animations: 'disabled' })
-  await page.getByTestId('agent-inherit-default-switch').click()
-  await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'true')
-  await expect(card.getByTestId('agent-inherit-custom-summary')).toHaveCount(0)
-  await expect(inheritedCard.locator('[data-provider-logo="codex"]')).toBeVisible()
-  await expect(inheritedCard).toContainText('平台默认')
-  await expect.poll(cardSize).toEqual(inheritedSize)
-  await captureRuntimeBindings(page, 'agent-inherit-model', testInfo)
+  await expect(page.getByTestId('shared-agent-subtab-mcp')).toBeVisible()
+  await expect(page.getByTestId('shared-agent-subtab-meta')).toHaveCount(0)
+  await expect(page.getByTestId('model-binding-editor')).toHaveCount(0)
+  expect(state.sharedWrites).toHaveLength(0)
 })
 
-test('Agent defaults distinguish the default configuration from the configurations allowed for switching', async ({ page }, testInfo) => {
+test('Agent distinguishes the default configuration from the configurations allowed for switching', async ({ page }, testInfo) => {
   test.setTimeout(60_000)
   const primary = connection('responses-service', 'openai-responses', 'vendor/responses')
   const additional = connection('chat-service', 'openai-chat-completions', 'vendor/chat')
@@ -446,13 +354,12 @@ test('Agent defaults distinguish the default configuration from the configuratio
     { id: 'team-opencode', name: 'Team OpenCode', backend: 'opencode', binding: { kind: 'connection', connectionId: additional.id, modelId: additional.models[0]!.id }, state: 'active', revision: 1 },
     { id: 'disabled-group', name: 'Disabled team model', backend: 'codex', binding: { kind: 'connection', connectionId: primary.id, modelId: primary.models[0]!.id }, state: 'disabled', revision: 1 },
   )
-  state.agents.push({ name: 'Conversation', acpBackend: 'codex', inheritModel: true, files: [], mcp: [], env: {}, layout: {} })
-  const openDefaults = async (theme = 'light', lang = 'zh-CN') => {
-    await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}&theme=${theme}&lang=${lang}`)
-    await page.getByTestId('shared-agent-subtab-meta').click()
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', files: [], mcp: [], env: {}, layout: {} })
+  const openAgent = async (theme = 'light', lang = 'zh-CN') => {
+    await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}&theme=${theme}&lang=${lang}`)
   }
   await page.setViewportSize({ width: 1440, height: 960 })
-  await openDefaults()
+  await openAgent()
   const scope = page.getByTestId('model-binding-scope')
   await expect(scope).toHaveAccessibleName('允许切换的配置范围')
   const useAll = page.getByTestId('model-binding-all-configurations')
@@ -462,7 +369,6 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(useAll).toHaveAttribute('title', '先选择默认使用的模型配置')
   await expect(page.getByTestId('model-binding-no-default')).toHaveText('选择默认使用的模型配置后，可以添加其他配置，或使用系统中全部已启用配置。')
   await chooseBoundConfiguration(page, 'team-codex')
-  await expect(page.getByTestId('default-model-reset')).toBeVisible()
   await expect(scope.getByRole('radio')).toHaveText(['全部已启用配置', '仅选定配置'])
   await expect(useAll).toHaveAccessibleName('全部已启用配置')
   await expect(useAll).toBeEnabled()
@@ -487,7 +393,6 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(allGroups).toContainText('包含系统中所有已启用的模型配置，可跨工具切换；之后新增的配置也会自动加入。')
   await expect(allGroups.locator('[data-icon="layers"]')).toBeVisible()
   await expect(allGroups.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(allGroups.getByTestId('model-binding-inherited-groups')).toHaveCount(0)
   await expect(allGroups).not.toContainText('Team Codex default')
   await expect(allGroups).not.toContainText('Team OpenCode')
   await expect(allGroups).not.toContainText('Disabled team model')
@@ -496,20 +401,18 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(page.getByTestId('model-binding-configuration-select')).toContainText('Team Codex default')
   await expect(page.getByTestId('model-binding-groups')).toHaveCount(0)
   await expect(page.getByTestId('model-binding-add-select')).toHaveCount(0)
-  await page.getByTestId('shared-agent-save').click()
-  await expect.poll(() => state.sharedWrites.length).toBe(1)
-  expect(state.sharedWrites[0]).toMatchObject({
+  await page.locator('[data-test="studio-save"]:visible').click()
+  await expect.poll(() => state.agentWrites.length).toBe(1)
+  expect(state.agentWrites[0]).toMatchObject({
     acpBackend: 'codex',
     modelBinding: { kind: 'configuration', configurationId: 'team-codex', allConfigurations: true },
   })
-  expect(state.sharedWrites[0]!.modelBinding).not.toHaveProperty('configurationIds')
+  expect(state.agentWrites[0]!.modelBinding).not.toHaveProperty('configurationIds')
 
   await page.reload()
-  await page.getByTestId('shared-agent-subtab-meta').click()
   await expect(useAll).toHaveAttribute('aria-checked', 'true')
   await expect(allGroups.locator('[data-icon="layers"]')).toBeVisible()
   await expect(allGroups.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(allGroups.getByTestId('model-binding-inherited-groups')).toHaveCount(0)
   await expect(allGroups).not.toContainText('Team Codex default')
   await expect(allGroups).not.toContainText('Team OpenCode')
   await expect(defaultSelect).toBeVisible()
@@ -517,10 +420,16 @@ test('Agent defaults distinguish the default configuration from the configuratio
   const editor = page.getByTestId('model-binding-editor')
   for (const lang of ['zh-CN', 'en']) {
     for (const theme of ['light', 'dark']) {
-      await openDefaults(theme, lang)
+      await page.setViewportSize({ width: 1440, height: 960 })
+      await openAgent(theme, lang)
       await expect(scope.getByRole('radio')).toHaveText(lang === 'en' ? ['All active configurations', 'Selected configurations'] : ['全部已启用配置', '仅选定配置'])
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 960 })
+        if (width === 390) {
+          await expect(page.getByTestId('studio-mobile-back-files')).toBeVisible()
+          await expect(editor).toHaveCount(0)
+          continue
+        }
         await scope.scrollIntoViewIfNeeded()
         for (const target of [scope, useAll, useSelected, defaultSelect, allGroups, editor]) {
           await expect(target).toBeVisible()
@@ -529,12 +438,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
           expect(box.x + box.width).toBeLessThanOrEqual(width)
         }
         for (const option of [useAll, useSelected]) expect(await option.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true)
-        expect((await scope.boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? 44 : 30)
-        if (width === 390) {
-          const segment = (await scope.boundingBox())!
-          const select = (await defaultSelect.boundingBox())!
-          expect(Math.abs(segment.width - select.width)).toBeLessThanOrEqual(1)
-        }
+        expect((await scope.boundingBox())!.height).toBeLessThanOrEqual(30)
         await page.screenshot({ path: testInfo.outputPath(`agent-all-model-configurations-${lang}-${theme}-${width}.png`), fullPage: true, animations: 'disabled' })
       }
     }
@@ -542,13 +446,9 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await page.setViewportSize({ width: 1440, height: 960 })
 
   await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}`)
-  const inherited = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
-  await expect(inherited.getByTestId('model-binding-all-summary')).toHaveText('使用全部已启用配置')
-  await expect(inherited.locator('[data-icon="layers"]')).toBeVisible()
-  await expect(inherited.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(inherited).toContainText('平台默认 · 默认使用的模型配置：Team Codex default')
+  await expect(allGroups).toBeVisible()
 
-  // A group created after the defaults were saved must be inherited too.
+  // All active configurations also includes newly created groups.
   state.configurations.push({ id: 'team-later', name: 'Team later model', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: later.id, modelId: later.models[0]!.id }, state: 'active', revision: 1 })
   await page.goto('/installation-config.html?view=/dashboard')
   const trigger = page.getByTestId('conversation-model-select-trigger')
@@ -562,7 +462,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(trigger).toContainText(later.models[0]!.name)
   await expect(trigger).not.toContainText('Team later model')
 
-  await openDefaults()
+  await openAgent()
   const beforeSelected = await top()
   await useSelected.click()
   await expect(useAll).toHaveAttribute('aria-checked', 'false')
@@ -574,9 +474,9 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(page.getByTestId('model-binding-add-select')).toBeVisible()
   await expect(page.getByTestId('model-binding-add-select')).toContainText('添加模型配置')
   await page.screenshot({ path: testInfo.outputPath('agent-selected-model-groups-1440.png'), fullPage: true, animations: 'disabled' })
-  await page.getByTestId('shared-agent-save').click()
-  await expect.poll(() => state.sharedWrites.length).toBe(2)
-  expect(state.sharedWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
+  await page.locator('[data-test="studio-save"]:visible').click()
+  await expect.poll(() => state.agentWrites.length).toBe(2)
+  expect(state.agentWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
   await page.goto('/installation-config.html?view=/dashboard')
   await trigger.click()
   await expect(page.getByTestId(`conversation-model-option-${primary.models[0]!.id}`)).toBeEnabled()

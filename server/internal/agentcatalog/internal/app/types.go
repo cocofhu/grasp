@@ -10,7 +10,6 @@ type (
 	SharedAgentConfig              = api.SharedAgentConfig
 	MCPServer                      = api.MCPServer
 	MCPPreset                      = api.MCPPreset
-	TeamRoleTemplate               = api.TeamRoleTemplate
 	DefaultAgentInstructions       = api.DefaultAgentInstructions
 	VcsCommitMeta                  = api.VcsCommitMeta
 	VcsPathChange                  = api.VcsPathChange

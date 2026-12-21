@@ -4,10 +4,10 @@ navTitle: Model groups and agents
 description: Understand how accounts, coding tools, model groups, and agents fit together, and verify which model a turn used.
 section: use
 order: 30
-keywords: [model group, inheritance, credential, API Base URL, API key, Codex, primary, auxiliary, agent]
+keywords: [model group, credential, API Base URL, API key, Codex, primary, auxiliary, agent]
 ---
 
-![Animation: an account is added in Credentials, then a tool, account, main model, auxiliary models and reasoning are saved as a model group. An agent either inherits the defaults or picks several groups with one marked as default. At run time this chain decides the actual model, and the run information beside the reply records the tool, model and usage.](/assets/help/video/modelchain-en.mp4)
+![Choose a credential and a coding tool, save a model group, then select the allowed groups and default group on the agent.](/assets/help/video/modelchain-en.mp4)
 
 ## Add an account {#credentials}
 
@@ -38,10 +38,10 @@ Open Settings → Credentials → Model groups. A model group bundles a **coding
 
 ## Bind the group to an agent {#binding}
 
-Open Settings → Agent studio and configure the agent's model settings (shared defaults sit at the top of the list):
+Open Settings → Agent Studio, select an agent and choose its default model group in the metadata tab.
 
-- **Inherit defaults**: uses the model groups and default group bound on the defaults entry.
-- **Choose groups** binds a subset or all active groups. Designate a default when binding several groups.
+- **All active configurations** lets this agent switch to any enabled group, including groups created later.
+- **Selected configurations** limits switching to the groups you choose for this agent.
 
 Disabling or deleting a model group invalidates bindings that reference it. Update affected agents to an active group before starting a new run.
 
@@ -49,7 +49,7 @@ Saving a model group refreshes pickers in other tabs of the same browser; switch
 
 ## Which model a turn actually uses {#resolution}
 
-1. When an agent inherits defaults, Grasp resolves the model groups and default group from the defaults entry first.
+1. A new conversation starts with the agent’s default model group.
 2. Select a permitted model group, model and reasoning effort in chat. Changes apply on the next turn.
 
 Changing the model or reasoning effort within the same group updates chat settings only. Switching to another model group—especially one with a different coding tool—updates the tool configuration and environment inside the same sandbox and restarts the agent process. The workspace, uncommitted changes, and Git credentials remain intact without re-cloning; if switching fails, the previous configuration is restored automatically.

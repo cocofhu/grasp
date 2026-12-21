@@ -25,7 +25,6 @@ var (
 	ErrInvalidAgent               = errors.New("invalid agent")
 	ErrInvalidAcpBackend          = errors.New("invalid acpBackend")
 	ErrInstallationImportMode     = errors.New("invalid import mode")
-	ErrProtectedOnboardingAgent   = apperr.New(http.StatusConflict, apperr.AgentProtected, "built-in Agents cannot be deleted or renamed", nil)
 	ErrInstallationBundleTooLarge = apperr.New(http.StatusBadRequest, apperr.BundleTooLarge, "the installation Agent package exceeds the 64 MiB limit", nil)
 	ErrAgentZIPBudget             = apperr.New(http.StatusRequestEntityTooLarge, apperr.AgentZIPBudgetExceeded, "the Agent ZIP exceeds the import resource limits", nil)
 )

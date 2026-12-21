@@ -8,7 +8,7 @@ import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { recordDelivery, type Draft, type HomeSubmission } from './sessionDrafts'
 import { useAuth } from '@/lib/composables/useAuth'
 import { boundModelChoices, configurationCatalog, defaultReasoningEffort, listedEfforts } from './configuredModels'
-import { parseModelRoute, boundConfigurationIds, effectiveModelAgent } from '@/lib/agent/modelBindings'
+import { parseModelRoute, boundConfigurationIds } from '@/lib/agent/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
 import { conversationPrefs } from './conversationPrefs'
 import { isSandboxLimitError, conversationErrorText } from './conversationErrors'
@@ -113,9 +113,8 @@ export function useConversationLauncher() {
         Promise.resolve().then(() => api.listCredentials?.()).then(value => value?.items).catch(() => undefined),
         store.refresh(),
       ])
-      const defaults = a.some(agent => agent.inheritModel) ? await api.getSharedAgentConfig() : undefined
       if (generation !== loadGeneration) return
-      agents.value = a.map(agent => effectiveModelAgent(agent, defaults))
+      agents.value = a
       configurations.value = configs.items
       connections.value = services.items
       if (keys !== undefined) credentials.value = keys

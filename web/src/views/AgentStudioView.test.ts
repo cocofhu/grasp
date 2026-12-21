@@ -80,8 +80,6 @@ const CodeEditorStub = defineComponent({
 function agent(region?: string): Agent {
   return {
     name: 'legacy',
-    inheritModel: false,
-    inheritGit: false,
     acpBackend: 'codebuddy',
     files: [],
     mcp: [],
@@ -531,24 +529,16 @@ describe('AgentStudio list context actions', () => {
     expect(wrapper.get('[data-testid="agent-switcher-trigger"]').text()).toBe('legacy')
   })
 
-  it('keeps a lock on canonical agents and does not open rename or delete for them', async () => {
+  it('offers regular editing actions for existing role names', async () => {
     mocks.listAgents.mockResolvedValue([
       { ...agent('public'), name: '需求澄清' },
       { ...agent('public'), name: '自建' },
     ])
     const wrapper = await mountRenameStudio()
     await flushPromises()
-    expect(wrapper.get('[data-resource-key="需求澄清"]').get('[data-testid="resource-lock"]').attributes('title')).toContain('不能删除或重命名')
-    const locked = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })
-    wrapper.get('[data-resource-key="需求澄清"]').element.dispatchEvent(locked)
-    await flushPromises()
-    expect(locked.defaultPrevented).toBe(true)
-    expect(document.querySelector('[data-testid="agent-row-menu"]')).toBeNull()
-    expect(wrapper.find('[data-test="modal"]').exists()).toBe(false)
-
-    await openRowAction(wrapper, '自建', 'rename')
+    await openRowAction(wrapper, '需求澄清', 'rename')
     expect(wrapper.text()).toContain('重命名 Agent')
-    expect(wrapper.find('[data-test="modal"] input').element).toHaveProperty('value', '自建')
+    expect(wrapper.find('[data-test="modal"] input').element).toHaveProperty('value', '需求澄清')
   })
 
   it('rename from the row menu shows the cascade hint and cancel does not rename', async () => {
@@ -1724,12 +1714,12 @@ describe('AgentStudioView loading / four-state', () => {
     wrapper.unmount()
   })
 
-  it('failure does not show empty-team CTA', async () => {
+  it('failure does not show creation action', async () => {
     mocks.listAgents.mockRejectedValue(Object.assign(new Error('down'), { status: 500 }))
     const wrapper = await mountStudio()
     await flushPromises()
     expect(wrapper.find('[data-testid="agent-studio-failed"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="agent-studio-empty-team"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="agent-studio-empty"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('加载失败')
     expect(wrapper.text()).toContain('重试')
     expect(wrapper.text()).not.toContain('用一个入口拉起整支团队')
@@ -1741,10 +1731,10 @@ describe('AgentStudioView loading / four-state', () => {
     const wrapper = await mountStudio()
     await flushPromises()
     expect(wrapper.find('[data-testid="agent-studio-action-row"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="agent-studio-empty-team"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="agent-studio-empty-create-team"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="agent-studio-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="agent-studio-empty-create"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="agent-studio-empty-import"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('创建 Agent 团队')
+    expect(wrapper.text()).toContain('新建 Agent')
     expect(wrapper.text()).toContain('导入')
     wrapper.unmount()
   })
@@ -1999,7 +1989,6 @@ describe('AgentStudio Agent 默认配置 — empty agent catalog, unsaved defaul
             ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
-            CreateAgentTeamWizard: true,
             AgentSidebar: SidebarStub,
             InstallationSharedAgentPanel: SharedPanelStub,
           },
@@ -2032,7 +2021,7 @@ describe('AgentStudio Agent 默认配置 — empty agent catalog, unsaved defaul
     mocks.listAgents.mockResolvedValue([])
     const { wrapper } = await mountAt('/agents?view=defaults')
     expect(pane(wrapper)).toBe(true)
-    expect(wrapper.find('[data-testid="agent-studio-empty-team"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="agent-studio-empty"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe(DEFAULTS)
   })
 
@@ -2045,7 +2034,7 @@ describe('AgentStudio Agent 默认配置 — empty agent catalog, unsaved defaul
   it('the empty state links to Agent 默认配置', async () => {
     mocks.listAgents.mockResolvedValue([])
     const { wrapper, router } = await mountAt('/agents')
-    expect(wrapper.find('[data-testid="agent-studio-empty-team"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="agent-studio-empty"]').exists()).toBe(true)
     const entry = wrapper.get('[data-testid="agent-studio-empty-defaults"]')
     expect(entry.text()).toBe('默认配置')
     await entry.trigger('click')

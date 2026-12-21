@@ -9,18 +9,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
-
-type sharedAgentBody struct {
-	AcpBackend   string                     `json:"acpBackend"`
-	ModelBinding *modelrouting.AgentBinding `json:"modelBinding"`
-	Files        []agentapi.AgentFile       `json:"files"`
-	MCP          []agentapi.MCPServer       `json:"mcp"`
-	Env          map[string]string          `json:"env"`
-	Layout       agentapi.AgentLayout       `json:"layout"`
-}
 
 func sharedAgentDTO(cfg agentapi.SharedAgentConfig) gin.H {
 	env := cfg.Env
@@ -35,14 +24,12 @@ func sharedAgentDTO(cfg agentapi.SharedAgentConfig) gin.H {
 	if mcp == nil {
 		mcp = []agentapi.MCPServer{}
 	}
-	dto := gin.H{
-		"acpBackend": cfg.AcpBackend, "modelBinding": cfg.ModelBinding,
+	return gin.H{
 		"files":  files,
 		"mcp":    mcp,
 		"env":    env,
 		"layout": cfg.Layout,
 	}
-	return dto
 }
 
 // GetSharedAgent returns the shared Agent baseline (empty OK).
@@ -60,17 +47,10 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.SharedAgentUnavailable, "shared agent unavailable", nil))
 		return
 	}
-	var b sharedAgentBody
-	if err := c.ShouldBindJSON(&b); err != nil {
+	var cfg agentapi.SharedAgentConfig
+	if err := c.ShouldBindJSON(&cfg); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
-	}
-	cfg := agentapi.SharedAgentConfig{
-		AcpBackend: clicatalog.Backend(b.AcpBackend), ModelBinding: b.ModelBinding,
-		Files:  b.Files,
-		MCP:    b.MCP,
-		Env:    b.Env,
-		Layout: b.Layout,
 	}
 	if cfg.Env == nil {
 		cfg.Env = map[string]string{}

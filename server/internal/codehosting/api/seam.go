@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"strings"
-
-	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // Name identifies a code host in the compile-time registry.
@@ -31,7 +29,6 @@ type RepositoryCredential struct {
 type Provider interface {
 	CredentialOrigin(raw string) (string, error)
 	MatchRepository(ctx context.Context, input RepositoryCredential) (GitCredential, error)
-	DeliveryInstructions(ctx context.Context, language lang.Tag) string
 }
 
 type Providers interface {

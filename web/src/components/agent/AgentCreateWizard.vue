@@ -4,8 +4,6 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AgentLanguageSelect from '@/components/agent/AgentLanguageSelect.vue'
 import AgentRuntimeBindings from '@/components/agent/AgentRuntimeBindings.vue'
-import AgentTemplateSelect from '@/components/agent/AgentTemplateSelect.vue'
-import AgentCapabilitySummary from '@/components/agent/AgentCapabilitySummary.vue'
 import AgentIconPicker from '@/components/agent/AgentIconPicker.vue'
 import AgentIdentityGlyph from '@/components/agent/AgentIdentityGlyph.vue'
 import { identityTint } from '@/lib/agent/identityIcons'
@@ -19,8 +17,6 @@ const emit = defineEmits<AgentCreateWizardEmit>()
 const {
   t,
   draft,
-  sharedConfig,
-  effectiveModel,
   nameError,
   creating,
   createError,
@@ -31,11 +27,6 @@ const {
   reviewItems,
   showAuthReminder,
   headSub,
-  templateOptions,
-  showDescField,
-  templateHint,
-  selectedTemplate,
-  onTemplateSelect,
   close,
   confirmAcpSwitch,
   cancelAcpSwitch,
@@ -46,7 +37,7 @@ const {
 } = useAgentCreateWizard(props, emit)
 
 const modelSelectionValid = ref(false)
-const canUseSelectedModel = computed(() => modelSelectionValid.value && effectiveModel.value?.kind === 'configuration' && !!effectiveModel.value.configurationId)
+const canUseSelectedModel = computed(() => modelSelectionValid.value && draft.value.modelBinding?.kind === 'configuration' && !!draft.value.modelBinding.configurationId)
 function resetModelSelection() {
   modelSelectionValid.value = false
   draft.value.modelBinding = { kind: 'configuration', configurationId: '' }
@@ -142,35 +133,12 @@ function proceed() {
                     </div>
                     <p v-if="nameError" class="mt-1.5 text-[12px] text-err">{{ nameError }}</p>
                   </div>
-                  <!-- plan g1 — template dropdown; name stays independent (g1.4) -->
-                  <div class="mb-4 block max-w-[38rem]">
-                    <span class="mb-1.5 block text-[12px] font-medium text-txt2">
-                      {{ t('pages.agentStudio.wizard.basics.templateLabel') }}
-                    </span>
-                    <AgentTemplateSelect
-                      :options="templateOptions"
-                      :model-value="draft.templateId"
-                      :disabled="creating"
-                      @update:model-value="onTemplateSelect"
-                    />
-                    <p class="mt-1.5 text-[11px] text-txt3">{{ templateHint }}</p>
-                    <div
-                      v-if="selectedTemplate"
-                      class="mt-3 rounded-lg border border-line bg-base/50 p-3"
-                      data-testid="wizard-template-detail"
-                    >
-                      <p v-if="selectedTemplate.description" class="mb-2 text-[12px] leading-6 text-txt">
-                        {{ selectedTemplate.description }}
-                      </p>
-                      <AgentCapabilitySummary :caps="selectedTemplate.capabilities" />
-                    </div>
-                  </div>
                   <div class="mb-4 block max-w-[38rem]" data-testid="wizard-language">
                     <span class="mb-1.5 block text-[12px] font-medium text-txt2">{{ t('common.agentLanguage.label') }}</span>
                     <AgentLanguageSelect v-model="draft.language" :disabled="creating" class="w-48" />
                     <p class="mt-1.5 text-[11px] text-txt3">{{ t('common.agentLanguage.createHint') }}</p>
                   </div>
-                  <label v-if="showDescField" class="block">
+                  <label class="block">
                     <span class="mb-1.5 block text-[12px] font-medium text-txt2">
                       {{ t('pages.agentStudio.wizard.basics.descLabel') }}
                     </span>
@@ -188,7 +156,7 @@ function proceed() {
 
                 <template v-else-if="currentStep.id === 'acp'">
                   <div class="tool-model-layout" data-testid="agent-tool-model-step">
-                    <AgentRuntimeBindings :draft="draft" inheritance :defaults="sharedConfig" :disabled="creating" @defaults-loaded="sharedConfig = $event" @model-validity="modelSelectionValid = $event" />
+                    <AgentRuntimeBindings :draft="draft" :disabled="creating" @model-validity="modelSelectionValid = $event" />
                   </div>
                 </template>
 

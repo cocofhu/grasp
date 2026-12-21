@@ -181,51 +181,10 @@ export interface components {
             modelConfigurationIds?: string[];
             language?: string;
             region?: string;
-            agents?: {
-                templateId: string;
-                name?: string;
-                modelConfigurationId?: string;
-                modelConfigurationIds?: string[];
-            }[];
         };
         OnboardingBootstrapResult: {
-            agentIds: string[];
             defaultAgentId: string;
             defaultAgentLanguageKept?: boolean;
-        };
-        TeamBootstrapRequest: {
-            prefix: string;
-            modelConfigurationId: string;
-            modelConfigurationIds?: string[];
-            region?: string;
-            mcp?: components["schemas"]["AgentCatalogMCPServer"][];
-            env?: {
-                [key: string]: string;
-            };
-        };
-        TeamBootstrapSession: {
-            id: string;
-            /** @enum {string} */
-            status: "starting" | "running" | "ready" | "failed";
-            error?: string;
-            prefix?: string;
-            agentNames?: string[];
-            events: {
-                kind: string;
-                message: string;
-                /** Format: date-time */
-                at: string;
-            }[] | null;
-            resources: {
-                /** @enum {string} */
-                kind: "installation" | "agent";
-                name: string;
-                detail?: string;
-            }[] | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
         };
         AgentCatalogMCPServer: {
             name: string;
@@ -265,7 +224,6 @@ export interface components {
         } | null;
         AgentCatalogAgent: {
             name: string;
-            inheritModel: boolean;
             modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             credentialBindings?: {
                 [key: string]: string | null;
@@ -282,8 +240,6 @@ export interface components {
             icon?: components["schemas"]["AgentCatalogIcon"];
         };
         AgentCatalogSharedInput: {
-            acpBackend?: string;
-            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             files?: components["schemas"]["AgentCatalogFile"][] | null;
             mcp?: components["schemas"]["AgentCatalogMCPServer"][] | null;
             env?: {
@@ -292,8 +248,6 @@ export interface components {
             layout?: components["schemas"]["AgentCatalogLayout"];
         } | null;
         AgentCatalogSharedSettings: {
-            acpBackend: string;
-            modelBinding: components["schemas"]["AgentCatalogModelBinding"];
             files: components["schemas"]["AgentCatalogFile"][];
             mcp: components["schemas"]["AgentCatalogMCPServer"][];
             env: {
@@ -302,8 +256,8 @@ export interface components {
             layout: components["schemas"]["AgentCatalogLayout"];
         };
         AgentCatalogSaveInput: components["schemas"]["AgentCatalogSharedInput"] & {
-            /** @default true */
-            inheritModel: boolean;
+            acpBackend?: string;
+            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             credentialBindings?: {
                 [key: string]: string | null;
             };
@@ -314,18 +268,11 @@ export interface components {
         };
         AgentCatalogCreateInput: components["schemas"]["AgentCatalogSaveInput"] & {
             name: string;
-            templateId?: string;
         };
         AgentCatalogSaveResult: {
             /** @enum {string} */
             status: "saved";
             language: string;
-        };
-        AgentCatalogRoleTemplate: {
-            id: string;
-            embedName: string;
-            roleLabelZh: string;
-            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
         };
         AgentCatalogRevision: {
             sha: string;

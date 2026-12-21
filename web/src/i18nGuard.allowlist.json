@@ -47,15 +47,6 @@
       "腾讯混元 / TokenHub"
     ]
   },
-  "lib/onboarding/onboardingWizard.ts": {
-    "reason": "Canonical Agent names mirror the server in both languages.",
-    "literals": [
-      "交付",
-      "实现",
-      "测试评审",
-      "需求澄清"
-    ]
-  },
   "lib/conversation/tokenUsage.ts": {
     "reason": "Stored unknown-model bucket key and its default alias, matching the server and persisted usage rows.",
     "literals": [

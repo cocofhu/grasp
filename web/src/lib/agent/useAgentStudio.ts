@@ -5,7 +5,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, toValue, ty
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type AgentFilesPanel from '@/components/agent/AgentFilesPanel.vue'
-import { api, type Agent, type InstallationAgentsImportResult, type TeamBootstrapSession } from '@/lib/api/api'
+import { api, type Agent, type InstallationAgentsImportResult } from '@/lib/api/api'
 import { createListRequestSeq, httpStatusOf } from '@/lib/shared/listRequestSeq'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useInstallationContext } from '@/lib/composables/useInstallationContext'
@@ -18,7 +18,6 @@ import {
   type AgentStudioDraft as Draft,
 } from '@/lib/agent/agentStudioDraft'
 import { capabilityIssueKey, validateCapabilities } from '@/lib/agent/agentCapabilities'
-import { isProtectedOnboardingAgentName } from '@/lib/onboarding/onboardingWizard'
 
 type StudioTab = 'files' | 'mcp' | 'env' | 'capabilities' | 'meta'
 const STUDIO_TABS: StudioTab[] = ['files', 'mcp', 'env', 'capabilities', 'meta']
@@ -39,10 +38,8 @@ const { isMobile } = useBreakpoint()
 const route = useRoute()
 const router = useRouter()
 
-const { ensureLoaded: loadInstallation, reload: reloadInstallation } = useInstallationContext()
+const { ensureLoaded: loadInstallation } = useInstallationContext()
 const embedded = computed(() => toValue(opts?.embedded) === true)
-const hideTeamCreate = computed(() => embedded.value)
-const showCreateTeam = computed(() => !hideTeamCreate.value)
 function filterAgentsByScope(list: Agent[] | null | undefined): Agent[] { return list || [] }
 
 const filesStep = ref<'list' | 'edit'>('list')
@@ -260,16 +257,7 @@ watch(isMobile, (mobile) => {
   })
 })
 
-const treeNodes = computed(() => agents.value.map((agent) => {
-  const locked = isProtectedOnboardingAgentName(agent.name)
-  return {
-    id: agent.name,
-    label: agent.name,
-    icon: 'robot',
-    locked,
-    lockTitle: locked ? t('pages.agentStudio.tree.lockedHint') : undefined,
-  }
-}))
+const treeNodes = computed(() => agents.value.map(({ name }) => ({ id: name, label: name, icon: 'robot' })))
 const activeTreeKey = activeName
 function onTreeSelect(key: string) { chooseAgent(key) }
 function onSheetTreeSelect(key: string) { chooseAgentFromSheet(key) }
@@ -639,15 +627,8 @@ function onImportInstallation() {
 }
 
 const showCreateWizard = ref(false)
-const showTeamWizard = ref(false)
-const teamBootstrapSessionId = ref('')
 function openCreateAgent() {
   showCreateWizard.value = true
-}
-
-function openCreateTeam() {
-  if (hideTeamCreate.value) return
-  showTeamWizard.value = true
 }
 
 function onWizardCreated(created: Agent) {
@@ -657,43 +638,7 @@ function onWizardCreated(created: Agent) {
   showToast(t('pages.agentStudio.wizard.createdToast', { name: created.name }))
 }
 
-function onTeamBootstrapStarted(session: TeamBootstrapSession) {
-  teamBootstrapSessionId.value = session.id
-  void onTeamBootstrapRefresh()
-}
-
-async function refreshAgentsList() {
-  try {
-    const list = await api.listAgents()
-    agents.value = filterAgentsByScope(list)
-    agents.value.sort((a, b) => a.name.localeCompare(b.name))
-  } catch {
-    /* ignore */
-  }
-}
-
-async function refreshInstallation() {
-  try {
-    await reloadInstallation()
-  } catch {
-    /* ignore */
-  }
-}
-
-async function onTeamBootstrapRefresh() {
-  await Promise.all([refreshInstallation(), refreshAgentsList()])
-}
-
-function onTeamBootstrapDone(name?: string) {
-  teamBootstrapSessionId.value = ''
-  void onTeamBootstrapRefresh().then(() => {
-    const target = name || agents.value[0]?.name
-    if (target) void select(target)
-  })
-}
-
 function openRenameAgent(name: string) {
-  if (isProtectedOnboardingAgentName(name)) return
   promptValue.value = name
   promptError.value = ''
   promptOkMsg.value = ''
@@ -730,7 +675,6 @@ function openRenameAgent(name: string) {
 }
 
 function confirmDeleteAgent(name: string) {
-  if (isProtectedOnboardingAgentName(name)) return
   confirmCfg.value = {
     title: t('pages.agentStudio.dialogs.deleteAgentTitle'),
     message: t('pages.agentStudio.dialogs.deleteAgentMessage', { name }),
@@ -982,18 +926,8 @@ onBeforeUnmount(() => {
   confirmBundleSecrets,
   onImportInstallation,
   showCreateWizard,
-  showTeamWizard,
-  teamBootstrapSessionId,
   openCreateAgent,
-  openCreateTeam,
-  showCreateTeam,
-  hideTeamCreate,
-  embedded,
   onWizardCreated,
-  onTeamBootstrapStarted,
-  refreshAgentsList,
-  onTeamBootstrapRefresh,
-  onTeamBootstrapDone,
   openRenameAgent,
   confirmDeleteAgent,
   promptOk,

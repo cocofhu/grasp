@@ -11,7 +11,7 @@ import { ACP_BACKENDS } from '@/lib/shared/regionPolicy'
 import { boundConfigurationIds } from '@/lib/agent/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
 
-const props = withDefaults(defineProps<{ backend?: string; modelValue?: ModelBinding; compact?: boolean; disabled?: boolean; summary?: boolean; summarySource?: string; allowAllConfigurations?: boolean }>(), { compact: false, backend: '', disabled: false, summary: false, summarySource: '', allowAllConfigurations: true })
+const props = withDefaults(defineProps<{ backend?: string; modelValue?: ModelBinding; compact?: boolean; disabled?: boolean; allowAllConfigurations?: boolean }>(), { compact: false, backend: '', disabled: false, allowAllConfigurations: true })
 const emit = defineEmits<{ 'update:modelValue': [value: ModelBinding]; selectConfiguration: [value: ModelConfiguration]; validity: [valid: boolean] }>()
 const c = useRoutingCopy()
 const configurations = ref<ModelConfiguration[]>([])
@@ -30,7 +30,6 @@ watch(() => props.modelValue, (value) => {
 const extraOptions = computed(() => configurations.value.filter(row => row.state === 'active' && !configurationIds.value.includes(row.id)).map(row => ({ value: row.id, label: `${row.name} · ${ACP_BACKENDS.find(tool => tool.id === row.backend)?.label || row.backend}` })))
 const available = computed(() => configurations.value.filter((row) => (!props.backend || row.backend === props.backend) && row.state === 'active'))
 const selected = computed(() => configurations.value.find((row) => row.id === configurationId.value))
-const summaryLabel = computed(() => props.summarySource && selected.value ? ACP_BACKENDS.find((row) => row.id === selected.value?.backend)?.label || selected.value.backend : selected.value?.name || c.value.missingConfiguration)
 const options = computed(() => available.value.map((row) => ({ value: row.id, label: row.name })))
 const extraIds = computed(() => configurationIds.value.filter(id => id !== configurationId.value))
 const selectedMeta = computed(() => {
@@ -65,7 +64,7 @@ async function load() {
 let loadGeneration = 0
 function bindingWith(ids: string[], primary: string): ModelBinding { return { kind: 'configuration', configurationId: primary, ...(allConfigurations.value ? { allConfigurations: true } : ids.length > 1 ? { configurationIds: ids } : {}) } }
 function setAllConfigurations(value: boolean) {
-  if (props.disabled || props.summary || !props.allowAllConfigurations || !configurationId.value) return
+  if (props.disabled || !props.allowAllConfigurations || !configurationId.value) return
   if (value) {
     manualConfigurationIds = configurationIds.value
     emit('update:modelValue', { kind: 'configuration', configurationId: configurationId.value, allConfigurations: true })
@@ -76,25 +75,25 @@ function setAllConfigurations(value: boolean) {
 }
 function select(id: string) {
   const row = available.value.find((row) => row.id === id)
-  if (!props.disabled && !props.summary && row && id !== configurationId.value) {
+  if (!props.disabled && row && id !== configurationId.value) {
     emit('update:modelValue', bindingWith(configurationIds.value.length > 1 ? [...new Set([...configurationIds.value, id])] : [id], id))
     emit('selectConfiguration', row)
   }
 }
 function add(id: string) {
   const row = configurations.value.find(row => row.id === id && row.state === 'active')
-  if (!row || props.disabled || props.summary || allConfigurations.value) return
+  if (!row || props.disabled || allConfigurations.value) return
   const ids = [...new Set([...configurationIds.value, id])]
   emit('update:modelValue', bindingWith(ids, configurationId.value || id))
   if (!configurationId.value) emit('selectConfiguration', row)
 }
 function remove(id: string) {
-  if (props.disabled || props.summary || allConfigurations.value || id === configurationId.value) return
+  if (props.disabled || allConfigurations.value || id === configurationId.value) return
   emit('update:modelValue', bindingWith(configurationIds.value.filter(value => value !== id), configurationId.value))
 }
 function makeDefault(id: string) {
   const row = configurations.value.find(row => row.id === id && row.state === 'active')
-  if (!row || props.disabled || props.summary || id === configurationId.value) return
+  if (!row || props.disabled || id === configurationId.value) return
   emit('update:modelValue', bindingWith(configurationIds.value, id)); emit('selectConfiguration', row)
 }
 function setScope(all: boolean) {
@@ -122,19 +121,7 @@ watch(modelCatalogRevision, load)
     <p v-if="loading" class="text-xs text-txt3">{{ c.loading }}</p>
     <p v-else-if="error" role="alert" class="text-xs text-err">{{ error }} <AppButton size="sm" @click="load">{{ c.retry }}</AppButton></p>
     <template v-else>
-      <div v-if="summary" class="flex min-w-0 items-center gap-2.5 py-1 text-[13px] text-txt2" data-testid="model-binding-inherited-summary">
-        <span v-if="allConfigurations" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-dim text-accent"><Icon name="layers" :size="18" /></span>
-        <CredentialProviderLogo v-else :provider="selected?.backend || backend" match="provider" :selected="!!summarySource" aria-hidden="true" />
-        <div class="min-w-0">
-          <div class="truncate" :class="summarySource ? 'text-[12px] font-semibold text-txt' : ''" :title="allConfigurations ? c.allConfigurations : selected?.name" :data-testid="allConfigurations ? 'model-binding-all-summary' : undefined">{{ allConfigurations ? c.allConfigurations : summaryLabel }}</div>
-          <div v-if="allConfigurations" class="truncate text-[11px] text-txt3">{{ [summarySource, `${c.startupDefault}：${selected?.name || c.missingConfiguration}`].filter(Boolean).join(' · ') }}</div>
-          <template v-else>
-            <div v-if="summarySource" class="text-[11px] text-txt3">{{ summarySource }}</div>
-            <div v-if="configurationIds.length > 1" class="text-[11px] text-txt3">{{ configurationIds.map(nameOf).join(' · ') }}</div>
-          </template>
-        </div>
-      </div>
-      <div v-else class="model-binding-fields min-w-0">
+      <div class="model-binding-fields min-w-0">
         <div :data-testid="allowAllConfigurations ? 'model-binding-startup-default' : undefined">
           <div v-if="allowAllConfigurations" class="mb-2 min-w-0">
             <div class="text-xs font-medium text-txt">{{ c.startupDefault }}</div>
@@ -193,7 +180,6 @@ watch(modelCatalogRevision, load)
         </div>
         <p v-if="configurationId && problem && !primaryProblem" role="status" class="mb-0 mt-2 flex items-start gap-1.5 text-xs leading-5 text-warn" data-testid="model-binding-problem"><Icon name="warning" :size="13" :interactive="false" class="mt-1 shrink-0" /><span>{{ c[problem as keyof typeof c] || problem }}</span></p>
       </div>
-      <p v-if="summary && configurationId && problem" role="status" class="mb-0 mt-2 text-xs leading-5 text-warn" data-testid="model-binding-problem">{{ c[problem as keyof typeof c] || problem }}</p>
     </template>
   </section>
 </template>

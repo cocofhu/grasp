@@ -14,8 +14,6 @@ import AgentCapabilitiesPanel from '@/components/agent/AgentCapabilitiesPanel.vu
 import AgentMetaPanel from '@/components/agent/AgentMetaPanel.vue'
 import AgentCreateWizard from '@/components/agent/AgentCreateWizard.vue'
 import AgentIconPicker from '@/components/agent/AgentIconPicker.vue'
-import CreateAgentTeamWizard from '@/components/agent/CreateAgentTeamWizard.vue'
-import TeamBootstrapPanel from '@/components/agent/TeamBootstrapPanel.vue'
 import InstallationSharedAgentPanel from '@/components/installation/InstallationSharedAgentPanel.vue'
 import { useAgentStudio } from '@/lib/agent/useAgentStudio'
 
@@ -113,17 +111,8 @@ const {
   cancelBundleSecrets,
   confirmBundleSecrets,
   showCreateWizard,
-  showTeamWizard,
-  teamBootstrapSessionId,
   openCreateAgent,
-  openCreateTeam,
-  showCreateTeam,
-  hideTeamCreate,
-  embedded,
   onWizardCreated,
-  onTeamBootstrapStarted,
-  onTeamBootstrapRefresh,
-  onTeamBootstrapDone,
   openRenameAgent,
   confirmDeleteAgent,
   promptOk,
@@ -240,7 +229,6 @@ const switcherProps = computed(() => ({
   nodes: treeNodes.value,
   pinned: pinnedNodes.value,
   activeKey: showDefaults.value ? DEFAULTS_KEY : activeTreeKey.value,
-  hideCreateTeam: hideTeamCreate.value,
 }))
 const switcherEvents = {
   select: onSidebarSelect,
@@ -248,7 +236,6 @@ const switcherEvents = {
   delete: confirmDeleteAgent,
   import: triggerImport,
   'create-agent': () => openCreateAgent(),
-  'create-team': openCreateTeam,
   'export-installation-agents': onExportInstallation,
 }
 </script>
@@ -315,44 +302,23 @@ const switcherEvents = {
       </div>
 
       <div
-        v-else-if="!agents.length && !teamBootstrapSessionId && !showDefaults"
+        v-else-if="!agents.length && !showDefaults"
         class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
-        data-testid="agent-studio-empty-team"
+        data-testid="agent-studio-empty"
       >
-        <template v-if="embedded">
-          <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyCatalogTitle') }}</h2>
-          <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyCatalogDesc') }}</p>
-          <AppButton variant="primary" icon="plus" data-testid="agent-studio-empty-create" @click="openCreateAgent()">
-            {{ t('common.buttons.newAgent') }}
-          </AppButton>
-          <button
-            type="button"
-            data-testid="agent-studio-empty-import"
-            class="text-[12px] text-accent-2 hover:underline"
-            @click="triggerImport"
-          >
-            {{ t('pages.agentStudio.exportImport.import') }}
-          </button>
-        </template>
-        <template v-else>
-          <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyTeamTitle') }}</h2>
-          <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyTeamDesc') }}</p>
-          <AppButton variant="primary" icon="users" data-testid="agent-studio-empty-create-team" @click="openCreateTeam">
-            {{ t('pages.agentStudio.emptyTeamCta') }}
-          </AppButton>
-          <button type="button" class="text-[12px] text-accent-2 hover:underline" @click="openCreateAgent()">
-            {{ t('pages.agentStudio.emptyTeamOrSingle') }}
-          </button>
-          <button
-            type="button"
-            data-testid="agent-studio-empty-import"
-            class="text-[12px] text-accent-2 hover:underline"
-            @click="triggerImport"
-          >
-            {{ t('pages.agentStudio.exportImport.import') }}
-          </button>
-        </template>
-        <!-- Agent 默认配置 stays reachable with no Agents yet (same look as the pinned list item). -->
+        <h2 class="m-0 text-[18px] font-semibold text-txt">{{ t('pages.agentStudio.emptyCatalogTitle') }}</h2>
+        <p class="m-0 max-w-md text-[13px] leading-6 text-txt3">{{ t('pages.agentStudio.emptyCatalogDesc') }}</p>
+        <AppButton variant="primary" icon="plus" data-testid="agent-studio-empty-create" @click="openCreateAgent()">
+          {{ t('common.buttons.newAgent') }}
+        </AppButton>
+        <button
+          type="button"
+          data-testid="agent-studio-empty-import"
+          class="text-[12px] text-accent-2 hover:underline"
+          @click="triggerImport"
+        >
+          {{ t('pages.agentStudio.exportImport.import') }}
+        </button>
         <button
           type="button"
           data-testid="agent-studio-empty-defaults"
@@ -369,20 +335,8 @@ const switcherEvents = {
         :class="showRefreshProgress ? 'opacity-[0.55]' : ''"
         :data-mobile="isMobile"
       >
-      <div v-if="teamBootstrapSessionId" class="flex min-h-0 min-w-0 flex-col">
-        <div v-if="!isMobile" class="toolbar-inline-row flex items-center border-b border-line px-4">
-          <AgentSwitcher :label="t('pages.agentStudio.switcher.choose')" v-bind="switcherProps" v-on="switcherEvents" />
-        </div>
-        <TeamBootstrapPanel
-          class="min-h-0 min-w-0"
-          :session-id="teamBootstrapSessionId"
-          @done="onTeamBootstrapDone"
-          @refresh="onTeamBootstrapRefresh"
-        />
-      </div>
-
       <!-- installation defaults -->
-      <div v-else-if="showDefaults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="studio-defaults-pane">
+      <div v-if="showDefaults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="studio-defaults-pane">
         <div data-test="studio-name-bar" class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4">
           <Icon name="skills" :size="15" class="shrink-0 text-accent-2" />
           <span v-if="isMobile" class="min-w-0 flex-1 truncate text-[13px] font-medium text-txt">{{ t('nav.sharedAgent') }}</span>
@@ -720,17 +674,6 @@ const switcherEvents = {
               <Icon name="plus" :size="14" />
             </button>
             <button
-              v-if="showCreateTeam"
-              type="button"
-              data-test="sidebar-sheet-create-team"
-              class="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded text-txt3 hover:bg-overlay hover:text-txt"
-              :title="t('pages.agentStudio.tree.newTeam')"
-              :aria-label="t('pages.agentStudio.tree.newTeam')"
-              @click="openCreateTeam"
-            >
-              <Icon name="users" :size="14" />
-            </button>
-            <button
               type="button"
               data-test="sidebar-sheet-close"
               class="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded text-txt3 hover:bg-overlay hover:text-txt"
@@ -947,13 +890,6 @@ const switcherEvents = {
       :existing-names="agents.map((a) => a.name)"
       @close="showCreateWizard = false"
       @created="onWizardCreated"
-    />
-
-    <CreateAgentTeamWizard
-      v-if="!embedded"
-      :open="showTeamWizard"
-      @close="showTeamWizard = false"
-      @started="onTeamBootstrapStarted"
     />
 
     <Teleport to="body">

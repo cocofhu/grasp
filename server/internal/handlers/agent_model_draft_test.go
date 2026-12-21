@@ -56,7 +56,7 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 	if saved.ModelBinding != nil {
 		t.Fatal("draft acquired an implicit model binding")
 	}
-	body = []byte(`{"inheritModel":false,"acpBackend":"cursor","modelBinding":{"kind":"platform","credentialId":"old-key"}}`)
+	body = []byte(`{"acpBackend":"cursor","modelBinding":{"kind":"platform","credentialId":"old-key"}}`)
 	if response = call("PUT", body); response.Code != 400 {
 		t.Fatalf("direct binding accepted: %d %s", response.Code, response.Body)
 	}

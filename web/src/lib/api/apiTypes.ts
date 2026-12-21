@@ -102,12 +102,6 @@ export interface AgentCapabilities {
   tools?: string[]
 }
 
-export interface AgentTemplate {
-  id: string
-  embedName: string
-  capabilities?: AgentCapabilities
-}
-
 type ModelConnectionContract = components['schemas']['ModelconfigConnection']
 type ModelConfigurationContract = components['schemas']['ModelconfigConfiguration']
 type ModelCatalogEntry = components['schemas']['ModelconfigCatalogModel']
@@ -150,13 +144,10 @@ export interface AgentIcon {
 }
 
 export interface Agent {
-  inheritModel?: boolean
   modelBinding?: ModelBinding
   /** Missing inherits, null disables injection, and a credential ID binds explicitly. */
   credentialBindings?: Record<string, string | null>
   name: string
-  /** Optional embedded role pack id (e.g. test / preflight); omit for blank. */
-  templateId?: string
   acpBackend: BackendId
   language?: AgentLanguage | ''
   files?: AgentFile[]
@@ -170,8 +161,6 @@ export interface Agent {
 
 /** Installation-wide shared Agent baseline (extend layer; Agent overlays on top). */
 export interface SharedAgentConfig {
-  acpBackend?: BackendId
-  modelBinding?: ModelBinding
   files: AgentFile[]
   mcp: MCPServer[]
   env: Record<string, string>
@@ -255,39 +244,6 @@ export interface InstallationAgentsImportResult {
   created?: string[]
   overwritten?: string[]
   renamed?: Record<string, string>
-}
-
-/** Create Agent Team bootstrap progress (GET/POST /agent-teams/bootstrap). */
-export interface TeamBootstrapEvent {
-  kind: string
-  message: string
-  at: string
-}
-
-export interface TeamBootstrapResource {
-  kind: 'installation' | 'agent'
-  name: string
-  detail?: string
-}
-
-export interface TeamBootstrapSession {
-  id: string
-  status: 'starting' | 'running' | 'ready' | 'failed' | string
-  error?: string
-  prefix?: string
-  agentNames?: string[]
-  events: TeamBootstrapEvent[]
-  resources: TeamBootstrapResource[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface TeamBootstrapRequest {
-  prefix: string
-  modelConfigurationId: string
-  modelConfigurationIds?: string[]
-  mcp?: MCPServer[]
-  env?: Record<string, string>
 }
 
 export type SandboxCapacity = components['schemas']['SandboxCapacity']

@@ -79,7 +79,6 @@ type Handlers struct {
 	PreviewExpose previewexposeapi.Selector
 	// FrameAncestors are the origins allowed to embed application pages.
 	FrameAncestors []string
-	Team           onboardingapi.Team
 	SSHKeys        identityapi.SSHKeys
 	// SSHGateway is nil when the SSH gateway is disabled.
 	SSHGateway *SSHGatewayInfo

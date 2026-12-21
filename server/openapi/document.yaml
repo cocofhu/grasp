@@ -67,6 +67,6 @@ tags:
     description: Installation SSH gateway connection information
 
   - name: onboarding
-    description: First-install Agent team provisioning
+    description: First-install Assistant provisioning
   - name: projects
     description: Account-owned projects, nested task workspaces, repository review and merge

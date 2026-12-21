@@ -13,15 +13,13 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "acpBackend": "",
       "env": {},
       "files": [],
       "layout": {
         "configRoot": "/root/.cursor",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [],
-      "modelBinding": null
+      "mcp": []
     }
   },
   "bad_shared_body": {
@@ -31,15 +29,6 @@
     "body": {
       "code": "invalid_request_body",
       "message": "invalid request body"
-    }
-  },
-  "bad_template": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "request_invalid",
-      "message": "Bad Request"
     }
   },
   "create_agent": {
@@ -55,7 +44,6 @@
           "path": "AGENTS.md"
         }
       ],
-      "inheritModel": false,
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -72,7 +60,6 @@
       "acpBackend": "opencode",
       "env": {},
       "files": null,
-      "inheritModel": false,
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -132,15 +119,13 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "acpBackend": "",
       "env": {},
       "files": [],
       "layout": {
         "configRoot": "/root/.cursor",
         "workspaceDir": "/root/workspace"
       },
-      "mcp": [],
-      "modelBinding": null
+      "mcp": []
     }
   },
   "list_after_delete": {
@@ -152,7 +137,6 @@
         "acpBackend": "opencode",
         "env": {},
         "files": null,
-        "inheritModel": false,
         "layout": {
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
@@ -262,7 +246,6 @@
           "path": "AGENTS.md"
         }
       ],
-      "inheritModel": false,
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -284,7 +267,6 @@
           "path": "AGENTS.md"
         }
       ],
-      "inheritModel": false,
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -298,7 +280,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "acpBackend": "",
       "env": {
         "EDITOR": "example"
       },
@@ -317,8 +298,7 @@
           "command": "mcp-local",
           "name": "local"
         }
-      ],
-      "modelBinding": null
+      ]
     }
   },
   "read_shared_unavailable": {
@@ -357,7 +337,6 @@
           "path": "AGENTS.md"
         }
       ],
-      "inheritModel": false,
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -400,7 +379,6 @@
           "path": "AGENTS.md"
         }
       ],
-      "inheritModel": false,
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -409,61 +387,11 @@
       "name": "reviewer"
     }
   },
-  "role_templates": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "items": [
-        {
-          "capabilities": {
-            "tools": [
-              "ask_question",
-              "set_artifact_preview",
-              "set_preview"
-            ]
-          },
-          "embedName": "ClarifyAgent",
-          "id": "clarify",
-          "roleLabelZh": "需求澄清"
-        },
-        {
-          "capabilities": {
-            "tools": [
-              "set_preview"
-            ]
-          },
-          "embedName": "ImplementAgent",
-          "id": "implement",
-          "roleLabelZh": "实现"
-        },
-        {
-          "capabilities": {
-            "tools": [
-              "set_preview"
-            ]
-          },
-          "embedName": "TestReviewAgent",
-          "id": "test_review",
-          "roleLabelZh": "测试评审"
-        },
-        {
-          "capabilities": {
-            "tools": []
-          },
-          "embedName": "DeliverAgent",
-          "id": "deliver",
-          "roleLabelZh": "交付"
-        }
-      ]
-    }
-  },
   "save_shared": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "acpBackend": "",
       "env": {
         "EDITOR": "example"
       },
@@ -482,8 +410,7 @@
           "command": "mcp-local",
           "name": "local"
         }
-      ],
-      "modelBinding": null
+      ]
     }
   },
   "save_shared_unavailable": {
@@ -500,7 +427,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "acpBackend": "",
       "env": {
         "EDITOR": "example"
       },
@@ -519,8 +445,7 @@
           "command": "mcp-local",
           "name": "local"
         }
-      ],
-      "modelBinding": null
+      ]
     }
   },
   "sorted_agents": {
@@ -532,7 +457,6 @@
         "acpBackend": "opencode",
         "env": {},
         "files": null,
-        "inheritModel": false,
         "layout": {
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
@@ -549,7 +473,6 @@
             "path": "AGENTS.md"
           }
         ],
-        "inheritModel": false,
         "layout": {
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"

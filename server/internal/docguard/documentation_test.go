@@ -146,7 +146,7 @@ func addUnlistedDocuments(repo fs.FS, dir string, files map[string]*moduleEntry)
 		}
 		if entry.IsDir() {
 			switch entry.Name() {
-			case "node_modules", "testdata", "vendor", "team_embed", "locales":
+			case "node_modules", "testdata", "vendor", "locales":
 				return fs.SkipDir
 			}
 			if strings.HasPrefix(entry.Name(), ".") {

@@ -67,7 +67,7 @@ test('Agent 默认配置 is the first item of the Agent list and opens in the sa
   await expect(page.getByTestId('agent-switcher-panel')).toBeHidden()
   await expect(page.getByTestId('installation-shared-agent-panel')).toBeVisible()
   await expect(page.getByTestId('shared-agent-subtab-mcp')).toContainText('MCP')
-  await expect(page.locator('[data-testid^="shared-agent-subtab-"]')).toHaveCount(4)
+  await expect(page.locator('[data-testid^="shared-agent-subtab-"]')).toHaveCount(3)
   await expect(page.getByTestId('shared-agent-subtab-git')).toHaveCount(0)
   await expect(page.getByTestId('shared-agent-subtab-model')).toHaveCount(0)
   // Still Agent Studio: the same switcher lists the Agents.
@@ -120,7 +120,7 @@ test('with no Agents the empty state still opens Agent 默认配置, and the old
   await routeApi(page, '**/api/installation/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
   await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents')}`)
   await dismissOnboardingIfOpen(page)
-  await expect(page.getByTestId('agent-studio-empty-team')).toBeVisible()
+  await expect(page.getByTestId('agent-studio-empty')).toBeVisible()
   await page.getByTestId('agent-studio-empty-defaults').click()
   await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
   // Only the pinned item in the list; no "暂无工作区" copy under it.
@@ -132,5 +132,5 @@ test('with no Agents the empty state still opens Agent 默认配置, and the old
   await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
   await dismissOnboardingIfOpen(page)
   await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
-  await expect(page.getByTestId('agent-studio-empty-team')).toHaveCount(0)
+  await expect(page.getByTestId('agent-studio-empty')).toHaveCount(0)
 })

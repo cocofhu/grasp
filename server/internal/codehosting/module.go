@@ -29,7 +29,7 @@ func newRegistry() *api.Registry {
 	return registry
 }
 
-// Builtins exposes the configured code hosts for repository and delivery use.
+// Builtins exposes the configured code hosts for repository credentials.
 func Builtins() api.Providers { return builtins }
 
 // CredentialOrigin applies the selected host's default to an empty value.

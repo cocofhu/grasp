@@ -12,70 +12,35 @@ const mocks = vi.hoisted(() => ({ getSharedAgentConfig: vi.fn(), listCredentials
 vi.mock('@/lib/api/api', () => ({ api: mocks }))
 const binding = { kind: 'configuration' as const, configurationId: 'local-model' }
 const model = { id: 'local-model', name: 'Local Cursor', backend: 'cursor', state: 'active', binding: { kind: 'platform', credentialId: 'key' } }
-const defaults = { files: [], mcp: [], env: {}, layout: {}, modelBinding: binding }
-function setup(overrides = {}, inheritance = true) {
-  const draft = reactive(toDraft({ name: 'a', inheritModel: false, acpBackend: 'cursor', modelBinding: binding, ...overrides }))
-  const wrapper = mount(AgentRuntimeBindings, { props: { draft, inheritance }, global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })], stubs: { RouterLink: { template: '<a><slot /></a>' }, Teleport: true } } })
+function setup(overrides = {}) {
+  const draft = reactive(toDraft({ name: 'a', acpBackend: 'cursor', modelBinding: binding, ...overrides }))
+  const wrapper = mount(AgentRuntimeBindings, { props: { draft }, global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })], stubs: { RouterLink: { template: '<a><slot /></a>' }, Teleport: true } } })
   return { wrapper, draft }
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.getSharedAgentConfig.mockResolvedValue(defaults)
   mocks.listCredentials.mockResolvedValue({ items: [{ id: 'key', name: 'Cursor key', purpose: 'tool_auth', toolId: 'cursor', configured: true }] })
   mocks.listModelConfigurations.mockResolvedValue({ items: [model] })
   mocks.listModelConnections.mockResolvedValue({ items: [] })
   mocks.listToolCapabilities.mockResolvedValue({ items: [] })
 })
-describe('explicit default binding choices', () => {
-  it('respects an explicitly disabled model inheritance and renders no Git controls', async () => {
-    const { wrapper } = setup(); await flushPromises()
-    expect(wrapper.get('[data-testid="agent-inherit-model"]').attributes('aria-checked')).toBe('false')
-    for (const id of ['agent-inherit-git', 'default-model-reset', 'git-credential-add', 'agent-git-credential-picker']) expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
-    expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([true]); wrapper.unmount()
-  })
-  it('uses the default model without selection controls and restores the local model when inheritance is off', async () => {
-    const { wrapper, draft } = setup({ inheritModel: true }); await flushPromises()
-    expect(wrapper.get('[data-testid="model-binding-inherited-summary"]').text()).toContain('Local Cursor')
-    expect(wrapper.find('[data-testid="model-binding-configuration-select"]').exists()).toBe(false)
+describe('Agent model binding', () => {
+  it('edits the saved configuration without reading installation settings', async () => {
+    const { wrapper, draft } = setup()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="model-binding-configuration-select"]').text()).toContain(model.name)
     expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([true])
-    expect(draft.modelBinding).toEqual(binding)
-    await wrapper.get('[data-testid="agent-inherit-model"]').trigger('click')
-    expect(wrapper.find('[data-testid="model-binding-configuration-select"]').exists()).toBe(true)
-    expect(fromDraft(draft)).toMatchObject({ inheritModel: false, modelBinding: binding })
-    expect(fromDraft(draft)).not.toHaveProperty('gitBindings'); wrapper.unmount()
-  })
-  it('blocks a missing default model instead of using the available local selection', async () => {
-    mocks.getSharedAgentConfig.mockResolvedValue({ ...defaults, modelBinding: undefined })
-    const { wrapper, draft } = setup({ inheritModel: true }); await flushPromises()
-    expect(wrapper.text()).toContain('请先在默认配置中选择模型')
-    expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([false])
-    expect(draft.modelBinding).toEqual(binding)
-    expect(wrapper.find('[data-testid="model-binding-configuration-select"]').exists()).toBe(false); wrapper.unmount()
-  })
-  it('blocks failed default loading and retries', async () => {
-    mocks.getSharedAgentConfig.mockRejectedValueOnce(new Error('offline'))
-    const { wrapper } = setup({ inheritModel: true }); await flushPromises()
-    expect(wrapper.text()).toContain('默认配置不可用')
-    expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([false])
-    await wrapper.get('[role="status"] button').trigger('click'); await flushPromises()
-    expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([true]); wrapper.unmount()
-  })
-  it('reports a revoked inherited model and never falls back to the local model', async () => {
-    mocks.getSharedAgentConfig.mockResolvedValue({ ...defaults, modelBinding: { kind: 'configuration', configurationId: 'deleted' } })
-    const { wrapper, draft } = setup({ inheritModel: true }); await flushPromises()
-    expect(wrapper.get('[data-testid="model-binding-problem"]').text()).toContain('不存在或已停用')
-    expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([false])
-    expect(fromDraft(draft).modelBinding).toEqual(binding); wrapper.unmount()
-  })
-  it('allows defaults to clear the model', async () => {
-    const { wrapper, draft } = setup({}, false); await flushPromises()
     expect(mocks.getSharedAgentConfig).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="agent-inherit-model"]').exists()).toBe(false)
-    const reset = wrapper.get('[data-testid="default-model-reset"]')
-    expect(reset.element.parentElement?.querySelector(':scope > h3')).toBeTruthy()
-    expect(reset.element.parentElement?.nextElementSibling?.matches('[data-testid="model-binding-editor"]')).toBe(true)
-    await reset.trigger('click')
-    expect(draft.modelBinding).toBeUndefined()
-    expect(wrapper.find('[data-testid="default-model-reset"]').exists()).toBe(false); wrapper.unmount()
+    expect(fromDraft(draft).modelBinding).toEqual(binding)
+    expect(fromDraft(draft)).not.toHaveProperty('inheritModel')
+    wrapper.unmount()
+  })
+  it.each([undefined, { kind: 'configuration', configurationId: 'removed' }])('keeps an unavailable selection invalid (%s)', async modelBinding => {
+    const { wrapper, draft } = setup({ modelBinding })
+    await flushPromises()
+    expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([false])
+    expect(draft.modelBinding).toEqual(modelBinding)
+    expect(mocks.getSharedAgentConfig).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

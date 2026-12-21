@@ -21,7 +21,6 @@ export type DraftMCP = {
 }
 export type DraftFile = { path: string; content: string }
 export type AgentStudioDraft = {
-  inheritModel?: boolean
   modelBinding?: ModelBinding
   name: string
   credentialBindings?: Record<string, string | null>
@@ -94,7 +93,6 @@ function cloneCapabilities(c: AgentCapabilities): AgentCapabilities {
 
 export function toDraft(a: Agent): AgentStudioDraft {
   return {
-    inheritModel: a.inheritModel ?? true,
     ...(a.modelBinding ? { modelBinding: JSON.parse(JSON.stringify(a.modelBinding)) as ModelBinding } : {}),
     name: a.name,
     ...(a.credentialBindings ? { credentialBindings: { ...a.credentialBindings } } : {}),
@@ -114,8 +112,7 @@ export function toDraft(a: Agent): AgentStudioDraft {
 
 export function fromDraftRaw(d: AgentStudioDraft): Agent {
   return {
-    ...(d.inheritModel !== undefined ? { inheritModel: d.inheritModel } : {}),
-    ...(d.modelBinding && (!d.inheritModel || d.modelBinding.configurationId?.trim()) ? { modelBinding: JSON.parse(JSON.stringify(d.modelBinding)) as ModelBinding } : {}),
+    ...(d.modelBinding?.configurationId?.trim() ? { modelBinding: JSON.parse(JSON.stringify(d.modelBinding)) as ModelBinding } : {}),
     name: d.name,
     ...(d.credentialBindings !== undefined ? { credentialBindings: Object.fromEntries(Object.entries(d.credentialBindings).filter(([key]) => !GIT_AUTH_ENV_KEYS.has(key) && !isSecretEnvKey(key))) } : {}),
     acpBackend: d.acpBackend || 'cursor',

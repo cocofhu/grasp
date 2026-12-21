@@ -1,18 +1,16 @@
 package handlers
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
 )
 
 // BootstrapOnboarding handles POST /api/installation/bootstrap-onboarding.
-// Validate model and template selections before provisioning any Agents.
+// Validate the selected model before provisioning the default Assistant.
 func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	if h.Onboarding == nil {
 		writeError(c, apperr.New(http.StatusInternalServerError, apperr.OnboardingUnavailable, "onboarding unavailable", nil))
@@ -25,15 +23,9 @@ func (h *Handlers) BootstrapOnboarding(c *gin.Context) {
 	}
 	result, err := h.Onboarding.Bootstrap(req)
 	if err != nil {
-		switch {
-		case errors.Is(err, onboardingapi.ErrOnboardingModelRequired),
-			errors.Is(err, profile.ErrInvalidAgentName),
-			errors.Is(err, profile.ErrInvalidAcpBackend),
-			errors.Is(err, onboardingapi.ErrOnboardingInvalidTeam):
-			writeErrorStatus(c, http.StatusBadRequest, err)
-		case isSecretsKeyErr(err):
+		if isSecretsKeyErr(err) {
 			writeSecretsKeyErr(c, err)
-		default:
+		} else {
 			writeErrorStatus(c, http.StatusBadRequest, err)
 		}
 		return

@@ -1132,69 +1132,13 @@ schemas:
       modelConfigurationIds: {type: array, items: {type: string}}
       language: {type: string}
       region: {type: string}
-      agents:
-        type: array
-        items:
-          type: object
-          required: [templateId]
-          properties:
-            templateId: {type: string}
-            name: {type: string}
-            modelConfigurationId: {type: string}
-            modelConfigurationIds: {type: array, items: {type: string}}
 
   OnboardingBootstrapResult:
     type: object
-    required: [agentIds, defaultAgentId]
+    required: [defaultAgentId]
     properties:
-      agentIds: {type: array, items: {type: string}}
       defaultAgentId: {type: string}
       defaultAgentLanguageKept: {type: boolean}
-  TeamBootstrapRequest:
-    type: object
-    required: [prefix, modelConfigurationId]
-    properties:
-      prefix: {type: string}
-      modelConfigurationId: {type: string}
-      modelConfigurationIds: {type: array, items: {type: string}}
-      region: {type: string}
-      mcp: {type: array, items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}}
-      env:
-        type: object
-        additionalProperties: {type: string}
-
-  TeamBootstrapSession:
-    type: object
-    required: [id, status, events, resources, createdAt, updatedAt]
-    properties:
-      id: {type: string}
-      status: {type: string, enum: [starting, running, ready, failed]}
-      error: {type: string}
-      prefix: {type: string}
-      agentNames: {type: array, items: {type: string}}
-      events:
-        type: array
-        nullable: true
-        items:
-          type: object
-          required: [kind, message, at]
-          properties:
-            kind: {type: string}
-            message: {type: string}
-            at: {type: string, format: date-time}
-      resources:
-        type: array
-        nullable: true
-        items:
-          type: object
-          required: [kind, name]
-          properties:
-            kind: {type: string, enum: [installation, agent]}
-            name: {type: string}
-            detail: {type: string}
-      createdAt: {type: string, format: date-time}
-      updatedAt: {type: string, format: date-time}
-
   AgentCatalogMCPServer:
     type: object
     required: [name]
@@ -1245,10 +1189,9 @@ schemas:
       allConfigurations: {type: boolean}
   AgentCatalogAgent:
     type: object
-    required: [name, inheritModel, acpBackend, files, mcp, env, layout]
+    required: [name, acpBackend, files, mcp, env, layout]
     properties:
       name: {type: string}
-      inheritModel: {type: boolean}
       modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
       credentialBindings:
         type: object
@@ -1273,8 +1216,6 @@ schemas:
     type: object
     nullable: true
     properties:
-      acpBackend: {type: string}
-      modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
       files:
         type: array
         nullable: true
@@ -1290,10 +1231,8 @@ schemas:
       layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
   AgentCatalogSharedSettings:
     type: object
-    required: [acpBackend, modelBinding, files, mcp, env, layout]
+    required: [files, mcp, env, layout]
     properties:
-      acpBackend: {type: string}
-      modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
       files:
         type: array
         items: {$ref: '#/components/schemas/AgentCatalogFile'}
@@ -1309,7 +1248,8 @@ schemas:
       - {$ref: '#/components/schemas/AgentCatalogSharedInput'}
       - type: object
         properties:
-          inheritModel: {type: boolean, default: true}
+          acpBackend: {type: string}
+          modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
           credentialBindings:
             type: object
             additionalProperties: {type: string, nullable: true}
@@ -1324,21 +1264,12 @@ schemas:
         required: [name]
         properties:
           name: {type: string}
-          templateId: {type: string}
   AgentCatalogSaveResult:
     type: object
     required: [status, language]
     properties:
       status: {type: string, enum: [saved]}
       language: {type: string}
-  AgentCatalogRoleTemplate:
-    type: object
-    required: [id, embedName, roleLabelZh]
-    properties:
-      id: {type: string}
-      embedName: {type: string}
-      roleLabelZh: {type: string}
-      capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
   AgentCatalogRevision:
     type: object
     required: [sha, createdAt, author, source, reason, changes]

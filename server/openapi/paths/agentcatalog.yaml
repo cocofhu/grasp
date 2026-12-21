@@ -215,27 +215,6 @@
       '500': {$ref: '#/components/responses/AgentCatalogFailure'}
       '503': {$ref: '#/components/responses/AgentCatalogDraining'}
 
-/agent-teams/templates:
-  get:
-    operationId: listAgentTeamTemplates
-    tags: [agentcatalog]
-    summary: List built-in Agent role templates
-    security: [{InstallationSession: []}]
-    responses:
-      '200':
-        description: Agent templates and their declared capabilities.
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [items]
-              properties:
-                items:
-                  type: array
-                  items: {$ref: '#/components/schemas/AgentCatalogRoleTemplate'}
-      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
-
 /mcp-presets:
   get:
     operationId: listMCPPresets

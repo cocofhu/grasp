@@ -70,14 +70,3 @@ func ModelIndependentEnv(env map[string]string) map[string]string {
 	delete(out, EnvACPBridgeServiceTier)
 	return out
 }
-
-// ApplyInheritedModelEnv makes the default model's CLI site travel with its
-// authorization. Local site settings remain stored for switching inheritance off.
-func ApplyInheritedModelEnv(env, shared map[string]string) {
-	for _, key := range []string{EnvCodeBuddyRegion, EnvTraeRegion, EnvCodeBuddyInternet, EnvCodeBuddyBaseURL, EnvTraeCLIHost} {
-		delete(env, key)
-		if value, exists := shared[key]; exists {
-			env[key] = value
-		}
-	}
-}

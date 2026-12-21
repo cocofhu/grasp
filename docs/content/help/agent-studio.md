@@ -7,12 +7,11 @@ order: 35
 keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环境变量, 能力, capabilities, 导入, 导出, ZIP, 团队]
 ---
 
-在「设置 → 智能体」进入 Agent Studio。列表顶部的默认配置提供可继承的模型组、MCP 和共享技能。参见[模型组与智能体](/help/agents-models/)。
+在「设置 → 智能体」进入 Agent Studio。列表顶部的默认配置用于共享文件、MCP 和环境变量。每个 Agent 单独设置模型组。参见[模型组与智能体](/help/agents-models/)。
 
 ## 新建 Agent 或团队 {#create}
 
 - **新建 Agent** 建立一个可配置角色、模型、服务和工具权限的助手。
-- **创建 Agent 团队** 使用预置模板一次创建需求澄清、实现、测试评审、交付四位助手。可以分别编辑规则和权限，再在不同会话中选择。
 
 ## 工作目录：规则与 skill {#files}
 
@@ -47,4 +46,3 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 - **单个 Agent** 导出为 ZIP，根目录包含 `agent.json` 与工作目录。仅导出已保存版本，存在未保存修改时会先提示。
 - **平台 Agent 包**一次导出全部 Agent。导出包内含环境变量，下载前会弹出确认，请仅分发给可信接收方。
 - **导入**时若遇到同名 Agent，可选择覆盖、重命名导入（按 `name_v2` 规则）或取消。任一步骤失败都会整次回滚，不留半成品。
-- 仓库内置四个预置角色，在仓库根目录执行 `./agents/pack.sh` 生成 ZIP（英文版加 `--lang en`）后导入，再在 Studio 中指定编码工具与模型组。

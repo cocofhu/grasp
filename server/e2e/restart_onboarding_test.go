@@ -121,7 +121,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	want := []string{
 		"POST /api/installation/credentials", "POST /api/installation/model-connections",
 		"POST /api/installation/model-configurations", "POST /api/installation/bootstrap-onboarding",
-		"GET /api/agents/Implement",
+		"GET /api/agents/Assistant",
 	}
 	var actual []string
 	for i, request := range seen {
@@ -136,7 +136,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for _, key := range []string{"apiKey", "openCodeProvider", "openCodeModel", "aiCredentialId", "openCodeCredentialId"} {
+			for _, key := range []string{"agents", "apiKey", "openCodeProvider", "openCodeModel", "aiCredentialId", "openCodeCredentialId"} {
 				if _, exists := body[key]; exists {
 					t.Errorf("request %d still sends removed field %s", i, key)
 				}
@@ -161,21 +161,23 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	if connection.Protocol != modelrouting.ProtocolChat || connection.ProviderID != "deepseek" || connection.BaseURL != "https://api.deepseek.com/v1" || connection.Auth.Scheme != "bearer" || len(connection.Models) != 1 || connection.Models[0].ID != model {
 		t.Fatal("fixture did not persist the explicit DeepSeek Chat service")
 	}
-	for _, name := range []string{"Clarify", "Implement"} {
-		agent, ok := agents.Get(name)
-		if !ok || agent.ModelBinding == nil {
-			t.Fatalf("Agent %s was not configured", name)
-		}
-		if agent.ModelBinding.Kind != "configuration" || agent.ModelBinding.ConfigurationID != configuration.ID {
-			t.Fatalf("Agent %s does not reference the saved configuration", name)
-		}
-		resolved, err := connections.ResolveConfiguration(string(agent.AcpBackend), *agent.ModelBinding)
-		if err != nil || resolved.Secret != secret || resolved.CredentialID != connection.CredentialID {
-			t.Fatalf("Agent %s model credential could not be resolved", name)
-		}
-		encoded, err := json.Marshal([]any{configuration, connection, agent, shared.Get(), resolved})
-		if err != nil || bytes.Contains(encoded, []byte(secret)) {
-			t.Fatal("saved model, Agent or resolved JSON exposed the model secret")
-		}
+	if len(agents.List()) != 1 {
+		t.Fatalf("expected just the Assistant, got %d agents", len(agents.List()))
+	}
+	name := "Assistant"
+	agent, ok := agents.Get(name)
+	if !ok || agent.ModelBinding == nil {
+		t.Fatalf("Agent %s was not configured", name)
+	}
+	if agent.ModelBinding.Kind != "configuration" || agent.ModelBinding.ConfigurationID != configuration.ID {
+		t.Fatalf("Agent %s does not reference the saved configuration", name)
+	}
+	resolved, err := connections.ResolveConfiguration(string(agent.AcpBackend), *agent.ModelBinding)
+	if err != nil || resolved.Secret != secret || resolved.CredentialID != connection.CredentialID {
+		t.Fatalf("Agent %s model credential could not be resolved", name)
+	}
+	encoded, err := json.Marshal([]any{configuration, connection, agent, shared.Get(), resolved})
+	if err != nil || bytes.Contains(encoded, []byte(secret)) {
+		t.Fatal("saved model, Agent or resolved JSON exposed the model secret")
 	}
 }

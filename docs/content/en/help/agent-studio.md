@@ -7,12 +7,11 @@ order: 35
 keywords: [Agent Studio, agents, AGENTS.md, skill, skills, MCP, mcp.json, environment variables, capabilities, import, export, ZIP, team]
 ---
 
-Open Settings → Agent Studio to manage agents. The defaults entry provides inheritable model groups, MCP servers and skills. See [Model groups and agents](/en/help/agents-models/).
+Open Settings → Agent Studio to manage agents. The shared settings at the top of the list cover files, MCP servers and environment variables. Each agent has its own model groups. See [Model groups and agents](/en/help/agents-models/).
 
 ## Create an agent or a team {#create}
 
 - **New agent** lets you configure a role, models, services and tool grants.
-- **Create agent team** creates four agents from templates for clarification, implementation, test review and delivery. Edit their instructions and grants individually and choose them in different chats.
 
 ## Working directory: rules and skills {#files}
 
@@ -47,4 +46,3 @@ After adding `grasp-tool`, select only the tools the agent needs. An empty grant
 - **A single agent** exports as a ZIP with `agent.json` and the working directory at its root. Only the saved revision is exported; unsaved changes trigger a prompt first.
 - **The installation agent bundle** exports every agent at once. Because it includes environment variables, a confirmation dialog appears before download; share it only with trusted recipients.
 - **On import**, name collisions offer overwrite, rename (following the `name_v2` convention), or cancel. Any failure rolls back the entire import.
-- The repository ships four preset roles. Run `./agents/pack.sh --lang en` in the repository root to generate their English ZIPs (omit `--lang en` for Chinese), import them, and assign a coding tool and model group in Studio.

@@ -320,62 +320,23 @@ func TestAgentEndpoints(t *testing.T) {
 		t.Fatalf("create bad: %d", w.Code)
 	}
 	// Create no name.
-	if w := h.do("POST", "/api/agents", map[string]any{"inheritModel": false, "acpBackend": "cursor", "name": ""}); w.Code != 400 {
+	if w := h.do("POST", "/api/agents", map[string]any{"acpBackend": "cursor", "name": ""}); w.Code != 400 {
 		t.Fatalf("create no name: %d", w.Code)
 	}
 	// Create ok.
-	if w := h.do("POST", "/api/agents", map[string]any{"inheritModel": false, "acpBackend": "cursor", "name": "a1"}); w.Code != 201 {
+	if w := h.do("POST", "/api/agents", map[string]any{"acpBackend": "cursor", "name": "a1"}); w.Code != 201 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
 	// Conflict.
-	if w := h.do("POST", "/api/agents", map[string]any{"inheritModel": false, "acpBackend": "cursor", "name": "a1"}); w.Code != 409 {
+	if w := h.do("POST", "/api/agents", map[string]any{"acpBackend": "cursor", "name": "a1"}); w.Code != 409 {
 		t.Fatalf("conflict: %d", w.Code)
 	}
-	// optional templateId copies a built-in Agent's workspace and capabilities
-	if w := h.do("POST", "/api/agents", map[string]any{
-		"name": "qa-test", "templateId": "test_review", "inheritModel": false, "acpBackend": "cursor",
-	}); w.Code != 201 {
-		t.Fatalf("create test_review template: %d %s", w.Code, w.Body)
+	// A removed template selector cannot inject instructions or grant tools.
+	if w := h.do("POST", "/api/agents", map[string]any{"name": "plain", "acpBackend": "cursor", "templateId": "test_review"}); w.Code != http.StatusCreated {
+		t.Fatalf("create Agent: %d %s", w.Code, w.Body)
 	}
-	if w := h.do("GET", "/api/agents/qa-test", nil); w.Code != 200 {
-		t.Fatalf("get qa-test: %d", w.Code)
-	} else {
-		var body map[string]any
-		_ = json.Unmarshal(w.Body.Bytes(), &body)
-		files, _ := body["files"].([]any)
-		if len(files) == 0 {
-			t.Fatal("qa-test should have template files")
-		}
-		if body["capabilities"] == nil {
-			t.Fatal("qa-test should inherit template capabilities")
-		}
-	}
-	if w := h.do("POST", "/api/agents", map[string]any{"inheritModel": false, "acpBackend": "cursor",
-		"name": "bad-tpl", "templateId": "nope",
-	}); w.Code != 400 {
-		t.Fatalf("unknown templateId: %d", w.Code)
-	}
-	// Blank regression: no templateId still works
-	if w := h.do("POST", "/api/agents", map[string]any{"inheritModel": false, "acpBackend": "cursor", "name": "blank-ok"}); w.Code != 201 {
-		t.Fatalf("blank create: %d %s", w.Code, w.Body)
-	}
-	// Templates list exposes the four built-in Agents
-	if w := h.do("GET", "/api/agent-teams/templates", nil); w.Code != 200 {
-		t.Fatalf("templates: %d", w.Code)
-	} else {
-		var body struct {
-			Items []struct {
-				ID string `json:"id"`
-			} `json:"items"`
-		}
-		_ = json.Unmarshal(w.Body.Bytes(), &body)
-		var ids []string
-		for _, it := range body.Items {
-			ids = append(ids, it.ID)
-		}
-		if strings.Join(ids, ",") != "clarify,implement,test_review,deliver" {
-			t.Fatalf("templates = %v", ids)
-		}
+	if a, ok := h.agents.Get("plain"); !ok || len(a.Files) != 0 || len(a.MCP) != 0 || a.Capabilities != nil {
+		t.Fatalf("unexpected grants: %+v", a)
 	}
 	if w := h.do("GET", "/api/agents/a1", nil); w.Code != 200 {
 		t.Fatalf("get: %d", w.Code)
@@ -384,7 +345,7 @@ func TestAgentEndpoints(t *testing.T) {
 		t.Fatalf("get missing: %d", w.Code)
 	}
 	// Save (PUT).
-	if w := h.do("PUT", "/api/agents/a1", map[string]any{"inheritModel": false, "acpBackend": "cursor", "name": "a1"}); w.Code != 200 {
+	if w := h.do("PUT", "/api/agents/a1", map[string]any{"acpBackend": "cursor", "name": "a1"}); w.Code != 200 {
 		t.Fatalf("save: %d", w.Code)
 	}
 	if w := h.do("PUT", "/api/agents/a1", "bad"); w.Code != 400 {

@@ -267,7 +267,6 @@
       "steps": {
         "prefs": "Preferences",
         "model": "Configure coding tool",
-        "team": "Team",
         "done": "Done",
         "credentials": "Configure credentials",
         "summary": "Review"
@@ -279,95 +278,32 @@
         "themeDark": "Dark",
         "themeLight": "Light"
       },
-      "acp": {
-        "region": "Region"
-      },
-      "team": {
-        "meta": "Select a model group for each agent.",
-        "loading": "Loading template capabilities…",
-        "loadError": "Could not load template capabilities. You can still create the default team.",
-        "retry": "Retry",
-        "required": "Required",
-        "interactionClarify": "Multi-turn chat",
-        "interactionAuto": "Runs on its own",
-        "preview": "App preview",
-        "noPreview": "No preview",
-        "nameLabel": "Name",
-        "namePlaceholder": "Agent name",
-        "modelLabel": "Model group",
-        "foot": "All four are created. Names are locked and cannot be deleted or renamed on the Agents page.",
-        "toastFixNames": "Fix the Agent names first",
-        "nameIssues": {
-          "required": "Enter a name",
-          "invalid": "No spaces, slashes or punctuation",
-          "duplicate": "Duplicates another Agent's name"
-        },
-        "templates": {
-          "clarify": {
-            "title": "Clarify",
-            "desc": "Clarifies the need with you and writes the plan."
-          },
-          "implement": {
-            "title": "Implement",
-            "desc": "Implements and tests the plan, pushes the branch."
-          },
-          "test_review": {
-            "title": "Test & review",
-            "desc": "Run tests and review code, then report findings and suggestions."
-          },
-          "deliver": {
-            "title": "Deliver",
-            "desc": "Check branch differences and help prepare a pull request."
-          }
-        },
-        "schemaNames": {
-          "clarified_requirement": "Requirement spec",
-          "plan": "Plan",
-          "research": "Research",
-          "root_cause": "Root cause",
-          "page": "Page",
-          "implementation_result": "Implementation result",
-          "test_result": "Test result",
-          "review": "Review verdict",
-          "merge_request": "Merge request"
-        },
-        "stage": "Stage {n}",
-        "listSep": ", ",
-        "moreWrites": "+{n} optional"
-      },
       "success": {
         "title": "Setup ready",
-        "desc": "Your settings are saved and your agents are ready.",
-        "limit": "No repository selected. You can add one later.",
-        "preview": "The shared Agent includes the browser tool by default; adjust it in the MCP tab.",
-        "created": "Created",
-        "written": "Configuration written",
+        "desc": "Assistant is ready.",
+        "preview": "Browser tools are enabled. Manage them in the MCP tab of shared settings.",
+        "created": "Agent",
+        "written": "Tools",
         "startChat": "Start a chat",
         "startChatHint": "Pick a project and send your first message.",
         "editAgents": "Manage agents",
         "editAgentsHint": "Edit instructions, models and tools."
       },
-      "toastOk": "Team created",
+      "toastOk": "Assistant is ready",
       "toastErr": "Bootstrap failed",
-      "railSub": "Set up your model, repository and agents.",
+      "railSub": "Set up a coding tool and model for Assistant.",
       "railFoot": "You can change all of this later.",
       "stepOf": "Step {n} of {total}",
       "railDesc": {
-        "prefs": "Language, theme, previews",
-        "model": "Coding tool, credential, and model",
-        "key": "Model and key",
-        "git": "Signature and repository",
-        "gitCredentials": "Connect GitHub, GitLab, or SSH",
-        "team": "Agents to create",
-        "done": "Start your first chat",
+        "prefs": "Language and theme",
         "credentials": "Connect a coding tool or API account",
-        "summary": "Check agents and repository"
+        "model": "Choose a tool and model",
+        "summary": "Review Assistant settings",
+        "done": "Start a conversation"
       },
-      "prefsMeta": "Interface language and theme, plus the preview abilities Agents get.",
+      "prefsMeta": "Choose your language and theme.",
       "defaultAgent": {
-        "emptyShort": "Independent chats",
-        "languageKept": "Assistant kept its existing settings. To change its language, review the language and AGENTS.md in Agent Studio.",
-        "description": "Assistant uses the selected model and language for new chats."
+        "languageKept": "Assistant kept its existing settings. To change its language, review the language and AGENTS.md in Agent Studio."
       },
       "toolSetup": {
         "title": "Configure coding tool",
@@ -381,9 +317,10 @@
         "required": "Configure at least one usable coding-tool credential or API account first."
       },
       "summary": {
-        "summary": "Will write",
-        "agentsWithDefault": "{n} + Assistant",
-        "meta": "Review your repository, credentials and agents."
+        "summary": "Settings",
+        "agent": "Agent",
+        "model": "Coding tool configuration",
+        "meta": "Confirm these settings to start a conversation with Assistant."
       }
     },
     "tokenByModel": {
@@ -479,7 +416,7 @@
       "colStatus": "Status",
       "colUpdated": "Updated",
       "sharedAgent": {
-        "extendHint": "Installation sessions overlay Agent settings on shared files, MCP and environment variables. Each Agent separately opts into model and Git defaults.",
+        "extendHint": "Files, MCP servers and environment variables are shared. Each Agent can override matching entries and selects its own model groups.",
         "discard": "Discard"
       },
       "credentials": {
@@ -861,10 +798,6 @@
         "site": "Service region"
       },
       "errorPrefix": "Error:",
-      "emptyTeamTitle": "Launch a full team from one entry",
-      "emptyTeamDesc": "Fill in a team name and runtime config to create 4 engineer agents from the reference roster.",
-      "emptyTeamCta": "Create Agent team",
-      "emptyTeamOrSingle": "or create a single Agent",
       "emptyCatalogTitle": "No agents yet",
       "emptyCatalogDesc": "Create an Agent or import one from a file.",
       "unsaved": "Unsaved",
@@ -881,12 +814,10 @@
         "choose": "Choose an agent"
       },
       "tree": {
-        "newTeam": "Create Agent team",
         "moreActions": "More actions",
         "title": "Agents",
         "searchPlaceholder": "Search agents",
         "empty": "No agents yet. Create or import an agent.",
-        "lockedHint": "Built-in agents cannot be renamed or removed.",
         "contextRename": "Rename",
         "contextDelete": "Delete",
         "noSelection": "No agent selected."
@@ -1138,60 +1069,6 @@
       "configPaths": {
         "root": "(root)"
       },
-      "teamWizard": {
-        "title": "Create Agent team",
-        "headSub": "Team name + runtime config → create engineer agents from the reference roster",
-        "confirmStart": "Confirm and create",
-        "submitting": "Submitting",
-        "previewLine": "Team: {team} · {n} engineers",
-        "steps": {
-          "team": "Team info",
-          "mcp": "MCP",
-          "env": "Env vars",
-          "review": "Confirm"
-        },
-        "team": {
-          "meta": "Set the team name and naming prefix; engineers are created from the reference roster.",
-          "teamName": "Team name",
-          "prefix": "Name prefix"
-        },
-        "mcp": {
-          "meta": "Default mcp[] for the team; applied when creating engineers. grasp-tool is prefilled.",
-          "namePh": "Name",
-          "headers": "Headers",
-          "addHeader": "Add header",
-          "add": "Add MCP",
-          "restoreArtifact": "Restore grasp-tool preset",
-          "sessionVars": "Session variables: {'${GRASP_ARTIFACT_URL}'} / {'${GRASP_ARTIFACT_TOKEN}'}"
-        },
-        "env": {
-          "meta": "Written to every engineer on creation."
-        },
-        "review": {
-          "meta": "Create four engineers from the reference roster for this installation.",
-          "team": "Team",
-          "none": "None",
-          "roster": "Roster: 4 engineers",
-          "noArtifactWarn": "The configured servers do not include grasp-tool."
-        },
-        "errors": {
-          "teamNameRequired": "Enter a team name",
-          "prefixRequired": "Name prefix is required"
-        },
-        "progress": {
-          "title": "Team setup · {name}",
-          "sub": "Set up the installation and engineer agents",
-          "starting": "starting…",
-          "running": "running",
-          "ready": "team ready · {n} agents",
-          "failed": "failed",
-          "waiting": "Waiting for progress…",
-          "resources": "Created resources",
-          "done": "Done",
-          "retry": "Retry",
-          "keepCreated": "Keep created resources"
-        }
-      },
       "wizard": {
         "title": "New Agent",
         "railCap": "Setup steps",
@@ -1202,7 +1079,7 @@
         "creating": "Creating",
         "createdToast": "Created \"{name}\"; opening Studio",
         "head": {
-          "basics": "Only the Agent name is required",
+          "basics": "Choose a name, language and purpose",
           "optional": "You can keep editing later in Studio",
           "review": "Confirm once to create and open Studio"
         },
@@ -1213,17 +1090,10 @@
           "review": "Confirm"
         },
         "basics": {
-          "meta": "A name is enough to create; optional blurb for blank templates. Pick a template from the dropdown — it never changes the name.",
+          "meta": "Name the Agent and optionally describe its purpose.",
           "descLabel": "Role / purpose",
           "descPlaceholder": "e.g. Reviews PRs and checks style…",
-          "descHint": "Optional. When set, it is prepended to the default alwaysApply rule.",
-          "templateLabel": "Template",
-          "templateSearch": "Search templates…",
-          "templateEmpty": "No matching templates",
-          "templateBlank": "Blank",
-          "templateBlankSub": "Default identity Rule",
-          "templateHintBlank": "Blank: writes the default identity Rule.",
-          "templateHintPack": "Will apply {name}."
+          "descHint": "Optional. When set, it is prepended to the default alwaysApply rule."
         },
         "acp": {
           "remapTitle": "Switch Backend?",
@@ -1232,7 +1102,6 @@
         "review": {
           "meta": "Review the summary, then create once. Cancel/close does not persist. Configure MCP / Rules and other capabilities later in Studio.",
           "name": "Name",
-          "template": "Template",
           "authReminder": "Auth reminder",
           "authReminderDetail": "Auth is required before runs; you can complete it in Studio Env. This reminder does not block create.",
           "modelSource_configuration": "Model configuration",
@@ -1319,14 +1188,8 @@
           "close": "Close"
         },
         "managedBy": "Managed by the model in Metadata",
-        "inheritDefault": "Inherit default config",
-        "inheritDefaultFrom": "Installation default",
         "pickOne": "Choose a model",
-        "specifySub": "Only this Agent",
-        "defaultUnavailable": "Default configuration is unavailable.",
-        "customConfiguration": "Custom configuration",
-        "customConfigurationHint": "Settings for this Agent",
-        "missingDefaultModel": "Select a model in Agent defaults first."
+        "specifySub": "Only this Agent"
       }
     },
     "clarify": {

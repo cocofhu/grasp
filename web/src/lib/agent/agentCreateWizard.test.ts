@@ -3,7 +3,7 @@ import { assembleCreatePayload, applyAcpBackend, buildDefaultRule, buildReviewSu
 describe('Agent creation data contract', () => {
  it('has one combined tool and named-model step and no Git step', () => {
   expect(WIZARD_STEPS.map(step => [step.id, step.skip])).toEqual([['basics', false], ['acp', false], ['review', false]])
-  expect(freshDraft()).toMatchObject({ inheritModel: true, acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: '' } })
+  expect(freshDraft()).toMatchObject({ acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: '' } })
   expect(freshDraft()).not.toHaveProperty('gitBindings')
  })
  it.each(ACP_BACKENDS)('changes to $id with a matching layout and an empty explicit model selection', backend => {
@@ -14,7 +14,7 @@ describe('Agent creation data contract', () => {
  })
  it('does not clear a selection on reselection and detects path-dependent edits', () => {
   const d = freshDraft(); d.modelBinding = { kind: 'configuration', configurationId: 'cfg' }
-  applyAcpBackend(d, 'cursor'); expect(d.modelBinding?.configurationId).toBe('cfg'); expect(d.inheritModel).toBe(false)
+  applyAcpBackend(d, 'cursor'); expect(d.modelBinding?.configurationId).toBe('cfg')
   expect(hasPathDeps(d)).toBe(false); d.rulesEdited = true; expect(hasPathDeps(d)).toBe(true)
  })
  it('validates names and compares normalized duplicates', () => {
@@ -42,10 +42,6 @@ describe('Agent creation data contract', () => {
   expect(files[0].content).toContain('description: reviewer identity')
   expect(buildDefaultRule('reviewer')).toContain('reviewer 身份')
  })
- it('uses role packs without synthesizing identity files or capabilities', () => {
-  const d = freshDraft(); d.name = 'planner'; d.templateId = '需求澄清工程师'
-  const p = assembleCreatePayload(d); expect(p.templateId).toBe('需求澄清工程师'); expect(p.files).toEqual([]); expect(p).not.toHaveProperty('capabilities')
- })
  it('serializes only a named model, excluding derived model and auth env and any Git authorization', () => {
   const d = freshDraft(); d.name = 'configured'; d.modelBinding = { kind: 'configuration', configurationId: 'cfg', allConfigurations: true }
   d.env = [{ k: 'GITHUB_TOKEN', v: 'secret' }, { k: 'OPENAI_API_KEY', v: 'secret' }, { k: 'ACP_BRIDGE_MODEL', v: 'derived' }, { k: 'FEATURE', v: 'on' }]
@@ -53,9 +49,9 @@ describe('Agent creation data contract', () => {
   expect(p.modelBinding).toEqual(d.modelBinding); expect(p).not.toHaveProperty('gitBindings'); expect(p).not.toHaveProperty('inheritGit')
   expect(p.env).toEqual({ FEATURE: 'on' }); expect(JSON.stringify(p)).not.toContain('secret')
  })
- it('inherits the default model without submitting an invalid empty local reference', () => {
-  const d = freshDraft(); d.name = 'inherited'; d.inheritModel = true
-  expect(assembleCreatePayload(d)).toMatchObject({ inheritModel: true, acpBackend: 'cursor' })
+ it('omits empty references and sends only explicit configurations', () => {
+  const d = freshDraft(); d.name = 'local'
+  expect(assembleCreatePayload(d)).toMatchObject({ acpBackend: 'cursor' })
   expect(assembleCreatePayload(d)).not.toHaveProperty('modelBinding')
   d.modelBinding = { kind: 'configuration', configurationId: 'local-model' }
   expect(assembleCreatePayload(d).modelBinding).toEqual(d.modelBinding)

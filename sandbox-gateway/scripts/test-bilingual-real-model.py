@@ -18,7 +18,6 @@ sandbox preview port. The key is read from the environment only.
 """
 import argparse
 import http.cookiejar
-import http.server
 import json
 import os
 import re
@@ -28,7 +27,6 @@ import subprocess
 
 from runner_fixture import remove_test_guests, runner_environment
 import tempfile
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -68,58 +66,6 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(('0.0.0.0', 0))
         return sock.getsockname()[1]
-
-
-class GitHTTP(http.server.BaseHTTPRequestHandler):
-    """Smart HTTP git over git-http-backend; any Basic credential is accepted."""
-    root = ''
-
-    def log_message(self, *args):
-        pass
-
-    def body(self):
-        if self.headers.get('Transfer-Encoding', '').lower() == 'chunked':
-            out = b''
-            while True:
-                size = int(self.rfile.readline().strip() or b'0', 16)
-                if not size:
-                    self.rfile.readline()
-                    return out
-                out += self.rfile.read(size)
-                self.rfile.readline()
-        return self.rfile.read(int(self.headers.get('Content-Length') or 0))
-
-    def handle_git(self):
-        if not self.headers.get('Authorization', '').startswith('Basic '):
-            self.send_response(401)
-            self.send_header('WWW-Authenticate', 'Basic realm="git"')
-            self.end_headers()
-            return
-        path, _, query = self.path.partition('?')
-        env = {**os.environ, 'GIT_PROJECT_ROOT': self.root, 'GIT_HTTP_EXPORT_ALL': '1', 'REQUEST_METHOD': self.command,
-               'PATH_INFO': path, 'QUERY_STRING': query, 'CONTENT_TYPE': self.headers.get('Content-Type', ''),
-               'REMOTE_USER': 'grasp', 'REMOTE_ADDR': self.client_address[0], 'GIT_HTTP_MAX_REQUEST_BUFFER': '100M'}
-        data = self.body() if self.command == 'POST' else b''
-        env['CONTENT_LENGTH'] = str(len(data))
-        out = subprocess.run(['git', 'http-backend'], input=data, env=env, capture_output=True).stdout
-        head, _, payload = out.partition(b'\r\n\r\n')
-        status = 200
-        headers = []
-        for line in head.decode().split('\r\n'):
-            key, _, value = line.partition(':')
-            if key.lower() == 'status':
-                status = int(value.strip().split()[0])
-            elif key:
-                headers.append((key, value.strip()))
-        self.send_response(status)
-        for key, value in headers:
-            self.send_header(key, value)
-        self.send_header('Content-Length', str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-    do_GET = handle_git
-    do_POST = handle_git
 
 
 class Run:
@@ -171,24 +117,6 @@ class Run:
         p = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
         self.procs.append(p)
 
-    def start_git(self):
-        root = self.data/'git'
-        repo = root/'demo.git'
-        subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(repo)], check=True)
-        subprocess.run(['git', '-C', str(repo), 'config', 'http.receivepack', 'true'], check=True)
-        seed = self.data/'seed'
-        subprocess.run(['git', 'clone', '-q', str(repo), str(seed)], check=True, capture_output=True)
-        (seed/'README.md').write_text('# demo\n\nA tiny Python project.\n')
-        git = ['git', '-C', str(seed), '-c', 'user.name=seed', '-c', 'user.email=seed@example.com']
-        subprocess.run(git+['add', '.'], check=True)
-        subprocess.run(git+['commit', '-qm', 'init'], check=True)
-        subprocess.run(git+['push', '-q', 'origin', 'HEAD:main'], check=True, capture_output=True)
-        self.git_port = free_port()
-        handler = type('Handler', (GitHTTP,), {'root': str(root)})
-        server = http.server.ThreadingHTTPServer(('0.0.0.0', self.git_port), handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.repo_url = f'http://host.docker.internal:{self.git_port}/demo.git'
-
     def start_platform(self):
         env = {k: v for k, v in os.environ.items() if k in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
         key = secrets.token_hex(32)
@@ -216,9 +144,8 @@ class Run:
     def onboard(self):
         cred = self.req('/api/installation/credentials', {'purpose': 'tool_auth', 'toolId': 'deepseek_harness', 'name': 'DeepSeek', 'value': os.environ['DEEPSEEK_API_KEY']})
         cfg = self.req('/api/installation/model-configurations', {'name': 'DeepSeek Flash', 'backend': 'deepseek_harness', 'binding': {'kind': 'platform', 'credentialId': cred['id'], 'modelId': 'deepseek-flash'}, 'state': 'active'})
-        git = self.req('/api/installation/credentials', {'purpose': 'git', 'provider': 'gitlab', 'name': 'Local git', 'host': f'http://host.docker.internal:{self.git_port}', 'value': 'local-token'})
-        res = self.req('/api/installation/bootstrap-onboarding', {'modelConfigurationId': cfg['id'], 'language': self.lang, 'repoUrl': self.repo_url, 'repoBranch': 'main', 'repoCredentialId': git['id'], 'commitName': 'Grasp E2E', 'commitEmail': 'e2e@example.com'})
-        self.conversation_agent = res['conversationAgentId']
+        res = self.req('/api/installation/bootstrap-onboarding', {'modelConfigurationId': cfg['id'], 'language': self.lang})
+        self.conversation_agent = res['defaultAgentId']
         agents = {a['name']: a.get('language', '') for a in self.req('/api/agents')}
         self.report['onboarding'] = {'agents': agents}
         self.log(f'onboarded: agents={agents}')
@@ -277,7 +204,6 @@ def main():
     args = ap.parse_args()
     run = Run(args)
     try:
-        run.start_git()
         run.start_platform()
         run.onboard()
         run.conversation()

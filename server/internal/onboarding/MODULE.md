@@ -2,11 +2,11 @@
 
 ## Context
 
-Queries and onboarding for first installation and Agent team provisioning.
+First installation and setup retries.
 
 ## Responsibilities
 
-Configure built-in Agents and shared MCP settings. The team provisioning service reports progress and supports retries.
+Configure the default Assistant with an explicit model binding and seed browser MCP settings.
 
 ## Owned tables
 
@@ -16,24 +16,23 @@ None.
 
 ## Public API
 
-The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) and [team contract](api/team.go) to the Agent catalog, model configuration reader and installation profile.
+The [module factory](module.go) wires the [onboarding contract](api/onboarding.go) to the Agent catalog and model configuration reader.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `installation`
 - `modelconfig`
 - `runtime`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The service validates the selected roles and model configurations before saving the team. Repeating setup keeps existing team Agents and adds missing ones. The Conversation initialization result reports whether the saved language was retained.
+Validate all selected model references before writing settings. Setup only provisions Assistant. A retry preserves an existing Assistant’s model and custom files. The response reports when a customized Assistant kept its saved language.
 
 ## In-process state
 
-The team service owns provisioning sessions, progress events and retry requests behind its mutex. The Agent catalog persists the selected Agents and shared settings.
+The Agent catalog persists the Assistant and shared settings. The wizard keeps its draft in the browser.
 
 ## Tests
 

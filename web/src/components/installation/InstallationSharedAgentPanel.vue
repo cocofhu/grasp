@@ -5,19 +5,16 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AgentFilesPanel from '@/components/agent/AgentFilesPanel.vue'
 import AgentMcpPanel from '@/components/agent/AgentMcpPanel.vue'
 import AgentEnvPanel from '@/components/agent/AgentEnvPanel.vue'
-import AgentRuntimeBindings from '@/components/agent/AgentRuntimeBindings.vue'
 import StudioTabStrip from '@/components/agent/StudioTabStrip.vue'
 import { api, type SharedAgentConfig } from '@/lib/api/api'
 import {
-  draftPayloadJson,
-  fromDraft,
-  hydrateStudioDraft,
+  fromDraftRaw,
+  toDraft,
   type AgentStudioDraft,
 } from '@/lib/agent/agentStudioDraft'
 import {
   isManagedRegionKey,
 } from '@/lib/shared/regionPolicy'
-import { agentConfigRelPath } from '@/lib/agent/backendAuthGuide'
 import { useBreakpoint } from '@/lib/composables/useBreakpoint'
 import { useToast } from '@/lib/composables/useToast'
 
@@ -25,7 +22,7 @@ const { t } = useI18n()
 const toast = useToast()
 const { isMobile } = useBreakpoint()
 
-type SubTab = 'files' | 'mcp' | 'env' | 'meta'
+type SubTab = 'files' | 'mcp' | 'env'
 
 const loading = ref(true)
 const loadError = ref('')
@@ -34,11 +31,10 @@ const draft = ref<AgentStudioDraft | null>(null)
 const originalJson = ref('')
 const subTab = ref<SubTab>('files')
 const justSaved = ref(false)
-const filesPanelRef = ref<InstanceType<typeof AgentFilesPanel> | null>(null)
 
 const dirty = computed(() => {
   if (!draft.value) return false
-  return draftPayloadJson(draft.value) !== originalJson.value
+  return JSON.stringify(fromDraftRaw(draft.value)) !== originalJson.value
 })
 
 const subTabs = computed(() => {
@@ -48,15 +44,13 @@ const subTabs = computed(() => {
     { k: 'files' as const, l: t('pages.agentStudio.tabs.files'), n: d.files.length },
     { k: 'mcp' as const, l: t('pages.agentStudio.tabs.mcp'), n: d.mcp.length },
     { k: 'env' as const, l: t('pages.agentStudio.tabs.env'), n: d.env.filter((e) => !isManagedRegionKey(e.k)).length },
-    { k: 'meta' as const, l: t('pages.agentStudio.tabs.meta') },
   ]
 })
 
 function sharedToDraft(cfg: SharedAgentConfig): AgentStudioDraft {
-  return hydrateStudioDraft({
+  return toDraft({
     name: '__installation_shared__',
-    acpBackend: cfg.acpBackend || 'cursor',
-    modelBinding: cfg.modelBinding,
+    acpBackend: 'cursor',
     files: cfg.files || [],
     mcp: cfg.mcp || [],
     env: cfg.env || {},
@@ -67,7 +61,7 @@ function sharedToDraft(cfg: SharedAgentConfig): AgentStudioDraft {
 function applyLoaded(cfg: SharedAgentConfig) {
   const d = sharedToDraft(cfg)
   draft.value = d
-  originalJson.value = draftPayloadJson(d)
+  originalJson.value = JSON.stringify(fromDraftRaw(d))
 }
 
 async function load() {
@@ -88,9 +82,8 @@ async function save(): Promise<boolean> {
   if (!draft.value) return false
   saving.value = true
   try {
-    const payload = fromDraft(draft.value)
+    const payload = fromDraftRaw(draft.value)
     const saved = await api.putSharedAgentConfig({
-      ...(payload.modelBinding ? { acpBackend: payload.acpBackend, modelBinding: payload.modelBinding } : {}),
       files: payload.files || [],
       mcp: payload.mcp || [],
       env: payload.env || {},
@@ -111,15 +104,6 @@ async function save(): Promise<boolean> {
 function discard() {
   if (!draft.value) return
   void load()
-}
-
-function openSettingsInFiles() {
-  if (!draft.value) return
-  const backend = draft.value.acpBackend
-  subTab.value = 'files'
-  void Promise.resolve().then(() => {
-    filesPanelRef.value?.openPathOrCreate?.(agentConfigRelPath(backend))
-  })
 }
 
 onMounted(() => {
@@ -189,7 +173,6 @@ defineExpose({ dirty, save })
 
       <AgentFilesPanel
         v-show="subTab === 'files'"
-        ref="filesPanelRef"
         :draft="draft"
         :dirty="dirty"
         :is-mobile="isMobile"
@@ -211,18 +194,7 @@ defineExpose({ dirty, save })
         :draft="draft"
         context="shared"
         @toast="toast.success($event)"
-        @open-settings-file="openSettingsInFiles"
       />
-
-      <div
-        v-if="subTab === 'meta'"
-        class="scroll-area min-h-0 flex-1 overflow-y-auto p-4"
-        data-testid="shared-agent-meta"
-      >
-        <div class="max-w-3xl space-y-4">
-          <AgentRuntimeBindings :draft="draft" />
-        </div>
-      </div>
     </template>
   </div>
 </template>

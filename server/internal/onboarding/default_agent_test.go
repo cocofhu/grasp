@@ -22,16 +22,12 @@ func TestOnboardingCreatesDefaultAgentWithExplicitGrants(t *testing.T) {
 			svc := newOnboardingHarness(t)
 			result, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{
 				ModelConfigurationID: "model-onboarding", Language: language,
-				Agents: []onboardingapi.OnboardingAgentChoice{
-					{TemplateID: "clarify", ModelConfigurationID: "model-onboarding-alt"},
-					{TemplateID: "implement"}, {TemplateID: "test_review"}, {TemplateID: "deliver"},
-				},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.DefaultAgentID != onboarding.DefaultAgentName || len(result.AgentIDs) != 4 {
-				t.Fatalf("DefaultAgent must be separate from the team: %+v", result)
+			if result.DefaultAgentID != onboarding.DefaultAgentName || len(svc.Skills.List()) != 1 {
+				t.Fatalf("expected only the default Assistant: %+v", result)
 			}
 			assistant, ok := svc.Skills.Get(result.DefaultAgentID)
 			if !ok {
@@ -72,8 +68,8 @@ func TestOnboardingKeepsExistingDefaultAgent(t *testing.T) {
 	if !ok || !reflect.DeepEqual(after, before) {
 		t.Fatalf("existing DefaultAgent changed: before=%+v after=%+v", before, after)
 	}
-	if len(svc.Skills.List()) != 5 {
-		t.Fatalf("bootstrap should create one DefaultAgent and four team Agents: %d", len(svc.Skills.List()))
+	if len(svc.Skills.List()) != 1 {
+		t.Fatalf("bootstrap should keep only the existing Assistant: %d", len(svc.Skills.List()))
 	}
 }
 
@@ -306,7 +302,7 @@ func requireDefaultAgentGrants(t *testing.T, assistant agentapi.Agent) {
 
 func requireDefaultAgentModel(t *testing.T, assistant agentapi.Agent) {
 	t.Helper()
-	if assistant.AcpBackend != "cursor" || assistant.InheritModel || assistant.ModelBinding == nil || assistant.ModelBinding.Kind != "configuration" || assistant.ModelBinding.ConfigurationID != "model-onboarding" {
+	if assistant.AcpBackend != "cursor" || assistant.ModelBinding == nil || assistant.ModelBinding.Kind != "configuration" || assistant.ModelBinding.ConfigurationID != "model-onboarding" {
 		t.Fatalf("DefaultAgent must use the selected default model: %+v", assistant)
 	}
 	if assistant.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("cursor") || assistant.Layout.WorkspaceDir != profile.DefaultWorkspaceDir {

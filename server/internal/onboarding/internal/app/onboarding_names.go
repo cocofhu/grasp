@@ -6,18 +6,9 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
-// canonicalOnboardingNames returns the four names for a wizard language.
-// Anything but English is Chinese.
-func (s *Service) canonicalOnboardingNames(language string) []string {
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(language)), "en") {
-		return s.Skills.Builtins().CanonicalOnboardingNames(lang.EN)
-	}
-	return s.Skills.Builtins().CanonicalOnboardingNames(lang.ZH)
-}
-
-// onboardingLocale is the wizard-language copy of what onboarding names.
+// onboardingLocale supplies the default Assistant instructions.
 type onboardingLocale struct {
-	// Language is the Agent language the wizard's Agents start with.
+	// Language is the Agent language the Assistant starts with.
 	Language lang.Tag
 	// DefaultAgentInstructions is the default Agent's AGENTS.md. The CLI's own AskQuestion
 	// cannot be answered mid-turn; grasp-tool ask_question can.

@@ -4,7 +4,6 @@ package agentcatalog
 import (
 	"github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/agentcatalog/internal/app"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 )
 
 const AgentExportSchemaVersion = app.AgentExportSchemaVersion
@@ -19,8 +18,8 @@ func New(root string, options Options) *Service {
 	return app.New(root, options)
 }
 
-func NewShared(root string, resolve func(*modelrouting.AgentBinding) (string, error)) *Shared {
-	return app.NewShared(root, resolve)
+func NewShared(root string) *Shared {
+	return app.NewSharedAgentService(root)
 }
 
 func DefaultSharedAgentRoot(profilesRoot string) string {

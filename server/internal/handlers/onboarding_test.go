@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +12,6 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/onboarding"
@@ -42,72 +40,35 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 		t.Fatalf("no key: %d %s", w.Code, w.Body.String())
 	}
 
-	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
-		"modelConfigurationId": "model-onboarding",
-		"agents":               []map[string]any{{"templateId": "implement"}},
-	})
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "clarify") {
-		t.Fatalf("team without clarify: %d %s", w.Code, w.Body.String())
-	}
-
 	w = hn.seedInstallation(map[string]any{"name": "BootProj"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("configure workspace: %d %s", w.Code, w.Body.String())
 	}
 
-	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
-		"modelConfigurationId": "model-onboarding",
-	})
-	if w.Code != http.StatusOK {
-		t.Fatalf("non-default bootstrap: %d %s", w.Code, w.Body.String())
-	}
-	var otherRes onboardingapi.OnboardingBootstrapResult
-	if err := json.Unmarshal(w.Body.Bytes(), &otherRes); err != nil {
-		t.Fatal(err)
-	}
-	if len(otherRes.AgentIDs) != len(hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)) {
-		t.Fatalf("non-default agents: %+v", otherRes)
-	}
-	for _, id := range otherRes.AgentIDs {
-		if id == "" {
-			t.Fatalf("non-default must derive names, got %q", id)
+	for _, req := range []map[string]any{
+		{"modelConfigurationId": "model-onboarding"},
+		{"modelConfigurationId": "model-onboarding", "agents": []map[string]any{{"templateId": "implement"}}},
+	} {
+		w = hn.do("POST", "/api/installation/bootstrap-onboarding", req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("bootstrap: %d %s", w.Code, w.Body.String())
 		}
-	}
-
-	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
-		"modelConfigurationId": "model-onboarding",
-	})
-	if w.Code != http.StatusOK {
-		t.Fatalf("bootstrap: %d %s", w.Code, w.Body.String())
-	}
-	var res onboardingapi.OnboardingBootstrapResult
-	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
-		t.Fatal(err)
-	}
-	if len(res.AgentIDs) != len(hn.agents.Builtins().CanonicalOnboardingNames(lang.ZH)) || res.DefaultAgentID != onboarding.DefaultAgentName {
-		t.Fatalf("bad result: %+v", res)
-	}
-
-	w = hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
-		"modelConfigurationId": "model-onboarding",
-	})
-	if w.Code != http.StatusOK {
-		t.Fatalf("second: %d %s", w.Code, w.Body.String())
-	}
-	var res2 onboardingapi.OnboardingBootstrapResult
-	_ = json.Unmarshal(w.Body.Bytes(), &res2)
-	if res2.DefaultAgentID != res.DefaultAgentID || !slices.Equal(res.AgentIDs, res2.AgentIDs) {
-		t.Fatal("bootstrap changed the saved team")
+		var res onboardingapi.OnboardingBootstrapResult
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+			t.Fatal(err)
+		}
+		if res.DefaultAgentID != onboarding.DefaultAgentName || len(hn.agents.List()) != 1 || strings.Contains(w.Body.String(), "agentIds") {
+			t.Fatalf("expected Assistant alone, got %s", w.Body.String())
+		}
 	}
 	repositories, err := hn.onboardingRepositories.List()
 	if err != nil || len(repositories) != 0 {
 		t.Fatalf("unexpected repository provisioning: %+v %v", repositories, err)
 	}
-	for _, name := range append(res.AgentIDs, res.DefaultAgentID) {
-		agent, ok := hn.h.Agents.Get(name)
-		if !ok || agent.Env["GITHUB_TOKEN"] != "" || len(agent.CredentialBindings) != 0 {
-			t.Fatalf("unexpected Git authorization for Agent %s", name)
-		}
+	name := onboarding.DefaultAgentName
+	agent, ok := hn.h.Agents.Get(name)
+	if !ok || agent.Env["GITHUB_TOKEN"] != "" || len(agent.CredentialBindings) != 0 {
+		t.Fatalf("unexpected Git authorization for Agent %s", name)
 	}
 }
 

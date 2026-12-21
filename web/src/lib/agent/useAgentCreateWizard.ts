@@ -2,51 +2,36 @@ import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelC
 /** Agent creation binds one saved model configuration. */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, type Agent, type AgentTemplate, type ModelConfiguration, type SharedAgentConfig } from '@/lib/api/api'
-import { ACP_BACKENDS, WIZARD_STEPS, applyAcpBackend, assembleCreatePayload, buildReviewSummary, freshDraft, hasPathDeps, hasRoleTemplate, validateBasics, type WizardBackendId, type WizardDraft, type WizardStepId } from './agentCreateWizard'
-import { buildTemplateOptions } from './agentTemplateOptions'
+import { api, type Agent, type ModelConfiguration } from '@/lib/api/api'
+import { WIZARD_STEPS, applyAcpBackend, assembleCreatePayload, buildReviewSummary, freshDraft, hasPathDeps, validateBasics, type WizardBackendId, type WizardDraft, type WizardStepId } from './agentCreateWizard'
 import { locale } from '@/lib/shared/locale'
 import { useRoutingCopy } from './modelRouting'
 export interface AgentCreateWizardProps { open: boolean; existingNames: string[] }
 export type AgentCreateWizardEmit = { (e: 'close'): void; (e: 'created', agent: Agent): void }
 export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentCreateWizardEmit) {
-  const { t, te } = useI18n()
+  const { t } = useI18n()
   const c = useRoutingCopy()
   const draft = ref<WizardDraft>(freshDraft(locale.value))
   const nameError = ref(''); const creating = ref(false); const createError = ref('')
   const pendingAcp = ref<WizardBackendId | null>(null); const showAcpConfirm = ref(false); const stepAnimKey = ref(0)
-  const templateRows = ref<AgentTemplate[]>([]); const modelConfigurations = ref<ModelConfiguration[]>([])
-  const sharedConfig = ref<SharedAgentConfig>()
-  const effectiveModel = computed(() => draft.value.inheritModel ? sharedConfig.value?.modelBinding : draft.value.modelBinding)
-  watch(() => draft.value.modelBinding?.configurationId, (id, previous) => {
-    if (id?.trim() && id !== previous) draft.value.inheritModel = false
-  }, { flush: 'sync' })
-  const templateOptions = computed(() => buildTemplateOptions(templateRows.value, t, te))
-  const selectedTemplate = computed(() => templateOptions.value.find((row) => row.id === draft.value.templateId) || null)
-  const showDescField = computed(() => !hasRoleTemplate(draft.value))
-  const templateHint = computed(() => hasRoleTemplate(draft.value) ? t('pages.agentStudio.wizard.basics.templateHintPack', { name: selectedTemplate.value?.name || draft.value.templateId }) : t('pages.agentStudio.wizard.basics.templateHintBlank'))
+  const modelConfigurations = ref<ModelConfiguration[]>([])
   const currentStep = computed(() => WIZARD_STEPS[draft.value.step]!)
   const progressPct = computed(() => ((draft.value.step + 1) / WIZARD_STEPS.length) * 100)
-  const authConfigured = computed(() => !!effectiveModel.value?.configurationId)
+  const authConfigured = computed(() => !!draft.value.modelBinding?.configurationId)
   const showAuthReminder = computed(() => !authConfigured.value)
   const headSub = computed(() => t(`pages.agentStudio.wizard.head.${currentStep.value.id === 'review' ? 'review' : currentStep.value.id === 'basics' ? 'basics' : 'optional'}`))
   const reviewItems = computed(() => {
-    const configuration = modelConfigurations.value.find((row) => row.id === effectiveModel.value?.configurationId)
-    const effectiveDraft = { ...draft.value, ...(draft.value.inheritModel ? { modelBinding: effectiveModel.value, acpBackend: ACP_BACKENDS.find((row) => row.id === configuration?.backend)?.id || draft.value.acpBackend } : {}) }
-    return buildReviewSummary(effectiveDraft, { model: configuration?.name || effectiveModel.value?.configurationId })
+    const configuration = modelConfigurations.value.find((row) => row.id === draft.value.modelBinding?.configurationId)
+    return buildReviewSummary(draft.value, { model: configuration?.name || draft.value.modelBinding?.configurationId })
   })
   async function loadOptions() {
-    sharedConfig.value = undefined
-    const [templates, models, defaults] = await Promise.allSettled([api.listAgentTeamTemplates(), api.listModelConfigurations(), Promise.resolve().then(() => api.getSharedAgentConfig())])
-    templateRows.value = templates.status === 'fulfilled' ? templates.value.items || [] : []
-    modelConfigurations.value = models.status === 'fulfilled' ? models.value.items || [] : []
-    if (defaults.status === 'fulfilled') sharedConfig.value = defaults.value
+    try { modelConfigurations.value = (await api.listModelConfigurations()).items }
+    catch { modelConfigurations.value = [] }
   }
   onMounted(loadOptions)
   ensureModelCatalogEvents()
   watch(modelCatalogRevision, loadOptions)
   watch(() => props.open, (open) => { if (open) { draft.value = freshDraft(locale.value); nameError.value = ''; createError.value = ''; creating.value = false; pendingAcp.value = null; showAcpConfirm.value = false; stepAnimKey.value++; void loadOptions(); void nextTick(() => document.getElementById('wiz-name-input')?.focus()) } })
-  function onTemplateSelect(id: string) { draft.value.templateId = id; if (hasRoleTemplate(draft.value)) draft.value.description = '' }
   function close() { if (!creating.value) emit('close') }
   function markConfigured(step: WizardStepId) { delete draft.value.skipped[step] }
   function selectAcp(id: WizardBackendId) {
@@ -63,9 +48,9 @@ export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentC
     return !error
   }
   function validModel() {
-    const selected = modelConfigurations.value.find((row) => row.id === effectiveModel.value?.configurationId && row.state === 'active')
+    const selected = modelConfigurations.value.find((row) => row.id === draft.value.modelBinding?.configurationId && row.state === 'active')
     if (!selected) { createError.value = c.value.missingConfiguration; return false }
-    if (!draft.value.inheritModel && selected.backend !== draft.value.acpBackend) { createError.value = c.value.configurationBackendMismatch; return false }
+    if (selected.backend !== draft.value.acpBackend) { createError.value = c.value.configurationBackendMismatch; return false }
     createError.value = ''; return true
   }
   async function submitCreate() {
@@ -78,5 +63,5 @@ export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentC
   }
   function goNext() { if (creating.value || (currentStep.value.id === 'basics' && !validateName()) || (currentStep.value.id === 'acp' && !validModel())) return; if (currentStep.value.id === 'review') { void submitCreate(); return }; markConfigured(currentStep.value.id); draft.value.step++; stepAnimKey.value++ }
   function chipClass(kind: string) { return kind === 'ok' ? 'border-ok/35 bg-ok/10 text-ok' : 'border-line bg-elevated text-txt3' }
-  return { t, draft, sharedConfig, effectiveModel, nameError, creating, createError, showAcpConfirm, stepAnimKey, currentStep, progressPct, reviewItems, showAuthReminder, headSub, templateOptions, showDescField, templateHint, selectedTemplate, onTemplateSelect, close, selectAcp, confirmAcpSwitch, cancelAcpSwitch, goPrev, goNext, submitCreate, chipClass, WIZARD_STEPS }
+  return { t, draft, nameError, creating, createError, showAcpConfirm, stepAnimKey, currentStep, progressPct, reviewItems, showAuthReminder, headSub, close, selectAcp, confirmAcpSwitch, cancelAcpSwitch, goPrev, goNext, submitCreate, chipClass, WIZARD_STEPS }
 }

@@ -57,7 +57,7 @@ func collectChineseComments(repository, dir string, comments map[string][]token.
 		}
 		if entry.IsDir() {
 			switch entry.Name() {
-			case "testdata", "team_embed", "prompts", "locales", "vendor", "node_modules":
+			case "testdata", "prompts", "locales", "vendor", "node_modules":
 				return filepath.SkipDir
 			}
 			if strings.HasPrefix(entry.Name(), ".") {

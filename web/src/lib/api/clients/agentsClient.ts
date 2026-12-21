@@ -2,15 +2,12 @@ import { responseError } from '../apiErrors'
 import { BASE, req } from '../httpCore'
 import { acceptLanguage } from '../../shared/i18n'
 import { invalidateModelCatalog } from '../modelCatalogEvents'
-import type { OnboardingBootstrapResult } from '../../onboarding/onboardingWizard'
+import type { OnboardingBootstrapBody, OnboardingBootstrapResult } from '../../onboarding/onboardingWizard'
 import type {
   Agent,
-  AgentTemplate,
   CliModelsResponse,
   MCPPreset,
   InstallationAgentsImportResult,
-  TeamBootstrapRequest,
-  TeamBootstrapSession,
 } from '../apiTypes'
 
 function filenameFromContentDisposition(header: string | null, fallback: string): string {
@@ -36,37 +33,11 @@ export const agentsClient = {
   listAgents: () => req<Agent[]>('/agents'),
   listMcpPresets: () => req<{ presets: MCPPreset[] }>('/mcp-presets'),
   getAgent: (name: string) => req<Agent>(`/agents/${encodeURIComponent(name)}`),
-  bootstrapOnboarding: (
-    body: {
-      modelConfigurationId: string
-      language?: string
-      region?: string
-      /** Registers this repository with its credential and commit author, for use in projects. */
-      repoUrl?: string
-      repoBranch?: string
-      repoCredentialId?: string
-      commitName?: string
-      commitEmail?: string
-      agents?: { templateId: string; name?: string; modelConfigurationId?: string }[]
-    },
-  ) =>
+  bootstrapOnboarding: (body: OnboardingBootstrapBody) =>
     req<OnboardingBootstrapResult>(`/installation/bootstrap-onboarding`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  bootstrapAgentTeam: (body: TeamBootstrapRequest) =>
-    req<TeamBootstrapSession>('/agent-teams/bootstrap', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  getAgentTeamBootstrap: (id: string) =>
-    req<TeamBootstrapSession>(`/agent-teams/bootstrap/${encodeURIComponent(id)}`),
-  retryAgentTeamBootstrap: (id: string) =>
-    req<TeamBootstrapSession>(`/agent-teams/bootstrap/${encodeURIComponent(id)}/retry`, {
-      method: 'POST',
-    }),
-  listAgentTeamTemplates: () =>
-    req<{ items: AgentTemplate[] }>('/agent-teams/templates'),
   createAgent: (agent: Agent) =>
     req<Agent>('/agents', { method: 'POST', body: JSON.stringify(agent) }),
   saveAgent: (agent: Agent, opts?: { reason?: string }) =>

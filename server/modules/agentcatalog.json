@@ -10,7 +10,6 @@
   ],
   "routes": [
     "/api/agents",
-    "/api/agent-teams/templates",
     "/api/mcp-presets",
     "/api/installation/agents",
     "/api/installation/shared-agent-config"

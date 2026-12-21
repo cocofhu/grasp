@@ -30,7 +30,5 @@ sandbox-gateway/scripts/**
 .env
 .github/
 
-# 文档缩小上下文；但 go:embed 依赖的 .md 必须进镜像
+# Keep documentation out of the image build context.
 **/*.md
-!server/internal/agentcatalog/internal/app/team_embed/
-!server/internal/agentcatalog/internal/app/team_embed/**/*.md
