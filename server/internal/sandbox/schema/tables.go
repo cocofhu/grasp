@@ -49,10 +49,12 @@ type Sandbox struct {
 	RecoveryPhase   models.SandboxRecoveryPhase   `json:"-"`
 	RecoveryPoints  []sandboxrecord.RecoveryPoint `gorm:"serializer:json" json:"-"`
 	WorkspaceLeases sandboxrecord.WorkspaceLeases `gorm:"serializer:json" json:"-"`
-	CleanupPending  bool                          `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`
-	DestroyAt       *time.Time                    `gorm:"-" json:"destroyAt,omitempty"`
-	CreatedAt       time.Time                     `json:"createdAt"`
-	UpdatedAt       time.Time                     `json:"updatedAt"`
+	// A snapshot retains workers even if their conversations are deleted.
+	PendingChatReleases []string   `gorm:"serializer:json" json:"-"`
+	CleanupPending      bool       `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`
+	DestroyAt           *time.Time `gorm:"-" json:"destroyAt,omitempty"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	UpdatedAt           time.Time  `json:"updatedAt"`
 }
 
 // SandboxLog keeps the tail of the gateway log for an allocation after teardown.

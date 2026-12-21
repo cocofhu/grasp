@@ -27,19 +27,20 @@ type Resident struct {
 	SupportsACP bool `json:"-"`
 	SupportsIDE bool `json:"-"`
 
-	Repos           []reporef.SessionRepo       `json:"-"`
-	Token           string                      `json:"-"`
-	Error           string                      `json:"error,omitempty"`
-	LastActiveAt    *time.Time                  `json:"lastActiveAt,omitempty"`
-	ModelActiveAt   *time.Time                  `json:"modelActiveAt,omitempty"`
-	RecoveryKind    models.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
-	RecoveryPhase   models.SandboxRecoveryPhase `json:"-"`
-	RecoveryPoints  []RecoveryPoint             `json:"-"`
-	WorkspaceLeases WorkspaceLeases             `json:"-"`
-	CleanupPending  bool                        `json:"cleanupPending,omitempty"`
-	DestroyAt       *time.Time                  `json:"destroyAt,omitempty"`
-	CreatedAt       time.Time                   `json:"createdAt"`
-	UpdatedAt       time.Time                   `json:"updatedAt"`
+	Repos               []reporef.SessionRepo       `json:"-"`
+	Token               string                      `json:"-"`
+	Error               string                      `json:"error,omitempty"`
+	LastActiveAt        *time.Time                  `json:"lastActiveAt,omitempty"`
+	ModelActiveAt       *time.Time                  `json:"modelActiveAt,omitempty"`
+	RecoveryKind        models.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
+	RecoveryPhase       models.SandboxRecoveryPhase `json:"-"`
+	RecoveryPoints      []RecoveryPoint             `json:"-"`
+	WorkspaceLeases     WorkspaceLeases             `json:"-"`
+	PendingChatReleases []string                    `json:"-"`
+	CleanupPending      bool                        `json:"cleanupPending,omitempty"`
+	DestroyAt           *time.Time                  `json:"destroyAt,omitempty"`
+	CreatedAt           time.Time                   `json:"createdAt"`
+	UpdatedAt           time.Time                   `json:"updatedAt"`
 }
 
 // HasProject requires both pieces of the persistent project binding.

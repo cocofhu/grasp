@@ -102,6 +102,7 @@ table "chat_receipts"
   column "digest" type="varchar(64)" nullable=false default=none
   column "request_id" type="varchar(64)" nullable=false default=none
   column "session_id" type="varchar(191)" nullable=false default=none
+  column "steer_outcome" type="varchar(16)" nullable=false default=""
   column "turn_id" type="varchar(191)" nullable=false default=none
   primary key ("session_id", "request_id")
   index "PRIMARY" ("session_id", "request_id") unique=true
@@ -161,6 +162,7 @@ table "conversations"
   column "current_service_tier" type="longtext" nullable=true default=none
   column "env_sources" type="longtext" nullable=true default=none
   column "error" type="longtext" nullable=true default=none
+  column "history_revision" type="bigint unsigned" nullable=false default="0"
   column "id" type="varchar(191)" nullable=false default=none
   column "initial_configuration_id" type="longtext" nullable=true default=none
   column "initial_model_id" type="longtext" nullable=true default=none
@@ -385,6 +387,7 @@ table "sandboxes"
   column "last_active_at" type="datetime(3)" nullable=true default=none
   column "model_active_at" type="datetime(3)" nullable=true default=none
   column "name" type="varchar(191)" nullable=true default=none
+  column "pending_chat_releases" type="longtext" nullable=true default=none
   column "profile" type="longtext" nullable=true default=none
   column "project_id" type="varchar(64)" nullable=true default=none
   column "project_owner" type="varchar(191)" nullable=true default=none

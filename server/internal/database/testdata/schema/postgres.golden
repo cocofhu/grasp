@@ -102,6 +102,7 @@ table "chat_receipts"
   column "digest" type="character varying(64)" nullable=false default=none
   column "request_id" type="character varying(64)" nullable=false default=none
   column "session_id" type="character varying(191)" nullable=false default=none
+  column "steer_outcome" type="character varying(16)" nullable=false default="''::character varying"
   column "turn_id" type="character varying(191)" nullable=false default=none
   primary key ("session_id", "request_id")
   index "chat_receipts_pkey" ("session_id", "request_id") unique=true
@@ -161,6 +162,7 @@ table "conversations"
   column "current_service_tier" type="text" nullable=true default=none
   column "env_sources" type="text" nullable=true default=none
   column "error" type="text" nullable=true default=none
+  column "history_revision" type="bigint" nullable=false default="0"
   column "id" type="text" nullable=false default=none
   column "initial_configuration_id" type="text" nullable=true default=none
   column "initial_model_id" type="text" nullable=true default=none
@@ -385,6 +387,7 @@ table "sandboxes"
   column "last_active_at" type="timestamp with time zone" nullable=true default=none
   column "model_active_at" type="timestamp with time zone" nullable=true default=none
   column "name" type="character varying(191)" nullable=true default=none
+  column "pending_chat_releases" type="text" nullable=true default=none
   column "profile" type="text" nullable=true default=none
   column "project_id" type="character varying(64)" nullable=true default=none
   column "project_owner" type="character varying(191)" nullable=true default=none

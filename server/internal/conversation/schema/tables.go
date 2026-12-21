@@ -29,7 +29,10 @@ type Conversation struct {
 	ChatID    string `gorm:"size:64" json:"-"`
 	ToolToken string `json:"-"`
 	// ChatVersion fences delayed cleanup against a restarted conversation.
-	ChatVersion     uint64 `gorm:"not null;default:0" json:"-"`
+	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
+	// HistoryRevision changes with transcript writes, including short turns
+	// that can start and finish between two reads of the pending queue.
+	HistoryRevision uint64 `gorm:"not null;default:0" json:"-"`
 	WorkDir         string `json:"-"`
 	PreviewArtifact string `json:"-"`
 	CreateDigest    string `json:"-"`

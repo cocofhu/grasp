@@ -19,6 +19,7 @@ type Session struct {
 	ChatID                 string                `json:"-"`
 	ToolToken              string                `json:"-"`
 	ChatVersion            uint64                `json:"-"`
+	HistoryRevision        uint64                `json:"-"`
 	WorkDir                string                `json:"-"`
 	PreviewArtifact        string                `json:"-"`
 	CreateDigest           string                `json:"-"`

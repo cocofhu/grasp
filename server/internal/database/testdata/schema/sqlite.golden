@@ -101,6 +101,7 @@ table "chat_receipts"
   column "digest" type="TEXT" nullable=false default=none
   column "request_id" type="TEXT" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
+  column "steer_outcome" type="TEXT" nullable=false default="\"\""
   column "turn_id" type="TEXT" nullable=false default=none
   primary key ("session_id", "request_id")
   index "sqlite_autoindex_chat_receipts_1" ("session_id", "request_id") unique=true
@@ -160,6 +161,7 @@ table "conversations"
   column "current_service_tier" type="TEXT" nullable=true default=none
   column "env_sources" type="TEXT" nullable=true default=none
   column "error" type="TEXT" nullable=true default=none
+  column "history_revision" type="INTEGER" nullable=false default="0"
   column "id" type="TEXT" nullable=true default=none
   column "initial_configuration_id" type="TEXT" nullable=true default=none
   column "initial_model_id" type="TEXT" nullable=true default=none
@@ -378,6 +380,7 @@ table "sandboxes"
   column "last_active_at" type="datetime" nullable=true default=none
   column "model_active_at" type="datetime" nullable=true default=none
   column "name" type="TEXT" nullable=true default=none
+  column "pending_chat_releases" type="TEXT" nullable=true default=none
   column "profile" type="TEXT" nullable=true default=none
   column "project_id" type="TEXT" nullable=true default=none
   column "project_owner" type="TEXT" nullable=true default=none

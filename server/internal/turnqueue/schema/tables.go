@@ -28,7 +28,9 @@ type ChatReceipt struct {
 	RequestID string `gorm:"primaryKey;size:64"`
 	TurnID    string `gorm:"size:191;not null"`
 	Digest    string `gorm:"size:64;not null"`
-	CreatedAt time.Time
+	// The original steer result outlives the queue item.
+	SteerOutcome string `gorm:"size:16;not null;default:''"`
+	CreatedAt    time.Time
 }
 
 func Tables() []any { return []any{&ChatPendingTurn{}, &ChatReceipt{}} }
