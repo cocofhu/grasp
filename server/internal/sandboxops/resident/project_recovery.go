@@ -17,22 +17,17 @@ import (
 func (s *Service) Wake(ctx context.Context, id uint) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
-	unlock, err := s.lockSandboxRecovery(ctx, id)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	sb, _, err := s.ensureRunningLocked(ctx, id)
+	use, err := s.pinRunningProject(ctx, id)
 	if err != nil {
 		if errors.Is(err, gateway.ErrPausePending) {
 			return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot", nil)
 		}
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
-	if err := s.waitProjectBridge(ctx, sb); err != nil {
-		// Workspace restoration has committed. Retry readiness without
-		// extracting the archive a second time over newer edits.
-		sandboxrecords.NewRecords(s.db).RecordBridgePending(id, truncErr(err))
+	defer use.release()
+	// Readiness is per caller. A slow handshake must not hold the project
+	// lock, and a failed or cancelled probe must not overwrite shared state.
+	if err := s.waitProjectBridge(ctx, use.guest); err != nil {
 		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxBridgeNotReady, prompts.Args{"Detail": err})
 	}
 	s.MarkModelActivity(id)

@@ -201,27 +201,12 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 			return nil, nil, err
 		}
 	}
-	release, err := s.lockSandboxRecovery(ctx, row.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer release()
-	sb, _, err := s.ensureRunningLocked(ctx, row.ID)
+	use, err := s.pinRunningProject(ctx, row.ID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open project environment: %w", err)
 	}
-	// Recovery needs the writer. Pin the resulting guest as a reader, then
-	// verify that another controller did not release it in between.
-	_, unpin, err := s.holdWorkspace(ctx, row.ID, false)
-	if err != nil {
-		return nil, nil, err
-	}
-	fresh, err := s.Get(row.ID)
-	if err != nil || fresh.CleanupPending || fresh.Status != models.SandboxStatusRunning || fresh.ProjectID == nil || *fresh.ProjectID != projectID || fresh.ProjectOwner != user {
-		unpin()
-		if err != nil {
-			return nil, nil, err
-		}
+	if *use.row.ProjectID != projectID || use.row.ProjectOwner != user {
+		use.release()
 		return nil, nil, sandboxapi.ErrWorkspaceBusy
 	}
 	s.mu.Lock()
@@ -230,8 +215,8 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	}
 	s.projectUses[row.ID]++
 	s.mu.Unlock()
-	return sb, sync.OnceFunc(func() {
-		defer unpin()
+	return use.guest, sync.OnceFunc(func() {
+		defer use.release()
 		s.MarkModelActivity(row.ID)
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -239,6 +224,88 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 			delete(s.projectUses, row.ID)
 		}
 	}), nil
+}
+
+type projectReader struct {
+	row     *sandboxrecord.Resident
+	guest   *gateway.Sandbox
+	release func()
+}
+
+func canAttachProject(row *sandboxrecord.Resident) bool {
+	return row.HasProject() && !row.CleanupPending && row.Status == models.SandboxStatusRunning &&
+		row.StartState == models.SandboxStartNormal && row.RecoveryPhase == models.SandboxRecoveryPhaseUnset
+}
+
+// Probe before acquiring a reader. If the provider has paused the guest,
+// simultaneous probes must not hold leases that block the restore writer.
+// This observation alone never authorizes attaching to a guest.
+func (s *Service) probeRunningProject(ctx context.Context, id uint) (string, error) {
+	row, err := s.Get(id)
+	if err != nil || !canAttachProject(row) || row.WorkspaceLeases.Releasing(time.Now()) {
+		return "", err
+	}
+	status, err := s.mgr.ProbeStatus(ctx, row.Name)
+	if err != nil || status != string(models.SandboxObservationRunning) {
+		return "", err
+	}
+	return row.Name, nil
+}
+
+// Lock only for the transition to a shared lease. Another controller may
+// have stopped or replaced the guest since observation or restoration.
+func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string) (*projectReader, error) {
+	unlock, err := s.lockSandboxRecovery(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	_, release, err := s.holdWorkspace(ctx, id, false)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.Get(id)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	if !canAttachProject(row) || row.Name != name {
+		release()
+		return nil, sandboxapi.ErrWorkspaceBusy
+	}
+	return &projectReader{row: row, release: release}, nil
+}
+
+// Only restoration needs the exclusive path. It probes again under the
+// recovery lock, so concurrent turns reuse the first successful wake.
+func (s *Service) pinRunningProject(ctx context.Context, id uint) (*projectReader, error) {
+	name, err := s.probeRunningProject(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var sb *gateway.Sandbox
+	if name == "" {
+		sb, _, err = s.EnsureRunning(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		name = sb.ID
+	}
+	use, err := s.acquireProjectReader(ctx, id, name)
+	if err != nil {
+		return nil, err
+	}
+	if sb == nil {
+		sb, err = s.mgr.Attach(ctx, name)
+		if err != nil {
+			use.release()
+			return nil, err
+		}
+		sb.Password = use.row.Token
+		s.TouchActivity(id)
+	}
+	use.guest = sb
+	return use, nil
 }
 
 // WorkspaceDir is the guest root from which all space paths are resolved.

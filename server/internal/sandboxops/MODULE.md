@@ -24,6 +24,8 @@ Project allocation stays on the default pool. [Startup reconciliation](startup_r
 
 The [archive store](archive/store.go) saves compressed workspaces on disk or in an S3-compatible bucket. [Recovery](recovery_archive.go) records, verifies and prunes restore points. The size limit counts retained worktrees. Closing one chat never archives its shared sandbox.
 
+[Project access](resident/project.go) probes an existing allocation before taking a shared lease. When the provider has paused the guest, recovery checks its status again under the project lock. Concurrent callers reuse the restored guest. Each reader verifies the live allocation after acquiring its lease. A [bridge readiness check](resident/project_recovery.go) holds that lease through the handshake, leaving the project lock available to sibling chats. A failed probe reports the error to its caller and leaves the shared guest state intact.
+
 Closing a chat during snapshot suspension records its old binding ID on the sandbox. Resume releases these bindings before publishing readiness. The periodic reconciler retries outstanding releases on rediscovered running guests. A pending ID cannot bind again. A chat never performs cleanup on behalf of another chat when binding. Only confirmed releases are removed from storage. Closing a live chat pins the guest with a shared workspace lease during remote I/O. Other chats can still submit messages and bind while that lease excludes a destructive save or release.
 
 ## Allowed dependencies

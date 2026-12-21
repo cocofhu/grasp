@@ -73,7 +73,3 @@ func (s *Records) FailReconnect(id uint, observed, message string) (bool, error)
 	result := s.runningAllocation(id, observed).Updates(map[string]any{"status": models.SandboxStatusError, "error": message})
 	return result.RowsAffected == 1, result.Error
 }
-
-func (s *Records) RecordBridgePending(id uint, message string) {
-	s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("error", message)
-}
