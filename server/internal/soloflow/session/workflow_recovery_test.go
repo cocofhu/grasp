@@ -238,7 +238,7 @@ func TestWorkflowSessionRestoresDeferredQueueOnceAfterResume(t *testing.T) {
 	defer acp.Close()
 	old, _, _, db := newSoloFixture(t, port, 3)
 	row := openReadyWorkflow(t, old, "workflow-stopped")
-	old.ConfirmManualSandboxStop(row.SandboxID)
+	confirmManualStop(t, old, row.SandboxID)
 	acceptWorkflowReceipt(t, old, row, "waiting-for-resume")
 
 	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)
@@ -298,7 +298,7 @@ func TestWorkflowSessionCancelsDeferredQueueWithoutDeliveringIt(t *testing.T) {
 	defer acp.Close()
 	old, _, _, db := newSoloFixture(t, port, 3)
 	row := openReadyWorkflow(t, old, "workflow-cancel-stopped")
-	old.ConfirmManualSandboxStop(row.SandboxID)
+	confirmManualStop(t, old, row.SandboxID)
 	acceptWorkflowReceipt(t, old, row, "pending-at-cancel")
 
 	restarted := NewSoloService(db, old.sbx, old.agents, old.projects)

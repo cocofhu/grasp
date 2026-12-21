@@ -21,9 +21,9 @@ func sessionBinding(db *gorm.DB, row *models.SoloSession) *gorm.DB {
 
 func sessionVersion(db *gorm.DB, row *models.SoloSession) *gorm.DB {
 	q := sessionBinding(db, row).Where("status = ?", row.Status)
-	if row.Status == models.SoloStatusStopped {
-		// Resume advances last_active_at even when the user saves again
-		// without a turn. Both snapshots have the same sandbox and restarts.
+	if row.SandboxID != 0 || row.Status == models.SoloStatusStopped {
+		// A stop and resume can restore the same status, sandbox and
+		// restart count. Resume always advances last_active_at.
 		q = q.Where(map[string]any{"last_active_at": row.LastActiveAt})
 	}
 	return q

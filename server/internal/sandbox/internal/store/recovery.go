@@ -127,10 +127,17 @@ func (s *Records) BeginLaunch(ctx context.Context, id uint, name string) (bool, 
 
 // BeginOpeningRemoval prevents direct destruction from racing a launch or
 // ID adoption on another control plane after it read the reservation.
-func (s *Records) BeginOpeningRemoval(ctx context.Context, row *sandboxrecord.Resident) error {
+func (s *Records) BeginOpeningRemoval(ctx context.Context, row *sandboxrecord.Resident, guestID string) error {
+	updates := map[string]any{"cleanup_pending": true, "status": models.SandboxStatusDeleting}
+	// Pin a resolved ID before the first delete. Retries must not depend
+	// on a second list or target a new guest with the same label.
+	if guestID != "" {
+		updates["name"], updates["recovery_phase"] = guestID, models.SandboxRecoveryPhaseAdopted
+	}
 	result := s.db.For(ctx).Model(&models.Sandbox{}).
-		Where("id = ? AND name = ? AND recovery_phase = ?", row.ID, row.Name, row.RecoveryPhase).
-		Updates(map[string]any{"cleanup_pending": true, "status": models.SandboxStatusDeleting})
+		Where("id = ? AND name = ? AND status = ?", row.ID, row.Name, row.Status).
+		Where("COALESCE(recovery_phase, ?) = ?", models.SandboxRecoveryPhaseUnset, row.RecoveryPhase).
+		Updates(updates)
 	if result.Error == nil && result.RowsAffected == 0 {
 		return errors.New("sandbox reservation changed during removal")
 	}

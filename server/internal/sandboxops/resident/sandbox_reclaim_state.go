@@ -53,10 +53,17 @@ func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) er
 	if automatic && !s.idleDue(row, time.Now()) {
 		return errors.New("sandbox has recent model activity")
 	}
-	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row), automatic)
+	var confirmStop func() bool
+	if !automatic && row.Purpose == models.SandboxPurposeSolo {
+		confirmStop, err = s.soloResident.records.PrepareManualSandboxStop(ctx, id)
+		if err != nil {
+			return err
+		}
+	}
+	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, confirmStop), automatic)
 }
 
-func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi.ReclaimTarget {
+func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, confirmStop func() bool) sandboxapi.ReclaimTarget {
 	records := sandboxrecords.NewRecords(s.db)
 	release := s.reclaimRelease(id, row)
 	release.RecordStopped = func() error {
@@ -106,8 +113,8 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident) sandboxapi
 			}
 			// The conversation stays open after an idle reclaim. A manual stop
 			// changes the session state explicitly.
-			if !automatic {
-				s.soloResident.records.ConfirmManualSandboxStop(id)
+			if !automatic && (confirmStop == nil || !confirmStop()) {
+				return
 			}
 			s.invokeSoloPausedHook(id)
 		},

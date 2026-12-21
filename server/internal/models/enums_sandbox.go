@@ -81,6 +81,7 @@ const (
 	SandboxRecoveryPhaseUnset     SandboxRecoveryPhase = ""
 	SandboxRecoveryPhasePreparing SandboxRecoveryPhase = "preparing"
 	SandboxRecoveryPhaseLaunching SandboxRecoveryPhase = "launching"
+	SandboxRecoveryPhaseAdopted   SandboxRecoveryPhase = "adopted"
 	SandboxRecoveryPhaseArchiving SandboxRecoveryPhase = "archiving"
 	SandboxRecoveryPhaseReleasing SandboxRecoveryPhase = "releasing"
 )

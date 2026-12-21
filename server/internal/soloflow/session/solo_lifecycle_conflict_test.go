@@ -35,6 +35,14 @@ func (r *beforeSoloOperation) OpenSoloSandbox(ctx context.Context, opts soloflow
 	return r.SoloResidents.OpenSoloSandbox(ctx, opts)
 }
 
+func confirmManualStop(t *testing.T, s *SoloService, id uint) {
+	t.Helper()
+	confirm, err := s.PrepareManualSandboxStop(t.Context(), id)
+	if err != nil || confirm == nil || !confirm() {
+		t.Fatalf("failed to confirm manual stop for sandbox %d: %v", id, err)
+	}
+}
+
 func TestSoloResumeWinsBeforeRelease(t *testing.T) {
 	for _, op := range []string{"delete", "restart"} {
 		t.Run(op, func(t *testing.T) {
@@ -84,7 +92,7 @@ func TestSoloStaleReleaseAfterAnotherStop(t *testing.T) {
 		if !s.MarkResidentReady(&row) {
 			t.Fatal("resume did not reach running")
 		}
-		s.ConfirmManualSandboxStop(box.ID)
+		confirmManualStop(t, s, box.ID)
 	}}
 	requireLifecycleConflict(t, s.Delete(ctx, row.ID, row.UserID))
 	residents.RetryRecoveryCleanup(ctx)
@@ -202,7 +210,7 @@ func TestSoloLateStopAfterSecondStop(t *testing.T) {
 	}
 	first := startStop(row)
 	// Reclaim publishes stopped before the first worker returns.
-	s.ConfirmManualSandboxStop(first.SandboxID)
+	confirmManualStop(t, s, first.SandboxID)
 	stopped, err := s.Load(first.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -841,6 +841,16 @@ func (m *Manager) ListManaged(ctx context.Context) ([]GWSandbox, error) {
 // CorrelatedID resolves a provisional name only within this installation.
 // An ambiguous or unavailable list cannot authorize deletion or adoption.
 func (m *Manager) CorrelatedID(ctx context.Context, name string) (string, error) {
+	return m.resolveResidentID(ctx, name, false)
+}
+
+// LegacyResidentID accepts either a saved ID or a reservation name. Older
+// Solo records did not distinguish the two before the first status write.
+func (m *Manager) LegacyResidentID(ctx context.Context, name string) (string, error) {
+	return m.resolveResidentID(ctx, name, true)
+}
+
+func (m *Manager) resolveResidentID(ctx context.Context, name string, allowID bool) (string, error) {
 	if m.gw == nil || name == "" {
 		return "", fmt.Errorf("sandbox gateway or correlation name is missing")
 	}
@@ -850,7 +860,7 @@ func (m *Manager) CorrelatedID(ctx context.Context, name string) (string, error)
 	}
 	var id string
 	for _, row := range rows {
-		if row.Labels[cfNameLabel] != name {
+		if row.Labels[cfNameLabel] != name && !(allowID && row.ID == name) {
 			continue
 		}
 		if id != "" || row.ID == "" {

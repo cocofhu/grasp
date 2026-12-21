@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
+	"sync"
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/lang"
@@ -133,18 +134,27 @@ func (s ResidentOpening) Open(ctx context.Context, opts SoloSandboxOptions) (*sa
 		Effort: &opts.ReasoningEffort, Tier: &opts.ServiceTier,
 	}
 	id := row.ID
+	// A completion callback can immediately retry cleanup. Release the
+	// shared launch registration before exposing either terminal result.
+	done := sync.OnceFunc(release)
 	if opts.OnReady != nil {
-		start.OnReady = func() { opts.OnReady(id) }
+		start.OnReady = func() {
+			done()
+			opts.OnReady(id)
+		}
 	}
 	if opts.OnFail != nil {
-		start.OnFail = func(err error) { opts.OnFail(id, err) }
+		start.OnFail = func(err error) {
+			done()
+			opts.OnFail(id, err)
+		}
 	}
 	log.Info().Str("name", name).Str("profile", profile).Str("session", sessionID).
 		Int("repos", len(snapshots)).Uint("id", id).Msg("solo sandbox creating")
-	go func(done func()) {
+	go func() {
 		defer done()
 		s.Start(start)
-	}(release)
+	}()
 	release = nil
 	return row, nil
 }

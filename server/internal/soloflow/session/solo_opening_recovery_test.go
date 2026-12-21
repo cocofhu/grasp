@@ -184,7 +184,7 @@ func TestSoloLateResumeAfterSecondResume(t *testing.T) {
 	if !s.MarkResidentReady(&first) {
 		t.Fatal("recovery hook did not publish running")
 	}
-	s.ConfirmManualSandboxStop(first.SandboxID)
+	confirmManualStop(t, s, first.SandboxID)
 	second, err := s.Load(first.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -77,10 +77,21 @@ func (s *Records) MarkSandboxSessionReset(id uint) {
 	s.connection().Model(&models.SoloSession{}).Where("sandbox_id = ?", id).Update("session_context_pending", true)
 }
 
-func (s *Records) ConfirmManualSandboxStop(id uint) {
-	s.connection().Model(&models.SoloSession{}).Where("sandbox_id = ? AND status IN ?", id,
-		[]models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping}).
-		Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
+// PrepareManualSandboxStop captures the session before releasing the guest.
+// Another instance may finish the stop and resume before confirmation runs.
+func (s *Records) PrepareManualSandboxStop(ctx context.Context, id uint) (func() bool, error) {
+	var row models.SoloSession
+	result := s.db.For(ctx).Select("id", "user_id", "sandbox_id", "restarts", "status", "last_active_at").
+		Where("sandbox_id = ? AND status IN ?", id, []models.SoloStatus{models.SoloStatusRunning, models.SoloStatusStopping}).
+		Find(&row)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return nil, result.Error
+	}
+	return func() bool {
+		confirmed := sessionVersion(s.db.For(ctx), &row).
+			Updates(map[string]any{"status": models.SoloStatusStopped, "error": ""})
+		return confirmed.Error == nil && confirmed.RowsAffected > 0
+	}, nil
 }
 
 // HoldsMCPScope reports whether the recorded session still owns the live resident.

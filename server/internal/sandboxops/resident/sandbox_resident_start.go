@@ -66,12 +66,22 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 	defer cancel()
 
 	records := sandboxrecords.NewRecords(s.db)
+	// A terminal callback may itself request removal. Only the worker
+	// that started the gateway request owns the local launch marker.
+	var launched bool
+	finishLaunch := func() {
+		if launched {
+			s.launching.Delete(id)
+			launched = false
+		}
+	}
 	fail := func(err error) {
 		log.Warn().Err(err).Str("name", name).Uint("id", id).Msg("agent sandbox start failed")
 		_ = records.FailStart(id, prompts.StoredFailureText(s.Language(id), err), time.Now())
 		if extra.Resident {
 			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_failed")
 		}
+		finishLaunch()
 		if extra.OnFail != nil {
 			extra.OnFail(err)
 		}
@@ -103,7 +113,7 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 		}
 		return
 	}
-	defer s.launching.Delete(id)
+	launched = true
 
 	var initialize func(context.Context, *sandbox.Sandbox)
 	if extra.Resident {
@@ -129,6 +139,7 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 			fail(err)
 			return
 		}
+		finishLaunch()
 		if extra.Resident {
 			s.releaseSandboxScope(models.SandboxPurposeSolo, runID, "solo_sandbox_removed")
 			if extra.OnFail != nil {
@@ -146,6 +157,7 @@ func (s *Service) startAgentContainer(id uint, name, profile, threadID, runID, s
 	}
 	s.mu.Unlock()
 	s.codex.RegisterApplied(id, sb, prepared.CodexCredentialID, backend, configRoot, prepared.CodexVersion)
+	finishLaunch()
 	log.Info().Str("name", sb.Name).Str("profile", profile).Str("thread", threadID).
 		Uint("id", id).Bool("resident", extra.Resident).Msg("agent sandbox opened")
 	if extra.OnReady != nil {

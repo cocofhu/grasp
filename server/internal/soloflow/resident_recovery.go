@@ -49,14 +49,7 @@ type ResidentRecovery struct {
 func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resident, tracked, correlated map[string]bool) {
 	tracked[row.Name], correlated[row.Name] = true, true
 	if openingResident(row) {
-		active, err := s.LaunchActive(ctx, row.Name)
-		if err != nil || active {
-			return
-		}
-		// Completion may have committed since the scan. Only recover the
-		// exact reservation whose owner has disappeared.
-		fresh, err := s.Records.Get(row.ID)
-		if err != nil || fresh.CleanupPending || fresh.Name != row.Name || fresh.RecoveryPhase != row.RecoveryPhase {
+		if !s.canRecoverLaunch(ctx, row) {
 			return
 		}
 		if row.RecoveryPhase == models.SandboxRecoveryPhasePreparing {
@@ -73,7 +66,7 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 		return // resumed only on request; a missing resource is restored from backup
 	}
 	status, err := s.Gateway().ProbeStatus(ctx, row.Name)
-	if sandbox.GatewayRecordMissing(err) {
+	if sandbox.GatewayRecordMissing(err) && row.RecoveryPhase != models.SandboxRecoveryPhaseAdopted {
 		// A process can exit after Create but before adopting the gateway id.
 		// Find the correlated resident instead of treating it as an orphan.
 		actual, listErr := s.Gateway().CorrelatedID(ctx, row.Name)
@@ -81,7 +74,7 @@ func (s ResidentRecovery) Reconcile(ctx context.Context, row *sandboxrecord.Resi
 			if updateErr := s.Records.AdoptResidentName(row, actual); updateErr != nil {
 				return
 			}
-			row.Name = actual
+			row.Name, row.RecoveryPhase = actual, models.SandboxRecoveryPhaseAdopted
 			tracked[row.Name] = true
 			status, err = s.Gateway().ProbeStatus(ctx, row.Name)
 		} else if listErr == nil && row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching {
@@ -202,7 +195,24 @@ func (s ResidentRecovery) waitSoloBridge(ctx context.Context, row *sandboxrecord
 }
 
 func openingResident(row *sandboxrecord.Resident) bool {
-	return row.RecoveryPhase == models.SandboxRecoveryPhasePreparing || row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching
+	return row.RecoveryPhase == models.SandboxRecoveryPhasePreparing ||
+		row.RecoveryPhase == models.SandboxRecoveryPhaseLaunching ||
+		row.RecoveryPhase == models.SandboxRecoveryPhaseAdopted
+}
+
+func (s ResidentRecovery) canRecoverLaunch(ctx context.Context, row *sandboxrecord.Resident) bool {
+	// Only provisional names identify live launch registrations. Once
+	// adopted, the name is the gateway ID.
+	if row.RecoveryPhase != models.SandboxRecoveryPhaseAdopted {
+		active, err := s.LaunchActive(ctx, row.Name)
+		if err != nil || active {
+			return false
+		}
+	}
+	// A peer may have completed or cancelled the launch since the scan.
+	fresh, err := s.Records.Get(row.ID)
+	return err == nil && !fresh.CleanupPending && fresh.Name == row.Name &&
+		fresh.RecoveryPhase == row.RecoveryPhase && fresh.Status == row.Status
 }
 
 // RecoverSoloSandboxes retries residents whose recovery was deferred,

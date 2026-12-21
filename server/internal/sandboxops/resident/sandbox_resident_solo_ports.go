@@ -96,7 +96,7 @@ type soloResidentRecords interface {
 	OwnsSandbox(uint, string) bool
 	RecoverSandboxSession(string, uint) (sandboxrecord.SoloRecoverySession, error)
 	MarkSandboxSessionReset(uint)
-	ConfirmManualSandboxStop(uint)
+	PrepareManualSandboxStop(context.Context, uint) (func() bool, error)
 }
 
 type soloResidentPorts struct {

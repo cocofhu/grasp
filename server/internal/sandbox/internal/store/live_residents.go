@@ -1,10 +1,12 @@
 package store
 
 import (
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/record"
-	"gorm.io/gorm"
 )
 
 func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
@@ -49,26 +51,36 @@ func (s *Records) RecordCleanupFailure(id uint, message string, workloadReleased
 func (s *Records) SoloRecovering() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("purpose = ? AND (status NOT IN ? OR recovery_phase IN ?)", models.SandboxPurposeSolo,
 		[]models.SandboxStatus{models.SandboxStatusRunning, models.SandboxStatusCreating, models.SandboxStatusPulling},
-		[]models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseLaunching}))
+		[]models.SandboxRecoveryPhase{models.SandboxRecoveryPhasePreparing, models.SandboxRecoveryPhaseLaunching, models.SandboxRecoveryPhaseAdopted}))
 }
 
 func (s *Records) SoloRunning() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where("purpose = ? AND status = ?", models.SandboxPurposeSolo, models.SandboxStatusRunning))
 }
 
+// AdoptResidentName saves the gateway ID before probing it. Keep the resident
+// discoverable until a status write commits, even if the database goes away.
 func (s *Records) AdoptResidentName(row *sandboxrecord.Resident, name string) error {
 	result := s.connection().Model(&models.Sandbox{}).
 		Where("id = ? AND name = ? AND cleanup_pending = ?", row.ID, row.Name, false).
-		Updates(map[string]any{"name": name, "recovery_phase": models.SandboxRecoveryPhaseUnset})
+		Where("COALESCE(recovery_phase, ?) = ?", models.SandboxRecoveryPhaseUnset, row.RecoveryPhase).
+		Updates(map[string]any{"name": name, "recovery_phase": models.SandboxRecoveryPhaseAdopted})
 	if result.Error == nil && result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
 	return result.Error
 }
 
+// An error status is itself eligible for periodic recovery. Other phases
+// carry independent save or release intent and must survive these writes.
+func finishAdoption() clause.Expr {
+	return gorm.Expr("CASE WHEN recovery_phase = ? THEN ? ELSE recovery_phase END",
+		models.SandboxRecoveryPhaseAdopted, models.SandboxRecoveryPhaseUnset)
+}
+
 func (s *Records) RecordSoloRecovered(id uint, endpoint sandboxapi.ResidentEndpoint) error {
 	return s.connection().Model(&models.Sandbox{}).Where("id = ?", id).Updates(map[string]any{
-		"status": models.SandboxStatusRunning, "error": "",
+		"status": models.SandboxStatusRunning, "error": "", "recovery_phase": finishAdoption(),
 		"host": endpoint.Host, "acp_port": endpoint.ACPPort, "code_server_port": endpoint.CodeServerPort,
 	}).Error
 }
@@ -78,7 +90,7 @@ func (s *Records) RecordSoloRecoveryFailure(id uint, message string) {
 		// A user-facing error must preserve durable recovery intent and released quota.
 		"status": gorm.Expr("CASE WHEN status IN ? OR cleanup_pending = ? THEN status ELSE ? END",
 			[]string{"saving", "resuming", "stopped", "deleting"}, true, "error"),
-		"error": message,
+		"error": message, "recovery_phase": finishAdoption(),
 	})
 }
 
