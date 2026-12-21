@@ -27,30 +27,7 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 	runner := link.Agent{Pool: g.id, Key: g.apiKey}
 	var current atomic.Pointer[link.Agent]
 	var malformed atomic.Bool
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a := current.Load()
-		if r.URL.Path == "/api/v1/capabilities" {
-			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
-			return
-		}
-		if r.URL.Path == inventoryPath && malformed.Load() {
-			_, _ = w.Write([]byte("{}"))
-			return
-		}
-		if r.URL.Path == inventoryPath && a != nil {
-			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning}}})
-			return
-		}
-		if r.URL.Path == inventoryPath && a == nil {
-			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {}})
-			return
-		}
-		if a != nil && r.URL.Path == "/api/v1/sandboxes/"+a.Instance {
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning})
-			return
-		}
-		http.NotFound(w, r)
-	})
+	api := inventoryTestHandler(g, &current, &malformed)
 	go func() {
 		_ = runner.Run(ctx, origins, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
 	}()
@@ -68,7 +45,7 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 	}
 	count := func() int { g.bridge.mu.Lock(); defer g.bridge.mu.Unlock(); return len(g.bridge.listeners) }
 	var removed []string
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		name := fmt.Sprintf("guest%d", i)
 		guest := &link.Agent{Pool: g.id, Instance: name, Key: link.Issue(g.apiKey, g.id, name)}
 		current.Store(guest)
@@ -88,28 +65,7 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 		removed = append(removed, sb.Endpoint("ssh"))
 		stop()
 		wait(func() bool { return !g.guests.Connected(guest.Binding()) })
-		if _, err := g.List(ctx); err != nil || count() != 5 {
-			t.Fatal("disconnect lost adapters", err)
-		}
-		current.Store(nil)
-		if _, err := g.List(ctx, "label:other"); err != nil || count() != 5 {
-			t.Fatal("filtered list lost adapters", err)
-		}
-		malformed.Store(true)
-		if _, err := g.List(ctx); err == nil || count() != 5 {
-			t.Fatal("missing list lost adapters", err)
-		}
-		malformed.Store(false)
-		if _, err := g.Get(ctx, id); err == nil {
-			t.Fatal("runner still has guest")
-		}
-		inventory, err := g.List(ctx)
-		if err != nil || len(inventory) != 0 {
-			t.Fatal("inventory", err)
-		}
-		if count() != 0 {
-			t.Fatalf("guest %d left %d listeners", i, count())
-		}
+		checkInventoryRetirement(t, ctx, g, &current, &malformed, id, count)
 	}
 	for _, addr := range removed {
 		if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
@@ -163,5 +119,59 @@ func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 	inventory := m.ManagedInventory(ctx)
 	if inventory.Err() == nil || !inventory.Observed(qualifiedGatewayID(g.id, "ok")) || inventory.Observed(qualifiedGatewayID("offline", "down")) || inventory.Observed("reserve-unknown") || inventory.Observed(qualifiedGatewayID("removed", "old")) {
 		t.Fatalf("unsafe partial observation %+v", inventory)
+	}
+}
+
+func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent], malformed *atomic.Bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a := current.Load()
+		if r.URL.Path == "/api/v1/capabilities" {
+			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
+			return
+		}
+		if r.URL.Path == inventoryPath && malformed.Load() {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		if r.URL.Path == inventoryPath && a != nil {
+			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning}}})
+			return
+		}
+		if r.URL.Path == inventoryPath && a == nil {
+			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {}})
+			return
+		}
+		if a != nil && r.URL.Path == "/api/v1/sandboxes/"+a.Instance {
+			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning})
+			return
+		}
+		http.NotFound(w, r)
+	})
+
+}
+
+func checkInventoryRetirement(t *testing.T, ctx context.Context, g *GatewayClient, current *atomic.Pointer[link.Agent], malformed *atomic.Bool, id string, count func() int) {
+	t.Helper()
+	if _, err := g.List(ctx); err != nil || count() != 5 {
+		t.Fatal("disconnect lost adapters", err)
+	}
+	current.Store(nil)
+	if _, err := g.List(ctx, "label:other"); err != nil || count() != 5 {
+		t.Fatal("filtered list lost adapters", err)
+	}
+	malformed.Store(true)
+	if _, err := g.List(ctx); err == nil || count() != 5 {
+		t.Fatal("missing list lost adapters", err)
+	}
+	malformed.Store(false)
+	if _, err := g.Get(ctx, id); err == nil {
+		t.Fatal("runner still has guest")
+	}
+	inventory, err := g.List(ctx)
+	if err != nil || len(inventory) != 0 {
+		t.Fatal("inventory", err)
+	}
+	if count() != 0 {
+		t.Fatalf("guest %s left %d listeners", id, count())
 	}
 }

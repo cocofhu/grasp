@@ -118,7 +118,7 @@ func takeEdit(conn *gorm.DB, w *editWorker, edit turnqueueschema.ChatQueueEdit) 
 	go func() {
 		out, err := w.apply(edit)
 		result := map[string]any{"done": true, "applied": err == nil, "steer_outcome": string(out)}
-		for attempt := 0; attempt < 3; attempt++ {
+		for range 3 {
 			if db.Session(&gorm.Session{}).Updates(result).Error == nil {
 				return
 			}

@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/base64"
-
 	"fmt"
 	"path"
 	"regexp"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/blob"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )

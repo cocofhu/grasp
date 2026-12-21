@@ -49,6 +49,7 @@ func TestTableRegistrationOrder(t *testing.T) {
     conversation_messages
     chat_pending_turns
     chat_receipts
+    chat_queue_edits
     user_ssh_keys
 	`)
 	cache := &sync.Map{}

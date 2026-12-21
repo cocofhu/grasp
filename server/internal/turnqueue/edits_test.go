@@ -125,3 +125,110 @@ func TestEditCannotFollowWorkerToAnotherTurn(t *testing.T) {
 		t.Fatal("late edit changed next turn")
 	}
 }
+
+func TestForwardEditRequiresAnActiveClaim(t *testing.T) {
+	store := NewPendingStore(databasetest.TemporarySQLite(t))
+	edit := func(ctx context.Context, ids ...string) error {
+		_, err := store.ForwardEdit(ctx, "chat", EditRemove, ids)
+		return err
+	}
+	if err := edit(t.Context()); !errors.Is(err, ErrItemIDRequired) {
+		t.Fatal(err)
+	}
+	if err := edit(t.Context(), "unknown"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if _, err := store.ForwardEdit(t.Context(), "chat", EditReorder, nil); err != nil {
+		t.Fatal(err)
+	}
+	row := PendingTurn{ID: "queued", Payload: []byte("{}")}
+	if err := store.Save("chat", []PendingTurn{row}); err != nil {
+		t.Fatal(err)
+	}
+	if err := edit(t.Context(), "queued"); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatal(err)
+	}
+	if _, err := store.activeClaim(t.Context(), "chat", "queued"); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatal(err)
+	}
+	for _, payload := range []string{"{}", "not-json"} {
+		if err := store.Save("chat", []PendingTurn{{ID: "head", Started: true, Payload: []byte(payload)}, row}); err != nil {
+			t.Fatal(err)
+		}
+		if err := edit(t.Context(), "queued"); err == nil || errors.Is(err, ErrNotFound) {
+			t.Fatalf("invalid claim: %v", err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := edit(ctx, "queued"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	peer := NewPendingStore(db)
+	items := []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"Claim":"offline"}`)}, {ID: "waiter", Payload: []byte("{}")}}
+	if err := peer.Save("chat", items); err != nil {
+		t.Fatal(err)
+	}
+	// An abandoned request is never delivered, even if its worker returns.
+	stale := turnqueueschema.ChatQueueEdit{ID: "old", SessionID: "chat", Claim: "offline", Action: int(EditSteer), ItemIDs: []string{"waiter"}, ExpiresAt: time.Now().Add(-48 * time.Hour).UnixMilli()}
+	if err := db.Create(&stale).Error; err != nil {
+		t.Fatal(err)
+	}
+	takeEdit(db, &editWorker{apply: func(turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
+		t.Error("started expired edit")
+		return SteerOutcomeJoined, nil
+	}}, stale)
+	_, err := peer.ForwardEdit(t.Context(), "chat", EditReorder, []string{"waiter"})
+	if !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("offline owner: %v", err)
+	}
+	check := func(want int64) bool {
+		var count int64
+		return db.Model(&turnqueueschema.ChatQueueEdit{}).Count(&count).Error == nil && count == want
+	}
+	if !check(0) {
+		t.Fatal("expired edit retained")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := peer.ForwardEdit(ctx, "chat", EditSteer, []string{"waiter"})
+		done <- err
+	}()
+	waitFor(t, func() bool { return check(1) })
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if !check(0) || !peer.matches("chat", items) {
+		t.Fatal("cancelled request survived or changed queue")
+	}
+}
+
+func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	edit := turnqueueschema.ChatQueueEdit{ID: "edit", SessionID: "chat", Claim: "old", Action: int(EditSteer), ItemIDs: []string{"waiter"}, Taken: true, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
+	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatal(err)
+	}
+	if err := db.Create(&edit).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatal(err)
+	}
+	if err := store.Save("chat", []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"Claim":"old"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+	if _, err := store.waitEdit(ctx, edit, "head"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+}
