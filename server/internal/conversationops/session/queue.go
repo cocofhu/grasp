@@ -166,7 +166,10 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 	if err != nil {
 		return ack, false, err
 	}
-	turn := &conversationTurn{ClientMessageID: input.ClientMessageID, Text: input.Text, Images: input.Images, Annotations: input.Annotations}
+	turn := &conversationTurn{
+		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer,
+		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
+	}
 	if input.ClientMessageID != "" {
 		turn.RequestDigest, err = conversationops.ContentDigest(input)
 		if err != nil {

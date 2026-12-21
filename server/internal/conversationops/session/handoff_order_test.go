@@ -15,7 +15,7 @@ import (
 func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) {
 	s, source := readySource(t)
 	s.SetChatterForTest(newRestoreChat(false))
-	id := startBlockedHandoff(t, s, source)
+	id, _ := startBlockedHandoff(t, s, source)
 	owner := source.UserID
 	enqueue := func(text string) string {
 		t.Helper()
@@ -56,6 +56,40 @@ func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) 
 		t.Fatal(err)
 	}
 	checkHandoffOrder(t, s, id)
+}
+
+func TestInlineSteerRejectedBeforeHandoffStartsLeavesNoReceipt(t *testing.T) {
+	s, source := readySource(t)
+	agent := newRestoreChat(false)
+	s.SetChatterForTest(agent)
+	id, release := startBlockedHandoff(t, s, source)
+	owner := source.UserID
+	first := s.findQueue(id).View().Pending[0].ID
+	input := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "follow-up", Steer: true}
+	for range 2 {
+		_, err := s.SubmitSteer(t.Context(), id, owner, input)
+		if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != apperr.RequestConflict || problem.Status != http.StatusConflict {
+			t.Fatalf("expected handoff conflict, got %v", err)
+		}
+		receipt, err := s.MessageReceipt(t.Context(), id, owner, input.ClientMessageID)
+		if err != nil || receipt.State != conversationopsapi.ReceiptAbsent {
+			t.Fatalf("rejected steer left receipt %+v, err=%v", receipt, err)
+		}
+		checkHandoffOrder(t, s, id, first)
+	}
+	release()
+	waitFor(t, "handoff completed", s.findQueue(id).Idle)
+	assertCompletedHandoff(t, s, id, owner, "review", agent.seen())
+	// A new submission with the rejected ID is now free to run.
+	for range 2 {
+		if out, err := s.SubmitSteer(t.Context(), id, owner, input); err != nil || out != turnqueue.SteerOutcomeNext {
+			t.Fatalf("retry after handoff: %s, %v", out, err)
+		}
+	}
+	waitFor(t, "retry completed", s.findQueue(id).Idle)
+	if got := agent.seen(); len(got) != 2 || got[1] != input.Text {
+		t.Fatalf("unexpected prompts: %v", got)
+	}
 }
 
 func checkHandoffOrder(t *testing.T, s *Service, id string, want ...string) {

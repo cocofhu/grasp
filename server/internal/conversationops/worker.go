@@ -23,6 +23,8 @@ const (
 type Turn struct {
 	// CheckAdmission only belongs to the original submitting controller.
 	CheckAdmission func(context.Context) error `json:"-"`
+	// InlineSteer requests a queue promotion only during admission.
+	InlineSteer bool `json:"-"`
 	// Another controller admitted this request while this one was preparing.
 	ReceiptReplay  bool   `json:"-"`
 	Claim          string `json:",omitempty"`
@@ -79,6 +81,15 @@ func (q Turn) Dispatched() Turn {
 func (q *Turn) joinsRunningTurn() bool {
 	return !q.CancelOnResume && q.HandoffContextID == nil && q.Command.Name == "" &&
 		len(q.References) == 0 && len(q.Annotations) == 0 && !q.PreviewShared
+}
+
+// Check the proposed promotion under the enqueue lock, before either the
+// pending item or its receipt can commit. A rejected steer must never run.
+func (q *Turn) checkAdmissionOrder(_ *Turn, _ bool, pending []*Turn) error {
+	if !q.InlineSteer {
+		return nil
+	}
+	return validateTurnOrder(append([]*Turn{q}, pending...))
 }
 
 // The recorded first prompt must stay ahead of later inputs until it starts

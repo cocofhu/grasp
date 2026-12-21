@@ -296,7 +296,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	turn.Claim = uuid.NewString()
 	turn.Preparing = !turn.Command.ChangesContext()
 	turn.Images = images
-	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, nil)
+	n, err := r.ports.QueueOf(r.acquireLocked(id)).Enqueue(turn, turn.checkAdmissionOrder)
 	if err != nil && turn.ClientMessageID != "" {
 		// A peer can win the receipt insert after both preflight reads.
 		// Never treat an uncertain write of our own ID as another admission.

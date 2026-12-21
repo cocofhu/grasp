@@ -101,13 +101,13 @@ func TestHandoffCancelBeforeDispatch(t *testing.T) {
 	}
 }
 
-func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Session) string {
+func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Session) (string, func()) {
 	t.Helper()
 	setGrants(t, s, "agent_handoff")
-	var blocked atomic.Bool
+	var blocked, released atomic.Bool
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:block-dispatch", func(tx *gorm.DB) {
 		rows, ok := tx.Statement.Dest.(*[]turnqueueschema.ChatPendingTurn)
-		if ok && len(*rows) > 0 && (*rows)[0].Started {
+		if ok && len(*rows) > 0 && (*rows)[0].Started && !released.Load() {
 			blocked.Store(true)
 			_ = tx.AddError(errors.New("cannot mark turn started"))
 		}
@@ -125,7 +125,7 @@ func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Sessi
 		waitFor(t, "handoff cleanup", queue.Idle)
 	})
 	waitFor(t, "blocked handoff dispatch", blocked.Load)
-	return id
+	return id, func() { released.Store(true) }
 }
 
 func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
@@ -142,7 +142,7 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	id := startBlockedHandoff(t, s, source)
+	id, _ := startBlockedHandoff(t, s, source)
 	rows, err := s.Messages(id, source.UserID)
 	if err != nil || len(rows) != 1 || rows[0].Role != models.ConversationMessageRoleUser {
 		t.Fatalf("expected one queued user message: %+v, %v", rows, err)
