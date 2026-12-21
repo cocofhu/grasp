@@ -45,7 +45,7 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
 
-On supported local filesystems the worker holds an advisory lock keyed by its unique claim from before activation until the terminal write. A process exit releases the lock but leaves its marker. The periodic scan checks only remote active heads. A missing marker, an unreadable lock or a live owner cannot authorize takeover. A replacement retires the abandoned marker after the queue transaction succeeds.
+On supported local filesystems the worker locks its unique claim before publishing a started head, including a reconnecting head restored before the pump starts. Process exit or exhausted terminal write retries release the lock and leave a marker for recovery. The periodic scan skips busy local workers. A missing marker, an unreadable lock or a live owner cannot authorize periodic takeover. Recovery retires the abandoned marker after replacing or clearing the queue in a transaction.
 
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 

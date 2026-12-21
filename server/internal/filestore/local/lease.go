@@ -20,7 +20,7 @@ func (s *store) claimPath(key string) string {
 
 // HoldClaim keeps a unique owner's marker locked until release or process
 // exit. The caller must use a fresh key for every change of ownership.
-func (s *store) HoldClaim(key string) (func(), error) {
+func (s *store) HoldClaim(key string) (func(retire bool), error) {
 	path := s.claimPath(key)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
@@ -33,7 +33,15 @@ func (s *store) HoldClaim(key string) (func(), error) {
 		_ = f.Close()
 		return nil, err
 	}
-	return sync.OnceFunc(func() { _ = os.Remove(path); _ = f.Close() }), nil
+	var once sync.Once
+	return func(retire bool) {
+		once.Do(func() {
+			if retire {
+				_ = os.Remove(path)
+			}
+			_ = f.Close()
+		})
+	}, nil
 }
 
 // ClaimAbandoned is affirmative only for a marker whose holder exited.

@@ -344,6 +344,11 @@ type resumingInput interface {
 	ResumingTurn() bool
 }
 
+func isResuming(item any) bool {
+	r, ok := item.(resumingInput)
+	return ok && r.ResumingTurn()
+}
+
 // Persister builds complete FIFO snapshots. A failed encoding must never
 // replace the durable queue with a partial list.
 func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bool, []T) error {
@@ -370,8 +375,7 @@ func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bo
 			}
 		}
 		for _, item := range pending {
-			resuming, ok := any(item).(resumingInput)
-			if err := add(item, ok && resuming.ResumingTurn()); err != nil {
+			if err := add(item, isResuming(item)); err != nil {
 				return err
 			}
 		}

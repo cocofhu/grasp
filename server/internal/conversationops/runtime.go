@@ -623,7 +623,11 @@ func (r *Runtime[C]) clearDeferredLocked(id string, policy turnqueue.ClearPolicy
 		store = store.Fenced()
 		store.Expect(observed)
 	}
-	return r.finishClear(id, store.Clear(id, policy))
+	err := store.Clear(id, policy)
+	if err == nil && len(observed) > 0 && observed[0].Started {
+		store.RetireClaim(observed[0].Payload)
+	}
+	return r.finishClear(id, err)
 }
 
 func (r *Runtime[C]) finishClear(id string, err error) error {

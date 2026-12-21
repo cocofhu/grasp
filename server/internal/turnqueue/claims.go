@@ -2,11 +2,45 @@ package turnqueue
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/cocofhu/grasp/internal/filestore"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
+
+// persistClaimed runs under persistMu. ClaimSaved can publish an already
+// dispatched head before the pump runs. Keep its lock through activation,
+// checkpoint edits and retries until a durable write removes that head.
+func (s *Session[T]) persistClaimed(st persistState[T]) error {
+	head, started := st.active, st.hasActive
+	if !started && len(st.pending) > 0 && isResuming(st.pending[0]) {
+		head, started = st.pending[0], true
+	}
+	held := s.releaseClaim != nil
+	if started && !held && s.cfg.HoldActive != nil {
+		release, err := s.cfg.HoldActive(head)
+		if err != nil {
+			return err
+		}
+		s.releaseClaim = release
+	}
+	var err error
+	if guardTurn(func() { err = s.cfg.Persist(st.active, st.hasActive, st.pending) }) != nil {
+		err = ErrPendingSave
+	}
+	// A failed edit preserves the previous owner, except when the
+	// conditional write established that another controller took over.
+	keep := started
+	if err != nil {
+		keep = held && !errors.Is(err, ErrQueueReplaced)
+	}
+	if !keep && s.releaseClaim != nil {
+		s.releaseClaim(true)
+		s.releaseClaim = nil
+	}
+	return err
+}
 
 // Claims uses the payload store shared by the controllers of this FIFO.
 func (p *PendingStore) Claims() filestore.ClaimStore {
@@ -71,7 +105,7 @@ func (p *PendingStore) RetireClaim(payload []byte) {
 	}
 	if abandoned, err := claims.ClaimAbandoned(head.Claim); err == nil && abandoned {
 		if release, err := claims.HoldClaim(head.Claim); err == nil {
-			release()
+			release(true)
 		}
 	}
 }

@@ -102,8 +102,9 @@ type Config[T any] struct {
 	FrameExtra map[string]any
 	// TurnBeginExtra adds per-item fields to turn_begin.
 	TurnBeginExtra func(T) map[string]any
-	// HoldActive pins the worker before publishing its activation.
-	HoldActive func(T) (func(), error)
+	// HoldActive pins the worker before publishing a started head. Retire
+	// the marker only when the durable head no longer needs this worker.
+	HoldActive func(T) (func(retire bool), error)
 	// BeforeTurn runs when an item becomes active, before turn_begin; done
 	// closes when the turn ends.
 	BeforeTurn func(item T, done <-chan struct{})
@@ -184,6 +185,7 @@ type Session[T any] struct {
 	persistMu    sync.Mutex
 	persistedRev uint64
 	snapshotLost bool
+	releaseClaim func(retire bool)
 }
 
 // persistState is the unfinished set at one revision.
@@ -709,22 +711,6 @@ func (s *Session[T]) publish(frame sessionFrame) {
 	s.cfg.Publish(event, payload)
 }
 
-func (s *Session[T]) activateLocked(item T) (func(), error) {
-	release := func() {}
-	if s.cfg.HoldActive != nil {
-		var err error
-		release, err = s.cfg.HoldActive(item)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := s.persist(persistState[T]{revision: s.revision + 1, active: item, hasActive: true, pending: s.queue[1:]}); err != nil {
-		release()
-		return nil, err
-	}
-	return release, nil
-}
-
 func (s *Session[T]) pump() {
 	defer s.pumpExit()
 	var delay time.Duration
@@ -739,8 +725,7 @@ func (s *Session[T]) pump() {
 		item := s.queue[0]
 		// Avoid calling the Agent while this turn is still a waiter on disk.
 		// Let cancellation, removal and reordering run between attempts.
-		release, err := s.activateLocked(item)
-		if err != nil {
+		if err := s.persist(persistState[T]{revision: s.revision + 1, active: item, hasActive: true, pending: s.queue[1:]}); err != nil {
 			if errors.Is(err, ErrQueueReplaced) {
 				s.queue = nil
 				s.mu.Unlock()
@@ -769,7 +754,6 @@ func (s *Session[T]) pump() {
 		s.transitionMu.Unlock()
 
 		s.runTurn(ctx, cancel, item, queueFrame, beginFrame)
-		release()
 	}
 }
 
@@ -890,10 +874,7 @@ func (s *Session[T]) persist(st persistState[T]) error {
 	if st.revision <= s.persistedRev {
 		return nil
 	}
-	var saveErr error
-	if err := guardTurn(func() { saveErr = s.cfg.Persist(st.active, st.hasActive, st.pending) }); err != nil {
-		return ErrPendingSave
-	}
+	saveErr := s.persistClaimed(st)
 	if errors.Is(saveErr, ErrQueueReplaced) {
 		s.snapshotLost = true
 		return saveErr
@@ -921,6 +902,17 @@ func (s *Session[T]) finishPersist(st persistState[T]) {
 		if err := s.persist(st); err == nil || errors.Is(err, ErrQueueReplaced) {
 			return
 		}
+	}
+	// No worker will try this terminal write again. Leave evidence for
+	// periodic recovery unless a newer snapshot already replaced the head.
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	if !st.hasActive && s.persistedRev < st.revision && s.releaseClaim != nil {
+		s.releaseClaim(false)
+		s.releaseClaim = nil
+		// Recovery may clear the head using a different writer. The idle
+		// pump must no longer expect the failed snapshot on a fresh enqueue.
+		s.snapshotLost = true
 	}
 }
 

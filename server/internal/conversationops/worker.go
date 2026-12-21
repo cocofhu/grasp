@@ -171,9 +171,9 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		},
 	}
 	if claims := pending.Claims(); claims != nil {
-		cfg.HoldActive = func(q *Turn) (func(), error) {
+		cfg.HoldActive = func(q *Turn) (func(bool), error) {
 			if q.Claim == "" {
-				return func() {}, nil
+				return func(bool) {}, nil
 			}
 			return claims.HoldClaim(q.Claim)
 		}

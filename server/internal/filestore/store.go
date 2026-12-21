@@ -145,7 +145,8 @@ func (s *Store) Verify(ctx context.Context, ref string) error {
 // ClaimStore supports process-lifetime ownership on the same shared storage
 // that holds the pending payloads. A missing marker never proves abandonment.
 type ClaimStore interface {
-	HoldClaim(key string) (func(), error)
+	// Release with retire=false if the durable head still needs recovery.
+	HoldClaim(key string) (func(retire bool), error)
 	ClaimAbandoned(key string) (bool, error)
 }
 

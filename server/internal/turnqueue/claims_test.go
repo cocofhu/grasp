@@ -48,7 +48,7 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	defer release(true)
 	for id, payload := range map[string][]byte{"owner": held, "lost": lost, "old": []byte("{}"), "waiting": lost} {
 		if err := store.Save(id, []PendingTurn{{ID: id, Started: id != "waiting", Payload: payload}}); err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 	check("", "lost")
 	store.RetireClaim(held)
 	if unlock, err := store.Claims().HoldClaim("live"); err == nil {
-		unlock()
+		unlock(true)
 		t.Fatal("live owner lost its marker")
 	}
 	store.RetireClaim(lost)
@@ -84,11 +84,11 @@ func TestActivationReleasesClaimOnPersistenceRetry(t *testing.T) {
 	h := newHarness()
 	cfg := h.config()
 	var attempts, released atomic.Int32
-	cfg.HoldActive = func(*testItem) (func(), error) {
+	cfg.HoldActive = func(*testItem) (func(bool), error) {
 		if attempts.Add(1) == 1 {
 			return nil, errors.New("temporary claim failure")
 		}
-		return func() { released.Add(1) }, nil
+		return func(bool) { released.Add(1) }, nil
 	}
 	cfg.Persist = func(_ *testItem, active bool, _ []*testItem) error {
 		if active && attempts.Load() == 2 {
