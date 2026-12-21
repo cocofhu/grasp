@@ -11,6 +11,8 @@ import (
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
@@ -21,7 +23,8 @@ import (
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
-func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) {
+func routeSettingsFixture(t *testing.T) (*Service, conversationschema.Conversation, string) {
+	t.Helper()
 	base, _, _, db := newConversationFixture(t, 0, 3)
 	insertConversationModelConfig(t, db)
 	connection := modelconfigtest.Connection{ID: "notification-account", State: "active", Models: []modelrouting.Model{
@@ -57,6 +60,12 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
+	return conversation, row, other.ID
+}
+
+func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *testing.T) {
+	conversation, row, group := routeSettingsFixture(t)
+	db := conversation.db
 	var viewers []<-chan turnqueue.Event
 	for range 2 {
 		viewer, stop, err := conversation.Subscribe(row.ID, "alice", -1, "")
@@ -79,33 +88,33 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 	}
 	ctx := context.Background()
 	aux, high := "aux", "high"
-	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &other.ID, &aux, &high, nil); err != nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &group, &aux, &high, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectViewerSelection(t, viewers, other.ID, aux, "codex", high, "model", []string{"low", "high"})
+	expectViewerSelection(t, viewers, group, aux, "codex", high, "model", []string{"low", "high"})
 	current, _ := conversation.Require(row.ID, "alice")
 	if current.AppliedConfigurationID != row.AppliedConfigurationID || current.AppliedModelID != row.AppliedModelID || current.AppliedReasoningEffort != "" {
 		t.Fatal("announcing the selection changed the applied route before the next turn")
 	}
-	if err := db.Model(&row).Updates(map[string]any{"applied_configuration_id": other.ID, "applied_model_id": aux}).Error; err != nil {
+	if err := db.Model(&row).Updates(map[string]any{"applied_configuration_id": group, "applied_model_id": aux}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, &high, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectViewerSelection(t, viewers, other.ID, aux, "codex", high, "effort", []string{"low", "high"})
+	expectViewerSelection(t, viewers, group, aux, "codex", high, "effort", []string{"low", "high"})
 	if err := db.Model(&row).Update("applied_reasoning_effort", high).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, nil, &high, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectViewerSelection(t, viewers, other.ID, aux, "codex", high, "", []string{"low", "high"})
+	expectViewerSelection(t, viewers, group, aux, "codex", high, "", []string{"low", "high"})
 	primary := "primary"
 	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, &primary, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectViewerSelection(t, viewers, other.ID, "", "codex", high, "model", []string{"low", "high"})
+	expectViewerSelection(t, viewers, group, "", "codex", high, "model", []string{"low", "high"})
 	defaultGroup := ""
 	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &defaultGroup, &primary, nil, nil); err != nil {
 		t.Fatal(err)
@@ -115,7 +124,7 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", nil, &invalid, nil, nil); err == nil {
 		t.Fatal("invalid model was accepted")
 	}
-	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "bob", &other.ID, &aux, nil, nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "bob", &group, &aux, nil, nil); err == nil {
 		t.Fatal("another user changed the selected model")
 	}
 	const callback = "fail-conversation-settings-notification-write"
@@ -127,7 +136,7 @@ func TestConversationRouteSettingsNotifyViewersWithoutApplyingTheNextTurn(t *tes
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Callback().Update().Remove(callback) })
-	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &other.ID, &aux, nil, nil); err == nil {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &group, &aux, nil, nil); err == nil {
 		t.Fatal("failed settings write was reported as successful")
 	}
 	expectNoEvents()
@@ -293,5 +302,38 @@ func expectViewerSelection(t *testing.T, viewers []<-chan turnqueue.Event, group
 		default:
 			t.Fatal("successful settings save did not notify every subscribed viewer")
 		}
+	}
+}
+
+// Commit another controller's model choice between route resolution and the
+// conditional update, without holding a database transaction across requests.
+type interleavedSettings struct {
+	conversationrecords.Records
+	beforeSave func()
+}
+
+func (r *interleavedSettings) SaveCurrentModelSelection(ctx context.Context, row *conversationapi.Session, configuration, model, effort, tier string) (bool, error) {
+	if run := r.beforeSave; run != nil {
+		r.beforeSave = nil
+		run()
+	}
+	return r.Records.SaveCurrentModelSelection(ctx, row, configuration, model, effort, tier)
+}
+
+func TestConcurrentModelAndEffortPatchesKeepBothChoices(t *testing.T) {
+	owner, row, group := routeSettingsFixture(t)
+	ctx := t.Context()
+	if _, err := owner.SetCurrentModelRouteSettings(ctx, row.ID, row.UserID, &group, new("aux"), new("low"), nil); err != nil {
+		t.Fatal(err)
+	}
+	peer := New(owner.db, nil, owner.agents, owner.repositories)
+	owner.Records = &interleavedSettings{Records: owner.Records, beforeSave: func() {
+		if _, err := peer.SetCurrentModelRouteSettings(ctx, row.ID, row.UserID, nil, new("primary"), nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	view, err := owner.SetCurrentModelRouteSettings(ctx, row.ID, row.UserID, nil, nil, new("high"), nil)
+	if err != nil || view.CurrentConfigurationID != group || view.CurrentModelID != "" || view.CurrentReasoningEffort != "high" {
+		t.Fatalf("lost concurrent selection: %+v %v", view, err)
 	}
 }

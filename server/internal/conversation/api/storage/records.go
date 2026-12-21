@@ -96,7 +96,7 @@ type Messages interface {
 
 type Settings interface {
 	WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error
-	SaveCurrentModelSelection(id, configuration, model, effort, tier string) error
+	SaveCurrentModelSelection(ctx context.Context, expected *api.Session, configuration, model, effort, tier string) (bool, error)
 	RememberAppliedRoute(id, configuration, model, effort, tier string) error
 	PinPreview(ctx context.Context, chat api.ChatBinding, name string) error
 }

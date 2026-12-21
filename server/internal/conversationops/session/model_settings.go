@@ -5,9 +5,9 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )
 
@@ -19,20 +19,10 @@ func (s *Service) SetCurrentModelRouteSettings(ctx context.Context, id, user str
 	if err != nil {
 		return nil, err
 	}
-	if row.Status == models.ConversationStatusClosed {
-		return nil, conversationops.SessionClosed()
-	}
-	if row.Status == models.ConversationStatusError {
-		return nil, conversationErr(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session")
-	}
-	route, err := s.selection.Change(ctx, row, selection.Patch{
+	if err := s.saveModelPatch(ctx, row, selection.Patch{
 		ConfigurationID: requestedConfiguration, ModelID: requested,
 		ReasoningEffort: requestedEffort, ServiceTier: requestedServiceTier,
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.SaveCurrentModelSelection(row.ID, route.ConfigurationID, route.ModelID, route.ReasoningEffort, route.ServiceTier); err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	c := s.lookup(row.ID)
@@ -62,4 +52,34 @@ func (s *Service) SetCurrentModelRouteSettings(ctx context.Context, id, user str
 		"backend": string(view.Backend), "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
 	}, turnqueue.KeepNone)
 	return view, nil
+}
+
+// Only retry a concurrent settings edit within the original session. Each
+// attempt revalidates the supplied fields and keeps all omitted choices.
+func (s *Service) saveModelPatch(ctx context.Context, row *conversationapi.Session, patch selection.Patch) error {
+	version := row.ChatVersion
+	for attempt := range 3 {
+		if attempt > 0 {
+			current, err := s.requireWritable(row.ID, row.UserID)
+			if err != nil {
+				return err
+			}
+			if current.ChatVersion != version {
+				break
+			}
+			row = current
+		}
+		if err := conversationops.CheckSessionStatus(row.Status); err != nil {
+			return err
+		}
+		route, err := s.selection.Change(ctx, row, patch)
+		if err != nil {
+			return err
+		}
+		saved, err := s.SaveCurrentModelSelection(ctx, row, route.ConfigurationID, route.ModelID, route.ReasoningEffort, route.ServiceTier)
+		if err != nil || saved {
+			return err
+		}
+	}
+	return conversationErr(http.StatusConflict, apperr.RequestConflict, "session settings changed during update")
 }
