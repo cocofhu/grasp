@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/serverschema"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/identity/audit"
@@ -38,7 +39,7 @@ func TestOfflineKeyRotation(t *testing.T) {
 			default:
 				cfg.Database.Path = filepath.Join(t.TempDir(), "rotate.db")
 			}
-			db, err := databasetest.OpenWithFiles(cfg.Database, t.TempDir())
+			db, err := serverschema.New().OpenWithFiles(cfg.Database, t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
