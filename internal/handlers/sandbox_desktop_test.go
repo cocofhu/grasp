@@ -13,18 +13,18 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/internal/artifact"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
-	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/artifact"
+	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 

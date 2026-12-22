@@ -7,19 +7,19 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/internal/models"
-	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
-	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
+	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
 var (

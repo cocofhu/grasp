@@ -3,12 +3,11 @@
   "context": "产物、预览与工具",
   "summary": "产物记录、版本与交付",
   "paths": [
-    "internal/artifact",
-    "internal/artifact/api",
-    "internal/artifact/api/queries",
-    "internal/artifact/internal/app",
-    "internal/artifact/internal/store",
-    "internal/artifact/schema"
+    "plugins/artifact",
+    "internal/conversationwire/artifact/api",
+    "plugins/artifact/internal/app",
+    "plugins/artifact/internal/store",
+    "plugins/artifact/schema"
   ],
   "routes": [
     "/api/artifacts",

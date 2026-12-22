@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
+
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
@@ -27,7 +27,7 @@ const (
 )
 
 type doctorArtifactSession struct {
-	created artifacthttpapi.DoctorArtifactSessionCreated
+	created doctorCredentials
 	timer   *time.Timer
 }
 
@@ -103,7 +103,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 func (h *Handlers) startDoctorArtifactSession(c *gin.Context) {
 	id := uuid.NewString()
 	session := doctorArtifactSession{
-		created: artifacthttpapi.DoctorArtifactSessionCreated{
+		created: doctorCredentials{
 			ID:           id,
 			SessionA:     doctorSessionPrefix + "a-" + uuid.NewString(),
 			TokenA:       mcp.NewToken(),
@@ -199,4 +199,13 @@ func isLoopbackRequest(r *http.Request) bool {
 	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	return ip != nil && ip.IsLoopback()
+}
+
+type doctorCredentials struct {
+	ID           string `json:"id"`
+	SessionA     string `json:"session_a"`
+	TokenA       string `json:"token_a"`
+	SessionB     string `json:"session_b"`
+	TokenB       string `json:"token_b"`
+	CleanupToken string `json:"cleanup_token"`
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	"github.com/cocofhu/grasp/internal/plugin"

@@ -8,13 +8,13 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 func TestConversationRestorePreservesDeliveredFiles(t *testing.T) {

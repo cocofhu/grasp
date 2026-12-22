@@ -9,11 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
@@ -24,6 +20,10 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/artifact"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {

@@ -19,7 +19,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -287,11 +287,22 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 	log.Info().Str("session_id", sessionID).Str("reason", reason).Msg("mcp session released")
 }
 
+// BindArtifactStore runs during assembly before the first session is served.
+func (h *Host) BindArtifactStore(store Store) {
+	if h.store != nil || store == nil {
+		panic("invalid artifact binding")
+	}
+	h.store = store
+}
+
 // WriteArtifact writes to the authenticated session. A missing kind is
 // inferred from the extension. Image uploads use upload_image_artifact.
 func (h *Host) WriteArtifact(sessionID, token, name, content, kind string) (string, error) {
 	if !h.authorize(sessionID, token) {
 		return "", ErrUnauthorized
+	}
+	if h.store == nil {
+		return "", artifactapi.ErrNotFound
 	}
 	resolved, err := ResolveWriteArtifactKind(name, kind)
 	if err != nil {
@@ -307,6 +318,9 @@ func (h *Host) WriteArtifact(sessionID, token, name, content, kind string) (stri
 func (h *Host) UploadImageArtifact(sessionID, token, name, content string) (string, error) {
 	if !h.authorize(sessionID, token) {
 		return "", ErrUnauthorized
+	}
+	if h.store == nil {
+		return "", artifactapi.ErrNotFound
 	}
 	name = strings.TrimSpace(name)
 	content = strings.TrimSpace(content)
@@ -331,6 +345,9 @@ func (h *Host) ReadArtifact(sessionID, token, name string) (string, error) {
 	if !h.authorize(sessionID, token) {
 		return "", ErrUnauthorized
 	}
+	if h.store == nil {
+		return "", artifactapi.ErrNotFound
+	}
 	if records, ok := h.store.(interface {
 		LookupArtifact(string, string) (artifactapi.Artifact, bool)
 	}); ok {
@@ -352,6 +369,9 @@ func (h *Host) ReadArtifact(sessionID, token, name string) (string, error) {
 func (h *Host) ListArtifacts(sessionID, token string) ([]ArtifactInfo, error) {
 	if !h.authorize(sessionID, token) {
 		return nil, ErrUnauthorized
+	}
+	if h.store == nil {
+		return nil, artifactapi.ErrNotFound
 	}
 	return h.store.List(sessionID), nil
 }

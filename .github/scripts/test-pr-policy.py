@@ -163,7 +163,7 @@ class PRPolicyTest(unittest.TestCase):
             "layers": ["platform", "domain", "app"],
             "unitsOfWork": ["internal/app/work.go#Work.Run"],
             "modules": modules or {
-                "artifact": {"layer": "domain", "deps": [], "paths": ["internal/artifact"], "tables": ["Artifact"]},
+                "artifact": {"layer": "domain", "deps": [], "paths": ["plugins/artifact"], "tables": ["Artifact"]},
                 "run": {"layer": "domain", "deps": [], "paths": ["internal/run"]},
             },
         }
@@ -174,7 +174,7 @@ class PRPolicyTest(unittest.TestCase):
         self.write_json(MANIFEST, manifest)
         base = self.commit("install policy and manifest")
         artifact = manifest["modules"]["artifact"]
-        artifact["paths"] += ["internal/artifact/api", "internal/artifact/internal/store"]
+        artifact["paths"] += ["internal/conversationwire/artifact/api", "plugins/artifact/internal/store"]
         artifact["tables"].append("ArtifactVersion")
         artifact["routes"] = ["/api/artifacts"]
         manifest["modules"]["run"]["paths"].insert(0, "internal/run/api")
@@ -309,7 +309,7 @@ class PRPolicyTest(unittest.TestCase):
         self.install()
         self.write_json(ARCHGUARD, {
             "internal/engine": "7200: package cap",
-            "internal/artifact/api": "45: API cap",
+            "internal/conversationwire/artifact/api": "45: API cap",
             "internal/other/api": "50: API cap",
         })
         self.write_json(ENUMGUARD, {"old": "enum reason"})
@@ -318,14 +318,14 @@ class PRPolicyTest(unittest.TestCase):
         base = self.commit("existing allowlists")
         self.write_json(ARCHGUARD, {
             "internal/engine": "7300: larger package cap",
-            "internal/artifact/api": "46: larger API cap",
+            "internal/conversationwire/artifact/api": "46: larger API cap",
             "internal/other/api": "49: smaller API cap",
         })
         self.write_json(ENUMGUARD, {"new": "enum reason"})
         self.write_json(I18NGUARD, {"stays": "updated reason"})
         head = self.commit("propose allowlist updates")
         result, report = self.run_policy(base, head)
-        self.assert_fails(result, "'new'", "'internal/engine' from 7200 to 7300", "'internal/artifact/api' from 45 to 46")
+        self.assert_fails(result, "'new'", "'internal/engine' from 7200 to 7300", "'internal/conversationwire/artifact/api' from 45 to 46")
         self.assertNotIn("internal/other/api", result.stderr)
         self.assertIn(f"| `{ARCHGUARD}` | 0 | 0 |", report)
         self.assertIn(f"| `{ENUMGUARD}` | 1 | 1 |", report)

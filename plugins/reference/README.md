@@ -4,7 +4,7 @@
 
 服务端的引用调度由 `module.go` 提供，前端选择器和标签由 `web/` 提供。默认构建通过根 `profiles/full.yaml` 启用引用。数据读取复用核心的会话范围、仓库权限、凭据及产物版本检查，记录由原模块保存。
 
-服务端导入插件契约 `internal/plugin`、引用模块的 `internal/reference/api`、产物模块的 `internal/artifact/api`、Conversation 模块的 `plugins/conversation/records/api` 和平台层的代码托管接口 `internal/codehosting/api`，对应 `plugin.yaml` 中的 `coreModules: [reference, artifact, platform, conversation]` 与 `provides: [reference-sources]`。五类来源都在插件中实现，核心只提供能力槽：
+服务端导入插件契约 `internal/plugin`、引用模块的 `internal/reference/api`、产物模块的 `internal/conversationwire/artifact/api`、Conversation 模块的 `plugins/conversation/records/api` 和平台层的代码托管接口 `internal/codehosting/api`，对应 `plugin.yaml` 中的 `coreModules: [reference, artifact, platform, conversation]` 与 `provides: [reference-sources]`。五类来源都在插件中实现，核心只提供能力槽：
 
 - 会话：`parts/conversation/actions.go`，通过 `conversationapi.References` 搜索和固定会话，通过 `conversationapi.ReferenceHistory` 渲染摘要并读取被引用的对话；
 - GitHub Issue、PR 与 Discussion：`parts/github/actions.go`，通过 `hostingapi.GitHubReferenceCapability` 取得共用的 GitHub 客户端和沙箱会使用的仓库凭据；

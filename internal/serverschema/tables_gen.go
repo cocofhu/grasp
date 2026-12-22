@@ -3,7 +3,6 @@
 package serverschema
 
 import (
-	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	credentialschema "github.com/cocofhu/grasp/internal/credential/schema"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 	projectsschema "github.com/cocofhu/grasp/internal/projects/schema"
@@ -11,6 +10,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
 	modelconfigschema "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
 	queueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	recordsschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"

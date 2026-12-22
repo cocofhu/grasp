@@ -3,7 +3,7 @@ package mcp
 import (
 	"context"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 )
 
 type mcpStore struct {

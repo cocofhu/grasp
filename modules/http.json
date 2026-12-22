@@ -3,8 +3,8 @@
   "context": "入口",
   "summary": "HTTP 路由与 REST、WebSocket 协议适配",
   "paths": [
-    "internal/artifact/httpapi",
-    "internal/artifact/httpapi/transport",
+    "plugins/artifact/httpapi",
+    "plugins/http/artifacts",
     "plugins/identity/audit/httpapi",
     "internal/credential/httpapi",
     "internal/handlers",

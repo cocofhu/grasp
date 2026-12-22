@@ -3,7 +3,7 @@
   "context": "",
   "summary": "测试专用的数据库、认证及模块辅助代码",
   "paths": [
-    "internal/artifact/artifacttest",
+    "plugins/artifact/artifacttest",
     "plugins/agent/catalog/agentcatalogtest",
     "plugins/agent/catalog/agentcatalogtest/zipfixture",
     "plugins/identity/audit/audittest",

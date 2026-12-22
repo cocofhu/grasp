@@ -10,8 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
-	"github.com/cocofhu/grasp/internal/artifact"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -19,6 +17,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 

@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/reference/api"
 )

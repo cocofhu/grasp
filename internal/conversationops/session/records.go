@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
@@ -18,6 +18,7 @@ import (
 
 // conversationRows connects the Conversation records to the remaining application flows.
 type conversationRows struct {
+	deliveries      artifactapi.ConversationReads
 	retire          func(*gorm.DB, []string) error
 	db              *gorm.DB
 	residentRecords sandboxrecords.Records
@@ -70,7 +71,10 @@ func deleteSessionChanges(_ context.Context, tx *gorm.DB, id string) error {
 }
 
 func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]models.ArtifactAttachment, error) {
-	deliveries, err := artifactqueries.ConversationReads(s.db).ConversationDeliveries(ctx, sessionID, turnID)
+	if s.deliveries == nil {
+		return nil, nil
+	}
+	deliveries, err := s.deliveries.ConversationDeliveries(ctx, sessionID, turnID)
 	var out []models.ArtifactAttachment
 	for _, file := range deliveries {
 		out = append(out, conversationrecords.MessageAttachment(file))
@@ -87,3 +91,6 @@ func (s *conversationRows) retireSpaces(tx *gorm.DB, ids []string) error {
 	}
 	return s.retire(tx, ids)
 }
+
+// SetDeliveries connects the optional reader before any queue is restored.
+func (s *Service) SetDeliveries(reader artifactapi.ConversationReads) { s.deliveries = reader }

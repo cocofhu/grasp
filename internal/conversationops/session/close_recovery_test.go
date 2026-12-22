@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/artifact"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/plugins/artifact"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 func TestRetryReleaseOfRevokedChat(t *testing.T) {

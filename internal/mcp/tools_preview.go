@@ -52,6 +52,9 @@ func (h *Host) toolSetArtifactPreview(sessionID, token string, args map[string]a
 	if aname == "" {
 		return "set_artifact_preview failed: 'name' is required", true
 	}
+	if h.store == nil {
+		return h.toolDeniedMsg(sessionID, "set_artifact_preview"), true
+	}
 	if _, ok := h.store.Get(sessionID, aname); !ok {
 		return h.text(sessionID, prompts.McpArtifactPreviewMissing, prompts.Args{"Name": aname}), true
 	}

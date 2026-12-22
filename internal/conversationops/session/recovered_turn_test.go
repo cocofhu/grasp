@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 // The observer cannot start a prompt. Holding the bridge open lets the test

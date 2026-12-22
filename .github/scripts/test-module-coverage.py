@@ -20,7 +20,7 @@ class ModuleCoverageTests(unittest.TestCase):
         self.root = Path(directory.name)
         self.modules = self.root / "modules"
         self.modules.mkdir()
-        self.manifest("artifact", ["internal/artifact", "internal/artifact/internal/app"])
+        self.manifest("artifact", ["plugins/artifact", "plugins/artifact/internal/app"])
         self.manifest("platform", ["internal"])
         self.profile = self.root / "cover.out"
         self.floors = self.root / "floors.json"
@@ -42,8 +42,8 @@ class ModuleCoverageTests(unittest.TestCase):
 
     def test_longest_registered_path_owns_the_package(self):
         self.write_profile(
-            ("internal/artifact/internal/app/a.go", 3, 1),
-            ("internal/artifact/internal/app/a.go", 1, 0),
+            ("plugins/artifact/internal/app/a.go", 3, 1),
+            ("plugins/artifact/internal/app/a.go", 1, 0),
             ("internal/config/c.go", 4, 0),
         )
         self.floors.write_text(json.dumps({"artifact": 75, "platform": 0}))
@@ -53,14 +53,14 @@ class ModuleCoverageTests(unittest.TestCase):
         self.assertIn("| platform | 4 | 0.0% | 0% |", result.stdout)
 
     def test_module_below_its_floor_fails(self):
-        self.write_profile(("internal/artifact/a.go", 10, 0), ("internal/artifact/a.go", 10, 1))
+        self.write_profile(("plugins/artifact/a.go", 10, 0), ("plugins/artifact/a.go", 10, 1))
         self.floors.write_text(json.dumps({"artifact": 60}))
         result = self.run_coverage()
         self.assertEqual(result.returncode, 1)
         self.assertIn("artifact: 50.0% is below its floor of 60%", result.stdout)
 
     def test_module_without_a_floor_fails_and_stale_floor_fails(self):
-        self.write_profile(("internal/artifact/a.go", 1, 1))
+        self.write_profile(("plugins/artifact/a.go", 1, 1))
         self.floors.write_text(json.dumps({"removed": 10}))
         result = self.run_coverage()
         self.assertEqual(result.returncode, 1)
@@ -68,13 +68,13 @@ class ModuleCoverageTests(unittest.TestCase):
         self.assertIn("removed: has a floor but no measured statements", result.stdout)
 
     def test_update_rounds_down_with_one_point_of_headroom(self):
-        self.write_profile(("internal/artifact/a.go", 2, 1), ("internal/artifact/a.go", 1, 0))
+        self.write_profile(("plugins/artifact/a.go", 2, 1), ("plugins/artifact/a.go", 1, 0))
         self.assertEqual(self.run_coverage("--update").returncode, 0)
         self.assertEqual(json.loads(self.floors.read_text()), {"artifact": 65})
         self.assertEqual(self.run_coverage().returncode, 0)
 
     def test_block_covered_by_any_test_binary_counts_once(self):
-        lines = ["mode: set", f"{PREFIX}internal/artifact/a.go:1.1,1.9 2 0", f"{PREFIX}internal/artifact/a.go:1.1,1.9 2 1"]
+        lines = ["mode: set", f"{PREFIX}plugins/artifact/a.go:1.1,1.9 2 0", f"{PREFIX}plugins/artifact/a.go:1.1,1.9 2 1"]
         self.profile.write_text("\n".join(lines) + "\n")
         self.floors.write_text(json.dumps({"artifact": 100}))
         result = self.run_coverage()

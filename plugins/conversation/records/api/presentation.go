@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 )
 
@@ -47,20 +47,20 @@ type SessionView struct {
 	SessionRecord
 	TurnStates map[string]TurnState `json:"turnStates,omitempty"`
 
-	Busy                   bool                                 `json:"busy"`
-	Waiting                int                                  `json:"waiting"`
-	Sandbox                *SandboxView                         `json:"sandbox,omitempty"`
+	Busy                   bool                      `json:"busy"`
+	Waiting                int                       `json:"waiting"`
+	Sandbox                *SandboxView              `json:"sandbox,omitempty"`
 	Capabilities           *grants.AgentCapabilities `json:"capabilities,omitempty"`
-	ReasoningEfforts       []string                             `json:"reasoningEfforts"`
-	DefaultReasoningEffort string                               `json:"defaultReasoningEffort,omitempty"`
-	ServiceTiers           []string                             `json:"serviceTiers"`
-	Steerable              bool                                 `json:"steerable,omitempty"`
-	IdleReclaimExempt      *bool                                `json:"idleReclaimExempt,omitempty"`
-	Backend                clicatalog.Backend                   `json:"backend,omitempty"`
-	Model                  string                               `json:"model,omitempty"`
-	Skills                 []string                             `json:"skills,omitempty"`
-	BackupSize             int64                                `json:"backupSize,omitempty"`
-	BackupAt               *time.Time                           `json:"backupAt,omitempty"`
+	ReasoningEfforts       []string                  `json:"reasoningEfforts"`
+	DefaultReasoningEffort string                    `json:"defaultReasoningEffort,omitempty"`
+	ServiceTiers           []string                  `json:"serviceTiers"`
+	Steerable              bool                      `json:"steerable,omitempty"`
+	IdleReclaimExempt      *bool                     `json:"idleReclaimExempt,omitempty"`
+	Backend                clicatalog.Backend        `json:"backend,omitempty"`
+	Model                  string                    `json:"model,omitempty"`
+	Skills                 []string                  `json:"skills,omitempty"`
+	BackupSize             int64                     `json:"backupSize,omitempty"`
+	BackupAt               *time.Time                `json:"backupAt,omitempty"`
 }
 
 // SandboxView is the current environment summary attached to a session view.

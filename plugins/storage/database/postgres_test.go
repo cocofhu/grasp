@@ -10,20 +10,20 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/artifact"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	"github.com/cocofhu/grasp/plugins/identity/audit"
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/internal/config"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/plugins/storage/database"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/artifact"
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/audit"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {

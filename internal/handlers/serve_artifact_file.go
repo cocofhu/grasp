@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"errors"
-	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
+
 	"net/http"
 	"strconv"
 	"time"
@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/artifact/httpapi/transport"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
 func artifactRevisionQuery(c *gin.Context) (int, bool) {
@@ -92,11 +92,4 @@ func (h *Handlers) ArtifactRouteConfig() transport.Config {
 		WriteError:       writeError,
 		ArtifactNotFound: errArtifactRecordNotFound,
 	}
-}
-
-func (h *Handlers) RegisterSessionArtifacts(r gin.IRoutes) {
-	artifacthttpapi.RegisterSessionArtifacts(r, h.ArtifactRouteConfig())
-}
-func (h *Handlers) RegisterArtifactCatalog(r gin.IRoutes) {
-	artifacthttpapi.RegisterArtifactCatalog(r, h.ArtifactRouteConfig())
 }

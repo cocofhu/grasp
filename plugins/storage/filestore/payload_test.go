@@ -11,10 +11,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
-	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {

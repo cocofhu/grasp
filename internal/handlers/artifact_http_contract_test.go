@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 var artifactContractStamp = time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)

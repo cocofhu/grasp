@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 )
 
 func TestRenameAgentBranches(t *testing.T) {

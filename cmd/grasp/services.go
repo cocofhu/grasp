@@ -9,9 +9,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/artifact"
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/browser"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
@@ -51,8 +50,8 @@ import (
 
 type installationServices struct {
 	services
-	sshKeyPath   string
-	artifacts    *artifact.Module
+	sshKeyPath string
+
 	host         *mcp.Host
 	bundles      *gateway.BundleStore
 	runtime      *gateway.RuntimeBundle
@@ -66,9 +65,7 @@ type installationServices struct {
 func startInstallationServices(cfg *config.Config, components services) (*installationServices, error) {
 	db := components.Storage.DB
 	core := &installationServices{services: components, blobs: components.Storage.Blobs}
-	core.artifacts = artifact.New(db, cfg.Storage.MaxFileBytes)
-	core.artifacts.Store.LockSession = core.Conversation.Records.LockSession
-	core.host = mcp.NewHost(mcp.NewArtifactStore(core.artifacts.API()))
+	core.host = mcp.NewHost(nil)
 	core.host.Start()
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
 	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
@@ -177,7 +174,9 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		func() error {
 			return capture.Workspace.Provide(project.plugins, capture.Inputs{DB: db, MaxBytes: cfg.Storage.MaxFileBytes, LockSpace: projects.LockSpace, Members: workspaceChangeMembers})
 		},
-		func() error { return artifactapi.References.Provide(project.plugins, artifact.References(db)) },
+		func() error {
+			return artifactapi.Inputs.Provide(project.plugins, artifactapi.Storage{DB: db, MaxFileBytes: cfg.Storage.MaxFileBytes, LockSession: core.Conversation.Records.LockSession})
+		},
 		func() error {
 			return hostingapi.GitHubReferenceCapability.Provide(project.plugins, project.sessions.References.GitHubReferences())
 		},
@@ -194,6 +193,10 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	if err := project.plugins.Load(featurePlugins()...); err != nil {
 		project.service.Stop()
 		return nil, fmt.Errorf("feature plugins: %w", err)
+	}
+	if provider, ok := artifactapi.Provider.Get(project.plugins); ok {
+		project.sessions.SetDeliveries(provider.Reads)
+		core.host.BindArtifactStore(mcp.NewArtifactStore(provider.Service))
 	}
 	if observers, ok := capture.Observers.Get(project.plugins); ok {
 		project.sandboxes.SetWorkspaceChanges(observers.Bind)
@@ -257,11 +260,11 @@ func (project *projectServices) startPreview(cfg *config.Config, db *gorm.DB, co
 }
 
 func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthModule, core *installationServices, project *projectServices, coord *shutdown.Coordinator) (*handlers.Handlers, *authhttp.HTTP) {
-	fileDelivery := core.artifacts.Store.NewDelivery(project.preview.OpenArtifactSource, sandboxops.NewFileDelivery(db))
-	fileDelivery.CurrentTurn = project.sessions.CurrentArtifactTurn
-	fileDelivery.Published = project.sessions.ArtifactDelivered
-	core.host.SetArtifactFiles(mcp.NewArtifactFiles(artifact.DeliveryOf(fileDelivery), conversation.MessageAttachment))
-
+	provider, active := artifactapi.Provider.Get(project.plugins)
+	if active {
+		files := provider.Delivery(artifactapi.DeliveryOptions{Open: project.preview.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(db), CurrentTurn: project.sessions.CurrentArtifactTurn, Published: project.sessions.ArtifactDelivered})
+		core.host.SetArtifactFiles(mcp.NewArtifactFiles(files, conversation.MessageAttachment))
+	}
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
 	githubDevice := credential.NewGitHubDeviceFlow(core.credentials, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	core.credentials.SetGitHubLoginLookup(githubDevice.LookupLogin)
@@ -278,7 +281,7 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		},
 		Installation:        core.Identity.Installation,
 		Reporting:           reporting.New(db),
-		Arts:                core.artifacts.API(),
+		Arts:                provider.Service,
 		Agents:              core.Agent.Catalog,
 		AgentWorkspace:      core.Agent.Catalog,
 		SharedAgent:         core.Agent.Shared,
