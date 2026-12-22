@@ -8,7 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/installation/api"
 	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
 )

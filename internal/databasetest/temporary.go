@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"gorm.io/gorm"
 )
 

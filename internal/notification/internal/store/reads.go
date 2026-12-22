@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
 )
 

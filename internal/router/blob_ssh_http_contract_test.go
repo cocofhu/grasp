@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"

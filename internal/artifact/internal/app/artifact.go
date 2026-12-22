@@ -12,8 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 )

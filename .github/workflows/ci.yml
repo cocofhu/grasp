@@ -339,7 +339,7 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/grasp
           go list -deps ./cmd/grasp > "$RUNNER_TEMP/minimal-go-deps.txt"
-          if grep -q '^github.com/cocofhu/grasp/plugins/' "$RUNNER_TEMP/minimal-go-deps.txt"; then
+          if grep -Eq '^github\.com/cocofhu/grasp/plugins/(artifact|web|redis|reference|workspace-changes)(/|$)' "$RUNNER_TEMP/minimal-go-deps.txt"; then
             echo "::error::minimal server links a feature plugin"
             exit 1
           fi

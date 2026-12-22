@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/tokenledger/api"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/app"
 	"github.com/cocofhu/grasp/internal/tokenledger/internal/store/query"

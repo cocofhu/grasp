@@ -5,7 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/archguard/testdata/transactions/internal/artifacts"
 	"github.com/cocofhu/grasp/internal/archguard/testdata/transactions/internal/rows"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	gormAlias "gorm.io/gorm"
 )
 

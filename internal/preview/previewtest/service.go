@@ -3,7 +3,7 @@ package previewtest
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/preview"
 )

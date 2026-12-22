@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/internal/modelconfig"

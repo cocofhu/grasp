@@ -1,0 +1,61 @@
+package storage_test
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/plugins/storage"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+)
+
+func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
+	root := t.TempDir()
+	cfg := &config.Config{}
+	cfg.Database.Path = filepath.Join(root, "data.db")
+	cfg.Storage.BlobsRoot = filepath.Join(root, "blobs")
+	in := storage.Options{Schema: database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)}
+	service, err := storage.New(t.Context(), cfg, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := service.DB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Blobs.Put(t.Context(), strings.NewReader("sample"), blob.Meta{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.PingContext(t.Context()); err == nil {
+		t.Fatal("pool was not closed")
+	}
+	cfg.Storage.Driver = "invalid"
+	if failed, err := storage.New(t.Context(), cfg, in); err == nil || failed != nil {
+		t.Fatal("accepted missing blob provider")
+	}
+	cfg.Storage.Driver = "local"
+	reopened, err := storage.New(t.Context(), cfg, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoServiceOnInvalidInputs(t *testing.T) {
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, ctx := range []context.Context{cancelled, t.Context()} {
+		if svc, err := storage.New(ctx, nil, storage.Options{}); err == nil || svc != nil {
+			t.Fatal("storage opened unexpectedly")
+		}
+	}
+}

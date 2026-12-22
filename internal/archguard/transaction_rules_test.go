@@ -15,7 +15,7 @@ import (
 
 const (
 	gormDBType           = "gorm.io/gorm.DB"
-	databasePackage      = "github.com/cocofhu/grasp/internal/database"
+	databasePackage      = "github.com/cocofhu/grasp/plugins/storage/database"
 	databaseHandle       = databasePackage + ".Handle"
 	transactionRule rule = "transactions"
 	storeFieldRule  rule = "storage fields"

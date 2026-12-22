@@ -150,6 +150,13 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		if external && name == imported {
 			return ""
 		}
+		targetPlugin := plugins[imported]
+		if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
+			return ""
+		}
+		if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Platform, "plugins/"+target)) {
+			return ""
+		}
 		if filename == "internal/router/mounts_gen.go" && !external && child == "routes" && plugins[imported].Mount {
 			return ""
 		}
@@ -161,6 +168,9 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)
 	}
 	if core, local := strings.CutPrefix(importPath, coreImportPrefix); external && local {
+		if slices.Contains(plugins[name].Platform, core) && slices.Contains(m.Modules["platform"].Paths, core) {
+			return ""
+		}
 		if slices.Contains(pluginPlatformPackages, core) {
 			return ""
 		}

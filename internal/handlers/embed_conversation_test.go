@@ -14,7 +14,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"

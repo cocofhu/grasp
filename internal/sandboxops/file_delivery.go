@@ -8,7 +8,7 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // FileDelivery coordinates the receipt and its receiving conversation.

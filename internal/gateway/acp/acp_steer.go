@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

@@ -16,7 +16,7 @@
 /server/scripts/cover-check-server.sh @cocofhu
 
 # Database schema snapshots
-/internal/database/testdata/schema/ @cocofhu
+/plugins/storage/database/testdata/schema/ @cocofhu
 
 # CI, PR policy and contribution rules
 /.github/workflows/ @cocofhu

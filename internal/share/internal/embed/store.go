@@ -17,7 +17,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	sharestore "github.com/cocofhu/grasp/internal/share/internal/store"

@@ -3,3 +3,6 @@ version: 1.0.0
 description: Database connections, schema and blob storage.
 server: true
 exports: [storage]
+service: true
+public: [database, blob, filestore]
+platform: [internal/config, internal/models]

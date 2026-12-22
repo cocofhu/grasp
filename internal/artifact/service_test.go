@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/artifact"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestSaveKeepsVersionsInSharedStoreAfterCancellation(t *testing.T) {

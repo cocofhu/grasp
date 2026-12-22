@@ -66,7 +66,12 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	services, err := renderServices(plugins)
+	if err != nil {
+		return err
+	}
 	outputs := []output{
+		{"cmd/grasp/services_gen.go", services},
 		{"internal/serverschema/tables_gen.go", schema},
 		{"internal/router/mounts_gen.go", routes},
 		{"internal/agentcapabilities/tools_gen.go", grants},

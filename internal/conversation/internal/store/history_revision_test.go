@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/conversation/internal/store"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"

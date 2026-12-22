@@ -13,7 +13,7 @@ import (
 	"time"
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {

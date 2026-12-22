@@ -19,7 +19,7 @@ FIELD_ALLOWLIST = "internal/enumguard/field_allowlist.json"
 I18NGUARD = "internal/i18nguard/allowlist.json"
 COMMENT_ALLOWLIST = "internal/i18nguard/comment_allowlist.json"
 ROUTES = "internal/router/route_allowlist.json"
-SCHEMA = "internal/database/testdata/schema/sqlite.golden"
+SCHEMA = "plugins/storage/database/testdata/schema/sqlite.golden"
 MANIFEST = "modules.json"
 WORKFLOW_COMMAND = textwrap.dedent(
     (GITHUB / "workflows/pr-policy.yml")

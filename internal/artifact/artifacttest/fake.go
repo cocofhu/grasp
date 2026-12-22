@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

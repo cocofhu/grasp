@@ -15,7 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/identity/api"
 	"github.com/cocofhu/grasp/internal/identity/internal/store"
 	"github.com/cocofhu/grasp/internal/sshkey"

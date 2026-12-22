@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"

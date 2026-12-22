@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/blob"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/conversation/api/workspaceowner"
 	"github.com/cocofhu/grasp/internal/conversationops"

@@ -51,7 +51,7 @@ func connectionFinding(filename, declFile string, obj types.Object) (finding, bo
 	if !ok || fn.Name() != "Connection" || fn.Signature().Recv() == nil {
 		return finding{}, false
 	}
-	if !strings.HasSuffix(typeID(fn.Signature().Recv().Type()), "/internal/database.Handle") ||
+	if !strings.HasSuffix(typeID(fn.Signature().Recv().Type()), "/database.Handle") ||
 		path.Dir(filename) == path.Dir(declFile) {
 		return finding{}, false
 	}

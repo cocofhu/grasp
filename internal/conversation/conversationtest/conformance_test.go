@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 )

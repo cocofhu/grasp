@@ -66,6 +66,10 @@ type Tool struct {
 }
 
 type Plugin struct {
+	Public   []string `yaml:"public"`
+	Platform []string `yaml:"platform"`
+	Service  bool     `yaml:"service"`
+
 	Schemas     []string `yaml:"schemas"`
 	Mount       bool     `yaml:"mount"`
 	Extension   bool     `yaml:"extension"`
@@ -127,6 +131,15 @@ func ReadPlugin(root, name string) (Plugin, error) {
 		return Plugin{}, err
 	}
 	if err := checkNames("extension point", plugin.Provides, pluginName.MatchString); err != nil {
+		return Plugin{}, err
+	}
+	valid := func(name string) bool {
+		return filepath.IsLocal(name) && filepath.Clean(name) == name && name != "." && !strings.Contains(name, "/internal/")
+	}
+	if err := checkNames("public package", plugin.Public, valid); err != nil {
+		return Plugin{}, err
+	}
+	if err := checkNames("platform package", plugin.Platform, valid); err != nil {
 		return Plugin{}, err
 	}
 	return plugin, nil

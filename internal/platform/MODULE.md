@@ -39,4 +39,4 @@ Individual infrastructure packages document their own startup settings and share
 
 ## Tests
 
-Run `go test ./internal/database/... ./internal/filestore/... ./internal/config/...` from the repository root.
+Run `go test ./plugins/storage/database/... ./plugins/storage/filestore/... ./internal/config/...` from the repository root.

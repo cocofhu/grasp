@@ -7,8 +7,8 @@ on:
   # A short run on PRs that touch a fuzzed package; the nightly run goes deeper.
   pull_request:
     paths:
-      - "internal/blob/**"
-      - "internal/filestore/**"
+      - "plugins/storage/blob/**"
+      - "plugins/storage/filestore/**"
       - "internal/textutil/**"
       - "internal/agentcatalog/**"
       - "go.mod"
@@ -34,13 +34,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - package: internal/blob
+          - package: plugins/storage/blob
             target: FuzzParseRef
-          - package: internal/blob
+          - package: plugins/storage/blob
             target: FuzzBlobMediaType
-          - package: internal/filestore
+          - package: plugins/storage/filestore
             target: FuzzParseFileRef
-          - package: internal/filestore
+          - package: plugins/storage/filestore
             target: FuzzValidArchiveID
           - package: internal/textutil
             target: FuzzRedactSecrets

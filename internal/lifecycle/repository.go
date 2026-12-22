@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 )

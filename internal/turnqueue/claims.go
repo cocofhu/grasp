@@ -8,7 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 

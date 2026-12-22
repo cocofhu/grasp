@@ -1,15 +1,16 @@
-// Command server boots the Grasp backend: config, logging, database +
+// Command grasp boots the Grasp backend: config, logging, database +
 // seed, the grasp-tool MCP host, the session service
 // engine, and the HTTP/WS API.
 package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"sync/atomic"
@@ -18,13 +19,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/identity"
 	"github.com/cocofhu/grasp/internal/logging"
@@ -32,6 +31,7 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const (
@@ -54,38 +54,55 @@ func main() {
 		}
 		return
 	}
-	runServer(process, cfg, cfgPath)
+	if err := runServer(process, cfg, cfgPath); err != nil {
+		log.Fatal().Err(err).Msg("server stopped")
+	}
 }
 
-func runServer(process context.Context, cfg *config.Config, cfgPath string) {
-	db := openServerDatabase(cfg)
-	defer func() { _ = database.Close(db) }()
+func runServer(process context.Context, cfg *config.Config, cfgPath string) (result error) {
+	process, stop := context.WithCancelCause(process)
+	defer stop(nil)
+	var inputs serviceInputs
+	inputs.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
+	services, release, err := openServices(process, cfg, inputs)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release(context.WithoutCancel(process))) }()
+	db := services.Storage.DB
 	authModule := identity.NewAuth(db, config.GetConfig)
 	authModule.Start()
+	defer authModule.Stop()
 	installationID, err := authModule.Ports.Installation.InstallationID(db.Statement.Context)
-	if err != nil || installationID == "" {
-		log.Fatal().Err(err).Msg("load Grasp installation identity")
+	if err != nil {
+		return fmt.Errorf("load installation identity: %w", err)
+	}
+	if installationID == "" {
+		return errors.New("missing installation identity")
 	}
 	sbxGateway, err := gateway.NewConfiguredGatewayClient(cfg.Sandbox)
 	if err != nil {
-		log.Fatal().Err(err).Msg("invalid sandbox gateway configuration")
+		return fmt.Errorf("invalid sandbox gateway configuration: %w", err)
 	}
 	defer func() { _ = sbxGateway.Close() }()
 	gatewayTimers := sbxGateway.ConnectionTimers()
 	gatewayTimers.Start()
+	defer gatewayTimers.Stop()
 	port := strconv.Itoa(cfg.Server.Port)
 	var app atomic.Pointer[http.Handler]
-	srv := serveMachineLinks(cfg, sbxGateway, &app, port)
+	srv, err := serveMachineLinks(cfg, sbxGateway, &app, port, stop)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = srv.Close() }()
 	err = waitSandboxGatewayReady(process, cfg, sbxGateway)
 	if process.Err() != nil {
-		_ = srv.Close()
-		gatewayTimers.Stop()
-		authModule.Stop()
 		log.Info().Msg("shutdown during runner discovery")
-		return
+		return serverCause(process)
 	}
 	if err != nil {
-		log.Fatal().Err(err).Msg("runner unavailable before startup reconciliation")
+		return fmt.Errorf("runner unavailable before startup reconciliation: %w", err)
 	}
 	go logSandboxGatewayEnvironment(process, sbxGateway)
 
@@ -99,25 +116,40 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) {
 		log.Warn().Err(err).Msg("config watcher failed to start (hot-reload disabled)")
 	}
 
+	defer configWatcher.Stop()
 	gin.SetMode(gin.ReleaseMode)
 
-	core := startInstallationServices(cfg, db)
+	core, err := startInstallationServices(cfg, db, services.Storage.Blobs)
+	if err != nil {
+		return err
+	}
+	defer core.close()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
-	project := startProjectServices(sweeperCtx, cfg, db, core, sbxGateway, installationID)
+	defer stopSweeper()
+	project, err := startProjectServices(sweeperCtx, cfg, db, core, sbxGateway, installationID)
+	if err != nil {
+		return err
+	}
+	defer project.close()
 	coord := shutdown.New(shutdownHTTPTimeout)
 	h, authHTTP := newHTTPHandlers(cfg, db, authModule, core, project, coord)
+	defer authHTTP.Stop()
 	sshKeys := identity.NewSSHKeys(db, config.GetConfig)
 	h.SSHKeys = sshKeys
 	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.audit))
 	if err != nil {
-		log.Fatal().Err(err).Msg("ssh gateway")
+		return fmt.Errorf("ssh gateway: %w", err)
+	}
+	if sshGateway != nil {
+		defer func() { _ = sshGateway.Stop() }()
 	}
 	h.SSHGateway = sshGatewayInfo
 	h.Start()
+	defer h.Stop()
 	r := router.New(h, config.GetConfig)
 	stopBackground, err := startBackground(sweeperCtx, core, project)
 	if err != nil {
-		log.Fatal().Err(err).Msg("start background services")
+		return fmt.Errorf("start background services: %w", err)
 	}
 	var public http.Handler = r
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
@@ -146,7 +178,6 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) {
 	// next process recovers session receipts and resumes pending turns.
 	stopSweeper()
 	project.sessions.StopQueueEdits()
-	core.loginManager.Stop()
 	drain, cancelDrain := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
 	if err := conversationRecovery.Close(drain); err != nil {
 		log.Warn().Err(err).Msg("drain conversation recovery")
@@ -155,27 +186,21 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) {
 		log.Warn().Err(err).Msg("drain background services")
 	}
 	cancelDrain()
-	project.browser.Stop()
-	if sshGateway != nil {
-		// IDEs reconnect on their own once the next process is up.
-		_ = sshGateway.Stop()
-	}
-
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
 	defer cancelShutdown()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Warn().Err(err).Msg("http server shutdown")
 	}
 
-	// Setup workers still hold project sandbox leases while commands run.
-	project.service.Stop()
+	return serverCause(process)
+}
 
-	log.Info().Msg("exit")
-	stopServices(core, project, h, authHTTP)
-	configWatcher.Stop()
-	gatewayTimers.Stop()
-	authModule.Stop()
-	os.Exit(0)
+func serverCause(ctx context.Context) error {
+	cause := context.Cause(ctx)
+	if errors.Is(cause, context.Canceled) {
+		return nil
+	}
+	return cause
 }
 
 func configureKeySource(cfg *config.Config) {
@@ -193,7 +218,7 @@ func configureKeySource(cfg *config.Config) {
 	})
 }
 
-func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, app *atomic.Pointer[http.Handler], port string) *http.Server {
+func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
 	srv := &http.Server{Handler: sbxGateway.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if h := app.Load(); h != nil {
 			(*h).ServeHTTP(w, req)
@@ -202,22 +227,19 @@ func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, ap
 		http.Error(w, "starting", http.StatusServiceUnavailable)
 	}))}
 	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server); err != nil {
-		log.Fatal().Err(err).Msg("start machine link HTTPS")
+		return nil, fmt.Errorf("start machine link HTTPS: %w", err)
 	}
-	serveHTTP(srv, port)
-	return srv
-}
-
-func openServerDatabase(cfg *config.Config) *gorm.DB {
-	freshDirs := []string{cfg.Storage.BlobsRoot, cfg.Engine.ProfilesRoot, agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
-	if !cfg.SandboxBackup.S3.Enabled() {
-		freshDirs = append(freshDirs, cfg.SandboxBackup.LocalDir)
-	}
-	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), freshDirs...)
+	ln, err := net.Listen("tcp", ":"+port)
 	if err != nil {
-		log.Fatal().Err(err).Msg("open database failed")
+		_ = srv.Close()
+		return nil, fmt.Errorf("listen on %s: %w", port, err)
 	}
-	return db
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			stop(fmt.Errorf("server exited: %w", err))
+		}
+	}()
+	return srv, nil
 }
 
 func loadServerConfig(args []string) (*config.Config, string, bool) {
@@ -257,18 +279,6 @@ func secretsKeyFallback(cfg *config.Config) string {
 	}
 	log.Warn().Str("path", path).Msg("no secrets key configured; using the generated key file (back it up with the database)")
 	return key
-}
-
-func serveHTTP(srv *http.Server, port string) {
-	ln, err := net.Listen("tcp", ":"+port)
-	if err != nil {
-		log.Fatal().Err(err).Str("port", port).Msg("listen failed")
-	}
-	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Fatal().Err(err).Msg("server exited")
-		}
-	}()
 }
 
 func waitSandboxGatewayReady(parent context.Context, cfg *config.Config, gw *gateway.GatewayClient) error {

@@ -9,7 +9,7 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

@@ -11,7 +11,7 @@
     "internal/codexlogin/codexlogintest",
     "internal/codehosting/codehostingtest",
     "internal/databasetest",
-    "internal/filestore/filestoretest",
+    "plugins/storage/filestore/filestoretest",
     "internal/history/historytest",
     "internal/identity/identitytest",
     "internal/lifecycle/lifecycletest",

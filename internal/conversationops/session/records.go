@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"

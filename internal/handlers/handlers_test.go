@@ -28,7 +28,7 @@ import (
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	credential "github.com/cocofhu/grasp/internal/credential"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"

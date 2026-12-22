@@ -91,7 +91,7 @@ COPY internal/ ./internal/
 COPY --from=feature-selection /src/internal/serverschema/tables_gen.go ./internal/serverschema/tables_gen.go
 COPY --from=feature-selection /src/internal/router/mounts_gen.go ./internal/router/mounts_gen.go
 COPY --from=feature-selection /src/internal/agentcapabilities/tools_gen.go ./internal/agentcapabilities/tools_gen.go
-COPY --from=feature-selection /src/cmd/grasp/plugins_gen.go ./cmd/grasp/plugins_gen.go
+COPY --from=feature-selection /src/cmd/grasp/ ./cmd/grasp/
 COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
 COPY --from=feature-selection /src/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go
 COPY --from=feature-selection /src/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go

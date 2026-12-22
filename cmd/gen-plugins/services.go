@@ -1,0 +1,59 @@
+package main
+
+import (
+	"fmt"
+	"go/format"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
+)
+
+// Each dependency is a direct argument checked by the Go compiler. The
+// assembly holds references only to implementations in this product.
+func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
+	var imports, options, fields, steps strings.Builder
+	provided := map[string]string{}
+	for _, p := range plugins {
+		if !p.Service {
+			continue
+		}
+		id := strings.ReplaceAll(p.Name, "-", "_")
+		field := serviceName(p.Name)
+		fmt.Fprintf(&imports, "%s %q\n", id, "github.com/cocofhu/grasp/plugins/"+p.Name)
+		fmt.Fprintf(&options, "%s %s.Options\n", field, id)
+		fmt.Fprintf(&fields, "%s *%s.Service\n", field, id)
+		args := []string{"ctx", "cfg", "in." + field}
+		for _, req := range p.Requires {
+			owner, ok := provided[req]
+			if !ok {
+				return nil, fmt.Errorf("%s requires constructible service %q", p.Name, req)
+			}
+			args = append(args, "out."+owner)
+		}
+		fmt.Fprintf(&steps, "lifecycle.Step{Name:%q,Start:func(ctx context.Context)(lifecycle.Stop,error){\n", p.Name)
+		fmt.Fprintf(&steps, "instance,err:=%s.New(%s)\n", id, strings.Join(args, ","))
+		steps.WriteString("if instance==nil {if err==nil{err=errors.New(\"constructor returned no service\")};return nil,err}\n")
+		fmt.Fprintf(&steps, "out.%s=instance\nreturn instance.Close,err\n}},\n", field)
+		for _, name := range p.Exports {
+			provided[name] = field
+		}
+	}
+	var source strings.Builder
+	fmt.Fprintf(&source, "%spackage main\nimport (\n%q\n%q\n%q\n", generated, "context", "github.com/cocofhu/grasp/internal/config", "github.com/cocofhu/grasp/kernel/lifecycle")
+	if steps.Len() > 0 {
+		source.WriteString("\"errors\"\n")
+	}
+	fmt.Fprintf(&source, "%s)\ntype serviceInputs struct{\n%s}\ntype services struct{\n%s}\n", imports.String(), options.String(), fields.String())
+	source.WriteString("func openServices(ctx context.Context,cfg *config.Config,in serviceInputs)(services,lifecycle.Stop,error){\nvar out services\n")
+	fmt.Fprintf(&source, "closeAll,err:=lifecycle.Start(ctx,\n%s)\nif err!=nil{return services{},nil,err}\nreturn out,closeAll,nil\n}\n", steps.String())
+	return format.Source([]byte(source.String()))
+}
+
+func serviceName(id string) string {
+	var name strings.Builder
+	for _, part := range strings.Split(id, "-") {
+		name.WriteString(strings.ToUpper(part[:1]))
+		name.WriteString(part[1:])
+	}
+	return name.String()
+}

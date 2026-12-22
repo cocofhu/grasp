@@ -30,7 +30,7 @@ jobs:
           ./.github/scripts/weekly-quality-tool.sh gremlins unleash \
             --output-statuses lc --output "$report_dir/gremlins.json" \
             --threshold-efficacy 70 --threshold-mcover 65 \
-            ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr \
+            ./plugins/storage/filestore ./plugins/storage/filestore/local ./plugins/storage/blob ./internal/apperr \
             ./internal/credential/internal/app ./internal/share/internal/links ./internal/changes \
             2>&1 | tee "$report_dir/gremlins.log" || status=$?
           {

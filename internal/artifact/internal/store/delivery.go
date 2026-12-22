@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // DeliveryReceipt holds the receipt prepared for a single delivery attempt.

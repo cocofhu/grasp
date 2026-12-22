@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	_ "github.com/cocofhu/grasp/internal/filestore" // registers file-backed payload serializers
+	_ "github.com/cocofhu/grasp/plugins/storage/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 )

@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/changes/internal/store"
-	"github.com/cocofhu/grasp/internal/database"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 // A publisher has a bounded capture context. An uncommitted directory can

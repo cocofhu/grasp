@@ -28,7 +28,7 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 | 7 | 契约宽度（#1469） | 模块 `api` 包最多导出 40 个标识符。 |
 | 8 | 扩展点（#1491） | 提供者只依赖本扩展点的定义和平台层。只有组合根和所属模块可以导入提供者，登记只放在组合根或所属模块的 `module.go`。 |
 | 9 | 只通过 `api` 调用（#1653） | 组合根和测试支撑以外的模块，引用领域模块时只能使用对方的 `api` 包。 |
-| 10 | 原始连接（#1653） | `internal/database` 以外不得新增 `database.Handle.Connection()` 调用，加入调用方事务时使用 `Handle.For(ctx)`。 |
+| 10 | 原始连接（#1653） | `plugins/storage/database` 以外不得新增 `database.Handle.Connection()` 调用，加入调用方事务时使用 `Handle.For(ctx)`。 |
 
 事务检查从 GORM 闭包的表类型参数、表结构字面量、`Table` 的表名，以及传给其他模块的事务对象或 `database.WithTx` 上下文确定参与模块。模块内部存储通过 `database.Handle` 获取调用方事务。检查有两个盲区：它不会展开同模块辅助函数，也不会解析 `Exec` 或 `Raw` 中的 SQL 表名。读取调用方传入的结构体字段不会增加参与模块。
 
@@ -159,7 +159,7 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/mcp/toolreg/api/SEAM.md) |
 | 加一种 @ 引用来源 | 在 `plugins/reference/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `profiles/full.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
-| 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/filestore/api/SEAM.md) |
+| 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
 | 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/previewexpose/api/SEAM.md) |
 | 加一种代码托管实现 | 在 `codehosting/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/codehosting/api/SEAM.md) |

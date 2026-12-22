@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversation/api"
 	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )

@@ -113,7 +113,7 @@ docker run --rm -d --name grasp-test-postgres -p 127.0.0.1:35432:5432 \
   -e POSTGRES_USER=grasp_test -e POSTGRES_PASSWORD=grasp-test postgres:16
 TEST_MYSQL_DSN='root:grasp-test@tcp(127.0.0.1:33306)/' \
   TEST_POSTGRES_DSN='postgres://grasp_test:grasp-test@127.0.0.1:35432/grasp_test?sslmode=disable' \
-  go test ./internal/database -run TestSchemaSnapshot -count=1 -v
+  go test ./plugins/storage/database -run TestSchemaSnapshot -count=1 -v
 docker stop grasp-test-mysql grasp-test-postgres
 ```
 

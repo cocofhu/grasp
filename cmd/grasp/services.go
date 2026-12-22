@@ -16,7 +16,6 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/audit"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
-	"github.com/cocofhu/grasp/internal/blob"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/changes"
 	changesapi "github.com/cocofhu/grasp/internal/changes/api"
@@ -58,6 +57,7 @@ import (
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/tokenledger"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 type installationServices struct {
@@ -82,11 +82,11 @@ type installationServices struct {
 	agents       *agentcatalog.Service
 }
 
-func startInstallationServices(cfg *config.Config, db *gorm.DB) *installationServices {
-	core := &installationServices{}
+func startInstallationServices(cfg *config.Config, db *gorm.DB, blobs blob.Store) (*installationServices, error) {
+	core := &installationServices{blobs: blobs}
 	core.ledger = tokenledger.New(db)
 	if err := core.ledger.Start(filepath.Join(cfg.Storage.BlobsRoot, "token-ledger")); err != nil {
-		log.Fatal().Err(err).Msg("open token ledger journal failed")
+		return nil, fmt.Errorf("open token ledger: %w", err)
 	}
 
 	core.artifacts = artifact.New(db, cfg.Storage.MaxFileBytes)
@@ -102,12 +102,6 @@ func startInstallationServices(cfg *config.Config, db *gorm.DB) *installationSer
 	core.runtime = gateway.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
 	if _, _, err := core.runtime.Current(); err != nil {
 		log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")
-	}
-
-	var err error
-	core.blobs, err = blob.NewFromConfig(cfg)
-	if err != nil {
-		log.Fatal().Err(err).Msg("blob store init failed")
 	}
 
 	core.installation = installation.New(db)
@@ -148,7 +142,7 @@ func startInstallationServices(cfg *config.Config, db *gorm.DB) *installationSer
 		},
 	})
 	core.agents.Start()
-	return core
+	return core, nil
 }
 
 type projectServices struct {
@@ -164,7 +158,11 @@ type projectServices struct {
 	notifications *notification.Service
 }
 
-func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) *projectServices {
+func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (*projectServices, error) {
+	sandboxBackups, err := archive.New(cfg.SandboxBackup)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox backup storage: %w", err)
+	}
 	project := &projectServices{}
 	repositoryLookup := func(id string) (url, name, email, credentialID string, ok bool) {
 		p, err := core.repositories.Get(id)
@@ -222,7 +220,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.
 	project.plugins = plugin.NewHost()
-	registerCapabilities(
+	if err := registerCapabilities(
 		func() error { return artifactapi.References.Provide(project.plugins, artifact.References(db)) },
 		func() error {
 			return hostingapi.GitHubReferenceCapability.Provide(project.plugins, project.sessions.References.GitHubReferences())
@@ -233,9 +231,13 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		func() error {
 			return conversationapi.ReferenceHistory.Provide(project.plugins, project.sessions.References.ReferenceReader(conversationHistory))
 		},
-	)
+	); err != nil {
+		project.service.Stop()
+		return nil, err
+	}
 	if err := project.plugins.Load(featurePlugins()...); err != nil {
-		log.Fatal().Err(err).Msg("feature plugins")
+		project.service.Stop()
+		return nil, fmt.Errorf("feature plugins: %w", err)
 	}
 	var captureChanges capture.BindCapture
 
@@ -254,10 +256,6 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	core.settings.Bind(project.sandboxes)
 	project.sessions.Records.Start()
 	project.sessions.SetBlobStore(core.blobs)
-	sandboxBackups, err := archive.New(cfg.SandboxBackup)
-	if err != nil {
-		log.Fatal().Err(err).Msg("sandbox backup storage")
-	}
 	project.sandboxes.SetBackupStore(sandboxBackups)
 	project.sandboxes.SetBackupKeep(cfg.SandboxBackup.Keep)
 	log.Info().Str("store", sandboxBackups.Kind()).Int("keep", cfg.SandboxBackup.Keep).Msg("sandbox recovery storage")
@@ -279,7 +277,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	project.notifications = notification.New(db, conversation.NewRecords(db))
 	project.notifications.Start()
 
-	return project
+	return project, nil
 }
 
 func (project *projectServices) startPreview(cfg *config.Config, db *gorm.DB, core *installationServices, sbxMgr *gateway.Manager) {
@@ -376,13 +374,17 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 	return h, authHTTP
 }
 
-func stopServices(core *installationServices, project *projectServices, h *handlers.Handlers, authHTTP *authhttp.HTTP) {
-	core.ledger.Stop()
-	h.Stop()
-	authHTTP.Stop()
+func (project *projectServices) close() {
+	project.sessions.StopQueueEdits()
+	project.browser.Stop()
+	project.service.Stop()
 	project.notifications.Stop()
 	project.preview.Stop()
 	project.sessions.Records.Stop()
+}
+
+func (core *installationServices) close() {
+	core.loginManager.Stop()
 	core.agents.Stop()
 	core.host.Stop()
 	core.models.Stop()
@@ -391,6 +393,7 @@ func stopServices(core *installationServices, project *projectServices, h *handl
 	core.audit.Stop()
 	core.installation.Stop()
 	core.artifacts.Stop()
+	core.ledger.Stop()
 }
 
 func (core *installationServices) resolveModelBinding(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
@@ -491,10 +494,11 @@ func workspaceChangeMembers(db *gorm.DB, id string) ([]changesapi.Repo, error) {
 	return repos, nil
 }
 
-func registerCapabilities(providers ...func() error) {
+func registerCapabilities(providers ...func() error) error {
 	for _, provide := range providers {
 		if err := provide(); err != nil {
-			log.Fatal().Err(err).Msg("plugin capabilities")
+			return fmt.Errorf("plugin capabilities: %w", err)
 		}
 	}
+	return nil
 }

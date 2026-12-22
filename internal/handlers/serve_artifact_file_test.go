@@ -17,7 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"

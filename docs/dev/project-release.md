@@ -37,4 +37,4 @@
 
 回退时，先停新版并备份新产生的数据。切回原有程序、网关、数据库、密钥和文件卷，核对账户、凭据和旧链接后再开放访问。新版写入不会自动同步回旧库。
 
-仓库内的 `scripts/real-backend-smoke.py` 用临时数据库验证旧库拒绝和空库首启。三种数据库的保护测试见 `internal/database/schema_test.go`。
+仓库内的 `scripts/real-backend-smoke.py` 用临时数据库验证旧库拒绝和空库首启。三种数据库的保护测试见 `plugins/storage/database/schema_test.go`。

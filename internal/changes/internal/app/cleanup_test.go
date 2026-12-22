@@ -14,9 +14,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/changes/api"
 	"github.com/cocofhu/grasp/internal/changes/internal/store"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 

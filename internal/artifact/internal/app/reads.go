@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact/api"
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

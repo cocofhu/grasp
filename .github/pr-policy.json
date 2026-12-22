@@ -36,7 +36,7 @@
     "internal/i18nguard/comment_allowlist.json",
     "internal/router/route_allowlist.json"
   ],
-  "schema_snapshot": "internal/database/testdata/schema/*.golden",
+  "schema_snapshot": "plugins/storage/database/testdata/schema/*.golden",
   "labels": {
     "architecture": "arch-exception",
     "schema": "schema-change"

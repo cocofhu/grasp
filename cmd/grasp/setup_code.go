@@ -5,7 +5,7 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/identity"
 )
 

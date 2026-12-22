@@ -40,9 +40,9 @@
       "config": ""
     },
     "filestore": {
-      "definition": "internal/filestore/api",
+      "definition": "plugins/storage/filestore/api",
       "providers": [
-        "internal/filestore/local"
+        "plugins/storage/filestore/local"
       ],
       "config": ""
     },

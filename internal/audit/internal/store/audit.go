@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/audit/api"
 	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
