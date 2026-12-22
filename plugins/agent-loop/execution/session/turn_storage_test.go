@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"io"
 	"path/filepath"
 	"strings"
@@ -11,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 
 	"gorm.io/gorm"
 

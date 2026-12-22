@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
-	"github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -41,7 +41,7 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 	// Steering can persist a user message before the pending tool result settles.
 	addMessage := func(id string) {
 		t.Helper()
-		if err := db.Create(&schema.ConversationMessage{ID: id, SessionID: "chat", Role: models.ConversationMessageRoleUser, Content: id, CreatedAt: time.Unix(1, 0)}).Error; err != nil {
+		if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: "chat", Role: models.ConversationMessageRoleUser, Content: id, CreatedAt: time.Unix(1, 0)}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

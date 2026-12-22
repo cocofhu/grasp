@@ -106,14 +106,7 @@ func (r *Recorder) record(report pendingReport) {
 		return
 	}
 	defer unlock()
-	// A late provisional replay must not replace a completed report that is
-	// waiting for SQL recovery. Apply the same ordering as SQL receipts.
-	if raw, err := os.ReadFile(path); err == nil {
-		var previous pendingReport
-		if json.Unmarshal(raw, &previous) == nil && !replaceReport(previous.Receipt, report.Receipt) {
-			report = previous
-		}
-	}
+	report = latestPending(path, report)
 	journalErr := r.journal(path, report)
 	if err := r.commit(report); err != nil {
 		if journalErr != nil {
@@ -135,6 +128,18 @@ func (r *Recorder) commit(report pendingReport) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	return commitReport(r.db.For(ctx).WithContext(ctx), report)
+}
+
+// Both a newly received report and an in-memory retry may be older than
+// another controller's final receipt. Compare while holding the directory lock.
+func latestPending(path string, report pendingReport) pendingReport {
+	if raw, err := os.ReadFile(path); err == nil {
+		var other pendingReport
+		if json.Unmarshal(raw, &other) == nil && other.Receipt.ID == report.Receipt.ID && !replaceReport(other.Receipt, report.Receipt) {
+			return other
+		}
+	}
+	return report
 }
 
 func (r *Recorder) journal(path string, report pendingReport) error {
@@ -174,9 +179,15 @@ func (r *Recorder) Flush() {
 		defer unlock()
 	}
 	for id, report := range r.unsaved {
-		if lockErr == nil && r.journal(filepath.Join(r.dir, id+".json"), report) == nil {
-			delete(r.unsaved, id)
-		} else if err := r.commit(report); err == nil {
+		if lockErr == nil {
+			path := filepath.Join(r.dir, id+".json")
+			report = latestPending(path, report)
+			if r.journal(path, report) == nil {
+				delete(r.unsaved, id)
+				continue
+			}
+		}
+		if err := r.commit(report); err == nil {
 			// SQL may recover while the journal is still unavailable. Make
 			// memory-only reports durable as soon as either store is writable.
 			delete(r.unsaved, id)

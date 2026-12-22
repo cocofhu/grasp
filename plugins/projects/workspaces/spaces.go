@@ -3,12 +3,13 @@ package projects
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/internal/models"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/cocofhu/grasp/internal/models"
 
 	"github.com/google/uuid"
 

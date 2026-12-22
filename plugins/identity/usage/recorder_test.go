@@ -212,3 +212,38 @@ func TestRecorderRetriesMemoryReportsWhenOnlySQLRecovers(t *testing.T) {
 		t.Fatalf("pending after SQL recovery=%d", got)
 	}
 }
+
+func TestMemoryRetryKeepsPeerFinalReport(t *testing.T) {
+	journal := filepath.Join(t.TempDir(), "journal")
+	blocked := true
+	open := func() (*gorm.DB, *app.Recorder) {
+		t.Helper()
+		db := databasetest.TemporarySQLite(t)
+		recorder, err := app.Start(db, journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorder.Close() // Drive both retry loops deterministically with Flush.
+		if err := db.Callback().Create().Before("gorm:create").Register("unavailable-usage", func(tx *gorm.DB) {
+			if blocked && tx.Statement.Table == "token_usage_events" {
+				tx.AddError(errors.New("offline"))
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return db, recorder
+	}
+	first, a := open()
+	second, _ := open()
+	if err := os.Remove(journal); err != nil {
+		t.Fatal(err)
+	}
+	app.Record(first, app.UsageReport{ID: "overlap", Source: "conversation", Partial: true, Usage: &models.TokenUsage{InputTokens: 5}})
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	app.Record(second, app.UsageReport{ID: "overlap", Source: "conversation", Usage: &models.TokenUsage{InputTokens: 31}})
+	blocked = false
+	a.Flush()
+	assertLedgerTotal(t, first, 1, 31)
+}

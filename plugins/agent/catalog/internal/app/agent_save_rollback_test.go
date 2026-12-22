@@ -121,3 +121,43 @@ func TestConcurrentCatalogSaveAndRename(t *testing.T) {
 		t.Fatalf("lost history: %v %v", revs, err)
 	}
 }
+
+func TestSharedCatalogReadWaitsForCompleteProfile(t *testing.T) {
+	root := t.TempDir()
+	writer, reader := NewAgentService(root), NewAgentService(root)
+	agent := Agent{Name: "review", AcpBackend: clicatalog.BackendCursor}
+	if err := writer.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	writer.validateCapabilities = func(string, *grants.AgentCapabilities) error {
+		close(entered)
+		<-release
+		return nil
+	}
+	agent.Capabilities = &grants.AgentCapabilities{}
+	agent.Files = []AgentFile{{Path: "first.md", Content: "a"}, {Path: "last.md", Content: "b"}}
+	saved := make(chan error, 1)
+	go func() { saved <- writer.Save(agent) }()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("save did not acquire lock")
+	}
+	read := make(chan Agent, 1)
+	go func() { got, _ := reader.Get("review"); read <- got }()
+	select {
+	case <-read:
+		close(release)
+		t.Fatal("read during save")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if err := <-saved; err != nil {
+		t.Fatal(err)
+	}
+	if got := <-read; !agentHasFilePath(got, "first.md") || !agentHasFilePath(got, "last.md") {
+		t.Fatalf("mixed revision: %+v", got.Files)
+	}
+}

@@ -2,8 +2,9 @@ package projects
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/models"
 	"slices"
+
+	"github.com/cocofhu/grasp/internal/models"
 
 	"gorm.io/gorm"
 
