@@ -495,62 +495,12 @@ func parse(path string) (*Config, error) {
 	default:
 		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
-	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
-		if env(key) != "" {
-			return nil, fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_RUNNERS", key)
-		}
-	}
-	if value := env("GRASP_SANDBOX_MEMORY_MB"); value != "" {
-		if _, err := strconv.Atoi(value); err != nil {
-			return nil, fmt.Errorf("GRASP_SANDBOX_MEMORY_MB must be an integer")
-		}
-	}
-
-	if value := env("GRASP_SANDBOX_RUNNERS"); value != "" {
-		var runners []RunnerConfig
-		if err := decodeConfig([]byte(value), &runners); err != nil || len(runners) == 0 {
-			return nil, fmt.Errorf("GRASP_SANDBOX_RUNNERS requires a nonempty list of runner pools")
-		}
-		c.Sandbox.Runners = runners
-	}
-	if value := env("GRASP_CLUSTER"); value != "" {
-		enabled, err := strconv.ParseBool(value)
-		if err != nil {
-			return nil, fmt.Errorf("GRASP_CLUSTER must be a boolean")
-		}
-		c.Server.Cluster = enabled
+	if err := readDeploymentEnv(c); err != nil {
+		return nil, err
 	}
 	applyEnvOverrides(c)
 	setDefaults(c)
-	if c.Engine.MaxConcurrentTurns < 0 {
-		return nil, fmt.Errorf("engine.max_concurrent_turns must be nonnegative")
-	}
-	if c.Server.Cluster && (c.Database.Driver == DatabaseDriverSQLite || c.SecretsKey() == "") {
-		return nil, fmt.Errorf("server.cluster requires a network database and an explicit secrets key")
-	}
-	if err := validateDatabase(c.Database); err != nil {
-		return nil, err
-	}
-	for _, address := range c.Server.TrustedProxyRanges() {
-		if net.ParseIP(address) == nil {
-			if _, _, err := net.ParseCIDR(address); err != nil {
-				return nil, fmt.Errorf("server.trusted_proxies must contain IP addresses or CIDRs")
-			}
-		}
-	}
-	if c.Sandbox.MemoryMB < 0 || (c.Sandbox.MemoryMB > 0 && c.Sandbox.MemoryMB < 1024) {
-		return nil, fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
-	}
-	if err := c.Sandbox.ValidateRunners(); err != nil {
-		return nil, err
-	}
-	if err := rejectSandboxSecretEnv(c); err != nil {
-		return nil, err
-	}
-	if err := validateBucket(c.Storage.S3); err != nil {
-		return nil, err
-	}
-	if err := validateSSHGateway(c.SSHGateway); err != nil {
+	if err := validateDeployment(c); err != nil {
 		return nil, err
 	}
 	policy, warnings, err := c.buildPreviewExposePolicy()
@@ -562,6 +512,70 @@ func parse(path string) (*Config, error) {
 	}
 	c.previewExpose = policy
 	return c, nil
+}
+
+func readDeploymentEnv(c *Config) error {
+	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
+		if env(key) != "" {
+			return fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_RUNNERS", key)
+		}
+	}
+	if value := env("GRASP_SANDBOX_MEMORY_MB"); value != "" {
+		if _, err := strconv.Atoi(value); err != nil {
+			return fmt.Errorf("GRASP_SANDBOX_MEMORY_MB must be an integer")
+		}
+	}
+
+	if value := env("GRASP_SANDBOX_RUNNERS"); value != "" {
+		var runners []RunnerConfig
+		if err := decodeConfig([]byte(value), &runners); err != nil || len(runners) == 0 {
+			return fmt.Errorf("GRASP_SANDBOX_RUNNERS requires a nonempty list of runner pools")
+		}
+		c.Sandbox.Runners = runners
+	}
+	if value := env("GRASP_CLUSTER"); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("GRASP_CLUSTER must be a boolean")
+		}
+		c.Server.Cluster = enabled
+	}
+	return nil
+}
+
+func validateDeployment(c *Config) error {
+	if c.Engine.MaxConcurrentTurns < 0 {
+		return fmt.Errorf("engine.max_concurrent_turns must be nonnegative")
+	}
+	if c.Server.Cluster && (c.Database.Driver == DatabaseDriverSQLite || c.SecretsKey() == "") {
+		return fmt.Errorf("server.cluster requires a network database and an explicit secrets key")
+	}
+	if err := validateDatabase(c.Database); err != nil {
+		return err
+	}
+	for _, address := range c.Server.TrustedProxyRanges() {
+		if net.ParseIP(address) == nil {
+			if _, _, err := net.ParseCIDR(address); err != nil {
+				return fmt.Errorf("server.trusted_proxies must contain IP addresses or CIDRs")
+			}
+		}
+	}
+	if c.Sandbox.MemoryMB < 0 || (c.Sandbox.MemoryMB > 0 && c.Sandbox.MemoryMB < 1024) {
+		return fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
+	}
+	if err := c.Sandbox.ValidateRunners(); err != nil {
+		return err
+	}
+	if err := rejectSandboxSecretEnv(c); err != nil {
+		return err
+	}
+	if err := validateBucket(c.Storage.S3); err != nil {
+		return err
+	}
+	if err := validateSSHGateway(c.SSHGateway); err != nil {
+		return err
+	}
+	return nil
 }
 
 // buildPreviewExposePolicy validates and resolves per-connection preview exposure strategies.

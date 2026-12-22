@@ -27,7 +27,7 @@ func raceAdmissions(t *testing.T, db *gorm.DB, shared bool) {
 		go func() {
 			<-begin
 			id := fmt.Sprintf("first-%v-%d", shared, i)
-			first := PendingTurn{ID: id, RequestID: id, Payload: []byte(fmt.Sprintf(`{"ID":%q}`, id))}
+			first := PendingTurn{ID: id, RequestID: id, Payload: fmt.Appendf(nil, `{"ID":%q}`, id)}
 			if shared {
 				results <- NewPendingStore(db).Fenced().Save("one", []PendingTurn{first})
 				return

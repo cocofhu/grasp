@@ -80,7 +80,7 @@ func sendStream(ctx context.Context, a, b *turnqueue.PendingStore) measurements 
 	defer cancel()
 	key, claim := rand.Text(), rand.Text()
 	store := a.Fenced()
-	head := turnqueue.PendingTurn{ID: claim, Started: true, Payload: []byte(fmt.Sprintf(`{"ID":%q,"Claim":%q}`, claim, claim))}
+	head := turnqueue.PendingTurn{ID: claim, Started: true, Payload: fmt.Appendf(nil, `{"ID":%q,"Claim":%q}`, claim, claim)}
 	if err := store.Save(key, []turnqueue.PendingTurn{head}); err != nil {
 		return measurements{err: err}
 	}

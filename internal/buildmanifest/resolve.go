@@ -178,7 +178,7 @@ func (g *graph) addSchemas(p Plugin) error {
 		if !strings.HasPrefix(dir, "internal/") && dir != "plugins/"+p.Name && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
 			return false
 		}
-		for _, name := range strings.Split(dir, "/") {
+		for name := range strings.SplitSeq(dir, "/") {
 			if !pluginName.MatchString(name) {
 				return false
 			}

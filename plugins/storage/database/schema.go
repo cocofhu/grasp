@@ -47,7 +47,7 @@ func (s *Schema) expectedSchema(db *gorm.DB) (string, error) {
 		want[stmt.Table] = true
 	}
 	selected := snapshot{}
-	for _, block := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n\n") {
+	for block := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n\n") {
 		header, _, _ := strings.Cut(block, "\n")
 		var table string
 		if _, err := fmt.Sscanf(header, "table %q", &table); err != nil {

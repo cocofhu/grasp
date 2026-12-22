@@ -12,7 +12,7 @@ import (
 )
 
 func executionHead(claim string) []PendingTurn {
-	return []PendingTurn{{ID: "turn", Started: true, Payload: []byte(fmt.Sprintf(`{"ID":"turn","Claim":%q}`, claim))}}
+	return []PendingTurn{{ID: "turn", Started: true, Payload: fmt.Appendf(nil, `{"ID":"turn","Claim":%q}`, claim)}}
 }
 
 func TestExecutionFencing(t *testing.T) {

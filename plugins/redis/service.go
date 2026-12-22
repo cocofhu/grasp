@@ -37,7 +37,7 @@ func New(ctx context.Context, cfg *config.Config, identity Tenant) (*Service, er
 	}
 	id := identity.TenantID()
 	if id == "" {
-		return nil, errors.New("Redis requires an installation identity")
+		return nil, errors.New("missing installation identity for Redis")
 	}
 	options, err := redisclient.ParseURL(cfg.RedisURL)
 	if err != nil {

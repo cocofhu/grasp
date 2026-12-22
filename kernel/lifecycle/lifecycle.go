@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -34,8 +35,8 @@ func Start(ctx context.Context, steps ...Step) (Stop, error) {
 	var result error
 	release := func(ctx context.Context) error {
 		once.Do(func() {
-			for i := len(stops) - 1; i >= 0; i-- {
-				if stop := stops[i]; stop != nil {
+			for i, stop := range slices.Backward(stops) {
+				if stop != nil {
 					if err := stop(ctx); err != nil {
 						result = errors.Join(result, fmt.Errorf("stop %s: %w", steps[i].Name, err))
 					}

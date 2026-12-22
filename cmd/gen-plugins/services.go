@@ -65,7 +65,7 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 
 func serviceName(id string) string {
 	var name strings.Builder
-	for _, part := range strings.Split(id, "-") {
+	for part := range strings.SplitSeq(id, "-") {
 		name.WriteString(strings.ToUpper(part[:1]))
 		name.WriteString(part[1:])
 	}

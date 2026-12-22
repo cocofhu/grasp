@@ -61,21 +61,21 @@ func (s *Service) ResolveGitValue(id string) (envauth.GitCredentialValue, bool) 
 	return s.Credentials.ResolveGitValue(id)
 }
 
-func (core *Service) ResolveModelBinding(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
+func (s *Service) ResolveModelBinding(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 		return modelrouting.Resolved{}, err
 	}
-	return core.Models.Connections.ResolveConfiguration(backend, *binding)
+	return s.Models.Connections.ResolveConfiguration(backend, *binding)
 }
 
-func (core *Service) resolveModelConfiguration(binding *modelrouting.AgentBinding) (string, error) {
+func (s *Service) resolveModelConfiguration(binding *modelrouting.AgentBinding) (string, error) {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 		return "", err
 	}
-	configuration, err := core.Models.Configurations.Get(binding.ConfigurationID)
+	configuration, err := s.Models.Configurations.Get(binding.ConfigurationID)
 	if err != nil {
 		return "", err
 	}
-	_, err = core.ResolveModelBinding(string(configuration.Backend), binding)
+	_, err = s.ResolveModelBinding(string(configuration.Backend), binding)
 	return string(configuration.Backend), err
 }

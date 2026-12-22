@@ -16,7 +16,7 @@ func TestKernelDependencies(t *testing.T) {
 		t.Fatalf("list kernel dependencies: %v\n%s", err, data)
 	}
 	want := map[string]bool{"registry": true, "lifecycle": true, "scope": true}
-	for _, path := range strings.Fields(string(data)) {
+	for path := range strings.FieldsSeq(string(data)) {
 		name, ok := strings.CutPrefix(path, "github.com/cocofhu/grasp/kernel/")
 		if !ok || !want[name] {
 			t.Errorf("kernel depends on %s outside the kernel and standard library", path)
