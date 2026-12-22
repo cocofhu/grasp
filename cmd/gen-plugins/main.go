@@ -66,6 +66,10 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	testTables, err := renderRepositoryTables(root)
+	if err != nil {
+		return err
+	}
 	services, err := renderServices(plugins)
 	if err != nil {
 		return err
@@ -78,6 +82,7 @@ func run(root, manifest string, check bool) error {
 		{"plugins/mcp/host/tools_gen.go", mcp},
 		{"cmd/grasp/services_gen.go", services},
 		{"internal/serverschema/tables_gen.go", schema},
+		{"internal/databasetest/tables_gen.go", testTables},
 		{"plugins/http/router/mounts_gen.go", routes},
 		{"plugins/agent/api/grants/tools_gen.go", grants},
 		{"web/src/plugins/tools.generated.ts", groups},

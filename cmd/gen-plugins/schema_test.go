@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,5 +45,32 @@ func TestProductID(t *testing.T) {
 	p.Parts = []string{"new-source"}
 	if base == id(p) {
 		t.Fatal("optional source was ignored")
+	}
+}
+
+func TestRepositoryTablesRemainVisibleOutsideSelectedProduct(t *testing.T) {
+	root := t.TempDir()
+	fixture(t, root, "architecture.json", `{"seams":{}}`)
+	fixture(t, root, "modules/example.json", `{}`)
+	fixture(t, root, "profiles/minimal.yaml", "plugins: []\n")
+	fixture(t, root, "plugins/example/plugin.yaml", "name: example\nversion: 1.0.0\ndescription: An optional schema.\nserver: true\nschemas: [plugins/example]\n")
+	if err := run(root, "profiles/minimal.yaml", false); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{
+		"internal/databasetest/tables_gen.go": true,
+		"internal/serverschema/tables_gen.go": false,
+	} {
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(data), "plugins/example/schema"); got != want {
+			t.Errorf("schema import in %s = %v, want %v", path, got, want)
+		}
+	}
+	fixture(t, root, "plugins/example/plugin.yaml", "name: example\nversion: 1.0.0\ndescription: Invalid ownership.\nserver: true\nschemas: [plugins/other]\n")
+	if err := run(root, "profiles/minimal.yaml", false); err == nil || !strings.Contains(err.Error(), "schema") {
+		t.Fatalf("unselected test provider claimed another plugin's tables: %v", err)
 	}
 }

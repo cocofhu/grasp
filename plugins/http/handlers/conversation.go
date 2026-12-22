@@ -11,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
@@ -123,7 +124,10 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	artifacts := h.Arts.BySession(c.Request.Context(), sessionID)
+	artifacts := []artifactapi.Artifact{}
+	if h.Arts != nil {
+		artifacts = h.Arts.BySession(c.Request.Context(), sessionID)
+	}
 	var preview *mcp.PreviewPort
 	if sb.Running && sb.SessionID == sessionID {
 		preview = h.activePreview(sessionID)

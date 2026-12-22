@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 无产物插件时，会话资源查询返回空列表并保留预览状态。发布镜像按所选产品装配 MCP、Web 与沙箱工具，附带产品清单和 OpenAPI 文档。
+
 - 增加 `grasp init`、`GRASP_CLUSTER` 和单机、集群部署样例。集群模式须使用网络数据库并固定同一租户及凭据主密钥。
 
 - HTTP 插件由编译期生成的挂载表统一注册。扩展开发使用 `kernel/registry`，删除运行时认领路由的接口。

@@ -10,20 +10,42 @@ import (
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
-// Schema packages publish the actual GORM models. Storage owns the connection
-// and bootstrap protocol, and never imports a business module.
-func renderTables(plugins []buildmanifest.Plugin, codingTools []string) ([]byte, error) {
-	var code, providers, seeds strings.Builder
-	var tenant string
+// Unit tests, architecture checks and schema snapshots cover all providers
+// on disk. Production uses only the selected providers in serverschema.
+func renderRepositoryTables(root string) ([]byte, error) {
+	plugins, err := buildmanifest.RepositorySchemaProviders(root)
+	if err != nil {
+		return nil, err
+	}
+	var code strings.Builder
+	fmt.Fprintf(&code, "%spackage databasetest\nimport (\n", generated)
+	writeProviders(&code, plugins)
+	return format.Source([]byte(code.String()))
+}
+
+func writeProviders(code *strings.Builder, plugins []buildmanifest.Plugin) map[string]string {
+	var providers strings.Builder
 	aliases := make(map[string]string)
-	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n", generated, "gorm.io/gorm")
 	for _, p := range plugins {
 		for _, name := range p.Schemas {
 			alias := fmt.Sprintf("schema%d", len(aliases))
 			aliases[name] = alias
-			fmt.Fprintf(&code, "%s %q\n", alias, "github.com/cocofhu/grasp/"+name+"/schema")
+			fmt.Fprintf(code, "%s %q\n", alias, "github.com/cocofhu/grasp/"+name+"/schema")
 			fmt.Fprintf(&providers, "tables=append(tables,%s.Tables()...)\n", alias)
 		}
+	}
+	fmt.Fprintf(code, ")\nfunc Tables() []any{\nvar tables []any\n%sreturn tables\n}\n", providers.String())
+	return aliases
+}
+
+// Schema packages publish the actual GORM models. Storage owns the connection
+// and bootstrap protocol, and never imports a business module.
+func renderTables(plugins []buildmanifest.Plugin, codingTools []string) ([]byte, error) {
+	var code, seeds strings.Builder
+	var tenant string
+	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n", generated, "gorm.io/gorm")
+	aliases := writeProviders(&code, plugins)
+	for _, p := range plugins {
 		if p.TenantProvider != "" {
 			tenant = aliases[p.TenantProvider]
 		}
@@ -32,7 +54,6 @@ func renderTables(plugins []buildmanifest.Plugin, codingTools []string) ([]byte,
 			fmt.Fprintf(&seeds, "if err:=%s.SeedInstallation(db);err!=nil{return err}\n", alias)
 		}
 	}
-	fmt.Fprintf(&code, ")\nfunc Tables() []any{\nvar tables []any\n%sreturn tables\n}\n", providers.String())
 	fmt.Fprintf(&code, "func SeedInstallation(db *gorm.DB)error{\n%sreturn nil\n}\n", seeds.String())
 	if tenant != "" {
 		fmt.Fprintf(&code, "func TenantID(db *gorm.DB)(string,error){return %s.TenantID(db)}\n", tenant)

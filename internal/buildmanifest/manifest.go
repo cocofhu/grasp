@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -45,6 +47,30 @@ func ServerPluginDirs(root string) ([]string, error) {
 		dirs = append(dirs, dir)
 	}
 	return dirs, nil
+}
+
+// RepositorySchemaProviders validates the complete schema fixture, independent
+// of which plugins are linked into the current product.
+func RepositorySchemaProviders(root string) ([]Plugin, error) {
+	manifests, err := fs.Glob(os.DirFS(root), "plugins/*/plugin.yaml")
+	if err != nil {
+		return nil, err
+	}
+	g := graph{schemas: make(map[string]string)}
+	var providers []Plugin
+	for _, file := range manifests {
+		plugin, err := ReadPlugin(root, path.Base(path.Dir(file)))
+		if err != nil {
+			return nil, err
+		}
+		if err := g.addSchemas(plugin); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		if len(plugin.Schemas) > 0 {
+			providers = append(providers, plugin)
+		}
+	}
+	return providers, nil
 }
 
 var (

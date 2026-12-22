@@ -88,6 +88,10 @@ def compile_product(source, output, profile, verify):
         run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
             "./plugins/http/router", "./plugins/mcp/host", "./internal/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
     select_sources(source, product)
+    # Rebuild the unit-test schema from the providers left on disk. The
+    # generated production graph must still match the original declaration.
+    if verify:
+        run(source, "go", "run", "./cmd/gen-plugins", *select)
     deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
     verify_packages(product, deps)
     (output / "packages.txt").write_text(deps)

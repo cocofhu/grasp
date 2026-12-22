@@ -74,3 +74,21 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 
 	c.assertGolden("conversation_m4_records_contract.json")
 }
+
+func TestConversationResourcesWithoutArtifactProvider(t *testing.T) {
+	hn := newHarness(t)
+	hn.h.Arts = nil
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
+		ID: "chat-no-artifacts", UserID: "admin", AgentName: "records-agent",
+		Status: models.ConversationStatusClosed, CreatedAt: time.Now(),
+	})
+	response := hn.do(http.MethodGet, "/api/conversations/chat-no-artifacts/resources", nil)
+	var data struct {
+		SessionID string            `json:"sessionId"`
+		Artifacts []json.RawMessage `json:"artifacts"`
+	}
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &data) != nil ||
+		data.SessionID != "chat-no-artifacts" || data.Artifacts == nil || len(data.Artifacts) != 0 {
+		t.Fatalf("unexpected resources without an artifact provider: %d %s", response.Code, response.Body.String())
+	}
+}

@@ -16,6 +16,8 @@ FROM go-base AS feature-selection
 WORKDIR /src
 COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 ARG GRASP_PLUGINS=profiles/full.yaml
+COPY profiles/ ./profiles/
+COPY server/openapi/ ./server/openapi/
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
@@ -33,7 +35,7 @@ COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandb
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
 RUN mkdir -p internal/envauth plugins/agent/modelconfig/api/toolpolicy plugins/sandbox/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
-    && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
+    && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" -product /product \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
 
 # --- Web (Vite) 构建 ---
@@ -46,19 +48,25 @@ FROM node:24-bookworm-slim AS web-builder
 WORKDIR /src/web
 # 构建优先从官方源按 lockfile / integrity 安装，网络不通时使用 .npmrc
 # 的镜像源。两条路径均限制超时与重试间隔，避免持续故障阻塞发布。
+COPY --from=feature-selection /product/profile.json /product/profile.json
+RUN node -p "require('/product/profile.json').Plugins.includes('web')" > /tmp/build-web
 COPY web/package*.json web/.npmrc ./
-RUN npm ci --no-audit --no-fund --registry=https://registry.npmjs.org \
+RUN if [ "$(cat /tmp/build-web)" = true ]; then \
+    npm ci --no-audit --no-fund --registry=https://registry.npmjs.org \
       --replace-registry-host=always \
       --fetch-retries=2 --fetch-retry-maxtimeout=30000 --fetch-timeout=120000 || \
     npm ci --no-audit --no-fund \
       --replace-registry-host=always \
-      --fetch-retries=2 --fetch-retry-maxtimeout=30000 --fetch-timeout=120000
+      --fetch-retries=2 --fetch-retry-maxtimeout=30000 --fetch-timeout=120000; \
+    fi
 COPY web/ ./
 COPY plugins/ /src/plugins/
 COPY --from=feature-selection /src/web/src/plugins/ ./src/plugins/
 COPY --from=feature-selection /src/web/src/data/ ./src/data/
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
-RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
+RUN if [ "$(cat /tmp/build-web)" = true ]; then \
+      NODE_OPTIONS=--max-old-space-size=4096 npm run build; \
+    else mkdir -p dist; fi
 
 # --- 沙箱运行时包 ---
 # backend 与 startup.sh 等脚本打成 sandbox-runtime.tgz，随服务端下发给
@@ -69,6 +77,7 @@ COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 COPY sandbox-gateway/sandbox/go.mod sandbox-gateway/sandbox/go.sum sandbox-gateway/sandbox/
 RUN cd sandbox-gateway/sandbox && go mod download
 COPY sandbox-gateway/sandbox/ sandbox-gateway/sandbox/
+COPY --from=feature-selection /src/sandbox-gateway/sandbox/internal/provider/ sandbox-gateway/sandbox/internal/provider/
 COPY scripts/build-sandbox-runtime.sh scripts/
 RUN scripts/build-sandbox-runtime.sh /out
 
@@ -81,20 +90,15 @@ FROM go-base AS build
 WORKDIR /src
 COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 COPY go.mod go.sum ./
-COPY plugins/ /src/plugins/
 RUN go mod download
 COPY kernel/ ./kernel/
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-COPY --from=feature-selection /src/internal/serverschema/tables_gen.go ./internal/serverschema/tables_gen.go
-COPY --from=feature-selection /src/plugins/http/router/mounts_gen.go ./plugins/http/router/mounts_gen.go
-COPY --from=feature-selection /src/plugins/agent/api/grants/tools_gen.go ./plugins/agent/api/grants/tools_gen.go
-COPY --from=feature-selection /src/cmd/grasp/ ./cmd/grasp/
-COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
-COPY --from=feature-selection /src/plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go ./plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go
-COPY --from=feature-selection /src/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
-COPY --from=feature-selection /src/plugins/sandbox/runtime/codingtools_gen.go ./plugins/sandbox/runtime/codingtools_gen.go
-COPY --from=feature-selection /src/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go
+# Overlay the complete generated tree. A new generated binding must never
+# fall back to the full profile checked into the repository.
+COPY --from=feature-selection /src/cmd/ ./cmd/
+COPY --from=feature-selection /src/internal/ ./internal/
+COPY --from=feature-selection /src/plugins/ ./plugins/
 # 前端产物随二进制由 Go 进程从文件系统服务(非 go:embed)。
 COPY --from=web-builder /src/web/dist /src/web/dist
 # Optional revision stamp for the overview-page service commit badge.
@@ -116,6 +120,7 @@ RUN apt-get update && \
 # Runner and Runtime open outbound links to Server. Only the Docker Runner needs the Docker CLI.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
+COPY --from=feature-selection /product/ /app/
 COPY --from=build /out/grasp-server /app/grasp-server
 COPY --from=build /out/grasp /app/grasp
 COPY --from=build /src/web/dist /app/web/dist
