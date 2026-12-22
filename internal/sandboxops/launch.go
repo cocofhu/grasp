@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 )

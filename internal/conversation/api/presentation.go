@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
@@ -50,7 +50,7 @@ type SessionView struct {
 	Busy                   bool                                 `json:"busy"`
 	Waiting                int                                  `json:"waiting"`
 	Sandbox                *SandboxView                         `json:"sandbox,omitempty"`
-	Capabilities           *agentcapabilities.AgentCapabilities `json:"capabilities,omitempty"`
+	Capabilities           *grants.AgentCapabilities `json:"capabilities,omitempty"`
 	ReasoningEfforts       []string                             `json:"reasoningEfforts"`
 	DefaultReasoningEffort string                               `json:"defaultReasoningEffort,omitempty"`
 	ServiceTiers           []string                             `json:"serviceTiers"`

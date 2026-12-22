@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"

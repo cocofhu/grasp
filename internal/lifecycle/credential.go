@@ -6,7 +6,7 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"gorm.io/gorm"
 )
 

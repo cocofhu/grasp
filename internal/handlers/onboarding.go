@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
+	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 )
 
 // BootstrapOnboarding handles POST /api/installation/bootstrap-onboarding.

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -80,7 +80,7 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	if err := svc.WaitReady(ctx, id, nil); err != nil {
 		t.Fatal(err)
 	}
-	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &agentcapabilities.AgentCapabilities{Tools: []string{agentcapabilities.ToolAgentHandoff}}}
+	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolAgentHandoff}}}
 	makeChat := func(name string) conversationschema.Conversation {
 		t.Helper()
 		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.ConversationStatusRunning}

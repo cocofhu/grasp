@@ -60,7 +60,7 @@ def compile_product(source, output, profile, verify):
         for generator in ("gen-plugins", "gen-codingtools"):
             run(source, "go", "run", "./cmd/" + generator, *select, "-check")
         run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
-            "./internal/router", "./internal/mcp", "./internal/serverschema", "./internal/agentcapabilities", "./internal/onboarding")
+            "./internal/router", "./internal/mcp", "./internal/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
     select_sources(source, product)
     deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
     (output / "packages.txt").write_text(deps)

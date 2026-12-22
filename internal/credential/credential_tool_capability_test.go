@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

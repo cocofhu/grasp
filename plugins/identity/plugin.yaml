@@ -4,4 +4,4 @@ description: Tenant, membership, policy and audit.
 server: true
 exports: [identity]
 requires: [storage]
-schemas: [installation, identity, audit, credential, share]
+schemas: [internal/installation, internal/identity, internal/audit, internal/credential, internal/share]

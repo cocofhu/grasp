@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 func TestFollowBrowserMCP(t *testing.T) {
@@ -17,7 +17,7 @@ func TestFollowBrowserMCP(t *testing.T) {
 		{Name: "my-browser", Command: "/usr/local/bin/chrome-devtools-mcp"},
 		{Name: "chrome-devtools", Command: "npx", Args: []string{"chrome-devtools-mcp@latest"}},
 		{Name: "chrome-devtools", URL: "http://host/mcp"},
-		{Name: "desktop", Command: agentcapabilities.GraspDesktopBin, Args: []string{"mcp"}},
+		{Name: "desktop", Command: grants.GraspDesktopBin, Args: []string{"mcp"}},
 	}
 	orig := append([]MCPServerSpec(nil), in...)
 	out := FollowBrowserMCP(in)
@@ -30,7 +30,7 @@ func TestFollowBrowserMCP(t *testing.T) {
 		{"browser-mcp", "--", "npx", "chrome-devtools-mcp@latest"},
 	}
 	for i, want := range wantArgs {
-		if out[i].Command != agentcapabilities.GraspDesktopBin || !reflect.DeepEqual(out[i].Args, want) || out[i].Name != in[i].Name {
+		if out[i].Command != grants.GraspDesktopBin || !reflect.DeepEqual(out[i].Args, want) || out[i].Name != in[i].Name {
 			t.Fatalf("spec %d = %+v", i, out[i])
 		}
 	}
@@ -47,7 +47,7 @@ func TestFollowBrowserMCP(t *testing.T) {
 
 func TestBrowserMCPLaunchRequiresRuntime(t *testing.T) {
 	spec := FollowBrowserMCP([]MCPServerSpec{{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"a b"}}})[0]
-	if spec.Command != agentcapabilities.GraspDesktopBin || !reflect.DeepEqual(spec.Args, []string{"browser-mcp", "--", "chrome-devtools-mcp", "a b"}) {
+	if spec.Command != grants.GraspDesktopBin || !reflect.DeepEqual(spec.Args, []string{"browser-mcp", "--", "chrome-devtools-mcp", "a b"}) {
 		t.Fatalf("invalid browser command: %+v", spec)
 	}
 }
@@ -72,7 +72,7 @@ func TestBuildConfigHomeWrapsBrowserMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := doc.MCPServers["chrome-devtools"]
-	if got.Command != agentcapabilities.GraspDesktopBin || len(got.Args) != 4 || got.Args[2] != "chrome-devtools-mcp" {
+	if got.Command != grants.GraspDesktopBin || len(got.Args) != 4 || got.Args[2] != "chrome-devtools-mcp" {
 		t.Fatalf("mcp.json browser = %+v", got)
 	}
 	for _, name := range []string{"opencode.json", "config.toml"} {

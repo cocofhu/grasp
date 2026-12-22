@@ -10,7 +10,7 @@ import (
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
 )

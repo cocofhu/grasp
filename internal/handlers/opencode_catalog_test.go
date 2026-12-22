@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/opencodecatalog"
+	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 )
 
 const catalogBody = `{

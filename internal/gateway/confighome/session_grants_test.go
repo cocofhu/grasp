@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 func TestSessionGrantReplacesProfileTransportsAndClearsRevokedTools(t *testing.T) {
@@ -24,7 +24,7 @@ func TestSessionGrantReplacesProfileTransportsAndClearsRevokedTools(t *testing.T
 	for _, grant := range []bool{false, true} {
 		spec := ConfigHomeSpec{WorkDirSrc: source, Codex: true, OpenCode: true}
 		if grant {
-			spec.MCP = []MCPServerSpec{{Name: agentcapabilities.GraspToolMCP, URL: "http://host/mcp/sessions/one", Headers: map[string]string{"Authorization": "Bearer current"}}}
+			spec.MCP = []MCPServerSpec{{Name: grants.GraspToolMCP, URL: "http://host/mcp/sessions/one", Headers: map[string]string{"Authorization": "Bearer current"}}}
 		}
 		dir, err := Build(t.TempDir(), spec)
 		if err != nil {

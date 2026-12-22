@@ -10,7 +10,6 @@ import (
 	credentialschema "github.com/cocofhu/grasp/internal/credential/schema"
 	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
 	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
-	modelconfigschema "github.com/cocofhu/grasp/internal/modelconfig/schema"
 	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 	projectsschema "github.com/cocofhu/grasp/internal/projects/schema"
@@ -19,6 +18,7 @@ import (
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
 	tokenledgerschema "github.com/cocofhu/grasp/internal/tokenledger/schema"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	modelconfigschema "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
 )
 
 func Tables() []any {

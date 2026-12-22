@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	agent "github.com/cocofhu/grasp/plugins/agent"
 	storage "github.com/cocofhu/grasp/plugins/storage"
 )
 
@@ -15,6 +16,7 @@ type serviceInputs struct {
 }
 type services struct {
 	Storage *storage.Service
+	Agent   *agent.Service
 }
 
 func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (services, lifecycle.Stop, error) {
@@ -30,6 +32,17 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			out.Storage = instance
 			return instance.Close, err
+		}},
+		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			instance, err := agent.New(ctx, cfg, out.Storage)
+			if instance == nil {
+				if err == nil {
+					err = errors.New("constructor returned no service")
+				}
+				return nil, err
+			}
+			out.Agent = instance
+			return nil, err
 		}},
 	)
 	if err != nil {

@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
 

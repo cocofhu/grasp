@@ -16,15 +16,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog/agentcatalogtest"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
-	"github.com/cocofhu/grasp/internal/onboarding"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
+	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	"github.com/gin-gonic/gin"
 )
 

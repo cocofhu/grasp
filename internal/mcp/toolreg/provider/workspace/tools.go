@@ -2,7 +2,7 @@
 package workspace
 
 import (
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp/toolreg/api"
 	"github.com/cocofhu/grasp/internal/models"
@@ -11,8 +11,8 @@ import (
 
 func Tools(workspace, handoff api.Handler) []api.Tool {
 	return []api.Tool{
-		{Name: agentcapabilities.ToolWorkspaceCreate, Group: api.Base, Call: workspace, Metadata: workspaceSpec},
-		{Name: agentcapabilities.ToolAgentHandoff, Group: api.Base, Call: handoff, Metadata: handoffSpec},
+		{Name: grants.ToolWorkspaceCreate, Group: api.Base, Call: workspace, Metadata: workspaceSpec},
+		{Name: grants.ToolAgentHandoff, Group: api.Base, Call: handoff, Metadata: handoffSpec},
 	}
 }
 func object(props map[string]any, required ...string) map[string]any {

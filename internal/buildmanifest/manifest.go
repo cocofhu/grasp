@@ -66,9 +66,11 @@ type Tool struct {
 }
 
 type Plugin struct {
-	Public   []string `yaml:"public"`
-	Platform []string `yaml:"platform"`
-	Service  bool     `yaml:"service"`
+	OwnsResources bool     `yaml:"ownsResources"`
+	Inputs        bool     `yaml:"inputs"`
+	Public        []string `yaml:"public"`
+	Platform      []string `yaml:"platform"`
+	Service       bool     `yaml:"service"`
 
 	Schemas     []string `yaml:"schemas"`
 	Mount       bool     `yaml:"mount"`

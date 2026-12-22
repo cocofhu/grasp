@@ -35,7 +35,7 @@ linters:
           list-mode: lax
           files:
             - "${config-path}/internal/acpchunk/*.go"
-            - "${config-path}/internal/agentcapabilities/*.go"
+            - "${config-path}/plugins/agent/api/grants/*.go"
             - "${config-path}/internal/apperr/*.go"
             - "${config-path}/plugins/storage/blob/*.go"
             - "${config-path}/internal/clicatalog/*.go"
@@ -49,7 +49,7 @@ linters:
             - "${config-path}/internal/logging/*.go"
             - "${config-path}/internal/models/*.go"
             - "${config-path}/internal/models/**/*.go"
-            - "${config-path}/internal/opencodecatalog/*.go"
+            - "${config-path}/plugins/agent/opencodecatalog/*.go"
             - "${config-path}/internal/previewexpose/*.go"
             - "${config-path}/internal/prompts/*.go"
             - "${config-path}/internal/repositories/api/reporef/*.go"
@@ -77,7 +77,7 @@ linters:
               desc: Platform code cannot depend on HTTP handlers.
             - pkg: github.com/cocofhu/grasp/internal/mcp
               desc: Platform code cannot depend on MCP orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/modelconfig
+            - pkg: github.com/cocofhu/grasp/plugins/agent/modelconfig
               desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/modelrouting
               desc: Platform code cannot depend on the modelconfig module.

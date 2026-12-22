@@ -1,14 +1,14 @@
 package models
 
-import "github.com/cocofhu/grasp/internal/agentcapabilities"
+import "github.com/cocofhu/grasp/plugins/agent/api/grants"
 
 type (
-	AgentCapabilities = agentcapabilities.AgentCapabilities
+	AgentCapabilities = grants.AgentCapabilities
 )
 
 const (
-	ToolAskQuestion        = agentcapabilities.ToolAskQuestion
-	ToolAskForm            = agentcapabilities.ToolAskForm
-	ToolSetArtifactPreview = agentcapabilities.ToolSetArtifactPreview
-	ToolSetPreview         = agentcapabilities.ToolSetPreview
+	ToolAskQuestion        = grants.ToolAskQuestion
+	ToolAskForm            = grants.ToolAskForm
+	ToolSetArtifactPreview = grants.ToolSetArtifactPreview
+	ToolSetPreview         = grants.ToolSetPreview
 )

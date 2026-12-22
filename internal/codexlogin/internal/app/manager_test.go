@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	"github.com/cocofhu/grasp/internal/runtime"
 )
 

@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/http/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
+	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	"github.com/cocofhu/grasp/internal/shutdown"

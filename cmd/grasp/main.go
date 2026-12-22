@@ -20,7 +20,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/crypto"
@@ -64,7 +63,7 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer stop(nil)
 	var inputs serviceInputs
 	inputs.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
-	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, agentcatalog.DefaultSharedAgentRoot(cfg.Engine.ProfilesRoot)}
+	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
 	services, release, err := openServices(process, cfg, inputs)
 	if err != nil {
 		return err
@@ -72,8 +71,6 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer func() { result = errors.Join(result, release(context.WithoutCancel(process))) }()
 	db := services.Storage.DB
 	authModule := identity.NewAuth(db, config.GetConfig)
-	authModule.Start()
-	defer authModule.Stop()
 	installationID, err := authModule.Ports.Installation.InstallationID(db.Statement.Context)
 	if err != nil {
 		return fmt.Errorf("load installation identity: %w", err)
@@ -119,7 +116,7 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer configWatcher.Stop()
 	gin.SetMode(gin.ReleaseMode)
 
-	core, err := startInstallationServices(cfg, db, services.Storage.Blobs)
+	core, err := startInstallationServices(cfg, services)
 	if err != nil {
 		return err
 	}

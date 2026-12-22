@@ -15,4 +15,4 @@ routes:
   - GET /api/conversations/:id/changes
   - POST /api/conversations/:id/changes/refresh
   - GET /api/conversations/:id/changes/:snapshotId/files/:fileId
-schemas: [changes]
+schemas: [internal/changes]

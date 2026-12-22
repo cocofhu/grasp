@@ -20,9 +20,14 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 		id := strings.ReplaceAll(p.Name, "-", "_")
 		field := serviceName(p.Name)
 		fmt.Fprintf(&imports, "%s %q\n", id, "github.com/cocofhu/grasp/plugins/"+p.Name)
-		fmt.Fprintf(&options, "%s %s.Options\n", field, id)
+		if p.Inputs {
+			fmt.Fprintf(&options, "%s %s.Options\n", field, id)
+		}
 		fmt.Fprintf(&fields, "%s *%s.Service\n", field, id)
-		args := []string{"ctx", "cfg", "in." + field}
+		args := []string{"ctx", "cfg"}
+		if p.Inputs {
+			args = append(args, "in."+field)
+		}
 		for _, req := range p.Requires {
 			owner, ok := provided[req]
 			if !ok {
@@ -33,7 +38,11 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 		fmt.Fprintf(&steps, "lifecycle.Step{Name:%q,Start:func(ctx context.Context)(lifecycle.Stop,error){\n", p.Name)
 		fmt.Fprintf(&steps, "instance,err:=%s.New(%s)\n", id, strings.Join(args, ","))
 		steps.WriteString("if instance==nil {if err==nil{err=errors.New(\"constructor returned no service\")};return nil,err}\n")
-		fmt.Fprintf(&steps, "out.%s=instance\nreturn instance.Close,err\n}},\n", field)
+		release := "nil"
+		if p.OwnsResources {
+			release = "instance.Close"
+		}
+		fmt.Fprintf(&steps, "out.%s=instance\nreturn %s,err\n}},\n", field, release)
 		for _, name := range p.Exports {
 			provided[name] = field
 		}

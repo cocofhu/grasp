@@ -4,5 +4,7 @@ description: Database connections, schema and blob storage.
 server: true
 exports: [storage]
 service: true
+inputs: true
+ownsResources: true
 public: [database, blob, filestore]
 platform: [internal/config, internal/models]

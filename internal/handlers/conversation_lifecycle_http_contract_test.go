@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 )

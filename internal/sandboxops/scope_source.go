@@ -3,7 +3,7 @@ package sandboxops
 import (
 	"gorm.io/gorm"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"

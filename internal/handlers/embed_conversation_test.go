@@ -12,7 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/clicatalog"

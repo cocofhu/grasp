@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"

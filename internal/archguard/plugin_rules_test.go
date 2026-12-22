@@ -151,7 +151,13 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 			return ""
 		}
 		targetPlugin := plugins[imported]
+		if slices.Contains(m.Modules["testkit"].Paths, path.Dir(filename)) && child != "" && !slices.Contains(strings.Split(child, "/"), "internal") {
+			return ""
+		}
 		if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
+			return ""
+		}
+		if child != "" && strings.HasSuffix(child, "/schema") && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables.go") {
 			return ""
 		}
 		if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Platform, "plugins/"+target)) {
@@ -175,7 +181,7 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 			return ""
 		}
 		for _, mod := range plugins[name].CoreModules {
-			if slices.Contains(m.moduleAPIs(mod), core) {
+			if slices.Contains(m.moduleAPIs(mod), core) || apiPackage(core) && slices.Contains(m.Modules[mod].Paths, core) {
 				return ""
 			}
 		}

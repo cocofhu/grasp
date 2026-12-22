@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	auth "github.com/cocofhu/grasp/internal/identity/httpapi"

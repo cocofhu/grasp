@@ -3,10 +3,10 @@
   "context": "Agent 与模型",
   "summary": "Agent 定义、MCP 预设与平台 Agent 文件",
   "paths": [
-    "internal/agentcatalog",
-    "internal/agentcatalog/api",
-    "internal/agentcatalog/api/profile",
-    "internal/agentcatalog/internal/app"
+    "plugins/agent/catalog",
+    "plugins/agent/catalog/api",
+    "plugins/agent/catalog/api/profile",
+    "plugins/agent/catalog/internal/app"
   ],
   "routes": [
     "/api/agents",

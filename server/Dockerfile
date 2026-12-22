@@ -31,7 +31,7 @@ COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
-RUN mkdir -p internal/envauth internal/modelconfig/api/toolpolicy internal/runtime \
+RUN mkdir -p internal/envauth plugins/agent/modelconfig/api/toolpolicy internal/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
     && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
@@ -56,10 +56,8 @@ RUN npm ci --no-audit --no-fund --registry=https://registry.npmjs.org \
 COPY web/ ./
 COPY plugins/ /src/plugins/
 COPY --from=feature-selection /src/web/src/plugins/ ./src/plugins/
-COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src/data/codingtools.generated.json
+COPY --from=feature-selection /src/web/src/data/ ./src/data/
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
-# Sibling of /src/web, matching the frontend import of the Go effort catalog.
-COPY internal/modelconfig/api/toolpolicy/provider_efforts.json /src/internal/modelconfig/api/toolpolicy/provider_efforts.json
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # --- 沙箱运行时包 ---
@@ -90,10 +88,10 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=feature-selection /src/internal/serverschema/tables_gen.go ./internal/serverschema/tables_gen.go
 COPY --from=feature-selection /src/internal/router/mounts_gen.go ./internal/router/mounts_gen.go
-COPY --from=feature-selection /src/internal/agentcapabilities/tools_gen.go ./internal/agentcapabilities/tools_gen.go
+COPY --from=feature-selection /src/plugins/agent/api/grants/tools_gen.go ./plugins/agent/api/grants/tools_gen.go
 COPY --from=feature-selection /src/cmd/grasp/ ./cmd/grasp/
 COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
-COPY --from=feature-selection /src/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go
+COPY --from=feature-selection /src/plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go ./plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go
 COPY --from=feature-selection /src/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
 COPY --from=feature-selection /src/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
 COPY --from=feature-selection /src/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go

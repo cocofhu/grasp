@@ -3,9 +3,9 @@
   "context": "查询与引导",
   "summary": "首次安装与默认助手配置",
   "paths": [
-    "internal/onboarding",
-    "internal/onboarding/api",
-    "internal/onboarding/internal/app"
+    "plugins/agent/onboarding",
+    "plugins/agent/onboarding/api",
+    "plugins/agent/onboarding/internal/app"
   ],
   "routes": [
     "/api/installation/bootstrap-onboarding"
@@ -13,7 +13,6 @@
   "tables": [],
   "deps": [
     "agentcatalog",
-    "modelconfig",
-    "runtime"
+    "modelconfig"
   ]
 }

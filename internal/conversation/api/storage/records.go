@@ -20,8 +20,6 @@ import (
 
 // Records binds the operations to one database handle.
 type Records interface {
-	Start()
-	Stop()
 	SessionRecords
 	TurnRecords
 	ResidentRecords

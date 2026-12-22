@@ -12,7 +12,7 @@ import (
 
 	credential "github.com/cocofhu/grasp/internal/credential"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 
 const contractCredentials = "/api/installation/credentials"

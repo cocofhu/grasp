@@ -10,7 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"

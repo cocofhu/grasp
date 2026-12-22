@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 
 func TestCodexRefreshTargetsSelectedCredentialAndCannotReviveIt(t *testing.T) {

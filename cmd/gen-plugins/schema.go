@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/format"
+	"path"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -15,8 +16,8 @@ func renderTables(plugins []buildmanifest.Plugin) ([]byte, error) {
 	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n", generated)
 	for _, p := range plugins {
 		for _, name := range p.Schemas {
-			alias := strings.ReplaceAll(name, "-", "_") + "schema"
-			fmt.Fprintf(&code, "%s %q\n", alias, "github.com/cocofhu/grasp/internal/"+name+"/schema")
+			alias := strings.ReplaceAll(path.Base(name), "-", "_") + "schema"
+			fmt.Fprintf(&code, "%s %q\n", alias, "github.com/cocofhu/grasp/"+name+"/schema")
 			fmt.Fprintf(&providers, "tables=append(tables,%s.Tables()...)\n", alias)
 		}
 	}

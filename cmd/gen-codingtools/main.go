@@ -40,6 +40,11 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	efforts, err := os.ReadFile(filepath.Join(root, "plugins/agent/modelconfig/api/toolpolicy/provider_efforts.json"))
+	if err != nil {
+		return err
+	}
+	outputs = append(outputs, output{"web/src/data/provider-efforts.generated.json", efforts})
 	var failures []error
 	for _, output := range outputs {
 		path := filepath.Join(root, output.path)

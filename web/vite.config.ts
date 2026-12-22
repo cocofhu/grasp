@@ -68,11 +68,9 @@ export default defineConfig(({ command }) => {
       },
     },
     server: {
-      // The effort catalog lives next to the Go embed, outside this package.
       fs: {
         allow: [
           fileURLToPath(new URL('.', import.meta.url)),
-          fileURLToPath(new URL('../internal/modelconfig/api/toolpolicy', import.meta.url)),
           pluginRoot,
         ],
       },

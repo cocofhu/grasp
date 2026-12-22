@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
 func TestAgentHTTPHasNoGitAuthorization(t *testing.T) {

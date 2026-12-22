@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 func TestUploadHelperOnlyReadsItsGrantedChat(t *testing.T) {
@@ -22,7 +22,7 @@ func TestUploadHelperOnlyReadsItsGrantedChat(t *testing.T) {
 		_, _ = w.Write([]byte(`{"result":{"isError":false}}`))
 	}))
 	defer srv.Close()
-	platform := []MCPServerSpec{{Name: agentcapabilities.GraspToolMCP, URL: srv.URL + "/mcp/sessions/allowed", Headers: map[string]string{"Authorization": "Bearer allowed"}}}
+	platform := []MCPServerSpec{{Name: grants.GraspToolMCP, URL: srv.URL + "/mcp/sessions/allowed", Headers: map[string]string{"Authorization": "Bearer allowed"}}}
 	allowed, denied := t.TempDir(), t.TempDir()
 	image := filepath.Join(t.TempDir(), "img.png")
 	if err := os.WriteFile(image, []byte("image"), 0600); err != nil {

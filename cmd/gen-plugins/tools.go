@@ -23,7 +23,7 @@ func renderTools(plugins []buildmanifest.Plugin) ([]byte, []byte, error) {
 		}
 	}
 	var server, web strings.Builder
-	fmt.Fprintf(&server, "%spackage agentcapabilities\n\n", generated)
+	fmt.Fprintf(&server, "%spackage grants\n\n", generated)
 	for _, group := range []struct {
 		name  string
 		tools []string

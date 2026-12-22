@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

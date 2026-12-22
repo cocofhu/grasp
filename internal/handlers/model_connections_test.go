@@ -12,16 +12,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/modelconfig"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 
-	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
+	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/gin-gonic/gin"
 )

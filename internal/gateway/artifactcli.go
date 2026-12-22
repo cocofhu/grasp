@@ -15,7 +15,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 // artifactUploadPath is where the helper CLI is seeded inside each sandbox.
@@ -43,7 +43,7 @@ func ConfigureImageUpload(home string, platform []MCPServerSpec, tools []string)
 	}
 	for _, server := range platform {
 		auth := server.Headers["Authorization"]
-		if server.Name != agentcapabilities.GraspToolMCP || server.URL == "" || auth == "" {
+		if server.Name != grants.GraspToolMCP || server.URL == "" || auth == "" {
 			continue
 		}
 		out, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

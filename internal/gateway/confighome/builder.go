@@ -11,7 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 // ConfigHomeSpec describes how to assemble a per-session config home (e.g.
@@ -141,7 +141,7 @@ func dropSessionTransports(servers map[string]any, keepPolicy bool) bool {
 	for name, raw := range servers {
 		spec := asStringAnyMap(raw)
 		url, _ := spec["url"].(string)
-		if (name == agentcapabilities.GraspToolMCP && keepPolicy) || (!strings.EqualFold(strings.TrimSpace(name), agentcapabilities.GraspToolMCP) && !strings.Contains(url, "/mcp/sessions/")) {
+		if (name == grants.GraspToolMCP && keepPolicy) || (!strings.EqualFold(strings.TrimSpace(name), grants.GraspToolMCP) && !strings.Contains(url, "/mcp/sessions/")) {
 			continue
 		}
 		delete(servers, name)
@@ -225,7 +225,7 @@ func writeCodexMCPConfig(dir string, specs []MCPServerSpec) error {
 	}
 	granted := false
 	for _, spec := range specs {
-		if spec.Name == agentcapabilities.GraspToolMCP && spec.URL != "" {
+		if spec.Name == grants.GraspToolMCP && spec.URL != "" {
 			granted = true
 		}
 	}

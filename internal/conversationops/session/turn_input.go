@@ -5,7 +5,7 @@ import (
 	"path"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	"github.com/cocofhu/grasp/internal/chatcmd"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"

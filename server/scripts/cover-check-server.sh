@@ -12,7 +12,7 @@ PKGS=(
   ./kernel/...
   ./internal/identity/httpapi
   ./internal/identity/internal/authcore
-  ./internal/agentcapabilities
+  ./plugins/agent/api/grants
   ./internal/config
   ./internal/crypto
   ./internal/textutil

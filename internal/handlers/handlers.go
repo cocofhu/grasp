@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -16,9 +16,9 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	identityapi "github.com/cocofhu/grasp/internal/identity/api"
 	installationapi "github.com/cocofhu/grasp/internal/installation/api"
-	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
-	onboardingapi "github.com/cocofhu/grasp/internal/onboarding/api"
+	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"

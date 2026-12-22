@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -17,7 +17,7 @@ func PlatformMCP(endpoint, sessionID, token string) []gateway.MCPServerSpec {
 		return nil
 	}
 	return []gateway.MCPServerSpec{{
-		Name:    agentcapabilities.GraspToolMCP,
+		Name:    grants.GraspToolMCP,
 		URL:     base + "/mcp/sessions/" + url.PathEscape(sessionID),
 		Headers: map[string]string{"Authorization": "Bearer " + token},
 	}}
@@ -58,7 +58,7 @@ func FilterAgentMCP(in []gateway.MCPServerSpec) []gateway.MCPServerSpec {
 	out := make([]gateway.MCPServerSpec, 0, len(in))
 	for _, sp := range in {
 		name := strings.ToLower(strings.TrimSpace(sp.Name))
-		if name == agentcapabilities.GraspToolMCP || strings.Contains(sp.URL, "/mcp/sessions/") {
+		if name == grants.GraspToolMCP || strings.Contains(sp.URL, "/mcp/sessions/") {
 			continue
 		}
 		out = append(out, sp)

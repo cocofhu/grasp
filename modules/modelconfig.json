@@ -3,15 +3,15 @@
   "context": "Agent 与模型",
   "summary": "模型连接、路由、配置与发现",
   "paths": [
-    "internal/modelconfig",
-    "internal/modelconfig/api",
-    "internal/modelconfig/api/catalog",
-    "internal/modelconfig/api/modelrouting",
-    "internal/modelconfig/api/toolpolicy",
-    "internal/modelconfig/internal/app",
-    "internal/modelconfig/internal/store",
-    "internal/modelconfig/modelconfigtest",
-    "internal/modelconfig/schema"
+    "plugins/agent/modelconfig",
+    "plugins/agent/modelconfig/api",
+    "plugins/agent/modelconfig/api/catalog",
+    "plugins/agent/modelconfig/api/modelrouting",
+    "plugins/agent/modelconfig/api/toolpolicy",
+    "plugins/agent/modelconfig/internal/app",
+    "plugins/agent/modelconfig/internal/store",
+    "plugins/agent/modelconfig/modelconfigtest",
+    "plugins/agent/modelconfig/schema"
   ],
   "routes": [
     "/api/acp-backends/:backend/models",

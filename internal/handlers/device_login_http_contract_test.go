@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 
 func TestDeviceLoginHTTPContract(t *testing.T) {

@@ -4,10 +4,10 @@ package selection
 import (
 	"fmt"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
-	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
-	modelapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	modelapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
 // SelectConfiguration selects an effective Agent's bound group or, when

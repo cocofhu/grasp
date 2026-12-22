@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/onboarding"
+	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 )
 
 func TestM4OnboardingHTTPContract(t *testing.T) {

@@ -8,4 +8,4 @@ tools:
   - {name: ask_question, group: conversation, preset: true}
   - {name: ask_form, group: conversation, preset: true}
   - {name: get_history, group: conversation, preset: true}
-schemas: [conversation, turnqueue, notification, tokenledger]
+schemas: [internal/conversation, internal/turnqueue, internal/notification, internal/tokenledger]

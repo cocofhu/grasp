@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/internal/gateway"
 )
 
@@ -33,7 +33,7 @@ func TestMCPServersJSONWrapsBrowserMCP(t *testing.T) {
 	if err := json.Unmarshal(raw, &servers); err != nil {
 		t.Fatal(err)
 	}
-	if len(servers) != 1 || servers[0].Command != agentcapabilities.GraspDesktopBin || len(servers[0].Args) != 4 || servers[0].Args[0] != "browser-mcp" || servers[0].Args[1] != "--" || servers[0].Args[2] != "chrome-devtools-mcp" || servers[0].Args[3] != "--browser-url=http://127.0.0.1:9222" {
+	if len(servers) != 1 || servers[0].Command != grants.GraspDesktopBin || len(servers[0].Args) != 4 || servers[0].Args[0] != "browser-mcp" || servers[0].Args[1] != "--" || servers[0].Args[2] != "chrome-devtools-mcp" || servers[0].Args[3] != "--browser-url=http://127.0.0.1:9222" {
 		t.Fatalf("servers = %+v", servers)
 	}
 }

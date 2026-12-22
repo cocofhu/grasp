@@ -1018,3 +1018,13 @@ func envInt(key string) int {
 	}
 	return 0
 }
+
+// SharedAgentRoot derives the shared-config root next to profiles
+// (data/profiles → data/shared-agent).
+func (c EngineConfig) SharedAgentRoot() string {
+	profilesRoot := strings.TrimSpace(c.ProfilesRoot)
+	if profilesRoot == "" {
+		profilesRoot = "data/profiles"
+	}
+	return filepath.Join(filepath.Dir(profilesRoot), "shared-agent")
+}

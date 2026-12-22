@@ -8,11 +8,11 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
-	"github.com/cocofhu/grasp/internal/modelconfig"
-	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 )
 
 // ModelConfigurationFixture saves the shared configuration in the provided database.

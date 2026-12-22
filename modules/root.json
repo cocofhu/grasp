@@ -10,6 +10,7 @@
     "cmd/gen-errcodes",
     "cmd/gen-plugins",
     "cmd/grasp",
+    "plugins/agent",
     "internal/serverschema"
   ],
   "routes": [

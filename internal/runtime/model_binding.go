@@ -7,8 +7,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/toolpolicy"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 )
 
 type sandboxModelConnection struct {

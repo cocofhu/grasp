@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
 func TestConfiguredServiceTiersFollowTheModelRoute(t *testing.T) {

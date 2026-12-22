@@ -11,9 +11,9 @@ import (
 	"github.com/cocofhu/grasp/internal/sshgateway"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/identity"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestStartSSHGateway(t *testing.T) {

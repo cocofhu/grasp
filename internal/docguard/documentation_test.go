@@ -119,6 +119,17 @@ func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
 		if plugin := path.Join("plugins", name); slices.Contains(module.Paths, plugin) {
 			dir = plugin
 		}
+		if dir == path.Join("internal", name) && !slices.Contains(module.Paths, dir) {
+			for _, source := range module.Paths {
+				if !strings.HasPrefix(source, "plugins/") {
+					continue
+				}
+				if _, err := fs.Stat(repo, path.Join(source, "MODULE.md")); err == nil {
+					dir = source
+					break
+				}
+			}
+		}
 		files[path.Join(dir, "MODULE.md")] = &module
 	}
 	for name, seam := range manifest.Seams {

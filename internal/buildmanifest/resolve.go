@@ -43,6 +43,9 @@ func resolve(s Selection, plugins []Plugin) ([]Plugin, error) {
 }
 
 func (g *graph) add(p Plugin, s Selection) error {
+	if !p.Service && (p.Inputs || p.OwnsResources) {
+		return fmt.Errorf("inputs or resource ownership require a service")
+	}
 	if _, exists := g.plugins[p.Name]; exists {
 		return fmt.Errorf("duplicate plugin %q", p.Name)
 	}
@@ -57,7 +60,17 @@ func (g *graph) add(p Plugin, s Selection) error {
 			return err
 		}
 	}
-	if err := checkNames("schema", p.Schemas, pluginName.MatchString); err != nil {
+	if err := checkNames("schema", p.Schemas, func(dir string) bool {
+		if !strings.HasPrefix(dir, "internal/") && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
+			return false
+		}
+		for _, name := range strings.Split(dir, "/") {
+			if !pluginName.MatchString(name) {
+				return false
+			}
+		}
+		return true
+	}); err != nil {
 		return err
 	}
 	for _, schema := range p.Schemas {

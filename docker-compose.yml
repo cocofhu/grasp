@@ -116,7 +116,7 @@ services:
       - web-node-modules:/web/node_modules
       # Same catalog the Go server embeds. The dev image only mounts web/, so
       # the relative import would otherwise resolve to a missing /internal path.
-      - ./internal/modelconfig/api/toolpolicy/provider_efforts.json:/internal/modelconfig/api/toolpolicy/provider_efforts.json:ro
+      - ./plugins/agent/modelconfig/api/toolpolicy/provider_efforts.json:/plugins/agent/modelconfig/api/toolpolicy/provider_efforts.json:ro
     depends_on:
       - server
     restart: unless-stopped

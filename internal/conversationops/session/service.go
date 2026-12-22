@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/history"
-	modelcatalog "github.com/cocofhu/grasp/internal/modelconfig/api/catalog"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"

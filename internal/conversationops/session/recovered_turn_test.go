@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"

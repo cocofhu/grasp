@@ -14,7 +14,7 @@ import (
 
 	credential "github.com/cocofhu/grasp/internal/credential"
 	device "github.com/cocofhu/grasp/internal/credential/api/device"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 
 func codexTestJWT(claims map[string]any) string {

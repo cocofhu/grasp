@@ -66,7 +66,7 @@ func render(tools, active []tool) ([]output, error) {
 		Capabilities: ordered(active, func(t tool) int { return t.Capability.Order }),
 	}
 	files := []struct{ template, path string }{
-		{"capabilities", "internal/modelconfig/api/toolpolicy/codingtools_gen.go"},
+		{"capabilities", "plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go"},
 		{"auth", "internal/envauth/codingtools_gen.go"},
 		{"runtime", "internal/runtime/codingtools_gen.go"},
 		{"catalog", "internal/clicatalog/codingtools_gen.go"},

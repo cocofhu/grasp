@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/agentcatalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
 func TestAgentBodyRejectsEmojiAndBadIcon(t *testing.T) {

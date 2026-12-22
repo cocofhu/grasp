@@ -74,7 +74,7 @@ func run(root, manifest string, check bool) error {
 		{"cmd/grasp/services_gen.go", services},
 		{"internal/serverschema/tables_gen.go", schema},
 		{"internal/router/mounts_gen.go", routes},
-		{"internal/agentcapabilities/tools_gen.go", grants},
+		{"plugins/agent/api/grants/tools_gen.go", grants},
 		{"web/src/plugins/tools.generated.ts", groups},
 		{"cmd/grasp/plugins_gen.go", server},
 		{"internal/plugintest/registry_gen.go", tests},

@@ -5,11 +5,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	agentapi "github.com/cocofhu/grasp/internal/agentcatalog/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	modelconfigapi "github.com/cocofhu/grasp/internal/modelconfig/api"
-	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
 func (h *Handlers) previewModelAgent(name string) (agentapi.Agent, bool) {

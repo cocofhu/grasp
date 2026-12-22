@@ -12,7 +12,7 @@
     "internal/handlers/internal/ports",
     "internal/handlers/internal/previewrouting",
     "internal/identity/httpapi",
-    "internal/modelconfig/httpapi",
+    "plugins/agent/modelconfig/httpapi",
     "internal/notification/httpapi",
     "internal/reporting/httpapi",
     "internal/router",

@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 // browserMCPName is the built-in browser MCP server name.
@@ -20,7 +20,7 @@ func FollowBrowserMCP(specs []MCPServerSpec) []MCPServerSpec {
 			continue
 		}
 		args := append([]string{"browser-mcp", "--", s.Command}, s.Args...)
-		out[i].Command, out[i].Args = agentcapabilities.GraspDesktopBin, args
+		out[i].Command, out[i].Args = grants.GraspDesktopBin, args
 	}
 	return out
 }
@@ -29,7 +29,7 @@ func isBrowserMCP(s MCPServerSpec) bool {
 	if s.URL != "" || s.Command == "" {
 		return false
 	}
-	if s.Command == agentcapabilities.GraspDesktopBin {
+	if s.Command == grants.GraspDesktopBin {
 		return false
 	}
 	return strings.TrimSpace(s.Name) == browserMCPName || path.Base(s.Command) == "chrome-devtools-mcp"

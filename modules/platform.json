@@ -4,7 +4,7 @@
   "summary": "配置、存储、通信协议与共享基础类型",
   "paths": [
     "internal/acpchunk",
-    "internal/agentcapabilities",
+    "plugins/agent/api/grants",
     "internal/apperr",
     "internal/archguard",
     "plugins/storage",
@@ -31,7 +31,7 @@
     "internal/lang",
     "internal/logging",
     "internal/models",
-    "internal/opencodecatalog",
+    "plugins/agent/opencodecatalog",
     "internal/plugin",
     "internal/preview/types",
     "internal/previewexpose",

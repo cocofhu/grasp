@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 
 func TestSSHKeyKnownHostsHTTPContract(t *testing.T) {

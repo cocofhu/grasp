@@ -49,4 +49,6 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	return &Service{DB: db, Blobs: blobs}, nil
 }
 
+func (s *Service) Database() *gorm.DB { return s.DB }
+
 func (s *Service) Close(context.Context) error { return database.Close(s.DB) }
