@@ -41,6 +41,9 @@ func New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, er
 	db := storage.Database()
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	s.Credentials = credential.New(db, removal.RemoveCredential)
+	if err := s.Credentials.BindSecretsKey(ctx); err != nil {
+		return nil, err
+	}
 	s.Catalog = agentcatalog.New(cfg.Engine.ProfilesRoot, agentcatalog.Options{
 		Shared: s.Shared, ValidateCapabilities: grants.Validate,
 		ResolveModelConfiguration: s.resolveModelConfiguration,

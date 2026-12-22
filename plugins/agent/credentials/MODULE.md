@@ -14,6 +14,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 
 <!-- BEGIN GENERATED: owned tables -->
 - `Credential`
+- `CredentialKey`
 <!-- END GENERATED: owned tables -->
 
 ## Public API
@@ -25,7 +26,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-None.
+- `audit`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

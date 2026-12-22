@@ -4,16 +4,15 @@
 // GRASP_SECRETS_KEY environment variable, but the server wires it to the
 // config layer (config: security.secrets_key, env override wins) via
 // SetKeySource so it can live in the config file like other sensitive options.
-// Treat the key as a fixed salt: keep it stable, since rotating it makes
-// existing ciphertext undecryptable.
+// The server pins its key until an offline rotation has completed.
 package crypto
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"encoding/base64"
-	"io"
+	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -58,8 +57,8 @@ func rawKey() string {
 	return strings.TrimSpace(fn())
 }
 
-func loadKey() ([]byte, error) {
-	raw := rawKey()
+func decodeKey(value string) ([]byte, error) {
+	raw := strings.TrimSpace(value)
 	if raw == "" {
 		return nil, ErrNoSecretsKey
 	}
@@ -70,54 +69,87 @@ func loadKey() ([]byte, error) {
 	return k, nil
 }
 
-// Encrypt returns base64(nonce||ciphertext) using AES-256-GCM.
-func Encrypt(plaintext string) (string, error) {
-	k, err := loadKey()
+func newCipher(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	block, err := aes.NewCipher(k)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", err
-	}
-	sealed := gcm.Seal(nonce, nonce, []byte(plaintext), nil)
-	return base64.StdEncoding.EncodeToString(sealed), nil
+	return cipher.NewGCMWithRandomNonce(block)
 }
 
-// Decrypt reverses Encrypt. Returns ErrDecrypt on tamper/key mismatch.
+func currentCipher() (cipher.AEAD, error) {
+	key, err := decodeKey(rawKey())
+	if err != nil {
+		return nil, err
+	}
+	return newCipher(key)
+}
+
+func seal(a cipher.AEAD, plaintext []byte) string {
+	return base64.StdEncoding.EncodeToString(a.Seal(nil, nil, plaintext, nil))
+}
+
+func open(a cipher.AEAD, encoded string) ([]byte, error) {
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return nil, ErrDecrypt
+	}
+	plain, err := a.Open(nil, nil, data, nil)
+	if err != nil {
+		return nil, ErrDecrypt
+	}
+	return plain, nil
+}
+
+// Encrypt returns base64(nonce||ciphertext) using AES-256-GCM.
+func Encrypt(plaintext string) (string, error) {
+	a, err := currentCipher()
+	if err != nil {
+		return "", err
+	}
+	return seal(a, []byte(plaintext)), nil
+}
+
+// Decrypt authenticates the ciphertext before returning the secret.
 func Decrypt(enc string) (string, error) {
-	k, err := loadKey()
+	a, err := currentCipher()
 	if err != nil {
 		return "", err
 	}
-	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(enc))
+	plain, err := open(a, enc)
+	return string(plain), err
+}
+
+// Rewrapper prepares an offline rotation without changing the server key.
+// Callers only handle ciphertext. No key material is included in errors.
+func Rewrapper(current, next string) (func(string) (string, error), error) {
+	from, err := decodeKey(current)
 	if err != nil {
-		return "", ErrDecrypt
+		return nil, err
 	}
-	block, err := aes.NewCipher(k)
+	defer clear(from)
+	to, err := decodeKey(next)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	gcm, err := cipher.NewGCM(block)
+	defer clear(to)
+	if bytes.Equal(from, to) {
+		return nil, errors.New("rotation requires a different secrets key")
+	}
+	oldKey, err := newCipher(from)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	ns := gcm.NonceSize()
-	if len(data) < ns {
-		return "", ErrDecrypt
-	}
-	nonce, ct := data[:ns], data[ns:]
-	pt, err := gcm.Open(nil, nonce, ct, nil)
+	newKey, err := newCipher(to)
 	if err != nil {
-		return "", ErrDecrypt
+		return nil, err
 	}
-	return string(pt), nil
+	return func(enc string) (string, error) {
+		plain, err := open(oldKey, enc)
+		if err != nil {
+			return "", err
+		}
+		defer clear(plain)
+		return seal(newKey, plain), nil
+	}, nil
 }

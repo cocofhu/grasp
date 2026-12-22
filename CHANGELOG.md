@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 凭据主密钥固定到进程启动时。停写后可用 `grasp rotate-secrets` 原子轮换凭据并记录审计。
+
 - 可用 `GRASP_MAX_CONCURRENT_TURNS` 设定租户所有节点合计的活跃回合上限。队列保留超出名额的任务。
 
 - 服务器启动时核对已安装的插件契约，集群各节点必须部署相同契约。支持用 `GRASP_DB_MAX_OPEN_CONNS` 限制每节点数据库连接数。

@@ -9,6 +9,7 @@ REQUIRED = {
     "TestTenantBoundaries": ("sqlite", "postgres", "mysql"),
     "TestTenantExecutionCapacity": ("sqlite", "postgres", "mysql"),
     "TestProductBootstrapAndReopen": ("sqlite", "postgres", "mysql"),
+    "TestOfflineKeyRotation": ("sqlite", "postgres", "mysql"),
     "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
     "TestConcurrentFirstAdmissions": ("sqlite", "postgres", "mysql"),
     "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
@@ -28,7 +29,7 @@ def main():
     single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestVolumeOwnership"}
     pending.update(single)
     cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis",
-           "./internal/serverschema","./plugins/identity", "./plugins/storage", "./plugins/storage/database",
+            "./cmd/grasp", "./internal/serverschema", "./plugins/identity", "./plugins/storage", "./plugins/storage/database",
            "-run", "^(" + "|".join([*REQUIRED, *sorted(single)]) + ")$"]
     with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},
                           text=True, stdout=subprocess.PIPE) as runner:

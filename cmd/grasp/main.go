@@ -44,8 +44,15 @@ func main() {
 	process, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
 
-	cfg, cfgPath, setupCode := loadServerConfig(os.Args[1:])
-	if setupCode {
+	cfg, cfgPath, action := loadServerConfig(os.Args[1:])
+	switch action {
+	case "rotate-secrets":
+		if err := rotateSecrets(process, cfg); err != nil {
+			log.Fatal().Err(err).Msg("rotate credential key")
+		}
+		log.Info().Msg("credential key rotated")
+		return
+	case "setup-code":
 		if err := printSetupCode(cfg); err != nil {
 			log.Fatal().Err(err).Msg("issue installation code")
 		}
@@ -59,6 +66,7 @@ func main() {
 func runServer(process context.Context, cfg *config.Config, cfgPath string) (result error) {
 	process, stop := context.WithCancelCause(process)
 	defer stop(nil)
+	configureKeySource(cfg)
 	var inputs serviceInputs
 	inputs.Identity.Config = config.GetConfig
 	inputs.Storage.Schema = serverschema.New()
@@ -103,8 +111,6 @@ type serverNode struct {
 }
 
 func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPath string, srv *http.Server) error {
-	configureKeySource(cfg)
-
 	// Reload on ConfigMap writes. Values captured below at boot
 	// (port, db, provider options) need a restart; the watcher logs a warning
 	// when those change so ops know to roll the pod.
@@ -201,18 +207,12 @@ func serverCause(ctx context.Context) error {
 }
 
 func configureKeySource(cfg *config.Config) {
-	// At-rest secret encryption reads its key from the live config (security.
-	// secrets_key, with GRASP_SECRETS_KEY env override) so installation credentials
-	// stay encrypted in the DB and the key is managed like any other config value.
-	// Without one, non-production servers fall back to a key file beside the DB.
-	fallbackKey := secretsKeyFallback(cfg)
-	crypto.SetKeySource(func() string {
-		c := config.GetConfig()
-		if c != nil && c.SecretsKey() != "" {
-			return c.SecretsKey()
-		}
-		return fallbackKey
-	})
+	// The server must never start writing with a different key on config reload.
+	key := cfg.SecretsKey()
+	if key == "" {
+		key = secretsKeyFallback(cfg)
+	}
+	crypto.SetKeySource(func() string { return key })
 }
 
 func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
@@ -239,15 +239,16 @@ func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, ap
 	return srv, nil
 }
 
-func loadServerConfig(args []string) (*config.Config, string, bool) {
+func loadServerConfig(args []string) (*config.Config, string, string) {
 	// Config: single YAML file (CONFIG_PATH, default "config.yaml"); on K8s
 	// it is typically mounted from a ConfigMap at deploy time.
 	cfgPath := os.Getenv("CONFIG_PATH")
 	if cfgPath == "" {
 		cfgPath = "config.yaml"
 	}
-	setupCode := len(args) > 0 && args[0] == "setup-code"
-	if setupCode {
+	action := ""
+	if len(args) > 0 && (args[0] == "setup-code" || args[0] == "rotate-secrets") {
+		action = args[0]
 		args = args[1:]
 	}
 	if len(args) > 0 {
@@ -256,7 +257,7 @@ func loadServerConfig(args []string) (*config.Config, string, bool) {
 	if err := config.Load(cfgPath); err != nil {
 		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
 	}
-	return config.GetConfig(), cfgPath, setupCode
+	return config.GetConfig(), cfgPath, action
 }
 
 // secretsKeyFallback loads or creates the auto-generated secrets key when none

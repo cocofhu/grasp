@@ -87,3 +87,13 @@ func TestDecryptTampered(t *testing.T) {
 		t.Fatalf("Decrypt(too short): got %v want ErrDecrypt", err)
 	}
 }
+
+func TestInvalidRotation(t *testing.T) {
+	testKey(t)
+	current := rawKey()
+	for _, keys := range [][2]string{{"", current}, {current, ""}, {current, current}} {
+		if _, err := Rewrapper(keys[0], keys[1]); err == nil {
+			t.Fatal("invalid rotation key pair")
+		}
+	}
+}

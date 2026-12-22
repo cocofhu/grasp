@@ -212,7 +212,10 @@ func logReloadDiff(old, new_ *Config) {
 		log.Warn().Str("old", old.Database.Path).Str("new", new_.Database.Path).
 			Msg("config: database.path changed — requires restart to take effect")
 	}
-	if old.Database.Driver != new_.Database.Driver || old.Database.DSN != new_.Database.DSN {
+	if old.SecretsKey() != new_.SecretsKey() {
+		log.Warn().Msg("config: use offline rotate-secrets before changing the credential key")
+	}
+	if old.Database != new_.Database || old.Engine.MaxConcurrentTurns != new_.Engine.MaxConcurrentTurns {
 		log.Warn().Msg("config: database driver or connection settings changed — requires restart to take effect")
 	}
 }

@@ -242,6 +242,12 @@ table "conversations"
   index "idx_conversations_status" ("status") unique=false
   index "idx_conversations_user_id" ("user_id") unique=false
 
+table "credential_keys"
+  column "marker" type="text" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("tenant_id")
+  index "credential_keys_pkey" ("tenant_id") unique=true
+
 table "credentials"
   column "builtin_slot" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none

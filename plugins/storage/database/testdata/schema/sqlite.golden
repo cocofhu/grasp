@@ -241,6 +241,12 @@ table "conversations"
   index "idx_conversations_user_id" ("user_id") unique=false
   index "sqlite_autoindex_conversations_1" ("id", "tenant_id") unique=true
 
+table "credential_keys"
+  column "marker" type="TEXT" nullable=false default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  primary key ("tenant_id")
+  index "sqlite_autoindex_credential_keys_1" ("tenant_id") unique=true
+
 table "credentials"
   column "builtin_slot" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none

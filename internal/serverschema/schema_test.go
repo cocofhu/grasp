@@ -34,6 +34,7 @@ func TestTableRegistration(t *testing.T) {
     preview_issues
     audit_events
     credentials
+    credential_keys
     model_connections
     model_configurations
     embed_tickets

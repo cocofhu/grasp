@@ -28,7 +28,7 @@ GRASP_SANDBOX_MEMORY_MB: "沙箱内存覆盖（MiB）：0 跟随网关或模板�
 GRASP_SANDBOX_WORK_DIR: "沙箱配置（ConfigHome）在宿主机上的暂存目录"
 GRASP_SANDBOX_RUNTIME_BUNDLE: "下发给沙箱的运行时包路径（由 scripts/build-sandbox-runtime.sh 构建）"
 GRASP_AUTH_SESSION_TTL: "登录会话有效期"
-GRASP_SECRETS_KEY: "固定的凭据加密主密钥（Base64 编码的 32 字节随机值）；仅非 production 的 SQLite 文件部署会自动在数据库旁生成 secrets.key，其余部署须显式提供"
+GRASP_SECRETS_KEY: "用 rotate-secrets 离线轮换的凭据加密主密钥（Base64 编码的 32 字节随机值）；仅非 production 的 SQLite 文件部署会自动在数据库旁生成 secrets.key，其余部署须显式提供"
 GRASP_MAX_FILE_BYTES: "Agent 单文件导入大小上限（字节）"
 GRASP_BLOBS_ROOT: "本地附件与产物文件存储根目录"
 GRASP_SANDBOX_BACKUP_DIR: "未配置 S3 时，沙箱停止或回收时的本地工作区归档目录"
