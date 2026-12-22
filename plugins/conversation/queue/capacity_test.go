@@ -150,3 +150,79 @@ func TestOccupiedSlotKeepsCancellableWaiter(t *testing.T) {
 		t.Fatal("unexpected dispatch")
 	}
 }
+
+func TestUnlimitedCapacityAllowsIndependentWriters(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	booted, err := OpenPendingStore(db, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, store := range []*PendingStore{booted, NewPendingStore(db)} {
+		key := fmt.Sprintf("turn-%d", i)
+		head := executionHead(key)
+		head[0].ID = key
+		if err := store.Fenced().Save(key, head); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCapacityPolicyStorageErrors(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := OpenPendingStore(db.WithContext(ctx), 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled bootstrap: %v", err)
+	}
+
+	injected := errors.New("capacity read failed")
+	const hook = "test:capacity_lookup"
+	if err := db.Callback().Query().Before("gorm:query").Register(hook, func(tx *gorm.DB) {
+		if tx.Statement.Table == "chat_capacities" {
+			_ = tx.AddError(injected)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Callback().Query().Remove(hook) }()
+	if _, err := OpenPendingStore(db, 1); !errors.Is(err, injected) {
+		t.Fatalf("missing policy read error: %v", err)
+	}
+}
+
+func TestCapacityReadFailureRollsBackActivation(t *testing.T) {
+	for _, table := range []string{"chat_capacities", "chat_executions"} {
+		t.Run(table, func(t *testing.T) {
+			db := databasetest.TemporarySQLite(t)
+			store, err := OpenPendingStore(db, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writer := store.Fenced()
+			failure := errors.New("lost database while reserving capacity")
+			const hook = "test:capacity_reservation"
+			if err := db.Callback().Query().Before("gorm:query").Register(hook, func(tx *gorm.DB) {
+				_, count := tx.Statement.Dest.(*int64)
+				if tx.Statement.Table == table && (table == "chat_capacities" || count) {
+					_ = tx.AddError(failure)
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			err = writer.Save("one", executionHead("one"))
+			if removeErr := db.Callback().Query().Remove(hook); removeErr != nil {
+				t.Fatal(removeErr)
+			}
+			if !errors.Is(err, failure) {
+				t.Fatalf("activation ignored the database failure: %v", err)
+			}
+			pending, _, err := store.Load()
+			if err != nil || len(pending) != 0 {
+				t.Fatalf("partial activation survived: %v, %v", pending, err)
+			}
+			if err := writer.Save("two", executionHead("two")); err != nil {
+				t.Fatalf("failed activation consumed a slot: %v", err)
+			}
+		})
+	}
+}
