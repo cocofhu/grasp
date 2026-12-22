@@ -92,11 +92,15 @@ The sandbox owner supplies a temporary lease for Git operations.
   because other writers may already hold open descriptors.
   Only a completed merge containing the reviewed source counts as success.
 - The project's clone catalog includes descendant repositories. A repository
-  cannot be deleted while any project still references it. Each checkout
-  reserves its repository until the receipt is saved. Catalog publication
-  takes a project lease and rereads ready and reserved members. A failed
-  clone releases its reservation before rebuilding the catalog. Neither
-  the publication lease nor a database transaction spans the clone.
+  cannot be deleted while any project still references it. Catalog
+  publication takes a project lease and rereads ready members and live
+  bindings. A checkout publishes its binding only after validation.
+  If installation or cloning fails, release the checkout reservation
+  before rebuilding the catalog. Neither the publication lease nor a
+  database transaction spans the clone. Cold restore uses only confirmed
+  members, even if an interrupted checkout still holds a reservation.
+  Inside the guest, clones share a lock on the workspace root while
+  the installer needs exclusive access to replace account files.
 - Setup is tracked per repository independently of checkout readiness.
   Queueing saves the configured command with the workspace. Claiming
   consumes that snapshot and starts the execution budget. Explicit retries

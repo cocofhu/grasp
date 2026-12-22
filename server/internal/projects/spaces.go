@@ -393,7 +393,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		}
 	}
 	if len(t.Repos) == 0 {
-		err := s.store.Checkout(ctx, t, "", func(ctx context.Context) {
+		err := s.store.Checkout(ctx, t, "", func(ctx context.Context, _ store.CheckoutBinding) {
 			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}})
 			t.Ready = err == nil && result.Error == ""
 		})
@@ -409,8 +409,8 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			continue
 		}
 		var reconcile bool
-		err := s.store.Checkout(ctx, t, r.RepositoryID, func(ctx context.Context) {
-			reconcile = s.prepareMember(ctx, project, parent, t, r, sb)
+		err := s.store.Checkout(ctx, t, r.RepositoryID, func(ctx context.Context, binding store.CheckoutBinding) {
+			reconcile = s.prepareMember(ctx, project, parent, t, r, sb, binding)
 			if r.Setup != nil && r.Setup.State == api.SetupQueued {
 				queued = append(queued, r.Setup)
 			}
@@ -420,8 +420,8 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		// A successful checkout atomically replaces the in-flight binding with
 		// a ready one. On failure recompute after releasing the reservation.
 		if reconcile && (err != nil || !r.Ready) {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			_, restoreErr := s.publishGitCatalog(cleanup, project, sb, "", true)
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 6*time.Minute)
+			_, restoreErr := s.publishGitCatalog(cleanup, project, sb, store.CheckoutBinding{})
 			cancel()
 			err = errors.Join(err, restoreErr)
 		}
@@ -435,11 +435,11 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 
 // The checkout reservation covers credential installation as well as Git.
 // A stale retry must not install credentials for an excluded repository.
-func (s *Service) prepareMember(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout) bool {
+func (s *Service) prepareMember(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout, binding store.CheckoutBinding) bool {
 	input, err := s.checkout(project, parent, *t, *r)
 	var update catalogUpdate
 	if err == nil && input.NewRepo {
-		update, err = s.publishGitCatalog(ctx, project, sb, r.RepositoryID, false)
+		update, err = s.publishGitCatalog(ctx, project, sb, binding)
 		input.AllowClone = update.allowClone
 	}
 	var result worktree.CheckoutResult

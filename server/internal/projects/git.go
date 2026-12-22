@@ -61,14 +61,17 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 	if err := sb.ValidateWorktrees(ctx, checks); err != nil {
 		return checkoutError(checks, err)
 	}
-	// Only a cold restore may publish to the guest. Preflight checks
-	// confirmed credentials without modifying a running sandbox.
-	if guest, ok := sb.(worktree.Credentials); ok {
-		_, err = s.publishGitCatalog(ctx, project, guest, "", false)
+	// A cold restore owns the guest exclusively. A previous controller
+	// may have left an unconfirmed checkout behind. Only install the
+	// confirmed bindings that also passed preflight.
+	credentials, err := s.gitCredentials(project, installed(spaces), "")
+	if err != nil || len(credentials) == 0 {
 		return err
 	}
-	_, err = s.gitCredentials(project, installed(spaces), "")
-	return err
+	if guest, ok := sb.(worktree.Credentials); ok {
+		return guest.RefreshProjectGit(ctx, credentials)
+	}
+	return nil
 }
 
 func checkoutError(trees []worktree.Tree, err error) error {

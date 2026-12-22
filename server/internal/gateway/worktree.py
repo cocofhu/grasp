@@ -28,14 +28,35 @@ def require(condition, error="unsafeDirectory"):
         raise Failure(error)
 
 
-def git(cwd, *args, allow_failure=False, limit=0, env=GIT_ENV):
+@contextmanager
+def catalog_lock(operation):
+    # A replacement rewrites the helper and its files. Concurrent clones may
+    # share one catalog, but must not observe a partially installed one.
+    import time
+    fd = os.open(ROOT, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        # A disconnected writer must not publish long after its lease.
+        deadline = time.monotonic() + (245 if operation == fcntl.LOCK_EX else 35)
+        while True:
+            try:
+                fcntl.flock(fd, operation | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                require(time.monotonic() < deadline, "gitFailed")
+                time.sleep(0.05)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def git(cwd, *args, allow_failure=False, limit=0, env=GIT_ENV, pass_fds=()):
     # Server-initiated checks must not launch project hooks, diff programs or
     # text converters. Keep stdout bounded for large patches and path lists.
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
     with tempfile.TemporaryFile() as output:
         ret = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                              stdout=output,
-                             stderr=subprocess.DEVNULL, timeout=240)
+                             stderr=subprocess.DEVNULL, timeout=240, pass_fds=pass_fds)
         if ret.returncode:
             if allow_failure:
                 return None
@@ -55,10 +76,11 @@ def catalog(files):
             path = Path(stage, name)
             path.write_text(body, encoding="utf-8")
             path.chmod(0o600)
-        subprocess.run(["python3", helper, "install", stage, "/root"], check=True,
-                       env={**GIT_ENV, "HOME": "/root", "GIT_CONFIG_GLOBAL": "/root/.gitconfig"},
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       stdin=subprocess.DEVNULL, timeout=30)
+        with catalog_lock(fcntl.LOCK_EX) as fd:
+            subprocess.run(["python3", helper, "install", stage, "/root"], check=True,
+                           env={**GIT_ENV, "HOME": "/root", "GIT_CONFIG_GLOBAL": "/root/.gitconfig"},
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           stdin=subprocess.DEVNULL, timeout=30, pass_fds=(fd,))
 
 
 def directory(path, create=False):
@@ -90,8 +112,10 @@ def clone_base(row, repo):
     if requested:
         check_branch(ROOT, requested)
         args = ["--branch", requested]
-    if git(ROOT, "clone", "--quiet", *args, "--", row["url"], str(repo), allow_failure=True) is None:
-        raise Failure("cloneFailed")
+    with catalog_lock(fcntl.LOCK_SH) as fd:
+        if git(ROOT, "clone", "--quiet", *args, "--", row["url"], str(repo),
+               allow_failure=True, pass_fds=(fd,)) is None:
+            raise Failure("cloneFailed")
     for key in ("commitName", "commitEmail"):
         if row[key]:
             git(repo, "config", "--local", "user." + key[6:].lower(), row[key])

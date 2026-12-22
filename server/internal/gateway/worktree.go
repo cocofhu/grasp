@@ -132,6 +132,11 @@ func (s *Sandbox) MergeWorktree(ctx context.Context, pair worktree.Pair, review 
 // RefreshProjectGit installs only the per-repository Git catalog. It does not
 // restart the guest, change chat configuration, or place credentials in a tree.
 func (s *Sandbox) RefreshProjectGit(ctx context.Context, credentials []hostingapi.GitCredential) error {
+	// Installing a catalog replaces account-wide Git settings. A
+	// directory alone (for example, a local worktree) is not a guest.
+	if strings.TrimSpace(s.ID) == "" {
+		return errors.New("installing a Git catalog requires an identified sandbox")
+	}
 	files, err := gitCatalogFiles(credentials)
 	if err != nil {
 		return err

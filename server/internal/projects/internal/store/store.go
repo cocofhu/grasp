@@ -143,18 +143,24 @@ const checkoutTimeout = 15 * time.Minute
 // Checkout reserves one revision with a short conditional update. Neither
 // the connection nor a row lock is held during sandbox I/O. A replacement
 // after expiry always has a newer revision, so a late receipt cannot win.
-func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply func(context.Context)) error {
+func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply func(context.Context, CheckoutBinding)) error {
 	work, cancel := context.WithTimeout(ctx, checkoutTimeout)
 	defer cancel()
 	until := time.Now().Add(checkoutTimeout + time.Minute).Unix()
 	claim := t.Revision + 1
 	reserve := available(s.dbFor(work)).Model(&TaskSpace{}).
 		Where("project_id = ? AND id = ? AND revision = ? AND removal_id = ?", t.ProjectID, t.ID, t.Revision, "").
-		Updates(map[string]any{"revision": claim, "checkout_until": until, "checkout_repo_id": repoID})
+		Updates(map[string]any{"revision": claim, "checkout_until": until, "checkout_repo_id": ""})
 	if err := requireChanged(reserve, 1); err != nil {
 		return err
 	}
-	apply(work)
+	binding := CheckoutBinding{RepositoryID: repoID}
+	binding.Publish = func(ctx context.Context) error {
+		return requireChanged(s.dbFor(ctx).Model(&TaskSpace{}).
+			Where("project_id = ? AND id = ? AND revision = ? AND checkout_until = ?", t.ProjectID, t.ID, claim, until).
+			UpdateColumn("checkout_repo_id", repoID), 1)
+	}
+	apply(work, binding)
 	next := *t
 	next.Revision = claim
 	err := s.dbFor(work).Transaction(func(tx *gorm.DB) error {

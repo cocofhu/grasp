@@ -19,7 +19,8 @@ type catalogUpdate struct {
 
 // Serialize only catalog replacement. Git and setup run independently in
 // each workspace while its checkout reservation keeps its binding visible.
-func (s *Service) publishGitCatalog(ctx context.Context, project store.Project, guest worktree.Credentials, candidate string, clearEmpty bool) (catalogUpdate, error) {
+func (s *Service) publishGitCatalog(ctx context.Context, project store.Project, guest worktree.Credentials, binding store.CheckoutBinding) (catalogUpdate, error) {
+	candidate := binding.RepositoryID
 	var update catalogUpdate
 	err := s.store.WithGitCatalog(ctx, project, func(work context.Context, current store.Project, spaces []store.TaskSpace) error {
 		members := installed(spaces)
@@ -33,21 +34,26 @@ func (s *Service) publishGitCatalog(ctx context.Context, project store.Project, 
 				members[space.CheckoutRepoID] = true
 			}
 		}
-		if candidate != "" && !members[candidate] {
-			return conflict("checkout reservation expired")
+		if candidate != "" {
+			members[candidate] = true
 		}
 		credentials, err := s.gitCredentials(current, members, candidate)
-		if err != nil || len(credentials) == 0 && !clearEmpty {
+		if err != nil {
 			return err
 		}
-		update.reconcile = true
+		if candidate != "" {
+			if len(credentials) == 0 {
+				return nil
+			}
+			// An invalid or cancelled checkout must never enter a peer's
+			// catalog. Publish only after validation, under the same lease.
+			if err := binding.Publish(work); err != nil {
+				return err
+			}
+			update.reconcile = true
+		}
 		return guest.RefreshProjectGit(work, credentials)
 	})
-	// A peer can publish our reservation before we acquire the lease,
-	// even if this installation never reached the guest.
-	if candidate != "" && err != nil {
-		update.reconcile = true
-	}
 	return update, err
 }
 

@@ -146,3 +146,28 @@ func TestExpiredCatalogPublisherCannotReleaseSuccessor(t *testing.T) {
 		t.Fatalf("successor was unlocked: %d %v", latest.GitCatalogUntil, err)
 	}
 }
+
+// A controller may exit after publishing a binding but before returning a
+// checkout receipt. A replacement guest can use only confirmed checkouts.
+func TestColdRestoreIgnoresUnconfirmedBinding(t *testing.T) {
+	f := newFixture(t, "web")
+	f.repositories["extra"].CredentialID = "revoked"
+	child := f.create(api.SpaceInput{Name: "partial", Repos: []api.Pick{{RepositoryID: "extra"}}})
+	if child.Ready {
+		t.Fatal("expected a failed candidate")
+	}
+	until := time.Now().Add(time.Minute).Unix()
+	if err := f.db.Model(&store.TaskSpace{}).Where("id = ?", child.ID).
+		Updates(map[string]any{"checkout_until": until, "checkout_repo_id": "extra"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.repositories["web"].CredentialID = "web"
+	guest := &checkoutCatalog{Sandbox: f.sb}
+	svc := projects.New(f.db, f.repositories, f.acquire, func(id string) (envauth.GitCredentialValue, bool) {
+		return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Host: "https://example.invalid", Secret: "fixture"}, id == "web"
+	})
+	t.Cleanup(svc.Stop)
+	if err := svc.Validate(t.Context(), "alice", f.root.ID, guest); err != nil || !slices.Equal(guest.installed, []string{"repo:web"}) {
+		t.Fatalf("restored an unconfirmed candidate: %v, %v", guest.installed, err)
+	}
+}
