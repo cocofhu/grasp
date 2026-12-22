@@ -100,6 +100,11 @@ func restoreBranch(t *testing.T, branch string) {
 // Use the production archive and restore commands at the same absolute path.
 func coldRestoreProject(t *testing.T, f *fixture) {
 	t.Helper()
+	coldRestoreProjectTo(t, f, f.workspace)
+}
+
+func coldRestoreProjectTo(t *testing.T, f *fixture, restored string) {
+	t.Helper()
 	ctx := t.Context()
 	reset := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, cmd string, stdin io.Reader) ([]byte, error) {
 		p := exec.CommandContext(ctx, "bash", "-c", cmd)
@@ -112,8 +117,13 @@ func coldRestoreProject(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	defer func() { _ = archive.Close() }()
-	if err := os.Rename(f.workspace, filepath.Join(t.TempDir(), "original")); err != nil {
-		t.Fatal(err)
+	if restored == f.workspace {
+		if err := os.Rename(f.workspace, filepath.Join(t.TempDir(), "original")); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		f.workspace = restored
+		f.sb = &gateway.Sandbox{WorkspaceDir: restored}
 	}
 	if err := f.sb.RestoreWorkspace(ctx, "snapshot", archive); err != nil {
 		t.Fatal(err)

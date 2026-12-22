@@ -26,10 +26,14 @@ import (
 
 func TestSetupDisconnectKeepsLeaseAndGuestLock(t *testing.T) {
 	f := newFixture(t, "web")
-	f.configure(`echo "$$" >> attempts
-mkdir init.lock || { touch overlap; exit 0; }
-while [[ ! -f release && $SECONDS -lt 30 ]]; do sleep 0.05; done
-rmdir init.lock`)
+	// Keep the checkout clean so only the guest lock can block removal.
+	dir := t.TempDir()
+	t.Setenv("SETUP_SIGNALS", dir)
+	f.configure(`echo "$$" >> "$SETUP_SIGNALS/attempts"
+mkdir "$SETUP_SIGNALS/init.lock" || { touch "$SETUP_SIGNALS/overlap"; exit 0; }
+while [[ -d "$SETUP_SIGNALS" && ! -f "$SETUP_SIGNALS/release" && $SECONDS -lt 30 ]]; do sleep 0.05; done
+echo finished > result
+rmdir "$SETUP_SIGNALS/init.lock"`)
 
 	// Drop only the setup SSH session. Kill its Python supervisor after
 	// Bash starts, leaving the command in its own guest process group.
@@ -59,7 +63,7 @@ rmdir init.lock`)
 	t.Cleanup(controller.Stop)
 	f.router = httpHandler(controller)
 	child := f.create(api.SpaceInput{Name: "Disconnected"})
-	dir := f.path(child.ID, "web")
+	checkout := f.path(child.ID, "web")
 	release := filepath.Join(dir, "release")
 	defer func() { _ = os.WriteFile(release, nil, 0600) }()
 	var sess session
@@ -109,21 +113,86 @@ rmdir init.lock`)
 	// could start after a retry has already finished copying files.
 	r := child.Repos[0]
 	tree := worktree.Tree{SpaceID: child.ID, RepoDir: r.RepoDirName, URL: f.repositories["web"].RepoURL, Branch: r.Branch, BaseSHA: r.BaseSHA}
-	got, err := f.sb.RunWorktreeSetup(ctx, tree, "echo $$ >> attempts; touch overlap")
+	got, err := f.sb.RunWorktreeSetup(ctx, tree, `echo $$ >> "$SETUP_SIGNALS/attempts"; touch "$SETUP_SIGNALS/overlap"`)
 	if err != nil || !got.Failed || strings.Count(read(t, filepath.Join(dir, "attempts")), "\n") != 1 {
 		t.Fatalf("second command entered a locked worktree: %+v %v", got, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "overlap")); !os.IsNotExist(err) {
 		t.Fatalf("overlapping setup scripts: %v", err)
 	}
+	sessions := new(sessionRemoval)
+	f.service.SetWorkspaceSessions(sessions)
+	remove := func() error {
+		_, err := f.service.DeleteSpace(ctx, "alice", f.root.ID, child.ID, api.DeleteInput{})
+		return err
+	}
+	if changes := f.git(checkout, "status", "--porcelain"); changes != "" {
+		t.Fatalf("expected a clean checkout: %s", changes)
+	}
+	status(t, remove(), 409)
+	row, err = db.Space(ctx, f.root.ID, child.ID)
+	if err != nil || row.RemovalID != "" || sessions.retired != nil || f.git(checkout, "branch", "--show-current") != r.Branch {
+		t.Fatalf("removal preflight did not protect the running script: %v", err)
+	}
+	// A delayed command can also start between preflight and removal.
+	plan := []worktree.Removal{{SpaceID: child.ID, Trees: []worktree.Tree{tree}}}
+	if err := f.sb.RemoveWorktrees(ctx, plan, false); err == nil {
+		t.Fatal("removal skipped the guest lock after preflight")
+	}
 	write(t, release, "")
 	sandboxtest.WaitFor(t, "Bash to release the worktree", func() bool {
 		result, err := f.sb.PopulateWorktree(ctx, tree)
 		return err == nil && !result.Failed
 	})
+	result := filepath.Join(checkout, "result")
+	if got := read(t, result); got != "finished\n" {
+		t.Fatalf("the original script did not finish in its checkout: %q", got)
+	}
 	retry()
 	if job := f.awaitSetup(child.ID); job.State != api.SetupSucceeded || strings.Count(read(t, filepath.Join(dir, "attempts")), "\n") != 2 {
 		t.Fatalf("explicit retry after Bash exit: %+v", job)
+	}
+	if err := os.Remove(result); err != nil {
+		t.Fatal(err)
+	}
+	if err := remove(); err != nil {
+		t.Fatalf("removal after Bash exit: %v", err)
+	}
+}
+
+func TestRemovalHoldsSetupLockThroughDetach(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	child := f.create(api.SpaceInput{Name: "Feature"})
+	probes := filepath.Join(t.TempDir(), "probes")
+	write(t, probes, "")
+	t.Setenv("PROBES", probes)
+	// Open the directory independently at each move and at HEAD detachment.
+	interceptGit(t, `case "$5 $6" in
+    "worktree move") tree=$8 ;;
+    "update-ref --no-deref") tree=$PWD ;;
+    *) tree= ;;
+esac
+if [ -n "$tree" ]; then
+    python3 - "$tree" <<'PY'
+import fcntl, os, sys
+fd = os.open(sys.argv[1], os.O_DIRECTORY)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    with open(os.environ["PROBES"], "a") as out:
+        print(sys.argv[1], file=out)
+PY
+fi`)
+	if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, child.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+	locked := read(t, probes)
+	for _, phase := range []string{"", ".removing", ".retained"} {
+		tree := filepath.Join(f.workspace, ".grasp-spaces", phase, child.ID, "web")
+		if !strings.Contains(locked, tree+"\n") {
+			t.Errorf("missing setup lock at %s", tree)
+		}
 	}
 }
 

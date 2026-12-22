@@ -123,9 +123,16 @@ The sandbox owner supplies a temporary lease for Git operations.
   before the first worktree is moved.
 - An interrupted removal reserves the selected workspaces and options for
   retry. If chat deletion already committed, a retry can finish with the
-  original confirmation. Retry checks retained worktrees and detaches any
-  that still hold the recorded branch. A deleted workspace keeps its creation request key
-  so a delayed retry cannot recreate it.
+  original confirmation. Both the preflight and the final removal acquire
+  the same guest directory locks as setup. The final removal holds them
+  until Git finishes moving the worktrees and detaching their branches.
+  A deleted workspace keeps its creation request key so a delayed retry
+  cannot recreate it.
+- After restoring an archive at a different root, only a matching checkout
+  retry or reserved removal may relink unfinished work. Check both Git
+  links against the recorded workspace and its actual removal phase,
+  then verify the receipt and branch using the restored metadata. Never
+  invoke Git through a stale link to the original workspace.
 
 ## In-process state
 

@@ -164,18 +164,32 @@ def run_setup(row):
     return _locked_setup(row, row["script"])
 
 
-def _locked_setup(row, script=None):
-    require(row["space"])
-    base = base_repo(row)
-    tree = linked(base, row)
-    # The guest may outlive both the SSH session and the controller's lease.
-    # Lock the checkout itself for copies as well as commands. Pass the same
-    # open file description to Bash so even killing Python keeps it locked.
+@contextmanager
+def _setup_lock(tree):
+    # Setup and removal share the same directory inode across Git moves.
     fd = os.open(tree, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            yield None
+            return
+        # A removal could have moved the tree between open and flock.
+        require(os.path.samestat(os.fstat(fd), tree.lstat()))
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _locked_setup(row, script=None):
+    require(row["space"])
+    base = base_repo(row)
+    tree = linked(base, row)
+    # The guest may outlive both the SSH session and the controller's lease.
+    # Pass the same open file description to Bash so even killing Python
+    # keeps the checkout locked.
+    with _setup_lock(tree) as fd:
+        if fd is None:
             return dict(failed=True, log="Setup is still running in this worktree. Retry after it finishes.")
         if script is None:
             return process_includes(base, tree)
@@ -184,8 +198,6 @@ def _locked_setup(row, script=None):
         # descriptor, so closing our copy alone would block future retries.
         fcntl.flock(fd, fcntl.LOCK_UN)
         return result
-    finally:
-        os.close(fd)
 
 
 def _run_setup_command(base, tree, script, lock_fd):

@@ -161,7 +161,17 @@ def link_metadata(base, tree):
     old = Path(backlink.read_text().strip())
     if not old.is_absolute():
         old = (meta / old).resolve()
-    require(old == link or old.parts[-4:] == (SPACES, tree.parent.name, tree.name, ".git"))
+    if admin != meta or old != link:
+        # For an archived checkout both links must describe the same
+        # workspace and removal phase under a single previous root. Never
+        # follow either absolute path back into the original checkout.
+        relative = link.relative_to(ROOT)
+        require(relative.parts[0] == SPACES and ".." not in admin.parts and ".." not in old.parts)
+        if admin != meta:
+            require(old == admin.parents[3] / relative)
+        else:
+            # A previous repair can stop after replacing the forward link.
+            require(old.parts[-len(relative.parts):] == relative.parts)
     common = meta / "commondir"
     require(common.is_file() and not common.is_symlink() and
             (meta / common.read_text().strip()).resolve() == base / ".git")
@@ -200,10 +210,10 @@ def checkout_branch_from_receipt(base, row, record):
     require(record["ref"] == row["ref"], "branchConflict")
     require(commit(base, record["base"]) == record["base"])
     expected = row["branch"]
+    require(record["requestedBranch"] == expected, "branchConflict")
     if row["autoBranch"]:
         # A lost reply may predate persisting the generated collision suffix.
-        require(record["requestedBranch"] == expected and
-                re.fullmatch(re.escape(expected) + r"(?:-[0-9]+)?", record["branch"]))
+        require(re.fullmatch(re.escape(expected) + r"(?:-[0-9]+)?", record["branch"]))
         return record["branch"]
     return expected
 
@@ -216,13 +226,22 @@ def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False
     marker = meta / "grasp.json"
     require(marker.is_file() and not marker.is_symlink() and marker.stat().st_size <= 1024 * 1024)
     record = json.loads(marker.read_text())
-    require(record["space"] == row["space"])
+    require(isinstance(record, dict) and record["space"] == row["space"])
     require(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", record["base"]))
     require(not row["base"] or record["base"] == row["base"])
     expected = checkout_branch_from_receipt(base, row, record) if receipt is not None else row["branch"]
     require(record["branch"] == expected)
+    if receipt is not None:
+        paths = record["skipped"]
+        require(isinstance(paths, list) and len(paths) <= 100 and all(isinstance(p, str) for p in paths))
+        require(isinstance(record["truncated"], bool))
     if moved:
         require(repair)
+        if not allow_rebase:
+            # Read the restored metadata explicitly before relinking.
+            # Invoking Git inside tree would still use the old archive.
+            head = git(base, "--git-dir=" + str(meta), "rev-parse", "--symbolic-full-name", "HEAD")
+            require(head == "refs/heads/" + expected or retained and head == "HEAD")
         replace_link(tree / ".git", "gitdir: " + str(meta))
         replace_link(meta / "gitdir", str(tree / ".git"))
         require(not link_metadata(base, tree)[1])
@@ -235,9 +254,7 @@ def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False
         require(branch(tree) == expected)
     commit(tree)
     if receipt is not None:
-        paths = record["skipped"]
-        require(isinstance(paths, list) and len(paths) <= 100 and all(isinstance(p, str) for p in paths))
-        receipt.update(base=record["base"], branch=expected, skipped=paths, truncated=bool(record["truncated"]))
+        receipt.update(base=record["base"], branch=expected, skipped=paths, truncated=record["truncated"])
     return tree
 
 
@@ -518,9 +535,9 @@ def checkout(row, result):
     if target is None:
         result.update(root_receipt(base, row["branch"]))
     elif os.path.lexists(target):
-        # A lost response may leave a complete checkout. Reattach only when
-        # identity matches this request; never remove an existing directory.
-        linked(base, row, receipt=result)
+        # Restore skips unconfirmed checkouts. Only a retry matching the
+        # original receipt may repair their links in the restored copy.
+        linked(base, row, repair=True, receipt=result)
     else:
         checkout_worktree(base, target, row, result)
 

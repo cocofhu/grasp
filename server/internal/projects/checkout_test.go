@@ -2,6 +2,7 @@ package projects_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -197,6 +198,78 @@ func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
 		if !ready.Ready || len(ready.Repos) != 2 || ready.Repos[0].Branch != "network" || ready.Repos[0].BaseRef != "main" {
 			t.Fatal("receipt could not be reattached")
 		}
+	}
+}
+
+func TestLostCheckoutReceiptAfterMovedRestore(t *testing.T) {
+	f := newFixture(t, "web")
+	ctx := t.Context()
+	base := f.path("", "web")
+	start := f.git(base, "rev-parse", "main")
+	f.git(base, "branch", "draft") // Git will publish draft-2 before the reply is lost.
+	client := rootCheckoutHook{Client: f.sb, lose: true}
+	creator := projects.New(f.db, f.repositories, client.acquire, nil)
+	t.Cleanup(creator.Stop)
+	child, err := creator.CreateSpace(ctx, "alice", f.root.ID, api.SpaceInput{
+		RequestID: uuid.NewString(), Name: "Draft", Repos: []api.Pick{{RepositoryID: "web", BaseRef: "main"}},
+	})
+	if err != nil || child.Ready || child.Repos[0].Error != "unavailable" {
+		t.Fatalf("expected an unconfirmed checkout: %+v %v", child, err)
+	}
+	original := f.path(child.ID, "web")
+	meta := f.git(original, "rev-parse", "--absolute-git-dir")
+	link, backlink := read(t, filepath.Join(original, ".git")), read(t, filepath.Join(meta, "gitdir"))
+	write(t, filepath.Join(original, "draft.txt"), "unfinished")
+	if err := f.service.Validate(ctx, "alice", f.root.ID, f.sb.WorktreePreflight()); err != nil {
+		t.Fatal(err)
+	}
+	coldRestoreProjectTo(t, f, t.TempDir())
+	if err := f.service.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
+		t.Fatal(err)
+	}
+
+	local := f.path(child.ID, "web")
+	localMeta := filepath.Join(f.path("", "web"), ".git", "worktrees", filepath.Base(meta))
+	route := f.spaces() + "/" + child.ID + "/retry"
+	request(t, f.router, "alice", "POST", route, `{"repos":[{"repositoryId":"web","branch":"other"}]}`, 409, nil)
+	if read(t, filepath.Join(local, ".git")) != link || read(t, filepath.Join(localMeta, "gitdir")) != backlink {
+		t.Fatal("checking for an existing checkout rewrote the restored links")
+	}
+
+	t.Run("damaged receipt", func(t *testing.T) {
+		marker := filepath.Join(localMeta, "grasp.json")
+		receipt := read(t, marker)
+		var record map[string]any
+		if err := json.Unmarshal([]byte(receipt), &record); err != nil {
+			t.Fatal(err)
+		}
+		record["skipped"] = false
+		broken, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, marker, string(broken))
+		defer write(t, marker, receipt)
+		var rejected api.Space
+		request(t, f.router, "alice", "POST", route, api.RetryInput{}, 200, &rejected)
+		if rejected.Ready || rejected.Repos[0].Error == "" || read(t, filepath.Join(local, ".git")) != link ||
+			read(t, filepath.Join(localMeta, "gitdir")) != backlink {
+			t.Fatalf("invalid receipt accepted or restored links changed: %+v", rejected)
+		}
+	})
+
+	var ready api.Space
+	request(t, f.router, "alice", "POST", route, api.RetryInput{}, 200, &ready)
+	if !ready.Ready || ready.Repos[0].Branch != "draft-2" || ready.Repos[0].BaseSHA != start {
+		t.Fatalf("original checkout did not recover: %+v", ready)
+	}
+	if f.git(local, "rev-parse", "--absolute-git-dir") != localMeta || f.git(local, "branch", "--show-current") != "draft-2" ||
+		strings.TrimSpace(read(t, filepath.Join(localMeta, "gitdir"))) != filepath.Join(local, ".git") ||
+		read(t, filepath.Join(local, "draft.txt")) != "unfinished" {
+		t.Fatal("retry failed to reattach the restored checkout with its draft")
+	}
+	if read(t, filepath.Join(original, ".git")) != link || read(t, filepath.Join(meta, "gitdir")) != backlink {
+		t.Fatal("retry changed the original checkout")
 	}
 }
 
