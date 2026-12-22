@@ -405,3 +405,18 @@ func TestSandboxFollowsGatewayAndExplicitZeroClearsYAML(t *testing.T) {
 		}
 	}
 }
+
+func TestDatabasePoolLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, bad := range []string{"zero", "0", "-1"} {
+		t.Setenv("GRASP_DB_MAX_OPEN_CONNS", bad)
+		if _, err := parse(path); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	t.Setenv("GRASP_DB_MAX_OPEN_CONNS", "13")
+	cfg, err := parse(path)
+	if err != nil || cfg.Database.MaxOpenConns != 13 {
+		t.Fatalf("pool limit %v", err)
+	}
+}

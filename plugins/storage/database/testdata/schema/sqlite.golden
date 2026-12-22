@@ -293,6 +293,7 @@ table "grasp_bootstrap"
   column "complete" type="numeric" nullable=false default=none
   column "fingerprint" type="TEXT" nullable=false default=none
   column "id" type="INTEGER" nullable=true default=none
+  column "product_id" type="TEXT" nullable=false default=none
   primary key ("id")
 
 table "installation_profiles"

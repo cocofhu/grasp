@@ -19,7 +19,7 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Database.Path = filepath.Join(root, "data.db")
 	cfg.Storage.BlobsRoot = filepath.Join(root, "blobs")
-	in := storage.Options{Schema: database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)}
+	in := storage.Options{Schema: serverschema.New()}
 	service, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
 		t.Fatal(err)

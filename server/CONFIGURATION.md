@@ -25,6 +25,7 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Optional Redis URL for session notifications. Environment only. Leave empty for database polling. |
 | `GRASP_DB` | `database.path` | path | `grasp.db` | Public | SQLite database file |
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Defaults to sqlite. A DSN requires an explicit mysql or postgres driver. |
+| `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. SQLite always uses one. |
 | `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | Required for MySQL and PostgreSQL. Leave unset for SQLite. |
 | `GRASP_PROFILES_ROOT` | `engine.profiles_root` | path | `data/profiles` | Public | Agent profile root |
 | `GRASP_SANDBOX_RUNNERS` | `sandbox.runners` | string | `local (GRASP_RUNNER_SECRET)` | Sensitive | Runner pools as YAML or JSON. Use api_key_env for secrets. |

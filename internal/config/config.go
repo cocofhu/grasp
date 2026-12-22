@@ -326,7 +326,10 @@ func (s ServerConfig) FrameAncestorOrigins() (origins, invalid []string) {
 	return origins, invalid
 }
 
+const DefaultMaxOpenConns = 20
+
 type DatabaseConfig struct {
+	MaxOpenConns int `yaml:"max_open_conns"`
 	// TenantID pins this process to a pre-provisioned installation.
 	TenantID string `yaml:"tenant_id"`
 	// Driver defaults to SQLite. Network databases require an explicit driver.
@@ -574,6 +577,9 @@ func (c *Config) buildPreviewExposePolicy() (*previewexpose.Policy, []string, er
 }
 
 func validateDatabase(db DatabaseConfig) error {
+	if db.MaxOpenConns < 0 {
+		return fmt.Errorf("database.max_open_conns must be positive")
+	}
 	switch db.Driver {
 	case DatabaseDriverSQLite:
 		if db.DSN != "" {
@@ -663,6 +669,13 @@ func applyEnvOverrides(c *Config) {
 	}
 	if v := env("GRASP_DB_DSN"); v != "" {
 		c.Database.DSN = v
+	}
+	if v := env("GRASP_DB_MAX_OPEN_CONNS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			n = -1
+		}
+		c.Database.MaxOpenConns = n
 	}
 	applyEngineEnv(&c.Engine)
 	applySandboxEnv(c)
@@ -767,6 +780,9 @@ func setDefaults(c *Config) {
 	}
 	if c.Server.DeploymentMode == "" {
 		c.Server.DeploymentMode = "development"
+	}
+	if c.Database.MaxOpenConns == 0 {
+		c.Database.MaxOpenConns = DefaultMaxOpenConns
 	}
 	c.Database.Driver = DatabaseDriver(strings.ToLower(strings.TrimSpace(string(c.Database.Driver))))
 	if c.Database.Driver == DatabaseDriverUnset {

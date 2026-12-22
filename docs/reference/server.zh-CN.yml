@@ -8,6 +8,7 @@ GRASP_PREVIEW_EXPOSE_STRATEGY: "独立预览页面使用 auto、subdomain 或 no
 GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL: "通配子域名预览基址（HTTP(S) 域名 origin，拒绝 IP；production 模式要求 HTTPS 且与平台不同根域）"
 GRASP_DB: "SQLite 数据库文件路径"
 GRASP_DB_DRIVER: "默认使用 sqlite，设置连接串时必须显式选择 mysql 或 postgres"
+GRASP_DB_MAX_OPEN_CONNS: "每个节点的数据库连接数上限，SQLite 固定为 1"
 GRASP_DB_DSN: "MySQL 和 PostgreSQL 必填的连接串，SQLite 时留空"
 GRASP_PROFILES_ROOT: "Agent 配置目录根路径"
 GRASP_SANDBOX_RUNNERS: "资源池的 YAML 或 JSON 列表。每项使用唯一 id，建议用 api_key_env 指定密钥环境变量"

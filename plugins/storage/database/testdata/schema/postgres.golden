@@ -296,6 +296,7 @@ table "grasp_bootstrap"
   column "complete" type="boolean" nullable=false default=none
   column "fingerprint" type="character varying(64)" nullable=false default=none
   column "id" type="bigint" nullable=false default=none
+  column "product_id" type="character varying(64)" nullable=false default=none
   primary key ("id")
   index "grasp_bootstrap_pkey" ("id") unique=true
 

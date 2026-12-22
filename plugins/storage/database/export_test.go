@@ -37,5 +37,5 @@ func (s *Schema) StartBootstrapForTest(db *gorm.DB) error {
 	if err := db.Migrator().CreateTable(&bootstrap{}); err != nil {
 		return err
 	}
-	return db.Create(&bootstrap{ID: 1, Fingerprint: fingerprint(contract)}).Error
+	return db.Create(&bootstrap{ID: 1, ProductID: s.productID, Fingerprint: fingerprint(contract)}).Error
 }

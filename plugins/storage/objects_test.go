@@ -22,7 +22,7 @@ func testNode(t *testing.T, root string, bucket config.S3Config, id string) *sto
 	cfg.Storage.BlobsRoot = filepath.Join(root, "shared")
 	cfg.Storage.S3 = bucket
 	cfg.SandboxBackup.LocalDir = filepath.Join(root, "archives")
-	schema := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+	schema := serverschema.New()
 	s, err := storage.New(t.Context(), cfg, storage.Options{Schema: schema})
 	if err != nil {
 		t.Fatal(err)

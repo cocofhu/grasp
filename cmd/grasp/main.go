@@ -29,7 +29,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const (
@@ -62,7 +61,7 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer stop(nil)
 	var inputs serviceInputs
 	inputs.Identity.Config = config.GetConfig
-	inputs.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+	inputs.Storage.Schema = serverschema.New()
 	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
 	services, release, err := openServices(process, cfg, inputs)
 	if err != nil {

@@ -15,7 +15,7 @@ func TestProductBootstrapAndReopen(t *testing.T) {
 	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			dir := t.TempDir()
-			cfg := config.DatabaseConfig{Driver: driver}
+			cfg := config.DatabaseConfig{Driver: driver, MaxOpenConns: 3}
 			switch driver {
 			case config.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)
@@ -24,10 +24,21 @@ func TestProductBootstrapAndReopen(t *testing.T) {
 			default:
 				cfg.Path = filepath.Join(dir, "product.sqlite")
 			}
-			catalog := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+			catalog := serverschema.New()
 			db, err := catalog.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
 			if err != nil {
 				t.Fatal(err)
+			}
+			pool, err := db.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 3
+			if driver == config.DatabaseDriverSQLite {
+				want = 1
+			}
+			if got := pool.Stats().MaxOpenConnections; got != want {
+				t.Fatalf("pool size %d, want %d", got, want)
 			}
 			for table, present := range map[string]bool{
 				"conversations": true, "accounts": true,
@@ -48,7 +59,16 @@ func TestProductBootstrapAndReopen(t *testing.T) {
 			if err := database.Close(opened); err != nil {
 				t.Fatal(err)
 			}
-			incomplete := database.NewSchema(serverschema.Tables()[1:], serverschema.SeedInstallation, serverschema.TenantID)
+			otherProfile := database.NewSchema("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+			if other, err := otherProfile.OpenExisting(cfg); err == nil {
+				_ = database.Close(other)
+				t.Fatal("accepted a different product with identical tables")
+			}
+			if other, err := otherProfile.OpenWithFiles(cfg, filepath.Join(dir, "payloads")); err == nil {
+				_ = database.Close(other)
+				t.Fatal("replaced a different product with identical tables")
+			}
+			incomplete := database.NewSchema(serverschema.ProductID, serverschema.Tables()[1:], serverschema.SeedInstallation, serverschema.TenantID)
 			if other, err := incomplete.OpenExisting(cfg); err == nil {
 				_ = database.Close(other)
 				t.Fatal("another schema accepted this installation")

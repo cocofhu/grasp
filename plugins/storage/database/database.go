@@ -28,6 +28,7 @@ import (
 // Schema opens databases with the table set assembled by the caller. Its
 // SQLite test template is shared by callers using the same Schema.
 type Schema struct {
+	productID          string
 	tenantID           func(*gorm.DB) (string, error)
 	tables             []any
 	seedInstallation   func(*gorm.DB) error
@@ -37,8 +38,8 @@ type Schema struct {
 }
 
 // NewSchema captures table order and the seed hook for a fresh installation.
-func NewSchema(tables []any, seedInstallation func(*gorm.DB) error, tenantID func(*gorm.DB) (string, error)) *Schema {
-	return &Schema{tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
+func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) error, tenantID func(*gorm.DB) (string, error)) *Schema {
+	return &Schema{productID: productID, tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
 }
 
 // Open opens the configured database and file store.
@@ -268,6 +269,9 @@ func closeGorm(db *gorm.DB) error {
 }
 
 func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
+	if cfg.MaxOpenConns < 0 {
+		return nil, errors.New("invalid database.max_open_conns")
+	}
 	options := gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
 	var dialector gorm.Dialector
 	switch cfg.Driver {
@@ -308,8 +312,12 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if db.Name() == string(config.DatabaseDriverSQLite) {
 		pool.SetMaxOpenConns(1)
 	} else {
-		pool.SetMaxOpenConns(20)
-		pool.SetMaxIdleConns(10)
+		limit := cfg.MaxOpenConns
+		if limit == 0 {
+			limit = config.DefaultMaxOpenConns
+		}
+		pool.SetMaxOpenConns(limit)
+		pool.SetMaxIdleConns(min(limit, 10))
 		pool.SetConnMaxLifetime(time.Hour)
 	}
 	return db, nil

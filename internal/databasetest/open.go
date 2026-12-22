@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-var migratedSchema = database.NewSchema(Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+var migratedSchema = database.NewSchema(serverschema.ProductID, Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 
 // OpenSQLiteTest clones the production schema for a test.
 func OpenSQLiteTest(path string) (*gorm.DB, error) {

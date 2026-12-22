@@ -168,7 +168,7 @@ func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
 	for _, query := range []string{
 		"DELETE FROM grasp_bootstrap",
 		"UPDATE grasp_bootstrap SET fingerprint = 'wrong'",
-		"INSERT INTO grasp_bootstrap SELECT 2, fingerprint, complete FROM grasp_bootstrap",
+		"INSERT INTO grasp_bootstrap SELECT 2, product_id, fingerprint, complete FROM grasp_bootstrap",
 		"DROP TABLE task_spaces",
 		"DROP INDEX idx_delivery_turn",
 		"CREATE UNIQUE INDEX new_index ON installation_profiles(name)",

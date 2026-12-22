@@ -20,6 +20,7 @@ var contracts embed.FS
 // installation. Complete databases are never migrated or reseeded on open.
 type bootstrap struct {
 	ID          uint   `gorm:"primaryKey;autoIncrement:false"`
+	ProductID   string `gorm:"size:64;not null"`
 	Fingerprint string `gorm:"size:64;not null"`
 	Complete    bool   `gorm:"not null"`
 }
@@ -27,6 +28,9 @@ type bootstrap struct {
 func (bootstrap) TableName() string { return "grasp_bootstrap" }
 
 func (s *Schema) expectedSchema(db *gorm.DB) (string, error) {
+	if len(s.productID) != 64 {
+		return "", errors.New("missing product contract")
+	}
 	data, err := contracts.ReadFile("testdata/schema/" + db.Name() + ".golden")
 	if err != nil {
 		return "", err
@@ -62,7 +66,7 @@ func (s *Schema) expectedSchema(db *gorm.DB) (string, error) {
 
 // Inspect every present table before continuing a partial installation.
 // A same-named table with different columns, keys or indexes is foreign.
-func inspectSchema(db *gorm.DB, expected string) (snapshot, *bootstrap, error) {
+func (s *Schema) inspectSchema(db *gorm.DB, expected string) (snapshot, *bootstrap, error) {
 	tables, err := readSchemaSnapshot(db)
 	if err != nil || len(tables) == 0 {
 		return tables, nil, err
@@ -87,6 +91,9 @@ func inspectSchema(db *gorm.DB, expected string) (snapshot, *bootstrap, error) {
 	if len(rows) != 1 || rows[0].ID != 1 || rows[0].Fingerprint != fingerprint(expected) {
 		return nil, nil, errors.New("invalid Grasp installation metadata")
 	}
+	if rows[0].ProductID != s.productID {
+		return nil, nil, errors.New("installed plugin contract differs from this product")
+	}
 	if rows[0].Complete && len(tables) != len(blocks) {
 		return nil, nil, errors.New("incomplete Grasp database structure")
 	}
@@ -102,7 +109,7 @@ func (s *Schema) schemaReady(db *gorm.DB) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, state, err := inspectSchema(db, expected)
+	_, state, err := s.inspectSchema(db, expected)
 	return state != nil && state.Complete, err
 }
 
@@ -111,7 +118,7 @@ func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 	if err != nil {
 		return err
 	}
-	tables, state, err := inspectSchema(db, expected)
+	tables, state, err := s.inspectSchema(db, expected)
 	if err != nil || state != nil && state.Complete {
 		return err
 	}
@@ -119,7 +126,7 @@ func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 		return err
 	}
 	if state == nil {
-		state = &bootstrap{ID: 1, Fingerprint: fingerprint(expected)}
+		state = &bootstrap{ID: 1, ProductID: s.productID, Fingerprint: fingerprint(expected)}
 		if len(tables) == 0 {
 			if err := db.Migrator().CreateTable(state); err != nil {
 				return err
