@@ -13,14 +13,14 @@ import unittest
 GITHUB = Path(__file__).resolve().parents[1]
 POLICY = ".github/pr-policy.json"
 SCRIPT = ".github/scripts/pr_policy.py"
-ARCHGUARD = "server/internal/archguard/allowlist.json"
-ENUMGUARD = "server/internal/enumguard/allowlist.json"
-FIELD_ALLOWLIST = "server/internal/enumguard/field_allowlist.json"
-I18NGUARD = "server/internal/i18nguard/allowlist.json"
-COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
-ROUTES = "server/internal/router/route_allowlist.json"
-SCHEMA = "server/internal/database/testdata/schema/sqlite.golden"
-MANIFEST = "server/modules.json"
+ARCHGUARD = "internal/archguard/allowlist.json"
+ENUMGUARD = "internal/enumguard/allowlist.json"
+FIELD_ALLOWLIST = "internal/enumguard/field_allowlist.json"
+I18NGUARD = "internal/i18nguard/allowlist.json"
+COMMENT_ALLOWLIST = "internal/i18nguard/comment_allowlist.json"
+ROUTES = "internal/router/route_allowlist.json"
+SCHEMA = "internal/database/testdata/schema/sqlite.golden"
+MANIFEST = "modules.json"
 WORKFLOW_COMMAND = textwrap.dedent(
     (GITHUB / "workflows/pr-policy.yml")
     .read_text(encoding="utf-8")
@@ -146,7 +146,7 @@ class PRPolicyTest(unittest.TestCase):
     def test_divergent_base_preserves_protected_paths_and_allowlists(self):
         self.install()
         common = self.commit("install policy")
-        self.write("server/modules.json", "{}\n")
+        self.write("modules.json", "{}\n")
         self.write_json(ARCHGUARD, {"internal/engine": "6001: current cap"})
         base = self.commit("base-only guard changes")
         self.git("checkout", "--quiet", "--detach", common)
@@ -155,7 +155,7 @@ class PRPolicyTest(unittest.TestCase):
         result, report = self.run_policy(base, head)
         self.assert_passes(result)
         self.assertIn(f"| `{ARCHGUARD}` | 0 | 0 |", report)
-        self.assertNotIn("server/modules.json", result.stderr)
+        self.assertNotIn("modules.json", result.stderr)
         self.assert_fails(self.run_policy(base, head, candidate=head)[0], "tested merge")
 
     def manifest(self, **modules):
@@ -231,9 +231,9 @@ class PRPolicyTest(unittest.TestCase):
 
     def write_split(self, manifest):
         modules = manifest.pop("modules")
-        self.write_json("server/architecture.json", manifest)
+        self.write_json("architecture.json", manifest)
         for name, module in modules.items():
-            self.write_json(f"server/modules/{name}.json", module)
+            self.write_json(f"modules/{name}.json", module)
 
     def test_split_manifests_compare_by_content(self):
         self.install()
@@ -251,19 +251,19 @@ class PRPolicyTest(unittest.TestCase):
         self.write_split(manifest)
         head = self.commit("change one module")
         failed, report = self.run_policy(split, head)
-        self.assert_fails(failed, "'server/modules': changed 'deps' of module 'artifact'", "arch-exception")
-        self.assertIn("`server/modules`: 1 new registrations, 1 changes", report)
+        self.assert_fails(failed, "'modules': changed 'deps' of module 'artifact'", "arch-exception")
+        self.assertIn("`modules`: 1 new registrations, 1 changes", report)
 
     def test_split_manifests_reject_stray_files(self):
         self.install()
         self.write_split(self.manifest())
         base = self.commit("install policy and manifest")
-        self.write_json("server/modules/Not-A-Module.json", {})
+        self.write_json("modules/Not-A-Module.json", {})
         head = self.commit("add a stray file")
         self.assert_fails(self.run_policy(base, head, "arch-exception")[0], "expected only <name>.json module manifests")
         self.write_json(MANIFEST, self.manifest())
         both = self.commit("restore the single file")
-        self.assert_fails(self.run_policy(base, both, "arch-exception")[0], "remove 'server/modules.json'")
+        self.assert_fails(self.run_policy(base, both, "arch-exception")[0], "remove 'modules.json'")
 
     def test_invalid_manifest_fails_even_with_label(self):
         self.install()
@@ -379,8 +379,8 @@ class PRPolicyTest(unittest.TestCase):
         self.install()
         base = self.commit("install doc guard policy")
         paths = (
-            "server/internal/docguard/documentation_test.go",
-            "server/internal/i18nguard/comments_test.go",
+            "internal/docguard/documentation_test.go",
+            "internal/i18nguard/comments_test.go",
             "docs/dev/module-template.md",
             "docs/dev/seam-template.md",
             COMMENT_ALLOWLIST,

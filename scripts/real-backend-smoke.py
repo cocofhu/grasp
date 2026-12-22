@@ -93,7 +93,7 @@ def check_incompatible_database(server, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", required=True, type=Path, help="built Runner binary")
-    parser.add_argument("--server", required=True, type=Path, help="built cmd/server binary")
+    parser.add_argument("--server", required=True, type=Path, help="built cmd/grasp binary")
     parser.add_argument("--web-dist", required=True, type=Path, help="built web/dist directory")
     parser.add_argument("--web", required=True, type=Path, help="web directory with Playwright installed")
     parser.add_argument("--output", type=Path, help="directory for the server log and screenshots")

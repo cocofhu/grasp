@@ -22,6 +22,6 @@
       "vue-router": ["./node_modules/vue-router"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "env.d.ts", "../server/internal/modelconfig/api/toolpolicy/provider_efforts.json"],
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "env.d.ts", "../internal/modelconfig/api/toolpolicy/provider_efforts.json"],
   "exclude": ["src/**/*.test.ts"]
 }

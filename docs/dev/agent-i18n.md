@@ -4,7 +4,7 @@
 
 | 文案出现在哪里 | 修改位置 | 语言与参数 |
 | --- | --- | --- |
-| 服务端拼装的 Agent 提示、产物契约、MCP 工具说明和返回值 | `server/internal/prompts/locales/{zh-CN,en}/`、`keys.go` | `prompts.Text(l, key, prompts.Args{…})`，Go `text/template` 命名参数，如 `{{.Count}}` |
+| 服务端拼装的 Agent 提示、产物契约、MCP 工具说明和返回值 | `internal/prompts/locales/{zh-CN,en}/`、`keys.go` | `prompts.Text(l, key, prompts.Args{…})`，Go `text/template` 命名参数，如 `{{.Count}}` |
 | 沙箱进程产生的提示、命令结果、桌面工具说明 | `sandbox-gateway/sandbox/internal/i18n/catalog.go` | 同一个 `Key` 在 `zh` 和 `en` 两张表各有一项。`i18n.T(key, args...)` 从 `GRASP_AGENT_LANGUAGE` 取语言。需要 `%w` 时用 `fmt.Errorf(i18n.F(key), err)` |
 | Web 界面、浏览器代表用户发给 Agent 的固定文字 | `web/src/locales/{zh-CN,en}/` 下相同的 JSON 文件和键 | vue-i18n 的 `t(key, { count })` 对应 `{count}`。使用新分组文件时，也要在 `web/src/lib/shared/loadLocaleMessages.ts` 两种语言的加载表登记 |
 
@@ -14,7 +14,7 @@ Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更
 
 ## 服务端提示词与快照
 
-1. 在相应分组添加两种语言的文本，并在 `server/internal/prompts/keys.go` 声明同名键常量。短条目写在 `<分组>.json`。长协议可直接写在 `<分组>/<条目>.md`。例如 `contract/preview.md` 对应 `contract.preview`，迁移已有键时删除 JSON 中的那一项。
+1. 在相应分组添加两种语言的文本，并在 `internal/prompts/keys.go` 声明同名键常量。短条目写在 `<分组>.json`。长协议可直接写在 `<分组>/<条目>.md`。例如 `contract/preview.md` 对应 `contract.preview`，迁移已有键时删除 JSON 中的那一项。
 2. Markdown 和 JSON 中的模板都按原文编译，保留段首空行和末尾换行。中英文使用相同的参数名。工具名、字段名、枚举值和路径属于协议，两边都按实现原样写。插入错误时把 `error` 本身作为参数传入，让它在渲染时取得读者的语言。
 3. 从 `server/` 运行 `go test ./internal/prompts ./internal/i18nguard`。这些测试检查键、模板参数、中英文覆盖、英文中的汉字，以及代码中的中文例外。修改中文原文后先对照修订英文，再运行下面的来源哈希更新命令。它更新 `internal/prompts/locales/en/.source-hashes.json`，记录英文对应的中文原文版本。仅移动文件且字节相同时，哈希也应相同。
 
@@ -31,7 +31,7 @@ go test ./internal/mcp -run '^TestToolSchemasMatchGolden$' -update-tools
 
 ## 错误码、日志和存储
 
-面向浏览器的新错误在 `server/internal/apperr/codes.go` 同时登记常量和 `codes` 清单。用 `apperr.New` 或 `apperr.Wrap` 指定 HTTP 状态、稳定错误码、英文诊断文本与参数，由 handler 的 `writeError` 输出。在 Web 两份 `errors.json` 中添加 `errors.<code>`，参数使用响应中的名称。客户端通过 `web/src/lib/api/apiErrors.ts` 渲染。若这条错误也要由服务端按语言写入记录，两份服务端 `errors.json` 和 `keys.go` 也要登记，使用 `prompts.APIError`。`{{.Detail}}` 在 Web 文案中对应 `{detail}`。
+面向浏览器的新错误在 `internal/apperr/codes.go` 同时登记常量和 `codes` 清单。用 `apperr.New` 或 `apperr.Wrap` 指定 HTTP 状态、稳定错误码、英文诊断文本与参数，由 handler 的 `writeError` 输出。在 Web 两份 `errors.json` 中添加 `errors.<code>`，参数使用响应中的名称。客户端通过 `web/src/lib/api/apiErrors.ts` 渲染。若这条错误也要由服务端按语言写入记录，两份服务端 `errors.json` 和 `keys.go` 也要登记，使用 `prompts.APIError`。`{{.Detail}}` 在 Web 文案中对应 `{detail}`。
 
 错误码是 `apperr.Code` 类型，只能使用 `codes.go` 中的常量。`auth` 包用 `writeAuthError` 输出。一个码只表示一种含义、只对应一种 HTTP 状态；不同场景的文案不同时，登记不同的码（例如 `github_device_invalid_target` 与 `codex_device_invalid_target`）。页面不要维护自己的错误码列表或在 `pages.json` 中放错误文案，统一用 `codedErrorMessage` 显示服务端带回的翻译。
 
@@ -59,6 +59,6 @@ npx vitest run src/locales/localeGuard.test.ts
 
 ## 何时可以删除历史中文匹配
 
-具体退出条件写在 `server/internal/i18nguard/allowlist.json` 各条理由中。失败回复依赖 `Outcome` 和 `FailureKind`，Live 请求依赖可区分缺省和 `false` 的 `LiveTurn`。删除回退前要覆盖仍可读取、恢复或导入的数据，确认历史回放与排队回合已有对应字段，或相关数据已过保留期。
+具体退出条件写在 `internal/i18nguard/allowlist.json` 各条理由中。失败回复依赖 `Outcome` 和 `FailureKind`，Live 请求依赖可区分缺省和 `false` 的 `LiveTurn`。删除回退前要覆盖仍可读取、恢复或导入的数据，确认历史回放与排队回合已有对应字段，或相关数据已过保留期。
 
 选择卡和跳过回答的前缀仍有当前客户端在写。先让所有受支持的发送端发出结构化类型，再处理历史记录。移除识别代码时一起删除对应名单项，用旧历史样例验证新的读取路径。配置说明、双语角色名等常驻数据仍按各自用途维护。

@@ -1,0 +1,24 @@
+{
+  "layer": "app",
+  "context": "会话与消息",
+  "summary": "会话、产物与代码的引用搜索",
+  "paths": [
+    "internal/reference/api",
+    "plugins/reference",
+    "plugins/reference/source/artifact",
+    "plugins/reference/source/githubdiscussion",
+    "plugins/reference/source/githubissue",
+    "plugins/reference/source/githubpr",
+    "plugins/reference/source/conversation"
+  ],
+  "routes": [
+    "/api/conversations/references/search",
+    "/api/conversations/:id/references/search",
+    "/embed-api/conversations/:sessionId/references/search"
+  ],
+  "tables": [],
+  "deps": [
+    "artifact",
+    "conversation"
+  ]
+}

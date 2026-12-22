@@ -5,8 +5,16 @@ on:
     branches: [main, "release/modules"]
     paths:
       - "server/**"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "modules/**"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
       - "sandbox-gateway/link/**"
-      - "plugins/**/server/**"
+      - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
       - "plugins*.yaml"
       - ".github/workflows/ci-server.yml"
@@ -20,8 +28,16 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "modules/**"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
       - "sandbox-gateway/link/**"
-      - "plugins/**/server/**"
+      - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
       - "plugins*.yaml"
       - ".github/workflows/ci-server.yml"
@@ -49,7 +65,7 @@ jobs:
       contents: write
     defaults:
       run:
-        working-directory: server
+        working-directory: .
     env:
       GOPROXY: https://proxy.golang.org|direct
     services:
@@ -81,52 +97,32 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.12"
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12
-          working-directory: server
+          working-directory: .
           args: --config=${{ github.workspace }}/.golangci.yml
       - name: Check complexity of changed Go code
         if: github.event_name == 'pull_request'
         env:
           PR_BASE_REF: ${{ github.base_ref }}
-        run: ../.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
-      - name: golangci-lint (built-in reference plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12
-          working-directory: plugins/reference/server
-          args: --config=${{ github.workspace }}/.golangci.yml
-      - name: golangci-lint (built-in workspace changes plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12
-          working-directory: plugins/workspace-changes/server
-          args: --config=${{ github.workspace }}/.golangci.yml
+        run: ./.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
       - run: go vet ./...
-      - run: go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
+      - run: go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
       - name: Go tests with SQLite, MySQL and PostgreSQL
         env:
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
       - name: Module coverage floors
-        run: python3 ../.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors coverage-floors.json
-      - name: Built-in plugin tests
-        working-directory: plugins
-        run: |
-          for dir in */server; do
-            echo "::group::$dir"
-            (cd "$dir" && go vet ./... && go test ./...)
-            echo "::endgroup::"
-          done
+        run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors server/coverage-floors.json
       - name: Report architecture allowlist counts
         run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate
         id: cover
-        run: ./scripts/cover-check-server.sh 90
+        run: ./server/scripts/cover-check-server.sh 90
       - name: Publish coverage-server badge
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
         continue-on-error: true

@@ -13,10 +13,10 @@ from pathlib import Path, PurePosixPath
 import subprocess
 
 
-MANIFEST = "server/modules.json"
-ARCHITECTURE = "server/architecture.json"
-MODULES = "server/modules"
-ALLOWLIST = "server/internal/archguard/allowlist.json"
+MANIFEST = "modules.json"
+ARCHITECTURE = "architecture.json"
+MODULES = "modules"
+ALLOWLIST = "internal/archguard/allowlist.json"
 ALLOWLIST_COLUMNS = (
     "Layers", "Cycles", "Tables", "Transactions", "Package caps", "API caps", "API imports", "Connections", "Other",
 )
@@ -37,9 +37,7 @@ def changed_files(repo, window):
 
 
 def owner_of(filename, modules):
-    server_dir, _, relative = filename.partition("/")
-    if server_dir != "server" or not relative:
-        return None
+    relative = filename
     directory = PurePosixPath(relative).parent
     matches = []
     for module, metadata in modules.items():
@@ -145,7 +143,7 @@ def allowlist_trend(repo, start, window):
         modules = manifest_modules(repo, ref)
         counts = allowlist_counts(allowlist, modules)
         if counts != previous:
-            commit_date = datetime.fromisoformat(timestamp).astimezone(timezone.utc).date()
+            commit_date = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(timezone.utc).date()
             yield commit_date, ref[:12], *counts
             previous = counts
 

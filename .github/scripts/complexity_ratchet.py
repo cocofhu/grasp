@@ -125,7 +125,7 @@ def compare(base_findings, head_findings, moved):
 
 def changed_paths(repo, base, head):
     output = subprocess.check_output(
-        ["git", "-C", repo, "diff", "--name-only", "-z", "--diff-filter=ACMRT", base, head, "--", "server"],
+        ["git", "-C", repo, "diff", "--name-only", "-z", "--diff-filter=ACMRT", base, head, "--", "server", "internal", "plugins", "cmd", "kernel"],
     )
     return set(output.decode("utf-8").split("\0"))
 

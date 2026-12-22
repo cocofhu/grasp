@@ -13,11 +13,11 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
   full test suites, `--base REF` to compare with another branch). Missing tools
   show as `SKIP` with an install hint. MySQL/PostgreSQL, coverage, `-race`,
   Playwright and Agent E2E still run only in CI.
-- Backend: `cd server && go test ./...`
+- Backend: `go test ./...`
 - Web: `cd web && npm ci && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)
 - Docs site: `cd docs && npm ci && npm run build` (preview: `BASE_PATH=/ npm run server`)
-- Configuration doc: `cd server && go run ./cmd/gen-configdoc -check`
+- Configuration doc: `go run ./cmd/gen-configdoc -check`
 - Full local development stack: `./start.sh dev -d` (source/HMR; gateway
   sources live in `sandbox-gateway/`). Default `./start.sh -d` pulls published
   GHCR images via `compose.release.yaml`.
@@ -37,7 +37,7 @@ then from each module directory:
 ```bash
 # from repo root
 ROOT="$PWD"
-(cd server && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
+(golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 (cd sandbox-gateway/gateway && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 (cd sandbox-gateway/sandbox && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 ```
@@ -322,17 +322,17 @@ badge outage. There is no coverage SaaS.
 ## Contributing under the module architecture
 
 The server is a modular monolith. One manifest per module in
-[`server/modules/`](server/modules/) assigns every server Go file, table and HTTP route prefix to one module, puts
+[`modules/`](modules/) assigns every server Go file, table and HTTP route prefix to one module, puts
 each module in a layer (platform < domain < app < entry < root) and lists the
-modules it may use; [`server/architecture.json`](server/architecture.json)
-holds the layers, units of work and seams. [`server/internal/archguard`](server/internal/archguard)
+modules it may use; [`architecture.json`](architecture.json)
+holds the layers, units of work and seams. [`internal/archguard`](internal/archguard)
 and the other guards check these rules in CI. The full rules are item 10 to 12
 of the known pitfalls in [`AGENTS.md`](AGENTS.md).
 
 Before you open a server pull request:
 
 - **Find the owning module.** Look up the package or table in
-  `server/modules/` and read the module's `MODULE.md`. Put new code in the
+  `modules/` and read the module's `MODULE.md`. Put new code in the
   module that owns its tables. The
   [“Where new behavior goes”](docs/content/en/guide/modules.md#where-new-behavior-goes)
   table lists where common additions belong, such as a coding tool, a node
@@ -340,7 +340,7 @@ Before you open a server pull request:
 - **Call other modules through their `api` package.** Some existing code still
   imports implementation packages of other modules. Do not copy that pattern.
 - **Register what you add.** A new package, table or route prefix goes into
-  the module's `server/modules/<name>.json` in the same pull request. A new or changed HTTP route
+  the module's `modules/<name>.json` in the same pull request. A new or changed HTTP route
   also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
   live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
   to refresh the generated types.
@@ -353,7 +353,7 @@ Before you open a server pull request:
   `move:` may only rename files and adjust imports. `pr-policy` checks this.
 - **Write in English** in Go comments, `MODULE.md` and `SEAM.md`. User-facing
   text goes through the existing catalogs (`web/src/locales`,
-  `server/internal/prompts`).
+  `internal/prompts`).
 - **Add a development log entry** as described in
   [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
   `CHANGELOG.md` only for user-visible changes.
@@ -370,10 +370,10 @@ Pull requests from forks:
 
 - `pr-policy` fails when a protected path in
   [`.github/pr-policy.json`](.github/pr-policy.json) changes without the
-  maintainer's label. In `server/modules/<name>.json`, adding `paths`, `routes` or
+  maintainer's label. In `modules/<name>.json`, adding `paths`, `routes` or
   `tables` entries to an existing module needs no label once #1652 is merged;
   any other manifest change (dependencies, a new or removed module, a moved
-  entry, or anything in `server/architecture.json`: layers, units of work,
+  entry, or anything in `architecture.json`: layers, units of work,
   seams) does.
 - Workflows on fork pull requests run without repository secrets. The Agent
   connection test in `ci-sandbox` then skips the handshakes that need vendor

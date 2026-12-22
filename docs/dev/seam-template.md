@@ -3,12 +3,12 @@
 Copy the sections below to `SEAM.md` in the definition package. Use the
 capability name as the title. Write the seam description and Go comments in
 English. Follow the repository's i18n rules for user-facing text. See the
-[formatter example](../../server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md).
+[formatter example](../../internal/archguard/testdata/seam/internal/formatter/api/SEAM.md).
 
 ## Capability
 
 State what callers can do and which behavior every implementation shares.
-Name the owning module and the `server/architecture.json` entry under `seams`.
+Name the owning module and the `architecture.json` entry under `seams`.
 
 ## Roles
 
@@ -41,7 +41,7 @@ cases describe guarantees the existing providers already meet.
 2. Register the provider explicitly from the composition root or owning
    module's `module.go` with the definition's `Registry.Register` method.
    Add the provider package to the seam's `providers` in
-   `server/architecture.json`, keeping `definition` and `providers` directories
+   `architecture.json`, keeping `definition` and `providers` directories
    relative to `server/` and `config` aligned with the existing selection key.
 3. Run the shared contract from the provider's test and include its registered
    key in the coverage test. Use the same cases for all providers.

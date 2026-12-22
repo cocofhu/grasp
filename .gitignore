@@ -25,10 +25,8 @@ yarn-error.log*
 
 # --- Go / backend ---
 # compiled binaries
-server/server
-server/approving
-server/qqsmoke
-/server/cmd/server/server
+/grasp
+/cmd/grasp/grasp
 *.exe
 *.test
 *.out

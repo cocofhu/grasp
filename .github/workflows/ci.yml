@@ -65,15 +65,15 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - name: Coding tool projection drift
-        working-directory: server
+        working-directory: .
         run: go run ./cmd/gen-codingtools -check
       - name: Feature plugin registry drift
-        working-directory: server
+        working-directory: .
         run: go run ./cmd/gen-plugins -check
       - name: Architecture documentation and comment language
-        working-directory: server
+        working-directory: .
         run: go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1
 
   changes:
@@ -98,6 +98,14 @@ jobs:
             server:
               - "sandbox-gateway/link/**"
               - "server/**"
+              - "cmd/**"
+              - "internal/**"
+              - "kernel/**"
+              - "modules/**"
+              - "profiles/**"
+              - "architecture.json"
+              - "go.mod"
+              - "go.sum"
               - "plugins/**"
               - "plugins*.yaml"
               - "codingtools/**"
@@ -114,6 +122,14 @@ jobs:
             server_image:
               - "sandbox-gateway/link/**"
               - "server/**"
+              - "cmd/**"
+              - "internal/**"
+              - "kernel/**"
+              - "modules/**"
+              - "profiles/**"
+              - "architecture.json"
+              - "go.mod"
+              - "go.sum"
               - "plugins/**"
               - "plugins*.yaml"
               - "codingtools/**"
@@ -138,9 +154,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server, dir: server, key: server}
-          - {name: plugin-reference, dir: plugins/reference/server, key: server}
-          - {name: plugin-workspace-changes, dir: plugins/workspace-changes/server, key: server}
+          - {name: server, dir: ., key: server}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
           - {name: link, dir: sandbox-gateway/link, key: gateway}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
@@ -194,10 +208,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: server, key: server, pkgs: "./internal/projects/... ./internal/gateway/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/conversationops/session/... ./internal/turnqueue/..."}
-          - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
-          - {name: server-rest, dir: server, key: server, pkgs: "REST"}
-          - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
+          - {name: server-core, dir: ., key: server, pkgs: "./internal/projects/... ./internal/gateway/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/conversationops/session/... ./internal/turnqueue/..."}
+          - {name: server-handlers, dir: ., key: server, pkgs: "./internal/handlers/..."}
+          - {name: server-rest, dir: ., key: server, pkgs: "REST"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
           - {name: link, dir: sandbox-gateway/link, key: gateway, pkgs: "./..."}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox, pkgs: "./..."}
@@ -211,7 +224,7 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true'
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: ${{ matrix.sum || format('{0}/go.sum', matrix.dir) }}
+          cache-dependency-path: ${{ format('{0}/go.sum', matrix.dir) }}
       - name: go test -race
         if: needs.changes.outputs[matrix.key] == 'true'
         env:
@@ -219,12 +232,6 @@ jobs:
           PKGS: ${{ matrix.pkgs }}
         run: |
           set -euo pipefail
-          if [[ "$PKGS" == "PLUGINS" ]]; then
-            for dir in */server; do
-              (cd "$dir" && go test -race -count=1 -timeout 25m ./...)
-            done
-            exit 0
-          fi
           if [[ "$PKGS" == "REST" ]]; then
             PKGS="$(go list ./... | grep -vE '/internal/(projects|gateway|runtime|sandboxops/resident|conversationops/session|handlers|turnqueue)(/|$)' | tr '\n' ' ')"
           fi
@@ -285,22 +292,22 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Select the minimal feature set
-        working-directory: server
+        working-directory: .
         run: |
           go run ./cmd/gen-plugins
           go run ./cmd/gen-codingtools
       - name: Compile and test the server core without the reference plugin
-        working-directory: server
+        working-directory: .
         run: |
-          go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/server
-          go list -deps ./cmd/server > "$RUNNER_TEMP/minimal-go-deps.txt"
+          go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/grasp
+          go list -deps ./cmd/grasp > "$RUNNER_TEMP/minimal-go-deps.txt"
           if grep -q '^github.com/cocofhu/grasp/plugins/' "$RUNNER_TEMP/minimal-go-deps.txt"; then
             echo "::error::minimal server links a feature plugin"
             exit 1
@@ -337,15 +344,15 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Build the server
-        working-directory: server
-        run: go build -o "$RUNNER_TEMP/grasp-server" ./cmd/server
+        working-directory: .
+        run: go build -o "$RUNNER_TEMP/grasp-server" ./cmd/grasp
       - name: Build the web app
         working-directory: web
         run: |

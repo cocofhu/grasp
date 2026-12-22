@@ -8,9 +8,7 @@
 plugins/example/
   plugin.yaml
   README.md
-  server/
-    go.mod
-    module.go
+  module.go
   web/
     index.ts
 ```
@@ -25,11 +23,11 @@ server: true
 web: true
 ```
 
-模板中的模块名和扩展点名替换为 `server/modules/` 与 `server/architecture.json` 中由实现使用的条目。至少提供一个运行于服务端或前端的入口。服务端的内置 Go 模块用 `github.com/cocofhu/grasp/plugins/example` 作为导入路径。根 `server/go.mod` 使用相对 `replace` 指向 `plugins/example/server`。服务端入口导出 `Plugin() plugin.Plugin`；前端入口导出 `register(registry: FeatureRegistry)`。README 记录用途、配置和从核心获得的权限。
+模板中的模块名和扩展点名替换为 `modules/` 与 `architecture.json` 中由实现使用的条目。至少提供一个运行于服务端或前端的入口。插件与主程序共用根 `go.mod`，直接导入 `github.com/cocofhu/grasp/plugins/example`。服务端入口导出 `Plugin() plugin.Plugin`；前端入口导出 `register(registry: FeatureRegistry)`。README 记录用途、配置和从核心获得的权限。
 
 ## 服务端插件契约
 
-服务端插件实现 `server/internal/plugin` 的 `Plugin`：`Name()` 与目录名和清单条目一致，`Register(*plugin.Host)` 登记插件的贡献。`gen-plugins` 按清单顺序生成插件列表，组合根用 `plugin.Load` 装配一个 `Host`，在开始接收请求前调用 `Start`，停机时按相反顺序调用 `Stop`。
+服务端插件实现 `internal/plugin` 的 `Plugin`：`Name()` 与目录名和清单条目一致，`Register(*plugin.Host)` 登记插件的贡献。`gen-plugins` 按清单顺序生成插件列表，组合根用 `plugin.Load` 装配一个 `Host`，在开始接收请求前调用 `Start`，停机时按相反顺序调用 `Stop`。
 
 插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 与 `Host.OnStop` 登记。
 
@@ -39,8 +37,8 @@ web: true
 
 插件用 `Host.Handle(method, path, handler)` 登记 HTTP 处理器，处理器是标准库的 `http.Handler`，路径参数用 `Request.PathValue` 读取。路由有两种：
 
-- 认领核心路由：路径与核心在 `server/internal/router` 中注册的路由一致，且属于插件实现的模块（见 `server/modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 3 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
-- 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `server/modules/<模块>.json` 中登记、在 `server/openapi/paths/<模块>.yaml` 中登记操作。
+- 认领核心路由：路径与核心在 `internal/router` 中注册的路由一致，且属于插件实现的模块（见 `modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 3 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
+- 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `modules/<模块>.json` 中登记、在 `server/openapi/paths/<模块>.yaml` 中登记操作。
 
 其他路径会让服务启动失败。插件未被选中时，核心不注册它认领的路由；路由契约测试据此检查，只由插件实现的模块（核心中只有 `api` 包）在未选中插件的构建中没有路由。
 
@@ -116,15 +114,15 @@ web: true
 命令从仓库根执行，生成文件随默认清单入库。CI 在该清单下检查漂移。
 
 ```bash
-(cd server && go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools)
-(cd server && go run ./cmd/gen-plugins -check && go run ./cmd/gen-codingtools -check)
+(go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools)
+(go run ./cmd/gen-plugins -check && go run ./cmd/gen-codingtools -check)
 ```
 
 定制构建可用独立检出目录。设定 `GRASP_PLUGINS` 后重新生成两端的登记与工具清单，再从该目录构建。Docker 使用同名构建参数。
 
 ```bash
 export GRASP_PLUGINS=plugins.minimal.yaml
-(cd server && go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools && go build ./cmd/server)
+(go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools && go build ./cmd/grasp)
 (cd web && npm run build)
 docker build -f server/Dockerfile --build-arg GRASP_PLUGINS=plugins.minimal.yaml .
 ```

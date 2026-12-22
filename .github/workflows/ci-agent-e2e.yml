@@ -8,7 +8,15 @@ on:
     branches: [main]
     paths:
       - 'server/**'
-      - 'plugins/**/server/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'kernel/**'
+      - 'modules/**'
+      - 'profiles/**'
+      - 'architecture.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'plugins/**/*.go'
       - 'plugins*.yaml'
       - 'sandbox-gateway/gateway/**'
       - 'sandbox-gateway/link/**'
@@ -25,7 +33,15 @@ on:
   pull_request:
     paths:
       - 'server/**'
-      - 'plugins/**/server/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'kernel/**'
+      - 'modules/**'
+      - 'profiles/**'
+      - 'architecture.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'plugins/**/*.go'
       - 'plugins*.yaml'
       - 'sandbox-gateway/gateway/**'
       - 'sandbox-gateway/link/**'
@@ -68,7 +84,7 @@ jobs:
         with:
           go-version: '1.26.12'
           cache-dependency-path: |
-            server/go.sum
+            go.sum
             sandbox-gateway/gateway/go.sum
             sandbox-gateway/sandbox/go.sum
       - name: Mock model and complete-matrix contracts
@@ -101,7 +117,7 @@ jobs:
             sandbox-gateway/scripts 2>&1 | tee "$RUNNER_TEMP/agent-e2e-artifacts/sandbox-image.log"
       - name: Build real server, gateway and runtime from this checkout
         run: |
-          (cd server && go build -o "$RUNNER_TEMP/grasp-agent-server" ./cmd/server)
+          (go build -o "$RUNNER_TEMP/grasp-agent-server" ./cmd/grasp)
           (cd sandbox-gateway/gateway && go build -o "$RUNNER_TEMP/grasp-agent-gateway" ./cmd/server)
           ./scripts/build-sandbox-runtime.sh "$RUNNER_TEMP/grasp-agent-runtime"
       - name: All tools, all directed switches, models, reasoning and native MCP

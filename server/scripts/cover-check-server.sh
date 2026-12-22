@@ -4,7 +4,7 @@
 # Excludes handlers/services/sandbox/runtime/database/browser/cmd
 # (integration/IO surfaces covered via go test ./... and e2e subsets).
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MIN="${1:-90}"
 cd "$ROOT"
 COVER="$(mktemp)"; trap 'rm -f "$COVER"' EXIT

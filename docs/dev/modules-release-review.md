@@ -2,7 +2,7 @@
 
 This release requires a new database and isolated storage. Follow the
 [deployment and rollback guide](project-release.md) and check
-[the module manifests](../../server/modules/), [architecture manifest](../../server/architecture.json)
+[the module manifests](../../modules/), [architecture manifest](../../architecture.json)
 and [public module guide](../content/guide/modules.md) together. The real backend smoke
 test verifies refusal of an incompatible database before exercising first-run setup,
 project creation and request replay.

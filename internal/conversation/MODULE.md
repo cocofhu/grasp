@@ -1,0 +1,42 @@
+# Conversation
+
+## Context
+
+Conversation and sessions.
+
+## Responsibilities
+
+The record store owns session identity, membership in a project and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together and uses message IDs to order identical timestamps. Recovery links a reply to its user message by turn ID and marks unfinished replies interrupted without losing files already delivered. The opening model records the initial choice. The current model selects the next turn. The applied model identifies the running operation during recovery. An empty selection uses the primary model.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `Conversation`
+- `ConversationCreationKey`
+- `ConversationMessage`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+[Storage operations](api/storage/records.go) expose session reads, writes and idempotent creation. [Turn data](api/turn/data.go) records prompt inputs and results. [Transcript queries](api/transcript/history.go) scope history and reference reads to an authorized session. Conversation flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `artifact`
+- `tokenledger`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Context commands lock the session and check the active turn's claim in the same transaction that writes the reset and transcript marker. A reopened session can have the same ID as a retired worker's session.
+
+Only the account owner may read a session. Each session has its own revocable chat binding. Lifecycle writes compare the binding version. While closing a chat, tool grants are revoked and the saved binding remains available for cleanup retries. Deleting a session leaves only the digest of its creation key so a replay cannot reclaim the former artifact namespace. Deleting a workspace retains its conversation history as read-only unless the user explicitly chooses to delete those conversations too.
+
+## In-process state
+
+The record store has no independent goroutines.
+
+## Tests
+
+Run `go test ./internal/conversation/...` from the repository root.

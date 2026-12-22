@@ -75,7 +75,7 @@ def coverage_by_module(blocks, paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", required=True)
-    parser.add_argument("--modules", default="server/modules")
+    parser.add_argument("--modules", default="modules")
     parser.add_argument("--floors", default="server/coverage-floors.json")
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()

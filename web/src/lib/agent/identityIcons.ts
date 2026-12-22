@@ -1,6 +1,6 @@
 /**
  * Built-in linear identity icons. Catalog ids must stay aligned with
- * server/internal/agentcatalog/api/profile/icon.go. This is not the UI-action catalog
+ * internal/agentcatalog/api/profile/icon.go. This is not the UI-action catalog
  * and it does not accept caller-supplied SVG or emoji.
  */
 

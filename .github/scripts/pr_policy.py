@@ -15,8 +15,8 @@ import sys
 
 
 POLICY_PATH = ".github/pr-policy.json"
-ARCHGUARD_ALLOWLIST = "server/internal/archguard/allowlist.json"
-COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
+ARCHGUARD_ALLOWLIST = "internal/archguard/allowlist.json"
+COMMENT_ALLOWLIST = "internal/i18nguard/comment_allowlist.json"
 CAP = re.compile(r"\s*([0-9]+)\s*:")
 GO_TOKEN = re.compile(
     r"(?P<space>[ \t\r\n]+)|(?P<comment>//[^\n]*|/\*.*?\*/)|"

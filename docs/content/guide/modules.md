@@ -4,18 +4,18 @@ navTitle: 模块架构
 description: 按代码模块拆解 Web 前端、服务端各层、sandbox-gateway 和沙箱内 backend 的职责与依赖方向。
 section: start
 order: 45
-keywords: [模块, modules, 包, package, server/internal, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [模块, modules, 包, package, internal, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
-本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `server/modules/` 中各模块的清单和 `server/architecture.json` 为准。
+本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。服务端代码的模块归属及分层以 `modules/` 中各模块的清单和 `architecture.json` 为准。
 
 ## 依赖规则 {#rules}
 
-- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `server/modules/<模块>.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
+- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 `modules/<模块>.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
 - 对话状态以服务端为准。前端只按 `turnqueue` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
 - 沙箱 backend 也按层分开：`handler` 不持有队列，`service` 不关心具体 CLI 协议，新增 Agent 传输方式只改 `provider` 一层。
 
-`server/internal/archguard` 读取 `server/modules/` 中每个模块的清单和 `server/architecture.json`。表定义、依赖和事务边界都由测试校验。
+`internal/archguard` 读取 `modules/` 中每个模块的清单和 `architecture.json`。表定义、依赖和事务边界都由测试校验。
 
 | # | 检查 | 约束 |
 | --- | --- | --- |
@@ -46,9 +46,9 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 定义包提供按具名字符串类型登记的 `Registry`。在组合根或所属模块的 `module.go` 普通函数中显式调用 `Registry.Register`，由编译链接确定可用实现。archguard 会报告 `init()` 中的登记。使用原有配置项和默认值选择提供者，无选择配置的能力继续显式装配。守卫按定义包的 Go 类型识别源码中对 `Registry.Register` 的直接使用，并报告 `init()` 与包级初始化中的使用。
 
-在 `server/architecture.json` 的 `seams` 对象中，以扩展点名称为键登记 `definition`、`providers` 和原有配置项 `config`。包目录相对于 `server/`，所属模块由 `definition` 的归属确定。到定义包读取 `SEAM.md`，其中列有提供者、调用方、配置、契约测试和新增实现的步骤。
+在 `architecture.json` 的 `seams` 对象中，以扩展点名称为键登记 `definition`、`providers` 和原有配置项 `config`。包目录相对于 `server/`，所属模块由 `definition` 的归属确定。到定义包读取 `SEAM.md`，其中列有提供者、调用方、配置、契约测试和新增实现的步骤。
 
-每个提供者都调用 `<扩展点>test.RunContractTests(t, newProvider)`，另设测试核对所有已登记名称均有对应的契约测试。尚未迁移的能力可从下表给出的现有入口查找，定义包就位后按其 `SEAM.md` 操作。参见 [SEAM.md 模板](https://github.com/cocofhu/grasp/blob/main/docs/dev/seam-template.md)及 [formatter 最小示例](https://github.com/cocofhu/grasp/blob/main/server/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md)。
+每个提供者都调用 `<扩展点>test.RunContractTests(t, newProvider)`，另设测试核对所有已登记名称均有对应的契约测试。尚未迁移的能力可从下表给出的现有入口查找，定义包就位后按其 `SEAM.md` 操作。参见 [SEAM.md 模板](https://github.com/cocofhu/grasp/blob/main/docs/dev/seam-template.md)及 [formatter 最小示例](https://github.com/cocofhu/grasp/blob/main/internal/archguard/testdata/seam/internal/formatter/api/SEAM.md)。
 
 ## Web 前端 {#web}
 
@@ -62,7 +62,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 ## 服务端 {#server}
 
-`server/` 使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。`cmd/server` 是组合根，负责以下各层的装配。`server/modules/` 记录各模块的目录归属和允许依赖。
+`server/` 使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。`cmd/grasp` 是组合根，负责以下各层的装配。`modules/` 记录各模块的目录归属和允许依赖。
 
 ### 入口与接入层 {#server-entry}
 
@@ -140,7 +140,7 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 
 | 命令 | 作用 |
 | --- | --- |
-| `cmd/server` | 装配 HTTP、模块实现与客户端，启动主服务 |
+| `cmd/grasp` | 装配 HTTP、模块实现与客户端，启动主服务 |
 | `cmd/doctor` | 健康检查，发布栈的容器健康检查调用它 |
 | `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
 | `cmd/gen-errcodes` | 从服务端的错误码定义生成前端类型 |
@@ -154,15 +154,15 @@ keywords: [模块, modules, 包, package, server/internal, conversationops, runt
 | --- | --- |
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi/paths/<模块>.yaml`。 |
-| 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `server/architecture.json` 的 `unitsOfWork`。 |
-| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/runtime/api/SEAM.md) |
-| 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/mcp/toolreg/api/SEAM.md) |
-| 加一种 @ 引用来源 | 在 `plugins/reference/server/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/reference/api/SEAM.md) |
+| 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `architecture.json` 的 `unitsOfWork`。 |
+| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/runtime/api/SEAM.md) |
+| 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/mcp/toolreg/api/SEAM.md) |
+| 加一种 @ 引用来源 | 在 `plugins/reference/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `plugins.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
-| 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/filestore/api/SEAM.md) |
+| 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
-| 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/previewexpose/api/SEAM.md) |
-| 加一种代码托管实现 | 在 `codehosting/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/server/internal/codehosting/api/SEAM.md) |
+| 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/previewexpose/api/SEAM.md) |
+| 加一种代码托管实现 | 在 `codehosting/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/codehosting/api/SEAM.md) |
 | 加一个对话命令 | `chatcmd`。 |
 | 加一个错误码 | 在 `apperr/codes.go` 声明，经 `cmd/gen-errcodes` 生成类型，再补齐 `errors.json` 的文案。 |
 | 定义一组固定取值 | 声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |

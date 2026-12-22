@@ -319,4 +319,4 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 | `.env` 改了容器没变化 | 确认 Compose 传入该变量，并重新创建容器 |
 | 创建成功但 runtime / MCP 失败 | 从沙箱检查 `mcp_advertise` 可达性，数据通道不会替代回连路径 |
 
-默认值依据 [Grasp 配置](server/internal/config/config.go)、[gateway 配置](sandbox-gateway/gateway/internal/config/config.go) 与 [后端字段定义](sandbox-gateway/gateway/internal/config/types.go)。完整 Grasp 环境变量表由生成器维护。
+默认值依据 [Grasp 配置](internal/config/config.go)、[gateway 配置](sandbox-gateway/gateway/internal/config/config.go) 与 [后端字段定义](sandbox-gateway/gateway/internal/config/types.go)。完整 Grasp 环境变量表由生成器维护。

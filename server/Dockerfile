@@ -13,18 +13,18 @@ ENV GOPROXY="https://goproxy.cn|https://proxy.golang.org|direct" \
 
 # --- 构建时选择 ---
 FROM go-base AS feature-selection
-WORKDIR /src/server
+WORKDIR /src
 COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 ARG GRASP_PLUGINS=plugins.yaml
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
-COPY server/go.mod server/go.sum server/architecture.json ./
-COPY server/modules/ ./modules/
-COPY server/cmd/gen-plugins/ ./cmd/gen-plugins/
-COPY server/cmd/gen-codingtools/ ./cmd/gen-codingtools/
-COPY server/internal/buildmanifest/ ./internal/buildmanifest/
-COPY server/internal/clicatalog/backend.go ./internal/clicatalog/backend.go
+COPY go.mod go.sum architecture.json ./
+COPY modules/ ./modules/
+COPY cmd/gen-plugins/ ./cmd/gen-plugins/
+COPY cmd/gen-codingtools/ ./cmd/gen-codingtools/
+COPY internal/buildmanifest/ ./internal/buildmanifest/
+COPY internal/clicatalog/backend.go ./internal/clicatalog/backend.go
 COPY web/src/locales/en/pages.json /src/web/src/locales/en/pages.json
 COPY web/src/locales/zh-CN/pages.json /src/web/src/locales/zh-CN/pages.json
 COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
@@ -59,7 +59,7 @@ COPY --from=feature-selection /src/web/src/plugins/registry.generated.ts ./src/p
 COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src/data/codingtools.generated.json
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 # Sibling of /src/web, matching the frontend import of the Go effort catalog.
-COPY server/internal/modelconfig/api/toolpolicy/provider_efforts.json /src/server/internal/modelconfig/api/toolpolicy/provider_efforts.json
+COPY internal/modelconfig/api/toolpolicy/provider_efforts.json /src/internal/modelconfig/api/toolpolicy/provider_efforts.json
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # --- 沙箱运行时包 ---
@@ -80,18 +80,19 @@ COPY --from=sandbox-runtime /out/sandbox-runtime.tgz /
 
 # --- Go 构建 ---
 FROM go-base AS build
-WORKDIR /src/server
+WORKDIR /src
 COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
-COPY server/go.mod server/go.sum ./
+COPY go.mod go.sum ./
 COPY plugins/ /src/plugins/
 RUN go mod download
-COPY server/ .
-COPY --from=feature-selection /src/server/cmd/server/plugins_gen.go ./cmd/server/plugins_gen.go
-COPY --from=feature-selection /src/server/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
-COPY --from=feature-selection /src/server/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go
-COPY --from=feature-selection /src/server/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
-COPY --from=feature-selection /src/server/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
-COPY --from=feature-selection /src/server/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+COPY --from=feature-selection /src/cmd/grasp/plugins_gen.go ./cmd/grasp/plugins_gen.go
+COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
+COPY --from=feature-selection /src/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go
+COPY --from=feature-selection /src/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
+COPY --from=feature-selection /src/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
+COPY --from=feature-selection /src/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go
 # 前端产物随二进制由 Go 进程从文件系统服务(非 go:embed)。
 COPY --from=web-builder /src/web/dist /src/web/dist
 # Optional revision stamp for the overview-page service commit badge.
@@ -102,7 +103,7 @@ ARG GITHUB_SHA=""
 RUN COMMIT_SHA="${GIT_COMMIT:-$GITHUB_SHA}" && \
     CGO_ENABLED=1 go build -trimpath \
       -ldflags="-s -w -X github.com/cocofhu/grasp/internal/version.commit=${COMMIT_SHA}" \
-      -o /out/grasp-server ./cmd/server
+      -o /out/grasp-server ./cmd/grasp
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
 
 # --- 运行 ---

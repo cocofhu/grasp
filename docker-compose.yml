@@ -44,8 +44,12 @@ services:
     volumes:
       - "./.devdata/link-tls:/link-tls:ro"
       - ./server:/app
-      - ./sandbox-gateway/link:/sandbox-gateway/link:ro
-      - ./plugins:/plugins:ro
+      - ./go.mod:/app/go.mod:ro
+      - ./go.sum:/app/go.sum:ro
+      - ./cmd:/app/cmd:ro
+      - ./internal:/app/internal:ro
+      - ./sandbox-gateway/link:/app/sandbox-gateway/link:ro
+      - ./plugins:/app/plugins:ro
       - ./.devdata/sandbox-runtime:/sandbox-runtime:ro
       # data 里放 skill profiles(agent.json 等),UI 保存 Agent 时要写回,故可写。
       - ./data:/app/data
@@ -110,8 +114,8 @@ services:
       - ./plugins:/plugins:ro
       - web-node-modules:/web/node_modules
       # Same catalog the Go server embeds. The dev image only mounts web/, so
-      # the relative import would otherwise resolve to a missing /server path.
-      - ./server/internal/modelconfig/api/toolpolicy/provider_efforts.json:/server/internal/modelconfig/api/toolpolicy/provider_efforts.json:ro
+      # the relative import would otherwise resolve to a missing /internal path.
+      - ./internal/modelconfig/api/toolpolicy/provider_efforts.json:/internal/modelconfig/api/toolpolicy/provider_efforts.json:ro
     depends_on:
       - server
     restart: unless-stopped

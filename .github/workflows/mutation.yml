@@ -17,9 +17,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.12"
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - name: Report surviving Go mutants
-        working-directory: server
+        working-directory: .
         run: |
           set -euo pipefail
           report_dir="$RUNNER_TEMP/mutation-report"
@@ -27,7 +27,7 @@ jobs:
           status=0
           # Thresholds sit about five points below the 2026-12 baseline
           # (efficacy 75.7%, mutant coverage 73.2%); gremlins exits non-zero below them.
-          ../.github/scripts/weekly-quality-tool.sh gremlins unleash \
+          ./.github/scripts/weekly-quality-tool.sh gremlins unleash \
             --output-statuses lc --output "$report_dir/gremlins.json" \
             --threshold-efficacy 70 --threshold-mcover 65 \
             ./internal/filestore ./internal/filestore/local ./internal/blob ./internal/apperr \

@@ -14,7 +14,7 @@ import { PICK_HTML_MAX, PICK_TEXT_MAX } from './previewPickUrl'
 const repo = resolve(__dirname, '../../../..')
 const COPIES = [
   'web/public/preview-pick.js',
-  'server/internal/handlers/preview-pick.js',
+  'internal/handlers/preview-pick.js',
 ]
 const SCRIPT = readFileSync(resolve(repo, COPIES[0]), 'utf8')
 const GRASP = 'https://grasp.example'

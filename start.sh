@@ -305,7 +305,7 @@ case "$cmd" in
     case "$sub" in
       -d|up-d|detach) up_dev 1 ;;
       up|"") up_dev 0 ;;
-      setup-code) "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" exec -T server go run ./cmd/server setup-code ;;
+      setup-code) "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" exec -T server go run ./cmd/grasp setup-code ;;
       *)
         echo "usage: ./start.sh dev [-d|setup-code]" >&2
         exit 1

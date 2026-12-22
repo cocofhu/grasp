@@ -13,7 +13,7 @@ setup and layout.
 | Need | File |
 |------|------|
 | Commands, gates, pitfalls, do-not-touch | This file |
-| Module map, layers and allowed dependencies | [`server/modules/`](server/modules/) (one `<name>.json` per module) and [`server/architecture.json`](server/architecture.json) (layers, units of work, seams) |
+| Module map, layers and allowed dependencies | [`modules/`](modules/) (one `<name>.json` per module) and [`architecture.json`](architecture.json) (layers, units of work, seams) |
 | Where new behavior goes | [Module guide](docs/content/guide/modules.md), section “新行为放哪里” |
 | Add a feature-level plugin | [Built-in plugin layout and build selection](docs/dev/feature-plugins.md) |
 | Which document to edit, and when to log | [`docs/agent/README.md`](docs/agent/README.md) |
@@ -41,7 +41,8 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 
 | Path | Role |
 |------|------|
-| `server/` | Go backend (sessions, sandbox client, artifact MCP, APIs) |
+| `cmd/`, `kernel/`, `plugins/`, `internal/` | Go application, plugin contracts, and shared support |
+| `server/` | Deployment resources, OpenAPI, and restart E2E |
 | `web/` | Vue 3 application |
 | `sandbox-gateway/gateway/` | Gateway control plane |
 | `sandbox-gateway/sandbox/` | Sandbox image (environment + `grasp-bootstrap.sh` only) and the runtime bundle source (`scripts/`, `cmd/`, `internal/`, `web/`) |
@@ -76,7 +77,7 @@ python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or net
 python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
 python3 .github/scripts/test-arch-metrics.py  # local Git fixtures for milestone metrics
 python3 .github/scripts/test-oasdiff.py  # local Git fixtures for OpenAPI compatibility
-(cd server && go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1)
+(go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1)
 ```
 
 `shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,
@@ -87,23 +88,22 @@ The `go-race (server-core)` job also repeats the artifact-edit, panic recovery,
 first-message reference, dialogue-fixture and sandbox busy/idle regressions
 20 times under `-race`.
 
-### `server/**` or root `.golangci.yml` → `ci-server`
+### Go application, plugin or server deployment files, or root `.golangci.yml` → `ci-server`
 
-Working directory: `server/` (golangci-lint v2.12, config `$ROOT/.golangci.yml`).
+Working directory: repository root (golangci-lint v2.12, config `$ROOT/.golangci.yml`).
 
 ```bash
 ROOT="$PWD"   # from repo root
-cd server
 golangci-lint run --config "$ROOT/.golangci.yml" ./...
 go vet ./...
-go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
+go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
 go test ./...
-./scripts/cover-check-server.sh 90
+./server/scripts/cover-check-server.sh 90
 go test ./internal/runtime/ -count=1 -run 'TestRunAgent|TestReact'
 ```
 
 The schema snapshot uses a fresh SQLite database and disposable MySQL and
-PostgreSQL test databases. From `server/`, run the first two commands to start
+PostgreSQL test databases. From the repository root, run the first two commands to start
 the test services. Run the snapshot once both services are ready.
 
 ```bash
@@ -168,7 +168,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s sandbox-gateway/script
 agent_e2e_dir="$(mktemp -d)"
 docker build --build-arg BASE_IMAGE=ubuntu:22.04 --build-arg USE_CN_MIRROR=false -t universal-sandbox:agent-e2e sandbox-gateway/sandbox
 docker build --build-arg SANDBOX_IMAGE=universal-sandbox:agent-e2e -f sandbox-gateway/scripts/agent-e2e-sandbox.Dockerfile -t grasp-agent-e2e-sandbox:local sandbox-gateway/scripts
-(cd server && go build -o "$agent_e2e_dir/server" ./cmd/server)
+(go build -o "$agent_e2e_dir/server" ./cmd/grasp)
 (cd sandbox-gateway/gateway && go build -o "$agent_e2e_dir/gateway" ./cmd/server)
 ./scripts/build-sandbox-runtime.sh "$agent_e2e_dir/runtime"
 python3 sandbox-gateway/scripts/test-agent-switching.py --server "$agent_e2e_dir/server" --gateway "$agent_e2e_dir/gateway" --runtime-bundle "$agent_e2e_dir/runtime/sandbox-runtime.tgz" --sandbox-image grasp-agent-e2e-sandbox:local --output "$agent_e2e_dir/results"
@@ -291,7 +291,7 @@ or cold-recreating a sandbox. Running sandboxes keep their installed Runtime. De
 
 | Gate | Threshold / rule | Source |
 |------|------------------|--------|
-| Server Go coverage | ≥ **90** via `./scripts/cover-check-server.sh 90` | **Core unit-testable package subset**, not full `go test ./...` coverpkg |
+| Server Go coverage | ≥ **90** via `./server/scripts/cover-check-server.sh 90` | **Core unit-testable package subset**, not full `go test ./...` coverpkg |
 | Gateway Go coverage | ≥ **90** via `./scripts/cover-check.sh gateway 90` | `ci-gateway` |
 | Sandbox Go coverage | ≥ **90** via `./scripts/cover-check-sandbox.sh 90` | `ci-sandbox` |
 | Web Lines coverage | ≥ **85** | `web/vite.config.ts` → `thresholds.lines` |
@@ -303,7 +303,7 @@ or cold-recreating a sandbox. Running sandboxes keep their installed Runtime. De
 | docs npm audit | `npm run audit:check` in `docs/`, high/critical, official registry | `security.yml` |
 | ESLint | `npm run lint` — **errors** fail; warnings allowed | `ci-web` |
 | vue-tsc | `npx vue-tsc --noEmit` | `ci-web` |
-| gen-configdoc | `go run ./cmd/gen-configdoc -out CONFIGURATION.md -check` | `ci-server` |
+| gen-configdoc | `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check` | `ci-server` |
 
 Do not invent new thresholds. Badge color bands on orphan `coverage-badges` are
 not a substitute for these gates.
@@ -357,14 +357,14 @@ readiness. Measure layout after the assertion succeeds.
 7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
    error carries an `apperr` code the browser translates, or is a catalog error
    (`prompts.NewError`) the server renders in the request's `Accept-Language`.
-   Text the server stores or sends to Agents lives in `server/internal/prompts` and
+   Text the server stores or sends to Agents lives in `internal/prompts` and
    renders in the session's saved language. After changing Chinese in
    `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.
 8. **Enum literals in server code** — A fixed set of string values is a named
    type marked `//grasp:enum`, with its constants in the same file. Persisted
-   or API values live in `server/internal/models/enums*.go`. Compare, assign
+   or API values live in `internal/models/enums*.go`. Compare, assign
    and query with the constants. Name an external protocol value as a constant.
    `internal/enumguard` rejects literals used as an enum type, bare snake_case
    literals compared with plain strings or written to status-like fields,
@@ -379,7 +379,7 @@ readiness. Measure layout after the assertion succeeds.
    An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
    A type with a single value that never types a field is a plain constant, not an enum.
 9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
-   typed `apperr.Code` declared in `server/internal/apperr/codes.go`, written by
+   typed `apperr.Code` declared in `internal/apperr/codes.go`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
    code means one thing and keeps one HTTP status. Its text lives only in
    `web/src/locales/*/errors.json`; views render `codedErrorMessage(e)` and must
@@ -388,7 +388,7 @@ readiness. Measure layout after the assertion succeeds.
    `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
    and add both `errors.json` entries. Errors the server renders into stored
    records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
-10. **Module boundaries in server code** — `server/modules/<name>.json` assigns every
+10. **Module boundaries in server code** — `modules/<name>.json` assigns every
     server file and table to one module, gives each module a layer
     (platform < domain < app < entry < root) and lists the modules it may use.
     `internal/archguard` fails when code uses a higher layer or an undeclared
@@ -396,12 +396,12 @@ readiness. Measure layout after the assertion succeeds.
     non-test lines. Fix the dependency instead of adding an allowlist entry; an
     entry must say why it stays and which issue removes it. Put new code in the
     module that owns its tables, and register a new package or table in
-    `server/modules/<name>.json` in the same PR. See "Where new behavior goes" in
+    `modules/<name>.json` in the same PR. See "Where new behavior goes" in
     `docs/content/guide/modules.md`. A module api package exports at most 40 names.
     Call another module through its `api` package. Existing imports of other
     modules' implementation packages are legacy; do not add new ones.
     Swappable capabilities are seams (definition, provider, consumer) with a compile-time registry and contract tests; see SEAM.md in each definition package.
-    A transaction may span modules only inside an app-layer unit of work registered in `server/architecture.json`; module stores reach the database through `database.Handle.For(ctx)`.
+    A transaction may span modules only inside an app-layer unit of work registered in `architecture.json`; module stores reach the database through `database.Handle.For(ctx)`.
     `Handle.Connection()` returns the raw handle outside the caller's
     transaction and is not for new code. These boundaries are checked by
     guards, not by the compiler, and `api` types are not yet tested to
@@ -412,17 +412,17 @@ readiness. Measure layout after the assertion succeeds.
     `arch-exception` or `schema-change` label, raise an allowlist entry or a cap,
     or weaken a guard or lint rule; a     maintainer decides those. `pr-policy`
     fails when rule files, allowlists or the schema snapshot change without the
-    maintainer's label. In `server/modules/<name>.json`, new `paths`, `routes` and
+    maintainer's label. In `modules/<name>.json`, new `paths`, `routes` and
     `tables` entries of an existing module pass; any other manifest change
-    (`server/architecture.json`: layers, units of work, seams; a new or removed module, a module's layer or
+    (`architecture.json`: layers, units of work, seams; a new or removed module, a module's layer or
     deps, a moved or removed entry) needs the label.
 12. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
     and Go comments in English. Follow the existing i18n rules for user-facing
     text. Use the [module template](docs/dev/module-template.md) and
     [seam template](docs/dev/seam-template.md). Refresh a module's owned tables
-    and allowed dependencies from `server/modules/<name>.json` with
+    and allowed dependencies from `modules/<name>.json` with
     `go test ./internal/docguard -run '^TestModuleDocumentation$' -args -update-module-docs`
-    from `server/`. Keep relative links resolvable and remove comment
+    from the repository root. Keep relative links resolvable and remove comment
     exceptions as the original comments are translated.
 
 ---

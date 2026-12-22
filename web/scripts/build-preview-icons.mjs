@@ -42,6 +42,6 @@ writeFileSync(pickPath, pickSource.replace(iconMarker, () =>
   '/* eslint-disable @typescript-eslint/no-unused-expressions -- Generated bundle; source is linted separately. */\n' +
   inlineCode + '/* eslint-enable @typescript-eslint/no-unused-expressions */\n  // END SHARED ICON RUNTIME'))
 for (const dest of [
-  join(repo, 'server/internal/handlers/preview-pick.js'),
+  join(repo, 'internal/handlers/preview-pick.js'),
 ]) copyFileSync(pickPath, dest)
 console.log('shared icon runtime and preview-pick.js written to native/injected pages')

@@ -6,7 +6,15 @@ on:
   push:
     paths:
       - "server/**"
-      - "plugins/**/server/**"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "modules/**"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
+      - "plugins/**/*.go"
       - "plugins*.yaml"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
@@ -15,7 +23,15 @@ on:
   pull_request:
     paths:
       - "server/**"
-      - "plugins/**/server/**"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "modules/**"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
+      - "plugins/**/*.go"
       - "plugins*.yaml"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
@@ -41,7 +57,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.12"
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"

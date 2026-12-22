@@ -246,9 +246,8 @@ CDP `:9222` / noVNC `:6080` **不是**对外 data-plane（无应用层鉴权，�
 （如 `SBGW_DOCKER_IMAGE=universal-sandbox:local`）。
 
 ```bash
-cd server
 GRASP_PORT=8090 \
-go run ./cmd/server
+go run ./cmd/grasp server/config.yaml
 ```
 
 先在平台凭据 UI 保存 `acpBackend` 对应的鉴权，可附带 Git 凭据。

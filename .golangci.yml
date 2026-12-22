@@ -28,40 +28,40 @@ linters:
       forbid:
         - pattern: '^config\.GetConfig$'
           pkg: '^github\.com/cocofhu/grasp/internal/config$'
-          msg: Inject the live configuration getter from cmd/server.
+          msg: Inject the live configuration getter from cmd/grasp.
     depguard:
       rules:
         foundation-stays-down:
           list-mode: lax
           files:
-            - "${config-path}/server/internal/acpchunk/*.go"
-            - "${config-path}/server/internal/agentcapabilities/*.go"
-            - "${config-path}/server/internal/apperr/*.go"
-            - "${config-path}/server/internal/blob/*.go"
-            - "${config-path}/server/internal/clicatalog/*.go"
-            - "${config-path}/server/internal/codexoauth/*.go"
-            - "${config-path}/server/internal/config/*.go"
-            - "${config-path}/server/internal/crypto/*.go"
-            - "${config-path}/server/internal/database/*.go"
-            - "${config-path}/server/internal/envauth/*.go"
-            - "${config-path}/server/internal/filestore/*.go"
-            - "${config-path}/server/internal/lang/*.go"
-            - "${config-path}/server/internal/logging/*.go"
-            - "${config-path}/server/internal/models/*.go"
-            - "${config-path}/server/internal/models/**/*.go"
-            - "${config-path}/server/internal/opencodecatalog/*.go"
-            - "${config-path}/server/internal/previewexpose/*.go"
-            - "${config-path}/server/internal/prompts/*.go"
-            - "${config-path}/server/internal/repositories/api/reporef/*.go"
-            - "${config-path}/server/internal/gateway/*.go"
-            - "${config-path}/server/internal/gateway/acp/*.go"
-            - "${config-path}/server/internal/gateway/confighome/*.go"
-            - "${config-path}/server/internal/conversationops/session/enums.go"
-            - "${config-path}/server/internal/shutdown/*.go"
-            - "${config-path}/server/internal/sandboxops/archive/*.go"
-            - "${config-path}/server/internal/textutil/*.go"
-            - "${config-path}/server/internal/version/*.go"
-            - "${config-path}/server/internal/worktree/*.go"
+            - "${config-path}/internal/acpchunk/*.go"
+            - "${config-path}/internal/agentcapabilities/*.go"
+            - "${config-path}/internal/apperr/*.go"
+            - "${config-path}/internal/blob/*.go"
+            - "${config-path}/internal/clicatalog/*.go"
+            - "${config-path}/internal/codexoauth/*.go"
+            - "${config-path}/internal/config/*.go"
+            - "${config-path}/internal/crypto/*.go"
+            - "${config-path}/internal/database/*.go"
+            - "${config-path}/internal/envauth/*.go"
+            - "${config-path}/internal/filestore/*.go"
+            - "${config-path}/internal/lang/*.go"
+            - "${config-path}/internal/logging/*.go"
+            - "${config-path}/internal/models/*.go"
+            - "${config-path}/internal/models/**/*.go"
+            - "${config-path}/internal/opencodecatalog/*.go"
+            - "${config-path}/internal/previewexpose/*.go"
+            - "${config-path}/internal/prompts/*.go"
+            - "${config-path}/internal/repositories/api/reporef/*.go"
+            - "${config-path}/internal/gateway/*.go"
+            - "${config-path}/internal/gateway/acp/*.go"
+            - "${config-path}/internal/gateway/confighome/*.go"
+            - "${config-path}/internal/conversationops/session/enums.go"
+            - "${config-path}/internal/shutdown/*.go"
+            - "${config-path}/internal/sandboxops/archive/*.go"
+            - "${config-path}/internal/textutil/*.go"
+            - "${config-path}/internal/version/*.go"
+            - "${config-path}/internal/worktree/*.go"
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.
@@ -96,7 +96,7 @@ linters:
         contracts-are-transport-neutral:
           list-mode: lax
           files:
-            - "${config-path}/server/internal/*/api/*.go"
+            - "${config-path}/internal/*/api/*.go"
           deny:
             - pkg: gorm.io/gorm
               desc: Module contracts use DTOs without database types.
@@ -108,14 +108,14 @@ linters:
     paths:
       - _test\.go$
     rules:
-      - path-except: ^server/internal/[^/]+/(api|internal)/
+      - path-except: ^internal/[^/]+/(api|internal)/
         linters: [contextcheck]
       - path-except: ^server/
         linters: [exhaustive, forbidigo]
-      - path: ^server/cmd/server/
+      - path: ^cmd/grasp/
         linters: [forbidigo]
       # Existing interfaces across the server, gateway and sandbox.
-      - path: server/internal/browser/types\.go$
+      - path: internal/browser/types\.go$
         linters: [interfacebloat]
         source: ^type Page interface
       - path: sandbox-gateway/gateway/internal/driver/driver\.go$

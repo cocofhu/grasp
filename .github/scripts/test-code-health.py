@@ -11,8 +11,8 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("code_health.py").resolve()
-MANIFEST = "server/modules.json"
-ALLOWLIST = "server/internal/archguard/allowlist.json"
+MANIFEST = "modules.json"
+ALLOWLIST = "internal/archguard/allowlist.json"
 
 
 class CodeHealthTests(unittest.TestCase):
@@ -48,9 +48,9 @@ class CodeHealthTests(unittest.TestCase):
 
         legacy = self.git("rev-parse", "HEAD")
         (self.root / MANIFEST).unlink()
-        self.write("server/architecture.json", json.dumps({"layers": []}))
+        self.write("architecture.json", json.dumps({"layers": []}))
         for name, module in self.modules.items():
-            self.write(f"server/modules/{name}.json", json.dumps(module))
+            self.write(f"modules/{name}.json", json.dumps(module))
         self.commit("2026-12-01", "split the manifest")
         self.assertEqual(code_health.manifest_modules(self.root, legacy), self.modules)
         self.assertEqual(code_health.manifest_modules(self.root, "HEAD"), self.modules)
@@ -82,8 +82,8 @@ class CodeHealthTests(unittest.TestCase):
 
     def test_hotspots_coupling_and_allowlist_trend(self):
         # Exact path wins over the longest wildcard, which wins over the directory.
-        self.write("server/internal/services/alpha_ordinary.go", "first\nsecond\n")
-        self.write("server/internal/services/alpha_tools_exact.go", "one\n")
+        self.write("internal/services/alpha_ordinary.go", "first\nsecond\n")
+        self.write("internal/services/alpha_tools_exact.go", "one\n")
         self.write("a|b\nname.md", "escaped\n")
         self.write("remove.txt", "deleted later\n")
         self.write("logo.bin", "binary\0data")
@@ -93,10 +93,10 @@ class CodeHealthTests(unittest.TestCase):
         self.write("topic.txt", "single change\n")
         self.commit("2026-10-03", "topic branch")
         self.git("checkout", "-q", "main")
-        self.write("server/internal/services/alpha_ordinary.go", "first\nsecond\nthird")
-        self.write("server/internal/services/alpha_tools_exact.go", "one\ntwo\n")
-        self.write("server/internal/services/alpha_tools_detail.go", "a tool\n")
-        self.write("server/internal/services/unclaimed.go", "directory fallback\n")
+        self.write("internal/services/alpha_ordinary.go", "first\nsecond\nthird")
+        self.write("internal/services/alpha_tools_exact.go", "one\ntwo\n")
+        self.write("internal/services/alpha_tools_detail.go", "a tool\n")
+        self.write("internal/services/unclaimed.go", "directory fallback\n")
         (self.root / "remove.txt").unlink()
         self.allowlist.pop("cycle: alpha, beta")
         self.allowlist["internal/lifecycle/delete.go#Delete"] = "legacy transaction"
@@ -113,8 +113,8 @@ class CodeHealthTests(unittest.TestCase):
         result = self.run_report()
         self.assertEqual(result.returncode, 0, result.stderr)
         text = result.stdout
-        self.assertIn("| server/internal/services/alpha_ordinary.go | 2 | 3 | 6 |", text)
-        self.assertIn("| server/internal/services/alpha_tools_exact.go | 2 | 2 | 4 |", text)
+        self.assertIn("| internal/services/alpha_ordinary.go | 2 | 3 | 6 |", text)
+        self.assertIn("| internal/services/alpha_tools_exact.go | 2 | 2 | 4 |", text)
         self.assertIn("| topic.txt | 1 | 1 | 1 |", text)
         self.assertIn("| a&#124;b\\nname.md | 1 | 1 | 1 |", text)
         for omitted in ("old.txt", "remove.txt", "logo.bin"):
