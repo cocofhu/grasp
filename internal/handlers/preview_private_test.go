@@ -9,11 +9,11 @@ import (
 	"time"
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {

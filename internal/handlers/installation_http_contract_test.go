@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"

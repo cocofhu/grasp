@@ -9,10 +9,10 @@ import (
 	"time"
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 // A sandbox whose gateway probes hang (guest out of memory, relay timing out)

@@ -11,7 +11,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 

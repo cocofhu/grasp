@@ -8,7 +8,7 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {

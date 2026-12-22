@@ -12,10 +12,10 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"

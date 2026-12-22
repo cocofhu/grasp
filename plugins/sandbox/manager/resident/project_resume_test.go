@@ -1,0 +1,118 @@
+package resident
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/internal/models"
+)
+
+// A reconnect receives a snapshot even if the model finished while the
+// server was offline. No write, bind or prompt is allowed during recovery.
+func recoverySocket(t *testing.T) int {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, _ *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "observer", Path: "/", HttpOnly: true, Secure: true})
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("chat") != "a" || r.Header.Get("X-Grasp-Chat") == "" {
+			t.Error("missing chat binding")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		up := websocket.Upgrader{}
+		conn, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		var events []map[string]any
+		for _, id := range []string{"g-other", "g-known"} {
+			events = append(events, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_begin"}}, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_done", "stopReason": "end_turn"}})
+		}
+		if err = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "a", "sessionId": "native", "resumed": true, "eventLog": events}); err != nil {
+			t.Error(err)
+			return
+		}
+		if _, _, err = conn.ReadMessage(); err == nil {
+			t.Error("recovery attempted to write to the provider")
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv.Listener.Addr().(*net.TCPAddr).Port
+}
+
+func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.row(t)
+	guest := f.recovery(t)
+	f.fg.SetEndpoints(guest.Name, map[string]string{"session": (&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: recoverySocket(t)}).String(), "ssh": "127.0.0.1:2222"})
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	defer f.sbx.disconnectSessions(row.SandboxID)
+	agent := agentapi.Agent{Name: row.AgentName}
+	execution := &models.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
+	var events strings.Builder
+	observe := func(turn string) error {
+		_, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
+		return err
+	}
+	if err := observe(""); err == nil {
+		t.Fatal("empty operation admitted")
+	}
+	if err := observe("missing"); !errors.Is(err, gateway.ErrTurnUnavailable) || f.sbx.SessionClient(row.ID) != nil {
+		t.Fatalf("missing operation: %v", err)
+	}
+	if err := observe("known"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(events.String(), "g-known") || strings.Contains(events.String(), "g-other") {
+		t.Fatal("replayed another turn")
+	}
+	client := f.sbx.SessionClient(row.ID)
+	if client == nil || client.BridgeModel() != execution.ModelID || client.Execution().AgentName != row.AgentName || client.SessionID() != "native" {
+		t.Fatal("lost original execution metadata")
+	}
+	if err := observe("known"); err == nil || client != f.sbx.SessionClient(row.ID) {
+		t.Fatal("second observer displaced the original connection")
+	}
+}
+
+func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.row(t)
+	ctx := t.Context()
+	agent := agentapi.Agent{Name: row.AgentName}
+	old := fixtureBinding(&row)
+	if err := f.db.Model(&row).Update("tool_token", "replacement").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.sbx.ResumeTurn(ctx, old, agent, "known", nil, nil); err == nil {
+		t.Fatal("admitted expired grant")
+	}
+	fresh := f.row(t)
+	if err := f.db.Model(&fresh).Update("status", models.ConversationStatusClosed).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
+		t.Fatal("admitted closed chat")
+	}
+	if f.sbx.SessionClient(row.ID) != nil {
+		t.Fatal("observer reopened a worker")
+	}
+}

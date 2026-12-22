@@ -11,7 +11,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

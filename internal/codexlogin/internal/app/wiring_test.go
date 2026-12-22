@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
-	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
 func TestCodexLoginConstructorWiresCredentialAndSandboxBeforeStart(t *testing.T) {

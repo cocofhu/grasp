@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 // Scope describes a sender, the

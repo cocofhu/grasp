@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local runner for the real-sandbox end-to-end tests.
 #
-# These are the GRASP_LIVE-gated tests in internal/runtime/: they launch a
+# These are the GRASP_LIVE-gated tests in plugins/sandbox/runtime/: they launch a
 # real universal-sandbox container via Docker, drive the Cursor agent over ACP, and
 # assert the declared `produces` file is harvested back. The default `go test`
 # run stays credential-free on the mock provider; this script opts into the
@@ -46,4 +46,4 @@ fi
 
 echo "running live e2e (Runner image=$SANDBOX_IMAGE) ..."
 cd "$SERVER_DIR"
-exec go test ./internal/runtime/ "$@"
+exec go test ./plugins/sandbox/runtime/ "$@"

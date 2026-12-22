@@ -215,7 +215,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: ., key: server, pkgs: "./internal/projects/... ./internal/gateway/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/conversationops/session/... ./plugins/conversation/queue/..."}
+          - {name: server-core, dir: ., key: server, pkgs: "./plugins/projects/workspaces/... ./plugins/sandbox/gateway/... ./plugins/sandbox/runtime/... ./plugins/sandbox/manager/resident/... ./internal/conversationops/session/... ./plugins/conversation/queue/..."}
           - {name: server-handlers, dir: ., key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: ., key: server, pkgs: "REST"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}

@@ -12,7 +12,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"

@@ -17,7 +17,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

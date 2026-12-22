@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
 func wireDefaultBindingServices(t *testing.T, shared *agentcatalog.Shared, agents *agentcatalog.Service, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) {

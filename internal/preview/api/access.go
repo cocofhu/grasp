@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 // Access reads and refreshes registrations for proxies and preview drawers.

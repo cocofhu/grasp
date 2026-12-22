@@ -18,8 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func sameWorkspacePair(t *testing.T, interceptor func(http.ResponseWriter, *http.Request) bool) (*Service, *conversationapi.Session, *conversationapi.Session) {

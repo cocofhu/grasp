@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/cocofhu/grasp/internal/sandboxops/resident"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 
 	"github.com/cocofhu/grasp/internal/config"

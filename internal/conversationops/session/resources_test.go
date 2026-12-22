@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {

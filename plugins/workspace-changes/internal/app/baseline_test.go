@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"

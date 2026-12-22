@@ -11,7 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codexoauth"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
 const (

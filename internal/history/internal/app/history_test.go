@@ -16,13 +16,13 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, sandboxapi.PreviewBinding) {

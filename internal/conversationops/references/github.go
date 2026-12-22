@@ -5,7 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 // GitHubReferences is the GitHub capability bound to this service's sandbox

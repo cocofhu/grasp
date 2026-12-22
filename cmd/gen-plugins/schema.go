@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"go/format"
-	"path"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -14,18 +13,20 @@ import (
 func renderTables(plugins []buildmanifest.Plugin) ([]byte, error) {
 	var code, providers, seeds strings.Builder
 	var tenant string
+	aliases := make(map[string]string)
 	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n", generated, "gorm.io/gorm")
 	for _, p := range plugins {
 		for _, name := range p.Schemas {
-			alias := strings.ReplaceAll(path.Base(name), "-", "_") + "schema"
+			alias := fmt.Sprintf("schema%d", len(aliases))
+			aliases[name] = alias
 			fmt.Fprintf(&code, "%s %q\n", alias, "github.com/cocofhu/grasp/"+name+"/schema")
 			fmt.Fprintf(&providers, "tables=append(tables,%s.Tables()...)\n", alias)
 		}
 		if p.TenantProvider != "" {
-			tenant = strings.ReplaceAll(path.Base(p.TenantProvider), "-", "_") + "schema"
+			tenant = aliases[p.TenantProvider]
 		}
 		for _, seed := range p.Seeds {
-			alias := strings.ReplaceAll(path.Base(seed), "-", "_") + "schema"
+			alias := aliases[seed]
 			fmt.Fprintf(&seeds, "if err:=%s.SeedInstallation(db);err!=nil{return err}\n", alias)
 		}
 	}

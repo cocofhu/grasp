@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/projects"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 
 	"gorm.io/gorm"

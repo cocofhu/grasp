@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/gateway"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 // SandboxVNC is the one VNC address of a sandbox: /sandbox-vnc/:sandboxId/ws.

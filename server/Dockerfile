@@ -31,7 +31,7 @@ COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
-RUN mkdir -p internal/envauth plugins/agent/modelconfig/api/toolpolicy internal/runtime \
+RUN mkdir -p internal/envauth plugins/agent/modelconfig/api/toolpolicy plugins/sandbox/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
     && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
@@ -93,7 +93,7 @@ COPY --from=feature-selection /src/cmd/grasp/ ./cmd/grasp/
 COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
 COPY --from=feature-selection /src/plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go ./plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go
 COPY --from=feature-selection /src/internal/envauth/codingtools_gen.go ./internal/envauth/codingtools_gen.go
-COPY --from=feature-selection /src/internal/runtime/codingtools_gen.go ./internal/runtime/codingtools_gen.go
+COPY --from=feature-selection /src/plugins/sandbox/runtime/codingtools_gen.go ./plugins/sandbox/runtime/codingtools_gen.go
 COPY --from=feature-selection /src/internal/clicatalog/codingtools_gen.go ./internal/clicatalog/codingtools_gen.go
 # 前端产物随二进制由 Go 进程从文件系统服务(非 go:embed)。
 COPY --from=web-builder /src/web/dist /src/web/dist

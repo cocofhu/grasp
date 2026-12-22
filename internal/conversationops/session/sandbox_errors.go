@@ -5,7 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func sandboxLimit(lim sandboxops.ErrSandboxLimit) error {

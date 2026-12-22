@@ -16,10 +16,10 @@ import (
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/projects"
-	"github.com/cocofhu/grasp/internal/repositories"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/repositories/repositorytest"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/repositorytest"
 )
 
 func TestM4RepositoryHTTPContract(t *testing.T) {

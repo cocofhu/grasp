@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codehosting/codehostingtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 func TestParseGitHubTargets(t *testing.T) {

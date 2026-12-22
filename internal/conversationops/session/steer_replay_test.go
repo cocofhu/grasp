@@ -11,8 +11,8 @@ import (
 	"github.com/gorilla/websocket"
 
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 

@@ -3,16 +3,16 @@
   "context": "沙箱与执行",
   "summary": "Agent 启动配置、提示词与凭据绑定",
   "paths": [
-    "internal/runtime",
-    "internal/runtime/adapter/claudecode",
-    "internal/runtime/adapter/codebuddy",
-    "internal/runtime/adapter/codex",
-    "internal/runtime/adapter/cursor",
-    "internal/runtime/adapter/deepseekharness",
-    "internal/runtime/adapter/kimicode",
-    "internal/runtime/adapter/opencode",
-    "internal/runtime/adapter/trae",
-    "internal/runtime/api"
+    "plugins/sandbox/runtime",
+    "plugins/sandbox/runtime/adapter/claudecode",
+    "plugins/sandbox/runtime/adapter/codebuddy",
+    "plugins/sandbox/runtime/adapter/codex",
+    "plugins/sandbox/runtime/adapter/cursor",
+    "plugins/sandbox/runtime/adapter/deepseekharness",
+    "plugins/sandbox/runtime/adapter/kimicode",
+    "plugins/sandbox/runtime/adapter/opencode",
+    "plugins/sandbox/runtime/adapter/trae",
+    "plugins/sandbox/runtime/api"
   ],
   "tables": [],
   "deps": [

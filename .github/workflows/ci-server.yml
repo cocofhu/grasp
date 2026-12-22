@@ -155,4 +155,4 @@ jobs:
             "$pct" \
             "$color"
       - name: e2e fake runtime
-        run: go test ./internal/runtime/ -count=1 -run 'TestRunAgent|TestReact'
+        run: go test ./plugins/sandbox/runtime/ -count=1 -run 'TestRunAgent|TestReact'

@@ -11,13 +11,13 @@ import (
 	"github.com/cocofhu/grasp/internal/browser"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	preview "github.com/cocofhu/grasp/internal/preview"
 	previewtest "github.com/cocofhu/grasp/internal/preview/previewtest"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestPreviewServiceCRUD(t *testing.T) {

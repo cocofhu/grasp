@@ -4,7 +4,7 @@ import { runtimeArt } from "./runtime-art.mjs";
 import { renderComicSection } from "./comics.mjs";
 
 const providers = ["e2b", "kubernetes", "docker", "cloud"];
-// Agent Studio accepts these eight backends (internal/runtime/acp_backend.go).
+// Agent Studio accepts these eight backends (plugins/sandbox/runtime/acp_backend.go).
 export const codingTools = [
   ["codex", "Codex"], ["claude", "Claude Code"], ["cursor", "Cursor"], ["opencode", "OpenCode"],
   ["codebuddy", "CodeBuddy"], ["trae", "Trae"], ["deepseek", "DeepSeek Harness"], ["kimi", "Kimi Code"],

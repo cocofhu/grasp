@@ -8,7 +8,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 // wsURL converts an http(s) test-server URL + path into a ws:// dial URL.

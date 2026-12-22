@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationops/handoff"
-	"github.com/cocofhu/grasp/internal/projects"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
 func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {

@@ -1,0 +1,53 @@
+# Sandbox gateway client
+
+## Context
+
+Sandbox and execution.
+
+## Responsibilities
+
+Provide gateway, SSH, browser and ACP clients for project environments. The leased [worktree](worktree.go) and [snapshot](workspace_changes.go) adapters implement the Git operations defined in [worktree](../../../internal/worktree/worktree.go). Build private Agent configuration trees from explicit settings.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+None.
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+[Inventory](runner_inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
+
+[Input publication](project_inputs.go) owns the short-lived bundles and their revocation during project creation and recovery. [Repository inputs](repository_env.go) prepare the checkout environment independently of connection management.
+
+[Spec.ForProject, OpenChat and CloseChat](project_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. The [configuration entry point](config_home.go) supplies the host base directory. The [builder](confighome/builder.go) stages user files and authorized MCP transports for the selected provider. [SSH synchronization](config_home_sync.go) transfers the tree to a remote guest.
+
+[Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
+
+[Activity probes](idle_activity.go) distinguish model turns and queued requests from background jobs. A failed or unrecognized reply leaves activity unknown. Older runtimes only report busy or idle, so a busy reply still counts as model activity.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+None.
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. A stale platform MCP entry in Agent files is removed when the grant is empty and its credentials are replaced when the grant changes.
+
+Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.
+
+Only a linked worktree with matching repository metadata and a managed receipt can be removed. The client refuses unexpected files, local edits and ignored files outside regenerable cache directories and byte-identical copies listed in `.worktreeinclude`. It never forces Git removal or deletes a branch.
+
+Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure. Conflicts use the destination marker style. Their index, merge metadata and conflict tree come from a single private Git merge.
+
+A [file stop](file_stop.go) requires a single-use Runner ticket. Preparation supersedes older confirmations. A running guest must have a dedicated workspace mount without nested mounts. The [mount guard](workspace_mount.py) seals that mount before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
+
+## In-process state
+
+Connection clients and archive operations reuse their current gateway configuration.
+
+## Tests
+
+Run `go test ./plugins/sandbox/gateway/...` from the repository root. [TestProjectChatNative](project_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_PROJECT_E2E=1`.

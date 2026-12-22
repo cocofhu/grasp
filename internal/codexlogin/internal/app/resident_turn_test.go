@@ -8,9 +8,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
 	"github.com/cocofhu/grasp/internal/credential/credentialtest"
-	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func TestCodexLiveTurnUnregisteredRunsOnce(t *testing.T) {

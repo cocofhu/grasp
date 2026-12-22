@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestShutdownInterruptsRunnerDiscovery(t *testing.T) {

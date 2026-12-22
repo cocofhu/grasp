@@ -13,14 +13,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	"github.com/cocofhu/grasp/internal/router"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL string) (*harness, string, *sandboxschema.Sandbox) {

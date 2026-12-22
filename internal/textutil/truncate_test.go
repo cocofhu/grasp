@@ -106,7 +106,7 @@ func TestTruncateTailBytesUTF8Alignment(t *testing.T) {
 }
 
 func chineseBoundarySample() string {
-	prefix := strings.Repeat("我需要深入分析这个问题，首先阅读上游产物，然后检查 server/internal/sandbox/events.go 中的 truncateText 实现。关键发现：当 Agent 输出较长中文思考文本时，", 20)
+	prefix := strings.Repeat("我需要深入分析这个问题，首先阅读上游产物，然后检查 server/plugins/sandbox/records/events.go 中的 truncateText 实现。关键发现：当 Agent 输出较长中文思考文本时，", 20)
 	suffix := "保所有中文字符在截断边界处保持完整，避免出现 U+FFFD 替换字符。接下来将统一替换 4 处风险点并补充单测。"
 	return prefix + "确" + suffix
 }

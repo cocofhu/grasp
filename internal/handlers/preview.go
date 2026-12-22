@@ -21,7 +21,7 @@ import (
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 const (

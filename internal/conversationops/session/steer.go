@@ -4,9 +4,9 @@ import (
 	"context"
 
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 

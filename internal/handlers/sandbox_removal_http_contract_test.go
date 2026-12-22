@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestProjectSandboxHasNoDeletionRoute(t *testing.T) {

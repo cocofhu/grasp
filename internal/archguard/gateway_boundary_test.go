@@ -14,10 +14,10 @@ import (
 const (
 	changesPackage  = coreImportPrefix + "plugins/workspace-changes"
 	opsPackage      = coreImportPrefix + "internal/conversationops"
-	projectsPackage = coreImportPrefix + "internal/projects"
+	projectsPackage = coreImportPrefix + "plugins/projects/workspaces"
 	queuePackage    = coreImportPrefix + "plugins/conversation/queue"
 	wirePackage     = coreImportPrefix + "internal/conversationwire"
-	gatewayPackage  = coreImportPrefix + "internal/gateway"
+	gatewayPackage  = coreImportPrefix + "plugins/sandbox/gateway"
 )
 
 // Domain packages and runtime-independent use cases cannot reach the sandbox gateway.
@@ -76,9 +76,9 @@ func sandboxGatewayRoute(imports map[string][]string, start string) []string {
 }
 
 func TestGatewayBoundary(t *testing.T) {
-	runtime := coreImportPrefix + "internal/runtime"
+	runtime := coreImportPrefix + "plugins/sandbox/runtime"
 	port := coreImportPrefix + "plugins/conversation/records/api"
-	preview := coreImportPrefix + "internal/sandbox/api"
+	preview := coreImportPrefix + "plugins/sandbox/records/api"
 	for _, tc := range []struct {
 		name    string
 		start   string
@@ -86,13 +86,13 @@ func TestGatewayBoundary(t *testing.T) {
 		want    []string
 	}{
 		{"capture adapter", changesPackage, map[string][]string{changesPackage: {coreImportPrefix + "internal/worktree/api/capture"}, coreImportPrefix + "internal/worktree/api/capture": {gatewayPackage + "/acp"}},
-			[]string{"plugins/workspace-changes", "internal/worktree/api/capture", "internal/gateway/acp"}},
+			[]string{"plugins/workspace-changes", "internal/worktree/api/capture", "plugins/sandbox/gateway/acp"}},
 		{"project API", projectsPackage, map[string][]string{projectsPackage: {projectsPackage + "/api"}, projectsPackage + "/api": {gatewayPackage}},
-			[]string{"internal/projects", "internal/projects/api", "internal/gateway"}},
+			[]string{"plugins/projects/workspaces", "plugins/projects/workspaces/api", "plugins/sandbox/gateway"}},
 		{"queue through runtime", queuePackage, map[string][]string{queuePackage: {runtime}, runtime: {gatewayPackage}},
-			[]string{"plugins/conversation/queue", "internal/runtime", "internal/gateway"}},
+			[]string{"plugins/conversation/queue", "plugins/sandbox/runtime", "plugins/sandbox/gateway"}},
 		{"direct", wirePackage, map[string][]string{wirePackage: {gatewayPackage}},
-			[]string{strings.TrimPrefix(wirePackage, coreImportPrefix), "internal/gateway"}},
+			[]string{strings.TrimPrefix(wirePackage, coreImportPrefix), "plugins/sandbox/gateway"}},
 		{"through the port", wirePackage, map[string][]string{wirePackage: {port}, port: {preview}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestGatewayBoundaryRequiresLoadedImports(t *testing.T) {
 		t.Fatalf("expected a missing dependency graph, got %v", issues)
 	}
 	p.Imports = map[string]*packages.Package{gatewayPackage: {}}
-	if issues := inspectGatewayBoundary([]*packages.Package{p}, domains); len(issues) != 1 || !strings.Contains(issues[0].detail, "internal/projects -> internal/gateway") {
+	if issues := inspectGatewayBoundary([]*packages.Package{p}, domains); len(issues) != 1 || !strings.Contains(issues[0].detail, "plugins/projects/workspaces -> plugins/sandbox/gateway") {
 		t.Fatalf("expected a forbidden gateway dependency, got %v", issues)
 	}
 }
@@ -128,7 +128,7 @@ func TestGatewayBoundaryIncludesNewDomainPackages(t *testing.T) {
 		t.Fatalf("runtime adapter should be allowed: %v", issues)
 	}
 	issues := inspectGatewayBoundary(pkgs, map[string]string{key: "example"})
-	if len(issues) != 1 || !strings.Contains(issues[0].detail, "internal/example/api -> internal/example/adapter -> internal/gateway") {
+	if len(issues) != 1 || !strings.Contains(issues[0].detail, "internal/example/api -> internal/example/adapter -> plugins/sandbox/gateway") {
 		t.Fatalf("expected a transitive domain dependency: %v", issues)
 	}
 }

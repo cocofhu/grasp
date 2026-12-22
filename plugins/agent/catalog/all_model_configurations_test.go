@@ -17,7 +17,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/runtime"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
 func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {

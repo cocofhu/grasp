@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 )

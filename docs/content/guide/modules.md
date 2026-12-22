@@ -120,7 +120,7 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 | `config` | YAML 配置与热加载，优先级为环境变量、配置文件、代码默认值 |
 | `logging`、`shutdown`、`textutil`、`version` | JSON 日志、排空状态、脱敏与截断、版本号 |
 
-`acpchunk` 负责处理 ACP 数据帧。Runner 客户端位于 `internal/gateway`。
+`acpchunk` 负责处理 ACP 数据帧。Runner 客户端位于 `plugins/sandbox/gateway`。
 
 #### 沙箱客户端 {#server-sandbox}
 
@@ -155,7 +155,7 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 | 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。#1473 落地后同时更新 `server/openapi/paths/<模块>.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `architecture.json` 的 `unitsOfWork`。 |
-| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/runtime/api/SEAM.md) |
+| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
 | 加一种 @ 引用来源 | 在 `plugins/reference/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `profiles/full.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |

@@ -20,9 +20,9 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func conversationTitle(in conversationopsapi.CreateInput, agent string) string {

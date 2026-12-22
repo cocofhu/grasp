@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 func TestScopedReferencesSearchAndPrepare(t *testing.T) {

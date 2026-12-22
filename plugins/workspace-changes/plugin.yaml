@@ -3,7 +3,7 @@ version: 1.0.0
 description: Show shared Git changes for the active workspace.
 coreModules:
   - changes
-platform: [kernel/lifecycle, internal/models, internal/shutdown, internal/worktree, internal/repositories/api/reporef]
+platform: [kernel/lifecycle, internal/models, internal/shutdown, internal/worktree, plugins/projects/repositories/api/reporef]
 server: true
 web: true
 extension: true

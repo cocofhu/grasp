@@ -12,7 +12,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/repositories"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 
 func TestConversationReferenceEndpoints(t *testing.T) {

@@ -40,7 +40,7 @@
     "internal/previewexpose/provider/none",
     "internal/previewexpose/provider/subdomain",
     "internal/prompts",
-    "internal/repositories/api/reporef",
+    "plugins/projects/repositories/api/reporef",
     "internal/sessionstate",
     "internal/shutdown",
     "internal/sshkey",

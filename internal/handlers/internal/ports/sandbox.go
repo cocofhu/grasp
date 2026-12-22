@@ -3,10 +3,10 @@ package ports
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/gateway"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/cocofhu/grasp/internal/sandboxops"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 )
 

@@ -13,7 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
@@ -21,7 +21,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.

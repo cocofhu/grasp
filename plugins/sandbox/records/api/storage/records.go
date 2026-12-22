@@ -1,0 +1,130 @@
+// Package storage exposes sandbox operations grouped by responsibility.
+package storage
+
+import (
+	"context"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/internal/store"
+)
+
+// Records binds the operations to one database handle.
+type Records interface {
+	Inventory
+	Activity
+	Capacity
+	Startup
+	Archives
+	Recovery
+	Residents
+	Reconciliation
+}
+
+func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
+
+type Inventory interface {
+	Get(id uint) (*sandboxrecord.Resident, error)
+	DataPlanePassword(name string) string
+	ByName(name string) (*sandboxrecord.Resident, error)
+	List() ([]sandboxrecord.Resident, error)
+	IDByName(name string) uint
+	HasResident(id uint) (bool, error)
+}
+
+type Activity interface {
+	SetKeepAlive(context.Context, uint, bool, time.Time) error
+	Touch(id uint, at time.Time) error
+	MarkModelActivity(id uint, at time.Time) error
+	BeginRemoval(id uint) error
+	BeginOwnedRemoval(id uint, owner, name string) error
+	MarkReleased(id uint) error
+	Delete(id uint) error
+}
+
+type Capacity interface {
+	Occupied() (int64, error)
+	CountOccupied(ctx context.Context) (int64, error)
+	InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error
+	ReservationStatus(ctx context.Context, id uint, owner string) (models.SandboxStatus, error)
+	ReserveRecovery(id uint) error
+	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
+	ReleaseRecovery(id uint) error
+	ReleaseOwnedRecovery(id uint, owner string) error
+}
+
+type StartLeases interface {
+	RejectStart(id uint, reservation, name, reason string) (bool, error)
+	FinishRejectedStart(id uint, name string) (bool, error)
+	RenewStartLease(ctx context.Context, id uint, reservation string) error
+	ExpireStartLeases(before time.Time) error
+	StartClaimed(ctx context.Context, reservation, name string) (bool, error)
+}
+
+type Startup interface {
+	StartLeases
+	AdoptPausedStart(id uint, reservation, name string) bool
+	CheckStart(id uint, reservation, message string) error
+	FailStart(id uint, reservation, message string, released bool) (bool, error)
+	CompleteStart(id uint, reservation, name string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) (bool, error)
+	UpdatePulling(id uint) error
+	UpdateCreating(id uint) error
+	PendingStarts() ([]sandboxrecord.Resident, error)
+}
+
+type WorkspaceLeases interface {
+	LockWorkspaceAdmission(ctx context.Context, id uint) error
+	AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error
+	AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error
+	CheckWorkspace(ctx context.Context, id uint, owner string) error
+	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error
+	ReleaseWorkspace(ctx context.Context, id uint, owner string) error
+}
+
+type Archives interface {
+	ReadArchive(name string) (string, error)
+	SaveArchive(name, content string) error
+	SaveRecoveryPoints(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
+	BeginSave(id uint, owner string, kind models.SandboxRecoveryKind) error
+	MarkReleasing(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
+	StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error
+	StopAfterRelease(id uint, owner string) error
+	RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error
+}
+
+type Resumption interface {
+	DeferChatRelease(ctx context.Context, id uint, chatID string) error
+	ConfirmChatReleases(ctx context.Context, id uint, chatIDs []string) error
+	ResumeGuestAfterInterruptedSave(id uint, owner string) error
+	RecordResumeFailure(id uint, owner string, status, message string) error
+	RecordResumed(id uint, owner string, services sandboxapi.ResidentServices, gitFingerprint string, at time.Time) error
+}
+
+type Recovery interface {
+	WorkspaceLeases
+	Resumption
+	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
+	MarkCleanupPending(id uint) (bool, error)
+	ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error
+	RecordCleanupFailure(id uint, message string, workloadReleased bool) error
+}
+
+type Residents interface {
+	RunningResidents() ([]sandboxrecord.Resident, error)
+	IdleSweepResidents() ([]sandboxrecord.Resident, error)
+	StartupResidents() ([]sandboxrecord.Resident, error)
+	RecoveringResidents() ([]sandboxrecord.Resident, error)
+	ProjectResident(ctx context.Context, user, projectID string) (*sandboxrecord.Resident, error)
+	RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error
+	RecordPaused(observed *sandboxrecord.Resident) bool
+}
+
+type Reconciliation interface {
+	WithdrawFileRelease(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
+	ReconnectResident(observed *sandboxrecord.Resident, name string, services sandboxapi.ResidentServices) (bool, error)
+	FailReconnect(observed *sandboxrecord.Resident, message string) (bool, error)
+}

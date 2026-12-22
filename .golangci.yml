@@ -52,13 +52,13 @@ linters:
             - "${config-path}/plugins/agent/opencodecatalog/*.go"
             - "${config-path}/internal/previewexpose/*.go"
             - "${config-path}/internal/prompts/*.go"
-            - "${config-path}/internal/repositories/api/reporef/*.go"
-            - "${config-path}/internal/gateway/*.go"
-            - "${config-path}/internal/gateway/acp/*.go"
-            - "${config-path}/internal/gateway/confighome/*.go"
+            - "${config-path}/plugins/projects/repositories/api/reporef/*.go"
+            - "${config-path}/plugins/sandbox/gateway/*.go"
+            - "${config-path}/plugins/sandbox/gateway/acp/*.go"
+            - "${config-path}/plugins/sandbox/gateway/confighome/*.go"
             - "${config-path}/internal/conversationops/session/enums.go"
             - "${config-path}/internal/shutdown/*.go"
-            - "${config-path}/internal/sandboxops/archive/*.go"
+            - "${config-path}/plugins/sandbox/manager/archive/*.go"
             - "${config-path}/internal/textutil/*.go"
             - "${config-path}/internal/version/*.go"
             - "${config-path}/internal/worktree/*.go"
@@ -83,7 +83,7 @@ linters:
               desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/router
               desc: Platform code cannot depend on HTTP routing.
-            - pkg: github.com/cocofhu/grasp/internal/runtime
+            - pkg: github.com/cocofhu/grasp/plugins/sandbox/runtime
               desc: Platform code cannot depend on Agent orchestration.
             - pkg: github.com/cocofhu/grasp/internal/services
               desc: Platform code cannot depend on domain or application services.

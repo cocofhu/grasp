@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func main() {

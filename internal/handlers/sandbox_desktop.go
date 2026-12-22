@@ -9,8 +9,8 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/gateway"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 // ListMCPPresets handles GET /api/mcp-presets: the built-in MCP templates the

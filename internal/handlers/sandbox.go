@@ -24,7 +24,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 var errSandboxIDInvalid = apperr.New(http.StatusBadRequest, apperr.SandboxIDInvalid, "bad id", nil)

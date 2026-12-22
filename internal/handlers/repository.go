@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
-	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 )
 
 func (h *Handlers) repositoryUser(c *gin.Context) (string, bool) {

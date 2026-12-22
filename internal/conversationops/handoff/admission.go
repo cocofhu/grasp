@@ -7,7 +7,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 // Task ties one handoff prompt to the source that authorized its delivery.

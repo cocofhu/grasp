@@ -15,12 +15,12 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/runtime"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testing.T) {

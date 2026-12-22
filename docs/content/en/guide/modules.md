@@ -84,7 +84,7 @@ The `repositories` module stores Git repository settings. The `projects` module 
 | `changes` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
 | `sandboxops/archive` | Stores compressed workspace archives locally or in an S3-compatible bucket for sandbox recovery |
 
-The Runner client lives in `internal/gateway`.
+The Runner client lives in `plugins/sandbox/gateway`.
 
 | File | Role |
 | --- | --- |
@@ -126,7 +126,7 @@ The Runner client lives in `internal/gateway`.
 
 | Change | Where to put it |
 | --- | --- |
-| Add a coding tool | Add one description in `codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/runtime/api/SEAM.md) |
+| Add a coding tool | Add one description in `codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
 | Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
 | Add an @ reference source | Register the source in `plugins/reference/module.go` and `plugins/reference/web/source/index.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | Add a feature-level plugin | Give the feature a directory and `plugin.yaml` under `plugins/`, update `profiles/full.yaml`, and regenerate the registries. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |

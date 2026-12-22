@@ -3,5 +3,8 @@ version: 1.0.0
 description: Project sandboxes, allocations and recovery.
 server: true
 exports: [sandbox]
-requires: [storage]
-schemas: [internal/sandbox]
+requires: [storage, identity, conversation, agent, projects, mcp]
+public: [records/api, records/api/record, records/api/storage, manager, manager/archive, manager/resident, gateway, runtime]
+coreModules: [artifact, changes]
+platform: [link, internal/clicatalog, internal/codehosting, internal/codehosting/api, internal/codexoauth, internal/config, internal/envauth, internal/models, internal/shutdown, internal/textutil, internal/worktree]
+schemas: [plugins/sandbox/records]

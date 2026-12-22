@@ -54,7 +54,7 @@ npx vitest run src/locales/localeGuard.test.ts
 ## 沙箱和英文审阅
 
 - 从 `sandbox-gateway/sandbox/` 运行 `go test ./internal/i18n`，验证双语键、`fmt` 格式符的顺序及类型，以及目录外的中文守卫。缺省语言是中文，`GRASP_AGENT_LANGUAGE=en` 选择英文。目录随服务端发布的运行时包分发。
-- 从 `server/` 运行 `go test ./plugins/agent/catalog/internal/app ./plugins/agent/onboarding/... -run 'TestOnboarding'` 和 `go test ./internal/sandbox -run 'TestEnglishPlatformAssetsMirrorChinese|TestEnglishConfigHomeUsesEnglishAssets'`。Web 的 `localeGuard` 另检查双语键、英文例外名单和每个登记错误码的翻译。
+- 从 `server/` 运行 `go test ./plugins/agent/catalog/internal/app ./plugins/agent/onboarding/... -run 'TestOnboarding'` 和 `go test ./plugins/sandbox/records -run 'TestEnglishPlatformAssetsMirrorChinese|TestEnglishConfigHomeUsesEnglishAssets'`。Web 的 `localeGuard` 另检查双语键、英文例外名单和每个登记错误码的翻译。
 - 在 PR 中列出英文改动和对应中文来源，标明「英文待审」。熟悉 Agent 行为的审阅人应对照实际工具 schema、会话授权和助手说明，核对必填与可选字段、调用顺序、何时等待用户、成功与失败的路由，以及工作分支与目标分支的方向。记录人工审阅结论后再合并。
 
 ## 何时可以删除历史中文匹配

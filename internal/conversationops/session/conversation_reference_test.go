@@ -23,9 +23,9 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 
-	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/repositories/repositorytest"
+	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/repositorytest"
 )
 
 func seedConversationMessages(t *testing.T, db *gorm.DB, sessionID string, at time.Time, rows ...conversationschema.ConversationMessage) {

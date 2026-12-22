@@ -17,8 +17,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.PreviewBinding) {

@@ -3,12 +3,12 @@
   "context": "平台通用",
   "summary": "Git 仓库目录",
   "paths": [
-    "internal/repositories",
-    "internal/repositories/api",
-    "internal/repositories/internal/app",
-    "internal/repositories/internal/fixture",
-    "internal/repositories/internal/store",
-    "internal/repositories/schema"
+    "plugins/projects/repositories",
+    "plugins/projects/repositories/api",
+    "plugins/projects/repositories/internal/app",
+    "plugins/projects/repositories/internal/fixture",
+    "plugins/projects/repositories/internal/store",
+    "plugins/projects/repositories/schema"
   ],
   "routes": [
     "/api/repositories"

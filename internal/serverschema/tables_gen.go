@@ -3,52 +3,52 @@
 package serverschema
 
 import (
-	credentialschema "github.com/cocofhu/grasp/internal/credential/schema"
-	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
-	projectsschema "github.com/cocofhu/grasp/internal/projects/schema"
-	repositoriesschema "github.com/cocofhu/grasp/internal/repositories/schema"
-	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
-	shareschema "github.com/cocofhu/grasp/internal/share/schema"
-	modelconfigschema "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
-	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
-	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
-	queueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
-	recordsschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	accountsschema "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
-	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
-	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	usageschema "github.com/cocofhu/grasp/plugins/identity/usage/schema"
-	workspace_changesschema "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
+	schema4 "github.com/cocofhu/grasp/internal/credential/schema"
+	schema13 "github.com/cocofhu/grasp/internal/preview/schema"
+	schema5 "github.com/cocofhu/grasp/internal/share/schema"
+	schema9 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
+	schema14 "github.com/cocofhu/grasp/plugins/artifact/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	schema7 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	schema6 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	schema2 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
+	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
+	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	schema0 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
+	schema11 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
+	schema12 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	schema15 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 	"gorm.io/gorm"
 )
 
 func Tables() []any {
 	var tables []any
-	tables = append(tables, usageschema.Tables()...)
-	tables = append(tables, installationschema.Tables()...)
-	tables = append(tables, accountsschema.Tables()...)
-	tables = append(tables, auditschema.Tables()...)
-	tables = append(tables, credentialschema.Tables()...)
-	tables = append(tables, shareschema.Tables()...)
-	tables = append(tables, recordsschema.Tables()...)
-	tables = append(tables, queueschema.Tables()...)
-	tables = append(tables, notificationschema.Tables()...)
-	tables = append(tables, modelconfigschema.Tables()...)
-	tables = append(tables, repositoriesschema.Tables()...)
-	tables = append(tables, projectsschema.Tables()...)
-	tables = append(tables, sandboxschema.Tables()...)
-	tables = append(tables, previewschema.Tables()...)
-	tables = append(tables, artifactschema.Tables()...)
-	tables = append(tables, workspace_changesschema.Tables()...)
+	tables = append(tables, schema0.Tables()...)
+	tables = append(tables, schema1.Tables()...)
+	tables = append(tables, schema2.Tables()...)
+	tables = append(tables, schema3.Tables()...)
+	tables = append(tables, schema4.Tables()...)
+	tables = append(tables, schema5.Tables()...)
+	tables = append(tables, schema6.Tables()...)
+	tables = append(tables, schema7.Tables()...)
+	tables = append(tables, schema8.Tables()...)
+	tables = append(tables, schema9.Tables()...)
+	tables = append(tables, schema10.Tables()...)
+	tables = append(tables, schema11.Tables()...)
+	tables = append(tables, schema12.Tables()...)
+	tables = append(tables, schema13.Tables()...)
+	tables = append(tables, schema14.Tables()...)
+	tables = append(tables, schema15.Tables()...)
 	return tables
 }
 func SeedInstallation(db *gorm.DB) error {
-	if err := installationschema.SeedInstallation(db); err != nil {
+	if err := schema1.SeedInstallation(db); err != nil {
 		return err
 	}
-	if err := accountsschema.SeedInstallation(db); err != nil {
+	if err := schema2.SeedInstallation(db); err != nil {
 		return err
 	}
 	return nil
 }
-func TenantID(db *gorm.DB) (string, error) { return accountsschema.TenantID(db) }
+func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }

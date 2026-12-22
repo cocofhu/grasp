@@ -14,7 +14,7 @@ The GitHub provider also reads issues, pull requests, and Discussions.
 | Definition | `internal/codehosting/api` | Provider names, registry, credential and reference contracts |
 | GitHub provider | `internal/codehosting/provider/github` | GitHub account and repository catalog entries, REST/GraphQL reference client |
 | GitLab provider | `internal/codehosting/provider/gitlab` | GitLab repository catalog entries |
-| Credential and runtime consumers | `internal/credential`, `internal/runtime` | Validate the stored origin, select the existing token key, and apply the repository scope before handing credentials to the sandbox |
+| Credential and runtime consumers | `internal/credential`, `plugins/sandbox/runtime` | Validate the stored origin, select the existing token key, and apply the repository scope before handing credentials to the sandbox |
 | Reference consumer | `internal/conversationops/references/github.go` | Share one GitHub client across Issue, PR, and Discussion lookups. Pass reference credentials lazily within the current repository scope |
 
 `internal/codehosting/module.go` registers `github` and `gitlab` in

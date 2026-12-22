@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationops"
 	opsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/internal/projects/api"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 type records interface {

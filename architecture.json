@@ -11,23 +11,23 @@
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
     "internal/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
-    "internal/sandboxops/admission.go#Admission.Create",
-    "internal/sandboxops/admission.go#Admission.Reserve",
-    "internal/sandboxops/file_delivery.go#FileDelivery.CommitDelivery",
+    "plugins/sandbox/manager/admission.go#Admission.Create",
+    "plugins/sandbox/manager/admission.go#Admission.Reserve",
+    "plugins/sandbox/manager/file_delivery.go#FileDelivery.CommitDelivery",
     "internal/conversationops/session/records.go#Service.publishSession"
   ],
   "seams": {
     "agent-backends": {
-      "definition": "internal/runtime/api",
+      "definition": "plugins/sandbox/runtime/api",
       "providers": [
-        "internal/runtime/adapter/claudecode",
-        "internal/runtime/adapter/codebuddy",
-        "internal/runtime/adapter/codex",
-        "internal/runtime/adapter/cursor",
-        "internal/runtime/adapter/deepseekharness",
-        "internal/runtime/adapter/kimicode",
-        "internal/runtime/adapter/opencode",
-        "internal/runtime/adapter/trae"
+        "plugins/sandbox/runtime/adapter/claudecode",
+        "plugins/sandbox/runtime/adapter/codebuddy",
+        "plugins/sandbox/runtime/adapter/codex",
+        "plugins/sandbox/runtime/adapter/cursor",
+        "plugins/sandbox/runtime/adapter/deepseekharness",
+        "plugins/sandbox/runtime/adapter/kimicode",
+        "plugins/sandbox/runtime/adapter/opencode",
+        "plugins/sandbox/runtime/adapter/trae"
       ],
       "config": "acpBackend"
     },

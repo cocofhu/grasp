@@ -12,7 +12,7 @@ import (
 
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/repositories"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 
 func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {

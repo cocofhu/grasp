@@ -3,12 +3,12 @@
   "context": "沙箱与执行",
   "summary": "沙箱状态、容量、绑定与日志",
   "paths": [
-    "internal/sandbox",
-    "internal/sandbox/api",
-    "internal/sandbox/api/record",
-    "internal/sandbox/api/storage",
-    "internal/sandbox/internal/store",
-    "internal/sandbox/schema"
+    "plugins/sandbox/records",
+    "plugins/sandbox/records/api",
+    "plugins/sandbox/records/api/record",
+    "plugins/sandbox/records/api/storage",
+    "plugins/sandbox/records/internal/store",
+    "plugins/sandbox/records/schema"
   ],
   "routes": [
     "/api/sandboxes",

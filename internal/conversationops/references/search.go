@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 
-	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 // SearchReferences lists @ candidates for session id. Sessions are the

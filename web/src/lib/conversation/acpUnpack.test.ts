@@ -34,7 +34,7 @@ describe('acpUnpack', () => {
   })
 
   it('names the attachments of a steer exactly as the server does', async () => {
-    // Shared with server/internal/sandbox/steer_timeline_test.go (models.SteerText).
+    // Shared with server/plugins/sandbox/records/steer_timeline_test.go (models.SteerText).
     expect(steerTextCases.length).toBeGreaterThan(0)
     const previous = i18n.global.locale.value
     for (const locale of ['zh-CN', 'en'] as const) i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))

@@ -6,5 +6,6 @@ exports: [projects]
 requires: [storage]
 tools:
   - {name: workspace_create, group: collaboration}
-schemas: [internal/repositories, internal/projects]
-platform: [plugins/mcp/api]
+schemas: [plugins/projects/repositories, plugins/projects/workspaces]
+public: [workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef]
+platform: [plugins/mcp/api, internal/codehosting, internal/codehosting/api, internal/config, internal/envauth, internal/worktree]

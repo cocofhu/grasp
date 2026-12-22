@@ -3,9 +3,9 @@
   "context": "沙箱与执行",
   "summary": "共用沙箱生命周期的编排与接线",
   "paths": [
-    "internal/sandboxops",
-    "internal/sandboxops/archive",
-    "internal/sandboxops/resident"
+    "plugins/sandbox/manager",
+    "plugins/sandbox/manager/archive",
+    "plugins/sandbox/manager/resident"
   ],
   "tables": [],
   "deps": [

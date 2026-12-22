@@ -99,7 +99,7 @@ go vet ./...
 go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
 go test ./...
 ./server/scripts/cover-check-server.sh 90
-go test ./internal/runtime/ -count=1 -run 'TestRunAgent|TestReact'
+go test ./plugins/sandbox/runtime/ -count=1 -run 'TestRunAgent|TestReact'
 ```
 
 The schema snapshot uses a fresh SQLite database and disposable MySQL and

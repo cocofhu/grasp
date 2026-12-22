@@ -177,7 +177,7 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)
 	}
 	if core, local := strings.CutPrefix(importPath, coreImportPrefix); external && local {
-		if slices.Contains(plugins[name].Platform, core) && slices.Contains(m.Modules["platform"].Paths, core) {
+		if slices.Contains(plugins[name].Platform, core) && (slices.Contains(m.Modules["platform"].Paths, core) || core == "link") {
 			return ""
 		}
 		if slices.Contains(pluginPlatformPackages, core) {

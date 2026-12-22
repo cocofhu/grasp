@@ -6,8 +6,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 )
 
 // RepositoryLifecycle serializes catalog deletion with new workspace references.

@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/repositories"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 
 func serviceTierFixture(t *testing.T) *Service {

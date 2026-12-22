@@ -1,0 +1,184 @@
+package resident
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/internal/models"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+)
+
+func TestInterruptedFileResumePreservesStoppedGuest(t *testing.T) {
+	t.Run("cold", func(t *testing.T) {
+		checkInterruptedFileResume(t, models.SandboxObservationStopped, false)
+	})
+	t.Run("retained with missing archive", func(t *testing.T) {
+		checkInterruptedFileResume(t, models.SandboxObservationExited, true)
+	})
+}
+
+func checkInterruptedFileResume(t *testing.T, status models.SandboxObservationStatus, retained bool) {
+	t.Helper()
+	ctx := t.Context()
+	f := newStopFixture(t)
+	f.stop(t)
+	row := f.recovery(t)
+	key := row.RecoveryPoints[0].Key
+	if err := sandboxrecords.NewRecords(f.db).ReserveRecovery(row.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.fg.SetStatus(row.Name, string(status))
+	f.fg.OnStop = func() { t.Error("resume reconciliation attempted to release the retained guest") }
+	f.fg.OnConfirmStop = f.fg.OnStop
+	var starts atomic.Int32
+	f.fg.OnStart = func(gateway.GWStartOptions) { starts.Add(1) }
+
+	if retained {
+		f.fg.NoFileStop = true
+		if err := f.store.Delete(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.sbx.RetryRecoveryCleanup(ctx)
+	if c, err := f.sbx.Capacity(); err != nil || c.Used != 0 || f.recovery(t).Status != models.SandboxStatusStopped {
+		t.Fatal("inactive guest kept a resume reservation")
+	}
+	if retained {
+		if err := f.sbx.Wake(ctx, row.ID); err == nil || starts.Load() != 0 {
+			t.Fatal("started a guest without a verified archive")
+		}
+		if _, err := f.store.Put(ctx, key, strings.NewReader(f.exec.archive)); err != nil {
+			t.Fatal(err)
+		}
+		expectInstalledWorkspace(t)
+	}
+	if err := f.sbx.Wake(ctx, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	fresh := f.recovery(t)
+	if fresh.Status != models.SandboxStatusRunning || fresh.Name != row.Name || starts.Load() != 1 ||
+		len(fresh.RecoveryPoints) != 1 || fresh.RecoveryPoints[0].Key != key {
+		t.Fatal("retry did not preserve the guest and its recovery point")
+	}
+	if !retained && len(f.exec.restoredArchives()) != 1 {
+		t.Fatal("cold retry did not restore the archived workspace")
+	}
+}
+
+func expectInstalledWorkspace(t *testing.T) {
+	t.Helper()
+	// The prior resume published its receipt before the process exited.
+	// The retained workspace can now have edits newer than the archive.
+	var checked atomic.Bool
+	t.Cleanup(func() {
+		if !checked.Load() {
+			t.Error("retry skipped the restore receipt")
+		}
+	})
+	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+		if strings.Contains(command, "'prepare'") {
+			checked.Store(true)
+			return []byte("installed"), nil
+		}
+		if strings.Contains(command, "-xzf") {
+			t.Error("replaced an already restored workspace")
+		}
+		return nil, nil
+	}))
+}
+
+func TestSandboxResumeKeepsInterruptedSaveOnTheOriginalGuest(t *testing.T) {
+	f := newStopFixture(t)
+	f.stop(t)
+	row := f.recovery(t)
+	f.fg.SetStatus(row.Name, string(models.SandboxObservationRunning))
+	if err := f.db.Model(row).Updates(map[string]any{
+		"status": models.SandboxStatusSaving, "recovery_phase": models.SandboxRecoveryPhaseArchiving,
+		"error": "interrupted archive",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	guest, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
+	if err != nil || !warm || guest == nil || guest.Password != row.Token {
+		t.Fatalf("original guest not restored: attached=%t warm=%t err=%v", guest != nil, warm, err)
+	}
+	saved := f.recovery(t)
+	if saved.Status != models.SandboxStatusRunning || saved.Error != "" || saved.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		t.Fatalf("unexpected row after reattaching: status=%q phase=%q error=%q", saved.Status, saved.RecoveryPhase, saved.Error)
+	}
+	if len(saved.RecoveryPoints) != 1 || saved.RecoveryPoints[0].Key != row.RecoveryPoints[0].Key || len(f.exec.restoredArchives()) != 0 {
+		t.Fatal("reconnecting replaced the original guest or its recorded backup")
+	}
+	if err := f.sbx.Wake(t.Context(), row.ID); err != nil {
+		t.Fatalf("interrupted save blocked project readers: %v", err)
+	}
+}
+
+func TestFailedArchiveReopensProjectWithoutReleasingGuest(t *testing.T) {
+	f := newStopFixture(t)
+	f.stop(t)
+	f.resume(t)
+	row := f.recovery(t)
+	f.fg.OnStop = func() { t.Error("failed archive triggered a stop") }
+	f.fg.OnConfirmStop = f.fg.OnStop
+	f.exec.failTar = true
+	if err := f.sbx.Stop(t.Context(), row.ID); err == nil {
+		t.Fatal("archive failure was ignored")
+	}
+	if err := f.sbx.Wake(t.Context(), row.ID); err != nil {
+		t.Fatalf("failed archive blocked project readers: %v", err)
+	}
+	saved := f.recovery(t)
+	point, ok := residentRecord(saved).LatestRecoveryPoint()
+	if !ok || point.Key != row.RecoveryPoints[0].Key || saved.Error == "" || len(f.exec.restoredArchives()) != 1 {
+		t.Fatal("failed archive replaced the live guest, lost its previous point or hid the error")
+	}
+}
+
+func TestWakeAfterProviderPausedDuringArchive(t *testing.T) {
+	f := newStopFixture(t)
+	ctx := t.Context()
+	f.fg.Driver = gateway.DriverE2B
+	f.fg.OnStop = func() { t.Error("wake requested another snapshot") }
+	row := f.recovery(t)
+	records := sandboxrecords.NewRecords(f.db)
+	if err := records.AcquireWorkspace(ctx, row.ID, "save", true, workspaceLease); err != nil {
+		t.Fatal(err)
+	}
+	if err := records.BeginSave(row.ID, "save", models.SandboxRecoveryKindSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := records.ReleaseWorkspace(ctx, row.ID, "save"); err != nil {
+		t.Fatal(err)
+	}
+	f.fg.SetStatus(row.Name, string(models.SandboxObservationStopped))
+	if err := f.sbx.Wake(ctx, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if saved := f.recovery(t); saved.Status != models.SandboxStatusRunning || saved.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		t.Fatal("archive phase survived a provider resume")
+	}
+}
+
+func TestSandboxResumeReportsGoneWithoutStartingOrChangingTheRow(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.recovery(t)
+	f.fg.SetStatus(row.Name, string(models.SandboxObservationNotFound))
+	guest, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
+	if !errors.Is(err, sandboxapi.ErrConversationSandboxGone) || warm || guest != nil {
+		t.Fatalf("missing guest result: attached=%t warm=%t err=%v", guest != nil, warm, err)
+	}
+	saved := f.recovery(t)
+	if saved.Status != row.Status || saved.RecoveryPhase != row.RecoveryPhase || saved.Error != row.Error {
+		t.Fatalf("missing guest changed the row: status=%q phase=%q error=%q", saved.Status, saved.RecoveryPhase, saved.Error)
+	}
+	if observed, err := f.sbx.Manager().ProbeStatus(context.Background(), row.Name); err != nil || observed != string(models.SandboxObservationNotFound) {
+		t.Fatalf("missing guest was started: observed=%q err=%v", observed, err)
+	}
+}

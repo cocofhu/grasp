@@ -3,10 +3,10 @@
   "context": "会话与消息",
   "summary": "项目、工作区与多仓库工作树",
   "paths": [
-    "internal/projects",
-    "internal/projects/api",
-    "internal/projects/internal/store",
-    "internal/projects/schema"
+    "plugins/projects/workspaces",
+    "plugins/projects/workspaces/api",
+    "plugins/projects/workspaces/internal/store",
+    "plugins/projects/workspaces/schema"
   ],
   "routes": [
     "/api/projects"

@@ -422,7 +422,7 @@ func moduleAPIWidths(root string, pkgs []*packages.Package) []finding {
 		}
 		directory := path.Dir(within(root, pkg.GoFiles[0]))
 		parts := strings.Split(directory, "/")
-		if len(parts) != 3 || parts[0] != "internal" || parts[2] != "api" {
+		if len(parts) < 3 || (parts[0] != "internal" && parts[0] != "plugins") || path.Base(directory) != "api" {
 			continue
 		}
 		count := 0

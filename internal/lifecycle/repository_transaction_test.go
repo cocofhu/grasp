@@ -13,10 +13,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lifecycle"
-	"github.com/cocofhu/grasp/internal/projects"
-	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	"github.com/cocofhu/grasp/internal/repositories"
-	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
+	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 )
 
 func TestRepositoryRemovalRespectsPendingCheckouts(t *testing.T) {

@@ -18,8 +18,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
-	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	sandboxstorage "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxstorage "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 // Runtime resolves a preview against its current sandbox and reads authorized files.
