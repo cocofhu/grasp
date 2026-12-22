@@ -23,7 +23,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")

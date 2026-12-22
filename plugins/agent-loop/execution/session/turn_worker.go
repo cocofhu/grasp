@@ -15,14 +15,14 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is

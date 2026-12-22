@@ -5,7 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )

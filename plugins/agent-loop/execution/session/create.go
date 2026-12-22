@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
@@ -22,7 +22,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func conversationTitle(in conversationopsapi.CreateInput, agent string) string {

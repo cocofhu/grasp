@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
-	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )

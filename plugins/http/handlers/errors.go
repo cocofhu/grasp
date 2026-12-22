@@ -17,7 +17,7 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )

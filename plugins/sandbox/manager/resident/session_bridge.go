@@ -16,7 +16,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"

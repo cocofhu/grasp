@@ -3,7 +3,7 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 // SandboxLogByID prefers the running sandbox's logs, then reads its archive.

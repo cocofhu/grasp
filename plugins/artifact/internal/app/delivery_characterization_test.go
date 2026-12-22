@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 

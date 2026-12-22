@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 

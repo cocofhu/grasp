@@ -7,7 +7,7 @@ import (
 	"time"
 
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 

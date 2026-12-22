@@ -20,7 +20,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 

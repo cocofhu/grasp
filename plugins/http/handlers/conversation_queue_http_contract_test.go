@@ -12,7 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"

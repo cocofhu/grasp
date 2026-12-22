@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent/credentials"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )

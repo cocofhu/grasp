@@ -19,7 +19,7 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 

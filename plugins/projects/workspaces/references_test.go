@@ -15,7 +15,7 @@ import (
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	repositoryschema "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 

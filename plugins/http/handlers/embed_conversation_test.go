@@ -19,7 +19,7 @@ import (
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"

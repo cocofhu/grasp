@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )

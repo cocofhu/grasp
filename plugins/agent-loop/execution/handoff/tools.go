@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"

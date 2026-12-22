@@ -7,7 +7,7 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"

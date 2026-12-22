@@ -26,7 +26,7 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )

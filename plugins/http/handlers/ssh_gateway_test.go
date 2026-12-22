@@ -19,7 +19,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"

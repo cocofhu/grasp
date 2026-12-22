@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 

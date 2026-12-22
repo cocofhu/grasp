@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/agent/credentials"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 )

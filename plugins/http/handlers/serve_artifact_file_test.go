@@ -19,8 +19,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )

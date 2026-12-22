@@ -8,7 +8,7 @@ import (
 
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 func TestM4PreviewRegistryAndIssues(t *testing.T) {

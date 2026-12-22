@@ -5,7 +5,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 // Resolve the agent grant from the current session after a process restart.

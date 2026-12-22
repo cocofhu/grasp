@@ -3,7 +3,7 @@ package agentcatalogtest
 
 import (
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/agent/catalog"
+	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 )
 
 func New(root string) *agentcatalog.Service {

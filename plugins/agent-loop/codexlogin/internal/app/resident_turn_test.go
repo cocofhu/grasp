@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin/codexlogintest"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 

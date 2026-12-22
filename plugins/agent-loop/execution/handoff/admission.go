@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )

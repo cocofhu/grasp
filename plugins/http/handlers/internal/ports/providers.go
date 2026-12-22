@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 // Browser connects HTTP preview requests to a sandbox browser.

@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )

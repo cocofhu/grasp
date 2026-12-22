@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/agent/credentials"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	agentlifecycle "github.com/cocofhu/grasp/plugins/agent/lifecycle"

@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/http/artifacts"
+	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
 const artifactGroupingSession = "session"

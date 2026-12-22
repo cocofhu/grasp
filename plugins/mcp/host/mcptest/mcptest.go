@@ -5,7 +5,7 @@ package mcptest
 import (
 	"sync"
 
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 type scopes struct {

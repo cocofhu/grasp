@@ -26,7 +26,7 @@ import (
 	"github.com/cocofhu/grasp/internal/worktree"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	projectschema "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"

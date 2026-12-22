@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityschema "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )

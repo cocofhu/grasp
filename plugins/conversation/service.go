@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 

@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/http/artifacts"
+	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
 // Every resource URL is user-controlled, including file IDs, revision IDs

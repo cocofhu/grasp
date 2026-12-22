@@ -3,7 +3,7 @@ package mcptest
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 func TestGrantAndEnd(t *testing.T) {

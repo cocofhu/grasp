@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 // DesktopStatus proxies the sandbox desktop status.

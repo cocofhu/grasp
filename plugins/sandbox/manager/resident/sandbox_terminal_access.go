@@ -3,7 +3,7 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func (s *Service) loadTerminal(id uint) (sandboxops.TerminalTarget, error) {

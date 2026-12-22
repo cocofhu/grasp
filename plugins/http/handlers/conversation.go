@@ -16,7 +16,7 @@ import (
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 const conversationEmbedUserKey = "conversation_embed_user"

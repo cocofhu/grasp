@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/identitytest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"

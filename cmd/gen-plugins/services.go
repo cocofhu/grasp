@@ -53,10 +53,11 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 		}
 	}
 	var source strings.Builder
-	fmt.Fprintf(&source, "%spackage main\nimport (\n%q\n%q\n%q\n", generated, "context", "github.com/cocofhu/grasp/internal/config", "github.com/cocofhu/grasp/kernel/lifecycle")
+	fmt.Fprintf(&source, "%spackage main\nimport (\n%q\n", generated, "context")
 	if steps.Len() > 0 {
 		source.WriteString("\"errors\"\n")
 	}
+	source.WriteString("\n\"github.com/cocofhu/grasp/internal/config\"\n\"github.com/cocofhu/grasp/kernel/lifecycle\"\n")
 	fmt.Fprintf(&source, "%s)\ntype serviceInputs struct{\n%s}\ntype services struct{\n%s}\n", imports.String(), options.String(), fields.String())
 	source.WriteString("func openServices(ctx context.Context,cfg *config.Config,in serviceInputs)(services,lifecycle.Stop,error){\nvar out services\n")
 	fmt.Fprintf(&source, "closeAll,err:=lifecycle.Start(ctx,\n%s)\nif err!=nil{return services{},nil,err}\nreturn out,closeAll,nil\n}\n", steps.String())

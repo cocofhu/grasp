@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sessionstate"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 const raw = "starting"

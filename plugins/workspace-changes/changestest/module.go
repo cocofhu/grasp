@@ -3,7 +3,7 @@ package changestest
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/workspace-changes"
+	changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
 func NewModule(db *gorm.DB, lock func(*gorm.DB, string) error) *changes.Module {

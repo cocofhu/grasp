@@ -3,7 +3,7 @@ package ledgertest
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage"
+	tokenledger "github.com/cocofhu/grasp/plugins/identity/usage"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 )
 

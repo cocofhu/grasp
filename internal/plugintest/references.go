@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
 // capabilities are the core services behind the plugin capability slots.

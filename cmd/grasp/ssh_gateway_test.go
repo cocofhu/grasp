@@ -7,11 +7,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
-	"github.com/cocofhu/grasp/plugins/sandbox/ssh"
+	sshgateway "github.com/cocofhu/grasp/plugins/sandbox/ssh"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
