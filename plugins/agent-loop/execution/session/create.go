@@ -12,7 +12,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
@@ -107,6 +106,44 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	if err != nil {
 		return nil, err
 	}
+	if first == nil {
+		if loc.WorkspaceKind == models.WorkspaceIsolated {
+			return nil, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
+		}
+		if len(in.WorkspaceMode) == 0 {
+			in.WorkspaceMode = models.WorkspaceInherit
+		}
+		switch in.WorkspaceMode {
+		case models.WorkspaceInherit:
+		case models.WorkspaceIsolate:
+			if in.RequestID == "" {
+				return nil, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "workspace copy requires a request ID")
+			}
+			copyID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
+			// The display title may include a timestamp. A retry must reproduce
+			// the exact snapshot reservation even across a server restart.
+			name := strings.TrimSpace(in.Title)
+			if name == "" {
+				name = agent.Name
+			}
+			space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{RequestID: copyID, Name: truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest})
+			if err != nil {
+				return nil, err
+			}
+			if !space.Ready {
+				return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
+			}
+			in.SpaceID = space.ID
+			loc, err = s.resolveSessionLocation(ctx, user, in)
+			if err != nil {
+				return nil, err
+			}
+			row.Repos = loc.SpaceRepos
+		default:
+			return nil, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "unknown workspace mode")
+		}
+	}
+	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
 	row.CreateDigest = digest
 	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
 	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
@@ -173,8 +210,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput,
 	now := time.Now()
 	return &conversationapi.Session{
 		ID: conversationwire.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
-		AgentLanguage: string(lang.OrDefault(lang.Tag(agent.Language))),
-		Repos:         snaps, InitialModelID: route.ModelID, Status: models.ConversationStatusStarting, LastActiveAt: &now,
+		Repos: snaps, InitialModelID: route.ModelID, Status: models.ConversationStatusStarting, LastActiveAt: &now,
 		InitialConfigurationID: route.ConfigurationID, CurrentConfigurationID: route.ConfigurationID, AppliedConfigurationID: route.ConfigurationID,
 		CurrentModelID: route.ModelID, AppliedModelID: route.ModelID,
 		CurrentReasoningEffort: route.ReasoningEffort, AppliedReasoningEffort: route.ReasoningEffort,

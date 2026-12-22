@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
@@ -18,7 +17,6 @@ type ChatBinding struct {
 	CurrentConfigurationID                                     string
 	CurrentModelID, CurrentReasoningEffort, CurrentServiceTier string
 	ContextResetPending                                        string
-	Language                                                   lang.Tag
 	Running                                                    bool
 }
 

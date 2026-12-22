@@ -91,7 +91,7 @@ func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
 			if bound {
 				continue
 			}
-			h.SetActiveSession(id, grant, lang.EN)
+			h.SetActiveSession(id, grant)
 			if got := h.listedTools(id); len(got) != 0 {
 				t.Fatalf("disabled %s visible in %v", name, got)
 			}

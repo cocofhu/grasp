@@ -314,7 +314,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 		}
 	}
 	workspace := map[string]any{"name": "new"}
-	both := map[string]any{"agentName": source.AgentName, "prompt": "review", "workspace": workspace}
+	both := map[string]any{"agentName": source.AgentName, "prompt": "review", "workspaceMode": "isolated"}
 	handoff := map[string]any{"agentName": source.AgentName, "prompt": "review"}
 	setGrants(t, s, "agent_handoff")
 	deny(source.ToolToken, "workspace_create", workspace)
@@ -359,7 +359,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 	}
 }
 
-func TestCreateWorkspaceOnlyAndHandoffToExistingSpace(t *testing.T) {
+func TestCreateWorkspaceCannotSelectAnExistingHandoffTarget(t *testing.T) {
 	s, source := readySource(t)
 	gate := newGateChat(false)
 	s.SetChatterForTest(gate)
@@ -375,7 +375,7 @@ func TestCreateWorkspaceOnlyAndHandoffToExistingSpace(t *testing.T) {
 		t.Fatal("new workspace after retry")
 	}
 	for key, in := range f.calls {
-		if uuid.Validate(key) != nil || in.ParentID != source.SpaceID || in.Repos == nil || len(in.Repos) != 0 {
+		if uuid.Validate(key) != nil || in.SourceSpaceID != source.SpaceID || in.Repos == nil || len(in.Repos) != 0 {
 			t.Fatalf("incorrect checkout: %+v", in)
 		}
 	}
@@ -383,12 +383,14 @@ func TestCreateWorkspaceOnlyAndHandoffToExistingSpace(t *testing.T) {
 		t.Fatal("workspace_create sent a message")
 	}
 	setGrants(t, s, "agent_handoff")
-	out := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{
-		"agentName": source.AgentName, "prompt": strings.Repeat("ø", models.HandoffPromptLimit), "spaceId": space.SpaceID,
-	})
-	waitFor(t, "existing workspace turn", s.findQueue(out.TargetSessionID).Idle)
-	if row, err := s.Require(out.TargetSessionID, source.UserID); err != nil || row.SpaceID != space.SpaceID || len(f.calls) != 1 || gate.count() != 1 {
-		t.Fatalf("wrong workspace %v", err)
+	for _, extra := range []map[string]any{{"spaceId": space.SpaceID}, {"workspaceId": space.SpaceID}, {"workspaceMode": "existing"}, {"workspaceMode": ""}, {"workspaceMode": nil}, {"workspace": map[string]any{"name": "old"}}} {
+		extra["agentName"], extra["prompt"] = source.AgentName, "review"
+		if _, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", extra); err == nil {
+			t.Fatalf("accepted arbitrary target: %+v", extra)
+		}
+	}
+	if n, _ := counts(t, s.db); n != 1 || gate.count() != 0 {
+		t.Fatal("rejected target was admitted")
 	}
 }
 
@@ -399,7 +401,7 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	f := &partialSpace{Service: s.projects, calls: map[string]projectapi.SpaceInput{}}
 	s.projects = f
 	setGrants(t, s, "agent_handoff", "workspace_create")
-	args := map[string]any{"agentName": source.AgentName, "prompt": "review", "requestId": "combined", "workspace": map[string]any{"name": "feature"}}
+	args := map[string]any{"agentName": source.AgentName, "prompt": "review", "requestId": "combined", "workspaceMode": "isolated"}
 	blocked := runWorkspaceTool(t, s, source, "agent_handoff", args)
 	if blocked.Ready || blocked.SpaceID != "child" || blocked.TargetSessionID != "" {
 		t.Fatalf("premature admission %+v", blocked)
@@ -426,7 +428,7 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 		t.Fatalf("sessions=%d turns=%d workspaces=%d", n, gate.count(), len(f.calls))
 	}
 	for _, in := range f.calls {
-		if in.ParentID != source.SpaceID || in.Repos != nil {
+		if in.SourceSpaceID != source.SpaceID || in.Repos != nil {
 			t.Fatal("incorrect repository inheritance")
 		}
 	}
@@ -488,7 +490,7 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host.SetActiveSession(source.ID, &models.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}}, "")
+	host.SetActiveSession(source.ID, &models.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}})
 	var traces []any
 	host.SetAuditHook(func(_, _ string, args map[string]any, result string, _ bool) {
 		traces = append(traces, []any{args, result})
@@ -528,13 +530,13 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 		t.Fatalf("unexpected workspace response %+v", space)
 	}
 	const task = "private request to recipient"
-	args := map[string]any{"spaceId": space.SpaceID, "agentName": source.AgentName, "prompt": task}
+	args := map[string]any{"workspaceMode": "inherit", "agentName": source.AgentName, "prompt": task}
 	call("foreign", "agent_handoff", args, true)
 	if n, _ := counts(t, db); n != 1 {
 		t.Fatal("unauthorized RPC created a conversation")
 	}
 	got := call(source.ToolToken, "agent_handoff", args, false)
-	if !got.Ready || got.SpaceID != space.SpaceID || got.TargetSessionID == "" || call(source.ToolToken, "agent_handoff", args, false) != got {
+	if !got.Ready || got.SpaceID != source.SpaceID || got.TargetSessionID == "" || call(source.ToolToken, "agent_handoff", args, false) != got {
 		t.Fatalf("unexpected handoff result %+v", got)
 	}
 	waitFor(t, "receiving chat finished", s.findQueue(got.TargetSessionID).Idle)
@@ -585,7 +587,7 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 				waitFor(t, "direct delivered", s.findQueue(direct.TargetSessionID).Idle)
 				return seen, err
 			}
-			args := map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review in child", "workspace": map[string]any{"name": "Topic", "repos": []any{}}}
+			args := map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review in child", "workspaceMode": "isolated"}
 			result, err := tool.Execute(t.Context(), src.ID, src.ToolToken, "agent_handoff", args)
 			list, e := s.projects.List(t.Context(), src.UserID)
 			if e != nil || len(list) != 1 {
@@ -597,5 +599,74 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 				t.Fatal("the losing request created a child workspace")
 			}
 		})
+	}
+}
+
+func TestWorkspaceModeChain(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff", "workspace_create")
+	s.SetChatterForTest(newRestoreChat(false))
+	// Exercise real project, claim and session persistence. The gateway
+	// fixtures have no guest, so acknowledge the directory-only checkouts.
+	defer gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+		return []byte(`{"result":{}}`), nil
+	})()
+	wait := func(id string) *conversationapi.Session {
+		t.Helper()
+		var row *conversationapi.Session
+		waitFor(t, "session running", func() bool {
+			var err error
+			row, err = s.Load(id)
+			q := s.findQueue(id)
+			return err == nil && row.Status == models.ConversationStatusRunning && (q == nil || q.Idle())
+		})
+		return row
+	}
+	isolate := map[string]any{"agentName": "agentA", "requestId": "review", "prompt": "Review", "workspaceMode": "isolated"}
+	b := runWorkspaceTool(t, s, source, "agent_handoff", isolate)
+	if !b.Ready || b.TaskID == "" || b.TaskID != source.TaskID || b.SpaceID == source.SpaceID || b.WorkspaceKind != models.WorkspaceIsolated {
+		t.Fatal(b)
+	}
+	reviewer := wait(b.TargetSessionID)
+	if again := runWorkspaceTool(t, s, source, "agent_handoff", isolate); again != b {
+		t.Fatal(again, b)
+	}
+	qa := runWorkspaceTool(t, s, reviewer, "agent_handoff", map[string]any{"agentName": "agentA", "prompt": "QA"})
+	qaSession := wait(qa.TargetSessionID)
+	if qa.SpaceID != b.SpaceID || qa.WorkspaceKind != b.WorkspaceKind || qaSession.WorkDir != reviewer.WorkDir || qaSession.SandboxID != source.SandboxID {
+		t.Fatal(qa, b)
+	}
+	c := runWorkspaceTool(t, s, reviewer, "agent_handoff", isolate)
+	next := wait(c.TargetSessionID)
+	if next.SpaceID == reviewer.SpaceID || next.SpaceID == source.SpaceID || next.TaskID != source.TaskID || next.WorkspaceKind != models.WorkspaceIsolated {
+		t.Fatal(c)
+	}
+	for _, row := range []*conversationapi.Session{qaSession, reviewer} {
+		if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Restart(t.Context(), reviewer.ID, reviewer.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if reopened := wait(reviewer.ID); reopened.WorkDir != reviewer.WorkDir || reopened.SpaceID != reviewer.SpaceID {
+		t.Fatal("lost workspace on reopen")
+	}
+	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID, AgentName: source.AgentName, RequestID: "manual", WorkspaceMode: models.WorkspaceIsolate}
+	first, err := s.Create(t.Context(), source.UserID, manual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.Create(t.Context(), source.UserID, manual)
+	if err != nil || first.ID != again.ID {
+		t.Fatal("duplicate manual creation", err)
+	}
+	created := wait(first.ID)
+	if created.TaskID != source.TaskID || created.WorkspaceKind != models.WorkspaceIsolated || created.SpaceID == source.SpaceID {
+		t.Fatal("manual mode lost")
+	}
+	manual.SpaceID, manual.RequestID, manual.WorkspaceMode = b.SpaceID, "join", models.WorkspaceInherit
+	if _, err := s.Create(t.Context(), source.UserID, manual); err == nil {
+		t.Fatal("joined isolated target without handoff")
 	}
 }

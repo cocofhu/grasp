@@ -31,7 +31,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	}
 	const sessionID = "current"
 	token := mcp.NewToken()
-	hn.host.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview, models.ToolSetPreview}}, "")
+	hn.host.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview, models.ToolSetPreview}})
 	sb := sandboxschema.Sandbox{Name: "current-sandbox", ProjectID: "current-project", ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)

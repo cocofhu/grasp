@@ -88,7 +88,7 @@ type Config[T any] struct {
 	// Capacity caps pending items; 0 means DefaultCapacity.
 	Capacity int
 	// Language renders a failed turn's message in the error frame.
-	Language lang.Tag
+
 	// View exposes the client-visible fields of an item.
 	View func(T) ItemView
 	// Execute runs one turn. ctx is cancelled by Cancel; interrupted reports a
@@ -148,6 +148,7 @@ type Config[T any] struct {
 	ErrorExtra func(err error) map[string]any
 	// ExpectSnapshot seeds an optimistic writer with the rows read by recovery.
 	ExpectSnapshot func([]PendingTurn)
+	CheckSnapshot  func() (bool, error)
 	// Persist (optional) receives the unfinished turns, the active one first,
 	// whenever they change. A failed edit leaves the previous FIFO in place.
 	// Calls are serialized and may hold the state lock. Do not re-enter Session.
@@ -331,7 +332,7 @@ func (s *Session[T]) restore(items []T, stored []PendingTurn, claim bool) error 
 		return nil
 	}
 	s.mu.Lock()
-	if claim && (s.pumping || s.hasActive || len(s.queue) != 0) {
+	if claim && (s.hasActive || len(s.queue) != 0) {
 		s.mu.Unlock()
 		return ErrQueueReplaced
 	}
@@ -629,6 +630,27 @@ func (s *Session[T]) snapshotLocked() Snapshot {
 	return sn
 }
 
+// RefreshWaiting drops a superseded local copy of a capacity-blocked FIFO.
+// No execution owns a waiting queue. The next edit can claim the latest rows
+// using the usual conditional write, even while the old pump is sleeping.
+func (s *Session[T]) RefreshWaiting() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.CheckSnapshot == nil || s.hasActive || len(s.queue) == 0 || isResuming(s.queue[0]) {
+		return nil
+	}
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	current, err := s.cfg.CheckSnapshot()
+	if err != nil || current {
+		return err
+	}
+	s.cfg.ExpectSnapshot(nil)
+	s.queue = nil
+	s.revision++
+	return nil
+}
+
 // Ready reports no active turn and no pending items.
 func (s *Session[T]) Ready() bool {
 	s.mu.Lock()
@@ -859,7 +881,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	terminalEvent := EventTurnDone
 	if err != nil && !wasCancel {
 		terminalEvent = EventError
-		terminal["message"] = prompts.Message(s.cfg.Language, err)
+		terminal["message"] = prompts.Message(lang.EN, err)
 	}
 	terminalFrame := s.frameLocked(terminalEvent, terminal)
 	terminalState := s.persistStateLocked()

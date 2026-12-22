@@ -19,7 +19,7 @@ var _ Records = sqliteRecords{}
 func (db sqliteRecords) CreateSession(record *api.SessionRecord) error {
 	row := api.Session{
 		ID: record.ID, UserID: record.UserID, Title: record.Title, AgentName: record.AgentName,
-		AgentLanguage: record.AgentLanguage, InitialModelID: record.InitialModelID, InitialConfigurationID: record.InitialConfigurationID,
+		InitialModelID: record.InitialModelID, InitialConfigurationID: record.InitialConfigurationID,
 		CurrentModelID: record.CurrentModelID, CurrentConfigurationID: record.CurrentConfigurationID,
 		CurrentReasoningEffort: record.ReasoningEffort, CurrentServiceTier: record.ServiceTier, ModelNotice: record.ModelNotice,
 		Repos: record.Repos, SandboxID: record.SandboxID, Status: models.ConversationStatus(record.Status), Error: record.Error,

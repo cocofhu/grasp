@@ -208,13 +208,6 @@
       "cannotDisplay": "Cannot display",
       "attachmentUnavailable": "Attachment unavailable"
     },
-    "agentLanguage": {
-      "label": "Agent language",
-      "agentHint": "New conversations use this language for tool instructions.",
-      "createHint": "Sets the language of the platform instructions this Agent receives. You can change it later in the Agent settings.",
-      "overridden": "These Agents use another language, and their own workspace files stay in it: {agents}",
-      "current": "Agent language: {language}"
-    },
     "steer": {
       "image": "{n} image",
       "images": "{n} images",

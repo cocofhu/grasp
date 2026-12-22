@@ -132,7 +132,7 @@ func TestOpenSSHClientExecForwardAndSFTP(t *testing.T) {
 	h.sbx.dialErr = errors.New("沙箱已停止")
 	h.sbx.mu.Unlock()
 	_, errOut, code = c.ssh("", "sbx-1@127.0.0.1", "hello")
-	if code != 1 || !strings.Contains(errOut, "grasp: 无法连接沙箱 1：沙箱已停止") {
+	if code != 1 || !strings.Contains(errOut, "grasp: Cannot connect to sandbox 1: 沙箱已停止") {
 		t.Fatalf("refusal: code=%d err=%q", code, errOut)
 	}
 	if _, _, code := c.ssh("", "nobody@127.0.0.1", "hello"); code != 255 {

@@ -17,7 +17,8 @@ These endpoints serve the signed-in Grasp client. Requests use the current accou
 | `POST /repositories` | Register a repository with `name` and `repoUrl`. Include `credentialId` if authentication is required. |
 | `GET /projects` | List this account’s projects and workspaces, newest project first. New accounts receive an empty list. |
 | `POST /projects` | Create a project and its default workspace. Repositories are optional. |
-| `POST /projects/{projectId}/spaces` | Prepare a child workspace. Check each repository and the `ready` flag. |
+| `POST /projects/{projectId}/spaces` | Create a task and its default workspace. Check the returned `taskId`, `id` and `ready`. |
+| `PATCH /projects/{projectId}/icon` | Update the project icon with `type`, `name` and `color`. Use `preset`, `icon` or `image`. Images are PNG data URLs up to 128 × 128. |
 | `PATCH /projects/{projectId}/setup` | Use `repositoryId` to select a repository in this project and set its initialization `script`. An empty script disables future runs. |
 
 To select a repository for a new project, call `GET /api/repositories` and use the selected repository’s `id` as `repositoryId` in `repos`. This example shows the request body for `POST /api/projects`. Substitute the real repository ID and generate a fresh `requestId` for each new project.
@@ -32,27 +33,26 @@ To select a repository for a new project, call `GET /api/repositories` and use t
 }
 ```
 
-The response’s `id` is the new `projectId`. Its `defaultSpaceId` is the `spaceId` of the default workspace. Use these two values when opening a chat there.
+The response contains a project `id` and the `defaultSpaceId` of its base directory. The first message for a new task uses a newly created task workspace.
 
 The following paths are relative to `/api/projects/{projectId}/spaces/{spaceId}`.
 
 | Request | Purpose |
 | --- | --- |
-| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. The default workspace accepts a branch correction or removal of all failed checkouts. Only child workspaces accept `baseRef`. Omit unchanged fields. An empty `branch` selects the remote default for the root or automatic branch naming for a child. Previously prepared worktrees stay intact. |
-| `POST /setup` | Retry failed setup for a child checkout using its `repositoryId`. Running and successful jobs are left alone. |
+| `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. The default workspace accepts a branch correction or removal of all failed checkouts. Only non-default workspaces accept `baseRef`. Omit unchanged fields. An empty `branch` selects the remote default for the root or automatic branch naming for other workspaces. Previously prepared worktrees stay intact. |
+| `POST /setup` | Retry failed setup for a worktree checkout using its `repositoryId`. Running and successful jobs are left alone. |
 | `POST /review` | Send `repositoryId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
 | `POST /merge` | Supply the same `repositoryId`, `targetId` and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
-| `PATCH /visibility` | Set `hidden` to hide a child workspace or show it again. |
-| `GET /removal-preview` | List all chats for the current workspace and descendants. Use each chat’s `spaceId` to review the removal scope. |
-| `POST /delete` | Remove worktrees and keep branches. By default, direct children move to the project root and chats become read-only. Opt in separately to `deleteChildren` and `deleteSessions`. |
+| `GET /removal-preview` | Inspect chats in the task or the selected isolated workspace. |
+| `POST /delete` | Remove a workspace and retain its Git branches. Set `deleteTask` to confirm removal of a task with all its workspaces. |
 
-With `deleteChildren: true`, include the current workspace ID and every descendant ID in `expectedSpaceIds`. With `deleteSessions: true`, list all affected chat IDs in `expectedSessionIds`. Send `[]` to confirm there are no chats. A missing confirmation list or a changed selection returns HTTP 409. Review the scope again before retrying.
+For `deleteTask: true`, send all workspace IDs in `expectedSpaceIds`. Chats become read-only unless `deleteSessions: true` is confirmed with `expectedSessionIds`. Review the selection again after HTTP 409.
 
-Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and child workspaces](/en/guide/workspaces/).
+Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and workspaces](/en/guide/workspaces/).
 
 ## Handoff and message delivery {#handoff}
 
-`POST /api/conversations` requires `projectId` and `agentName`. Omit `spaceId` to open an empty chat in the project’s default workspace. An authorized [MCP handoff](/en/help/grasp-tool/#handoff) opens a separate chat and queues its first message automatically. The following paths use the receiving chat’s ID and are relative to `/api/conversations/{id}`.
+`POST /api/conversations` takes `projectId` and `agentName`. Send a task’s default `spaceId` and `workspaceMode` to share it (`inherit`) or take an independent snapshot (`isolated`). Use `taskId` to group chats, `spaceId` to identify shared files and `workspaceKind` to label isolated copies.
 
 1. Every `POST /turns` request requires a UUID in `clientMessageId`, including inline steering. Use a new ID for each message and reuse the original ID and content when retrying. The queue returns a server-assigned `userMsgId` and the pending count `waiting`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
 2. `GET /messages` returns `messages` in chronological order and a `hasMore` flag. The default page contains up to 20 messages, with a maximum limit of 100. If `hasMore` is true, pass the first message ID as `cursor` to fetch earlier messages.

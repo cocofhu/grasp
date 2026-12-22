@@ -14,7 +14,7 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	token := grantScope(h, "child")
 	other := grantScope(h, "other")
 	args := map[string]any{"prompt": "private task"}
-	h.SetActiveSession("child", &models.AgentCapabilities{Tools: []string{"agent_handoff"}}, "")
+	h.SetActiveSession("child", &models.AgentCapabilities{Tools: []string{"agent_handoff"}})
 	if _, failed := h.runTool("child", token, "agent_handoff", args); !failed {
 		t.Fatal("unwired workspace service")
 	}
@@ -43,7 +43,7 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	if msg, failed := h.runTool("child", token, "agent_handoff", args); failed || msg != "started" || calls != 2 {
 		t.Fatalf("started handoff: %q, calls %d", msg, calls)
 	}
-	h.SetActiveSession("child", &models.AgentCapabilities{}, "")
+	h.SetActiveSession("child", &models.AgentCapabilities{})
 	if _, failed := h.runTool("child", token, "agent_handoff", args); !failed || calls != 2 {
 		t.Fatal("revoked grant reused")
 	}

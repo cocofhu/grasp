@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -17,7 +16,7 @@ func TestSteerAttachmentMetadataUsesTheDeliveredLocalRequest(t *testing.T) {
 		})},
 	}}
 	frame := json.RawMessage(`{"op":"event","opId":"turn","data":{"type":"user_steer","steerId":"local","text":"","imageURLs":["data:image/png;base64,AA=="],"steerAttachments":[{"ref":"bridge-override","mimeType":"image/png"}]}}`)
-	reply := NewReply(lang.EN)
+	reply := NewReply()
 	reply.Add(client.recordSteerAttachments(frame))
 	items := reply.SteerItems()
 	if len(items) != 1 || len(items[0].Attachments) != 1 {
@@ -30,7 +29,7 @@ func TestSteerAttachmentMetadataUsesTheDeliveredLocalRequest(t *testing.T) {
 	}
 
 	wrongTurn := json.RawMessage(strings.Replace(string(frame), `"opId":"turn"`, `"opId":"other"`, 1))
-	mismatched := NewReply(lang.EN)
+	mismatched := NewReply()
 	mismatched.Add(client.recordSteerAttachments(wrongTurn))
 	if result := mismatched.SteerItems(); len(result) != 1 || len(result[0].Attachments) != 0 {
 		t.Fatalf("wrong-turn event gained attachment metadata: %#v", result)

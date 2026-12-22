@@ -206,7 +206,11 @@ func TestProjectHTTPGuardsAndIdempotency(t *testing.T) {
 		t.Fatalf("expected only explicitly created projects, newest first: %+v", list)
 	}
 	request(t, r, "bob", "POST", "/projects/"+a.ID+"/spaces", api.SpaceInput{Name: "bad", RequestID: uuid.NewString()}, 404, nil)
-	request(t, r, "alice", "POST", "/projects/"+a.ID+"/spaces", api.SpaceInput{Name: "bad", ParentID: other.DefaultSpaceID, RequestID: uuid.NewString()}, 404, nil)
+	for _, key := range []string{"parentId", "sourceSpaceId"} {
+		request(t, r, "alice", "POST", "/projects/"+a.ID+"/spaces", map[string]any{"name": "bad", key: a.DefaultSpaceID, "requestId": uuid.NewString()}, 400, nil)
+	}
+	_, err := svc.CreateSpace(t.Context(), "alice", a.ID, api.SpaceInput{Name: "wrong project", SourceSpaceID: other.DefaultSpaceID, RequestID: uuid.NewString()})
+	status(t, err, 404)
 	request(t, r, "alice", "DELETE", "/projects/"+a.ID, nil, 404, nil)
 	request(t, r, "alice", "DELETE", "/projects/"+a.ID+"/spaces/"+a.DefaultSpaceID, nil, 404, nil)
 	in.Name = "other"
@@ -339,7 +343,18 @@ func (f *fixture) create(in api.SpaceInput) api.Space {
 		in.RequestID = uuid.NewString()
 	}
 	var sp api.Space
-	request(f.t, f.router, "alice", "POST", f.spaces(), in, 200, &sp)
+	if in.SourceSpaceID == "" {
+		request(f.t, f.router, "alice", "POST", f.spaces(), in, 200, &sp)
+	} else {
+		var err error
+		sp, err = f.service.CreateSpace(f.t.Context(), "alice", f.root.ID, in)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	if sp.TaskID == "" || sp.TaskID == sp.ID || (sp.SourceSpaceID != "") != in.Isolated {
+		f.t.Fatalf("new workspace outside project root: %+v", sp)
+	}
 	return sp
 }
 
@@ -354,7 +369,7 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	write(t, filepath.Join(web, "untracked"), "local")
 	write(t, filepath.Join(web, ".env"), "local")
 	f.git(filepath.Join(f.workspace, "api"), "branch", "test/coupon")
-	in := api.SpaceInput{Name: "QA", RequestID: uuid.NewString(), ParentID: f.root.DefaultSpaceID, Branch: "test/coupon",
+	in := api.SpaceInput{Name: "QA", RequestID: uuid.NewString(), Branch: "test/coupon",
 		Repos: []api.Pick{{RepositoryID: "web", BaseRef: "feature"}, {RepositoryID: "api", BaseRef: "release"}}}
 	child := f.create(in)
 	if child.Ready || !child.Repos[0].Ready || child.Repos[1].Error != "branchConflict" || !child.Repos[0].SkippedChanges || len(child.Repos[0].SkippedFiles) != 2 {
@@ -380,8 +395,10 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	in.Name = "changed"
 	request(t, f.router, "alice", "POST", f.spaces(), in, 409, nil)
 	in.RequestID = uuid.NewString()
-	in.ParentID = child.ID
-	request(t, f.router, "alice", "POST", f.spaces(), in, 409, nil)
+	request(t, f.router, "alice", "POST", f.spaces(), map[string]any{"name": in.Name, "requestId": in.RequestID, "parentId": child.ID}, 400, nil)
+	in.SourceSpaceID = child.ID
+	_, createErr := f.service.CreateSpace(ctx, "alice", f.root.ID, in)
+	status(t, createErr, 409)
 	retry := f.spaces() + "/" + child.ID + "/retry"
 	request(t, f.router, "alice", "POST", retry, api.RetryInput{Repos: []api.RetryPick{{RepositoryID: "web", Branch: new("different")}}}, 400, nil)
 	var ready api.Space
@@ -389,14 +406,14 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	if ready.ID != child.ID || !ready.Ready || ready.Repos[1].Branch != "new-test" || ready.Repos[1].BaseRef != "release" || ready.Repos[1].BaseSHA != child.Repos[1].BaseSHA || read(t, filepath.Join(created, "keep")) != "already edited" {
 		t.Fatalf("retry %+v", ready)
 	}
-	grand := f.create(api.SpaceInput{Name: "Nested", ParentID: child.ID, Branch: "check", Repos: []api.Pick{{RepositoryID: "web"}, {RepositoryID: "extra"}}})
-	if !grand.Ready || len(grand.Repos) != 2 || grand.Repos[1].RepositoryID != "extra" {
-		t.Fatalf("nested creation %+v", grand)
+	peer := f.create(api.SpaceInput{Name: "Peer", SourceSpaceID: child.ID, Branch: "check", Repos: []api.Pick{{RepositoryID: "web"}, {RepositoryID: "extra"}}})
+	if !peer.Ready || len(peer.Repos) != 2 || peer.Repos[1].RepositoryID != "extra" {
+		t.Fatalf("peer creation %+v", peer)
 	}
-	if strings.HasPrefix(f.path(grand.ID), f.path(child.ID)) {
-		t.Fatal("nested paths coupled to sidebar")
+	if strings.HasPrefix(f.path(peer.ID), f.path(child.ID)) {
+		t.Fatal("peer path nested in source workspace")
 	}
-	location, err := f.service.Resolve(ctx, "alice", f.root.ID, grand.ID)
+	location, err := f.service.Resolve(ctx, "alice", f.root.ID, peer.ID)
 	if err != nil || len(location.Repos) != 2 || len(location.SpaceRepos) != 2 {
 		t.Fatalf("location %+v %v", location, err)
 	}
@@ -416,7 +433,7 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	if got := f.git(f.path(child.ID, "web"), "status", "--porcelain"); !strings.Contains(got, "?? keep") {
 		t.Fatalf("lost local edits: %s", got)
 	}
-	if got := f.git(f.path(grand.ID, "extra"), "branch", "--show-current"); got != "check" {
+	if got := f.git(f.path(peer.ID, "extra"), "branch", "--show-current"); got != "check" {
 		t.Fatalf("branch %q", got)
 	}
 	if read(t, f.path(f.root.DefaultSpaceID, "web", "price.txt")) != "102\n" {
@@ -523,7 +540,7 @@ func TestEmptySpaceAndProjectScope(t *testing.T) {
 	if info, err := os.Stat(f.path(empty.ID)); err != nil || !info.IsDir() {
 		t.Fatalf("working directory %v %v", info, err)
 	}
-	child := f.create(api.SpaceInput{Name: "QA", ParentID: empty.ID, Branch: "test", Repos: []api.Pick{{RepositoryID: "web"}}})
+	child := f.create(api.SpaceInput{Name: "QA", SourceSpaceID: empty.ID, Branch: "test", Repos: []api.Pick{{RepositoryID: "web"}}})
 	if !child.Ready {
 		t.Fatalf("reintroduced repo: %+v", child)
 	}
@@ -683,7 +700,7 @@ func TestMissingCheckoutCannotBeClonedAgain(t *testing.T) {
 	if err := os.Rename(base, base+"-old"); err != nil {
 		t.Fatal(err)
 	}
-	child := f.create(api.SpaceInput{Name: "test", ParentID: empty.ID, Branch: "work", Repos: []api.Pick{{RepositoryID: "web"}}})
+	child := f.create(api.SpaceInput{Name: "test", SourceSpaceID: empty.ID, Branch: "work", Repos: []api.Pick{{RepositoryID: "web"}}})
 	if child.Ready || child.Repos[0].Error != "unsafeDirectory" {
 		t.Fatalf("missing checkout %+v", child)
 	}
@@ -715,7 +732,7 @@ func TestRestoredCopyDoesNotModifyOriginalAndChecksParentIdentity(t *testing.T) 
 		t.Fatal("restored worktree still points to original")
 	}
 	f.git(local, "switch", "-c", "unrelated")
-	nested := f.create(api.SpaceInput{Name: "nested", Branch: "nested", ParentID: work.ID})
+	nested := f.create(api.SpaceInput{Name: "nested", Branch: "nested", SourceSpaceID: work.ID})
 	if nested.Ready || nested.Repos[0].Error != "unsafeDirectory" {
 		t.Fatalf("accepted unexpected parent branch: %+v", nested)
 	}

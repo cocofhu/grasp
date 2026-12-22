@@ -4,6 +4,7 @@ import { api } from '@/lib/api/api'
 import type { SandboxView, Conversation } from '@/lib/api/apiTypes'
 
 const sessions = ref<Conversation[]>([])
+const avatarTarget = ref<Conversation | null>(null)
 const maxSandboxes = ref(15)
 const usedSandboxes = ref(0)
 const loaded = ref(false)
@@ -18,6 +19,7 @@ watch(() => user.value?.username, () => {
   inflight = null
   flightEdits = null
   sessions.value = []
+  avatarTarget.value = null
   error.value = ''
   loaded.value = loading.value = false
   usedSandboxes.value = 0
@@ -87,6 +89,20 @@ export function useConversations() {
     flightEdits?.set(s.id, s)
   }
 
+  // PATCH returns the saved record without live sandbox or queue details.
+  async function updatePresentation(id: string, changes: Parameters<typeof api.updateConversation>[1]) {
+    const owner = user.value?.username
+    const saved = await api.updateConversation(id, changes)
+    const row = sessions.value.find(s => s.id === id)
+    if (!row || owner !== user.value?.username) return
+    upsert({
+      ...row,
+      ...(changes.title !== undefined && { title: saved.title }),
+      ...(changes.avatar && { avatar: saved.avatar }),
+      updatedAt: saved.updatedAt,
+    })
+  }
+
   /** Publish only fields exposed by the session, never sandbox credentials or endpoints. */
   function updateSandbox(view: SandboxView, woke = false) {
     for (const row of sessions.value) {
@@ -112,5 +128,5 @@ export function useConversations() {
   const computing = computed(() => sessions.value.filter(isConversationComputing))
   const ended = computed(() => sessions.value.filter(isConversationEnded))
 
-  return { sessions, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
+  return { sessions, avatarTarget, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
 }

@@ -75,6 +75,9 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	arts := artifact.New(db, 0).Store
 	s := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
 	turn := artifactapi.Turn{SessionID: "conversation-session", TurnID: "human-1", SandboxID: 3}
+	if err := db.Create(&conversationschema.Conversation{ID: turn.SessionID}).Error; err != nil {
+		t.Fatal(err)
+	}
 	s.CurrentTurn = func(string) (artifactapi.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "conversation-session", nil

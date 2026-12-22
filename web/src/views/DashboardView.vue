@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import WorkspaceTag from '@/components/projects/WorkspaceTag.vue'
+import WorkspaceMode from '@/components/projects/WorkspaceMode.vue'
+import { isIsolated, useWorkspaceChoice } from '@/lib/conversation/workspaceChoice'
+import SessionAvatarIcon from '@/components/conversation/SessionAvatarIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '@/components/dashboard/HomeYumeCharacter.vue'
 import HomeProjectPicker from '@/components/dashboard/HomeProjectPicker.vue'
@@ -15,7 +19,6 @@ import ConversationModelSelect from '@/components/conversation/ConversationModel
 import ConversationLimitModal from '@/components/conversation/ConversationLimitModal.vue'
 import { useChatComposerDraft } from '@/lib/chat/useChatComposerDraft'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
-import { useBrandSettings } from '@/lib/composables/useBrandSettings'
 import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
 import { useConversationLauncher } from '@/lib/conversation/useConversationLauncher'
@@ -25,6 +28,7 @@ import { useProjects } from '@/lib/conversation/useProjects'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 const { projects, manager, home, selection, refresh, empty, error: projectError } = useProjects()
 const { active } = useConversations()
@@ -41,40 +45,86 @@ const {
   limitOpen,
   loading,
 } = launcher
-const { homeSubtitle } = useBrandSettings()
 const attentive = ref(false)
 const typingTick = ref(0)
 const cheerTick = ref(0)
-const space = computed(() => home.value?.spaces.find((s) => s.id === home.value?.defaultSpaceId))
+const { newRequestPending } = useSidebarNavigation()
+// Keep the active draft's original destination while leaving the dashboard.
+const targetId = ref('')
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.path !== '/dashboard') return
+    targetId.value = typeof route.query?.space === 'string' ? route.query.space : ''
+    if (route.query?.new === '1') newRequestPending.value = true
+  },
+  { immediate: true },
+)
+const target = computed(() =>
+  targetId.value ? projects.value.find((p) => p.spaces.some((s) => s.id === targetId.value)) : undefined,
+)
+const space = computed(() => {
+  const project = targetId.value ? target.value : home.value
+  return project?.spaces.find((s) => s.kind === 'default' && s.id === (targetId.value || project.defaultSpaceId))
+})
+const shared = computed(() => (targetId.value ? space.value : undefined))
+const workspaceName = computed(() => shared.value?.name)
+const workspacePrompt = computed(() =>
+  agentName.value ? t('projects.workspacePrompt', { name: agentName.value }) : t('projects.prompt'),
+)
+const ready = computed(() => !!space.value?.ready && !space.value.removalPending)
+watch(
+  () => target.value?.id,
+  (id) => {
+    if (id) selection.value = id
+  },
+  { immediate: true },
+)
+
+async function chooseProject(id: string) {
+  selection.value = id
+  if (targetId.value) await router.replace('/dashboard')
+  newRequestPending.value = true
+}
+async function chooseWorkspace() {
+  if (!home.value) return
+  await router.push('/dashboard')
+  newRequestPending.value = true
+}
 const scope = computed(() => ({
   agent: agentName.value,
   repositories: space.value?.repos?.map((repo) => repo.repositoryId) || [],
 }))
 const draft = useChatComposerDraft()
-const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + space.value.id : ''))
+// A new request and a chat in the primary workspace have different destinations.
+const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + targetId.value : ''))
+const { workspaceMode, clearWorkspaceMode } = useWorkspaceChoice(draftKey)
 const { capture, restore, restored, current } = useSessionDraft(draftKey, draft)
 const submission = computed(() => homeSubmissions.get(draftKey.value))
-watch(draftKey, () => {
-  const saved = submission.value
-  launcher.restoreAttempt(saved && saved.id === restored.value ? saved.attempt : undefined)
-}, { immediate: true })
+watch(
+  draftKey,
+  () => {
+    const saved = submission.value
+    launcher.restoreAttempt(saved && saved.id === restored.value ? saved.attempt : undefined)
+  },
+  { immediate: true },
+)
 // A different mount may own the request. Only clear the original version.
 watch(submission, (next, prior) => {
   if (!next && prior && restored.value === prior.id && current()) restore()
 })
-const { newRequestPending } = useSidebarNavigation()
 // The sidebar can be used before the project list and composer have mounted.
 watchPostEffect(() => {
   if (!newRequestPending.value) return
   const input = draft.textarea.value
-  if (!input && !empty.value && !projectError.value) return
+  if ((!input || !ready.value) && !empty.value && !projectError.value) return
   newRequestPending.value = false
-  if (empty.value) manager.value = { kind: 'project' }
+  if (empty.value && !route.query?.new) manager.value = { kind: 'project' }
   else input?.focus()
 })
 const canSubmit = computed(
   () =>
-    !!space.value?.ready &&
+    ready.value &&
     !creating.value &&
     !submission.value?.pending &&
     !!(draft.input.value.trim() || draft.attach.attachments.value.length || draft.mention.refs.value.length),
@@ -84,18 +134,34 @@ const counts = computed(() => {
   for (const row of active.value) if (row.projectId) map.set(row.projectId, (map.get(row.projectId) || 0) + 1)
   return map
 })
+const workspaceChats = computed(() =>
+  active.value.filter(
+    (row) => shared.value && row.taskId === shared.value.taskId && row.projectId === shared.value.projectId,
+  ),
+)
 let mounted = true
 async function submit() {
   if (!canSubmit.value || !space.value || draft.attach.blockSendIfOversized()) return
   const key = draftKey.value
   const previous = submission.value
-  const request: HomeSubmission = previous && previous.id === restored.value
-    ? { ...previous, pending: true, error: '' }
-    : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
+  const request: HomeSubmission =
+    previous && previous.id === restored.value
+      ? { ...previous, pending: true, error: '' }
+      : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
+  if (!targetId.value && !request.workspace) {
+    const label = request.snapshot.text.trim().split(/\r?\n/, 1)[0] || t('nav.dashboard')
+    request.workspace = { name: Array.from(label).slice(0, 32).join(''), requestId: newClientMessageId() }
+  }
   restored.value = request.id
   homeSubmissions.set(key, request)
   cheerTick.value++
-  const row = await launcher.start(space.value, request.snapshot, '', request)
+  const row = await launcher.start(
+    space.value,
+    request.snapshot,
+    '',
+    request,
+    shared.value ? workspaceMode.value : undefined,
+  )
   if (!current() || homeSubmissions.get(key) !== request) return
   if (!row) {
     homeSubmissions.set(key, { ...request, pending: false, error: error.value })
@@ -103,6 +169,7 @@ async function submit() {
   }
   if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
   homeSubmissions.delete(key)
+  clearWorkspaceMode(key)
   if (mounted && key === draftKey.value && restored.value === request.id) {
     restore()
     void router.push('/conversations/' + row.id)
@@ -110,7 +177,15 @@ async function submit() {
 }
 onMounted(() => {
   void refresh()
-  void launcher.load()
+  void launcher.load().then(async () => {
+    if (!mounted || submission.value?.attempt) return
+    const preset = route.query?.agent
+    if (typeof preset === 'string' && agents.value.some((a) => a.name === preset)) agentName.value = preset
+    else if (targetId.value) {
+      const prior = active.value.find((row) => row.spaceId === targetId.value)
+      if (prior) await launcher.preselect(prior)
+    }
+  })
 })
 onBeforeUnmount(() => {
   mounted = false
@@ -119,10 +194,32 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="fd-home scroll-area" data-testid="dashboard">
-    <div class="home-content">
-      <div class="mascot">
+    <div
+      class="home-content"
+      :class="{ 'in-workspace': shared && home, 'with-chats': shared && workspaceChats.length }"
+    >
+      <header v-if="shared && home" class="workspace-header">
+        <div class="workspace-intro">
+          <button
+            v-hover-ink
+            type="button"
+            class="project-back"
+            data-testid="home-independent"
+            :title="home.name"
+            @click="chooseWorkspace()"
+          >
+            <ProjectIcon :project-id="home.id" :draft="home.icon" :size="16" />
+            <span class="truncate">{{ home.name }}</span>
+          </button>
+          <h1 data-testid="home-workspace-name" :title="workspaceName">{{ workspaceName }}</h1>
+        </div>
+        <div class="workspace-yume">
+          <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
+        </div>
+      </header>
+      <div v-else class="mascot">
         <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
-        <h1>{{ homeSubtitle || t('pages.dashboard.heroSubtitle') }}</h1>
+        <h1>{{ home ? t('projects.newInProject', { name: home.name }) : t('projects.newTask') }}</h1>
       </div>
       <div v-if="empty" class="flex flex-col items-center gap-4 text-center">
         <p class="text-sm text-txt2">{{ t('projects.firstProject') }}</p>
@@ -136,13 +233,27 @@ onBeforeUnmount(() => {
           {{ t('projects.newProject') }}
         </AppButton>
       </div>
-      <div v-else-if="home" class="home-composer relative" @focusin="attentive = true" @focusout="attentive = false" @input="typingTick++">
+      <div
+        v-else-if="targetId && !target && projects.length"
+        class="flex flex-wrap items-center justify-center gap-3 text-sm"
+        role="alert"
+      >
+        {{ t('projects.missingSpace') }}
+        <AppButton variant="ghost" @click="chooseWorkspace()">{{ t('projects.backIndependent') }}</AppButton>
+      </div>
+      <div
+        v-else-if="home"
+        class="home-composer relative"
+        @focusin="attentive = true"
+        @focusout="attentive = false"
+        @input="typingTick++"
+      >
         <ChatComposer
           :draft="draft"
           :picks="[]"
           :scope="scope"
-          :placeholder="t('projects.prompt')"
-          :disabled="!space?.ready || creating"
+          :placeholder="shared ? workspacePrompt : t('projects.prompt')"
+          :disabled="!ready || creating"
           caret-picker
           test-prefix="home"
           pick-test-id="home-pick"
@@ -158,6 +269,7 @@ onBeforeUnmount(() => {
               :invalid="!!error && !agentName"
             />
             <ConversationModelSelect
+              :flat="!!shared"
               v-model="initialModelId"
               v-model:reasoning-effort="reasoningEffort"
               v-model:service-tier="serviceTier"
@@ -166,7 +278,13 @@ onBeforeUnmount(() => {
             />
           </template>
           <template #context>
-            <HomeProjectPicker :disabled="creating" :counts="counts" />
+            <WorkspaceMode
+              v-if="shared"
+              :key="draftKey"
+              v-model="workspaceMode"
+              :disabled="!ready || creating || !!submission?.pending"
+            />
+            <HomeProjectPicker v-if="!shared" :disabled="creating" :counts="counts" @select="chooseProject" />
           </template>
           <template #actions>
             <ComposerPrimaryAction
@@ -180,7 +298,10 @@ onBeforeUnmount(() => {
           </template>
         </ChatComposer>
       </div>
-      <div v-if="(!loading && !agents.length) || (space && !space.ready)" class="mt-2 flex items-center justify-between">
+      <div
+        v-if="(!loading && !agents.length) || (space && !space.ready)"
+        class="mt-2 flex items-center justify-between"
+      >
         <RouterLink v-if="!loading && !agents.length" to="/agents" class="text-xs text-accent-2">{{
           t('nav.agents')
         }}</RouterLink>
@@ -196,31 +317,49 @@ onBeforeUnmount(() => {
         {{ error || submission?.error || projectError }}
         <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>
-      <section v-if="projects.length" class="group-block">
+      <section v-if="shared && workspaceChats.length" class="group-block" data-testid="workspace-conversations">
+        <div class="section-title">
+          <h2>{{ t('projects.continueChat') }}</h2>
+        </div>
+        <div v-for="row in workspaceChats" :key="row.id" class="ws-continue existing-chat" v-hover-ink>
+          <RouterLink class="ws-open-chat" :to="'/conversations/' + row.id" :aria-describedby="'ws-agent-' + row.id">
+            <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" />
+            <Icon v-else name="chat" :size="16" class="shrink-0 text-txt3" />
+            <span class="truncate">{{ row.title || t('pages.conversation.untitled') }}</span>
+          </RouterLink>
+          <WorkspaceTag v-if="isIsolated(row)" :row="row" location="list" />
+          <span :id="'ws-agent-' + row.id" class="ws-agent ml-auto text-xs text-txt3">{{ row.agentName }}</span>
+          <Icon name="chevron-right" :size="14" class="shrink-0 text-txt3" />
+        </div>
+      </section>
+      <section v-if="projects.length > 1 && !shared" class="group-block">
         <div class="section-title">
           <h2>{{ t('projects.title') }}</h2>
-          <RouterLink class="more" to="/settings/repositories"
-            >{{ t('projects.manage') }}<Icon name="chevron-right" :size="13"
-          /></RouterLink>
+          <button
+            class="new-project"
+            data-testid="home-create-project"
+            :disabled="creating"
+            @click="manager = { kind: 'project' }"
+          >
+            <Icon name="plus" :size="15" />{{ t('projects.newProject') }}
+          </button>
+          <RouterLink class="more" to="/settings/repositories">
+            {{ t('projects.manage') }}<Icon name="chevron-right" :size="13" />
+          </RouterLink>
         </div>
-        <div class="project-cards">
+        <div class="project-list">
           <button
             v-for="project in projects"
             :key="project.id"
             :aria-pressed="project.id === home?.id"
             :disabled="creating"
-            data-testid="project-card"
-            @click="selection = project.id"
+            data-testid="home-project-row"
+            @click="chooseProject(project.id)"
           >
-            <span class="flex min-w-0 items-center gap-2">
-              <ProjectIcon />
-              <b class="truncate">{{ project.name }}</b>
-              <Icon v-if="project.id === home?.id" name="check" :size="14" class="ml-auto shrink-0 text-accent" />
-            </span>
+            <ProjectIcon :project-id="project.id" :draft="project.icon" :size="16" />
+            <span class="truncate" :title="project.name">{{ project.name }}</span>
+            <Icon v-if="project.id === home?.id" name="check" :size="15" class="shrink-0 text-accent-2" />
             <small>{{ t('projects.count', { count: counts.get(project.id) || 0 }) }}</small>
-          </button>
-          <button class="create" :disabled="creating" @click="manager = { kind: 'project' }">
-            <Icon name="plus" :size="16" />{{ t('projects.newProject') }}
           </button>
         </div>
       </section>
@@ -235,6 +374,46 @@ onBeforeUnmount(() => {
   </section>
 </template>
 <style scoped>
+.workspace-header,
+.project-back,
+.inspect,
+.existing-chat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-header {
+  margin: clamp(18px, 9vh, 90px) 0 22px;
+  min-width: 0;
+}
+.project-back {
+  max-width: 35%;
+  color: rgb(var(--c-txt2));
+}
+.workspace-header h1 {
+  font-size: 18px;
+  margin: 0;
+}
+.inspect {
+  font-size: 12px;
+  color: rgb(var(--c-txt3));
+  margin-left: auto;
+  flex-shrink: 0;
+  gap: 5px;
+}
+.inspect:hover,
+.project-back:hover {
+  color: rgb(var(--c-accent-2));
+}
+.existing-chat {
+  border-top: 1px solid rgb(var(--c-line));
+  padding: 14px 5px;
+  font-size: 14px;
+}
+.existing-chat:hover {
+  color: rgb(var(--c-accent-2));
+}
+
 .fd-home {
   overflow-y: auto;
   height: 100%;
@@ -287,6 +466,10 @@ onBeforeUnmount(() => {
   margin-top: calc(var(--yume-w) * -0.117);
 }
 h1 {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-weight: 650;
   font-size: 18px;
   letter-spacing: 0.025em;
@@ -308,63 +491,54 @@ h1 {
   font-weight: 650;
   letter-spacing: 0.035em;
 }
+.new-project,
 .more {
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-left: auto;
+  gap: 3px;
+  min-height: 32px;
 }
-.section-title button:hover {
+.new-project {
+  margin-left: auto;
+  margin-right: 8px;
+}
+.new-project:hover,
+.more:hover {
   color: rgb(var(--c-accent-2));
 }
-.project-cards {
+.project-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  column-gap: 32px;
 }
-.project-cards button {
+.project-list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   min-width: 0;
-  padding: 11px 13px;
-  display: grid;
-  gap: 6px;
+  padding: 0 8px;
+  min-height: 38px;
+  border-radius: 6px;
+  font-size: 13px;
   text-align: left;
-  border: 1px solid rgb(var(--c-line));
-  border-radius: 12px;
+}
+.project-list button:hover {
+  background: rgb(var(--c-txt) / 0.045);
+}
+.project-list button[aria-pressed='true'] {
+  font-weight: 600;
+}
+.project-list small {
+  flex: none;
+  margin-left: auto;
   font-size: 12px;
+  font-weight: normal;
   color: rgb(var(--c-txt3));
-  transition:
-    background 0.15s,
-    border-color 0.15s;
+  font-variant-numeric: tabular-nums;
 }
-.project-cards button:hover {
-  border-color: rgb(var(--c-accent) / 0.45);
-  background: rgb(var(--c-accent) / 0.025);
-}
-.project-cards button[aria-pressed='true'] {
-  border-color: rgb(var(--c-accent) / 0.55);
-  background: rgb(var(--c-accent) / 0.065);
-}
-.project-cards b {
-  color: rgb(var(--c-txt));
-  font-weight: 550;
-  font-size: 13px;
-}
-.project-cards small {
-  font-size: 11px;
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-.project-cards button.create {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-style: dashed;
-  font-size: 13px;
-}
-@media (max-width: 1020px) {
-  .project-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (pointer: coarse) {
+  .project-list button {
+    min-height: 44px;
   }
 }
 @media (max-height: 760px) {
@@ -390,22 +564,285 @@ h1 {
   .group-block {
     margin-top: 21px;
   }
-  .project-cards button {
-    padding: 10px;
-    gap: 5px;
-  }
 }
 @media (max-width: 700px) and (max-height: 640px) {
   .mascot {
-    --yume-w: 64px;
+    --yume-w: 52px;
     flex-direction: row;
     justify-content: center;
     gap: 6px;
     margin-bottom: 14px;
   }
+  .group-block {
+    margin-top: 6px;
+  }
   h1 {
     margin: 0;
     text-align: left;
   }
+}
+</style>
+
+<style>
+/* Only the composer for a conversation inside an existing workspace. */
+.fd-home:has(.in-workspace) {
+  container: workspace-page / size;
+}
+.fd-home .home-content.in-workspace {
+  --workspace-max: 768px;
+  --yume-w: 116px;
+  --yume-h: 96px;
+  width: min(100% - 64px, var(--workspace-max));
+  padding: clamp(24px, calc(42cqh - 130px), 350px) 0 76px;
+}
+.fd-home .home-content.in-workspace.with-chats {
+  padding-top: clamp(22px, calc(30cqh - 106px), 235px);
+}
+.in-workspace .workspace-header {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin: 0;
+  gap: 12px;
+  padding: 0 6px;
+}
+.in-workspace .workspace-intro {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 20px;
+}
+.in-workspace .workspace-header h1 {
+  display: block;
+  text-align: left;
+  font-size: clamp(23px, 4cqw, 28px);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.35;
+  margin: 5px 0 0;
+  text-overflow: ellipsis;
+}
+.in-workspace .project-back {
+  --hover-ink-color: rgb(var(--c-txt) / 0.05);
+  color: light-dark(#666c77, #a3a7b4);
+  border-radius: 8px;
+  font-weight: 450;
+  gap: 6px;
+  line-height: 20px;
+  min-height: 30px;
+  padding: 4px 7px;
+}
+.in-workspace .project-back {
+  margin-left: -7px;
+  max-width: 100%;
+  font-size: 13px;
+}
+.in-workspace .project-back:hover {
+  color: rgb(var(--c-txt));
+}
+.in-workspace .workspace-yume {
+  height: calc(var(--yume-w) * 0.558);
+  margin-right: 18px;
+  overflow: clip;
+  flex: 0 0 auto;
+}
+.in-workspace .workspace-yume .home-yume__svg {
+  margin-top: calc(var(--yume-w) * -0.13);
+}
+.in-workspace .workspace-yume .home-yume {
+  filter: none;
+}
+.in-workspace .workspace-yume .c-shadow {
+  display: none;
+}
+.in-workspace .home-composer .chat-composer {
+  border: 1px solid light-dark(#dfe1e6, #3d404b);
+  border-radius: 20px;
+  box-shadow:
+    0 2px 5px rgb(17 24 39/0.035),
+    0 10px 32px -10px rgb(17 24 39/0.09);
+}
+.in-workspace .home-composer .chat-composer:focus-within {
+  border-color: light-dark(#bdc2ce, #696f80);
+  box-shadow:
+    0 2px 5px rgb(17 24 39/0.04),
+    0 11px 32px -9px rgb(17 24 39/0.12);
+}
+.in-workspace .home-composer .chat-input {
+  font-size: 15px;
+  line-height: 1.62;
+  min-height: clamp(86px, 14cqh, 108px);
+  padding-inline: 2px;
+}
+.in-workspace .home-composer .chat-input::placeholder {
+  color: light-dark(#828793, #999ca8);
+}
+.in-workspace .home-composer .chat-toolbar {
+  gap: 5px;
+  padding: 4px 11px 10px;
+  flex-wrap: nowrap;
+}
+.in-workspace .home-composer .composer-tools {
+  flex: 1 1 auto;
+  gap: 3px;
+}
+.in-workspace .home-composer .composer-tools .conversation-picker {
+  min-width: 0;
+}
+.in-workspace .home-composer .composer-tools .conversation-picker__trigger {
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  padding-inline: 6px;
+  color: rgb(var(--c-txt2));
+  min-height: 34px;
+}
+.in-workspace .home-composer .composer-tools .conversation-picker__trigger:not(:disabled):hover,
+.in-workspace .home-composer .composer-tools .conversation-picker--open .conversation-picker__trigger {
+  background: rgb(var(--c-txt) / 0.05);
+  color: rgb(var(--c-txt));
+}
+.in-workspace .home-composer .composer-tools .conversation-picker__trigger--invalid {
+  border-color: rgb(var(--c-err) / 0.65);
+}
+.in-workspace .home-composer .composer-tools .conversation-agent-avatar {
+  border-radius: 50%;
+  font-size: 11px;
+  width: 20px;
+  height: 20px;
+}
+.in-workspace .home-composer .chat-toolbar .chat-action-primary:disabled {
+  opacity: 1;
+  background: rgb(var(--c-txt) / 0.055);
+  border-color: transparent;
+  color: rgb(var(--c-txt3));
+}
+.in-workspace .home-composer .chat-toolbar .chat-action-primary:enabled {
+  background: rgb(var(--c-txt));
+  color: rgb(var(--c-surface));
+  border-color: transparent;
+}
+.in-workspace .group-block {
+  margin: 30px 0 0;
+}
+.in-workspace .group-block .section-title {
+  padding-left: 8px;
+  margin-bottom: 6px;
+}
+.in-workspace .group-block .section-title h2 {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.in-workspace .group-block .existing-chat {
+  --hover-ink-color: rgb(var(--c-txt) / 0.045);
+  padding: 0 9px;
+  min-height: 44px;
+  gap: 10px;
+  border: 0;
+  border-radius: 10px;
+  color: rgb(var(--c-txt));
+  font-size: 14px;
+}
+.in-workspace .group-block .existing-chat [data-icon='chevron-right'] {
+  opacity: 0;
+}
+.in-workspace .group-block .existing-chat:is(:hover, :focus-visible) [data-icon='chevron-right'] {
+  opacity: 1;
+}
+@container workspace-page (max-width: 580px) {
+  .fd-home .home-content.in-workspace {
+    --yume-w: 90px;
+    --yume-h: 75px;
+    width: calc(100% - 24px);
+    padding-top: clamp(18px, calc(37cqh - 112px), 185px);
+  }
+  .fd-home .home-content.in-workspace.with-chats {
+    padding-top: clamp(24px, calc(24cqh - 90px), 106px);
+  }
+  .in-workspace .workspace-yume {
+    margin-right: 0;
+  }
+  .in-workspace .workspace-header {
+    gap: 6px;
+  }
+  .in-workspace .workspace-header .workspace-intro {
+    padding-bottom: 14px;
+  }
+  .in-workspace .workspace-header h1 {
+    font-size: 23px;
+    margin-top: 1px;
+  }
+  .in-workspace .home-composer .chat-composer {
+    border-radius: 17px;
+  }
+  .in-workspace .home-composer .chat-input {
+    min-height: clamp(80px, 13cqh, 96px);
+    font-size: 16px;
+    padding-inline: 0;
+  }
+  .in-workspace .home-composer .chat-toolbar {
+    padding: 2px 7px 7px;
+    gap: 3px;
+  }
+  .in-workspace .home-composer .composer-tools {
+    gap: 1px;
+  }
+  .in-workspace .home-composer .composer-tools .conversation-picker__trigger {
+    gap: 4px;
+    padding-inline: 4px;
+    font-size: 12px;
+    min-height: 38px;
+  }
+  .in-workspace .group-block {
+    margin-top: 20px;
+  }
+}
+@container workspace-page (max-height: 530px) {
+  .fd-home .home-content.in-workspace,
+  .fd-home .home-content.in-workspace.with-chats {
+    padding-top: 8px;
+  }
+  .in-workspace .workspace-yume {
+    --yume-w: 64px;
+    --yume-h: 53px;
+  }
+  .in-workspace .workspace-header .workspace-intro {
+    padding-bottom: 11px;
+  }
+  .in-workspace .home-composer .chat-input {
+    min-height: clamp(56px, 16cqh, 78px);
+  }
+}
+
+@container workspace-page (max-width: 355px) {
+  .fd-home .home-content.in-workspace {
+    width: calc(100% - 6px);
+  }
+  .in-workspace .home-composer .chat-toolbar {
+    padding-inline: 4px;
+  }
+  .in-workspace .home-composer .composer-tools .conversation-picker__trigger {
+    padding-inline: 2px;
+    gap: 3px;
+  }
+  .in-workspace .home-composer .chat-input {
+    font-size: 15px;
+  }
+}
+@container home-composer (max-width: 310px) {
+  .in-workspace .home-composer .chat-input::placeholder {
+    font-size: 14px;
+  }
+  .in-workspace .home-composer .conversation-picker__trigger .conversation-picker__chev {
+    width: 11px;
+    height: 11px;
+  }
+}
+.in-workspace .home-composer .chat-toolbar .chat-action-primary:enabled:hover {
+  background: rgb(var(--c-txt) / 0.82);
+}
+.in-workspace .workspace-yume:focus-within {
+  border-radius: 8px;
 }
 </style>

@@ -90,7 +90,7 @@ func TestWriteArtifactKindValidation(t *testing.T) {
 	h := NewHost(store)
 	sessionID := "kind-session"
 	tok := grantScope(h, sessionID)
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact"}}, "")
+	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact"}})
 
 	assertErrContains := func(t *testing.T, body, substr string) {
 		t.Helper()
@@ -174,7 +174,7 @@ func TestUploadImageArtifactChannel(t *testing.T) {
 	h := NewHost(store)
 	sessionID := "upload-session"
 	tok := grantScope(h, sessionID)
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "upload_image_artifact"}}, "")
+	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "upload_image_artifact"}})
 
 	// Hidden from agent tool list.
 	list := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)

@@ -12,7 +12,6 @@ import { resetProjects, useProjects } from '@/lib/conversation/useProjects'
 import ProjectManager from './ProjectManager.vue'
 import RepoReview from './RepoReview.vue'
 import SpaceRetry from './SpaceRetry.vue'
-import WorkspaceVisibility from './WorkspaceVisibility.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -24,7 +23,7 @@ const router = createRouter({
 const global = { plugins: [i18n, router], directives: { 'hover-ink': vHoverInk }, stubs: { teleport: true } }
 const t = (key: string) => i18n.global.t('projects.' + key)
 const root: Space = {
-  id: 'root',
+  id: 'root', kind: 'default', taskId:'baseline', revision: 1,
   projectId: 'f',
   name: 'Default',
   ready: true,
@@ -40,18 +39,18 @@ const child: Space = {
   ...root,
   id: 'child',
   name: 'Cart',
-  parentId: 'root',
+  taskId: 'cart',
   repos: root.repos.map((row) => ({ ...row, branch: 'cart' })),
 }
 const partial: Space = {
   ...child,
   id: 'partial',
   name: 'Fix',
-  parentId: child.id,
+  taskId: 'fix',
   ready: false,
   repos: [child.repos[0]!, { ...child.repos[1]!, ready: false, error: 'branchConflict' }],
 }
-const project: Project = { id: 'f', name: 'Shop', defaultSpaceId: 'root', spaces: [root, child] }
+const project: Project = { revision: 1, id: 'f', name: 'Shop', defaultSpaceId: 'root', spaces: [root, child] }
 const repositories = ['api', 'web', 'docs'].map((id) => ({
   id,
   name: id,
@@ -124,6 +123,7 @@ describe('default workspace checkout', () => {
     await flushPromises()
     expect(create).toHaveBeenCalledWith({
       name: 'Shop',
+      icon: expect.objectContaining({type:'preset'}),
       requestId: expect.any(String),
       repos: [
         { repositoryId: 'api', branch: 'release' },
@@ -153,7 +153,7 @@ describe('default workspace checkout', () => {
 
   it.each([false, true])('distinguishes an unchanged branch from an explicit clear on retry, clear = %s', async (clear) => {
     const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue(root)
-    const w = mount(SpaceRetry, { props: { space: incomplete }, global })
+    const w = mount(SpaceRetry, { props: { space: incomplete, baseline:true }, global })
     if (clear) await w.get('input').setValue('')
     await w.get('[data-testid=retry-checkouts]').trigger('click')
     await flushPromises()
@@ -178,14 +178,14 @@ describe('default workspace checkout', () => {
     await panel.get('[data-testid=retry-checkouts]').trigger('click')
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(incomplete, [{ repositoryId: 'api', branch: 'main' }], undefined)
-    expect(tree.home.value?.spaces).toEqual([next])
+    expect(tree.home.value?.spaces).toEqual([next, child])
     expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
     w.unmount()
   })
 
   it('can exclude the last failed repository and keep an empty project', async () => {
     const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue({ ...root, repos: [] })
-    const w = mount(SpaceRetry, { props: { space: incomplete }, global })
+    const w = mount(SpaceRetry, { props: { space: incomplete, baseline:true }, global })
     await w.get('[data-testid=exclude-api]').trigger('click')
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(incomplete, undefined, ['api'])
@@ -194,12 +194,12 @@ describe('default workspace checkout', () => {
 })
 
 describe('late workspace responses', () => {
-  const checkedOut = { ...partial, ready: true, repos: [child.repos[0]!, { ...child.repos[1]!, branch: 'fixed' }] }
+  const checkedOut = { ...partial, revision: 2, ready: true, repos: [child.repos[0]!, { ...child.repos[1]!, branch: 'fixed' }] }
 
   it('keeps a successful retry when the original child creation responds after refresh', async () => {
     const create = deferred<Space>()
     vi.spyOn(api, 'createSpace').mockReturnValue(create.promise)
-    tree.manager.value = { kind: 'child', projectId: 'f', spaceId: 'child' }
+    tree.manager.value = { kind: 'workspace', projectId: 'f' }
     const w = mount(ProjectManager, { global })
     await flushPromises()
     await w.get('[data-testid=workspace-name]').setValue('Fix')
@@ -245,22 +245,27 @@ describe('late workspace responses', () => {
     w.unmount()
   })
 
-  it.each(['checkout', 'deletion'])('applies only visibility after a concurrent %s', async (action) => {
-    tree.save(structuredClone(partial))
-    const visibility = deferred<Space>()
-    vi.spyOn(api, 'setSpaceVisibility').mockReturnValue(visibility.promise)
-    const w = mount(WorkspaceVisibility, { props: { space: partial }, global })
-    await w.get('[data-testid=hide-space-partial]').trigger('click')
-    expect(api.setSpaceVisibility).toHaveBeenCalledWith(partial, true)
-    if (action === 'deletion') tree.save(structuredClone(project))
-    else {
-      vi.spyOn(api, 'retrySpace').mockResolvedValue(checkedOut)
-      await tree.retrySpace(partial, [{ repositoryId: 'web', branch: 'fixed' }])
-    }
-    visibility.resolve({ ...partial, hidden: true })
+  it.each(['project','workspace'] as const)('applies the final %s checkout after a list saw its reservation', async kind => {
+    const rootCreation = kind === 'project'
+    const pendingProject = deferred<Project>()
+    const pendingSpace = deferred<Space>()
+    vi.spyOn(api,'createProject').mockReturnValue(pendingProject.promise)
+    vi.spyOn(api,'createSpace').mockReturnValue(pendingSpace.promise)
+    tree.manager.value = rootCreation ? {kind} : {kind,projectId:'f'}
+    const w=mount(ProjectManager,{global})
     await flushPromises()
-    const current = tree.projects.value[0]?.spaces.find((row) => row.id === partial.id)
-    expect(current).toEqual(action === 'deletion' ? undefined : { ...checkedOut, hidden: true })
+    await w.get('[data-testid=workspace-name]').setValue('Fix')
+    await w.get('[data-testid=workspace-create]').trigger('click')
+    const id=rootCreation ? root.id : partial.id
+    const waiting={...partial,id,ready:false,revision:1}
+    vi.mocked(api.listProjects).mockResolvedValueOnce({ projects:[{...project,spaces:rootCreation ? [waiting] : [root,waiting]}] })
+    await tree.refresh()
+    const ready={...checkedOut,id}
+    if(rootCreation) pendingProject.resolve({...project,spaces:[ready]})
+    else pendingSpace.resolve(ready)
+    await flushPromises()
+    expect(tree.home.value?.spaces.find(row=>row.id===id)).toEqual(ready)
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
     w.unmount()
   })
 })
@@ -315,7 +320,7 @@ describe('project setup scripts', () => {
     await flushPromises()
     expect(tree.projects.value[0]).toEqual({ ...project, setupScripts: { api: 'npm ci' } })
     expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
-    expect(w.findAll('button').find((button) => button.text() === t('chat'))?.element.disabled).toBe(false)
+    expect(w.findAll('button').some((button) => button.text() === t('chat'))).toBe(false)
     w.unmount()
   })
 
@@ -352,10 +357,10 @@ describe('project setup scripts', () => {
 })
 
 describe('child workspaces', () => {
-  it('inherits parent repositories, supports overrides and retries only failed checkouts', async () => {
+  it('inherits project repositories, supports overrides and retries only failed checkouts', async () => {
     const create = vi.spyOn(api, 'createSpace').mockResolvedValue(partial)
     const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue({ ...partial, ready: true, repos: child.repos })
-    tree.manager.value = { kind: 'child', projectId: 'f', spaceId: 'child' }
+    tree.manager.value = { kind: 'workspace', projectId: 'f' }
     const w = mount(ProjectManager, { global })
     await flushPromises()
     await w.get('[data-testid="workspace-name"]').setValue('Fix')
@@ -371,7 +376,6 @@ describe('child workspaces', () => {
     await w.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledWith('f', {
-      parentId: 'child',
       name: 'Fix',
       branch: 'fix',
       requestId: expect.any(String),
@@ -454,16 +458,15 @@ describe('child workspaces', () => {
     w.unmount()
   })
 
-  it('omits branch and start reference so nested workspaces use the repository defaults', async () => {
+  it('omits branch and start reference so project workspaces use the repository defaults', async () => {
     const create = vi.spyOn(api, 'createSpace').mockResolvedValue(child)
-    tree.manager.value = { kind: 'child', projectId: project.id, spaceId: child.id }
+    tree.manager.value = { kind: 'workspace', projectId: project.id }
     const w = mount(ProjectManager, { global })
     await flushPromises()
     await w.get('[data-testid=workspace-name]').setValue('Test cart')
     await w.get('[data-testid=workspace-create]').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledWith('f', {
-      parentId: 'child',
       name: 'Test cart',
       requestId: expect.any(String),
       repos: [{ repositoryId: 'api' }, { repositoryId: 'web' }],
@@ -518,34 +521,29 @@ describe('child workspaces', () => {
     w.unmount()
   })
 
-  it.each([false, true])('previews exactly the workspaces to remove, cascade = %s', async (cascade) => {
-    tree.save({ ...partial, hidden: true })
-    tree.save({ ...partial, id: 'deep', name: 'Deep', parentId: partial.id })
+  it.each([false, true])('requires confirmation of all isolated copies, delete sessions = %s', async (deleteSessions) => {
+    tree.save({ ...partial, taskId:child.taskId,kind:'isolated',sourceSpaceId:child.id })
+    tree.save({ ...partial, id: 'deep', name: 'Deep', taskId:child.taskId,kind:'isolated',sourceSpaceId:partial.id })
     tree.manager.value = { kind: 'delete', projectId: project.id, spaceId: child.id }
     const remove = vi.spyOn(api, 'deleteSpace').mockResolvedValue({ ...project, spaces: [root] })
     const w = mount(ProjectManager, { global })
     await flushPromises()
-    expect(w.get('[data-testid=delete-list]').text()).toBe('Shop / Cart')
-    expect(w.text()).toContain(t('promote'))
+    expect(w.get('[data-testid=confirm-delete-space]').attributes('disabled')).toBeDefined()
     expect(w.text()).toContain(t('readOnly'))
     expect(w.text()).toContain('Cart logic')
-    expect(w.text()).not.toContain('Older than sidebar')
-    if (cascade) {
-      await w.get('[data-testid=delete-children]').setValue(true)
-      await w.get('[data-testid=delete-sessions]').setValue(true)
-      expect(w.get('[data-testid=delete-list]').text()).toContain('Shop / Cart / Fix / Deep')
-      expect(w.text()).not.toContain(t('promote'))
-      expect(w.text()).toContain('Older than sidebar')
-      expect(w.text()).not.toContain('Unaffected')
-    }
+    expect(w.text()).toContain('Older than sidebar')
+    expect(w.text()).not.toContain('Unaffected')
+    await w.get('[data-testid=delete-task]').setValue(true)
+    if (deleteSessions) await w.get('[data-testid=delete-sessions]').setValue(true)
+    expect(w.get('[data-testid=delete-list]').findAll('li').map(row => row.text())).toEqual(['Shop / Cart','Shop / Fix','Shop / Deep'])
     tree.save({ ...partial, id: 'later', name: 'Later' })
     await w.get('[data-testid=confirm-delete-space]').trigger('click')
     await flushPromises()
     expect(remove).toHaveBeenCalledWith(child, {
-      deleteChildren: cascade,
-      deleteSessions: cascade,
-      ...(cascade && { expectedSessionIds: ['source', 'old-chat'] }),
-      expectedSpaceIds: cascade ? ['child', 'partial', 'deep'] : ['child'],
+      deleteTask: true,
+      deleteSessions,
+      ...(deleteSessions && { expectedSessionIds: ['source', 'old-chat'] }),
+      expectedSpaceIds: ['child', 'partial', 'deep'],
     })
     expect(tree.manager.value).toBeUndefined()
     w.unmount()

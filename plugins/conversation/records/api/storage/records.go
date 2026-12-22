@@ -31,6 +31,7 @@ type SessionRecords interface {
 	Conversations
 	Creation
 	SessionLifecycle
+	AttachmentLifecycle
 	Settings
 }
 
@@ -60,7 +61,6 @@ type Conversations interface {
 	Load(id string) (*api.Session, error)
 	SubscriptionVersion(context.Context, string) (*api.Session, error)
 	Require(id, user string) (*api.Session, error)
-	SessionLanguage(id string) lang.Tag
 	Env(id, user string) ([]api.EnvEntry, error)
 	ListOwned(user string, activeOnly bool) ([]api.Session, error)
 	CountActiveForPlatform(ctx context.Context) (int64, error)
@@ -73,13 +73,18 @@ type Creation interface {
 	CreationSessionID(ctx context.Context, key string) (string, error)
 }
 
+type AttachmentLifecycle interface {
+	PinAttachments(ctx context.Context, id string, refs map[string]bool) error
+	CollectAttachments(ctx context.Context, drop func(string) error) error
+}
+
 type SessionLifecycle interface {
 	LockChatAdmission(ctx context.Context, id, chatID string, version uint64, sandboxID uint) (bool, error)
 	LockSession(ctx context.Context, id string) error
 	PendingChatCloses(ctx context.Context) ([]api.Session, error)
 	SaveConversationCloseError(row *api.Session, message string) error
 	TransitionChat(ctx context.Context, old, next *api.Session) (bool, error)
-	UpdateTitle(id, title string) error
+	UpdatePresentation(ctx context.Context, id, user string, patch api.SessionPatch) error
 	DeleteSessionRows(ctx context.Context, row *api.Session, deleteChanges func(context.Context, *gorm.DB, string) error) error
 }
 

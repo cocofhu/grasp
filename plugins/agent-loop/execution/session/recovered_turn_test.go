@@ -267,6 +267,7 @@ func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBin
 }
 
 func TestResumeRetriesWithSameOperation(t *testing.T) {
+	t.Run("begin insert failed", func(t *testing.T) { checkRetryOutput(t, true, -1) })
 	t.Run("before output", func(t *testing.T) { checkRetryOutput(t, false, 0) })
 	t.Run("after output", func(t *testing.T) { checkRetryOutput(t, true, 0) })
 	t.Run("first insert failed", func(t *testing.T) { checkRetryOutput(t, true, 1) })
@@ -283,7 +284,13 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 		}
 		if err := s.db.Callback().Create().Before("gorm:create").Register("test:drop_chunk", func(tx *gorm.DB) {
 			frame, ok := tx.Statement.Dest.(*turnqueueschema.ChatStreamFrame)
-			if ok && bytes.Contains(frame.Body, []byte("recovered")) {
+			if ok && failAt == -1 && frame.Kind == int(turnqueue.KeepBegin) {
+				attempts++
+				if attempts == 1 {
+					_ = tx.AddError(errors.New("transient begin failure"))
+				}
+			}
+			if ok && failAt > 0 && bytes.Contains(frame.Body, []byte("recovered")) {
 				attempts++
 				if attempts == failAt {
 					_ = tx.AddError(errors.New("transient insert failure"))
@@ -316,6 +323,13 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 	peer.Bind(s.runtime.PendingStore(), row.ID)
 	if err := peer.CatchUp(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	rows, err := s.runtime.PendingStore().ReadQueue(t.Context(), row.ID, true)
+	if err != nil || len(rows) == 0 {
+		t.Fatal(err)
+	}
+	if ok, err := peer.MatchesActivation(t.Context(), rows[0]); !ok || err != nil {
+		t.Fatal("missing operation start", err)
 	}
 	ch, stop := peer.Subscribe(func() (map[string]any, bool) { return nil, true }, -1)
 	stop()

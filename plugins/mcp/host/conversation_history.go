@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -32,7 +34,7 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 	provider := h.conversationHistory
 	h.mu.RUnlock()
 	if provider == nil {
-		return "get_history failed: " + prompts.Text(h.ActiveLanguage(sessionID), prompts.HistoryUnavailable, nil), true
+		return "get_history failed: " + prompts.Text(lang.EN, prompts.HistoryUnavailable, nil), true
 	}
 	// Reject scope arguments rather than accidentally accepting a caller's
 	// conversation ID now or after a future provider extension.
@@ -42,7 +44,7 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 		}
 	}
 	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
-		Language: h.ActiveLanguage(sessionID)}
+		Language: lang.EN}
 	if req.View == models.ConversationHistoryViewUnset {
 		req.View = models.ConversationHistoryViewSummary
 	}

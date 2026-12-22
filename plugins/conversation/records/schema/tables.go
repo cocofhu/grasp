@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
@@ -22,10 +21,12 @@ type ConversationCreationKey struct {
 // Conversation is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type Conversation struct {
-	WorkspaceDeleted bool   `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
-	ProjectID        string `gorm:"size:64;not null;index" json:"projectId"`
-	SpaceID          string `gorm:"size:64;not null;index" json:"spaceId"`
-	SourceSessionID  string `json:"sourceSessionId,omitempty"`
+	WorkspaceDeleted bool                 `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
+	ProjectID        string               `gorm:"size:64;not null;index" json:"projectId"`
+	TaskID           string               `gorm:"size:36;index" json:"taskId"`
+	WorkspaceKind    models.WorkspaceKind `gorm:"size:16" json:"workspaceKind"`
+	SpaceID          string               `gorm:"size:64;not null;index" json:"spaceId"`
+	SourceSessionID  string               `json:"sourceSessionId,omitempty"`
 	// A sandbox is shared, but every conversation owns its bridge and grants.
 	ChatID    string `gorm:"size:64" json:"-"`
 	ToolToken string `json:"-"`
@@ -40,9 +41,9 @@ type Conversation struct {
 	ID              string `gorm:"primaryKey" json:"id"`
 	UserID          string `gorm:"index" json:"userId"`
 	Title           string `json:"title"`
+	AvatarShape     string `gorm:"size:16;not null;default:circle" json:"-"`
+	AvatarColor     string `gorm:"size:16;not null;default:blue" json:"-"`
 	AgentName       string `gorm:"index" json:"agentName"`
-	// AgentLanguage pins the Agent language when the session is created.
-	AgentLanguage string `json:"agentLanguage"`
 	// InitialModelID is the model chosen for this session's first chat.
 	// Empty follows the Agent configuration's primary model and does not change it.
 	// Switching models later does not rewrite this value.
@@ -88,15 +89,15 @@ type Conversation struct {
 	TenantID     string     `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
-// Language is the session's pinned Agent language.
-func (s Conversation) Language() lang.Tag { return lang.OrDefault(lang.Tag(s.AgentLanguage)) }
-
 // ConversationMessage is one persisted turn of a Conversation. Agent turns keep the raw
 // ACP frames so the UI can replay thoughts and tool calls.
 type ConversationMessage struct {
+	// Transcript writes serialize on the session. Database order is stable
+	// across controllers, including when their wall clocks disagree.
+	Sequence  uint64                      `gorm:"primaryKey;autoIncrement" json:"-"`
 	TurnID    string                      `gorm:"index" json:"turnId,omitempty"`
 	Files     []models.ArtifactAttachment `gorm:"serializer:json" json:"files,omitempty"`
-	ID        string                      `gorm:"primaryKey" json:"id"`
+	ID        string                      `gorm:"size:191;uniqueIndex:uidx_message_id;not null" json:"id"`
 	SessionID string                      `gorm:"index" json:"sessionId"`
 	ContextID string                      `json:"-"`
 	// Role: user | assistant | system (system marks restarts).
@@ -122,9 +123,18 @@ type ConversationMessage struct {
 	Execution  *models.ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
 	DurationMs int64                 `json:"durationMs,omitempty"`
 	CreatedAt  time.Time             `json:"createdAt"`
-	TenantID   string                `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	TenantID   string                `gorm:"uniqueIndex:uidx_message_id;size:32;not null;<-:create" json:"-"`
+}
+
+// ConversationAttachment pins an inline upload for the session lifetime,
+// including while a withdrawn prompt is being edited in the browser.
+type ConversationAttachment struct {
+	Ref       string `gorm:"primaryKey;size:191"`
+	SessionID string `gorm:"primaryKey;size:64;index"`
+	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	Retired   bool   `gorm:"not null;default:false;index"`
 }
 
 func Tables() []any {
-	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationMessage{}}
+	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationMessage{}, &ConversationAttachment{}}
 }

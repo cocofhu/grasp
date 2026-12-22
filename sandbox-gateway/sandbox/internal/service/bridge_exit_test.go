@@ -341,7 +341,7 @@ func TestAgentExitMidTurnFailsTheTurn(t *testing.T) {
 		t.Fatal("turn did not end when its agent exited")
 	}
 	readUntil(t, c, func(f wsFrame) bool {
-		return f.Op == "error" && f.OpID == "op-A" && strings.Contains(f.Message, "意外退出")
+		return f.Op == "error" && f.OpID == "op-A" && strings.Contains(f.Message, "exited unexpectedly")
 	})
 	awaitSignal(t, watched)
 }

@@ -41,7 +41,7 @@ Git 授权由仓库（Repository）管理。仓库保存地址、默认分支、
 
 GitHub / GitLab 凭据保存 `host`，默认分别为 `https://github.com` / `https://gitlab.com`，也可填写自建站点及端口。Host 与 Token 在同一凭据中管理，不使用独立的 GitLab URL 凭据。
 
-项目（Project）通过 `repos` 选择仓库，列表中的每项都包含 `repositoryId` 和可选的 `branch`。项目保存仓库地址、目录和分支。子工作区可以选择部分仓库或添加其他仓库。创建会话时通过 `projectId` 和 `spaceId` 定位工作区，按顺序记录已就绪的仓库。
+项目（Project）通过 `repos` 选择仓库，列表中的每项都包含 `repositoryId` 和可选的 `branch`。项目保存仓库地址、目录和分支。工作区可以选择部分仓库或添加其他仓库。创建会话时通过 `projectId` 和 `spaceId` 定位工作区，按顺序记录已就绪的仓库。
 
 沙箱启动时按仓库快照读取当前凭据和提交身份。凭据以 `repo:<目录名>` 进入受限目录，只对该仓库地址生效。提交身份经 `GIT_REPO_AUTHORS` 写入各仓库的 `git config`。凭据失效时明确报错，不尝试其他账号，也不使用宿主环境中的 Token。同一项目中的所有会话共享 Git 环境。
 

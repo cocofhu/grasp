@@ -22,15 +22,23 @@ func (s *Records) ReadReferenceTarget(ctx context.Context, userID, target string
 	return api.ReferenceTarget{ID: other.ID, Title: other.Title}, err
 }
 
+// In-progress tool deliveries share a row with the eventual reply. They
+// must not become an anchor whose contents change after it was pinned.
+func frozenMessages(db *gorm.DB) *gorm.DB {
+	return db.Where("role <> ? OR turn_id = ? OR status <> ?", models.ConversationMessageRoleAssistant, "", models.ConversationMessageStatusUnset)
+}
+
 func (s *Records) ReadPinnedReferenceAnchor(sessionID string) (string, int, error) {
 	var last conversationschema.ConversationMessage
-	err := s.connection().Where("session_id = ?", sessionID).Order("created_at desc, id desc").First(&last).Error
+	err := frozenMessages(s.connection()).Where("session_id = ?", sessionID).Order("sequence desc").First(&last).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", 0, err
 	}
 	var count int64
 	if last.ID != "" {
-		s.connection().Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND (created_at < ? OR (created_at = ? AND id <= ?))", sessionID, last.CreatedAt, last.CreatedAt, last.ID).Count(&count)
+		if err := frozenMessages(s.connection()).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND sequence <= ?", sessionID, last.Sequence).Count(&count).Error; err != nil {
+			return "", 0, err
+		}
 	}
 	return last.ID, int(count), nil
 }
@@ -45,14 +53,14 @@ func ProjectInstructions(rows []conversationschema.ConversationMessage) []conver
 
 func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conversationturn.Instruction, bool) {
 	var anchor conversationschema.ConversationMessage
-	if s.connection().Select("id", "created_at").Where("session_id = ? AND id = ?", targetID, anchorID).First(&anchor).Error != nil {
+	if s.connection().Select("id", "sequence").Where("session_id = ? AND id = ?", targetID, anchorID).First(&anchor).Error != nil {
 		return nil, false
 	}
 	var rows []conversationschema.ConversationMessage
 	if err := s.connection().Select("id", "content", "annotations").
-		Where("session_id = ? AND role = ? AND (created_at < ? OR (created_at = ? AND id <= ?))",
-			targetID, models.ConversationMessageRoleUser, anchor.CreatedAt, anchor.CreatedAt, anchor.ID).
-		Order("created_at asc, id asc").Find(&rows).Error; err != nil {
+		Where("session_id = ? AND role = ? AND (sequence <= ?)",
+			targetID, models.ConversationMessageRoleUser, anchor.Sequence).
+		Order("sequence asc").Find(&rows).Error; err != nil {
 		return nil, false
 	}
 	return ProjectInstructions(rows), true

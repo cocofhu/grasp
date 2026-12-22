@@ -231,7 +231,10 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	}
 	s.projectUses[row.ID]++
 	s.mu.Unlock()
-	return use.guest, sync.OnceFunc(func() {
+	client := use.guest.WithWorktreeLease(use.lifetime, func(ctx context.Context) error {
+		return sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, row.ID, use.owner)
+	})
+	return client, sync.OnceFunc(func() {
 		defer use.release()
 		s.MarkModelActivity(row.ID)
 		s.mu.Lock()
@@ -243,10 +246,11 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 }
 
 type projectReader struct {
-	owner   string
-	row     *sandboxrecord.Resident
-	guest   *gateway.Sandbox
-	release func()
+	lifetime context.Context
+	owner    string
+	row      *sandboxrecord.Resident
+	guest    *gateway.Sandbox
+	release  func()
 }
 
 func canAttachProject(row *sandboxrecord.Resident) bool {
@@ -274,8 +278,11 @@ func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string
 		return nil, err
 	}
 	defer unlock()
-	owner, release, err := s.holdWorkspace(ctx, id, false)
+	lifetime, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	owner, drop, err := s.watchWorkspace(ctx, id, false, cancel)
+	release := func() { cancel(); drop() }
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	row, err := s.Get(id)
@@ -287,7 +294,7 @@ func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string
 		release()
 		return nil, sandboxapi.ErrWorkspaceBusy
 	}
-	return &projectReader{row: row, owner: owner, release: release}, nil
+	return &projectReader{lifetime: lifetime, row: row, owner: owner, release: release}, nil
 }
 
 // Only restoration needs the exclusive path. It probes again under the

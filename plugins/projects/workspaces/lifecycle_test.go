@@ -3,6 +3,7 @@ package projects_test
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/models"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,8 +21,24 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
+
+// Group fixtures into a single task to test confirmed multi-workspace deletion.
+func (f *fixture) linkedRecord(parent string, in api.SpaceInput) api.Space {
+	f.t.Helper()
+	sp := f.create(in)
+	var source store.TaskSpace
+	if err := f.db.Where("id = ?", parent).Take(&source).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	sp.TaskID, sp.SourceSpaceID, sp.Kind = source.TaskID, parent, models.WorkspaceIsolated
+	if err := f.db.Model(&store.TaskSpace{}).Where("id = ?", sp.ID).Updates(&store.TaskSpace{TaskID: sp.TaskID, SourceSpaceID: parent, Kind: sp.Kind}).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	return sp
+}
 
 type sessionRemoval struct {
 	user, project    string
@@ -62,49 +79,19 @@ func (r *sessionRemoval) RetireWorkspaceSessions(_ context.Context, user, projec
 	return nil
 }
 
-func TestWorkspaceVisibilityOnlyChangesPresentation(t *testing.T) {
-	f := newFixture(t, "web")
-	member := f.create(api.SpaceInput{Name: "Isolated"})
-	path := f.path(member.ID, "web", "price.txt")
-	write(t, path, "keep this edit")
-	route := f.spaces() + "/" + member.ID + "/visibility"
-	for _, body := range []string{"{}", `{"hidden":null}`, `{"hidden":true,"deleteChildren":true}`} {
-		request(t, f.router, "alice", "PATCH", route, body, 400, nil)
-	}
-	request(t, f.router, "alice", "PATCH", f.spaces()+"/"+f.root.DefaultSpaceID+"/visibility", `{"hidden":true}`, 400, nil)
-	request(t, f.router, "bob", "PATCH", route, `{"hidden":true}`, 404, nil)
-	for _, hidden := range []bool{true, true, false} {
-		var got api.Space
-		request(t, f.router, "alice", "PATCH", route, api.VisibilityInput{Hidden: &hidden}, 200, &got)
-		if got.Hidden != hidden || !got.Ready || got.ID != member.ID || got.Repos[0].Branch != member.Repos[0].Branch {
-			t.Fatalf("visibility changed checkout: %+v", got)
-		}
-		reloaded := projects.New(f.db, nil, nil, nil)
-		list, err := reloaded.List(t.Context(), "alice")
-		if err != nil || len(list) != 1 || len(list[0].Spaces) != 2 || list[0].Spaces[1].Hidden != hidden {
-			t.Fatalf("visibility did not persist: %+v %v", list, err)
-		}
-		loc, err := reloaded.Resolve(t.Context(), "alice", f.root.ID, member.ID)
-		if err != nil || !loc.Ready || read(t, path) != "keep this edit" {
-			t.Fatalf("hidden workspace lost availability: %+v %v", loc, err)
-		}
-	}
-}
-
-func TestWorkspaceRemovalPreviewIncludesHiddenSubtreesWithoutSandbox(t *testing.T) {
+func TestWorkspaceRemovalPreviewIncludesIsolatedWorkspacesWithoutSandbox(t *testing.T) {
 	f := newFixture(t)
 	parent := f.create(api.SpaceInput{Name: "Parent"})
-	child := f.create(api.SpaceInput{Name: "Hidden", ParentID: parent.ID})
-	grand := f.create(api.SpaceInput{Name: "Descendant", ParentID: child.ID})
+	child := f.linkedRecord(parent.ID, api.SpaceInput{Name: "Independent"})
+	grand := f.linkedRecord(child.ID, api.SpaceInput{Name: "Descendant"})
 	sibling := f.create(api.SpaceInput{Name: "Outside"})
-	request(t, f.router, "alice", "PATCH", f.spaces()+"/"+child.ID+"/visibility", `{"hidden":true}`, 200, nil)
 	svc := projects.New(f.db, nil, nil, nil)
 	router := httpHandler(svc)
 	route := f.spaces() + "/" + parent.ID + "/removal-preview"
 	request(t, router, "alice", "GET", route, nil, 503, nil)
 	sessions := &sessionRemoval{busy: child.ID, chats: []api.RemovalSession{
 		{ID: "parent", SpaceID: parent.ID, Title: "Parent chat"},
-		{ID: "child", SpaceID: child.ID, Title: "Hidden chat"},
+		{ID: "child", SpaceID: child.ID, Title: "Independent chat"},
 		{ID: "grand", SpaceID: grand.ID, Title: "Nested chat"},
 		{ID: "sibling", SpaceID: sibling.ID, Title: "Unrelated"},
 	}}
@@ -129,7 +116,7 @@ func TestWorkspaceRemovalPreviewIncludesHiddenSubtreesWithoutSandbox(t *testing.
 func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	f := newFixture(t)
 	parent := f.create(api.SpaceInput{Name: "Parent"})
-	child := f.create(api.SpaceInput{Name: "Child", ParentID: parent.ID})
+	child := f.create(api.SpaceInput{Name: "Child"})
 	path := f.path(parent.ID)
 	route := f.spaces() + "/" + parent.ID + "/delete"
 	sessions := &sessionRemoval{chats: []api.RemovalSession{
@@ -161,7 +148,7 @@ func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	request(t, f.router, "alice", "POST", route, body, 409, nil)
 	var preview api.RemovalPreview
 	request(t, f.router, "alice", "GET", f.spaces()+"/"+parent.ID+"/removal-preview", nil, 200, &preview)
-	if !slices.Equal(preview.Sessions, sessions.chats) {
+	if !slices.Equal(preview.Sessions, append(slices.Clone(sessions.chats[:2]), sessions.chats[3])) {
 		t.Fatalf("pending preview: %+v", preview)
 	}
 	// A lost retirement acknowledgement can leave an empty selection on retry.
@@ -182,13 +169,13 @@ func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	}
 }
 
-func TestWorkspaceRemovalPreservesChildrenAndBranches(t *testing.T) {
+func TestWorkspaceRemovalPreservesOtherTasksAndBranches(t *testing.T) {
 	f := newFixture(t, "web")
 	in := api.SpaceInput{RequestID: uuid.NewString(), Name: "Feature"}
 	parent := f.create(in)
 	unmerged := f.commit(parent.ID, "web", "123")
-	child := f.create(api.SpaceInput{Name: "Kept", ParentID: parent.ID})
-	grand := f.create(api.SpaceInput{Name: "Deeper", ParentID: child.ID})
+	child := f.create(api.SpaceInput{Name: "Kept"})
+	grand := f.linkedRecord(child.ID, api.SpaceInput{Name: "Deeper"})
 	childPath := f.path(child.ID, "web", "price.txt")
 	write(t, childPath, "unsaved child edit")
 	parentPath := f.path(parent.ID)
@@ -203,15 +190,15 @@ func TestWorkspaceRemovalPreservesChildrenAndBranches(t *testing.T) {
 	request(t, f.router, "bob", "POST", remove, "{}", 404, nil)
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+f.root.DefaultSpaceID+"/delete", "{}", 400, nil)
 	request(t, f.router, "alice", "POST", remove, `{"force":true}`, 400, nil)
-	request(t, f.router, "alice", "POST", remove, api.DeleteInput{DeleteChildren: true, ExpectedSpaceIDs: []string{parent.ID, child.ID, grand.ID}}, 409, nil)
+	request(t, f.router, "alice", "POST", remove, api.DeleteInput{DeleteTask: true, ExpectedSpaceIDs: []string{parent.ID, child.ID, grand.ID}}, 409, nil)
 	if _, err := os.Stat(parentPath); err != nil || sessions.retired != nil {
 		t.Fatal("active descendant did not prevent cascade")
 	}
 	var got api.Project
 	request(t, f.router, "alice", "POST", remove, "{}", 200, &got)
-	if len(got.Spaces) != 3 || got.Spaces[1].ID != child.ID || got.Spaces[1].ParentID != got.DefaultSpaceID ||
-		got.Spaces[2].ID != grand.ID || got.Spaces[2].ParentID != child.ID {
-		t.Fatalf("wrong reparenting %+v", got)
+	if len(got.Spaces) != 3 || got.Spaces[1].ID != child.ID || got.Spaces[1].TaskID != child.TaskID ||
+		got.Spaces[2].ID != grand.ID || got.Spaces[2].TaskID != child.TaskID {
+		t.Fatalf("wrong task assignment %+v", got)
 	}
 	if sessions.user != "alice" || sessions.project != f.root.ID || !slices.Equal(sessions.retired, []string{parent.ID}) || sessions.remove {
 		t.Fatalf("wrong session scope: %+v", sessions)
@@ -384,8 +371,8 @@ func TestWorkspaceRemovalPreflightsEntireCascade(t *testing.T) {
 	sessions := new(sessionRemoval)
 	f.service.SetWorkspaceSessions(sessions)
 	parent := f.create(api.SpaceInput{Name: "First"})
-	child := f.create(api.SpaceInput{Name: "Second", ParentID: parent.ID})
-	grand := f.create(api.SpaceInput{Name: "Third", ParentID: child.ID, Repos: []api.Pick{{RepositoryID: "extra"}}})
+	child := f.linkedRecord(parent.ID, api.SpaceInput{Name: "Second"})
+	grand := f.linkedRecord(child.ID, api.SpaceInput{Name: "Third", Repos: []api.Pick{{RepositoryID: "extra"}}})
 	peer := f.create(api.SpaceInput{Name: "Sibling"})
 	dirs := []string{f.path(parent.ID), f.path(child.ID), f.path(grand.ID)}
 	for _, repository := range []string{"web", "extra"} {
@@ -395,14 +382,14 @@ func TestWorkspaceRemovalPreflightsEntireCascade(t *testing.T) {
 	}
 	route := f.spaces() + "/" + parent.ID + "/delete"
 	for _, ids := range [][]string{{parent.ID, child.ID}, {parent.ID, child.ID, child.ID}, {parent.ID, child.ID, peer.ID}} {
-		request(t, f.router, "alice", "POST", route, api.DeleteInput{DeleteChildren: true, ExpectedSpaceIDs: ids}, 409, nil)
+		request(t, f.router, "alice", "POST", route, api.DeleteInput{DeleteTask: true, ExpectedSpaceIDs: ids}, 409, nil)
 	}
 	request(t, f.router, "alice", "POST", route, `{"expectedSpaceIds":[]}`, 409, nil)
 	if sessions.checked != nil {
 		t.Fatal("acted on stale selection")
 	}
 	sessions.chats = []api.RemovalSession{{ID: "nested", SpaceID: grand.ID}, {ID: "unrelated", SpaceID: peer.ID}}
-	body := api.DeleteInput{DeleteChildren: true, DeleteSessions: true, ExpectedSpaceIDs: []string{grand.ID, child.ID, parent.ID},
+	body := api.DeleteInput{DeleteTask: true, DeleteSessions: true, ExpectedSpaceIDs: []string{grand.ID, child.ID, parent.ID},
 		ExpectedSessionIDs: []string{}}
 	request(t, f.router, "alice", "POST", route, body, 409, nil)
 	body.ExpectedSessionIDs = []string{"nested"}
@@ -548,14 +535,14 @@ func TestWorkspaceRemovalChecksIgnoredSetupCopies(t *testing.T) {
 func TestWorkspaceRemovalRequiresExplicitScopeForDestructiveOptions(t *testing.T) {
 	f := newFixture(t)
 	parent := f.create(api.SpaceInput{Name: "Parent"})
-	child := f.create(api.SpaceInput{Name: "Child", ParentID: parent.ID})
+	child := f.linkedRecord(parent.ID, api.SpaceInput{Name: "Child"})
 	route := f.spaces() + "/" + parent.ID + "/delete"
 	sessions := &sessionRemoval{chats: []api.RemovalSession{{ID: "one", SpaceID: parent.ID}}}
 	f.service.SetWorkspaceSessions(sessions)
 	for _, body := range []string{
-		`{"deleteChildren":true}`, `{"deleteChildren":true,"expectedSpaceIds":null}`,
+		`{"deleteTask":true}`, `{"deleteTask":true,"expectedSpaceIds":null}`,
 		`{"deleteSessions":true}`, `{"deleteSessions":true,"expectedSessionIds":null}`,
-		`{"deleteChildren":true,"deleteSessions":true,"expectedSessionIds":["one"]}`,
+		`{"deleteTask":true,"deleteSessions":true,"expectedSessionIds":["one"]}`,
 	} {
 		request(t, f.router, "alice", "POST", route, body, 409, nil)
 	}
@@ -564,7 +551,7 @@ func TestWorkspaceRemovalRequiresExplicitScopeForDestructiveOptions(t *testing.T
 	}
 	sessions.chats = nil
 	request(t, f.router, "alice", "POST", route, api.DeleteInput{
-		DeleteChildren: true, DeleteSessions: true, ExpectedSpaceIDs: []string{parent.ID, child.ID}, ExpectedSessionIDs: []string{},
+		DeleteTask: true, DeleteSessions: true, ExpectedSpaceIDs: []string{parent.ID, child.ID}, ExpectedSessionIDs: []string{},
 	}, 200, nil)
 	if !sessions.remove || !slices.Equal(sessions.retired, []string{parent.ID, child.ID}) {
 		t.Fatalf("wrong scope after explicit confirmation: %+v", sessions)

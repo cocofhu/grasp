@@ -13,7 +13,7 @@ func TestGrantAndEnd(t *testing.T) {
 	if !h.AuthorizeSession("r", tok) || h.AuthorizeSession("r", other) {
 		t.Fatal("granted scope must accept only its own token")
 	}
-	h.SetActiveSession("r", nil, "")
+	h.SetActiveSession("r", nil)
 	End(h, "r")
 	if h.AuthorizeSession("r", tok) || h.ActiveCaps("r") != nil {
 		t.Fatal("ended scope must reject its token and drop host state")

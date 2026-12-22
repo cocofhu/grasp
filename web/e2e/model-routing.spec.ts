@@ -1050,6 +1050,9 @@ test('Conversation uses real model names and sends exact model IDs and advertise
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await settleVisualTransitions(page)
+  await routeApi(page, '**/api/projects/*/spaces', route => route.fulfill({
+    json: { id: 'task', projectId: 'notes', taskId:'task',kind:'default',revision:1, name: 'Use the named model', ready: true, repos: [] },
+  }))
   await page.getByTestId('home-input').fill('Use the named model')
   await page.getByTestId('home-send').click()
   await expect(page.getByTestId('conversation-session-pane')).toBeVisible()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSidebar from './AppSidebar.vue'
 import AppSidebarNav from './AppSidebarNav.vue'
@@ -8,6 +8,9 @@ import BrandLogo from './BrandLogo.vue'
 import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
+import SessionAvatarEditor from '@/components/conversation/SessionAvatarEditor.vue'
+import { useConversations } from '@/lib/conversation/useConversations'
+import ProjectIconEditor from '@/components/projects/ProjectIconEditor.vue'
 import ProjectManager from '@/components/projects/ProjectManager.vue'
 import { useHandoffNotifications } from '@/lib/conversation/useHandoffNotifications'
 import { useProjects } from '@/lib/conversation/useProjects'
@@ -29,12 +32,10 @@ import { provideMobileNavOpener } from '@/lib/shared/mobileNav'
 import { loadBrandSettings } from '@/lib/composables/useBrandSettings'
 import { provideSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
 
-const ConversationCreateModal = defineAsyncComponent(() => import('@/components/conversation/ConversationCreateModal.vue'))
 const { settingsChrome, chatFilter } = provideSidebarNavigation()
 useHandoffNotifications()
 
 const route = useRoute()
-const router = useRouter()
 const { manager } = useProjects()
 const { t } = useI18n()
 const full = computed(() => route.meta.full === true)
@@ -80,6 +81,7 @@ provideMobileNavOpener(openDrawer)
 
 onMounted(() => startShutdownPolling(4000))
 onUnmounted(() => stopShutdownPolling())
+const { avatarTarget } = useConversations()
 </script>
 
 <template>
@@ -211,13 +213,8 @@ onUnmounted(() => stopShutdownPolling())
       </Transition>
     </Teleport>
 
-    <ConversationCreateModal
-      v-if="(route.name === 'dashboard' || route.name === 'conversation-session') && route.query.new === '1'"
-      :key="route.fullPath"
-      :preset-agent="typeof route.query.agent === 'string' ? route.query.agent : undefined"
-      :space-id="typeof route.query.space === 'string' ? route.query.space : undefined"
-      @close="router.replace({ path: route.path })"
-    />
+    <SessionAvatarEditor v-if="avatarTarget?.avatar" :key="avatarTarget.id" :session="avatarTarget" :avatar="avatarTarget.avatar" @close="avatarTarget = null" />
+    <ProjectIconEditor />
     <ProjectManager v-if="manager" :key="manager.kind" />
   </div>
 </template>

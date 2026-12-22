@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -58,7 +57,7 @@ func foldConversationFrames(frames []json.RawMessage) *acpchunk.EventLog {
 }
 
 func conversationReplyOf(frames []json.RawMessage) *gateway.Reply {
-	r := gateway.NewReply(lang.EN)
+	r := gateway.NewReply()
 	for _, f := range frames {
 		r.Add(f)
 	}
@@ -72,7 +71,7 @@ func TestConversationEventLogFoldsChunksWithoutChangingTheReply(t *testing.T) {
 	if len(saved) > 30 {
 		t.Fatalf("saved %d frames for %d streamed", len(saved), len(raw))
 	}
-	if got, want := gateway.AggregateFrames(lang.EN, saved), gateway.AggregateFrames(lang.EN, raw); !reflect.DeepEqual(got, want) {
+	if got, want := gateway.AggregateFrames(saved), gateway.AggregateFrames(raw); !reflect.DeepEqual(got, want) {
 		t.Fatalf("aggregate differs:\n got %+v\nwant %+v", got, want)
 	}
 	got, want := conversationReplyOf(saved), conversationReplyOf(raw)

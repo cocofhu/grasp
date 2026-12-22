@@ -31,8 +31,6 @@ type TurnResult struct {
 	Events       []json.RawMessage
 	Usage        *models.TokenUsage
 	ByModel      models.TokenUsageByModel
-	Questions    []models.ReactQuestion
-	Forms        []models.ReactForm
 	Status       models.ConversationMessageStatus
 	ErrorText    string
 	Failed       bool

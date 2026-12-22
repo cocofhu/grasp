@@ -67,7 +67,7 @@ describe('onboardingWizard', () => {
     const draft = freshOnboardingDraft()
     draft.language = 'en'
     draft.modelConfigurationId = 'model-main'
-    expect(assembleBootstrapBody(draft)).toEqual({ modelConfigurationId: 'model-main', language: 'en' })
+    expect(assembleBootstrapBody(draft)).toEqual({ modelConfigurationId: 'model-main' })
   })
 
   it('treats only a workspace without agents as needing onboarding', () => {

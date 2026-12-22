@@ -14,8 +14,6 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
-
-	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestParseUser(t *testing.T) {
@@ -213,10 +211,10 @@ func TestAuthenticationFailuresAndRateLimit(t *testing.T) {
 	}
 }
 
-func TestSandboxUnavailableIsExplainedInItsLanguage(t *testing.T) {
+func TestSandboxUnavailableExplainsDialFailure(t *testing.T) {
 	h := newHarness(t, Options{})
 	h.sbx.mu.Lock()
-	h.sbx.dialErr, h.sbx.language = errors.New("stopped"), lang.EN
+	h.sbx.dialErr = errors.New("stopped")
 	h.sbx.mu.Unlock()
 	sess, err := h.mustDial(t, "sbx-1").NewSession()
 	if err != nil {
@@ -249,7 +247,7 @@ func TestSandboxUnavailableIsExplained(t *testing.T) {
 	if err := sess.Run("ls"); !errors.As(err, &exit) || exit.ExitStatus() != 1 {
 		t.Fatalf("refusal exit = %v", err)
 	}
-	if !strings.Contains(stderr.String(), "无法连接沙箱 1：会话已手动停止") {
+	if !strings.Contains(stderr.String(), "Cannot connect to sandbox 1: 会话已手动停止") {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
 	h.sbx.mu.Lock()
@@ -271,7 +269,7 @@ func TestPerSandboxConnectionLimit(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 	sess.Stderr = &stderr
-	if err := sess.Run("true"); err == nil || !strings.Contains(stderr.String(), "连接数已达上限") {
+	if err := sess.Run("true"); err == nil || !strings.Contains(stderr.String(), "Sandbox 1 is at its connection limit") {
 		t.Fatalf("second connection = %v %q", err, stderr.String())
 	}
 	h.mustDial(t, "sbx-2") // other sandboxes are unaffected
@@ -289,7 +287,7 @@ func TestGlobalConnectionLimit(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 	sess.Stderr = &stderr
-	if err := sess.Run("true"); err == nil || !strings.Contains(stderr.String(), "网关连接数已达上限") {
+	if err := sess.Run("true"); err == nil || !strings.Contains(stderr.String(), "gateway is at its connection limit") {
 		t.Fatalf("global limit not enforced: %v %q", err, stderr.String())
 	}
 	if h.sbx.dialCount() != 1 {

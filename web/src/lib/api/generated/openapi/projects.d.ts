@@ -35,7 +35,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Prepare one child workspace without sending an Agent task */
+        /** Prepare a workspace in the project without sending an Agent task */
         post: operations["createSpace"];
         delete?: never;
         options?: never;
@@ -55,7 +55,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry failed checkouts in the default workspace or a child workspace */
+        /** Retry failed checkouts in a project workspace */
         post: operations["retrySpace"];
         delete?: never;
         options?: never;
@@ -142,13 +142,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{projectId}/spaces/{spaceId}/visibility": {
+    "/projects/{projectId}/icon": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 projectId: string;
-                spaceId: string;
             };
             cookie?: never;
         };
@@ -158,8 +157,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Hide or restore one workspace in the sidebar */
-        patch: operations["setSpaceVisibility"];
+        /** Update the project icon */
+        patch: operations["setProjectIcon"];
         trace?: never;
     };
     "/projects/{projectId}/spaces/{spaceId}/delete": {
@@ -462,29 +461,28 @@ export interface operations {
             503: components["responses"]["ProjectFailure"];
         };
     };
-    setSpaceVisibility: {
+    setProjectIcon: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 projectId: string;
-                spaceId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpaceVisibilityInput"];
+                "application/json": components["schemas"]["ProjectIcon"];
             };
         };
         responses: {
-            /** @description Updated TaskSpace. */
+            /** @description Updated Project. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TaskSpace"];
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             400: components["responses"]["ProjectFailure"];
@@ -542,7 +540,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Owner-scoped list including hidden descendants and closed conversations. */
+            /** @description Owner-scoped list including isolated workspaces and closed conversations. */
             200: {
                 headers: {
                     [name: string]: unknown;

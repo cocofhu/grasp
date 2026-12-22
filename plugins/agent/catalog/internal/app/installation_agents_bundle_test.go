@@ -33,7 +33,7 @@ func zipEntryNames(t *testing.T, raw []byte) map[string]bool {
 
 func TestInstallationAgentsBundleRoundTrip(t *testing.T) {
 	src := NewAgentService(t.TempDir())
-	saveBundleAgent(t, src, Agent{AcpBackend: clicatalog.BackendCursor, Name: "alpha", Language: "en", Files: []AgentFile{{Path: "AGENTS.md", Content: "# alpha"}}})
+	saveBundleAgent(t, src, Agent{AcpBackend: clicatalog.BackendCursor, Name: "alpha", Files: []AgentFile{{Path: "AGENTS.md", Content: "# alpha"}}})
 	saveBundleAgent(t, src, Agent{AcpBackend: clicatalog.BackendCursor, Name: "beta", Env: map[string]string{"FOO": "bar"}})
 
 	raw, err := src.ExportInstallationAgentsZIP()
@@ -64,9 +64,6 @@ func TestInstallationAgentsBundleRoundTrip(t *testing.T) {
 		t.Fatalf("env lost: %v", beta.Env)
 	}
 	alpha, _ := dst.Get("alpha")
-	if alpha.Language != "en" || beta.Language != "" {
-		t.Fatalf("language round trip: alpha = %q, beta = %q", alpha.Language, beta.Language)
-	}
 	if !agentHasFilePath(alpha, "AGENTS.md") {
 		t.Fatalf("workspace lost: %v", filePaths(alpha))
 	}
@@ -78,36 +75,8 @@ func TestInstallationAgentsBundleRoundTrip(t *testing.T) {
 	if len(res.Renamed) != 2 || res.Renamed["alpha"] == "" || res.Renamed["alpha"] == "alpha" {
 		t.Fatalf("rename result = %+v", res)
 	}
-	if got, ok := dst.Get(res.Renamed["alpha"]); !ok || got.Language != "en" {
+	if got, ok := dst.Get(res.Renamed["alpha"]); !ok || len(got.Files) != 1 {
 		t.Fatalf("renamed copy = %+v", got)
-	}
-}
-
-func TestInstallationAgentsBundleRejectsInvalidLanguage(t *testing.T) {
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for name, body := range map[string]string{
-		installationAgentsManifestName: `{"kind":"installation-agents","schemaVersion":1,"agentNames":["alpha","beta"]}`,
-		"agents/alpha/agent.json":      `{"name":"alpha","schemaVersion":1,"acpBackend":"cursor","language":"en"}`,
-		"agents/beta/agent.json":       `{"name":"beta","schemaVersion":1,"acpBackend":"cursor","language":"fr"}`,
-	} {
-		w, err := zw.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.WriteString(w, body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	dst := NewAgentService(t.TempDir())
-	if _, err := dst.ImportInstallationAgentsZIP(buf.Bytes(), ImportInstallationAgentsRename); !errors.Is(err, ErrInvalidAgentLanguage) {
-		t.Fatalf("invalid bundle language: %v", err)
-	}
-	if got := dst.List(); len(got) != 0 {
-		t.Fatalf("rejected bundle left Agents behind: %v", got)
 	}
 }
 

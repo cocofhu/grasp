@@ -12,7 +12,7 @@ keywords: [Git, GitHub, GitLab, SSH, token, PAT, clone, repository, OAuth, devic
 
 1. Save a GitHub token, GitLab token, or SSH key in Settings → Credentials. For GitHub and GitLab, use the official host or a self-hosted domain; for SSH, configure the trusted host (`known_hosts`) as well.
 2. Add a record in Settings → Repositories (`/settings/repositories`). Enter the clone URL and select a credential matching its protocol and host (public repositories need no credential).
-3. Set the default branch and commit identity, then select the repository in a [project or child workspace](/en/guide/workspaces/).
+3. Set the default branch and commit identity, then select the repository in a [project or workspace](/en/guide/workspaces/).
 
 | Repository field | Effect |
 | --- | --- |
@@ -24,7 +24,7 @@ keywords: [Git, GitHub, GitLab, SSH, token, PAT, clone, repository, OAuth, devic
 
 ## What happens at runtime {#at-runtime}
 
-Creating a project records its repository list, URLs and branches. Existing directories retain their files and edits. For an independent branch, create a child workspace and select a starting point for each repository.
+Creating a project records its repository list, URLs and branches. Existing directories retain their files and edits. For an independent branch, create a workspace and select a starting point for each repository.
 
 To verify the active branch and commit author in a sandbox terminal, run:
 

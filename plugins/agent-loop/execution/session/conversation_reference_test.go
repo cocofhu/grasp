@@ -240,7 +240,7 @@ func assertPinnedReferences(t *testing.T, conversation *Service, id string, gate
 	gate.mu.Lock()
 	prompt, bare := gate.prompts[1], gate.prompts[2]
 	gate.mu.Unlock()
-	for _, want := range []string{"[用户引用的上下文", "会话「登录重构」(2 条消息", "保留圆角", "改成直角", `read_reference(ref="` + got[0].ID, "gh pr view 7 -R acme/web", "访问失败", "[/用户引用的上下文]", "参考 @登录重构 和 @#7"} {
+	for _, want := range []string{"[Context referenced by the user", "Session \"登录重构\" (2 messages", "保留圆角", "改成直角", `read_reference(ref="` + got[0].ID, "gh pr view 7 -R acme/web", "could not read it", "[/Context referenced by the user]", "参考 @登录重构 和 @#7"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, prompt)
 		}
@@ -248,13 +248,13 @@ func assertPinnedReferences(t *testing.T, conversation *Service, id string, gate
 	if !strings.Contains(prompt, "gh issue view 1 -R acme/down") {
 		t.Fatal("unchecked GitHub reference must still be listed")
 	}
-	if !strings.Contains(bare, "[/用户引用的上下文]") || strings.Contains(bare, "（见引用）") {
+	if !strings.Contains(bare, "[/Context referenced by the user]") || strings.Contains(bare, "（见引用）") {
 		t.Fatalf("reference-only prompt: %s", bare)
 	}
 
 	// An explicitly requested context export includes pinned references.
-	preamble := conversation.contextPreamble(id, "none", "")
-	if !strings.Contains(preamble, "此前用户 @ 引用过的上下文") || !strings.Contains(preamble, got[0].ID) || !strings.Contains(preamble, "GitHub acme/web#7") {
+	preamble, _, _ := conversation.contextPreambleChecked(lang.EN, id, "none", "", "", false)
+	if !strings.Contains(preamble, "Context the user @-referenced earlier") || !strings.Contains(preamble, got[0].ID) || !strings.Contains(preamble, "GitHub acme/web#7") {
 		t.Fatalf("preamble: %s", preamble)
 	}
 }

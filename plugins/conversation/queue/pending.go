@@ -284,6 +284,11 @@ func (p *PendingStore) verifyCommit(key string, turns []PendingTurn, commitErr e
 	return errors.Join(errCommitUnverified, commitErr, readErr)
 }
 
+// CheckExpected compares a waiting worker's exact snapshot under its persist lock.
+func (p *PendingStore) CheckExpected(key string) (bool, error) {
+	return p.compareSnapshot(key, p.expected)
+}
+
 func (p *PendingStore) matches(key string, turns []PendingTurn) bool {
 	match, err := p.compareSnapshot(key, turns)
 	return err == nil && match

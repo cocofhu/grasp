@@ -9,7 +9,6 @@
     "agent_json_duplicate": "ZIP 包含多个 agent.json",
     "agent_json_invalid": "agent.json 格式无效：{detail}",
     "agent_json_missing": "ZIP 缺少根目录 agent.json",
-    "agent_language_invalid": "不支持的 Agent 语言 {language}，可选 zh-CN 或 en",
     "agent_model_configuration_invalid": "该 Agent 没有可用的模型组，请在 Agent Studio 中选择模型组",
     "agent_name_invalid": "Agent 名称无效。",
     "agent_name_taken": "此名称已被其他 Agent 使用。",

@@ -100,7 +100,7 @@ test('tool permissions stay visible on narrow screens and save only the selected
   await expect(panel.getByRole('switch')).toHaveCount(15)
   await expect(panel.getByRole('switch', { checked: true })).toHaveCount(0)
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await panel.getByText('创建子工作区', { exact: true }).click()
+  await panel.getByText('创建工作区', { exact: true }).click()
   const handoff = panel.getByTestId('caps-tool-agent_handoff')
   await handoff.press('Space')
   await panel.getByTestId('caps-enabled').click()

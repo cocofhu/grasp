@@ -352,7 +352,7 @@ func TestHostPortOf(t *testing.T) {
 
 func TestSandboxACPHelper(t *testing.T) {
 	sb := &Sandbox{Host: "127.0.0.1", Port: 8765}
-	if c := sb.ACP(""); c == nil || c.Port() != 8765 {
+	if c := sb.ACP(); c == nil || c.Port() != 8765 {
 		t.Errorf("ACP = %+v", c)
 	}
 }
@@ -380,3 +380,6 @@ func TestManagerOmitsDefaultImageAndResourcesOnTheWire(t *testing.T) {
 		}
 	}
 }
+
+// testBridgePassword is the fixture sent by the gateway manager tests.
+const testBridgePassword = "test-bridge-pw"

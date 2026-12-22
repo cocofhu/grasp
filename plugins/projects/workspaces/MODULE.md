@@ -6,7 +6,7 @@ Project workspaces and shared execution.
 
 ## Responsibilities
 
-Manage user-owned projects, the default working directory, nested task
+Manage user-owned projects, the default working directory, independent task
 workspaces and repository membership. Coordinate checkout, setup, review,
 merge and removal operations with the Git client. Sessions own their conversations.
 The sandbox owner supplies a temporary lease for Git operations.
@@ -32,7 +32,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   The first checkout of a new repository validates the requested starting
   commit and branch in a private clone before publishing it in the project.
   A retry can correct failed branches or
-  drop failed repositories, including the last one. Only a child can specify a
+  drop failed repositories, including the last one. Only a non-default workspace can specify a
   starting ref. Reallocation uses the confirmed root checkouts. A failed
   checkout must never prevent allocation of a guest to repair the selection.
 - Resolve requires a project ID. It returns relative directories and separates
@@ -64,8 +64,10 @@ The sandbox owner supplies a temporary lease for Git operations.
 ## Invariants
 
 - The project owner is derived from the authenticated identity. A selected
-  workspace belongs to the same project as its parent and target.
-- A child is addressable in its own directory, regardless of nesting depth.
+  workspace belongs to the same project as the source and target.
+- CreateSpace places every new workspace directly in the project. An Agent
+  can reuse its current repository selection. That source never determines
+  the new directory or the position of the workspace in the sidebar.
   A nonempty selection needs all required checkouts and at least one
   successful checkout. Sessions see only successful members. An explicitly
   empty selection still needs a prepared directory.

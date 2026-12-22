@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
@@ -17,13 +20,15 @@ type SessionRecord struct {
 	WorkspaceDeleted       bool                  `json:"workspaceDeleted,omitempty"`
 	WorkDir                string                `json:"workDir"`
 	ProjectID              string                `json:"projectId"`
+	TaskID                 string                `json:"taskId"`
+	WorkspaceKind          models.WorkspaceKind  `json:"workspaceKind"`
 	SpaceID                string                `json:"spaceId"`
 	SourceSessionID        string                `json:"sourceSessionId,omitempty"`
 	ID                     string                `json:"id"`
 	UserID                 string                `json:"userId"`
 	Title                  string                `json:"title"`
+	Avatar                 sessionavatar.Icon    `json:"avatar"`
 	AgentName              string                `json:"agentName"`
-	AgentLanguage          string                `json:"agentLanguage"`
 	InitialModelID         string                `json:"initialModelId,omitempty"`
 	InitialConfigurationID string                `json:"initialConfigurationId,omitempty"`
 	CurrentModelID         string                `json:"currentModelId,omitempty"`

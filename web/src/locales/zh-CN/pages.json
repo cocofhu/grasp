@@ -302,9 +302,6 @@
         "done": "开始对话"
       },
       "prefsMeta": "选择界面语言和主题。",
-      "defaultAgent": {
-        "languageKept": "已保留 Assistant 的配置。如需切换语言，请在 Agent Studio 中检查语言设置和 AGENTS.md。"
-      },
       "toolSetup": {
         "title": "配置编码工具",
         "name": "配置名称",
@@ -1279,7 +1276,7 @@
           "ask_form": "请你填写表单",
           "get_history": "读取历史",
           "read_reference": "读取引用",
-          "workspace_create": "创建子工作区",
+          "workspace_create": "创建工作区",
           "agent_handoff": "交接任务"
         }
       },

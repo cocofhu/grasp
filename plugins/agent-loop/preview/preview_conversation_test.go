@@ -142,7 +142,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	const sessionID = "chat-id"
 	project := "f"
 	token := mcp.NewToken()
-	host.SetActiveSession(sessionID, agent.Capabilities.Clone(), "")
+	host.SetActiveSession(sessionID, agent.Capabilities.Clone())
 	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-conversation"), Token: "guest-token", ProjectOwner: "owner", ProjectID: project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		}
 		return response.Result.IsError, response.Result.Content[0].Text
 	}
-	if isError, text := call(); isError || !strings.Contains(text, "已注入取点脚本") {
+	if isError, text := call(); isError || !strings.Contains(text, "picking script injected") {
 		t.Fatalf("set_preview: isError=%v text=%s", isError, text)
 	}
 	if !checked {
@@ -193,7 +193,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatalf("registration did not resolve to the live Runtime: %q %t", upstream, healthy)
 	}
 
-	host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")
+	host.SetActiveSession(sessionID, &models.AgentCapabilities{})
 	if isError, text := call(); !isError {
 		t.Fatalf("ungranted Agent registered Conversation preview: %s", text)
 	}
@@ -247,7 +247,7 @@ func (tc previewAccessCase) check(t *testing.T) {
 	if got := svc.DirectPreview(session.ID); got != tc.wantDirect {
 		t.Fatalf("DirectPreview = %v; want %v", got, tc.wantDirect)
 	}
-	binding, caps, _, ok := svc.ConversationMCPBinding(session.ID)
+	binding, caps, ok := svc.ConversationMCPBinding(session.ID)
 	if ok != tc.wantBinding || (ok && (binding.ID != sb.ID || binding.Token != sb.Token)) {
 		t.Fatalf("ConversationMCPBinding = %+v, %v; want binding %v", binding, ok, tc.wantBinding)
 	}

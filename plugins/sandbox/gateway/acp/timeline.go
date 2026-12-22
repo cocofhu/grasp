@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 )
@@ -68,7 +70,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 	if json.Unmarshal(data, &ev) != nil {
 		return
 	}
-	if text := models.SteerText(r.language, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
+	if text := models.SteerText(lang.EN, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
 		r.Timeline = append(r.Timeline, ChatStep{Kind: models.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
 		r.SteerItems = append(r.SteerItems, models.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})

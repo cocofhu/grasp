@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
@@ -39,26 +40,34 @@ func checkSession(t *testing.T, records Records) {
 	if row.CreatedAt.IsZero() || row.UpdatedAt.Before(row.CreatedAt) {
 		t.Fatalf("CreateSession timestamps = %v, %v", row.CreatedAt, row.UpdatedAt)
 	}
+	avatar := row.Avatar
+	if !avatar.Valid() {
+		t.Fatalf("invalid initial avatar: %+v", avatar)
+	}
 	if err := records.CreateSession(&row); err == nil {
 		t.Fatal("duplicate CreateSession succeeded")
 	}
-	if err := records.UpdateTitle(row.ID, "Renamed"); err != nil {
+	if err := records.UpdatePresentation(t.Context(), row.ID, row.UserID, api.SessionPatch{Title: new("Renamed")}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := records.Require(" conversation-new ", "alice")
 	if err != nil || got == nil {
 		t.Fatalf("reload newly created session: %+v, %v", got, err)
 	}
-	if got.ID != row.ID || got.Title != "Renamed" || got.UserID != row.UserID ||
+	if got.ID != row.ID || got.Avatar != avatar || got.Title != "Renamed" || got.UserID != row.UserID ||
 		got.Status != row.Status || !got.CreatedAt.Equal(row.CreatedAt) || got.UpdatedAt.Before(row.UpdatedAt) {
 		t.Fatalf("Require returned unexpected session %+v", got)
 	}
 	if len(got.Repos) != 1 || got.Repos[0].Name != repoName {
 		t.Fatalf("Require returned unexpected repositories %v", got.Repos)
 	}
+	selected := sessionavatar.Icon{Shape: "bloom", Color: "violet"}
+	if err := records.UpdatePresentation(t.Context(), row.ID, row.UserID, api.SessionPatch{Avatar: &selected}); err != nil {
+		t.Fatal(err)
+	}
 	got.Repos[0].Name = "Changed locally"
 	again, err := records.Require(row.ID, row.UserID)
-	if err != nil || again == nil || len(again.Repos) != 1 || again.Repos[0].Name != repoName {
+	if err != nil || again == nil || again.Avatar != selected || again.Title != "Renamed" || len(again.Repos) != 1 || again.Repos[0].Name != repoName {
 		t.Fatalf("reloading session after modifying the returned repositories: %+v, %v", again, err)
 	}
 	for _, id := range []string{row.ID, "missing"} {
@@ -110,13 +119,13 @@ func checkHistory(t *testing.T, open func(*testing.T, Seed) Records) {
 			{ID: "foreign", UserID: "bob"}, {ID: "tie", UserID: "alice"},
 		},
 		Messages: []api.Message{
-			{ID: "03", SessionID: "mine", Role: roleUser, Content: "Follow-up", CreatedAt: stamp.Add(2 * time.Second)},
 			{ID: "01", SessionID: "mine", Role: roleUser, Content: "First question", CreatedAt: stamp},
-			{ID: "04", SessionID: "mine", Role: roleAssistant, Content: "Follow-up answer", CreatedAt: stamp.Add(3 * time.Second)},
 			{ID: "02", SessionID: "mine", Role: roleAssistant, Content: "First answer", CreatedAt: stamp.Add(time.Second)},
+			{ID: "03", SessionID: "mine", Role: roleUser, Content: "Follow-up", CreatedAt: stamp.Add(-2 * time.Second)},
+			{ID: "04", SessionID: "mine", Role: roleAssistant, Content: "Follow-up answer", CreatedAt: stamp.Add(3 * time.Second)},
 			{ID: "foreign-cursor", SessionID: "foreign", Role: roleUser, Content: "Private", CreatedAt: stamp},
+			{ID: "tie-z", SessionID: "tie", Role: roleUser, Content: "Before", CreatedAt: stamp},
 			{ID: "tie-b", SessionID: "tie", Role: roleAssistant, Content: "After", CreatedAt: stamp},
-			{ID: "tie-a", SessionID: "tie", Role: roleUser, Content: "Before", CreatedAt: stamp},
 		},
 	}
 	records := open(t, seed)
@@ -124,25 +133,25 @@ func checkHistory(t *testing.T, open func(*testing.T, Seed) Records) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireMessages(t, history, seed.Messages[1], seed.Messages[3], seed.Messages[0], seed.Messages[2])
+	requireMessages(t, history, seed.Messages[0], seed.Messages[1], seed.Messages[2], seed.Messages[3])
 
 	rows, older, err := records.ReadMessagePage("mine", "alice", "", 3)
 	if !older || err != nil {
 		t.Fatalf("latest page older=%v error=%v", older, err)
 	}
-	requireMessages(t, rows, seed.Messages[0], seed.Messages[2])
+	requireMessages(t, rows, seed.Messages[2], seed.Messages[3])
 
 	rows, older, err = records.ReadMessagePage("mine", "alice", "03", 2)
 	if older || err != nil {
 		t.Fatalf("previous page older=%v error=%v", older, err)
 	}
-	requireMessages(t, rows, seed.Messages[1], seed.Messages[3])
+	requireMessages(t, rows, seed.Messages[0], seed.Messages[1])
 
 	rows, older, err = records.ReadMessagePage("tie", "alice", "tie-b", 2)
 	if older || err != nil {
 		t.Fatalf("same-time cursor older=%v error=%v", older, err)
 	}
-	requireMessages(t, rows, seed.Messages[6])
+	requireMessages(t, rows, seed.Messages[5])
 
 	for _, anchor := range []string{"unknown", "foreign-cursor"} {
 		rows, older, err = records.ReadMessagePage("mine", "alice", anchor, 2)

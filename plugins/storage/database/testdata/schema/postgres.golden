@@ -156,6 +156,16 @@ table "chat_stream_frames"
   primary key ("session_id", "cursor", "tenant_id")
   index "chat_stream_frames_pkey" ("session_id", "cursor", "tenant_id") unique=true
 
+table "conversation_attachments"
+  column "ref" type="character varying(191)" nullable=false default=none
+  column "retired" type="boolean" nullable=false default="false"
+  column "session_id" type="character varying(64)" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("ref", "session_id", "tenant_id")
+  index "conversation_attachments_pkey" ("ref", "session_id", "tenant_id") unique=true
+  index "idx_conversation_attachments_retired" ("retired") unique=false
+  index "idx_conversation_attachments_session_id" ("session_id") unique=false
+
 table "conversation_creation_keys"
   column "digest" type="character varying(64)" nullable=false default=none
   column "session_id" type="character varying(64)" nullable=true default=none
@@ -175,29 +185,32 @@ table "conversation_messages"
   column "execution" type="text" nullable=true default=none
   column "files" type="text" nullable=true default=none
   column "forms" type="text" nullable=true default=none
-  column "id" type="text" nullable=false default=none
+  column "id" type="character varying(191)" nullable=false default=none
   column "images" type="text" nullable=true default=none
   column "message_references" type="text" nullable=true default=none
   column "questions" type="text" nullable=true default=none
   column "role" type="text" nullable=true default=none
+  column "sequence" type="bigint" nullable=false default="nextval('conversation_messages_sequence_seq'::regclass)"
   column "session_id" type="text" nullable=true default=none
   column "status" type="text" nullable=true default=none
   column "tenant_id" type="character varying(32)" nullable=false default=none
   column "turn_id" type="text" nullable=true default=none
   column "usage" type="text" nullable=true default=none
   column "usage_by_model" type="text" nullable=true default=none
-  primary key ("id", "tenant_id")
-  index "conversation_messages_pkey" ("id", "tenant_id") unique=true
+  primary key ("sequence")
+  index "conversation_messages_pkey" ("sequence") unique=true
   index "idx_conversation_messages_session_id" ("session_id") unique=false
   index "idx_conversation_messages_turn_id" ("turn_id") unique=false
+  index "uidx_message_id" ("id", "tenant_id") unique=true
 
 table "conversations"
-  column "agent_language" type="text" nullable=true default=none
   column "agent_name" type="text" nullable=true default=none
   column "applied_configuration_id" type="text" nullable=true default=none
   column "applied_model_id" type="text" nullable=true default=none
   column "applied_reasoning_effort" type="text" nullable=true default=none
   column "applied_service_tier" type="text" nullable=true default=none
+  column "avatar_color" type="character varying(16)" nullable=false default="'blue'::character varying"
+  column "avatar_shape" type="character varying(16)" nullable=false default="'circle'::character varying"
   column "chat_id" type="character varying(64)" nullable=true default=none
   column "chat_version" type="bigint" nullable=false default="0"
   column "closed_at" type="timestamp with time zone" nullable=true default=none
@@ -226,6 +239,7 @@ table "conversations"
   column "source_session_id" type="text" nullable=true default=none
   column "space_id" type="character varying(64)" nullable=false default=none
   column "status" type="text" nullable=true default=none
+  column "task_id" type="character varying(36)" nullable=true default=none
   column "tenant_id" type="character varying(32)" nullable=false default=none
   column "title" type="text" nullable=true default=none
   column "tool_token" type="text" nullable=true default=none
@@ -233,6 +247,7 @@ table "conversations"
   column "user_id" type="text" nullable=true default=none
   column "work_dir" type="text" nullable=true default=none
   column "workspace_deleted" type="boolean" nullable=false default="false"
+  column "workspace_kind" type="character varying(16)" nullable=true default=none
   primary key ("id", "tenant_id")
   index "conversations_pkey" ("id", "tenant_id") unique=true
   index "idx_conversations_agent_name" ("agent_name") unique=false
@@ -240,6 +255,7 @@ table "conversations"
   index "idx_conversations_sandbox_id" ("sandbox_id") unique=false
   index "idx_conversations_space_id" ("space_id") unique=false
   index "idx_conversations_status" ("status") unique=false
+  index "idx_conversations_task_id" ("task_id") unique=false
   index "idx_conversations_user_id" ("user_id") unique=false
 
 table "credential_keys"
@@ -396,6 +412,7 @@ table "projects"
   column "default_space_id" type="character varying(36)" nullable=false default=none
   column "digest" type="character varying(64)" nullable=false default=none
   column "git_catalog_until" type="bigint" nullable=false default="0"
+  column "icon" type="text" nullable=true default=none
   column "id" type="character varying(36)" nullable=false default=none
   column "name" type="character varying(160)" nullable=false default=none
   column "owner" type="character varying(191)" nullable=false default=none
@@ -511,10 +528,9 @@ table "task_spaces"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "deleted_at" type="timestamp with time zone" nullable=true default=none
   column "digest" type="character varying(64)" nullable=false default=none
-  column "hidden" type="boolean" nullable=false default="false"
   column "id" type="character varying(36)" nullable=false default=none
+  column "kind" type="character varying(16)" nullable=false default=none
   column "name" type="character varying(160)" nullable=false default=none
-  column "parent_id" type="character varying(36)" nullable=false default=none
   column "project_id" type="character varying(36)" nullable=false default=none
   column "queued_scripts" type="text" nullable=true default=none
   column "ready" type="boolean" nullable=false default=none
@@ -522,8 +538,11 @@ table "task_spaces"
   column "repos" type="text" nullable=false default=none
   column "request_id" type="character varying(36)" nullable=false default=none
   column "revision" type="bigint" nullable=false default=none
+  column "source_space_id" type="character varying(36)" nullable=false default=none
+  column "task_id" type="character varying(36)" nullable=false default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   primary key ("id")
+  index "idx_task_spaces_task_id" ("task_id") unique=false
   index "space_request" ("project_id", "request_id") unique=true
   index "task_spaces_pkey" ("id") unique=true
 

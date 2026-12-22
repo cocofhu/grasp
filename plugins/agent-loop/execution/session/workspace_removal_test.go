@@ -15,6 +15,7 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -193,7 +194,9 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *Service, id, user string) {
 	readOnly(err)
 	_, err = s.SetCurrentModelRouteSettings(ctx, id, user, nil, nil, nil, nil)
 	readOnly(err)
-	_, err = s.Rename(id, user, "different")
+	_, err = s.PatchSession(ctx, id, user, conversationapi.SessionPatch{Title: new("different")})
+	readOnly(err)
+	_, err = s.PatchSession(ctx, id, user, conversationapi.SessionPatch{Avatar: new(avatar.Random())})
 	readOnly(err)
 	_, err = s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "hello"})
 	readOnly(err)

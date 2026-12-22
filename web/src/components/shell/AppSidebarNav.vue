@@ -51,7 +51,7 @@ function onNavigate() {
 
 async function startRequest() {
   onNavigate()
-  if (route.path !== '/dashboard') await router.push('/dashboard')
+  if (route.fullPath !== '/dashboard') await router.push('/dashboard')
   if (route.path === '/dashboard') newRequestPending.value = true
 }
 

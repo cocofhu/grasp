@@ -2,8 +2,6 @@ import type { MessageReference, TokenAccountingStatus } from '../api/apiTypes'
 import type { components } from '../api/generated/openapi'
 import type { ContextCommand } from '../chat/chatCommands'
 
-export type AgentLanguage = 'zh-CN' | 'en'
-
 type InstallationWireDetails = components['schemas']['InstallationDetails']
 export type Installation = Pick<InstallationWireDetails, 'name' | 'description'>
   & Partial<Omit<InstallationWireDetails, 'name' | 'description'>>

@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -39,17 +40,37 @@ type Service interface {
 // Location keeps the sandbox-wide clone list independent from the working
 // directory and checked-out branches visible to a session.
 type Location struct {
-	ProjectID  string
-	SpaceID    string
-	Dir        string
-	Ready      bool
-	Repos      []reporef.SessionRepo
-	SpaceRepos []reporef.SessionRepo
-	// DirectHandoffID must not already identify a child workspace creation.
+	TaskID        string
+	WorkspaceKind models.WorkspaceKind
+	ProjectID     string
+	SpaceID       string
+	Dir           string
+	Ready         bool
+	Repos         []reporef.SessionRepo
+	SpaceRepos    []reporef.SessionRepo
+	// DirectHandoffID must not already identify a workspace creation.
 	DirectHandoffID string
 }
 
+// ProjectIcon stores a named vector or a normalized PNG data URL.
+type ProjectIcon struct {
+	Type  ProjectIconType `json:"type"`
+	Name  string          `json:"name"`
+	Color int             `json:"color"`
+}
+
+//grasp:enum
+type ProjectIconType string
+
+const (
+	IconPreset ProjectIconType = "preset"
+	IconGlyph  ProjectIconType = "icon"
+	IconImage  ProjectIconType = "image"
+)
+
 type Project struct {
+	Icon           *ProjectIcon      `json:"icon,omitempty"`
+	Revision       int64             `json:"revision"`
 	SetupScripts   map[string]string `json:"setupScripts,omitempty"`
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
@@ -58,14 +79,16 @@ type Project struct {
 }
 
 type Space struct {
-	Hidden         bool   `json:"hidden,omitempty"`
-	RemovalPending bool   `json:"removalPending,omitempty"`
-	ID             string `json:"id"`
-	ProjectID      string `json:"projectId"`
-	ParentID       string `json:"parentId,omitempty"`
-	Name           string `json:"name"`
-	Ready          bool   `json:"ready"`
-	Repos          []Repo `json:"repos"`
+	TaskID         string               `json:"taskId"`
+	Kind           models.WorkspaceKind `json:"kind"`
+	Revision       int64                `json:"revision"`
+	RemovalPending bool                 `json:"removalPending,omitempty"`
+	ID             string               `json:"id"`
+	ProjectID      string               `json:"projectId"`
+	SourceSpaceID  string               `json:"sourceSpaceId,omitempty"`
+	Name           string               `json:"name"`
+	Ready          bool                 `json:"ready"`
+	Repos          []Repo               `json:"repos"`
 }
 
 // Repo is a public view of a single working tree, without credentials or URLs.
@@ -87,6 +110,7 @@ type Repo struct {
 }
 
 type ProjectInput struct {
+	Icon      *ProjectIcon         `json:"icon,omitempty"`
 	RequestID string               `json:"requestId"`
 	Name      string               `json:"name"`
 	Repos     []reporef.RepoChoice `json:"repos,omitempty"`
@@ -95,17 +119,20 @@ type ProjectInput struct {
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty
 // working directory. Preserve that distinction in the idempotency digest.
 type SpaceInput struct {
+	Isolated bool `json:"-"`
 	// HandoffDigest binds the full task before checkout. Only the internal
 	// handoff tool can supply it, never an HTTP workspace creation request.
 	HandoffDigest string `json:"-"`
 	// CheckHandoff checks for a competing direct admission while the project
 	// row is locked. The callback may only read from the current transaction.
 	CheckHandoff func(context.Context) error `json:"-"`
-	ParentID     string                      `json:"parentId"`
-	RequestID    string                      `json:"requestId"`
-	Name         string                      `json:"name"`
-	Branch       string                      `json:"branch,omitempty"`
-	Repos        []Pick                      `json:"repos"`
+	// SourceSpaceID lets an Agent reuse its current repository selection.
+	// Only the project determines where the new workspace belongs.
+	SourceSpaceID string `json:"-"`
+	RequestID     string `json:"requestId"`
+	Name          string `json:"name"`
+	Branch        string `json:"branch,omitempty"`
+	Repos         []Pick `json:"repos"`
 }
 
 type Pick struct {

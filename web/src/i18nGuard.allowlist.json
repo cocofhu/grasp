@@ -20,15 +20,6 @@
       "不涉及"
     ]
   },
-  "lib/agent/agentCreateWizard.ts": {
-    "reason": "Starter workspace files the Agent reads, written in the Agent's language rather than the UI's; STARTER_TEXT holds both.",
-    "literals": [
-      "描述该 Agent 的职责与行为。",
-      "描述该 Command 的用途与触发方式。",
-      "描述该 Skill 的用途与用法。",
-      "身份"
-    ]
-  },
   "lib/agent/identityIcons.ts": {
     "reason": "Icon search keywords, listed in both languages so either finds the icon.",
     "literals": [

@@ -22,7 +22,7 @@ func (f *conversationHistoryFake) ReadConversationHistory(sessionID string, req 
 func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
-	h.SetActiveSession("current", capsHistory, "")
+	h.SetActiveSession("current", capsHistory)
 	f := &conversationHistoryFake{}
 	h.SetConversationHistoryProvider(f)
 	for _, tc := range []struct {
@@ -68,7 +68,7 @@ func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
 	h := NewHost(&memStore{})
 	const sessionID = "conversation-current"
 	grantScope(h, sessionID)
-	h.SetActiveSession(sessionID, capsHistory, "")
+	h.SetActiveSession(sessionID, capsHistory)
 	listed := func() bool {
 		for _, tool := range h.listedTools(sessionID) {
 			if tool["name"] == "get_history" {
@@ -88,7 +88,7 @@ func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
 	if !listed() {
 		t.Fatal("Conversation cannot discover history")
 	}
-	h.SetActiveSession(sessionID, nil, "")
+	h.SetActiveSession(sessionID, nil)
 	if listed() {
 		t.Fatal("history advertised after revocation")
 	}

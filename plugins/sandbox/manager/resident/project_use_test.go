@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/worktree"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -24,7 +25,7 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 	b := newSandboxService(t, db, &dockerState{})
 	b.mgr = a.mgr
 	installRecoveryStorage(t, a)
-	_, unpin, err := b.AcquireProject(ctx, "alice", "shop", nil)
+	client, unpin, err := b.AcquireProject(ctx, "alice", "shop", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +41,9 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 		t.Fatalf("pinned guest %s: %v", live, err)
 	}
 	unpin()
+	if _, err := client.PrepareWorktree(ctx, worktree.CheckoutInput{}); err != context.Canceled {
+		t.Fatal("released client issued a checkout", err)
+	}
 
 	// Try to enter during the gap between the last activity probe and Stop.
 	reclaim := a.reclaimWithGuest

@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
-import AgentLanguageSelect from '@/components/agent/AgentLanguageSelect.vue'
 import AgentRuntimeBindings from '@/components/agent/AgentRuntimeBindings.vue'
 import AgentIconPicker from '@/components/agent/AgentIconPicker.vue'
 import AgentIdentityGlyph from '@/components/agent/AgentIdentityGlyph.vue'
@@ -132,11 +131,6 @@ function proceed() {
                       />
                     </div>
                     <p v-if="nameError" class="mt-1.5 text-[12px] text-err">{{ nameError }}</p>
-                  </div>
-                  <div class="mb-4 block max-w-[38rem]" data-testid="wizard-language">
-                    <span class="mb-1.5 block text-[12px] font-medium text-txt2">{{ t('common.agentLanguage.label') }}</span>
-                    <AgentLanguageSelect v-model="draft.language" :disabled="creating" class="w-48" />
-                    <p class="mt-1.5 text-[11px] text-txt3">{{ t('common.agentLanguage.createHint') }}</p>
                   </div>
                   <label class="block">
                     <span class="mb-1.5 block text-[12px] font-medium text-txt2">

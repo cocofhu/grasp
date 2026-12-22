@@ -22,6 +22,7 @@ type journal struct {
 	key       string
 	last      *executionToken
 	uncertain *Event
+	begin     *Event
 }
 
 // Bind installs durable replay before publishing the first frame.
@@ -39,9 +40,26 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	err := s.journal.append(ctx, &ev, keep)
+	j := s.journal
+	if keep == KeepBegin || keep == KeepEnd {
+		j.begin = nil
+	}
+	if j.begin != nil {
+		if err := j.append(ctx, j.begin, KeepBegin); err != nil {
+			return false
+		}
+		s.deliver(*j.begin, KeepBegin, true)
+		j.begin = nil
+	}
+	err := j.append(ctx, &ev, keep)
+	if keep == KeepBegin && err != nil && !errors.Is(err, ErrQueueReplaced) && ctx.Err() == nil {
+		err = j.append(ctx, &ev, keep)
+	}
 	if err != nil {
 		if !errors.Is(err, ErrQueueReplaced) {
+			if keep == KeepBegin {
+				j.begin = &ev
+			}
 			log.Warn().Err(err).Msg("conversation: event publication failed")
 		}
 		return false
@@ -115,7 +133,7 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 		staged = err == nil
 		return err
 	})
-	if err != nil && staged && ev.Position > 0 {
+	if err != nil && staged && (keep == KeepBegin || ev.Position > 0) {
 		j.uncertain = ev
 	}
 	if err == nil {
@@ -134,6 +152,12 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 // a compacted range; its first frame is then a fresh begin or a terminal
 // notification. Do not advance past a corrupt or unreadable frame.
 func (s *Stream) CatchUp(ctx context.Context) error {
+	return s.CatchUpQueue(ctx, nil)
+}
+
+// CatchUpQueue translates peer control frames into this observer's FIFO
+// generation. Only the journal sequence, not a process counter, spans hosts.
+func (s *Stream) CatchUpQueue(ctx context.Context, local func() Snapshot) error {
 	j := s.journal
 	if j == nil {
 		return nil
@@ -153,6 +177,12 @@ func (s *Stream) CatchUp(ctx context.Context) error {
 			if err := json.Unmarshal(row.Body, &ev); err != nil {
 				return fmt.Errorf("decode stream cursor %d: %w", row.Cursor, err)
 			}
+			if local != nil && ev.Type == FrameSession && ev.Payload != nil {
+				if _, ok := ev.Payload["sessionGeneration"]; ok {
+					sn := local()
+					ev.Payload["sessionGeneration"], ev.Payload["revision"] = sn.SessionGeneration, sn.Revision
+				}
+			}
 			ev.Seq = int(row.Cursor) - 1
 			s.deliver(ev, Keep(row.Kind), true)
 		}
@@ -166,7 +196,7 @@ func (s *Stream) CatchUp(ctx context.Context) error {
 // cursor under the execution lock before retrying the same source position.
 func (j *journal) committed(tx *gorm.DB, ev *Event) (bool, error) {
 	prev := j.uncertain
-	if prev == nil || prev.Position != ev.Position || prev.Epoch != ev.Epoch || prev.TurnID != ev.TurnID {
+	if prev == nil || prev.Event != ev.Event || prev.Position != ev.Position || prev.Epoch != ev.Epoch || prev.TurnID != ev.TurnID {
 		return false, nil
 	}
 	var row turnqueueschema.ChatStreamFrame

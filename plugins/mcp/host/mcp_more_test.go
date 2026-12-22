@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -39,10 +38,10 @@ func TestCallToolErrorBranches(t *testing.T) {
 		t.Fatal("ask_question with bad token should error")
 	}
 	// ask_question without a grant.
-	h.SetActiveSession(sessionID, capsPlain, "")
+	h.SetActiveSession(sessionID, capsPlain)
 	assertErr(tc(4, "ask_question", `{"questions":[{"prompt":"q"}]}`))
 	// ask_question with a grant but empty questions.
-	h.SetActiveSession(sessionID, capsClarify, "")
+	h.SetActiveSession(sessionID, capsClarify)
 	assertErr(tc(5, "ask_question", `{"questions":[]}`))
 
 	// parseQuestions accepts bare-string and object options, fills ids, and
@@ -170,7 +169,7 @@ func TestReleaseSessionRefusedWhileScopeLive(t *testing.T) {
 	h := NewHost(&memStore{})
 	live := true
 	h.AddScopeSource(func(sessionID string) (string, bool, bool) { return "tok", live, sessionID == "chat" })
-	h.SetActiveSession("chat", capsPreview, "")
+	h.SetActiveSession("chat", capsPreview)
 	sid := h.newToolSession("chat")
 
 	h.ReleaseSession("chat", "test")
@@ -193,24 +192,21 @@ func TestAuthoritativeSessionSource(t *testing.T) {
 	}
 
 	calls := 0
-	h.SetSessionSource(func(sessionID string) (*models.AgentCapabilities, lang.Tag, bool) {
+	h.SetSessionSource(func(sessionID string) (*models.AgentCapabilities, bool) {
 		if sessionID != "chat" {
-			return nil, "", false
+			return nil, false
 		}
 		calls++
-		return capsPreview, lang.EN, true
+		return capsPreview, true
 	})
 
 	if got := h.ActiveCaps("chat"); !got.CanPreview() {
 		t.Fatalf("ActiveCaps via source = %+v, want preview caps", got)
 	}
-	if got := h.ActiveLanguage("chat"); got != lang.EN {
-		t.Fatalf("ActiveLanguage via source = %q, want %q", got, lang.EN)
-	}
-	if calls != 2 {
+	if calls != 1 {
 		t.Fatalf("expected fresh grants on each lookup, got %d", calls)
 	}
-	h.SetActiveSession("chat", capsClarify, "")
+	h.SetActiveSession("chat", capsClarify)
 	if h.ActiveCaps("chat").HasTool("ask_question") {
 		t.Fatal("local grants overrode authoritative source")
 	}

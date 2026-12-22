@@ -12,7 +12,6 @@ import { api } from '@/lib/api/api'
 import type { Conversation, ConversationTaskInfo } from '@/lib/api/apiTypes'
 import { fmtTokenCount } from '@/lib/conversation/tokenUsage'
 import { copyToClipboard } from '@/lib/shared/copyToClipboard'
-import { LANGUAGE_NAMES } from '@/lib/shared/locale'
 import { formatBytes, relTime } from '@/lib/shared/format'
 import { sessionRepos } from '@/lib/conversation/sessionRepos'
 import { sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '@/lib/sandbox/sandboxDisplayState'
@@ -452,10 +451,6 @@ function onIDELaunch() {
                 <dl class="sandbox-info-rows">
                   <dt>{{ t('pages.conversation.sandboxInfo.details.agent') }}</dt>
                   <dd>{{ session.agentName }}</dd>
-                  <template v-if="session.agentLanguage">
-                    <dt>{{ t('common.agentLanguage.label') }}</dt>
-                    <dd data-testid="sandbox-info-agent-language">{{ LANGUAGE_NAMES[session.agentLanguage] }}</dd>
-                  </template>
                   <dt>{{ t('pages.conversation.sandboxInfo.details.repo') }}</dt>
                   <dd class="truncate" :title="repoText">{{ repoText }}</dd>
                   <dt>{{ t('pages.conversation.sandboxInfo.details.workdir') }}</dt>

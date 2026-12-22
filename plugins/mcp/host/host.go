@@ -20,7 +20,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
@@ -47,16 +46,13 @@ type ArtifactDeleter interface {
 
 // Host manages per-session scoped endpoints and tokens.
 type Host struct {
-	workspaceTool WorkspaceTool
-	tools         *toolapi.Registry
-	mu            sync.RWMutex
-	activeCaps    map[string]*models.AgentCapabilities // sessionID -> tool grants
-	activeLang    map[string]lang.Tag                  // sessionID -> session language
-	store         Store
-	artifactFiles ArtifactFiles
-	// The worker drains each session’s structured prompts at turn completion.
-	pending      map[string][]models.ReactQuestion
-	pendingForms map[string][]models.ReactForm
+	StoreInteraction func(string, []models.ReactQuestion, []models.ReactForm) error
+	workspaceTool    WorkspaceTool
+	tools            *toolapi.Registry
+	mu               sync.RWMutex
+	activeCaps       map[string]*models.AgentCapabilities // sessionID -> tool grants
+	store            Store
+	artifactFiles    ArtifactFiles
 	// conversationHistory reads the current conversation from its original
 	// message store. The session token supplies scope; callers never choose a thread.
 	conversationHistory ConversationHistoryProvider
@@ -96,16 +92,13 @@ type AuditHook func(sessionID, tool string, args map[string]any, resultText stri
 // revoking it.
 type ScopeSource func(sessionID string) (token string, live, owned bool)
 
-// SessionSource resolves current session grants and language from storage.
-type SessionSource func(sessionID string) (*models.AgentCapabilities, lang.Tag, bool)
+// SessionSource resolves current session grants from storage.
+type SessionSource func(sessionID string) (*models.AgentCapabilities, bool)
 
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
 	host := &Host{
 		activeCaps:   map[string]*models.AgentCapabilities{},
-		activeLang:   map[string]lang.Tag{},
-		pending:      map[string][]models.ReactQuestion{},
-		pendingForms: map[string][]models.ReactForm{},
 		previewMem:   map[string]PreviewPort{},
 		toolsListGen: map[string]int{},
 		toolSessions: map[string]map[string]*toolSession{},
@@ -144,81 +137,33 @@ func (h *Host) SetAuditHook(fn AuditHook) {
 	h.mu.Unlock()
 }
 
-// SetActiveSession updates grants and language and signals tool list changes.
-func (h *Host) SetActiveSession(sessionID string, caps *models.AgentCapabilities, l lang.Tag) {
+// SetActiveSession updates grants and signals tool list changes.
+func (h *Host) SetActiveSession(sessionID string, caps *models.AgentCapabilities) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	previous := h.activeCaps[sessionID]
 	changed := (previous == nil) != (caps == nil) || (caps != nil && previous != nil && !slices.Equal(previous.Tools, caps.Tools))
-	if changed || h.activeLang[sessionID] != l {
+	if changed {
 		h.toolsListGen[sessionID]++
 		h.notifyToolSessionsLocked(sessionID)
 	}
 	h.activeCaps[sessionID] = caps
-	h.activeLang[sessionID] = l
 }
 
 // ActiveCaps returns the capabilities of the current session,
 // or nil when unknown (nil grants nothing).
 func (h *Host) ActiveCaps(sessionID string) *models.AgentCapabilities {
-	caps, _ := h.activeBinding(sessionID)
-	return caps
-}
-
-// ActiveLanguage returns the current session's language, or the default when unset.
-func (h *Host) ActiveLanguage(sessionID string) lang.Tag {
-	_, l := h.activeBinding(sessionID)
-	return lang.OrDefault(l)
-}
-
-// Use current grants on every tool invocation, including after revocation.
-func (h *Host) activeBinding(id string) (*models.AgentCapabilities, lang.Tag) {
 	h.mu.RLock()
-	caps, l, src := h.activeCaps[id], h.activeLang[id], h.activeSrc
+	caps, src := h.activeCaps[sessionID], h.activeSrc
 	h.mu.RUnlock()
 	if src == nil {
-		return caps, l
+		return caps
 	}
-	grants, language, ok := src(id)
+	grants, ok := src(sessionID)
 	if !ok {
-		return nil, lang.Default
+		return nil
 	}
-	return grants, language
-}
-
-// SetPendingQuestions records the structured questions the agent raised this
-// turn for this session.
-func (h *Host) SetPendingQuestions(sessionID string, qs []models.ReactQuestion) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.pending[sessionID] = qs
-}
-
-// TakePendingQuestions returns and clears the pending questions for
-// (sessionID). Reading is destructive so a subsequent turn starts clean.
-func (h *Host) TakePendingQuestions(sessionID string) []models.ReactQuestion {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	qs := h.pending[sessionID]
-	delete(h.pending, sessionID)
-	return qs
-}
-
-// SetPendingForms records plaintext forms the agent raised this turn via
-// ask_form for this session.
-func (h *Host) SetPendingForms(sessionID string, forms []models.ReactForm) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.pendingForms[sessionID] = forms
-}
-
-// TakePendingForms returns and clears pending forms for (sessionID).
-func (h *Host) TakePendingForms(sessionID string) []models.ReactForm {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	forms := h.pendingForms[sessionID]
-	delete(h.pendingForms, sessionID)
-	return forms
+	return grants
 }
 
 // Denial reasons reported by checkScope (also used as log values).
@@ -268,7 +213,7 @@ func (h *Host) authorize(sessionID, token string) bool {
 	return h.checkScope(sessionID, token) == ""
 }
 
-// ReleaseSession frees tool connections, grants and pending prompts only after
+// ReleaseSession frees tool connections and grants only after
 // the session's persisted scope has ended.
 func (h *Host) ReleaseSession(sessionID, reason string) {
 	if h.scopeLive(sessionID) {
@@ -278,9 +223,6 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 	h.mu.Lock()
 	delete(h.previewMem, sessionID)
 	delete(h.activeCaps, sessionID)
-	delete(h.activeLang, sessionID)
-	delete(h.pending, sessionID)
-	delete(h.pendingForms, sessionID)
 	h.closeToolSessionsLocked(sessionID)
 	delete(h.toolsListGen, sessionID)
 	h.mu.Unlock()

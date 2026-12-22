@@ -15,7 +15,7 @@ const source = computed(() => space.ready && repo.ready && !space.removalPending
 const targets = computed(() =>
   source.value
     ? project.spaces.flatMap((row) => {
-        if (row.id === space.id || !row.ready || row.removalPending || row.hidden) return []
+        if (row.id === space.id || !row.ready || row.removalPending) return []
         const match = row.repos.find((r) => r.ready && r.repositoryId === repo.repositoryId)
         return match ? [{ row, branch: match.branch }] : []
       })
@@ -27,7 +27,7 @@ watch(
   [() => space.id, () => repo.repositoryId, targets],
   ([spaceId, repositoryId, rows], [previousSpace, previousRepository]) => {
     if (spaceId === previousSpace && repositoryId === previousRepository && target.value) return
-    targetId.value = (rows.find(({ row }) => row.id === space.parentId) || rows[0])?.row.id || ''
+    targetId.value = (rows.find(({ row }) => row.id === (space.sourceSpaceId || project.defaultSpaceId)) || rows[0])?.row.id || ''
   },
   { immediate: true },
 )

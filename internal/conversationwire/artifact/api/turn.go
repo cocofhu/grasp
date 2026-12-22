@@ -10,6 +10,7 @@ var ErrNotFound = errors.New("artifact not found")
 // Turn is frozen before starting an import and revalidated before
 // publishing. A late upload must never attach itself to the next human turn.
 type Turn struct {
+	Claim     string
 	SessionID string
 	TurnID    string
 	ContextID string

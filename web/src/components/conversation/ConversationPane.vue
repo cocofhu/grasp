@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import WorkspaceTag from '@/components/projects/WorkspaceTag.vue'
+import { isIsolated } from '@/lib/conversation/workspaceChoice'
+import SessionAvatarIcon from '@/components/conversation/SessionAvatarIcon.vue'
+
 import ConversationActions from '@/components/projects/ConversationActions.vue'
 import OptionsMenu from '@/components/projects/OptionsMenu.vue'
 import { useDraftDelivery } from '@/lib/conversation/useDraftDelivery'
@@ -69,6 +73,12 @@ const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const historyOnly = computed(() => !!session.value?.workspaceDeleted)
+const concurrentEdits = computed(() => {
+  const current = session.value
+  return !props.embedded && busy.value && !!current?.spaceId && store.active.value.some(
+    row => row.id !== current.id && row.projectId === current.projectId && row.spaceId === current.spaceId && row.busy,
+  )
+})
 const steerable = computed(() => busy.value && chat.steerable.value)
 /** The turn still waits for its sandbox; the server defers steering until it runs. */
 const steerPending = computed(() => busy.value && phase.value === 'preparing')
@@ -594,9 +604,24 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       :panel-memory-key="`conversation:${props.sessionId}`"
       class="conversation-workspace min-h-0 min-w-0 flex-1"
     >
-      <template v-if="!embedded && historyOnly && session" #actions>
+      <template v-if="isIsolated(session)" #workspace-label>
+        <WorkspaceTag :row="session" location="heading" />
+      </template>
+      <template v-if="session.avatar" #session-icon>
+        <SessionAvatarIcon v-if="embedded || historyOnly" :avatar="session.avatar" :size="22" />
+        <button
+          v-else type="button" data-testid="edit-session-avatar"
+          class="-mx-1 grid size-8 shrink-0 place-items-center rounded-lg hover:bg-elevated"
+          :aria-label="t('projects.avatar.edit')" :title="t('projects.avatar.edit')"
+          @click="store.avatarTarget.value = session"
+        >
+          <SessionAvatarIcon :avatar="session.avatar" :size="23" />
+        </button>
+      </template>
+      <template v-if="!embedded" #actions>
+
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
-        <OptionsMenu :key="session.id" v-slot="{ close }" test-id="conversation-options">
+        <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">
           <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
         </OptionsMenu>
       </template>
@@ -853,6 +878,7 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
       </div>
       <div v-else class="chat-pane-composer shrink-0 py-3">
         <div class="chat-pane-column">
+          <p v-if="concurrentEdits" role="status" class="mb-2 text-xs text-warn" data-testid="shared-files-warning">{{ t('projects.sharedWarning') }}</p>
           <p v-if="actionError" class="conversation-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.conversation.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="conversation-model-invalid-notice">{{ t('pages.conversation.modelSelect.unavailableSelection') }}</p>
@@ -1055,5 +1081,44 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   border: 1px dashed rgb(var(--c-line));
   border-radius: 12px;
   padding: 12px 14px;
+}
+</style>
+
+<style>
+/* The desktop sidebar starts at 14px. The conversation page starts at 12px. */
+.conversation-pane .conversation-heading {
+  color: rgb(var(--c-txt));
+  font-size: 15px;
+  line-height: 22px;
+  gap: 10px;
+}
+@media (min-width: 768px) {
+  .conversation-pane .conversation-toolbar {
+    margin-top: 2px;
+    min-height: 64px;
+    padding-top: 5px; /* Balance the 1px bottom border. */
+  }
+  .conversation-pane .conversation-heading > button { margin-inline: -2px; }
+  .conversation-pane .conversation-heading .session-avatar { width: 28px; height: 28px; }
+}
+@media (max-width: 767px) {
+  .conversation-pane .conversation-toolbar { padding-inline: 0; gap: 4px; }
+  .conversation-pane .conversation-nav { margin: 0; }
+  .conversation-pane .conversation-heading { font-size: 14px; line-height: 20px; gap: 6px; }
+}
+/* Give the toolbar the outer gutter, keeping the transcript and composer inset. */
+@media (max-width: 345px) {
+  .workspace-shell-content:has(.conversation-pane .conversation-nav) { padding-inline: 4px; }
+  .conversation-pane .conversation-toolbar:has(.conversation-nav) + .conversation-body { margin-inline: 12px; }
+}
+@container chat-pane (max-width: 640px) {
+  .conversation-pane .conversation-heading > .truncate {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
 }
 </style>

@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -46,7 +45,7 @@ func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
 			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
 		},
 		NewChat: func(id string) *admissionQueue {
-			q, _ := NewQueue(key, lang.EN, store, QueueHooks{
+			q, _ := NewQueue(key, store, QueueHooks{
 				Execute: func(_ context.Context, q *Turn) (bool, error) {
 					if q.ID == input.ID {
 						calls.Add(1)
@@ -107,7 +106,7 @@ func TestWaitingDiscoveryLeavesPeerActivationAlone(t *testing.T) {
 			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
 		},
 		NewChat: func(id string) *admissionQueue {
-			q, _ := NewQueue(id, lang.EN, store, QueueHooks{
+			q, _ := NewQueue(id, store, QueueHooks{
 				Execute: func(_ context.Context, q *Turn) (bool, error) {
 					if q.Text != "followup" {
 						t.Errorf("replayed peer turn %q", q.Text)

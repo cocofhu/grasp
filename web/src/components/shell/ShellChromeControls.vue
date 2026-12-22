@@ -3,12 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
-import LangSelect from '../ui/LangSelect.vue'
+import ProjectSwitch from '@/components/projects/ProjectSwitch.vue'
 import StatusMetrics from './StatusMetrics.vue'
 import { theme, toggleTheme } from '@/lib/shared/theme'
 import { isDraining } from '@/lib/composables/useShutdownState'
 import { requestNotificationsPageReset } from '@/lib/composables/useNotificationsPageEntry'
-import { locale, setLocale, type AppLocale } from '@/lib/shared/locale'
+
 import { relTime } from '@/lib/shared/format'
 import { useSessionNotifications } from '@/lib/conversation/useSessionNotifications'
 
@@ -55,9 +55,7 @@ watch(
   },
 )
 
-function onLocaleSelect(v: AppLocale) {
-  void setLocale(v)
-}
+
 
 function placePanel() {
   const root = bellWrapEl.value
@@ -210,11 +208,7 @@ defineExpose({
         <span class="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-warn" />
         {{ t('shell.shutdown.draining') }}
       </span>
-      <LangSelect
-        :model-value="locale"
-        :variant="layout === 'sidebar' ? 'ghost' : 'default'"
-        @update:model-value="onLocaleSelect"
-      />
+      <ProjectSwitch />
       <span v-if="layout === 'sidebar'" class="min-w-0 flex-1" aria-hidden="true" />
       <button
         type="button"

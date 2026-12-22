@@ -198,7 +198,7 @@ func TestOpenRejectsConfigTheAgentDoesNotOffer(t *testing.T) {
 		"effort": {ReasoningEffort: "max"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, _, err := openHelper(t, Spec{AuthMethodFn: keyAuth, ConfigModel: true}, opts); err == nil || !strings.Contains(err.Error(), "helper 不") {
+			if _, _, err := openHelper(t, Spec{AuthMethodFn: keyAuth, ConfigModel: true}, opts); err == nil || !strings.Contains(err.Error(), "helper does not") {
 				t.Fatalf("err = %v", err)
 			}
 		})

@@ -349,9 +349,10 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
       <slot name="toolbar">
         <slot name="leading" />
         <span class="conversation-heading">
-          <Icon name="chat" :size="15" class="shrink-0" aria-hidden="true" />
+          <slot name="session-icon"><Icon name="chat" :size="15" class="shrink-0" aria-hidden="true" /></slot>
           <span v-if="sessionNamePending" class="conversation-title-skeleton" data-testid="conversation-title-skeleton" aria-hidden="true"><span /></span>
           <span v-else class="min-w-0 truncate" data-testid="conversation-title" :title="sessionNameLabel || undefined">{{ sessionNameLabel || t('pages.conversationWorkspace.conversation') }}</span>
+          <slot name="workspace-label" />
         </span>
         <div class="ml-auto flex shrink-0 items-center gap-2">
           <slot name="actions" />

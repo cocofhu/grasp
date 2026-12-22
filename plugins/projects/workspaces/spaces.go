@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/models"
 	"net/http"
 	"slices"
 	"strings"
@@ -62,10 +63,11 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 	if !validRequest(in.RequestID, in.Name) {
 		return api.Space{}, invalid("expected request UUID and workspace name")
 	}
-	signature := digest(in)
-	if in.HandoffDigest != "" {
-		signature = digest([2]string{signature, in.HandoffDigest})
-	}
+	signature := digest(struct {
+		api.SpaceInput
+		Source, Handoff string
+		Isolated        bool
+	}{in, in.SourceSpaceID, in.HandoffDigest, in.Isolated})
 	existing, ok, err := s.store.ByRequest(ctx, project.ID, in.RequestID)
 	if err != nil {
 		return api.Space{}, err
@@ -74,17 +76,30 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 		if existing.Digest != signature {
 			return api.Space{}, conflict("request ID reused for a different workspace")
 		}
+		if existing.Kind == models.WorkspaceIsolated && !existing.Ready {
+			source, err := s.space(ctx, project, existing.SourceSpaceID)
+			if err != nil {
+				return api.Space{}, err
+			}
+			return s.prepare(ctx, project, source, &existing, nil)
+		}
 		return spaceView(existing), nil
 	}
-	parent, err := s.space(ctx, project, in.ParentID)
+	source, err := s.space(ctx, project, in.SourceSpaceID)
 	if err != nil {
 		return api.Space{}, err
 	}
-	if !parent.Ready {
-		return api.Space{}, conflict("parent workspace is not ready")
+	if !source.Ready {
+		return api.Space{}, conflict("source workspace is not ready")
 	}
-	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, ParentID: parent.ID, Name: in.Name}
-	t.Repos, err = s.members(&project, parent, in)
+	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: models.WorkspaceDefault, Name: in.Name}
+	if in.Isolated {
+		if source.TaskID == "" || in.SourceSpaceID == "" || in.Repos != nil || in.Branch != "" {
+			return api.Space{}, invalid("invalid snapshot source")
+		}
+		t.TaskID, t.Kind, t.SourceSpaceID = source.TaskID, models.WorkspaceIsolated, source.ID
+	}
+	t.Repos, err = s.members(&project, source, in)
 	if err != nil {
 		return api.Space{}, err
 	}
@@ -93,7 +108,7 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 	}); err != nil {
 		return api.Space{}, err
 	}
-	return s.prepare(ctx, project, parent, &t, nil)
+	return s.prepare(ctx, project, source, &t, nil)
 }
 
 // branchName avoids ref path separators, punctuation reserved by Git and
@@ -121,10 +136,10 @@ func branchName(name string) string {
 	return out.String()
 }
 
-func (s *Service) members(project *store.Project, parent store.TaskSpace, in api.SpaceInput) ([]api.Repo, error) {
+func (s *Service) members(project *store.Project, source store.TaskSpace, in api.SpaceInput) ([]api.Repo, error) {
 	picks := in.Repos
 	if picks == nil {
-		for _, r := range parent.Repos {
+		for _, r := range source.Repos {
 			if r.Ready {
 				picks = append(picks, api.Pick{RepositoryID: r.RepositoryID})
 			}
@@ -184,6 +199,9 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	if t.Ready && len(in.Repos) == 0 && len(in.Exclude) == 0 && !slices.ContainsFunc(t.Repos, func(r api.Repo) bool { return !r.Ready }) {
 		return spaceView(t), nil
 	}
+	if t.Kind == models.WorkspaceIsolated && (len(in.Repos) > 0 || len(in.Exclude) > 0) {
+		return api.Space{}, invalid("retry the complete snapshot")
+	}
 	if err := s.excludeFailedRepos(ctx, project, &t, in.Exclude); err != nil {
 		return api.Space{}, err
 	}
@@ -193,7 +211,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	}
 	var parent store.TaskSpace
 	if t.ID != project.DefaultSpaceID {
-		parent, err = s.space(ctx, project, t.ParentID)
+		parent, err = s.space(ctx, project, t.SourceSpaceID)
 		if err != nil {
 			return api.Space{}, err
 		}
@@ -281,7 +299,7 @@ func applyRetryPick(space *store.TaskSpace, member *api.Repo, pick api.RetryPick
 	// explicitly restores remote HEAD or a generated child branch.
 	if pick.Branch != nil {
 		member.Branch = strings.TrimSpace(*pick.Branch)
-		member.AutoBranch = member.Branch == "" && space.ParentID != ""
+		member.AutoBranch = member.Branch == "" && space.RequestID != store.DefaultRequest
 		if member.AutoBranch {
 			member.Branch = branchName(space.Name)
 		}
@@ -391,6 +409,9 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		if err := s.store.SaveProgress(ctx, t); err != nil {
 			return api.Space{}, err
 		}
+	}
+	if t.Kind == models.WorkspaceIsolated {
+		return s.prepareSnapshot(ctx, project, parent, t, sb)
 	}
 	if len(t.Repos) == 0 {
 		err := s.store.Checkout(ctx, t, "", func(ctx context.Context, _ store.CheckoutBinding) {

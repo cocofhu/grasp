@@ -89,7 +89,7 @@ func TestWatchdogIdleEndsTurnAndPumpsNext(t *testing.T) {
 		t.Fatalf("turn_segment=%+v", seg)
 	}
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if et.OpID != "op-A" || !strings.Contains(errorText(et), "没有任何输出") || !strings.Contains(errorText(et), "回合已停止") {
+	if et.OpID != "op-A" || !strings.Contains(errorText(et), "no output") || !strings.Contains(errorText(et), "turn was stopped") {
 		t.Fatalf("timeout explanation=%+v text=%q", et, errorText(et))
 	}
 	if strings.Contains(errorText(et), "setsid") || strings.Contains(errorText(et), "nohup") {
@@ -124,7 +124,7 @@ func TestWatchdogContinueDoesNotResetMaxDuration(t *testing.T) {
 	}()
 	_ = b.ChatWithLimits("hangs", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if !strings.Contains(errorText(et), "总时长") {
+	if !strings.Contains(errorText(et), "turn ran longer") {
 		t.Fatalf("continuation must still honor the original max, got %q", errorText(et))
 	}
 	if elapsed := time.Since(start); elapsed > 250*time.Millisecond {
@@ -202,7 +202,7 @@ func TestWatchdogPerChatMaxDuration(t *testing.T) {
 	}()
 	_ = b.ChatWithDeadline("long", "op-A", "chat", nil, 120*time.Millisecond)
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if !strings.Contains(errorText(et), "总时长") {
+	if !strings.Contains(errorText(et), "turn ran longer") {
 		t.Fatalf("want total-duration reason, got %q", errorText(et))
 	}
 	waitIdle(t, b)

@@ -295,7 +295,7 @@ func TestBaseURLRefusesUnknownSite(t *testing.T) {
 	if err != nil || intl != intlBase {
 		t.Fatal(intl, err)
 	}
-	if _, err := BaseURL("eu"); err == nil || !strings.Contains(err.Error(), "未知的 Kimi Code 服务站点") {
+	if _, err := BaseURL("eu"); err == nil || !strings.Contains(err.Error(), "Unknown Kimi Code service site") {
 		t.Fatal(err)
 	}
 }

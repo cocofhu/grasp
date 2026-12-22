@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/models"
 	"slices"
 
 	"gorm.io/gorm"
@@ -40,7 +41,7 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 		if _, found, err := s.store.ByRequest(ctx, project.ID, loc.DirectHandoffID); err != nil {
 			return err
 		} else if found {
-			return conflict("handoff request already reserved a child workspace")
+			return conflict("handoff request already reserved a workspace")
 		}
 	}
 	if !t.Ready || t.RemovalID != "" {
@@ -56,28 +57,6 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 	return nil
 }
 
-func (s *Service) SetVisibility(ctx context.Context, user, projectID, spaceID string, in api.VisibilityInput) (api.Space, error) {
-	if in.Hidden == nil || projectID == "" || spaceID == "" {
-		return api.Space{}, invalid("workspace and visibility are required")
-	}
-	project, err := s.project(ctx, user, projectID)
-	if err != nil {
-		return api.Space{}, err
-	}
-	if spaceID == project.DefaultSpaceID {
-		return api.Space{}, invalid("the project root is always visible")
-	}
-	t, err := s.space(ctx, project, spaceID)
-	if err != nil {
-		return api.Space{}, err
-	}
-	if err := s.store.SetHidden(ctx, t, *in.Hidden); err != nil {
-		return api.Space{}, err
-	}
-	t, err = s.space(ctx, project, spaceID)
-	return spaceView(t), err
-}
-
 type removalPlan struct {
 	spaces []store.TaskSpace
 	ids    []string
@@ -86,39 +65,35 @@ type removalPlan struct {
 	retry  bool
 }
 
-// removalSelection walks the logical tree only. Never infer descendants from
-// physical paths, which are siblings regardless of workspace nesting.
-func removalSelection(project store.Project, rows []store.TaskSpace, id string, descendants bool) (removalPlan, error) {
+// A task's default workspace may only be removed together with its copies.
+// Deleting an isolated workspace never removes another copy derived from it.
+func removalSelection(project store.Project, rows []store.TaskSpace, id string, whole bool) (removalPlan, error) {
 	var plan removalPlan
 	if id == "" || id == project.DefaultSpaceID {
 		return plan, invalid("cannot delete the project root")
 	}
-	children := make(map[string][]store.TaskSpace)
-	for _, t := range rows {
-		if t.ID == id {
-			plan.spaces = append(plan.spaces, t)
-			plan.retry = t.RemovalID != ""
-		}
-		children[t.ParentID] = append(children[t.ParentID], t)
-	}
-	if len(plan.spaces) == 0 {
+	idx := slices.IndexFunc(rows, func(t store.TaskSpace) bool { return t.ID == id })
+	if idx < 0 {
 		return plan, lookupError(gorm.ErrRecordNotFound)
 	}
-	for i := 0; i < len(plan.spaces); i++ {
-		t := plan.spaces[i]
-		if t.ID == project.DefaultSpaceID || i >= len(rows) {
-			return plan, conflict("invalid workspace hierarchy")
+	selected := rows[idx]
+	plan.retry = selected.RemovalID != ""
+	for _, t := range rows {
+		if t.ID != id {
+			if selected.Kind == models.WorkspaceIsolated || t.TaskID != selected.TaskID {
+				continue
+			}
+			if !whole {
+				return plan, conflict("confirm all workspaces in this task")
+			}
 		}
 		plan.ids = append(plan.ids, t.ID)
-		if descendants {
-			plan.spaces = append(plan.spaces, children[t.ID]...)
-		}
+		plan.spaces = append(plan.spaces, t)
 	}
 	return plan, nil
 }
 
-// RemovalPreview reads the entire subtree, including hidden workspaces and
-// active sessions, without waking a sandbox or starting a removal.
+// RemovalPreview reads the affected sessions without waking the sandbox.
 func (s *Service) RemovalPreview(ctx context.Context, user, projectID, spaceID string) (api.RemovalPreview, error) {
 	project, err := s.project(ctx, user, projectID)
 	if err != nil {
@@ -144,7 +119,7 @@ func sameIDs(expected, actual []string) bool {
 }
 
 func planRemoval(project store.Project, rows []store.TaskSpace, id string, in api.DeleteInput) (removalPlan, error) {
-	plan, err := removalSelection(project, rows, id, in.DeleteChildren)
+	plan, err := removalSelection(project, rows, id, in.DeleteTask)
 	if err != nil {
 		return plan, err
 	}
@@ -166,7 +141,7 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 		space.AllowMissing = plan.retry || !t.Ready && len(space.Trees) == 0
 		plan.trees = append(plan.trees, space)
 	}
-	if (in.DeleteChildren || in.ExpectedSpaceIDs != nil) && !sameIDs(in.ExpectedSpaceIDs, plan.ids) {
+	if (in.DeleteTask || in.ExpectedSpaceIDs != nil) && !sameIDs(in.ExpectedSpaceIDs, plan.ids) {
 		return plan, conflict("workspace selection changed since confirmation")
 	}
 	if in.DeleteSessions && in.ExpectedSessionIDs == nil {

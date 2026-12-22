@@ -3,6 +3,8 @@ package mcp
 import (
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -37,7 +39,7 @@ func (h *Host) ToolSetPreview(sessionID, token string, args map[string]any) (str
 	if err != nil {
 		return "set_preview failed: " + h.message(sessionID, err), true
 	}
-	return previewPortResult(h.ActiveLanguage(sessionID), port, reg), false
+	return previewPortResult(lang.EN, port, reg), false
 }
 
 // toolSetArtifactPreview pins an existing artifact as the preview.

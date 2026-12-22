@@ -3,8 +3,9 @@ package api
 import (
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/sessionstate"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
@@ -14,6 +15,8 @@ import (
 type Session struct {
 	WorkspaceDeleted       bool                  `json:"workspaceDeleted,omitempty"`
 	ProjectID              string                `json:"projectId"`
+	TaskID                 string                `json:"taskId"`
+	WorkspaceKind          models.WorkspaceKind  `json:"workspaceKind"`
 	SpaceID                string                `json:"spaceId"`
 	SourceSessionID        string                `json:"sourceSessionId,omitempty"`
 	ChatID                 string                `json:"-"`
@@ -26,8 +29,9 @@ type Session struct {
 	ID                     string                `json:"id"`
 	UserID                 string                `json:"userId"`
 	Title                  string                `json:"title"`
+	AvatarShape            string                `json:"-"`
+	AvatarColor            string                `json:"-"`
 	AgentName              string                `json:"agentName"`
-	AgentLanguage          string                `json:"agentLanguage"`
 	InitialModelID         string                `json:"initialModelId,omitempty"`
 	InitialConfigurationID string                `json:"initialConfigurationId,omitempty"`
 	CurrentModelID         string                `json:"currentModelId,omitempty"`
@@ -54,6 +58,3 @@ type Session struct {
 	UpdatedAt              time.Time             `json:"updatedAt"`
 	TenantID               string                `json:"-"`
 }
-
-// Language is the session's pinned Agent language.
-func (s Session) Language() lang.Tag { return lang.OrDefault(lang.Tag(s.AgentLanguage)) }

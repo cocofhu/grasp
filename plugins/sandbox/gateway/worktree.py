@@ -49,12 +49,12 @@ def catalog_lock(operation):
         os.close(fd)
 
 
-def git(cwd, *args, allow_failure=False, limit=0, env=GIT_ENV, pass_fds=()):
+def git(cwd, *args, allow_failure=False, limit=0, env=GIT_ENV, pass_fds=(), payload=None):
     # Server-initiated checks must not launch project hooks, diff programs or
     # text converters. Keep stdout bounded for large patches and path lists.
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
     with tempfile.TemporaryFile() as output:
-        ret = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+        ret = subprocess.run(cmd, cwd=cwd, env=env, input=payload, stdin=subprocess.DEVNULL if payload is None else None,
                              stdout=output,
                              stderr=subprocess.DEVNULL, timeout=240, pass_fds=pass_fds)
         if ret.returncode:
@@ -443,10 +443,15 @@ def checkout_lock(row):
     # A disconnected SSH worker can still be about to publish a directory.
     # Check absence and prepare under the same guest-local lock. Keep the
     # inode outside the workspace, stable across workers and out of backups.
-    if not row["repo"]:
+    if row.get("snapshot"):
+        require(UUID.fullmatch(row["space"]))
+        key_path = ROOT / SPACES / row["space"]
+    elif row["repo"]:
+        key_path = repo_path(row)
+    else:
         yield
         return
-    key = hashlib.sha256(os.fsencode(repo_path(row))).hexdigest()
+    key = hashlib.sha256(os.fsencode(key_path)).hexdigest()
     path = Path(tempfile.gettempdir()) / ("grasp-checkout-" + key)
     fd = os.open(path, os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
@@ -566,7 +571,10 @@ def checkout(row, result):
 def prepare(row):
     result = {}
     try:
-        checkout(row, result)
+        if row.get("snapshot"):
+            result["members"] = snapshot_workspace(row)
+        else:
+            checkout(row, result)
     except Failure as exc:
         result["error"] = str(exc)
     except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError):

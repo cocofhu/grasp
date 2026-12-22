@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -148,7 +147,7 @@ func TestConversationTurnDoesNotReplayEarlierMessages(t *testing.T) {
 	}
 }
 
-func TestConversationTurnUsesTheSessionLanguage(t *testing.T) {
+func TestConversationTurnKeepsUserPrompt(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
 	conversation, _, _, db := newConversationFixture(t, port, 3)
@@ -168,9 +167,6 @@ func TestConversationTurnUsesTheSessionLanguage(t *testing.T) {
 		if err := db.Create(&m).Error; err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", v.ID).Updates(map[string]any{"agent_language": string(lang.EN)}).Error; err != nil {
-		t.Fatal(err)
 	}
 	chat := &deliveringChat{db: db, sessionID: v.ID}
 	conversation.SetChatterForTest(chat)

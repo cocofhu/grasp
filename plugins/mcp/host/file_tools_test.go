@@ -49,7 +49,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	store := &fileMetadataStore{row: artifactapi.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
 	h := NewHost(store)
 	token := grantScope(h, "conversation-files")
-	h.SetActiveSession("conversation-files", capsFiles, "")
+	h.SetActiveSession("conversation-files", capsFiles)
 	f := &testFileTools{}
 	if _, failed := h.RunFileTool("conversation-files", "bad", "send_file", nil); !failed {
 		t.Fatal("unauthorized call accepted")
@@ -99,7 +99,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 func TestFileBodiesAreOmittedFromAudit(t *testing.T) {
 	h := NewHost(&memStore{})
 	token := grantScope(h, "r")
-	h.SetActiveSession("r", capsFiles, "")
+	h.SetActiveSession("r", capsFiles)
 	audited := 0
 	h.SetAuditHook(func(_, _ string, args map[string]any, result string, _ bool) {
 		audited++

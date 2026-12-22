@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
@@ -182,7 +183,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			if stopped {
 				failedStatus = "stopped"
 			}
-			message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
+			message := prompts.StoredFailureText(lang.EN, prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
 			_ = records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, failedStatus, message)
 		},
 		RecordRunning: func(services sandboxapi.ResidentServices) error {

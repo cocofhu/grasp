@@ -21,7 +21,6 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -133,7 +132,6 @@ type ACPClient struct {
 
 	// language is the Agent's language; the turn record writes the
 	// platform's own words (such as a steer's attachment line) in it.
-	language lang.Tag
 
 	// password is the sandbox token the acp-bridge expects
 	// (ACP_BRIDGE_PASSWORD). Connect logs in first (POST /api/login) and
@@ -211,12 +209,6 @@ func NewACPClient(host string, port int) *ACPClient {
 func (c *ACPClient) WithSession(cwd string, mcpServers json.RawMessage) *ACPClient {
 	c.cwd = cwd
 	c.mcpServers = mcpServers
-	return c
-}
-
-// WithLanguage sets the language the turn record is written in.
-func (c *ACPClient) WithLanguage(l lang.Tag) *ACPClient {
-	c.language = l
 	return c
 }
 

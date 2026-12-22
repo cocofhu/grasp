@@ -36,7 +36,7 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 	seedM4HTTPRows(t, hn, sb)
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
 		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", ProjectID: project, SpaceID: "root",
-		Status: models.ConversationStatusRunning, Title: "Embedded", AgentLanguage: "en",
+		Status: models.ConversationStatusRunning, Title: "Embedded",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	seedM4HTTPRows(t, hn, &conversationschema.ConversationMessage{

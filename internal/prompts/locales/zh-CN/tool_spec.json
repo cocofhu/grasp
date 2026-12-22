@@ -1,6 +1,6 @@
 {
-  "agent_handoff": "立即让另一个助手执行一条明确的任务说明，最多 2048 个字符。只发送 prompt，不要附加历史、日志或附件。省略 spaceId 使用当前位置，或指定当前项目中已就绪的 spaceId。有 workspace_create 权限时也可用 workspace 创建子工作区。重试时沿用 requestId。若 ready 为 false，则未启动新会话。不会返回接手助手的回复或结果。",
-  "workspace_create": "在当前位置创建子工作区。重试时沿用 requestId。工作区就绪后可将返回的 spaceId 用于 agent_handoff。省略 repos 继承父级已就绪的仓库，空数组表示不带仓库。可逐仓用 baseRef 指定分支或提交，默认从 main 开始，若不存在则使用仓库默认分支。省略 branch 时根据工作区名称生成新分支。仓库默认必需，可将可选仓库的 required 设为 false。若所有仓库都创建失败，任务将暂停。不传递对话或任务。",
+  "agent_handoff": "在本任务内新建会话，发送最多 2048 个字符的任务说明。不转发历史、附件或执行结果。workspaceMode 为 inherit 时沿用当前工作区，包括独立工作区。isolated 需要 workspace_create 授权，复制当前文件。重试时复用 requestId。",
+  "workspace_create": "在当前项目准备新任务，重试时复用 requestId。省略 repos 沿用当前工作区就绪的仓库，传 [] 表示空目录。baseRef 接受分支或提交，默认 main 或仓库默认分支。省略 branch 时自动命名。required 默认为 true，所有仓库检出失败时暂停。不会发送对话。",
   "ask_form": "用表单收集用户明确提供的字段值。向用户说明需要填写的内容及用途。",
   "ask_form_fields": "表单字段",
   "ask_form_fields_item_label": "给人看的标签",

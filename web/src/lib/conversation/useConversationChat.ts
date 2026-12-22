@@ -1617,7 +1617,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   // The sidebar carries persisted summaries. Only live reads and explicit
   // sandbox actions know whether a running conversation's guest is paused.
   watch(() => sessions.sessions.value.find(row => row.id === sessionId.value), row => {
-    const current = session.value
+    let current = session.value
     if (transport.conversationChatProtocols || !current || current.id !== sessionId.value || toRaw(row) === current) return
     // A paged list can omit a live conversation. Confirm deletion by ID.
     if (!row) {
@@ -1643,6 +1643,11 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
          (row.serviceTier || '') !== currentServiceTier.value)) {
       syncSessionDetails()
       return
+    }
+    if (Date.parse(row.updatedAt) >= Date.parse(current.updatedAt) &&
+        (row.title !== current.title || row.avatar?.shape !== current.avatar?.shape || row.avatar?.color !== current.avatar?.color)) {
+      current = { ...current, title: row.title, avatar: row.avatar, updatedAt: row.updatedAt }
+      session.value = current
     }
     const summary = row.sandbox
     const live = current.sandbox

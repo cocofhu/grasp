@@ -31,7 +31,7 @@ func (s *Store) WithGitCatalog(ctx context.Context, project Project, publish fun
 	// can acquire the workspace lock. The installer has 30 seconds.
 	work, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	// A child workspace can arrive while we wait. Read its selection first
+	// A workspace can arrive while we wait. Read its selection first
 	// so the project catalog includes every repository in this snapshot.
 	spaces, err := s.Spaces(work, []string{project.ID})
 	if err != nil {

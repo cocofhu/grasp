@@ -40,6 +40,9 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	routes.POST("/projects", auth(post(func(ctx context.Context, user, _, _ string, in api.ProjectInput) (api.Project, error) {
 		return s.CreateProject(ctx, user, in)
 	})))
+	routes.PATCH("/projects/:projectId/icon", auth(post(func(ctx context.Context, user, projectID, _ string, in api.ProjectIcon) (api.Project, error) {
+		return s.SetIcon(ctx, user, projectID, in)
+	})))
 	routes.PATCH("/projects/:projectId/setup", auth(post(func(ctx context.Context, user, projectID, _ string, in api.SetupConfig) (api.Project, error) {
 		return s.ConfigureSetup(ctx, user, projectID, in)
 	})))
@@ -49,7 +52,6 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	})))
 	routes.POST(spaces+"/:spaceId/retry", auth(post(s.Retry)))
 	routes.POST(spaces+"/:spaceId/setup", auth(post(s.RetrySetup)))
-	routes.PATCH(spaces+"/:spaceId/visibility", auth(post(s.SetVisibility)))
 	routes.GET(spaces+"/:spaceId/removal-preview", auth(func(c *gin.Context, user string) (any, error) {
 		return s.RemovalPreview(c.Request.Context(), user, c.Param("projectId"), c.Param("spaceId"))
 	}))

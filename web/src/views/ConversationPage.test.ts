@@ -69,7 +69,7 @@ describe('ConversationPage', () => {
 
   it('keeps closed and read-only chats reachable without repeating the project tree', async () => {
     const { wrapper } = await mountAt('/dashboard', 'search')
-    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/retained', '/conversations/s-end'])
+    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/s-run','/conversations/retained','/conversations/s-end','/conversations/busy','/conversations/idle'])
     const input = wrapper.get('input[type="search"]')
     await input.setValue('design notes')
     const link = wrapper.get('[data-testid="chat-result-retained"]')

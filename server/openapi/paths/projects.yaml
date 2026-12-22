@@ -48,7 +48,7 @@
   post:
     operationId: createSpace
     tags: [projects]
-    summary: Prepare one child workspace without sending an Agent task
+    summary: Prepare a workspace in the project without sending an Agent task
     security: [{InstallationSession: []}]
     requestBody:
       required: true
@@ -75,7 +75,7 @@
   post:
     operationId: retrySpace
     tags: [projects]
-    summary: Retry failed checkouts in the default workspace or a child workspace
+    summary: Retry failed checkouts in a project workspace
     security: [{InstallationSession: []}]
     requestBody:
       required: true
@@ -202,26 +202,25 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
-/projects/{projectId}/spaces/{spaceId}/visibility:
+/projects/{projectId}/icon:
   parameters:
     - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
-    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
   patch:
-    operationId: setSpaceVisibility
+    operationId: setProjectIcon
     tags: [projects]
-    summary: Hide or restore one workspace in the sidebar
+    summary: Update the project icon
     security: [{InstallationSession: []}]
     requestBody:
       required: true
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/SpaceVisibilityInput'}
+          schema: {$ref: '#/components/schemas/ProjectIcon'}
     responses:
       '200':
-        description: Updated TaskSpace.
+        description: Updated Project.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/TaskSpace'}
+            schema: {$ref: '#/components/schemas/Project'}
       '400': {$ref: '#/components/responses/ProjectFailure'}
       '401': {$ref: '#/components/responses/ProjectFailure'}
       '403': {$ref: '#/components/responses/ProjectFailure'}
@@ -267,7 +266,7 @@
     security: [{InstallationSession: []}]
     responses:
       '200':
-        description: Owner-scoped list including hidden descendants and closed conversations.
+        description: Owner-scoped list including isolated workspaces and closed conversations.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SpaceRemovalPreview'}

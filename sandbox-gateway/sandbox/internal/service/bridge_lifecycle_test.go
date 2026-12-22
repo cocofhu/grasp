@@ -371,7 +371,7 @@ func TestBrowserToolsNeverAddHiddenInstructionsToChat(t *testing.T) {
 	fresh := native.(*lifeSess)
 	close(fresh.release)
 	const followUp = "继续上传报告"
-	want := "此前对话（节选）：\n" + excerpt + "\n\n本轮用户消息：\n" + followUp
+	want := "Earlier conversation (excerpt):\n" + excerpt + "\n\nThe user's message this turn:\n" + followUp
 	if prompt := send(fresh, "chat", followUp, nil); prompt != want {
 		t.Fatalf("first prompt after compaction = %q, want %q", prompt, want)
 	}

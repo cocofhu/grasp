@@ -10,4 +10,4 @@ tools:
   - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
 public: [workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef]
-platform: [internal/codehosting, internal/codehosting/api, internal/config, internal/envauth, internal/worktree]
+platform: [internal/codehosting, internal/codehosting/api, internal/config, internal/envauth, internal/models, internal/worktree]

@@ -14,6 +14,7 @@
     "plugins/sandbox/manager/admission.go#Admission.Create",
     "plugins/sandbox/manager/admission.go#Admission.Reserve",
     "plugins/sandbox/manager/file_delivery.go#FileDelivery.CommitDelivery",
+    "plugins/agent-loop/execution/session/turn_events.go#Service.StoreInteraction",
     "plugins/agent-loop/execution/session/project_recovery.go#Service.applyStartup",
     "plugins/agent-loop/execution/session/records.go#Service.publishSession"
   ],

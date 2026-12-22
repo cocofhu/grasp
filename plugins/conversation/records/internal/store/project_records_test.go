@@ -268,7 +268,7 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
-	row := api.Session{ID: "session", UserID: "alice", AgentLanguage: string(lang.EN)}
+	row := api.Session{ID: "session", UserID: "alice"}
 	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {
 		t.Fatal(err)
 	}
@@ -335,26 +335,5 @@ func TestRetryCommittedInputPreservesOriginalReferences(t *testing.T) {
 	input.Text = "different request"
 	if _, err := save("other"); !errors.Is(err, gorm.ErrInvalidData) {
 		t.Fatalf("accepted conflicting input: %v", err)
-	}
-}
-
-func TestSessionLanguageUsesTheStoredAgentLanguage(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "language.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
-	records := store.NewRecords(db)
-	if got := records.SessionLanguage("missing"); got != lang.Default {
-		t.Fatalf("missing session language = %q", got)
-	}
-	for _, language := range []lang.Tag{lang.EN, lang.ZH} {
-		row := conversationschema.Conversation{ID: string(language), SandboxID: 1, AgentLanguage: string(language)}
-		if err := db.Create(&row).Error; err != nil {
-			t.Fatal(err)
-		}
-		if got := records.SessionLanguage(row.ID); got != language {
-			t.Fatalf("language=%q", got)
-		}
 	}
 }

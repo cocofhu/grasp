@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
@@ -179,7 +179,28 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 }
 
 // SetBlobStore wires attachment externalization for Conversation turns.
-func (s *Service) SetBlobStore(store blob.Store) { s.blobs = store }
+func (s *Service) SetBlobStore(store blob.Store) {
+	s.blobs = store
+	s.collectAttachments()
+}
+
+func (s *Service) collectAttachments() {
+	if s.blobs == nil || s.Records == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := s.CollectAttachments(ctx, func(name string) error {
+		ref, err := blob.ParseRef(name)
+		if err != nil {
+			return err
+		}
+		return s.blobs.Delete(ctx, ref)
+	})
+	if err != nil {
+		log.Warn().Err(err).Msg("conversation: could not reclaim retired attachments")
+	}
+}
 
 // SetChatterForTest replaces the sandbox chat backend.
 func (s *Service) SetChatterForTest(c conversationChatter) { s.chat = c }
@@ -213,23 +234,6 @@ func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.Projec
 	s.projects, s.env = projects, env
 }
 
-// Rename changes a session title.
-func (s *Service) Rename(id, user, title string) (*conversationapi.Session, error) {
-	row, err := s.requireWritable(id, user)
-	if err != nil {
-		return nil, err
-	}
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return nil, conversationErr(http.StatusBadRequest, apperr.TitleRequired, "title is required")
-	}
-	row.Title = truncRunes(title, 60)
-	if err := s.UpdateTitle(row.ID, row.Title); err != nil {
-		return nil, err
-	}
-	return row, nil
-}
-
 // Delete removes a closed or failed session and its history.
 func (s *Service) Delete(ctx context.Context, id, user string) error {
 	row, err := s.Require(id, user)
@@ -246,6 +250,7 @@ func (s *Service) Delete(ctx context.Context, id, user string) error {
 		return err
 	}
 	s.runtime.Forget(id)
+	s.collectAttachments()
 	return nil
 }
 

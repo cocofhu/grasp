@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
@@ -99,7 +101,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 			return errors.New("project runtime unavailable")
 		}
 		if err := s.env.CloseChat(ctx, conversationrecords.BindingFor(row)); err != nil {
-			stored := s.SaveConversationCloseError(row, prompts.StoredFailureText(row.Language(), err))
+			stored := s.SaveConversationCloseError(row, prompts.StoredFailureText(lang.EN, err))
 			s.publishStatus(row.ID)
 			return errors.Join(err, stored)
 		}

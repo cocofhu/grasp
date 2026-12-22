@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
 import { mockInstallationApi } from './helpers/installationApiDefaults'
 
-const root = { id: 'root', name: 'root', projectId: 'shop', ready: true, repos: [] }
-const mobile = { ...root, id: 'mobile', name: 'Mobile', parentId: root.id }
-const shop = { id: 'shop', name: 'Shop', defaultSpaceId: root.id, spaces: [root, mobile] }
+const root = { id: 'root', name: 'root', taskId:'baseline',kind:'default',revision:1, projectId: 'shop', ready: true, repos: [] }
+const mobile = { ...root, id: 'mobile', name:'Mobile',taskId:'mobile-task' }
+const shop = { id: 'shop', name: 'Shop',revision:1, defaultSpaceId: root.id, spaces: [root, mobile] }
 
 async function openSidebar(page: Page) {
   if (page.viewportSize()!.width > 940) return page.getByTestId('app-shell-sidebar-slot')
@@ -26,11 +26,21 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   const toolbar = page.getByTestId('composer-shell-toolbar')
   const picker = toolbar.getByTestId('home-project-trigger')
   await expect(picker).toContainText('Notes')
+  const selectedIcon = picker.locator('[data-icon=project]')
+  const selectedColor = await selectedIcon.evaluate(el => getComputedStyle(el).color)
+  const selectedMark = await selectedIcon.getAttribute('data-mark')
+  expect(selectedMark).toBeTruthy()
+  const notesIcon = page.getByTestId('home-project-row').filter({ hasText: 'Notes' }).locator('[data-icon=project]')
+  await expect(notesIcon).toHaveCSS('color', selectedColor)
+  await expect(notesIcon).toHaveAttribute('data-mark', selectedMark!)
   await input.fill('Notes draft')
   await picker.click()
   const panel = page.getByTestId('home-project-panel')
   await expect(panel).toBeInViewport({ ratio: 1 })
   await expect(panel.locator('[data-icon=project]')).toHaveCount(2)
+  const optionIcon = panel.getByRole('option').first().locator('[data-icon=project]')
+  await expect(optionIcon).toHaveCSS('color', selectedColor)
+  await expect(optionIcon).toHaveAttribute('data-mark', selectedMark!)
   await panel.getByRole('option').filter({ hasText: name }).click()
   await expect(picker).toContainText(name)
   await expect(input).toHaveValue('')
@@ -42,6 +52,7 @@ test('the home project stays beside Send and keeps drafts separate even with a l
   await picker.click()
   await panel.getByRole('option').first().click()
   await expect(input).toHaveValue('Notes draft')
+  await expect(selectedIcon).toHaveCSS('color', selectedColor)
 })
 
 test('the home composer keeps room for a multiline request and grows with longer drafts', async ({ page }) => {
@@ -70,7 +81,7 @@ test('a short phone leaves room for the navigation button below the last project
   const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop, notes] } }))
   await page.goto('/installation-config.html?view=/dashboard')
-  const create = page.getByTestId('dashboard').locator('.project-cards .create')
+  const create = page.getByTestId('home-create-project')
   const ball = page.getByTestId('floating-nav-ball')
   await expect(create).toBeVisible()
   await expect(ball).toBeVisible()
@@ -87,7 +98,10 @@ test('New request focuses the composer and keeps its draft and project across na
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop, notes] } }))
   await page.goto('/installation-config.html?view=/dashboard&lang=en')
   const input = page.getByTestId('home-input')
-  await page.getByTestId('project-card').filter({ hasText: 'Notes' }).click()
+  const notesRow = page.getByTestId('home-project-row').filter({ hasText: 'Notes' })
+  await notesRow.click()
+  await expect(notesRow).toHaveAttribute('aria-pressed', 'true')
+  await expect(notesRow).toHaveCSS('border-top-width', '0px')
   await input.fill('Save for later')
   const sidebar = await openSidebar(page)
   const action = sidebar.getByRole('button', { name: 'New request', exact: true })
@@ -132,15 +146,14 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
   await page.getByTestId('workspace-create').click()
   await expect(page.getByTestId('home-input')).toBeEnabled()
   await expect(page.getByTestId('home-project-trigger')).toContainText('Shop')
-  expect(requests).toEqual([{ name: 'Shop', repos: [], requestId: expect.any(String) }])
+  expect(requests).toEqual([{ name: 'Shop', repos: [], icon:expect.objectContaining({type:'preset'}), requestId: expect.any(String) }])
   const sidebar = await openSidebar(page)
   await expect(sidebar.getByTestId('project-group')).toHaveCount(0)
-  await expect(sidebar.getByTestId('space-toggle-root')).toHaveText('Shop')
-  await expect(sidebar.getByTestId('space-toggle-root').locator('[data-icon=project]')).toBeVisible()
-  const heading = sidebar.locator('.project-heading')
-  await expect(heading.getByRole('link')).toHaveCount(0)
-  await expect(heading.getByTestId('search-chats')).toBeVisible()
-  await heading.getByTestId('new-project-action').click()
+  await expect(sidebar.getByTestId('space-toggle-mobile')).toHaveText('Mobile')
+  await expect(sidebar.getByTestId('space-toggle-root')).toHaveCount(0)
+  await expect(sidebar.getByTestId('search-chats')).toHaveCount(0)
+  await sidebar.getByTestId('task-project-trigger').click()
+  await page.getByTestId('new-project').click()
   await expect(page.getByTestId('workspace-name')).toBeEditable()
 })
 
@@ -189,14 +202,14 @@ test('New chat offers project creation when the account has no projects', async 
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
   await page.goto('/installation-config.html?view=' + encodeURIComponent('/dashboard?new=1'))
   await expect(page.getByTestId('conversation-create-modal')).toHaveCount(0)
-  await page.getByTestId('chat-new-project').click()
+  await page.getByTestId('home-new-project').click()
   await expect(page.getByTestId('workspace-name')).toBeEditable()
-  await expect(page.getByTestId('chat-new-project')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-create-modal')).toHaveCount(0)
 })
 
 test('chat search stays in the sidebar, and the retired list opens home', async ({ page }) => {
   await mockInstallationApi(page)
-  const chat = { id: 'abc', projectId: shop.id, spaceId: root.id, title: 'Current chat', agentName: 'Builder', status: 'running', busy: true }
+  const chat = { id: 'abc', projectId: shop.id, spaceId: mobile.id, taskId:mobile.taskId,workspaceKind:'default', title: 'Current chat', agentName: 'Builder', status: 'running', busy: true }
   const history = { ...chat, id: 'old', title: 'Old notes', status: 'closed', busy: false, workspaceDeleted: true }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions: [chat, history] } }))
@@ -209,7 +222,8 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await expect(home).not.toContainText(chat.title)
   await expect(page.getByTestId('conversation-list')).toHaveCount(0)
   await expect(page.locator('a[href="/conversations"]')).toHaveCount(0)
-  await sidebar.getByTestId('search-chats').click()
+  await sidebar.getByTestId('task-project-trigger').click()
+  await page.getByTestId('project-chats').click()
   const search = sidebar.getByRole('searchbox')
   await expect(search).toBeFocused()
   await expect(sidebar.getByTestId('chat-result-old')).toHaveAttribute('href', '/conversations/old')
@@ -217,7 +231,7 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await expect(sidebar.getByTestId('chat-result-abc')).toHaveAttribute('href', '/conversations/abc')
   await expect(sidebar.getByTestId('project-chat-abc')).toHaveCount(0)
   await search.press('Escape')
-  await expect(sidebar.getByTestId('search-chats')).toBeFocused()
+  await expect(sidebar.getByTestId('search-chats')).toHaveCount(0)
   await expect(sidebar.getByTestId('project-chat-abc')).toBeVisible()
   await sidebar.getByTestId('status-metrics-compact-run').click()
   await expect(sidebar.getByTestId('chat-result-abc')).toBeVisible()
@@ -225,91 +239,102 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await sidebar.getByRole('searchbox').press('Escape')
   const child = sidebar.locator('.space-heading').filter({ has: page.getByTestId('space-toggle-mobile') })
   if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) await child.hover()
-  await child.locator('a.compose').click()
-  const modal = page.getByTestId('conversation-create-modal')
-  await expect(modal.locator('select').first()).toHaveValue('mobile')
-  await page.keyboard.press('Escape')
-  await expect(modal).toHaveCount(0)
+  await child.getByTestId('space-toggle-mobile').click()
+  await expect(page.getByTestId('conversation-create-modal')).toHaveCount(0)
+  await expect(page.getByTestId('home-workspace-name')).toContainText('Mobile')
+  await expect(page.getByTestId('home-input')).toBeFocused()
+  await expect(page.getByTestId('home-input')).toHaveValue('')
+  await page.getByTestId('home-input').fill('Collaborative draft')
+  await page.getByTestId('home-independent').click()
   await expect(page.getByTestId('home-input')).toHaveValue('Unsent draft')
 })
 
-test('the sidebar shows branches only on child workspaces and omits chat models and times', async ({ page }) => {
+test('task rows group shared and isolated chats without branches or roles', async ({ page }) => {
   await mockInstallationApi(page)
   const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
   const child = { ...mobile, name: '菜单改版', repos: repos.map(repo => ({ ...repo, branch: 'menu-v2' })) }
   const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }, child] }
   const chat = {
-    id: 'intro', projectId: shop.id, spaceId: root.id, title: '从这里开始 · 网页和菜单', agentName: 'Builder',
+    id: 'intro', projectId: shop.id, spaceId: mobile.id,taskId:mobile.taskId,workspaceKind:'default', title: '从这里开始 · 网页和菜单', agentName: 'Builder',
     status: 'running', backend: 'opencode', initialModelId: 'deepseek/deepseek-flash', createdAt: new Date().toISOString(),
   }
-  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
-  await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions: [chat] } }))
+  const isolated={...child,id:'review',kind:'isolated',sourceSpaceId:child.id}
+  project.spaces.push(isolated)
+  const reviewer={...chat,id:'reviewer',title:'审查',spaceId:isolated.id,workspaceKind:'isolated',busy:true}
+  const qa={...reviewer,id:'qa',title:'测试',busy:false}
+  await routeApi(page,'**/api/projects',route=>route.fulfill({json:{projects:[project]}}))
+  await routeApi(page,'**/api/conversations',route=>route.fulfill({json:{sessions:[chat,reviewer,qa]}}))
   await page.goto('/installation-config.html?view=/dashboard')
   const sidebar = await openSidebar(page)
-  const toggle = sidebar.getByTestId('space-toggle-root')
-  await expect(toggle.getByTestId('space-branches-root')).toHaveCount(0)
-  await expect(toggle).toHaveText(project.name)
-  await expect(toggle).toHaveAccessibleName(project.name)
-  const childToggle = sidebar.getByTestId('space-toggle-mobile')
-  const branch = childToggle.getByTestId('space-branches-mobile')
-  await expect(branch).toHaveText('menu-v2')
-  await expect(branch).toHaveAttribute('title', 'web · menu-v2\napi · menu-v2')
-  await page.evaluate(() => document.fonts.ready)
-  const bounds = await childToggle.evaluate(el => {
-    const title = el.querySelector<HTMLElement>('.space-title')!
-    const badge = el.querySelector('.space-branch')!.getBoundingClientRect()
-    const rect = title.getBoundingClientRect()
-    return { fullName: title.scrollWidth <= title.clientWidth, inline: rect.right < badge.left && badge.top < rect.bottom && badge.bottom > rect.top }
-  })
-  expect(bounds).toEqual({ fullName: true, inline: true })
-  const link = sidebar.getByTestId('project-chat-intro')
-  await expect(link).toHaveAttribute('title', chat.title + ' · OpenCode')
-  await expect(link.locator('.vendor-mark')).toHaveCount(0)
-  await expect(link).not.toContainText(/deepseek|flash/i)
-  await expect(link.locator('time')).toHaveCount(0)
-  await expect(link).toHaveText(chat.title)
-  const actions = sidebar.getByTestId('chat-actions-intro-trigger')
-  if (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)) {
-    const initialWidth = await link.locator('.chat-title').evaluate(el => el.clientWidth)
-    await link.hover()
-    await expect(actions).toHaveCSS('opacity', '1')
-    await expect.poll(() => link.locator('.chat-title').evaluate(el => el.clientWidth)).toBeLessThan(initialWidth)
+  await expect(sidebar.locator('.space-heading')).toHaveCount(1)
+  const heading=sidebar.getByTestId('space-toggle-mobile')
+  await expect(heading).toHaveText(child.name)
+  await expect(heading.locator('[data-icon="task-list"]')).toBeVisible()
+  await expect(sidebar).not.toContainText(/menu-v2|主工作区|deepseek|flash/i)
+  const link=sidebar.getByTestId('project-chat-intro')
+  await expect(link).toHaveAttribute('title', chat.title+' · Builder · OpenCode')
+  await expect(link.locator('time,.vendor-mark')).toHaveCount(0)
+  await expect(sidebar.getByTestId('ws-tree-intro')).toHaveCount(0)
+  const tag=sidebar.getByTestId('ws-tree-reviewer')
+  await expect(tag).toHaveText('独立')
+  await expect(sidebar.getByTestId('project-chat-reviewer').locator('.conversation-dot--busy')).toBeVisible()
+  expect((await link.locator('.chat-title').boundingBox())!.x).toBeGreaterThan((await heading.locator('.space-title').boundingBox())!.x+16)
+  if (page.viewportSize()!.width > 940) {
+    await tag.hover()
+    const detail=page.getByTestId('workspace-detail')
+    await expect(detail).toContainText('2 个会话共享文件')
+    await expect(detail).not.toContainText('menu-v2')
+    await expect(sidebar.locator('.ws-tag.is-linked')).toHaveCount(2)
+    await tag.click()
+    await heading.hover()
+    await expect(detail).toHaveCount(0)
+    await expect(sidebar.locator('.ws-tag.is-linked')).toHaveCount(0)
+    await expect(page.getByTestId('dashboard')).toBeVisible()
   }
-  const titleBox = await link.locator('.chat-title').boundingBox()
-  const menuBox = await actions.boundingBox()
-  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(menuBox!.x)
-  await toggle.click()
+  await sidebar.getByTestId('space-expand-mobile').click()
   await expect(link).toHaveCount(0)
-  await expect(toggle).toHaveText(project.name)
-  await expect(childToggle).toHaveCount(0)
-  await toggle.click()
-  await expect(branch).toBeVisible()
+  await expect(heading).toBeVisible()
+  await heading.click()
+  await expect(page.getByTestId('workspace-conversations').locator('.ws-continue')).toHaveCount(3)
+  await expect(page.getByTestId('workspace-mode-trigger')).toContainText('共享')
+  await page.getByTestId('workspace-mode-trigger').click()
+  await page.getByTestId('workspace-mode-isolated').click()
+  await expect(page.getByTestId('workspace-mode-trigger')).toContainText('独立')
 })
 
 test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
   await mockInstallationApi(page)
   const source = {
     id: 'source',
-    title: 'Checkout',
+    title: 'Inspect totals',
     userId: 'installation-config-test',
     agentName: 'Assistant',
     projectId: shop.id,
-    spaceId: root.id,
+    spaceId: 'independent',taskId:'totals',workspaceKind:'default',
     status: 'running',
     busy: false,
     waiting: 0,
   }
+  const existing = { ...source, id: 'existing', spaceId: mobile.id,taskId:mobile.taskId, title: 'Checkout' }
   const target = {
     ...source,
     id: 'target',
-    spaceId: mobile.id,
+    spaceId:'review-copy',workspaceKind:'isolated',
     sourceSessionId: source.id,
     agentName: 'Reviewer',
     title: 'Review',
   }
   const requests: Array<{ path: string; data: Record<string, unknown> }> = []
   let started = false
-  await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [shop] } }))
+  const project = { ...shop, spaces: [...shop.spaces] }
+  await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [project] } }))
+  await routeApi(page, '**/api/projects/shop/spaces', (route) => {
+    const input = route.request().postDataJSON()
+    expect(input).toEqual({ name: 'Inspect totals', requestId: expect.any(String) })
+    const task = { ...root, name: input.name,taskId:'totals', id: 'independent' }
+    project.spaces.push(task)
+    return route.fulfill({ json: task })
+  })
   const modelBinding = { kind: 'configuration', configurationId: 'shared' }
   await routeApi(page, '**/api/installation/credentials', (route) =>
     route.fulfill({ json: { items: [{ id: 'key', configured: true }] } }),
@@ -347,7 +372,7 @@ test('project expansion preserves the draft and an agent-created conversation op
     if (path === '/api/conversations') {
       if (post) return route.fulfill({ json: source })
       return route.fulfill({
-        json: { sessions: started ? [target, source] : [source], maxSandboxes: 5, usedSandboxes: 1 },
+        json: { sessions: started ? [target, source, existing] : requests.length ? [source, existing] : [existing], maxSandboxes: 5, usedSandboxes: 1 },
       })
     }
     if (path.endsWith('/target/messages')) {
@@ -373,24 +398,44 @@ test('project expansion preserves the draft and an agent-created conversation op
   await expect(home).toBeEnabled()
   await home.fill('    Inspect totals  \n')
   if (page.viewportSize()!.width > 940) {
-    const toggle = page.getByTestId('space-toggle-root')
-    await expect(toggle).toHaveText('Shop')
-    await expect(toggle.locator('[data-icon="project"]')).toBeVisible()
+    const toggle = page.getByTestId('space-expand-mobile')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(toggle.locator('[data-icon="chevron-down"]')).toBeVisible()
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(toggle.locator('[data-icon="chevron-right"]')).toBeVisible()
-    await expect(page.getByTestId('project-chat-source')).toHaveCount(0)
+    await expect(page.getByTestId('project-chat-existing')).toHaveCount(0)
     await expect(home).toHaveValue('    Inspect totals  \n')
     await toggle.click()
-    await expect(page.getByTestId('project-chat-source').locator('.conversation-dot')).toBeVisible()
+    await expect(page.getByTestId('project-chat-existing').locator('.conversation-dot')).toBeVisible()
   }
   await page.getByTestId('home-send').click()
   const composer = page.getByTestId('conversation-input')
   await expect(composer).toBeEnabled()
   await expect.poll(() => requests.length).toBe(2)
   await expect.poll(() => !!announce).toBe(true)
+  await expect(page.getByTestId('conversation-collaborate')).toHaveCount(0)
+  if (page.viewportSize()!.width > 940) {
+    await expect(page.getByTestId('project-chat-source')).toBeVisible()
+    const workspace = page.getByTestId('space-toggle-independent')
+    const chat = page.getByTestId('project-chat-source')
+    await expect(workspace).toHaveText('Inspect totals')
+    await expect(chat.locator('.chat-title')).toHaveText('与 Assistant 对话')
+    await expect(chat).toHaveAttribute('title', /Inspect totals/)
+    const label = await workspace.locator('.space-title').boundingBox()
+    const title = await chat.locator('.chat-title').boundingBox()
+    expect(title!.x-label!.x).toBeGreaterThan(16)
+    const disclosure = page.getByTestId('space-expand-independent')
+    const position = await disclosure.boundingBox()
+    await workspace.hover()
+    await expect(page.getByTestId('project-actions-independent-trigger')).toHaveCSS('opacity', '1')
+    expect((await disclosure.boundingBox())!.x).toBe(position!.x)
+    await disclosure.click()
+    await expect(page.getByTestId('project-chat-source')).toHaveCount(0)
+    await expect(page.getByTestId('project-chat-existing')).toBeVisible()
+    await disclosure.click()
+    await expect(page.getByTestId('project-chat-source')).toBeVisible()
+  }
   await composer.fill('Keep this source note')
   announce!()
   await expect(page.getByTestId('conversation-options-trigger')).toHaveCount(0)
@@ -398,7 +443,7 @@ test('project expansion preserves the draft and an agent-created conversation op
   const toggle = page.getByTestId('sandbox-info-toggle')
   await toggle.click()
   await expect(info.getByTestId('conversation-inspect')).toBeVisible()
-  await expect(info.getByTestId('conversation-child')).toBeVisible()
+  await expect(info.getByTestId('conversation-child')).toHaveCount(0)
   await info.getByTestId('conversation-close').click()
   await expect(info).toHaveCount(0)
   await expect(page.getByTestId('conversation-close-modal')).toBeVisible()
@@ -416,7 +461,7 @@ test('project expansion preserves the draft and an agent-created conversation op
   await expect(composer).toHaveValue('')
   await expect(link).toHaveCount(0)
   expect(requests.map((item) => item.path)).toEqual(['/api/conversations', '/api/conversations/source/turns'])
-  expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'root' })
+  expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'independent' })
   expect(requests[0]?.data).not.toHaveProperty('text')
   expect(requests[1]?.data.text).toBe('    Inspect totals  \n')
   await composer.fill('    Review tax rounding  \n')
@@ -426,39 +471,36 @@ test('project expansion preserves the draft and an agent-created conversation op
   expect(requests[2]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
 })
 
-test('a hidden child stays out of the project until restored after a refresh', async ({ page }) => {
+test('project icons persist after reload and can be reset in the project picker', async ({page}) => {
   await mockInstallationApi(page)
-  let child = { ...mobile, hidden: false }
-  const changes: unknown[] = []
-  await routeApi(page, '**/api/projects', (route) =>
-    route.fulfill({ json: { projects: [{ ...shop, spaces: [root, child] }] } }),
-  )
-  await routeApi(page, '**/api/projects/shop/spaces/mobile/visibility', async (route) => {
-    const input = route.request().postDataJSON()
-    changes.push({ method: route.request().method(), input })
-    child = { ...child, hidden: input.hidden }
-    await route.fulfill({ json: child })
+  const project={...shop,icon:{type:'preset',name:'leaf',color:1}}
+  await routeApi(page,'**/api/projects',route=>route.fulfill({json:{projects:[project]}}))
+  await routeApi(page,'**/api/projects/shop/icon',route=>{
+    expect(route.request().method()).toBe('PATCH')
+    project.icon=route.request().postDataJSON()
+    project.revision++
+    return route.fulfill({json:project})
   })
-  await page.goto('/installation-config.html?view=/dashboard')
-  const sidebar = await openSidebar(page)
-  const toggle = sidebar.getByTestId('space-toggle-mobile')
-  await expect(toggle).toHaveText('Mobile')
-  if (page.viewportSize()!.width > 940) await toggle.hover()
-  await sidebar.getByTestId('project-actions-mobile-trigger').click()
-  await page.getByTestId('hide-space-mobile').click()
-  await expect(toggle).toHaveCount(0)
-  await expect(sidebar.getByTestId('space-toggle-root')).toBeVisible()
-
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
+  async function editIcon(){
+    const sidebar=await openSidebar(page)
+    await sidebar.getByTestId('task-project-trigger').click()
+    await page.getByTestId('edit-mark').click()
+    return page.getByRole('dialog')
+  }
+  const panel=await editIcon()
+  await panel.getByRole('button',{name:'Icons',exact:true}).click()
+  await panel.getByRole('button',{name:'Terminal',exact:true}).click()
+  await panel.getByRole('button',{name:'Apply',exact:true}).click()
+  await expect(panel).toHaveCount(0)
+  expect(project.icon.name).toBe('terminal')
   await page.reload()
-  const refreshed = await openSidebar(page)
-  await refreshed.getByTestId('hidden-spaces').click()
-  await expect(refreshed.getByTestId('space-toggle-mobile')).toHaveCount(0)
-  await page.getByTestId('restore-space-mobile').filter({ visible: true }).click()
-  await expect(refreshed.getByTestId('space-toggle-mobile')).toBeVisible()
-  expect(changes).toEqual([
-    { method: 'PATCH', input: { hidden: true } },
-    { method: 'PATCH', input: { hidden: false } },
-  ])
+  await expect(page.getByTestId('home-project-trigger').locator('[data-mark=terminal]')).toBeVisible()
+  await editIcon()
+  await panel.getByRole('button',{name:'Reset',exact:true}).click()
+  await panel.getByRole('button',{name:'Apply',exact:true}).click()
+  await expect(panel).toHaveCount(0)
+  expect(project.icon.type).toBe('preset')
 })
 
 test('workspace review checks each repository and merges only an explicitly reviewed clean diff', async ({ page }) => {
@@ -507,9 +549,37 @@ test('workspace review checks each repository and merges only an explicitly revi
   }])
 })
 
-test('removal previews chats outside the sidebar and keeps children and history by default', async ({ page }) => {
+test('only a project can create workspaces and folding a workspace affects just its chats', async ({ page }) => {
   await mockInstallationApi(page)
-  const nested = { ...mobile, id: 'nested', name: 'Release', parentId: mobile.id }
+  const release = { ...mobile, id:'release',name:'Release',taskId:'release-task' }
+  const projects = [{ ...shop, spaces: [root, mobile, release] }]
+  const sessions = [mobile, release].map(({ id, name,taskId }) => ({
+    id, projectId: shop.id, spaceId: id,taskId,workspaceKind:'default', title: name + ' chat', agentName: 'Builder', status: 'running',
+  }))
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects } }))
+  await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions } }))
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
+  const sidebar = await openSidebar(page)
+  await expect(sidebar.getByTestId('project-chat-mobile')).toBeVisible()
+  await expect(sidebar.getByTestId('project-chat-release')).toBeVisible()
+  await expect(sidebar.locator('.workspace-run .workspace-run')).toHaveCount(0)
+  await sidebar.getByTestId('space-expand-mobile').click()
+  await expect(sidebar.getByTestId('project-chat-mobile')).toHaveCount(0)
+  await expect(sidebar.getByTestId('project-chat-release')).toBeVisible()
+  if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
+  await sidebar.getByTestId('project-actions-mobile-trigger').click()
+  await expect(page.getByTestId('hide-space-mobile')).toHaveCount(0)
+  await expect(page.getByTestId('project-new-workspace')).toHaveCount(0)
+  const menu = page.getByTestId('project-actions-mobile-panel')
+  await expect(menu.getByRole('button', { name: 'New chat', exact: true })).toBeVisible()
+  await expect(menu.getByRole('button', { name: /^new .*workspace$/i })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(sidebar.getByTestId('space-toggle-root')).toHaveCount(0)
+})
+
+test('removal previews chats outside the sidebar and requires confirmation of copies and retains history by default', async ({ page }) => {
+  await mockInstallationApi(page)
+  const nested = { ...mobile, id: 'nested', name:'Release',kind:'isolated',sourceSpaceId:mobile.id }
   let project = { ...shop, spaces: [root, mobile, nested] }
   const requests: unknown[] = []
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
@@ -521,7 +591,7 @@ test('removal previews chats outside the sidebar and keeps children and history 
   )
   await routeApi(page, '**/api/projects/shop/spaces/mobile/delete', async route => {
     requests.push(route.request().postDataJSON())
-    project = { ...shop, spaces: [root, { ...nested, parentId: root.id }] }
+    project = { ...shop, spaces: [root] }
     await route.fulfill({ json: project })
   })
   await page.goto('/installation-config.html?view=/dashboard&lang=en')
@@ -529,20 +599,19 @@ test('removal previews chats outside the sidebar and keeps children and history 
   if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
   await sidebar.getByTestId('project-actions-mobile-trigger').click()
   await page.getByTestId('delete-space-mobile').click()
-  await expect(page.getByTestId('delete-list')).toHaveText('Shop / Mobile')
+  await expect(page.getByTestId('delete-list').locator('li')).toHaveText(['Shop / Mobile','Shop / Release'])
   await expect(page.getByText('Old notes', { exact: true })).toBeVisible()
-  await expect(page.getByText('Child notes', { exact: true })).toHaveCount(0)
-  await expect(page.getByTestId('delete-children')).not.toBeChecked()
+  await expect(page.getByTestId('confirm-delete-space')).toBeDisabled()
+  await expect(page.getByTestId('delete-task')).not.toBeChecked()
   await expect(page.getByTestId('delete-sessions')).not.toBeChecked()
-  await page.getByTestId('delete-children').check()
+  await page.getByTestId('delete-task').check()
   await expect(page.getByText('Child notes', { exact: true })).toBeVisible()
-  await page.getByTestId('delete-children').uncheck()
   expect(requests).toEqual([])
   await page.getByTestId('confirm-delete-space').click()
   await expect(page.getByTestId('confirm-delete-space')).toHaveCount(0)
-  expect(requests).toEqual([{ expectedSpaceIds: ['mobile'], deleteChildren: false, deleteSessions: false }])
+  expect(requests).toEqual([{ expectedSpaceIds: ['mobile','nested'], deleteTask:true, deleteSessions: false }])
   await expect(sidebar.getByTestId('space-toggle-mobile')).toHaveCount(0)
-  await expect(sidebar.getByTestId('space-toggle-nested')).toBeVisible()
+  await expect(sidebar.getByTestId('space-toggle-nested')).toHaveCount(0)
 })
 
 test('wake and keep-alive affect the project sandbox while close and restart target only the chat', async ({ page }) => {
@@ -600,4 +669,83 @@ test('wake and keep-alive affect the project sandbox while close and restart tar
     'POST /api/sandboxes/72/wake', 'PUT /api/sandboxes/72/keep-alive',
     'POST /api/conversations/checkout/close', 'POST /api/conversations/checkout/restart',
   ])
+})
+
+test('a conversation avatar can be previewed, cancelled, saved and opened again', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  const chat = {
+    id: 'colors', projectId: shop.id, spaceId:mobile.id, taskId:mobile.taskId,workspaceKind:'default',title: 'Plan', userId: 'installation-config-test',
+    agentName: 'Assistant', status: 'running', avatar: { shape: 'circle', color: 'blue' },
+    updatedAt: new Date().toISOString(),
+  }
+  const patches: unknown[] = []
+  await routeApi(page, '**/api/conversations**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [chat] } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+    if (request.method() === 'PATCH') {
+      const patch = request.postDataJSON()
+      patches.push(patch)
+      if (patches.length === 1) return route.fulfill({ status: 500, json: { error: 'retry' } })
+      Object.assign(chat, patch, { updatedAt: new Date().toISOString() })
+    }
+    await route.fulfill({ json: chat })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'a', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await page.goto('/installation-config.html?view=/conversations/colors')
+  const edit = page.getByTestId('edit-session-avatar')
+  const preview = page.getByTestId('avatar-preview')
+  const save = page.getByTestId('avatar-save')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  if (page.viewportSize()!.width > 940) {
+    const chat = page.getByTestId('project-chat-colors')
+    const pose = chat.locator('.pose')
+    const tilt = () => pose.evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).b)
+    await expect.poll(tilt).toBeLessThan(-0.2)
+    await chat.locator('.chat-title').hover()
+    await expect.poll(tilt).toBeCloseTo(0, 2)
+    await edit.hover()
+    await expect.poll(tilt).toBeLessThan(-0.2)
+  }
+  await edit.click()
+  await expect(save).toBeDisabled()
+  await expect(preview.locator('.eyes')).not.toHaveCSS('animation-name', 'none')
+  await page.getByTestId('shape-drop').click()
+  await page.getByTestId('shape-heart').click()
+  const heart = await page.getByTestId('shape-heart').locator('path').getAttribute('d')
+  await expect(preview.locator('path')).toHaveAttribute('d', heart!)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(preview.locator('.eyes')).toHaveCSS('animation-name', 'none')
+  await page.getByTestId('shape-circle').click()
+  await expect(save).toBeDisabled()
+  await page.getByTestId('avatar-shuffle').click()
+  await expect(preview).not.toHaveAttribute('data-avatar', 'circle-blue')
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  expect(patches).toEqual([])
+  await edit.click()
+  await expect(preview).toHaveAttribute('data-avatar', 'circle-blue')
+  await page.getByTestId('shape-clover').click()
+  await page.getByTestId('color-teal').click()
+  await save.click()
+  await expect(page.getByTestId('avatar-editor').getByRole('alert')).toBeVisible()
+  await expect(preview).toHaveAttribute('data-avatar', 'clover-teal')
+  await expect(edit.locator('[data-avatar]')).toHaveAttribute('data-avatar', 'circle-blue')
+  await save.click()
+  const patch = { avatar: { shape: 'clover', color: 'teal' } }
+  await expect(edit.locator('[data-avatar]')).toHaveAttribute('data-avatar', 'clover-teal')
+  expect(patches).toEqual([patch, patch])
+  await page.reload()
+  await expect(edit.locator('[data-avatar]')).toHaveAttribute('data-avatar', 'clover-teal')
+  await edit.click()
+  await page.getByTestId('avatar-editor').getByRole('textbox').fill('Tasks')
+  await save.click()
+  await expect(page.getByTestId('conversation-title')).toHaveText('Tasks')
+  expect(patches.at(-1)).toEqual({ title: 'Tasks' })
+  await expect(edit.locator('[data-avatar]')).toHaveAttribute('data-avatar', 'clover-teal')
 })

@@ -16,7 +16,7 @@ func TestM4ConversationHTTPContract(t *testing.T) {
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	closedAt := stamp.Add(time.Hour)
 	seedM4HTTPRows(t, hn,
-		&conversationschema.Conversation{ID: "conversation-running", UserID: "admin", Title: "Running session", AgentName: "fixture-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "conversation-running", UserID: "admin", Title: "Running session", AgentName: "fixture-agent",
 			Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp.Add(2 * time.Hour), LastActiveAt: &stamp},
 		&conversationschema.Conversation{ID: "conversation-closed", UserID: "admin", Title: "Closed session", AgentName: "fixture-agent",
 			Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: closedAt, ClosedAt: &closedAt},
@@ -43,10 +43,13 @@ func TestM4ConversationHTTPContract(t *testing.T) {
 	c.request("messages_first_page", http.MethodGet, running+"/messages?limit=1", nil, http.StatusOK)
 	c.request("messages_empty_page", http.MethodGet, closed+"/messages?limit=1", nil, http.StatusOK)
 	c.request("rename_empty", http.MethodPatch, running, map[string]string{"title": "  "}, http.StatusBadRequest)
-	c.request("rename", http.MethodPatch, running, map[string]string{"title": "  Retitled session  "}, http.StatusOK)
+	before := time.Now()
+	renamed := c.request("rename", http.MethodPatch, running, map[string]string{"title": "  Retitled session  "}, http.StatusOK)
+	after := time.Now()
 	var row conversationschema.Conversation
 	if err := hn.db.First(&row, "id = ?", "conversation-running").Error; err != nil || row.Title != "Retitled session" || row.Status != models.ConversationStatusRunning {
 		t.Fatalf("persisted Conversation rename title=%q status=%q error=%v", row.Title, row.Status, err)
 	}
+	m4HTTPRequestTime(t, renamed, "updatedAt", row.UpdatedAt, before, after)
 	c.assertGolden("conversation_m4_http_contract.json")
 }

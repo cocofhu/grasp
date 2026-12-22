@@ -14,6 +14,7 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -135,20 +136,18 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"sessionId": sessionID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
 }
 
-// PatchConversation handles PATCH /api/conversations/:id (rename).
+// PatchConversation handles PATCH /api/conversations/:id (title and avatar).
 func (h *Handlers) PatchConversation(c *gin.Context) {
 	user, ok := h.conversationReady(c)
 	if !ok {
 		return
 	}
-	var body struct {
-		Title string `json:"title"`
-	}
+	var body conversationapi.SessionPatch
 	if err := c.ShouldBindJSON(&body); err != nil {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	row, err := h.Conversation.RenameSession(c.Param("id"), user, body.Title)
+	row, err := h.Conversation.PatchSession(c.Request.Context(), c.Param("id"), user, body)
 	if err != nil {
 		writeError(c, err)
 		return

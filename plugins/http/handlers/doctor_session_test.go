@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 )
@@ -17,8 +16,8 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	const key = "doctor-local"
 	t.Setenv("GRASP_DOCTOR_TOKEN", key)
 	h := newHarness(t)
-	h.host.SetSessionSource(h.h.WithDoctorSessions(func(id string) (*models.AgentCapabilities, lang.Tag, bool) {
-		return nil, lang.Default, false
+	h.host.SetSessionSource(h.h.WithDoctorSessions(func(id string) (*models.AgentCapabilities, bool) {
+		return nil, false
 	}))
 	request := func(method, path, token, cleanup, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

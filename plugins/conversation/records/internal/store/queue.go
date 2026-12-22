@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -95,14 +97,14 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) err
 func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 	return s.connection().Transaction(func(tx *gorm.DB) error {
 		var session conversationschema.Conversation
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "context_id", "agent_language").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "context_id").
 			Take(&session, "id = ?", sessionID).Error; err != nil {
 			return err
 		}
 		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
-		reason := prompts.Text(session.Language(), prompts.StatusTurnFailed, nil)
+		reason := prompts.Text(lang.EN, prompts.StatusTurnFailed, nil)
 		if err := advanceHistory(tx, sessionID); err != nil {
 			return err
 		}
@@ -141,7 +143,7 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 	if user.Role == models.ConversationMessageRoleSystem || user.Status != models.ConversationMessageStatusUnset {
 		return true, nil
 	}
-	reason := prompts.Text(s.SessionLanguage(sessionID), prompts.StatusRestartStopped, nil)
+	reason := prompts.Text(lang.EN, prompts.StatusRestartStopped, nil)
 	return true, db.Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err

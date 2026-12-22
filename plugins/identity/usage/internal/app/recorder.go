@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -73,6 +74,20 @@ func Start(db *gorm.DB, dir string) (*Recorder, error) {
 
 func (r *Recorder) Close() { r.once.Do(func() { close(r.stop) }); <-r.done }
 
+// All controllers use the same installation directory. Keep the lock until
+// unlink so an earlier SQL receipt cannot delete a later final report.
+func (r *Recorder) lockJournal() (func(), error) {
+	dir, err := os.Open(r.dir)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX); err != nil {
+		_ = dir.Close()
+		return nil, err
+	}
+	return func() { _ = dir.Close() }, nil
+}
+
 func (r *Recorder) record(report pendingReport) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -80,6 +95,17 @@ func (r *Recorder) record(report pendingReport) {
 	if previous, ok := r.unsaved[report.Receipt.ID]; ok && !replaceReport(previous.Receipt, report.Receipt) {
 		report = previous
 	}
+	unlock, err := r.lockJournal()
+	if err != nil {
+		if sqlErr := r.commit(report); sqlErr != nil {
+			r.unsaved[report.Receipt.ID] = report
+			log.Error().Err(errors.Join(err, sqlErr)).Msg("token accounting storage unavailable")
+		} else {
+			delete(r.unsaved, report.Receipt.ID)
+		}
+		return
+	}
+	defer unlock()
 	// A late provisional replay must not replace a completed report that is
 	// waiting for SQL recovery. Apply the same ordering as SQL receipts.
 	if raw, err := os.ReadFile(path); err == nil {
@@ -143,14 +169,21 @@ func (r *Recorder) journal(path string, report pendingReport) error {
 func (r *Recorder) Flush() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	unlock, lockErr := r.lockJournal()
+	if lockErr == nil {
+		defer unlock()
+	}
 	for id, report := range r.unsaved {
-		if err := r.journal(filepath.Join(r.dir, id+".json"), report); err == nil {
+		if lockErr == nil && r.journal(filepath.Join(r.dir, id+".json"), report) == nil {
 			delete(r.unsaved, id)
 		} else if err := r.commit(report); err == nil {
 			// SQL may recover while the journal is still unavailable. Make
 			// memory-only reports durable as soon as either store is writable.
 			delete(r.unsaved, id)
 		}
+	}
+	if lockErr != nil {
+		return
 	}
 	files, err := os.ReadDir(r.dir)
 	if err != nil {

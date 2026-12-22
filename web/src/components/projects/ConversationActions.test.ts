@@ -161,19 +161,17 @@ describe('conversation actions in sandbox info', () => {
     await wrapper.get('[data-testid="conversation-inspect"]').trigger('click')
     expect(tree.manager.value).toEqual({ kind: 'inspect', projectId: 'f', spaceId: 's' })
     await open()
-    expect(wrapper.get('[data-testid="conversation-child"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="conversation-child"]').exists()).toBe(false)
     expect(list).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 
   it('dismisses the panel before managing the current workspace', async () => {
     const { wrapper, open, visible } = renderSandbox()
-    for (const [button, kind] of [['conversation-inspect', 'inspect'], ['conversation-child', 'child']]) {
-      await open()
-      await wrapper.get(`[data-testid="${button}"]`).trigger('click')
-      expect(visible()).toBe(false)
-      expect(tree.manager.value).toEqual({ kind, projectId: 'f', spaceId: 's' })
-    }
+    await open()
+    await wrapper.get('[data-testid="conversation-inspect"]').trigger('click')
+    expect(visible()).toBe(false)
+    expect(tree.manager.value).toEqual({ kind: 'inspect', projectId: 'f', spaceId: 's' })
     wrapper.unmount()
   })
 

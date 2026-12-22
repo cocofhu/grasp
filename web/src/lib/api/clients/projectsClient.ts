@@ -2,6 +2,7 @@ import { req } from '../httpCore'
 import type { components } from '../generated/openapi'
 
 type Schemas = components['schemas']
+export type ProjectIcon = Schemas['ProjectIcon']
 export type Project = Schemas['Project']
 export type Space = Schemas['TaskSpace']
 export type SpaceRepo = Schemas['SpaceRepository']
@@ -24,7 +25,7 @@ export const projectsClient = {
   configureSetup: (projectId: string, input: Schemas['ProjectSetupInput']) =>
     patch<Project>(`/projects/${enc(projectId)}/setup`, input),
   retrySetup: (row: Space, repositoryId: string) => post<Space>(space(row) + '/setup', { repositoryId }),
-  setSpaceVisibility: (row: Space, hidden: boolean) => patch<Space>(space(row) + '/visibility', { hidden }),
+  setProjectIcon: (id: string, icon: ProjectIcon) => patch<Project>('/projects/' + enc(id) + '/icon', icon),
   previewSpaceRemoval: (row: Space) => req<Schemas['SpaceRemovalPreview']>(space(row) + '/removal-preview'),
   deleteSpace: (row: Space, options: Schemas['SpaceDeleteInput']) => post<Project>(space(row) + '/delete', options),
   reviewSpace: (row: Space, target: MergeTarget) => post<MergeReview>(space(row) + '/review', target),

@@ -11,8 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-
-	"github.com/cocofhu/grasp/internal/lang"
 )
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -52,11 +50,6 @@ func SpecFingerprint(spec Spec) string {
 	h := hmac.New(sha256.New, []byte("grasp-reprime-spec-fingerprint-v1"))
 	values := spec.runtimeEnv()
 	for _, k := range fingerprintKeys(values) {
-		// Default Chinese has the pre-language encoding. Credential-only specs
-		// use this hash for the Git binding saved on existing Conversation sandboxes.
-		if k == EnvAgentLanguage && values[k] == string(lang.Default) {
-			continue
-		}
 		_, _ = fmt.Fprintf(h, "env\x00%s\x00%s\x00", k, values[k])
 	}
 	_, _ = fmt.Fprintf(h, "root\x00%s\x00", spec.ConfigRoot)

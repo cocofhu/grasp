@@ -1,6 +1,6 @@
 ---
 title: Work on code with multiple agents
-navTitle: Projects and child workspaces
+navTitle: Projects and workspaces
 description: Choose a shared directory or separate Git worktrees, prepare several repositories, recover from setup errors and review each merge.
 section: use
 order: 12
@@ -13,27 +13,31 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 
 | Goal | Where to start |
 | --- | --- |
-| Review uncommitted changes to the client | Open another chat in the current workspace. Both agents use the same files. |
-| Continue working on a prepared branch | Choose an existing workspace to keep its branch and local edits. |
-| Try a different API implementation and decide later whether to merge it | Create a child workspace with just the API repository. It gets a separate branch and worktree. |
+| Review uncommitted changes without editing the original | Start a chat in the same task and choose **Isolated**. |
+| Work together on the same files | Start a shared chat in the task. Both agents can write concurrently and may overwrite each other’s edits. |
+| Try a different API implementation and decide later whether to merge it | Create a workspace with just the API repository. It gets a separate branch and worktree. |
 
-Each project uses one sandbox. Chats keep their own messages, models and tool permissions. **Agents working in the same directory can edit the same file at the same time.** If you only want a review, state that in the request. Use separate worktrees when agents need to edit the same lines independently.
+Each project uses one sandbox. Each task has a default workspace. Chats keep separate messages, models and permissions. The sidebar groups chats by task and marks chats that use a copy as **Isolated**.
 
-A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
+A workspace sets the agent’s starting directory. The agent can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
 Creating a project with repositories checks them out individually. The form suggests each repository’s configured branch. Clear the branch when creating or retrying a checkout to use the remote HEAD. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
 
-## Prepare a child workspace {#create}
+## Prepare a workspace {#create}
 
-1. Open **More actions** on a project or existing child workspace and choose **New child workspace**.
-2. Name it, for example “Try a new checkout API”. Keep the parent’s ready repositories, change the selection or select none for an empty directory. The web form treats selected repositories as required. You can exclude a failed repository after creation.
+The first message in **New request** creates a task with its own directory. Select an existing task to start a shared chat or choose **Isolated** to copy the task’s default workspace.
+
+You can also create a workspace manually to choose repositories and branches.
+
+1. Open the project switcher, choose **View project**, then **New workspace**.
+2. Name it, for example “Try a new checkout API”. Keep the ready repositories from the default workspace, change the selection or select none for an empty directory. The web form treats selected repositories as required. You can exclude a failed repository after creation.
 3. Leave **New branch** empty to generate a name from the workspace name. If the name is taken, Grasp tries suffixes such as `-2` and `-3`. You can also specify a shared name such as `experiment/checkout` or override it per repository.
 4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the configured default branch and finally `origin/HEAD`. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
 5. Choose **Create**. If you selected repositories, you can chat when all required repositories and at least one repository overall are ready.
 
-A new worktree starts from a Git commit. Staged changes, local edits and untracked files stay in the original directory. Check the skipped changes in the workspace view or run `git status --short` in the original repository for the complete list.
+A new task starts from a Git commit. An isolated chat instead takes a snapshot of the working files. Each repository retains its current commit, staged changes, unstaged edits, deleted files and untracked files outside the ignore rules. Ordinary directories are copied too. Setup scripts do not run on the copy. If files change while copying, retry the complete snapshot.
 
-Creating a workspace sends no message. You can open an empty chat yourself or ask an authorized agent to [hand off a task](/en/help/grasp-tool/#handoff). The receiving agent starts immediately and receives only the explicit instructions. Open the notification to see the new conversation or stop the task.
+Creating a task from project settings sends no message. An authorized agent can [hand off work](/en/help/grasp-tool/) from its current workspace, including a copy. The recipient shares that workspace with `inherit` or gets a fresh snapshot with `isolated`.
 
 ## Copy local files and run setup {#setup}
 
@@ -63,7 +67,7 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 
 ## Review and merge one repository at a time {#merge}
 
-1. Commit the changes to merge. Open **View workspace** on the child and choose a ready destination containing the same repository in this project under **Merge into**.
+1. Commit the changes to merge. Open **View workspace** on the source workspace and choose a ready destination containing the same repository in this project under **Merge into**.
 2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
 3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. The review includes changes to the commits referenced by existing submodules. If the diff is truncated, inspect it with `git diff --ignore-submodules=none TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
 4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
@@ -74,13 +78,13 @@ If a local path blocks the merge, check for a file or directory with the same na
 
 If Git encounters a conflict during the merge itself, run `git status` in the **target repository**. For a merge in progress, resolve conflicts, stage the files and run `git merge --continue`. To abandon the merge, check for others’ work in the target before using `git merge --abort`.
 
-## Hide or delete a workspace {#remove}
+## Retain or delete a workspace {#remove}
 
-Choose **Hide workspace** to tidy the sidebar and keep the files and conversations. Search **Hidden workspaces** and choose **Show in sidebar** to restore it. The project’s default directory stays visible and cannot be deleted.
+Closing the last chat keeps its workspace. Reopen that chat to continue there. In task details you can remove a single isolated copy or review all copies before deleting a task.
 
-**Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked and ignored files. Deletion stops on unverified paths or local changes.
+**Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked files and files in ordinary directories. Grasp blocks deletion while local changes remain.
 
-Check the affected list before confirming. By default, direct children move to the top of the project with their descendants intact, and conversations in removed workspaces become read-only. You can separately opt to delete all nested workspaces and to permanently delete affected chats. If removal is interrupted, retry with the original choices.
+Check the affected list before confirming. Chats in removed workspaces become read-only by default. You can choose to delete the affected chats permanently. If removal is interrupted, retry with the original choices.
 
 During removal, Grasp moves the worktrees to `.grasp-spaces/.removing/<workspace ID>/` in the project and checks each repository again. If it finds changes, it tries to move the worktrees back. If another process has recreated the original path, stop writes, check the paths with `git worktree list`, and back up files in both locations before resolving the conflict.
 

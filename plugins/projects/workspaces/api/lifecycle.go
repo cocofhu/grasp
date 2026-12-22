@@ -2,23 +2,15 @@ package api
 
 import "context"
 
-// VisibilityInput requires an explicit decision, including when showing a space.
-type VisibilityInput struct {
-	Hidden *bool `json:"hidden"`
-}
-
-// DeleteInput defaults to preserving both descendants and chat history.
 type DeleteInput struct {
-	// Cascading removal requires the workspace and every descendant ID.
-	// Permanent chat removal requires every affected chat ID, even if
-	// the caller is confirming an empty list.
+	// Deleting a task must confirm every workspace and conversation affected.
 	ExpectedSpaceIDs   []string `json:"expectedSpaceIds,omitzero"`
 	ExpectedSessionIDs []string `json:"expectedSessionIds,omitzero"`
-	DeleteChildren     bool     `json:"deleteChildren,omitempty"`
+	DeleteTask         bool     `json:"deleteTask,omitempty"`
 	DeleteSessions     bool     `json:"deleteSessions,omitempty"`
 }
 
-// RemovalPreview includes every conversation in the workspace subtree.
+// RemovalPreview includes every conversation in the task or selected isolated workspace.
 type RemovalPreview struct {
 	Sessions []RemovalSession `json:"sessions"`
 }

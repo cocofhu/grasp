@@ -23,23 +23,18 @@ onMounted(() => {
   if (!session.workspaceDeleted && session.projectId && session.spaceId && !current.value) void refresh()
 })
 
-function workspace(kind: 'inspect' | 'child') {
+function inspectWorkspace() {
   if (!current.value) return
   emit('dismiss')
-  manager.value = { kind, projectId: current.value.projectId, spaceId: current.value.id }
+  manager.value = { kind: 'inspect', projectId: current.value.projectId, spaceId: current.value.id }
 }
 </script>
 
 <template>
   <div class="conversation-actions">
-    <div v-if="current && !session.workspaceDeleted" class="workspace-actions">
-      <button type="button" data-testid="conversation-inspect" @click="workspace('inspect')">
-        <Icon name="git" :size="14" />{{ t('projects.inspect') }}
-      </button>
-      <button type="button" data-testid="conversation-child" @click="workspace('child')">
-        <Icon name="plus" :size="14" />{{ t('projects.newChild') }}
-      </button>
-    </div>
+    <button v-if="current && !session.workspaceDeleted" type="button" data-testid="conversation-inspect" @click="inspectWorkspace">
+      <Icon name="git" :size="14" />{{ t('projects.inspect') }}
+    </button>
     <button
       v-for="target in targets"
       :key="target.id"
@@ -78,11 +73,6 @@ function workspace(kind: 'inspect' | 'child') {
 </template>
 
 <style scoped>
-.workspace-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
 .conversation-actions button {
   display: flex;
   align-items: center;

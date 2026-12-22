@@ -33,14 +33,14 @@ describe('Agent creation data contract', () => {
   expect(buildDefaultRule('reviewer')).toContain('alwaysApply: true')
   d.rulesEdited = true; d.rulesContent = '# custom'; expect(assembleCreatePayload(d).files?.[0].content).toBe('# custom')
  })
- it('writes starter files in the Agent language, not the UI language', () => {
-  const d = freshDraft('en'); d.name = 'reviewer'
+ it('writes English starter files', () => {
+  const d = freshDraft(); d.name = 'reviewer'
   d.skills = [{ name: 'git', content: '' }]
   d.commands = [{ name: 'ship', content: '' }]
   const files = assembleCreatePayload(d).files ?? []
   expect(files.map(f => f.content).join('\n')).not.toMatch(/\p{Script=Han}/u)
   expect(files[0].content).toContain('description: reviewer identity')
-  expect(buildDefaultRule('reviewer')).toContain('reviewer 身份')
+  expect(buildDefaultRule('reviewer')).toContain('reviewer identity')
  })
  it('serializes only a named model, excluding derived model and auth env and any Git authorization', () => {
   const d = freshDraft(); d.name = 'configured'; d.modelBinding = { kind: 'configuration', configurationId: 'cfg', allConfigurations: true }
@@ -75,11 +75,13 @@ describe('Agent creation data contract', () => {
   expect(assembleCreatePayload(d)).not.toHaveProperty('icon')
   d.env.push({ k: 'FEATURE', v: 'on' }, { k: '', v: '' })
  })
- it('creates the Agent in the chosen language, Chinese unless the wizard says otherwise', () => {
-  expect(freshDraft().language).toBe('zh-CN')
-  const d = freshDraft('en'); d.name = 'writer'
-  expect(assembleCreatePayload(d).language).toBe('en')
-  d.language = 'zh-CN'
-  expect(assembleCreatePayload(d).language).toBe('zh-CN')
+ it('preserves the user’s rules verbatim and supplies no language preference', () => {
+  const draft=freshDraft()
+  draft.name='reviewer'
+  draft.rulesEdited=true
+  draft.rulesContent='请优先审查数据一致性。'
+  const payload=assembleCreatePayload(draft)
+  expect(payload.files?.[0].content).toBe(draft.rulesContent)
+  expect(payload).not.toHaveProperty('language')
  })
 })

@@ -52,7 +52,7 @@ type installationAgentsManifest struct {
 // agentNames lists every Agent name, sorted.
 func (s *AgentService) agentNames() []string {
 	names := []string{}
-	for _, a := range s.List() {
+	for _, a := range s.listUnlocked() {
 		names = append(names, a.Name)
 	}
 	sort.Strings(names)
@@ -224,7 +224,7 @@ func validateBundleLayout(zr *zip.Reader) error {
 
 func (s *AgentService) planAgentImport(names []string, mode ImportInstallationAgentsMode) (map[string]string, ImportInstallationAgentsResult, error) {
 	existingNames := map[string]struct{}{}
-	for _, a := range s.List() {
+	for _, a := range s.listUnlocked() {
 		existingNames[a.Name] = struct{}{}
 	}
 

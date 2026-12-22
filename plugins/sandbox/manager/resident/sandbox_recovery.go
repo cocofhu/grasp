@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -71,7 +72,7 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
-	message := prompts.StoredFailureText(s.Language(row.ID), prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
+	message := prompts.StoredFailureText(lang.EN, prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
 	err := sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPhase, next, message)
 	if err == nil && next == string(models.SandboxStatusStopped) {
 		s.teardownLive(row.ID)

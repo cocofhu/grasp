@@ -210,7 +210,7 @@ func TestWithdrawHandoffAfterClaimBeforeActivation(t *testing.T) {
 			chat := s.runtime.Acquire(row.ID)
 			var executed, removed atomic.Bool
 			var removeErr error
-			chat.sess, chat.stream = conversationops.NewQueue(row.ID, s.SessionLanguage(row.ID), s.runtime.PendingStore(), conversationops.QueueHooks{
+			chat.sess, chat.stream = conversationops.NewQueue(row.ID, s.runtime.PendingStore(), conversationops.QueueHooks{
 				Publish: func(event string, _ map[string]any) {
 					// Withdraw at the first visible queue state before the pump starts.
 					if event == turnqueue.EventQueueState && removed.CompareAndSwap(false, true) {

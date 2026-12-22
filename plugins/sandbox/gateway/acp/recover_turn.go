@@ -83,7 +83,7 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 	if err != nil {
 		return nil, err
 	}
-	result := &ChatResult{OpID: opID, language: c.language}
+	result := &ChatResult{OpID: opID}
 	if c.replayTurn(snapshot.Events, result, onEvent) {
 		return c.finishTurn(result)
 	}

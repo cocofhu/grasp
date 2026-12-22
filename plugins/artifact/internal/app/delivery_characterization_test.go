@@ -97,6 +97,9 @@ type deliveryFixture struct {
 
 func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	t.Helper()
+	if err := db.Create(&conversationschema.Conversation{ID: deliverySessionID}).Error; err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.WithValue(t.Context(), deliveryRequestKey{}, "request")
 	trace := &deliveryTrace{Interface: logger.Discard, request: ctx, t: t}
 	stored := db.WithContext(context.WithValue(t.Context(), deliveryRequestKey{}, "stored")).Session(&gorm.Session{Logger: trace})
@@ -126,6 +129,10 @@ func (f *deliveryFixture) send(label, caption string, wantErr error, wantPublica
 	f.trace.statements = []string{}
 	before := f.publications
 	got, err := f.service.deliver(f.trace.request, deliverySessionID, f.turn, f.attachment, caption)
+	statements = append([]string{"SELECT id FROM conversations"}, statements...)
+	if wantPublication {
+		statements = append(statements, "UPDATE conversations")
+	}
 	captured := f.trace.statements
 	f.trace.statements = nil
 	if !errors.Is(err, wantErr) || got != f.withCaption("original") {
@@ -189,19 +196,19 @@ func (f *deliveryFixture) checkConversationDelivery() {
 		f.t.Fatal(err)
 	}
 	f.turn = api.Turn{SessionID: old.SessionID, TurnID: "conversation-new", ContextID: "new-context"}
-	f.send("conversation-new-rollback", "original", failure, false, insertReceipt, selectReply, updateReply)
+	f.send("conversation-new-rollback", "original", failure, false, insertReceipt, selectReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
 	var reply conversationschema.ConversationMessage
 	if err := f.db.First(&reply, "id = ?", "reply:"+f.turn.TurnID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		f.t.Fatalf("new reply after rollback: %+v, %v", reply, err)
 	}
 	rejectCreate = false
-	f.send("conversation-new-commit", "original", nil, true, insertReceipt, selectReply, updateReply, insertReply)
+	f.send("conversation-new-commit", "original", nil, true, insertReceipt, selectReply, insertReply)
 	f.send("conversation-duplicate", "another caption", nil, false, insertReceipt, selectReceipt)
 	f.assertReceipts(f.db, f.turn.TurnID, 1)
 	f.assertReply("reply:"+f.turn.TurnID, f.turn.ContextID, "", f.withCaption("original"))
 
-	f.turn = api.Turn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: "new-context"}
+	f.turn = api.Turn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: old.ContextID}
 	rejectUpdate = true
 	f.send("conversation-existing-rollback", "original", failure, false, insertReceipt, selectReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)

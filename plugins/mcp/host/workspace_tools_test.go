@@ -36,7 +36,7 @@ func TestWorkspaceToolGrants(t *testing.T) {
 	const create = string(models.WorkspaceToolCreate)
 	const handoff = string(models.WorkspaceToolHandoff)
 	for _, grants := range [][]string{nil, {create}, {handoff}, {create, handoff}} {
-		h.SetActiveSession(id, &models.AgentCapabilities{Tools: grants}, "")
+		h.SetActiveSession(id, &models.AgentCapabilities{Tools: grants})
 		checkWorkspaceToolsListed(t, h.listedTools(id), grants)
 		for _, name := range []string{create, handoff} {
 			checkCall(token, name, nil, slices.Contains(grants, name))
@@ -49,7 +49,7 @@ func TestWorkspaceToolGrants(t *testing.T) {
 		}
 		checkCall(token, handoff, map[string]any{"workspace": nil, "Workspace": map[string]any{"name": "review"}}, bothGranted)
 	}
-	h.SetActiveSession(id, nil, "")
+	h.SetActiveSession(id, nil)
 	checkWorkspaceToolsListed(t, h.listedTools(id), nil)
 	checkCall(token, handoff, nil, false)
 }

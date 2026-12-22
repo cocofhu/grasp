@@ -100,7 +100,8 @@
               title:
                 type: string
               projectId: {type: string}
-              spaceId: {type: string}
+              spaceId: {type: string, description: The default workspace of the task.}
+              workspaceMode: {type: string, enum: [inherit, isolated], default: inherit, description: An isolated copy requires a requestId.}
               requestId:
                 type: string
                 description: An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request.
@@ -202,10 +203,10 @@
             schema:
               $ref: '#/components/schemas/Error'
   patch:
-    operationId: renameConversation
+    operationId: updateConversation
     tags:
     - conversation
-    summary: Rename an owned Conversation
+    summary: Change the title or avatar of an owned Conversation
     security:
     - InstallationSession: []
     requestBody:
@@ -214,9 +215,12 @@
         application/json:
           schema:
             type: object
+            minProperties: 1
             properties:
               title:
                 type: string
+              avatar:
+                $ref: '#/components/schemas/SessionAvatar'
     responses:
       '200':
         description: The saved Conversation record.
@@ -225,7 +229,7 @@
             schema:
               $ref: '#/components/schemas/ConversationRecord'
       '400':
-        description: Title is required and is trimmed.
+        description: Provide a nonblank title or a complete avatar with supported shape and color.
         content:
           application/json:
             schema:

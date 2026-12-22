@@ -179,12 +179,10 @@ export interface components {
         OnboardingBootstrapRequest: {
             modelConfigurationId: string;
             modelConfigurationIds?: string[];
-            language?: string;
             region?: string;
         };
         OnboardingBootstrapResult: {
             defaultAgentId: string;
-            defaultAgentLanguageKept?: boolean;
         };
         AgentCatalogMCPServer: {
             name: string;
@@ -229,7 +227,6 @@ export interface components {
                 [key: string]: string | null;
             };
             acpBackend: string;
-            language?: string;
             files: components["schemas"]["AgentCatalogFile"][] | null;
             mcp: components["schemas"]["AgentCatalogMCPServer"][] | null;
             env: {
@@ -261,7 +258,6 @@ export interface components {
             credentialBindings?: {
                 [key: string]: string | null;
             };
-            language?: string;
             capabilities?: components["schemas"]["AgentCatalogCapabilities"];
             icon?: components["schemas"]["AgentCatalogIcon"];
             reason?: string;
@@ -272,7 +268,6 @@ export interface components {
         AgentCatalogSaveResult: {
             /** @enum {string} */
             status: "saved";
-            language: string;
         };
         AgentCatalogRevision: {
             sha: string;
@@ -383,17 +378,26 @@ export interface components {
             sessions: components["schemas"]["AuditFacetSession"][];
             resources: components["schemas"]["AuditFacetResource"][];
         };
+        SessionAvatar: {
+            /** @enum {string} */
+            shape: "circle" | "cloud" | "diamond" | "spark" | "clover" | "heart" | "bloom" | "drop" | "capsule" | "triangle" | "house" | "burst" | "hexagon";
+            /** @enum {string} */
+            color: "ink" | "clay" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
+        };
         ConversationRecord: {
             projectId: string;
             spaceId: string;
+            taskId: string;
+            /** @enum {string} */
+            workspaceKind: "default" | "isolated";
             workDir: string;
             sourceSessionId?: string;
             workspaceDeleted?: boolean;
             id: string;
             userId: string;
             title: string;
+            avatar: components["schemas"]["SessionAvatar"];
             agentName: string;
-            agentLanguage: string;
             initialModelId?: string;
             initialConfigurationId?: string;
             /** @description An empty or omitted ID selects the primary model. */
@@ -544,14 +548,17 @@ export interface components {
         ConversationView: {
             projectId: string;
             spaceId: string;
+            taskId: string;
+            /** @enum {string} */
+            workspaceKind: "default" | "isolated";
             workDir: string;
             sourceSessionId?: string;
             workspaceDeleted?: boolean;
             id: string;
             userId: string;
             title: string;
+            avatar: components["schemas"]["SessionAvatar"];
             agentName: string;
-            agentLanguage: string;
             initialModelId?: string;
             initialConfigurationId?: string;
             /** @description An empty or omitted ID selects the primary model. */
@@ -1796,7 +1803,17 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        ProjectIcon: {
+            /** @enum {string} */
+            type: "preset" | "icon" | "image";
+            /** @description A preset or glyph name or a PNG data URL up to 128 by 128 pixels. */
+            name: string;
+            color: number;
+        };
         Project: {
+            icon?: components["schemas"]["ProjectIcon"];
+            /** Format: int64 */
+            revision: number;
             /** Format: uuid */
             id: string;
             name: string;
@@ -1808,6 +1825,7 @@ export interface components {
             spaces: components["schemas"]["TaskSpace"][];
         };
         ProjectInput: {
+            icon?: components["schemas"]["ProjectIcon"];
             /** Format: uuid */
             requestId: string;
             name: string;
@@ -1823,9 +1841,14 @@ export interface components {
             /** Format: uuid */
             projectId: string;
             /** Format: uuid */
-            parentId?: string;
+            taskId: string;
+            /** @enum {string} */
+            kind: "default" | "isolated";
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            sourceSpaceId?: string;
             name: string;
-            hidden?: boolean;
             removalPending?: boolean;
             /** @description All required checkouts are ready and at least one checkout succeeded, or the workspace is intentionally empty. */
             ready: boolean;
@@ -1861,12 +1884,10 @@ export interface components {
         TaskSpaceInput: {
             /** Format: uuid */
             requestId: string;
-            /** @description Defaults to the project's default workspace. */
-            parentId?: string;
             name: string;
             /** @description New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name. */
             branch?: string;
-            /** @description Omit to inherit the parent's repositories. An explicit empty list prepares an empty directory. */
+            /** @description Omit to use the project's default repository selection. An explicit empty list prepares an empty directory. */
             repos?: components["schemas"]["SpaceRepositoryInput"][];
         };
         TaskSpaceRetryInput: {
@@ -1875,9 +1896,9 @@ export interface components {
             /** @description Optional corrections for failed members. Successful checkouts are never recreated. */
             repos?: {
                 repositoryId: string;
-                /** @description Child workspaces only. Omit to keep the saved starting point. */
+                /** @description Non-default workspaces only. Omit to keep the saved starting point. */
                 baseRef?: string;
-                /** @description Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for a child. */
+                /** @description Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for other workspaces. */
                 branch?: string;
             }[];
         };
@@ -1949,23 +1970,20 @@ export interface components {
         WorktreeSetupInput: {
             repositoryId: string;
         };
-        SpaceVisibilityInput: {
-            hidden: boolean;
-        };
         SpaceDeleteInput: {
             /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
             expectedSessionIds?: string[];
-            /** @description Required when deleteChildren is true. Include the selected workspace and every descendant to be removed. */
+            /** @description Required when deleteTask is true. Include the default workspace and all its isolated copies. */
             expectedSpaceIds?: string[];
-            /** @description Remove all descendants. By default direct children move to the project root. */
-            deleteChildren?: boolean;
+            /** @description Confirm removal of the task and its isolated copies. */
+            deleteTask?: boolean;
             /** @description Delete chats of removed workspaces. By default retain read-only history. */
             deleteSessions?: boolean;
         } & (({
             /** @enum {boolean} */
-            deleteChildren?: false;
+            deleteTask?: false;
         } | {
-            /** @description Required when deleteChildren is true. Include the selected workspace and every descendant to be removed. */
+            /** @description Required when deleteTask is true. Include the default workspace and all its isolated copies. */
             expectedSpaceIds: string[];
         }) & ({
             /** @enum {boolean} */

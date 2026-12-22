@@ -33,12 +33,10 @@ export type OnboardingDraft = {
 export type OnboardingBootstrapBody = {
   modelConfigurationId: string
   modelConfigurationIds?: string[]
-  language?: AppLocale
   region?: string
 }
 export type OnboardingBootstrapResult = {
   defaultAgentId: string
-  defaultAgentLanguageKept?: boolean
 }
 
 /**
@@ -83,5 +81,5 @@ export function detectSystemLocale(): AppLocale {
 }
 
 export function assembleBootstrapBody(draft: OnboardingDraft): OnboardingBootstrapBody {
-  return { modelConfigurationId: draft.modelConfigurationId, language: draft.language }
+  return { modelConfigurationId: draft.modelConfigurationId }
 }

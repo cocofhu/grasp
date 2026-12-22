@@ -1,0 +1,118 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
+	"github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+)
+
+func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
+	db, r := historyFixture(t)
+	ctx := t.Context()
+	delivery := store.NewFileDeliveryReplies(db)
+	target := artifactapi.DeliveryTarget{SessionID: "chat", TurnID: "first"}
+	appendFile := func(id string) error {
+		return db.Transaction(func(tx *gorm.DB) error {
+			c := database.WithTx(ctx, tx)
+			if err := delivery.LockReply(c, target); err != nil {
+				return err
+			}
+			return delivery.AppendDeliveryToReply(c, "chat", "first", "", artifactapi.Attachment{ArtifactID: id, Name: id})
+		})
+	}
+	if err := appendFile("one"); err != nil {
+		t.Fatal(err)
+	}
+	if anchor, count, err := r.ReadPinnedReferenceAnchor("chat"); err != nil || count != 1 || anchor != "first" {
+		t.Fatalf("unstable anchor: %q %d %v", anchor, count, err)
+	}
+	// Steering can persist a user message before the pending tool result settles.
+	addMessage := func(id string) {
+		t.Helper()
+		if err := db.Create(&schema.ConversationMessage{ID: id, SessionID: "chat", Role: models.ConversationMessageRoleUser, Content: id, CreatedAt: time.Unix(1, 0)}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	addMessage("steer")
+	anchor, count, err := r.ReadPinnedReferenceAnchor("chat")
+	if err != nil || count != 2 || anchor != "steer" {
+		t.Fatalf("anchor: %q %d %v", anchor, count, err)
+	}
+	out := conversationturn.TurnResult{Text: "settled", Status: models.ConversationMessageStatusOK}
+	err = r.SaveTurnResult("chat", "first", time.Now(), out, func(context.Context, string, string) ([]models.ArtifactAttachment, error) {
+		// The initial receipt query races another controller's delivery.
+		return nil, appendFile("two")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := appendFile("late"); err == nil {
+		t.Fatal("accepted a delivery after settlement")
+	}
+	addMessage("earlier-clock")
+	page, err := r.HistoryPage(ctx, transcript.Query{SessionID: "chat", SnapshotID: anchor, Limit: 10, IncludeInstructions: true})
+	if err != nil || len(page.Messages) != count || len(page.Instructions) != count || page.Messages[0].ID != anchor {
+		t.Fatalf("pinned history changed: %+v %v", page, err)
+	}
+	msgs, err := r.Messages("chat", "alice")
+	if err != nil || len(msgs) != 4 || msgs[2].Content != "settled" || len(msgs[2].Files) != 2 || msgs[2].Files[1].ArtifactID != "two" {
+		t.Fatalf("delivery or reply lost: %+v %v", msgs, err)
+	}
+}
+
+func TestInlineAttachmentsSurviveUntilLastSessionAndRetryCollection(t *testing.T) {
+	_, r := historyFixture(t)
+	ctx := t.Context()
+	other := api.Session{ID: "second", UserID: "alice", Status: models.ConversationStatusClosed}
+	if err := r.CreateSessionWithKey(ctx, "other", &other); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PinAttachments(ctx, "chat", map[string]bool{"shared": true, "external": false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PinAttachments(ctx, "second", map[string]bool{"shared": false}); err != nil {
+		t.Fatal(err)
+	}
+	remove := func(row *api.Session) {
+		t.Helper()
+		if err := r.DeleteSessionRows(ctx, row, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove(&api.Session{ID: "chat", UserID: "alice", Status: models.ConversationStatusRunning})
+	if err := r.CollectAttachments(ctx, func(string) error { t.Fatal("removed shared or external file"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	remove(&other)
+	retry := errors.New("storage down")
+	if err := r.CollectAttachments(ctx, func(string) error { return retry }); !errors.Is(err, retry) {
+		t.Fatal(err)
+	}
+	calls := 0
+	for range 2 {
+		if err := r.CollectAttachments(ctx, func(ref string) error {
+			if ref != "shared" {
+				t.Fatalf("unexpected collection %q", ref)
+			}
+			calls++
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("collected %d times", calls)
+	}
+}

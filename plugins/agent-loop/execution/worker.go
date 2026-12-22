@@ -8,7 +8,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -40,10 +39,9 @@ type Turn struct {
 	RecoverInput bool `json:"-"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
-	ResumeStartedAt time.Time `json:",omitzero"`
+	Execution       *models.ChatExecution `json:",omitempty"`
+	ResumeStartedAt time.Time             `json:",omitzero"`
 	// The ACP event log can replay text, but MCP asks are submitted separately.
-	PendingQuestions []models.ReactQuestion `json:",omitempty"`
-	PendingForms     []models.ReactForm     `json:",omitempty"`
 	// Checkpoint a completed response if its transcript transaction fails.
 	// Recovery then needs no live guest or second prompt.
 	PendingResult   *conversationturn.TurnResult `json:",omitempty"`
@@ -129,7 +127,7 @@ func turnView(q *Turn) turnqueue.ItemView {
 }
 
 // NewQueue builds the single FIFO and replay stream for a Conversation.
-func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hooks QueueHooks) (*turnqueue.Session[*Turn], *turnqueue.Stream) {
+func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*turnqueue.Session[*Turn], *turnqueue.Stream) {
 	stream := turnqueue.NewFoldingStream(streamBuffer, acpchunk.Folder{})
 	pending = pending.Fenced()
 	stream.Bind(pending, id)
@@ -137,12 +135,12 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		ExpectSnapshot:  pending.Expect,
 		DecodeAdmission: hooks.decodeAdmission,
 		Capacity:        queueCapacity,
-		Language:        language,
-		View:            turnView,
-		Execute:         hooks.Execute,
-		Publish:         hooks.Publish,
-		Persist:         turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
-		ValidateOrder:   validateTurnOrder,
+
+		View:          turnView,
+		Execute:       hooks.Execute,
+		Publish:       hooks.Publish,
+		Persist:       turnqueue.Persister(pending, id, func(q *Turn) string { return q.ID }),
+		ValidateOrder: validateTurnOrder,
 		ValidateRemoval: func(q *Turn) error {
 			if q.ResumingTurn() {
 				return recoveringTurn()
@@ -201,6 +199,7 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 	}
 	var queue *turnqueue.Session[*Turn]
 
+	cfg.CheckSnapshot = func() (bool, error) { return pending.CheckExpected(id) }
 	cfg.HoldActive = func(q *Turn) (func(bool), error) {
 		if q.Claim == "" {
 			return nil, errors.New("cannot activate a durable turn without an ownership claim")

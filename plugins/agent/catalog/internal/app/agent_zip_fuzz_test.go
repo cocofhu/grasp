@@ -11,7 +11,7 @@ import (
 )
 
 func FuzzAgentImportZIP(f *testing.F) {
-	const validMetadata = `{"schemaVersion":1,"name":"example","acpBackend":"cursor","language":"en"}`
+	const validMetadata = `{"schemaVersion":1,"name":"example","acpBackend":"cursor"}`
 	f.Add(uint8(0), []byte(validMetadata), []byte("# Sample rule"))
 	f.Add(uint8(1), []byte(validMetadata), []byte{0, 1, 2})
 	f.Add(uint8(2), []byte(validMetadata), []byte{})

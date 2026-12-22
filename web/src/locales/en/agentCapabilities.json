@@ -18,7 +18,7 @@
         "desc": "Run an app in the sandbox and inspect page elements."
       },
       "workspace_create": {
-        "label": "Create a child workspace",
+        "label": "Create a workspace",
         "desc": "Prepare code and branches without starting a chat."
       },
       "agent_handoff": {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,10 +14,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -71,23 +68,12 @@ func layoutWithDefaults(l AgentLayout) AgentLayout {
 	return l
 }
 
-// ErrInvalidAgentLanguage is returned when an Agent uses an unsupported language.
-var ErrInvalidAgentLanguage = errors.New("invalid Agent language")
-
-func validateAgentLanguage(language string) error {
-	if _, err := lang.Parse(language); err != nil {
-		return apperr.Wrap(ErrInvalidAgentLanguage, http.StatusBadRequest, apperr.AgentLanguageInvalid, err.Error(), map[string]any{"language": language})
-	}
-	return nil
-}
-
 // agentConfig is the on-disk shape of agent.json (working-dir files live under
 // the workspace/ subfolder).
 type agentConfig struct {
 	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
 	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
 	AcpBackend         clicatalog.Backend         `json:"acpBackend,omitempty"`
-	Language           string                     `json:"language,omitempty"`
 	MCP                []MCPServer                `json:"mcp,omitempty"`
 	Env                map[string]string          `json:"env,omitempty"`
 	Layout             *AgentLayout               `json:"layout,omitempty"`
@@ -97,6 +83,15 @@ type agentConfig struct {
 
 // List returns all agents, sorted by name.
 func (s *AgentService) List() []Agent {
+	unlock, err := lockProfile(s.root, syscall.LOCK_SH)
+	if err != nil {
+		return nil
+	}
+	defer unlock()
+	return s.listUnlocked()
+}
+
+func (s *AgentService) listUnlocked() []Agent {
 	out := []Agent{}
 	entries, err := os.ReadDir(s.root)
 	if err != nil {
@@ -106,7 +101,7 @@ func (s *AgentService) List() []Agent {
 		if !e.IsDir() {
 			continue
 		}
-		if a, ok := s.Get(e.Name()); ok {
+		if a, ok := s.getUnlocked(e.Name()); ok {
 			out = append(out, a)
 		}
 	}
@@ -116,6 +111,15 @@ func (s *AgentService) List() []Agent {
 
 // Get returns one agent (working-dir files + mcp + env).
 func (s *AgentService) Get(name string) (Agent, bool) {
+	unlock, err := lockProfile(s.root, syscall.LOCK_SH)
+	if err != nil {
+		return Agent{}, false
+	}
+	defer unlock()
+	return s.getUnlocked(name)
+}
+
+func (s *AgentService) getUnlocked(name string) (Agent, bool) {
 	dir := filepath.Join(s.root, sanitize(name))
 	if _, err := os.Stat(dir); err != nil {
 		return Agent{}, false
@@ -145,7 +149,6 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 		CredentialBindings: cfg.CredentialBindings,
 		ModelBinding:       cfg.ModelBinding,
 		AcpBackend:         backend,
-		Language:           cfg.Language,
 		Files:              s.readFiles(name),
 		MCP:                cfg.MCP,
 		Env:                env,
@@ -301,9 +304,6 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	if name == "" {
 		return agentWrite{}, fmt.Errorf("%w: invalid agent name", profile.ErrInvalidAgent)
 	}
-	if err := validateAgentLanguage(a.Language); err != nil {
-		return agentWrite{}, err
-	}
 	if err := profile.ValidateAgentIcon(a.Icon); err != nil {
 		return agentWrite{}, err
 	}
@@ -340,7 +340,6 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		CredentialBindings: a.CredentialBindings,
 		ModelBinding:       a.ModelBinding,
 		AcpBackend:         backend,
-		Language:           a.Language,
 		MCP:                a.MCP,
 		Env:                a.Env,
 		Layout:             &layout,
@@ -514,14 +513,18 @@ func cloneAgentIcon(icon *AgentIcon) *AgentIcon {
 // multi-agent imports and both rename endpoints, with no lock ordering cycle.
 // A fresh descriptor per caller also serializes writers within this process.
 func (s *AgentService) lockCatalog() (func(), error) {
-	if err := os.MkdirAll(s.root, 0755); err != nil {
+	return lockProfile(s.root, syscall.LOCK_EX)
+}
+
+func lockProfile(root string, mode int) (func(), error) {
+	if err := os.MkdirAll(root, 0755); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(s.root, ".catalog.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	f, err := os.OpenFile(filepath.Join(root, ".catalog.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err = syscall.Flock(int(f.Fd()), mode); err != nil {
 		_ = f.Close()
 		return nil, err
 	}

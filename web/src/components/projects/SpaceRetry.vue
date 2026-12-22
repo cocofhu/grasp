@@ -7,10 +7,11 @@ import type { Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
 import { useProjects } from '@/lib/conversation/useProjects'
 import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
-const { space } = defineProps<{ space: Space }>()
+const { space, baseline } = defineProps<{ space: Space; baseline?: boolean }>()
 const { t, te, locale } = useI18n()
 const { retrySpace } = useProjects()
-const fields = computed(() => (space.parentId ? (['baseRef', 'branch'] as const) : (['branch'] as const)))
+const isolated = computed(() => space.kind === 'isolated')
+const fields = computed(() => (!baseline ? (['baseRef', 'branch'] as const) : (['branch'] as const)))
 const failed = computed(() => space.repos.filter((repo) => !repo.ready))
 type Edit = Partial<Pick<SpaceRepo, 'branch' | 'baseRef'>>
 const edits = ref(new Map<string, Edit>())
@@ -63,7 +64,7 @@ async function retry(exclude?: string) {
   try {
     await retrySpace(
       space,
-      exclude ? undefined : failed.value.map(correction),
+      exclude || isolated.value ? undefined : failed.value.map(correction),
       exclude ? [exclude] : undefined,
     )
   } catch (e) {
@@ -89,20 +90,20 @@ async function retry(exclude?: string) {
       <p class="text-xs text-err">
         {{ t(te('projects.' + repo.error) ? 'projects.' + repo.error : 'projects.gitFailed') }}
       </p>
-      <div class="grid gap-2 text-xs" :class="{ 'sm:grid-cols-2': space.parentId }">
+      <div v-if="!isolated" class="grid gap-2 text-xs" :class="{ 'sm:grid-cols-2': !baseline }">
         <label v-for="field in fields" :key="field" class="grid gap-1">
-          {{ t(field === 'baseRef' ? 'projects.base' : space.parentId ? 'projects.branch' : 'projects.projectBranch') }}
+          {{ t(field === 'baseRef' ? 'projects.base' : !baseline ? 'projects.branch' : 'projects.projectBranch') }}
           <input
             class="input min-w-0 !text-xs"
             :value="edits.get(repo.repositoryId)?.[field] ?? repo[field] ?? ''"
-            :placeholder="!space.parentId ? t('projects.baseDefault') : undefined"
+            :placeholder="baseline ? t('projects.baseDefault') : undefined"
             :disabled="busy"
             @input="edit(repo, field, ($event.target as HTMLInputElement).value)"
           />
         </label>
       </div>
       <AppButton
-        v-if="!space.parentId || space.repos.length > 1"
+        v-if="!isolated && (baseline || space.repos.length > 1)"
         variant="ghost"
         size="sm"
         :disabled="busy"

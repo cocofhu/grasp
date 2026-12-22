@@ -547,6 +547,23 @@ func TestConversationSendExternalizesImages(t *testing.T) {
 	if len(row.Images) != 1 || row.Images[0].Data != "" || row.Images[0].Ref != gotImages[0].Ref {
 		t.Fatalf("db images = %+v", row.Images)
 	}
+	waitFor(t, "completed image turn", conversation.findQueue(v.ID).Idle)
+	if _, err := conversation.Close(ctx, v.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	ref := blob.Ref(row.Images[0].Ref)
+	if reader, _, err := conversation.blobs.Open(ctx, ref); err != nil {
+		t.Fatal("closing the chat discarded its file", err)
+	} else {
+		_ = reader.Close()
+	}
+	if err := conversation.Delete(ctx, v.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if reader, _, err := conversation.blobs.Open(ctx, ref); err == nil {
+		_ = reader.Close()
+		t.Fatal("orphaned attachment")
+	}
 }
 
 func counts(t *testing.T, db *gorm.DB) (sessions, sandboxes int64) {

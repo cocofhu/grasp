@@ -4,6 +4,7 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 )
@@ -11,9 +12,10 @@ import (
 // PresentSession selects the saved fields that can be returned to the client.
 func PresentSession(row *api.Session) api.SessionRecord {
 	return api.SessionRecord{
-		WorkspaceDeleted: row.WorkspaceDeleted, WorkDir: row.WorkDir, ProjectID: row.ProjectID, SpaceID: row.SpaceID, SourceSessionID: row.SourceSessionID,
+		WorkspaceDeleted: row.WorkspaceDeleted, WorkDir: row.WorkDir, ProjectID: row.ProjectID, SpaceID: row.SpaceID, TaskID: row.TaskID, WorkspaceKind: row.WorkspaceKind, SourceSessionID: row.SourceSessionID,
 		ID: row.ID, UserID: row.UserID, Title: row.Title, AgentName: row.AgentName,
-		AgentLanguage: row.AgentLanguage, InitialModelID: row.InitialModelID, InitialConfigurationID: row.InitialConfigurationID,
+		Avatar:         sessionavatar.Icon{Shape: row.AvatarShape, Color: row.AvatarColor},
+		InitialModelID: row.InitialModelID, InitialConfigurationID: row.InitialConfigurationID,
 		CurrentModelID: row.CurrentModelID, CurrentConfigurationID: row.CurrentConfigurationID,
 		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier, ModelNotice: row.ModelNotice,
 		Repos: row.Repos, SandboxID: row.SandboxID, Status: string(row.Status), Error: row.Error, Restarts: row.Restarts,

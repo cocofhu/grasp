@@ -97,8 +97,7 @@ func TestM4AgentcatalogRevisionsHTTPContract(t *testing.T) {
 	}, http.StatusCreated)
 	contract.request("list_without_sidecar", http.MethodGet, revs, nil, http.StatusOK)
 	contract.request("reject_bad_save", http.MethodPut, item, map[string]any{
-		"acpBackend": "opencode",
-		"language":   "fr",
+		"acpBackend": "invalid-backend",
 		"files":      []map[string]string{{"path": "AGENTS.md", "content": "Do not write"}},
 	}, http.StatusBadRequest)
 	contract.request("list_after_rejected_save", http.MethodGet, revs, nil, http.StatusOK)
@@ -106,8 +105,8 @@ func TestM4AgentcatalogRevisionsHTTPContract(t *testing.T) {
 	started := time.Now().Truncate(time.Second)
 	contract.request("save", http.MethodPut, item, map[string]any{
 		"acpBackend": "opencode",
-		"language":   "en", "reason": " edit instructions ",
-		"files": []map[string]string{{"path": "AGENTS.md", "content": "After\n"}},
+		"reason":     " edit instructions ",
+		"files":      []map[string]string{{"path": "AGENTS.md", "content": "After\n"}},
 	}, http.StatusOK)
 	history := contract.request("list_after_save", http.MethodGet, revs, nil, http.StatusOK).(map[string]any)["revisions"].([]any)
 	if len(history) != 2 {

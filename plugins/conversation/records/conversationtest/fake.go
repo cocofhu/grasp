@@ -3,6 +3,7 @@ package conversationtest
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"maps"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 )
 
 const (
@@ -27,7 +29,7 @@ const (
 // Records exercises the existing Conversation record operations through public DTOs.
 type Records interface {
 	CreateSession(*api.SessionRecord) error
-	UpdateTitle(id, title string) error
+	UpdatePresentation(ctx context.Context, id, user string, patch api.SessionPatch) error
 	Require(id, user string) (*api.SessionRecord, error)
 	ListOwned(user string, activeOnly bool) ([]api.SessionRecord, error)
 	Messages(id, user string) ([]api.Message, error)
@@ -78,19 +80,24 @@ func (f *Fake) CreateSession(row *api.SessionRecord) error {
 	if row.UpdatedAt.IsZero() {
 		row.UpdatedAt = now
 	}
+	row.Avatar = sessionavatar.Random()
 	f.sessions[row.ID] = cloneSession(*row)
 	return nil
 }
 
-func (f *Fake) UpdateTitle(id, title string) error {
-	return f.update(id, func(row *api.SessionRecord) { row.Title = title })
-}
-
-func (f *Fake) update(id string, change func(*api.SessionRecord)) error {
+func (f *Fake) UpdatePresentation(ctx context.Context, id, user string, patch api.SessionPatch) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if row, exists := f.sessions[id]; exists {
-		change(&row)
+	if row, exists := f.sessions[id]; exists && row.UserID == user && !row.WorkspaceDeleted {
+		if patch.Title != nil {
+			row.Title = *patch.Title
+		}
+		if patch.Avatar != nil {
+			row.Avatar = *patch.Avatar
+		}
 		row.UpdatedAt = time.Now()
 		f.sessions[id] = row
 	}
@@ -149,7 +156,7 @@ func (f *Fake) Messages(id, user string) ([]api.Message, error) {
 	if _, err := f.require(id, user); err != nil {
 		return nil, err
 	}
-	return cloneMessages(f.orderedMessages(id)), nil
+	return cloneMessages(f.messages[id]), nil
 }
 
 func (f *Fake) ReadMessagePage(id, user, before string, limit int) ([]api.Message, bool, error) {
@@ -159,7 +166,7 @@ func (f *Fake) ReadMessagePage(id, user, before string, limit int) ([]api.Messag
 	if _, err := f.require(id, user); err != nil {
 		return []api.Message{}, false, err
 	}
-	history := f.orderedMessages(id)
+	history := f.messages[id]
 	if before != "" {
 		cursor := slices.IndexFunc(history, func(row api.Message) bool { return row.ID == before })
 		if cursor < 0 {
@@ -176,17 +183,6 @@ func (f *Fake) ReadMessagePage(id, user, before string, limit int) ([]api.Messag
 		}
 	}
 	return cloneMessages(history), hasOlder, nil
-}
-
-func (f *Fake) orderedMessages(id string) []api.Message {
-	history := slices.Clone(f.messages[id])
-	slices.SortFunc(history, func(left, right api.Message) int {
-		if order := left.CreatedAt.Compare(right.CreatedAt); order != 0 {
-			return order
-		}
-		return cmp.Compare(left.ID, right.ID)
-	})
-	return history
 }
 
 func cloneMessages(history []api.Message) []api.Message {

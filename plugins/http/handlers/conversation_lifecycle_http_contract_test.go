@@ -37,7 +37,7 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
 	session := conversationschema.Conversation{
-		ID: "with-model", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Conversation", AgentLanguage: "en",
+		ID: "with-model", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", Title: "Retain next-session choice", AgentName: "M4Conversation",
 		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp,
 		CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high",
 		AppliedConfigurationID: config.ID, AppliedModelID: "gpt-6-astra", AppliedReasoningEffort: "high",

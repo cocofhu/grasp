@@ -34,7 +34,7 @@ func TestReplayTurn(t *testing.T) {
 	}
 
 	_, err = c.ReplayTurn(rawFrames(t, beginA, msgA, `{"op":"event","data":{"type":"prompt_done","stopReason":"stuck"}}`))
-	if !errors.Is(err, ErrAgentStuck) || !strings.Contains(err.Error(), "已被终止") {
+	if !errors.Is(err, ErrAgentStuck) || !strings.Contains(err.Error(), "was stopped") {
 		t.Fatalf("stuck: err = %v", err)
 	}
 

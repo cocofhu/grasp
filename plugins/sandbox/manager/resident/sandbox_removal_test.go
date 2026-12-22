@@ -25,7 +25,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	ds.host.SetActiveSession(sessionID, &models.AgentCapabilities{}, "")
+	ds.host.SetActiveSession(sessionID, &models.AgentCapabilities{})
 	var destroyedIDs []uint
 	s.SetConversationSandboxDestroyHook(func(id uint) { destroyedIDs = append(destroyedIDs, id) })
 

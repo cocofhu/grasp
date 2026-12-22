@@ -16,16 +16,16 @@ import ProjectTree from '@/components/projects/ProjectTree.vue'
 import ProjectManager from '@/components/projects/ProjectManager.vue'
 
 beforeAll(() => loadAppMessages())
-const root: Space = { id: 'root', projectId: 'shop', name: 'main', ready: true, repos: [] }
-const notes = { ...root, id: 'home', name: 'Notes', projectId: 'notes' }
+const root: Space = { kind:'default',taskId:'baseline',revision:1,id: 'root', projectId: 'shop', name: 'main', ready: true, repos: [] }
+const notes = { ...root, id: 'home', taskId:'notes',name: 'Notes', projectId: 'notes' }
 const shop: Project = {
   id: 'shop',
   name: 'Shop',
   defaultSpaceId: root.id,
   spaces: [
     root,
-    { ...root, id: 'mobile', parentId: root.id, name: 'Mobile' },
-    { ...root, id: 'checkout', parentId: 'mobile', name: 'Checkout' },
+    { ...root, id: 'mobile', taskId: 'mobile-task', name: 'Mobile' },
+    { ...root, id: 'checkout', taskId:'checkout-task', name:'Checkout' },
   ],
 }
 const projects: Project[] = [
@@ -35,7 +35,7 @@ const projects: Project[] = [
 const chat = {
   id: 'chat',
   projectId: 'shop',
-  spaceId: 'root',
+  spaceId: 'mobile', taskId:'mobile-task', workspaceKind:'default',
   title: 'Audit',
   agentName: 'Conversation',
   backend: 'opencode',
@@ -79,6 +79,9 @@ beforeEach(() => {
   vi.spyOn(api, 'listModelConfigurations').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listModelConnections').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listCredentials').mockResolvedValue({ items: [] })
+  vi.spyOn(api, 'createSpace').mockImplementation(async (projectId, input) => ({
+    projectId, id: 'isolated', name: input.name, kind:'default',taskId:'new-task',revision:1, ready: true, repos: [],
+  }))
   vi.spyOn(api, 'createConversation').mockResolvedValue({ ...chat, id: 'new' })
   vi.spyOn(api, 'sendConversationTurn').mockResolvedValue({ userMsgId: 'queued' } as never)
 })
@@ -88,61 +91,40 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
-  it('lists peer projects and omits models and vendor logos from chat rows and tooltips', async () => {
+  it('shows tasks of the selected project and omits chat models and vendor logos', async () => {
     vi.spyOn(api, 'listConversations').mockResolvedValue({
       sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash', currentModelId: 'openai/gpt-5' }],
       maxSandboxes: 4,
     })
     const { wrapper } = await render()
     const tree = wrapper.getComponent(ProjectTree)
-    expect(tree.find('[data-testid="project-group"]').exists()).toBe(false)
-    expect(tree.element.children[1]?.classList.contains('project-branch')).toBe(true)
-    const roots = tree.findAll('.space-heading:not(.nested) .space-name')
-    expect(roots.map((row) => row.text())).toEqual(['Notes', 'Shop'])
-    for (const row of roots) expect(row.get('svg').attributes('data-icon')).toBe('project')
+    expect(tree.findAll('.space-heading')).toHaveLength(0)
+    useProjects().selection.value='shop'
+    await flushPromises()
+    expect(tree.findAll('.space-name').map(el=>el.text())).toEqual(['Mobile','Checkout'])
     const link = wrapper.get('[data-testid="project-chat-chat"]')
     const home = wrapper.get('[data-testid="dashboard"]')
     expect(home.text()).not.toContain(chat.title)
     expect(home.find('a[href="/conversations"]').exists()).toBe(false)
     expect(home.find('.recent').exists()).toBe(false)
-    expect(link.attributes('title')).toBe('Audit · OpenCode')
+    expect(link.attributes('title')).toBe('Audit · Conversation · OpenCode')
     expect(link.html()).not.toMatch(/deepseek|flash|openai|gpt-5|vendor-mark/i)
     expect(link.find('.conversation-dot').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it('omits the primary branch regardless of its name, even without child workspaces', async () => {
-    const repos = [{ repositoryId: 'web', name: 'web', repoDirName: 'web', ready: true, branch: 'trunk' }]
-    const project = { ...shop, spaces: [{ ...root, repos }] }
-    vi.mocked(api.listProjects).mockResolvedValue({ projects: [project] })
+  it('groups isolated sessions by task and shows neither the baseline nor Git metadata', async () => {
+    const copy={...shop.spaces[1],kind:'isolated',sourceSpaceId:'mobile',id:'review',repos:[{name:'web',branch:'secret-branch'}]}
+    vi.mocked(api.listProjects).mockResolvedValue({ projects:[{...shop,spaces:[...shop.spaces,copy]}] })
+    vi.mocked(api.listConversations).mockResolvedValue({sessions:[chat,{...chat,id:'second',spaceId:'review',workspaceKind:'isolated'}],maxSandboxes:4})
     const { wrapper } = await render()
-    const toggle = wrapper.get('[data-testid="space-toggle-root"]')
-    expect(toggle.text()).toBe(shop.name)
-    expect(toggle.find('.space-branch').exists()).toBe(false)
-    expect(toggle.html()).not.toContain('trunk')
-    wrapper.unmount()
-  })
-
-  it('summarizes distinct branches only on child workspaces', async () => {
-    const repos = ['web', 'api', 'docs'].map((name, index) => ({
-      repositoryId: name, name, repoDirName: name, ready: true, branch: index === 1 ? 'release' : 'main',
-    }))
-    const project = { ...shop, spaces: [{ ...root, repos }, { ...notes, projectId: shop.id, parentId: root.id, repos }] }
-    vi.mocked(api.listProjects).mockResolvedValue({ projects: [project] })
-    const { wrapper } = await render()
-    const child = wrapper.get('[data-testid="space-toggle-home"]')
-    const summary = child.get('[data-testid="space-branches-home"]')
-    expect(summary.text()).toBe('2')
-    expect(summary.attributes('title')).toContain('web · main\napi · release\ndocs · main')
-    expect(child.attributes('aria-description')).toBe(summary.attributes('title'))
-    expect(child.attributes('aria-expanded')).toBeUndefined()
-    expect(child.find('[data-icon="chevron-down"]').exists()).toBe(false)
-    const toggle = wrapper.get('[data-testid="space-toggle-root"]')
-    expect(toggle.text()).toBe(shop.name)
-    expect(toggle.find('[data-icon="git"]').exists()).toBe(false)
-    await toggle.trigger('click')
-    expect(wrapper.find('[data-testid="space-branches-root"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="space-toggle-home"]').exists()).toBe(false)
+    const tree = wrapper.getComponent(ProjectTree)
+    expect(tree.findAll('.space-name')).toHaveLength(2)
+    expect(tree.find('[data-testid=space-toggle-root]').exists()).toBe(false)
+    expect(tree.findAll('.workspace-run:first-child .chat-row')).toHaveLength(2)
+    expect(tree.get('[data-testid=ws-tree-second]').text()).toBe('独立')
+    expect(tree.html()).not.toContain('secret-branch')
+    expect(tree.find('[data-testid=ws-tree-chat]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -158,7 +140,7 @@ describe('project dashboard', () => {
     await wrapper.get('[data-testid="workspace-name"]').setValue('Shop')
     await wrapper.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
-    expect(create).toHaveBeenCalledWith({ name: 'Shop', repos: [], requestId: expect.any(String) })
+    expect(create).toHaveBeenCalledWith({ name: 'Shop', repos: [], icon:expect.objectContaining({type:'preset'}), requestId: expect.any(String) })
     expect(wrapper.get('[data-testid="home-project-trigger"]').text()).toContain('Shop')
     expect(wrapper.get('[data-testid="home-input"]').attributes('disabled')).toBeUndefined()
     expect(api.createConversation).not.toHaveBeenCalled()
@@ -179,34 +161,41 @@ describe('project dashboard', () => {
 
   it('marks the current chat and its workspace, keeping the tool name on the chat link', async () => {
     const { wrapper: w, router } = await render()
-    expect(w.find('.space-heading.current').exists()).toBe(false)
+    useProjects().selection.value='shop'
+    expect(w.find('.workspace-run.current').exists()).toBe(false)
     await router.push('/conversations/chat')
     await flushPromises()
-    expect(w.get('.space-heading.current .space-name').text()).toBe('Shop')
+    expect(w.get('.workspace-run.current .space-name').text()).toBe('Mobile')
     const link = w.get('[data-testid="project-chat-chat"]')
     expect(link.attributes('aria-current')).toBe('page')
-    expect(link.attributes('title')).toBe('Audit · OpenCode')
+    expect(link.attributes('title')).toBe('Audit · Conversation · OpenCode')
     w.unmount()
   })
 
   it('keeps project expansion independent of the send target and draft', async () => {
     const { wrapper: w, router } = await render()
     const input = w.get('[data-testid="home-input"]')
+    useProjects().selection.value='shop'
+    await flushPromises()
     await input.setValue('Check this')
     expect(w.get('[data-testid="project-chat-chat"]').text()).toContain('Audit')
-    const toggle = w.get('[data-testid="space-toggle-root"]')
-    expect(toggle.text()).toBe('Shop')
-    expect(w.get('[data-testid="space-toggle-checkout"]').attributes('title')).toContain('Mobile')
+    const toggle = w.get('[data-testid="space-expand-mobile"]')
+    const checkout = w.get('[data-testid="space-toggle-checkout"]')
+    expect(checkout.attributes('title')).toBe('Shop / Checkout')
+    expect(w.find('.workspace-run .workspace-run').exists()).toBe(false)
     await toggle.trigger('click')
     expect(w.find('[data-testid="project-chat-chat"]').exists()).toBe(false)
-    expect(useProjects().home.value?.id).toBe('notes')
+    expect(useProjects().home.value?.id).toBe('shop')
     expect((input.element as HTMLTextAreaElement).value).toBe('Check this')
     await w.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
+    expect(api.createSpace).toHaveBeenCalledWith('shop', {
+      name: 'Check this', requestId: expect.any(String),
+    })
     expect(api.createConversation).toHaveBeenCalledWith(
       expect.objectContaining({
-        projectId: 'notes',
-        spaceId: 'home',
+        projectId: 'shop',
+        spaceId: 'isolated',
         agentName: 'Conversation',
         requestId: expect.any(String),
       }),
@@ -304,7 +293,87 @@ describe('project dashboard', () => {
     const calls = vi.mocked(api.createConversation).mock.calls
     expect(calls).toHaveLength(2)
     expect(calls[1]).toEqual(calls[0])
+    expect(api.createSpace).toHaveBeenCalledTimes(1)
     expect(api.sendConversationTurn).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('targets the selected workspace directly without creating an empty conversation', async () => {
+    const { wrapper, router } = await render()
+    const input = wrapper.get('[data-testid="home-input"]')
+    await input.setValue('Independent draft')
+    await router.push('/dashboard?new=1&space=mobile')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="home-independent"]').text()).toContain('Shop')
+    expect(wrapper.get('[data-testid="home-workspace-name"]').text()).toContain('Mobile')
+    expect((input.element as HTMLTextAreaElement).value).toBe('')
+    expect(document.activeElement).toBe(input.element)
+    await input.setValue('Review this')
+    await router.push('/dashboard?new=1&space=home')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="home-workspace-name"]').text()).toBe('Notes')
+    expect((input.element as HTMLTextAreaElement).value).toBe('')
+    await wrapper.get('[data-testid="home-independent"]').trigger('click')
+    await flushPromises()
+    expect((input.element as HTMLTextAreaElement).value).toBe('Independent draft')
+    await router.push('/dashboard?new=1&space=mobile')
+    await flushPromises()
+    expect((input.element as HTMLTextAreaElement).value).toBe('Review this')
+    expect(api.createConversation).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    expect(api.createSpace).not.toHaveBeenCalled()
+    expect(api.createConversation).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'shop', spaceId: 'mobile' }))
+    expect(api.sendConversationTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Review this' }))
+    wrapper.unmount()
+  })
+
+  it('keeps a failed workspace request separate from a direct chat in the primary workspace', async () => {
+    const { wrapper, router } = await render()
+    vi.mocked(api.createSpace).mockRejectedValueOnce(new Error('offline'))
+    const input = wrapper.get('[data-testid="home-input"]')
+    await input.setValue('Independent request')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    expect(api.createSpace).toHaveBeenCalledTimes(1)
+    expect(api.createConversation).not.toHaveBeenCalled()
+    await router.push('/dashboard?new=1&space=home')
+    await flushPromises()
+    expect((input.element as HTMLTextAreaElement).value).toBe('')
+    await input.setValue('Stay here')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    expect(api.createSpace).toHaveBeenCalledTimes(1)
+    expect(api.createConversation).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'notes', spaceId: notes.id }))
+    expect(api.sendConversationTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Stay here' }))
+    wrapper.unmount()
+  })
+
+  it('never silently redirects a missing collaboration to a different workspace', async () => {
+    const { wrapper, router } = await render()
+    await router.push('/dashboard?new=1&space=removed')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="home-send"]').exists()).toBe(false)
+    expect(wrapper.get('[role=alert]').text()).toContain(i18n.global.t('projects.missingSpace'))
+    expect(api.createSpace).not.toHaveBeenCalled()
+    expect(api.createConversation).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('retries the same workspace request after a lost response before starting a chat', async () => {
+    vi.mocked(api.createSpace).mockRejectedValueOnce(new Error('lost response'))
+    const { wrapper } = await render()
+    await wrapper.get('[data-testid="home-input"]').setValue('Keep the draft')
+    const submit = wrapper.get('[data-testid="home-send"]')
+    await submit.trigger('click')
+    await flushPromises()
+    expect(api.createConversation).not.toHaveBeenCalled()
+    await submit.trigger('click')
+    await flushPromises()
+    const calls = vi.mocked(api.createSpace).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toEqual(calls[0])
+    expect(api.createConversation).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
@@ -344,7 +413,8 @@ describe('project dashboard', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({ ...shop, id: 'empty', name: 'Empty' })
     const { wrapper: w } = await render()
-    await w.get('[data-testid="new-project-action"]').trigger('click')
+    useProjects().manager.value={kind:'project'}
+    await flushPromises()
     await w.get('[data-testid="workspace-name"]').setValue('Empty')
     await w.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
@@ -355,7 +425,7 @@ describe('project dashboard', () => {
     await w.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledTimes(2)
-    expect(create.mock.calls[0]?.[0]).toEqual({ name: 'Empty', repos: [], requestId: expect.any(String) })
+    expect(create.mock.calls[0]?.[0]).toEqual({ name: 'Empty', repos: [], icon:expect.objectContaining({type:'preset'}), requestId: expect.any(String) })
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
     expect(useProjects().selection.value).toBe('empty')
     expect(api.createConversation).not.toHaveBeenCalled()

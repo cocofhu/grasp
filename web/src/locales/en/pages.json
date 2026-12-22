@@ -302,9 +302,6 @@
         "done": "Start a conversation"
       },
       "prefsMeta": "Choose your language and theme.",
-      "defaultAgent": {
-        "languageKept": "Assistant kept its existing settings. To change its language, review the language and AGENTS.md in Agent Studio."
-      },
       "toolSetup": {
         "title": "Configure coding tool",
         "name": "Configuration name",
@@ -1279,7 +1276,7 @@
           "ask_form": "Ask for a form",
           "get_history": "Read history",
           "read_reference": "Read references",
-          "workspace_create": "Create a child workspace",
+          "workspace_create": "Create a workspace",
           "agent_handoff": "Hand off a task"
         }
       },

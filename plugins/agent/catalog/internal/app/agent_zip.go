@@ -27,7 +27,6 @@ type agentExportJSON struct {
 	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
 	Name               string                     `json:"name"`
 	AcpBackend         clicatalog.Backend         `json:"acpBackend,omitempty"`
-	Language           string                     `json:"language,omitempty"`
 	MCP                []MCPServer                `json:"mcp,omitempty"`
 	Env                map[string]string          `json:"env,omitempty"`
 	Layout             *AgentLayout               `json:"layout,omitempty"`
@@ -79,7 +78,7 @@ func (s *AgentService) ExportZIP(name string) ([]byte, error) {
 // ("" for single-agent ZIP, "agents/{name}/" for installation packages).
 // agent.json is stored uncompressed. Caller must hold s.mu.
 func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) error {
-	a, ok := s.Get(name)
+	a, ok := s.getUnlocked(name)
 	if !ok {
 		return fmt.Errorf("agent %q not found", name)
 	}
@@ -89,7 +88,6 @@ func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) erro
 		ModelBinding:       a.ModelBinding,
 		CredentialBindings: a.CredentialBindings,
 		AcpBackend:         a.AcpBackend,
-		Language:           a.Language,
 		MCP:                a.MCP,
 		Env:                a.Env,
 		Layout:             &layout,
@@ -246,9 +244,6 @@ func readAgentMetadata(f *zip.File, budget *agentZIPBudget) (agentExportJSON, er
 	if export.SchemaVersion != AgentExportSchemaVersion {
 		return agentExportJSON{}, apperr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
 	}
-	if err := validateAgentLanguage(export.Language); err != nil {
-		return agentExportJSON{}, err
-	}
 	return export, nil
 }
 
@@ -293,7 +288,6 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 		Name:               targetName,
 		CredentialBindings: export.CredentialBindings,
 		AcpBackend:         export.AcpBackend,
-		Language:           export.Language,
 		ModelBinding:       export.ModelBinding,
 		Files:              files,
 		MCP:                export.MCP,
@@ -306,7 +300,7 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 	if err := s.saveUnlocked(agent); err != nil {
 		return Agent{}, err
 	}
-	out, ok := s.Get(targetName)
+	out, ok := s.getUnlocked(targetName)
 	if !ok {
 		return Agent{}, fmt.Errorf("import succeeded but agent %q missing", targetName)
 	}

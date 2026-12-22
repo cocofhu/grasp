@@ -57,7 +57,7 @@ window.fetch = async (input, init) => {
   calls.push({ path: url.pathname, method, body })
   let data: any = { status: 'ok' }
   if (path === '/installation') { if (method !== 'GET') Object.assign(installation, body); data = installation }
-  else if (path === '/projects') data = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', name: 'Notes', repos: [], ready: true }] }]}
+  else if (path === '/projects') data = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', taskId: 'baseline', kind: 'default', revision: 1, name: 'Notes', repos: [], ready: true }] }]}
   else if (path === '/artifacts') {
     if (params.get('artifacts') === 'fail' && artifactTreeAttempts++ === 0) return new Response('{}',{status:503})
     const query = (url.searchParams.get('q') || '').toLocaleLowerCase()

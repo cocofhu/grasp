@@ -9,7 +9,6 @@ import type { Project, Space } from '@/lib/api/clients/projectsClient'
 import { useProjects, spacePath } from '@/lib/conversation/useProjects'
 import { useConversations } from '@/lib/conversation/useConversations'
 import { conversationErrorText } from '@/lib/conversation/conversationErrors'
-import { descendants } from './workspaceTree'
 
 const { project, space } = defineProps<{ project: Project; space: Space }>()
 const { t, te, locale } = useI18n()
@@ -17,18 +16,18 @@ const { save, manager, refresh } = useProjects()
 const chats = useConversations()
 const route = useRoute()
 const router = useRouter()
-const deleteChildren = ref(false)
+const deleteTask = ref(false)
 const deleteSessions = ref(false)
 const busy = ref(false)
 const error = ref('')
 // Freeze the preview when opened. A background refresh must never silently
 // expand the deletion scope under the user's cursor.
-const nested = descendants(project, space)
-const direct = nested.filter((item) => item.parentId === space.id)
-const removed = computed(() => (deleteChildren.value ? [space, ...nested] : [space]))
+const copies = space.kind === 'default' ? project.spaces.filter(row => row.kind === 'isolated' && row.taskId === space.taskId) : []
+const removed = [space, ...copies]
+const confirmed = computed(() => !!preview.value && (!copies.length || deleteTask.value))
 const preview = ref<Awaited<ReturnType<typeof api.previewSpaceRemoval>>>()
 const affected = computed(
-  () => preview.value?.sessions.filter((s) => removed.value.some((item) => item.id === s.spaceId)) ?? [],
+  () => preview.value?.sessions.filter((s) => removed.some((item) => item.id === s.spaceId)) ?? [],
 )
 async function loadPreview() {
   error.value = ''
@@ -43,17 +42,17 @@ function dismiss() {
   if (!busy.value) manager.value = undefined
 }
 async function remove() {
-  if (!preview.value || busy.value || space.id === project.defaultSpaceId) return
+  if (!confirmed.value || busy.value || space.id === project.defaultSpaceId) return
   busy.value = true
   error.value = ''
   const start = manager.value
   try {
     const result = await api.deleteSpace(space, {
-      deleteChildren: deleteChildren.value,
+      deleteTask: deleteTask.value,
       ...(deleteSessions.value
         ? { deleteSessions: true, expectedSessionIds: affected.value.map((s) => s.id) }
         : { deleteSessions: false }),
-      expectedSpaceIds: removed.value.map((s) => s.id),
+      expectedSpaceIds: removed.map((s) => s.id),
     })
     if (start !== manager.value) return
     for (const session of affected.value) {
@@ -92,9 +91,9 @@ async function remove() {
       <p>{{ t('projects.deleteHint') }}</p>
       <p v-if="space.removalPending" class="text-warn">{{ t('projects.resumeRemoval') }}</p>
       <fieldset :disabled="busy" class="space-y-2">
-        <label v-if="nested.length" class="flex items-center gap-2">
-          <input v-model="deleteChildren" type="checkbox" class="accent-accent" data-testid="delete-children" />
-          {{ t('projects.deleteChildren') }}
+        <label v-if="copies.length" class="flex items-center gap-2">
+          <input v-model="deleteTask" type="checkbox" class="accent-accent" data-testid="delete-task" />
+          {{ t('projects.deleteTask') }}
         </label>
         <label class="flex items-center gap-2">
           <input v-model="deleteSessions" type="checkbox" class="accent-accent" data-testid="delete-sessions" />
@@ -114,19 +113,13 @@ async function remove() {
         </ul>
         <p v-if="!deleteSessions" class="mt-1 text-xs text-txt3">{{ t('projects.readOnly') }}</p>
       </section>
-      <section v-if="direct.length && !deleteChildren">
-        <strong>{{ t('projects.promote') }}</strong>
-        <ul>
-          <li v-for="row in direct" :key="row.id" class="break-words">{{ spacePath(project, row) }}</li>
-        </ul>
-      </section>
       <p v-if="error" role="alert" class="text-err">{{ error }}</p>
     </div>
     <template #footer>
       <AppButton variant="ghost" :disabled="busy" @click="dismiss">{{ t('common.buttons.cancel') }}</AppButton>
       <AppButton
         variant="danger"
-        :disabled="!preview"
+        :disabled="!confirmed"
         :loading="busy"
         data-testid="confirm-delete-space"
         @click="remove"

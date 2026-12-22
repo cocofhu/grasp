@@ -193,7 +193,7 @@ func TestOpenRejectsAnUnofferedModel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_, err := New(c).Open(context.Background(), ctx, provider.OpenOptions{Cwd: t.TempDir(), Model: "gpt-4"}, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "不提供模型") {
+	if err == nil || !strings.Contains(err.Error(), "does not offer the model") {
 		t.Fatalf("err %v", err)
 	}
 }

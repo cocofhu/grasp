@@ -69,4 +69,4 @@ tags:
   - name: onboarding
     description: First-install Assistant provisioning
   - name: projects
-    description: Account-owned projects, nested task workspaces, repository review and merge
+    description: Account-owned projects, independent project workspaces, repository review and merge

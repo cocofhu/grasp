@@ -4,7 +4,7 @@ navTitle: 会话 API
 description: 查看客户端怎样创建项目和工作区、跟踪交接、核实消息送达状态与检查仓库差异。
 section: use
 order: 25
-keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
+keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 交接]
 ---
 
 以下接口供已登录的 Grasp 客户端调用。请求使用当前账号的登录会话，接口前缀为 `/api`。不要把登录 Cookie、沙箱令牌或凭据发给其他人。请求字段与响应结构见[服务端 OpenAPI 定义](https://github.com/cocofhu/grasp/tree/main/server/openapi)。
@@ -17,7 +17,8 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 | `POST /repositories` | 用 `name` 和 `repoUrl` 登记仓库。需要授权时加上 `credentialId`。 |
 | `GET /projects` | 按创建时间从新到旧列出当前账号的项目和工作区。新账号返回空列表。 |
 | `POST /projects` | 创建项目和默认工作区。仓库列表可以为空。检查返回的工作区和各仓库的 `ready` 字段。 |
-| `POST /projects/{projectId}/spaces` | 准备一个子工作区。逐一检查仓库结果和 `ready` 字段。 |
+| `POST /projects/{projectId}/spaces` | 创建任务和默认工作区，检查返回的 `taskId`、`id` 和 `ready`。 |
+| `PATCH /projects/{projectId}/icon` | 用 `type`、`name` 和 `color` 更新项目图标。类型为 `preset`、`icon` 或 `image`，图片传入最大 128 × 128 的 PNG 数据 URL。 |
 | `PATCH /projects/{projectId}/setup` | 用 `repositoryId` 指定项目中的仓库，为它设置初始化脚本 `script`。空脚本可停用后续执行。 |
 
 要为新项目选择仓库，先调用 `GET /api/repositories`，把选中仓库的 `id` 填入 `repos` 的 `repositoryId` 字段。下面是 `POST /api/projects` 的示例请求体。新建项目时请替换示例仓库编号并生成新的 `requestId`。
@@ -32,27 +33,26 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 子工作区, 交接]
 }
 ```
 
-响应中的 `id` 是新项目的 `projectId`，`defaultSpaceId` 是其默认工作区的 `spaceId`。创建会话时使用这两个值即可在默认工作区开始对话。
+响应中的 `id` 是项目编号，`defaultSpaceId` 指向项目基础目录。发送新任务的第一条消息时会新建该任务的默认工作区。
 
 以下路径相对于 `/api/projects/{projectId}/spaces/{spaceId}`。
 
 | 请求 | 作用 |
 | --- | --- |
-| `POST /retry` | 发送 `{}` 重试全部失败项，用 `repos` 选择要重试的仓库，或用 `exclude` 排除失败的仓库编号。默认工作区可改分支或移除全部失败项。只有子工作区可指定 `baseRef`。省略字段可保留原值，传入空的 `branch` 可让默认工作区跟随远端默认分支，或让子工作区自动取名。已准备好的工作树会保留。 |
+| `POST /retry` | 发送 `{}` 重试全部失败项，用 `repos` 选择要重试的仓库，或用 `exclude` 排除失败的仓库编号。默认工作区可改分支或移除全部失败项。只有非默认工作区可指定 `baseRef`。省略字段可保留原值，传入空的 `branch` 可让默认工作区跟随远端默认分支，或让非默认工作区自动取名。已准备好的工作树会保留。 |
 | `POST /setup` | 指定 `repositoryId`，在已签出的子工作树中重试失败的初始化。已成功或正在执行的脚本不会重复运行。 |
 | `POST /review` | 指定 `repositoryId` 和 `targetId`。可先用 `summaryOnly: true` 查询状态，再获取完整差异供审查。 |
 | `POST /merge` | 提交相同的 `repositoryId`、`targetId` 和已审查的 `branch`、`targetBranch`、`headSha`、`targetSha`，在本地合并单个仓库。 |
-| `PATCH /visibility` | 设置 `hidden`，隐藏或恢复显示子工作区。 |
-| `GET /removal-preview` | 列出当前工作区及其下级的全部对话。根据各条对话的 `spaceId` 核对要删除的范围。 |
-| `POST /delete` | 移除工作树并保留分支。默认将直接下级移至项目顶层，对话保留为只读历史。可分别选择删除下级工作区和永久删除对话。 |
+| `GET /removal-preview` | 查看整个任务或所选独立副本涉及的会话。 |
+| `POST /delete` | 移除工作区并保留 Git 分支。删除任务及全部副本时设置 `deleteTask`。 |
 
-设置 `deleteChildren: true` 时，必须在 `expectedSpaceIds` 中列出当前工作区及所有下级的 ID。设置 `deleteSessions: true` 时，必须在 `expectedSessionIds` 中列出受影响的全部对话 ID。没有对话时传入 `[]`。缺少确认列表或范围有变化时，服务端返回 HTTP 409，需重新核对后再提交。
+设置 `deleteTask: true` 时，用 `expectedSpaceIds` 确认任务包含的全部工作区。对话默认转为只读。设置 `deleteSessions: true` 时要用 `expectedSessionIds` 确认会话清单。收到 HTTP 409 时重新核对影响范围。
 
-同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库的状态。工作区就绪时，仍可能有可选仓库失败或初始化脚本正在运行。合并前任意一端的分支或提交改变，都要重新审查。参见[项目与子工作区](/guide/workspaces/)。
+同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库的状态。工作区就绪时，仍可能有可选仓库失败或初始化脚本正在运行。合并前任意一端的分支或提交改变，都要重新审查。参见[项目与工作区](/guide/workspaces/)。
 
 ## 交接与消息送达 {#handoff}
 
-`POST /api/conversations` 需要传入 `projectId` 和 `agentName`。不指定 `spaceId` 时，在该项目的默认工作区创建空会话。获授权的 [MCP 交接工具](/help/grasp-tool/#handoff) 可以直接开启独立会话并发送首条消息。以下路径相对于 `/api/conversations/{id}`，请使用实际收件会话的 ID。
+`POST /api/conversations` 接收 `projectId` 和 `agentName`。传入任务的默认 `spaceId`，可用 `workspaceMode` 选择共享目录（`inherit`）或独立快照（`isolated`）。根据 `taskId` 归组，按 `spaceId` 判断是否共用文件，根据 `workspaceKind` 标记独立副本。
 
 1. 每次调用 `POST /turns` 都必须传入 UUID 格式的 `clientMessageId`，包括插话。新消息使用新 ID，重试时保持原 ID 和原内容。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
 2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。

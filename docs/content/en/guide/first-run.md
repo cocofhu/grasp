@@ -24,4 +24,4 @@ On the home page, click **New project**, enter a name and click **Create**. Repo
 
 ## Ask a second Agent to review changes {#handoff}
 
-Open a new, empty chat in the same workspace, pick a second agent and send “Review my latest changes without editing any files.” The chats share files and keep separate histories. An agent with [MCP handoff permission](/en/help/grasp-tool/#handoff) can also start the task directly. Open the new chat from the notification. For independent development, see [Projects and child workspaces](/en/guide/workspaces/).
+Select the current workspace, pick a second agent and send “Review my latest changes without editing any files.” The chats share files and keep separate histories. An agent with [MCP handoff permission](/en/help/grasp-tool/#handoff) can also start the task directly. Open the new chat from the notification. For independent development, see [Projects and workspaces](/en/guide/workspaces/).

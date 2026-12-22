@@ -77,23 +77,13 @@ func (s *Records) Require(id, user string) (*api.Session, error) {
 	return row, nil
 }
 
-// SessionLanguage returns the saved language, defaulting independently of the
-// reads that require a session owner.
-func (s *Records) SessionLanguage(id string) lang.Tag {
-	var row conversationschema.Conversation
-	if id == "" || s.connection().Select("agent_language").First(&row, "id = ?", id).Error != nil {
-		return lang.Default
-	}
-	return row.Language()
-}
-
 // Messages returns the persisted history in order.
 func (s *Records) Messages(id, user string) ([]conversationschema.ConversationMessage, error) {
 	if _, err := s.Require(id, user); err != nil {
 		return nil, err
 	}
 	var rows []conversationschema.ConversationMessage
-	err := s.connection().Where("session_id = ?", id).Order("created_at asc").Find(&rows).Error
+	err := s.connection().Where("session_id = ?", id).Order("sequence asc").Find(&rows).Error
 	return rows, err
 }
 
@@ -110,13 +100,13 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]convers
 	q := s.connection().Where("session_id = ?", id)
 	if before != "" {
 		var anchor conversationschema.ConversationMessage
-		if err := s.connection().Select("id", "created_at").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
+		if err := s.connection().Select("id", "sequence").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
 			return empty, false, err
 		}
-		q = q.Where("created_at < ? OR (created_at = ? AND id < ?)", anchor.CreatedAt, anchor.CreatedAt, anchor.ID)
+		q = q.Where("sequence < ?", anchor.Sequence)
 	}
 	var rows []conversationschema.ConversationMessage
-	if err := q.Order("created_at desc, id desc").Limit(limit + 1).Find(&rows).Error; err != nil {
+	if err := q.Order("sequence desc").Limit(limit + 1).Find(&rows).Error; err != nil {
 		return empty, false, err
 	}
 	hasMore := len(rows) > limit
@@ -184,7 +174,7 @@ func conversationSourceRank(src envauth.EnvSource) int {
 
 // AppendSystem records a platform notice in the session's language.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(s.SessionLanguage(id), key, args)}
+	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(lang.EN, key, args)}
 	if err := s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := advanceHistory(tx, id); err != nil {
 			return err

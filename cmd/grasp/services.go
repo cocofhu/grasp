@@ -145,6 +145,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		sessionapp.WithQueueStore(core.Conversation.Queues), sessionapp.WithMembershipCheck(core.Identity.Auth.CheckMembership))
 	project.service.SetWorkspaceSessions(project.sessions)
 	project.sessions.SetProjects(project.service, project.sandboxes)
+	core.host.StoreInteraction = project.sessions.StoreInteraction
 	core.host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)
 
 	// Feature plugins load once the services behind their core capabilities
@@ -201,7 +202,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 
 	project.startPreview(cfg, db, core, sbxMgr)
 	conversationMCPBinding = func(sessionID string) (sandboxapi.PreviewBinding, bool) {
-		row, _, _, ok := project.preview.ConversationMCPBinding(sessionID)
+		row, _, ok := project.preview.ConversationMCPBinding(sessionID)
 		return row, ok
 	}
 	core.host.SetConversationHistoryProvider(conversationHistory)

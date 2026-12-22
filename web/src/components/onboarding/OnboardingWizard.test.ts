@@ -284,20 +284,11 @@ describe('OnboardingWizard', () => {
     expect(w.find('[data-testid="onboarding-rail-team"]').exists()).toBe(false)
     expect(mocks.bootstrapOnboarding).not.toHaveBeenCalled()
     await next(w)
-    expect(mocks.bootstrapOnboarding).toHaveBeenCalledWith({ language: 'zh-CN', modelConfigurationId: 'model-main' })
+    expect(mocks.bootstrapOnboarding).toHaveBeenCalledWith({ modelConfigurationId: 'model-main' })
     const agents = w.get('[data-testid="onboarding-success-agents"]')
     expect(agents.findAll('li')).toHaveLength(1)
     expect(agents.text()).toContain('Assistant')
     expect(w.emitted('completed')?.[0]?.[0]).toEqual({ defaultAgentId: 'Assistant' })
-    w.unmount()
-  })
-  it('explains how to change the language of a customized Agent after onboarding', async () => {
-    mocks.bootstrapOnboarding.mockResolvedValueOnce({
-      defaultAgentId: 'Assistant', defaultAgentLanguageKept: true,
-    })
-    const w = await mountWizard()
-    await complete(w)
-    expect(w.get('[data-testid="onboarding-success-default-agent-language"]').text()).toContain('pages.onboarding.defaultAgent.languageKept')
     w.unmount()
   })
   it('surfaces bootstrap failures and does not emit completion', async () => {

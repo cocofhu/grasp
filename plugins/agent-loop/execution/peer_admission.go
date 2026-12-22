@@ -11,9 +11,10 @@ import (
 // AdmissionBinding is checked again under the workspace and session locks
 // before committing a new turn. It is never restored as part of a worker.
 type AdmissionBinding struct {
-	ChatID    string
-	Version   uint64
-	SandboxID uint
+	Attachments map[string]bool
+	ChatID      string
+	Version     uint64
+	SandboxID   uint
 }
 
 type forwardedInput struct {
@@ -38,10 +39,17 @@ func (h QueueHooks) decodeAdmission(data []byte) (*Turn, turnqueue.Admit[*Turn],
 
 func (r *Runtime[C]) admitPrepared(id string, turn *Turn) (int, error) {
 	queue := r.ports.QueueOf(r.acquireLocked(id))
-	if !queue.Ready() || turn.Admission == nil {
-		return queue.Enqueue(turn, turn.checkAdmissionOrder)
-	}
 	for range 2 {
+		if err := queue.RefreshWaiting(); err != nil {
+			return 0, err
+		}
+		if !queue.Ready() || turn.Admission == nil {
+			n, err := queue.Enqueue(turn, turn.checkAdmissionOrder)
+			if errors.Is(err, turnqueue.ErrQueueReplaced) && turn.Admission != nil {
+				continue
+			}
+			return n, err
+		}
 		ack, remote, err := r.pending.ForwardAdmission(context.Background(), id, turn, func() ([]byte, error) {
 			return json.Marshal(forwardedInput{Turn: turn, Binding: *turn.Admission, InlineSteer: turn.InlineSteer})
 		})

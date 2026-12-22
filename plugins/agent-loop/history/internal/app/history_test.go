@@ -188,7 +188,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"","fileNames":["diagram.pdf"]}}`)
 	row := transcript.Message{ID: "reply:u1", Role: "assistant", Content: "看过了", Events: []json.RawMessage{steer}}
-	if got := conversationMessage(lang.ZH, row).Steers; len(got) != 1 || got[0] != "[附件] diagram.pdf" {
+	if got := conversationMessage(lang.ZH, row).Steers; len(got) != 1 || got[0] != "[attachments] diagram.pdf" {
 		t.Fatalf("history steers = %v", got)
 	}
 }

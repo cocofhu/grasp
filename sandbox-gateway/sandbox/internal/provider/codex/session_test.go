@@ -450,7 +450,7 @@ func TestFailedTurnsReportDiagnostics(t *testing.T) {
 		t.Fatalf("auth failure = %v", err)
 	}
 	t.Setenv("GRASP_MODEL_CONNECTION", `{"x":1}`)
-	if _, err := prompt(t, s, nil, "auth"); err == nil || !strings.Contains(err.Error(), "模型连接认证失败") {
+	if _, err := prompt(t, s, nil, "auth"); err == nil || !strings.Contains(err.Error(), "could not authenticate with the model connection") {
 		t.Fatalf("connection auth failure = %v", err)
 	}
 }
@@ -489,7 +489,7 @@ func TestProcessExitDuringTurn(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Done not closed")
 	}
-	if banner, waitErr := s.ExitInfo(); waitErr == nil || !strings.Contains(banner, "退出码=3") {
+	if banner, waitErr := s.ExitInfo(); waitErr == nil || !strings.Contains(banner, "Exit code 3") {
 		t.Fatalf("banner = %q err=%v", banner, waitErr)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -645,7 +645,7 @@ func TestTurnEndsOnlyAfterItsSubagentsStop(t *testing.T) {
 			order = append(order, "prompt_done")
 		}
 	}
-	want := []string{"tool_call:in_progress:等待 1 个子 Agent 完成", "tool_call_update:completed:<nil>", "prompt_done"}
+	want := []string{"tool_call:in_progress:Waiting for 1 sub-Agents to finish", "tool_call_update:completed:<nil>", "prompt_done"}
 	if fmt.Sprint(order) != fmt.Sprint(want) {
 		t.Fatalf("order = %q, want %q", order, want)
 	}
@@ -663,7 +663,7 @@ func TestTurnWaitsForMultiAgentV2Subagents(t *testing.T) {
 			if err != nil || res.StopReason != "end_turn" {
 				t.Fatalf("res=%+v err=%v", res, err)
 			}
-			if calls := rec.updates("tool_call"); len(calls) != 1 || calls[0]["title"] != "等待 1 个子 Agent 完成" {
+			if calls := rec.updates("tool_call"); len(calls) != 1 || calls[0]["title"] != "Waiting for 1 sub-Agents to finish" {
 				t.Fatalf("the turn ended before its subagent stopped: %v", calls)
 			}
 		})

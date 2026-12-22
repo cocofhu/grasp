@@ -137,7 +137,7 @@ func expectToolsChanged(t *testing.T, scan *bufio.Scanner) {
 func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 	h := newHarness(t)
 	token := mcptest.Grant(h.host, "chat-stream")
-	h.host.SetActiveSession("chat-stream", nil, "")
+	h.host.SetActiveSession("chat-stream", nil)
 	srv := httptest.NewServer(h.r)
 	defer srv.Close()
 	c := newMCPHTTPClient(t, srv, "chat-stream", token)
@@ -146,7 +146,7 @@ func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 		t.Fatal("Ungranted must hide ask_question")
 	}
 	_, scan := c.listen()
-	h.host.SetActiveSession("chat-stream", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-stream", testClarifyCaps)
 	expectToolsChanged(t, scan)
 	// The simulated client only refreshes its cache in response to the SSE
 	// notification, then permits the tool call through that refreshed cache.
@@ -158,7 +158,7 @@ func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 	if out := c.rpc(call); out["isError"] == true {
 		t.Fatalf("Granted tool call failed: %v", out)
 	}
-	h.host.SetActiveSession("chat-stream", nil, "")
+	h.host.SetActiveSession("chat-stream", nil)
 	expectToolsChanged(t, scan)
 	if c.tools()["ask_question"] || c.rpc(call)["isError"] != true {
 		t.Fatal("revoking Granted must hide and reject ask_question")
@@ -186,7 +186,7 @@ func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	}
 	_, other := b.listen()
 
-	h.host.SetActiveSession("chat-stream", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-stream", testClarifyCaps)
 	expectToolsChanged(t, current)
 	expectToolsChanged(t, other)
 	resp := a.request(http.MethodDelete, "", "")
@@ -201,13 +201,13 @@ func TestMCPStreamSessionsReconnectAndDelete(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("reused session ID should be re-adopted, got %d", resp.StatusCode)
 	}
-	h.host.SetActiveSession("chat-stream", nil, "")
+	h.host.SetActiveSession("chat-stream", nil)
 	expectToolsChanged(t, other)
 	// Disconnect B, change the surface offline, and reconnect. The new GET
 	// must invalidate even though no stream existed when the change occurred.
 	resp = b.request(http.MethodGet, "", "text/event-stream")
 	_ = resp.Body.Close()
-	h.host.SetActiveSession("chat-stream", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-stream", testClarifyCaps)
 	_, reconnected := b.listen()
 	expectToolsChanged(t, reconnected)
 	mcptest.End(h.host, "chat-stream")
@@ -242,7 +242,7 @@ func TestMCPStreamSessionIsolationAndAuthorization(t *testing.T) {
 	if resp.StatusCode != http.StatusNotAcceptable {
 		t.Fatalf("GET without SSE Accept must be 406, got %d", resp.StatusCode)
 	}
-	h.host.SetActiveSession("chat-a", testClarifyCaps, "")
+	h.host.SetActiveSession("chat-a", testClarifyCaps)
 	_, stream := a.listen()
 	expectToolsChanged(t, stream) // catches a change made before the first GET
 	mcptest.End(h.host, "chat-a")

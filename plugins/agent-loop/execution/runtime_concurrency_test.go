@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -60,7 +59,7 @@ func blockedAdmissionRuntime(pending *turnqueue.PendingStore, op string, block f
 			if op == "worker" && id == "slow" {
 				block()
 			}
-			q, _ := NewQueue(id, lang.EN, pending, QueueHooks{
+			q, _ := NewQueue(id, pending, QueueHooks{
 				Execute: func(context.Context, *Turn) (bool, error) { return false, nil },
 				Publish: func(string, map[string]any) {},
 			})

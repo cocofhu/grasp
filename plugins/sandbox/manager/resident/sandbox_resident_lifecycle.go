@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -58,7 +59,7 @@ func (s *Service) Stop(ctx context.Context, id uint) error {
 }
 
 func (s *Service) cleanupFailure(id uint, err error, workloadReleased bool) error {
-	message := prompts.StoredFailureText(s.Language(id), prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))
+	message := prompts.StoredFailureText(lang.EN, prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))
 	return errors.Join(err, sandboxrecords.NewRecords(s.db).RecordCleanupFailure(id, message, workloadReleased))
 }
 

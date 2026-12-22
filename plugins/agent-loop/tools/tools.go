@@ -33,10 +33,9 @@ func declarations(actions actions) []api.Tool {
 }
 func handoffSpec(l lang.Tag) map[string]any {
 	str := map[string]any{"type": "string"}
-	workspace := conversationwire.WorkspaceProperties()
-	delete(workspace, "requestId")
+
 	return map[string]any{"description": prompts.Text(l, prompts.ToolSpecAgentHandoff, nil), "inputSchema": conversationwire.WorkspaceObject(map[string]any{
-		"requestId": str, "agentName": str, "spaceId": str, "workspace": conversationwire.WorkspaceObject(workspace, "name"),
+		"requestId": str, "agentName": str, "workspaceMode": map[string]any{"type": "string", "enum": []models.WorkspaceMode{models.WorkspaceInherit, models.WorkspaceIsolate}, "default": models.WorkspaceInherit},
 		"prompt": map[string]any{"type": "string", "minLength": 1, "maxLength": models.HandoffPromptLimit},
 	}, "agentName", "prompt")}
 }

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 )
@@ -29,7 +28,7 @@ func TestMessageReceiptAcrossReplays(t *testing.T) {
 		IngestImages: func(_ context.Context, images []models.PromptImage) ([]models.PromptImage, error) { return images, nil },
 		QueueOf:      func(q *queue) *queue { return q },
 		NewChat: func(id string) *queue {
-			q, _ := NewQueue(id, lang.EN, pending, QueueHooks{Execute: func(_ context.Context, turn *Turn) (bool, error) {
+			q, _ := NewQueue(id, pending, QueueHooks{Execute: func(_ context.Context, turn *Turn) (bool, error) {
 				executions.Add(1)
 				done <- turn.Text
 				return false, nil

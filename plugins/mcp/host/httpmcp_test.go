@@ -88,7 +88,7 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	if plugintest.Selected("artifact") {
-		h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, "")
+		h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}})
 		wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
 		r := wr["result"].(map[string]any)
 		if r["isError"] == true {
@@ -118,25 +118,32 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	// ask_question is clarify-only: rejected on a session without the grant.
-	h.SetActiveSession(sessionID, capsPlain, "")
+	h.SetActiveSession(sessionID, capsPlain)
 	aqBad := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"选哪个?","options":["A","B"]}]}}}`)
 	if aqBad["result"].(map[string]any)["isError"] != true {
 		t.Fatalf("ask_question should be rejected without the grant, got %v", aqBad)
 	}
 
-	// With the grant, pending questions are available at turn completion.
-	h.SetActiveSession(sessionID, capsClarify, "")
+	// Success requires a durable write scoped to the authenticated session.
+	var qs []models.ReactQuestion
+	h.StoreInteraction = func(id string, questions []models.ReactQuestion, forms []models.ReactForm) error {
+		if id != sessionID || forms != nil {
+			t.Fatalf("wrong interaction %q: %+v", id, forms)
+		}
+		qs = questions
+		return nil
+	}
+	h.SetActiveSession(sessionID, capsClarify)
 	aqOK := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"选哪个?","options":[{"label":"A"},{"label":"B"}],"allowMultiple":true}]}}}`)
 	if aqOK["result"].(map[string]any)["isError"] == true {
 		t.Fatalf("ask_question failed with the grant: %v", aqOK)
 	}
-	qs := h.TakePendingQuestions(sessionID)
 	if len(qs) != 1 || len(qs[0].Options) != 2 || !qs[0].AllowMultiple || qs[0].ID == "" || qs[0].Options[0].ID == "" {
 		t.Fatalf("pending question not recorded as expected: %+v", qs)
 	}
-	// Draining is destructive.
-	if len(h.TakePendingQuestions(sessionID)) != 0 {
-		t.Fatalf("pending questions should be cleared after take")
+	h.StoreInteraction = func(string, []models.ReactQuestion, []models.ReactForm) error { return fmt.Errorf("closed") }
+	if _, failed := h.ToolAskQuestion(sessionID, tok, map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}); !failed {
+		t.Fatal("acknowledged rejected prompts")
 	}
 }
 
@@ -155,12 +162,12 @@ func TestSetArtifactPreview(t *testing.T) {
 	sessionID := "session-preview"
 	tok := grantScope(h, sessionID)
 
-	h.SetActiveSession(sessionID, capsPlain, "")
+	h.SetActiveSession(sessionID, capsPlain)
 	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"page.html"}}}`)); !isErr {
 		t.Fatal("set_artifact_preview without the grant should fail")
 	}
 
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "set_artifact_preview"}}, "")
+	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "set_artifact_preview"}})
 	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{}}}`)); !isErr {
 		t.Fatal("set_artifact_preview without name should fail")
 	}
@@ -201,7 +208,7 @@ func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	h := NewHost(store)
 	sessionID := "sniff-session"
 	tok := grantScope(h, sessionID)
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"upload_image_artifact"}}, "")
+	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"upload_image_artifact"}})
 
 	ok, err := h.UploadImageArtifact(sessionID, tok, "shot.png", pngB64())
 	if err != nil || ok == "" {

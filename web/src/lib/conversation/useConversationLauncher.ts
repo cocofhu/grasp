@@ -1,8 +1,16 @@
+import type { WorkspaceMode } from './workspaceChoice'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/lib/api/api'
 import { loadCliModels } from '@/lib/agent/cliCatalog'
-import type { Agent, CliCatalogModel, CredentialItem, ModelConfiguration, ModelConnection, Conversation } from '@/lib/api/apiTypes'
+import type {
+  Agent,
+  CliCatalogModel,
+  CredentialItem,
+  ModelConfiguration,
+  ModelConnection,
+  Conversation,
+} from '@/lib/api/apiTypes'
 import type { Space } from '@/lib/api/clients/projectsClient'
 import { newClientMessageId } from '@/lib/chat/clientMessageId'
 import { recordDelivery, type Draft, type HomeSubmission } from './sessionDrafts'
@@ -12,6 +20,7 @@ import { parseModelRoute, boundConfigurationIds } from '@/lib/agent/modelBinding
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/lib/api/modelCatalogEvents'
 import { conversationPrefs } from './conversationPrefs'
 import { isSandboxLimitError, conversationErrorText } from './conversationErrors'
+import { useProjects } from './useProjects'
 import { useConversations } from './useConversations'
 import { toReferenceInput } from './referenceTokens'
 import { DEFAULT_AGENT_NAME } from '@/lib/onboarding/onboardingWizard'
@@ -21,6 +30,7 @@ import { firstInstallCompletedAt } from '@/lib/onboarding/firstInstall'
 export function useConversationLauncher() {
   const { t, te, locale } = useI18n()
   const store = useConversations()
+  const projects = useProjects()
 
   const agents = ref<Agent[]>([])
   const configurations = ref<ModelConfiguration[]>([])
@@ -40,10 +50,16 @@ export function useConversationLauncher() {
   let loadGeneration = 0
 
   const agent = computed(() => agents.value.find((a) => a.name === agentName.value) ?? null)
-  const modelChoices = computed(() => boundModelChoices({
-    binding: agent.value?.modelBinding, configurations: configurations.value, connections: connections.value,
-    cliModels: cliModels.value, cliReady: cliReady.value, credentials: credentials.value,
-  }))
+  const modelChoices = computed(() =>
+    boundModelChoices({
+      binding: agent.value?.modelBinding,
+      configurations: configurations.value,
+      connections: connections.value,
+      cliModels: cliModels.value,
+      cliReady: cliReady.value,
+      credentials: credentials.value,
+    }),
+  )
   const canStart = computed(() => !!agent.value && !creating.value)
 
   let restored: HomeSubmission['attempt']
@@ -56,16 +72,29 @@ export function useConversationLauncher() {
     serviceTier.value = attempt.body.serviceTier ?? ''
   }
   function unchanged(attempt: HomeSubmission['attempt']) {
-    return attempt && attempt.body.agentName === agentName.value && attempt.modelRoute === initialModelId.value &&
-      (attempt.body.reasoningEffort ?? '') === reasoningEffort.value && (attempt.body.serviceTier ?? '') === serviceTier.value
+    return (
+      attempt &&
+      attempt.body.agentName === agentName.value &&
+      attempt.modelRoute === initialModelId.value &&
+      (attempt.body.reasoningEffort ?? '') === reasoningEffort.value &&
+      (attempt.body.serviceTier ?? '') === serviceTier.value
+    )
   }
 
   watch(agentName, (v) => conversationPrefs.setLastAgent(v))
-  watch(agentName, () => { initialModelId.value = ''; reasoningEffort.value = ''; serviceTier.value = '' }, { flush: 'sync' })
+  watch(
+    agentName,
+    () => {
+      initialModelId.value = ''
+      reasoningEffort.value = ''
+      serviceTier.value = ''
+    },
+    { flush: 'sync' },
+  )
   watch([initialModelId, modelChoices], ([modelId, choices]) => {
     // A catalog can be temporarily empty during remount or refresh.
     if (unchanged(restored)) return
-    const selected = modelId ? choices.find(choice => choice.id === modelId) : choices[0]
+    const selected = modelId ? choices.find((choice) => choice.id === modelId) : choices[0]
     const listed = listedEfforts(selected?.efforts)
     if (selected && !selected.serviceTiers?.includes(serviceTier.value)) serviceTier.value = ''
     if (reasoningEffort.value && !listed.includes(reasoningEffort.value)) {
@@ -84,19 +113,28 @@ export function useConversationLauncher() {
   })
   let cliGeneration = 0
   const boundCatalogs = computed(() => {
-    const rows = boundConfigurationIds(agent.value?.modelBinding, configurations.value).map(id => configurations.value.find(row => row.id === id)).filter((row): row is ModelConfiguration => !!row)
-    return [...new Map(rows.map(row => configurationCatalog(row)).map(item => [item.key, item])).values()]
+    const rows = boundConfigurationIds(agent.value?.modelBinding, configurations.value)
+      .map((id) => configurations.value.find((row) => row.id === id))
+      .filter((row): row is ModelConfiguration => !!row)
+    return [...new Map(rows.map((row) => configurationCatalog(row)).map((item) => [item.key, item])).values()]
   })
-  watch(() => boundCatalogs.value.map(item => item.key).join('|'), async () => {
-    const generation = ++cliGeneration
-    cliReady.value = false
-    const rows = await Promise.all(boundCatalogs.value.map(async item => [item.key, await loadCliModels(item.backend, item.site)] as const))
-    if (generation !== cliGeneration) return
-    cliModels.value = Object.fromEntries(rows)
-    cliReady.value = true
-  })
+  watch(
+    () => boundCatalogs.value.map((item) => item.key).join('|'),
+    async () => {
+      const generation = ++cliGeneration
+      cliReady.value = false
+      const rows = await Promise.all(
+        boundCatalogs.value.map(async (item) => [item.key, await loadCliModels(item.backend, item.site)] as const),
+      )
+      if (generation !== cliGeneration) return
+      cliModels.value = Object.fromEntries(rows)
+      cliReady.value = true
+    },
+  )
   ensureModelCatalogEvents()
-  watch(modelCatalogRevision, () => { if (hasLoaded) void load() })
+  watch(modelCatalogRevision, () => {
+    if (hasLoaded) void load()
+  })
   watch(firstInstallCompletedAt, (completedAt) => {
     if (completedAt && hasLoaded) void load()
   })
@@ -110,7 +148,10 @@ export function useConversationLauncher() {
         api.listAgents(),
         api.listModelConfigurations(),
         api.listModelConnections(),
-        Promise.resolve().then(() => api.listCredentials?.()).then(value => value?.items).catch(() => undefined),
+        Promise.resolve()
+          .then(() => api.listCredentials?.())
+          .then((value) => value?.items)
+          .catch(() => undefined),
         store.refresh(),
       ])
       if (generation !== loadGeneration) return
@@ -130,14 +171,15 @@ export function useConversationLauncher() {
     }
   }
 
-
   async function preselect(row: Conversation) {
-    if (!agents.value.some(a => a.name === row.agentName)) return
+    if (!agents.value.some((a) => a.name === row.agentName)) return
     agentName.value = row.agentName
     await nextTick()
     const { currentModelId: modelId, currentConfigurationId: configId } = row
-    const selected = modelChoices.value.find(model => (!configId || model.configurationId === configId) &&
-      (!modelId || (model.modelId ?? model.id) === modelId))
+    const selected = modelChoices.value.find(
+      (model) =>
+        (!configId || model.configurationId === configId) && (!modelId || (model.modelId ?? model.id) === modelId),
+    )
     if (!selected) return
     initialModelId.value = selected.id
     reasoningEffort.value = row.reasoningEffort || ''
@@ -165,9 +207,16 @@ export function useConversationLauncher() {
     const route = parseModelRoute(initialModelId.value)
     return {
       agentName: agentName.value,
-      ...(initialModelId.value ? { initialModelId: route.modelId, ...(route.configurationId && { initialConfigurationId: route.configurationId }) } : {}),
+      ...(initialModelId.value
+        ? {
+            initialModelId: route.modelId,
+            ...(route.configurationId && { initialConfigurationId: route.configurationId }),
+          }
+        : {}),
       ...(reasoningEffort.value && { reasoningEffort: reasoningEffort.value }),
-      ...(serviceTier.value && effective?.serviceTiers?.includes(serviceTier.value) ? { serviceTier: serviceTier.value } : {}),
+      ...(serviceTier.value && effective?.serviceTiers?.includes(serviceTier.value)
+        ? { serviceTier: serviceTier.value }
+        : {}),
     }
   }
 
@@ -175,23 +224,56 @@ export function useConversationLauncher() {
   // has a separate id and delivery receipt, even when the session is new.
   let attempt: HomeSubmission['attempt']
   const { user } = useAuth()
-  async function start(space: Space, draft?: Draft, title = '', submission?: HomeSubmission) {
+  async function start(
+    space: Space,
+    draft?: Draft,
+    title = '',
+    submission?: HomeSubmission,
+    workspaceMode?: WorkspaceMode,
+  ) {
     if (creating.value || !space.ready) return null
     error.value = ''
     const owner = user.value?.username
     const previous = submission ? submission.attempt : attempt
-    const placement = { projectId: space.projectId, spaceId: space.id, title: title.trim() || undefined }
-    let request = previous
-    if (!request || !unchanged(request) || request.body.projectId !== placement.projectId ||
-        request.body.spaceId !== placement.spaceId || request.body.title !== placement.title) {
-      const settings = prepare()
-      if (!settings) return null
-      request = { body: { ...settings, ...placement, requestId: newClientMessageId() }, modelRoute: initialModelId.value }
+    const workspace = submission?.workspace
+    const placement = {
+      ...(workspaceMode && { workspaceMode }),
+      projectId: space.projectId,
+      spaceId: space.id,
+      title: title.trim() || undefined,
     }
-    if (submission) submission.attempt = request
-    else attempt = request
+    const reuse =
+      previous &&
+      previous.body.workspaceMode === workspaceMode &&
+      unchanged(previous) &&
+      previous.body.projectId === placement.projectId &&
+      (workspace || previous.body.spaceId === space.id) &&
+      previous.body.title === placement.title
+    const settings = reuse ? previous.body : prepare()
+    if (!settings) return null
+    const modelRoute = initialModelId.value
     creating.value = true
     try {
+      if (workspace) {
+        // Retries never allocate another worktree after the chat POST has started.
+        if (previous) placement.spaceId = previous.body.spaceId
+        else {
+          const created = await api.createSpace(space.projectId, workspace)
+          if (user.value?.username !== owner) return null
+          projects.save(created)
+          if (!created.ready || created.removalPending) {
+            error.value = t('projects.notReady')
+            projects.manager.value = { kind: 'inspect', projectId: created.projectId, spaceId: created.id }
+            return null
+          }
+          placement.spaceId = created.id
+        }
+      }
+      const request = reuse
+        ? previous
+        : { body: { ...settings, ...placement, requestId: newClientMessageId() }, modelRoute }
+      if (submission) submission.attempt = request
+      else attempt = request
       const row = await api.createConversation(request.body)
       attempt = undefined
       if (user.value?.username !== owner) return null
@@ -203,12 +285,17 @@ export function useConversationLauncher() {
             clientMessageId,
             text: draft.text,
             images: draft.images,
-            references: draft.tokens.map(token => toReferenceInput(token.ref)),
+            references: draft.tokens.map((token) => toReferenceInput(token.ref)),
           })
         } catch (e) {
           if (user.value?.username !== owner) return null
           const code = Number((e as { status?: number })?.status)
-          recordDelivery(row.id, { id: clientMessageId, draft, error: conversationErrorText(e, t, te, locale.value), unknown: !(code >= 400 && code < 500) })
+          recordDelivery(row.id, {
+            id: clientMessageId,
+            draft,
+            error: conversationErrorText(e, t, te, locale.value),
+            unknown: !(code >= 400 && code < 500),
+          })
         }
       }
       return user.value?.username === owner ? row : null
@@ -224,7 +311,22 @@ export function useConversationLauncher() {
   }
 
   return {
-    agents, agentName, initialModelId, reasoningEffort, serviceTier, modelChoices, agent,
-    loading, creating, error, limitOpen, canStart, load, prepare, preselect, restoreAttempt, start,
+    agents,
+    agentName,
+    initialModelId,
+    reasoningEffort,
+    serviceTier,
+    modelChoices,
+    agent,
+    loading,
+    creating,
+    error,
+    limitOpen,
+    canStart,
+    load,
+    prepare,
+    preselect,
+    restoreAttempt,
+    start,
   }
 }

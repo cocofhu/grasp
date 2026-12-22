@@ -1,7 +1,7 @@
 ---
 title: 内置 MCP 服务 grasp-tool
 navTitle: 内置 MCP 工具
-description: 分别授予助手新建子工作区、交接任务、读写产物、提问和注册预览的权限。
+description: 分别授予助手新建工作区、交接任务、读写产物、提问和注册预览的权限。
 section: use
 order: 36
 keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, workspace_create, agent_handoff]
@@ -11,18 +11,18 @@ keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, workspac
 
 ## 建立工作区与交接任务 {#handoff}
 
-两个工具分别授权，调用后直接执行。它们使用发起会话所在的项目，在默认目录和各级子工作区都可用。
+两个工具分别授权，调用后直接执行。它们使用发起会话所在的项目，在项目的所有工作区都可用。
 
 | 工具 | 作用 |
 | --- | --- |
-| `workspace_create(name, branch?, repos?, requestId?)` | 在当前工作区下准备子工作区并返回 `spaceId` 与 `ready`。不会新建会话或发送消息。 |
-| `agent_handoff(agentName, prompt, spaceId?, workspace?, requestId?)` | 直接为指定助手开启独立会话，将 `prompt` 作为第一条消息加入队列。任务说明最多 2,048 个字符。 |
+| `workspace_create(name, branch?, repos?, requestId?)` | 在当前项目创建任务及其默认工作区，返回 `taskId`、`spaceId` 和 `ready`。不启动会话。 |
+| `agent_handoff(agentName, prompt, workspaceMode?, requestId?)` | 为指定助手开启会话，第一条消息只包含明确给出的任务说明，最多 2,048 个字符。 |
 
-检查本地改动时，省略位置参数即可使用当前工作区。要使用已准备好的目录，传入它的 `spaceId`。也可以传入 `workspace`，用 `name` 和可选的 `branch`、`repos` 新建工作区并交接，这种方式需要同时获得两项权限。`spaceId` 和 `workspace` 不能同时指定。
+默认 `inherit` 模式沿用发起会话当前使用的工作区。选择 `isolated` 时，复制当前工作文件，在同一任务下新建独立工作区，需要两项权限。交接不能指定已有目标工作区的编号。
 
-省略 `repos` 时沿用上级已就绪的仓库，传入 `[]` 可创建空目录。也可逐仓指定 `repositoryId`，按需填写 `baseRef`、`branch`、`required`（默认为 `true`）。如果 `ready` 为假，任务尚未启动，请先[处理失败的仓库](/guide/workspaces/#retry)再重试。重试时沿用原 `requestId` 和参数。创建子工作区的请求即使尚未就绪，也不能用同一编号更换任务说明或改到其他工作区。省略编号时，同一会话中对同一工具使用完全相同的参数会被视为重试。如需再次执行相同任务，请使用新的编号。
+省略 `repos` 时沿用当前工作区已就绪的仓库，传入 `[]` 可创建空目录。也可逐仓指定 `repositoryId`，按需填写 `baseRef`、`branch`、`required`（默认为 `true`）。如果 `ready` 为假，任务尚未启动，请先[处理失败的仓库](/guide/workspaces/#retry)再重试。重试时沿用原 `requestId` 和参数。创建工作区的请求即使尚未就绪，也不能用同一编号更换任务说明或改到其他工作区。省略编号时，同一会话中对同一工具使用完全相同的参数会被视为重试。如需再次执行相同任务，请使用新的编号。
 
-交接成功后，消息一入队就返回 `spaceId`、`ready: true` 和 `targetSessionId`。只发送明确写出的任务说明。新会话有独立的历史、附件和工具权限。发起方不会等待接收方完成，也不会自动收到执行结果。用户可以从通知或原会话的「沙箱信息」打开接收方会话，查看进度或停止任务。
+交接消息入队后返回 `taskId`、`workspaceKind`、`spaceId`、`ready: true` 和 `targetSessionId`。接收方的会话历史、附件和权限独立。发起方继续执行，不等待或自动接收结果。打开通知可查看进度。
 
 ## 产物与文件交付 {#artifacts}
 

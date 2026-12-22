@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/cocofhu/grasp/internal/lang"
 )
 
 func TestReplyReadsEventEnvelopes(t *testing.T) {
@@ -142,7 +140,7 @@ func TestAggregateFrames(t *testing.T) {
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"think"}}}}`),
 		json.RawMessage(`not-json`),
 	}
-	ev := AggregateFrames(lang.ZH, frames)
+	ev := AggregateFrames(frames)
 	if len(ev) == 0 {
 		t.Fatal("expected aggregated events")
 	}

@@ -63,12 +63,12 @@ func historyMessages(rows []conversationschema.ConversationMessage) []transcript
 
 func (s *Records) HistoryPage(ctx context.Context, q transcript.Query) (transcript.Page, error) {
 	var page transcript.Page
-	base := s.historyQuery(ctx, q.SessionID, q.ContextID)
-	anchor := base.Select("id", "created_at")
+	base := frozenMessages(s.historyQuery(ctx, q.SessionID, q.ContextID)).Session(&gorm.Session{})
+	anchor := base.Select("id", "sequence")
 	if q.SnapshotID != "" {
 		anchor = anchor.Where("id = ?", q.SnapshotID)
 	} else {
-		anchor = anchor.Order("created_at desc, id desc")
+		anchor = anchor.Order("sequence desc")
 	}
 	var snapshot conversationschema.ConversationMessage
 	if err := anchor.First(&snapshot).Error; err != nil {
@@ -78,25 +78,25 @@ func (s *Records) HistoryPage(ctx context.Context, q transcript.Query) (transcri
 		return page, errors.New("history snapshot unavailable")
 	}
 	page.SnapshotID = snapshot.ID
-	upToSnapshot := base.Where("created_at < ? OR (created_at = ? AND id <= ?)", snapshot.CreatedAt, snapshot.CreatedAt, snapshot.ID).Session(&gorm.Session{})
+	upToSnapshot := base.Where("sequence <= ?", snapshot.Sequence).Session(&gorm.Session{})
 	query := upToSnapshot
 	if q.BeforeID != "" {
 		var before conversationschema.ConversationMessage
-		if err := base.Select("id", "created_at").Where("id = ?", q.BeforeID).First(&before).Error; err != nil {
+		if err := base.Select("id", "sequence").Where("id = ?", q.BeforeID).First(&before).Error; err != nil {
 			return page, errors.New("history cursor unavailable")
 		}
-		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", before.CreatedAt, before.CreatedAt, before.ID)
+		query = query.Where("sequence < ?", before.Sequence)
 	}
 	if q.IncludeInstructions {
 		var anchors []conversationschema.ConversationMessage
 		if err := upToSnapshot.Select("id", "content", "annotations").Where("role = ?", models.ConversationMessageRoleUser).
-			Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
+			Order("sequence asc").Find(&anchors).Error; err != nil {
 			return page, err
 		}
 		page.Instructions = ProjectInstructions(anchors)
 	}
 	var rows []conversationschema.ConversationMessage
-	if err := query.Order("created_at desc, id desc").Limit(q.Limit).Find(&rows).Error; err != nil {
+	if err := query.Order("sequence desc").Limit(q.Limit).Find(&rows).Error; err != nil {
 		return page, err
 	}
 	page.Messages = historyMessages(rows)
@@ -107,11 +107,11 @@ func (s *Records) HistoryPreamble(ctx context.Context, sessionID, contextID, exc
 	var result transcript.Preamble
 	base := s.historyQuery(ctx, sessionID, contextID).Where("role <> ? AND id <> ?", models.ConversationMessageRoleSystem, exclude).Session(&gorm.Session{})
 	var recent, anchors []conversationschema.ConversationMessage
-	if err := base.Order("created_at desc, id desc").Limit(limit).Find(&recent).Error; err != nil || len(recent) == 0 {
+	if err := base.Order("sequence desc").Limit(limit).Find(&recent).Error; err != nil || len(recent) == 0 {
 		return result, err
 	}
 	if err := base.Select("id", "content", "annotations", "message_references").Where("role = ?", models.ConversationMessageRoleUser).
-		Order("created_at asc, id asc").Find(&anchors).Error; err != nil {
+		Order("sequence asc").Find(&anchors).Error; err != nil {
 		return result, err
 	}
 	if err := base.Count(&result.Total).Error; err != nil {

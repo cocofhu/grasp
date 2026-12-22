@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
@@ -24,7 +23,7 @@ func TestPeerSubscriptionsShareOneReadOnlyWatch(t *testing.T) {
 	if err := store.Save(key, []turnqueue.PendingTurn{{ID: turn.ID, Payload: raw}}); err != nil {
 		t.Fatal(err)
 	}
-	queue, stream := NewQueue(key, lang.EN, store, QueueHooks{})
+	queue, stream := NewQueue(key, store, QueueHooks{})
 	o := NewQueueObserver(store, key, queue, stream)
 	subscribe := func() func() {
 		t.Helper()
@@ -76,7 +75,7 @@ func checkActivation(t *testing.T, switching bool) {
 	writer := store.Fenced()
 	source := turnqueue.NewStream(32)
 	source.Bind(writer, key)
-	q, stream := NewQueue(key, lang.EN, store, QueueHooks{})
+	q, stream := NewQueue(key, store, QueueHooks{})
 	o := NewQueueObserver(store, key, q, stream)
 	read, proceed := make(chan struct{}), make(chan struct{})
 	var paused atomic.Bool

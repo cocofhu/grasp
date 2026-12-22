@@ -4,23 +4,16 @@ import { useAuth } from '@/lib/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
 
 export function spacePath(project: Project, space: Space) {
-  const names: string[] = []
-  const seen = new Set<string>()
-  let current: Space | undefined = space
-  while (current && current.id !== project.defaultSpaceId && !seen.has(current.id)) {
-    names.unshift(current.name)
-    seen.add(current.id)
-    const id: string | undefined = current.parentId
-    current = project.spaces.find((s) => s.id === id)
-  }
-  return [project.name, ...names].join(' / ')
+  return space.id === project.defaultSpaceId ? project.name : [project.name, space.name].join(' / ')
 }
 
 type Manager =
   | { kind: 'project'; repositoryId?: string }
-  | { kind: 'child' | 'inspect' | 'delete'; projectId: string; spaceId: string }
+  | { kind: 'workspace'; projectId: string }
+  | { kind: 'inspect' | 'delete'; projectId: string; spaceId: string }
 
 const projects = ref<Project[]>([])
+const editingIcon = shallowRef<Project>()
 const selection = ref('')
 const loading = ref(false)
 const error = ref('')
@@ -32,16 +25,19 @@ const empty = computed(() => loaded.value && !projects.value.length && !error.va
 const spaces = computed(() => projects.value.flatMap((project) => project.spaces.map((space) => ({ project, space }))))
 let version = 0
 let request: Promise<void> | undefined
+const lastProjectRoute = new Map<string, string>()
 const mutations = new Map<string, Promise<unknown>>()
 
 export function resetProjects() {
   version++
   request = undefined
   mutations.clear()
+  lastProjectRoute.clear()
   projects.value = []
   loaded.value = false
   loading.value = false
   error.value = ''
+  editingIcon.value = undefined
   selection.value = ''
   manager.value = undefined
   collapsed.value = new Set()
@@ -94,8 +90,11 @@ function save(row: Project | Space) {
   const target = projects.value.find((project) => project.id === row.projectId)
   if (!target) return
   const index = target.spaces.findIndex((s) => s.id === row.id)
-  if (index >= 0) target.spaces.splice(index, 1, row)
-  else target.spaces.push(row)
+  if (index >= 0) {
+    const current = target.spaces[index]
+    if (current.revision > row.revision || current.removalPending) return
+    target.spaces.splice(index, 1, row)
+  } else target.spaces.push(row)
   reveal(row.id)
 }
 
@@ -122,6 +121,7 @@ async function configureSetup(projectId: string, repositoryId: string, script: s
 
   // Only this repository's script belongs to the write. Other fields can already be newer.
   invalidateRefresh()
+  project.revision = Math.max(result.revision, project.revision)
   const value = result.setupScripts?.[repositoryId]
   if (value === undefined) delete project.setupScripts?.[repositoryId]
   else project.setupScripts = { ...project.setupScripts, [repositoryId]: value }
@@ -140,9 +140,12 @@ async function retrySetup(space: Space, repo: SpaceRepo) {
     api.retrySetup(space, repositoryId),
   )
   const updated = result?.repos.find((row) => row.repositoryId === repositoryId)
-  const current = findSpace(space)?.repos.find((row) => row.repositoryId === repositoryId)
+  const latest = findSpace(space)
+  if (!result || !latest || latest.revision > result.revision) return
+  const current = latest.repos.find((row) => row.repositoryId === repositoryId)
   if (!updated || current?.setup?.state !== 'failed' || current.setup.startedAt !== setup?.startedAt) return
   invalidateRefresh()
+  latest.revision = result.revision
   current.setup = updated.setup
 }
 
@@ -159,33 +162,45 @@ async function retrySpace(...args: Parameters<typeof api.retrySpace>) {
     if (!member || (member.ready && !repo.ready)) return
     repos.push(member.ready ? member : repo)
   }
-  save({ ...current, ready: result.ready, repos })
+  save({ ...current, ready: result.ready, revision: result.revision, repos })
 }
 
-async function setSpaceVisibility(space: Space, hidden: boolean) {
-  const result = await latestMutation(
-    ['visibility', space.projectId, space.id],
-    api.setSpaceVisibility(space, hidden),
-  )
-  const current = findSpace(space)
-  if (result && current) save({ ...current, hidden: result.hidden })
+async function setProjectIcon(id: string, icon: NonNullable<Project['icon']>) {
+  const result = await latestMutation(['icon', id], api.setProjectIcon(id, icon))
+  const target = projects.value.find((row) => row.id === id)
+  if (!target || !result || target.revision > result.revision) return
+  invalidateRefresh()
+  target.icon = result.icon
+  target.revision = result.revision
 }
 
 function reveal(spaceId: string) {
   const project = projects.value.find((row) => row.spaces.some((s) => s.id === spaceId))
   if (!project) return
-  let id: string | undefined = spaceId
-  const seen = new Set<string>()
-  while (id && !seen.has(id)) {
-    seen.add(id)
-    collapsed.value.delete(id)
-    id = project.spaces.find((s) => s.id === id)?.parentId
-  }
+  const task = project.spaces.find((row) => row.id === spaceId)?.taskId
+  const primary = project.spaces.find((row) => row.taskId === task && row.kind === 'default')
+  if (primary) collapsed.value.delete(primary.id)
 }
 
 export function useProjects() {
   return {
-    projects, loading, empty, home, spaces, selection, manager, error, collapsed,
-    refresh, save, configureSetup, retrySetup, retrySpace, setSpaceVisibility, reveal,
+    projects,
+    lastProjectRoute,
+    editingIcon,
+    loading,
+    empty,
+    home,
+    spaces,
+    selection,
+    manager,
+    error,
+    collapsed,
+    refresh,
+    save,
+    configureSetup,
+    retrySetup,
+    retrySpace,
+    setProjectIcon,
+    reveal,
   }
 }

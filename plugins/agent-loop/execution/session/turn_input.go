@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"path"
 	"time"
 
@@ -21,7 +22,7 @@ import (
 // native conversation, so the first successful turn restores its own context.
 func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []models.MessageReference, prep conversationTurnPrep) conversationops.TurnInput {
 	row := prep.row
-	l := row.Language()
+	l := lang.EN
 	text := q.Text
 	if q.Command.Name == chatcmd.Skill {
 		text = q.Command.Prompt
@@ -105,7 +106,11 @@ func (c *conversationChat) executeContextCommand(ctx context.Context, turn *conv
 	}, started)
 }
 
-func (s *Service) beginWorkspaceChanges(ctx context.Context, prep conversationTurnPrep, turnID string) func(bool) {
+func (s *Service) beginWorkspaceChanges(ctx context.Context, prep conversationTurnPrep, _ string) func(bool) {
+	return s.workspaceCapture(ctx, prep, true)
+}
+
+func (s *Service) workspaceCapture(ctx context.Context, prep conversationTurnPrep, initialize bool) func(bool) {
 	if s.sbx == nil || s.sbx.WorkspaceCaptureBinder() == nil {
 		return func(bool) {}
 	}
@@ -121,8 +126,14 @@ func (s *Service) beginWorkspaceChanges(ctx context.Context, prep conversationTu
 	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, prep.row.WorkDir)
 	sb = &copy
 	capture := s.sbx.WorkspaceCaptureBinder()(sb)
-	capture.Initialize(ctx, scope)
-	return func(bool) { capture.Finish(ctx, scope) }
+	if initialize {
+		capture.Initialize(ctx, scope)
+	}
+	return func(bool) {
+		if !errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+			capture.Finish(ctx, scope)
+		}
+	}
 }
 
 func (s *Service) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {

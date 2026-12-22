@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -99,7 +101,7 @@ func (s *Service) publishRunningStatus(sandboxID uint) {
 func (s *Service) onSandboxGone(sandboxID uint) {
 	rows := s.SessionsWithResidentStatuses(sandboxID, []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning})
 	for _, r := range rows {
-		message := prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)
+		message := prompts.Text(lang.EN, prompts.StatusSandboxGone, nil)
 		if !s.MarkResidentGone(&r, message) {
 			continue
 		}

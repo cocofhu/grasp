@@ -152,7 +152,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	}
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{
-		Profile: row.AgentName, Agent: launchAgentInput(agent), PlatformMCP: platform, Language: row.Language,
+		Profile: row.AgentName, Agent: launchAgentInput(agent), PlatformMCP: platform,
 		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &effort, InitialChatServiceTier: &row.CurrentServiceTier,
 		OnEnv: func(m map[string]string) { sources = m },
 	})
@@ -171,7 +171,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	// Stage the complete configuration atomically on the session runtime.
 	// The gateway reuses the provider for identical configuration.
 	if s.tools != nil {
-		s.tools.SetActiveSession(row.ID, agent.Capabilities, row.Language)
+		s.tools.SetActiveSession(row.ID, agent.Capabilities)
 	}
 	if prior := s.SessionClient(row.ID); prior != nil {
 		id := prior.ChatID()
@@ -281,9 +281,9 @@ func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBin
 		return nil, errors.New("agent session already attached")
 	}
 	if s.tools != nil {
-		s.tools.SetActiveSession(row.ID, agent.Capabilities, row.Language)
+		s.tools.SetActiveSession(row.ID, agent.Capabilities)
 	}
-	client := sb.ACP(row.Language).WithChatID(row.ChatID).WithExecution(execution)
+	client := sb.ACP().WithChatID(row.ChatID).WithExecution(execution)
 	if execution != nil {
 		client.WithBridgeModel(execution.ModelID)
 	}

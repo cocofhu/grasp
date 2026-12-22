@@ -9,7 +9,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -28,10 +27,10 @@ type LaunchAgent struct {
 }
 
 type LaunchRequest struct {
-	Profile                                            string
-	PlatformMCP                                        []gateway.MCPServerSpec
-	Agent                                              LaunchAgent
-	Language                                           lang.Tag
+	Profile     string
+	PlatformMCP []gateway.MCPServerSpec
+	Agent       LaunchAgent
+
 	InitialChatModel                                   string
 	InitialChatReasoningEffort, InitialChatServiceTier *string
 	OnEnv                                              func(map[string]string)
@@ -115,7 +114,6 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 		ConfigHome:   home,
 		ConfigRoot:   configRoot,
 		WorkspaceDir: agent.WorkspaceDir,
-		Language:     in.Language,
 	}
 
 	return &PreparedLaunch{

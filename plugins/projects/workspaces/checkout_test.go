@@ -49,7 +49,7 @@ func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
 		{"Répéter", "qa-fix-3", parentSHA},
 		{strings.Repeat("ø", 160), parentSHA, parentSHA},
 	} {
-		nested := f.create(api.SpaceInput{Name: tc.name, ParentID: child.ID, Repos: []api.Pick{{RepositoryID: "web", BaseRef: tc.ref}}})
+		nested := f.create(api.SpaceInput{Name: tc.name, SourceSpaceID: child.ID, Repos: []api.Pick{{RepositoryID: "web", BaseRef: tc.ref}}})
 		if !nested.Ready || nested.Repos[0].BaseSHA != tc.want || nested.Repos[0].Branch == "" {
 			t.Fatalf("nested start point: %+v", nested)
 		}
@@ -74,7 +74,7 @@ func TestDefaultPrefersTrackingMainThenConfiguredBranch(t *testing.T) {
 	}
 	f.git(base, "update-ref", "-d", "refs/remotes/origin/main")
 	f.git(base, "tag", "main", old)
-	nested := f.create(api.SpaceInput{Name: "Fallback", ParentID: first.ID})
+	nested := f.create(api.SpaceInput{Name: "Fallback", SourceSpaceID: first.ID})
 	if !nested.Ready || nested.Repos[0].BaseSHA != trunk {
 		t.Fatalf("did not fall back to repository default: %+v", nested)
 	}
@@ -98,7 +98,7 @@ func TestOptionalRepositoryReadinessAndRecovery(t *testing.T) {
 	if err != nil || !loc.Ready || len(loc.SpaceRepos) != 1 || loc.SpaceRepos[0].RepositoryID != "web" || loc.SpaceRepos[0].Position != 0 {
 		t.Fatalf("session would see missing repository: %+v, %v", loc, err)
 	}
-	nested := f.create(api.SpaceInput{Name: "Nested", ParentID: child.ID})
+	nested := f.create(api.SpaceInput{Name: "Nested", SourceSpaceID: child.ID})
 	if !nested.Ready || len(nested.Repos) != 1 || nested.Repos[0].RepositoryID != "web" {
 		t.Fatalf("inherited failed checkout: %+v", nested)
 	}

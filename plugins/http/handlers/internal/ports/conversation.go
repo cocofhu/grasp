@@ -26,7 +26,7 @@ type Conversations interface {
 	Delete(ctx context.Context, id string, user string) error
 	Get(ctx context.Context, id string, user string) (*session.ConversationView, error)
 	List(ctx context.Context, user string, status string) ([]session.ConversationView, error)
-	RenameSession(id string, user string, title string) (conversationapi.SessionRecord, error)
+	PatchSession(ctx context.Context, id, user string, patch conversationapi.SessionPatch) (conversationapi.SessionRecord, error)
 	SessionRecord(id string, user string) (conversationapi.SessionRecord, error)
 }
 

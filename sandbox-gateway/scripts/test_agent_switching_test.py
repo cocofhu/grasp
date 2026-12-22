@@ -235,9 +235,10 @@ class BilingualRegressionTests(unittest.TestCase):
                 run = self.make_run(language)
                 run.req = Mock(side_effect=[
                     {'id': 'project', 'defaultSpaceId': 'space'},
+                    {'id':'space','taskId':'task','kind':'default'},
                     {'id': 'conversation', 'projectId': 'project', 'spaceId': 'space'},
                     {'waiting': 1, 'userMsgId': 'first'},
-                    {'agentLanguage': language},
+                    {'status':'running'},
                     {'messages': [{'role': 'assistant', 'status': 'ok', 'content': sample}], 'hasMore': False},
                 ])
                 run.conversation()
@@ -245,10 +246,10 @@ class BilingualRegressionTests(unittest.TestCase):
                 self.assertEqual(project.args[0], '/api/projects')
                 self.assertTrue(project.args[1]['name'])
                 self.assertEqual(uuid.UUID(project.args[1]['requestId']).version, 4)
-                self.assertEqual(run.req.call_args_list[1].args[1]['projectId'], 'project')
-                self.assertEqual(run.req.call_args_list[1].args[1]['spaceId'], 'space')
-                self.assertNotIn('text', run.req.call_args_list[1].args[1])
-                path, body = run.req.call_args_list[2].args
+                self.assertEqual(run.req.call_args_list[2].args[1]['projectId'], 'project')
+                self.assertEqual(run.req.call_args_list[2].args[1]['spaceId'], 'space')
+                self.assertNotIn('text', run.req.call_args_list[2].args[1])
+                path, body = run.req.call_args_list[3].args
                 self.assertEqual(path, '/api/conversations/conversation/turns')
                 self.assertEqual(body['text'], run.copy['conversation'])
                 self.assertEqual(uuid.UUID(body['clientMessageId']).version, 4)
@@ -258,6 +259,7 @@ class BilingualRegressionTests(unittest.TestCase):
         run = self.make_run('en')
         run.req = Mock(side_effect=[
             {'id': 'project', 'defaultSpaceId': 'space'},
+            {'id': 'space'},
             {'id': 'conversation', 'projectId': 'other'},
         ])
         with self.assertRaises(AssertionError):

@@ -42,9 +42,9 @@
 | Task | Location | Result |
 | --- | --- | --- |
 | Ask another Agent to check uncommitted work | Current workspace | Both Agents see the files immediately. Concurrent edits to the same file can overwrite each other. |
-| Compare two implementations | New child workspace | Each selected repository gets a separate Git worktree. Branches start from `main` by default and receive a unique name. You can override both per repository. |
+| Compare two implementations | New workspace | Each selected repository gets a separate Git worktree. Branches start from `main` by default and receive a unique name. You can override both per repository. |
 
-All conversations in a project share one active sandbox. Conversations manage their own model, tools, messages, cancellation and usage. Child workspaces can be nested. Each repository can have its own setup script and `.worktreeinclude` file. Review and merge repositories individually. Merging keeps branches and worktrees. You can hide, show or delete a workspace manually. See [Multi-repository workspaces](docs/content/en/guide/workspaces.md).
+Each project runs in a shared sandbox. A new task starts in its own directory. Chats in that task share files by default and keep separate messages, models, tools, cancellation and usage. Choose **Isolated** to copy the current files for a parallel review. Git snapshots include staged changes, unstaged edits and untracked files outside the ignore rules. Closing a chat keeps its files. See [Tasks and workspaces](docs/content/en/guide/workspaces.md).
 
 ## Quick start
 

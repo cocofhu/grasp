@@ -1130,7 +1130,6 @@ schemas:
     properties:
       modelConfigurationId: {type: string}
       modelConfigurationIds: {type: array, items: {type: string}}
-      language: {type: string}
       region: {type: string}
 
   OnboardingBootstrapResult:
@@ -1138,7 +1137,6 @@ schemas:
     required: [defaultAgentId]
     properties:
       defaultAgentId: {type: string}
-      defaultAgentLanguageKept: {type: boolean}
   AgentCatalogMCPServer:
     type: object
     required: [name]
@@ -1197,7 +1195,6 @@ schemas:
         type: object
         additionalProperties: {type: string, nullable: true}
       acpBackend: {type: string}
-      language: {type: string}
       files:
         type: array
         nullable: true
@@ -1253,7 +1250,6 @@ schemas:
           credentialBindings:
             type: object
             additionalProperties: {type: string, nullable: true}
-          language: {type: string}
           capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
           icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
           reason: {type: string}
@@ -1266,10 +1262,9 @@ schemas:
           name: {type: string}
   AgentCatalogSaveResult:
     type: object
-    required: [status, language]
+    required: [status]
     properties:
       status: {type: string, enum: [saved]}
-      language: {type: string}
   AgentCatalogRevision:
     type: object
     required: [sha, createdAt, author, source, reason, changes]
@@ -1465,6 +1460,16 @@ schemas:
         type: array
         items:
           $ref: '#/components/schemas/AuditFacetResource'
+  SessionAvatar:
+    type: object
+    required: [shape, color]
+    properties:
+      shape:
+        type: string
+        enum: [circle, cloud, diamond, spark, clover, heart, bloom, drop, capsule, triangle, house, burst, hexagon]
+      color:
+        type: string
+        enum: [ink, clay, red, orange, amber, green, teal, blue, violet, pink, slate]
   ConversationRecord:
     type: object
     required:
@@ -1474,8 +1479,10 @@ schemas:
     - id
     - userId
     - title
+    - avatar
     - agentName
-    - agentLanguage
+    - taskId
+    - workspaceKind
     - reasoningEffort
     - serviceTier
     - status
@@ -1485,6 +1492,8 @@ schemas:
     properties:
       projectId: {type: string}
       spaceId: {type: string}
+      taskId: {type: string}
+      workspaceKind: {type: string, enum: [default, isolated]}
       workDir: {type: string}
       sourceSessionId: {type: string}
       workspaceDeleted: {type: boolean}
@@ -1494,9 +1503,8 @@ schemas:
         type: string
       title:
         type: string
+      avatar: {$ref: '#/components/schemas/SessionAvatar'}
       agentName:
-        type: string
-      agentLanguage:
         type: string
       initialModelId:
         type: string
@@ -1843,18 +1851,20 @@ schemas:
     enum: [unknown, pending, queued, active, recorded, succeeded, failed, stopped, joined, absent]
   ConversationView:
     type: object
-    required: [projectId, spaceId, workDir, id, userId, title, agentName, agentLanguage, reasoningEffort, serviceTier, status, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
+    required: [projectId, spaceId, workDir, id, userId, title, avatar, agentName, taskId, workspaceKind, reasoningEffort, serviceTier, status, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
     properties:
       projectId: {type: string}
       spaceId: {type: string}
+      taskId: {type: string}
+      workspaceKind: {type: string, enum: [default, isolated]}
       workDir: {type: string}
       sourceSessionId: {type: string}
       workspaceDeleted: {type: boolean}
       id: {type: string}
       userId: {type: string}
       title: {type: string}
+      avatar: {$ref: '#/components/schemas/SessionAvatar'}
       agentName: {type: string}
-      agentLanguage: {type: string}
       initialModelId: {type: string}
       initialConfigurationId: {type: string}
       currentModelId: {type: string, description: An empty or omitted ID selects the primary model.}
@@ -3698,10 +3708,20 @@ schemas:
         items: {$ref: '#/components/schemas/SharePromptImage'}
       status: {type: string}
       createdAt: {type: string, format: date-time}
+  ProjectIcon:
+    type: object
+    additionalProperties: false
+    required: [type, name, color]
+    properties:
+      type: {type: string, enum: [preset, icon, image]}
+      name: {type: string, description: A preset or glyph name or a PNG data URL up to 128 by 128 pixels.}
+      color: {type: integer, minimum: 0, maximum: 7}
   Project:
     type: object
-    required: [id, name, defaultSpaceId, spaces]
+    required: [id, name, defaultSpaceId, spaces, revision]
     properties:
+      icon: {$ref: '#/components/schemas/ProjectIcon'}
+      revision: {type: integer, format: int64}
       id: {type: string, format: uuid}
       name: {type: string}
       defaultSpaceId: {type: string, format: uuid}
@@ -3714,6 +3734,7 @@ schemas:
     additionalProperties: false
     required: [requestId, name]
     properties:
+      icon: {$ref: '#/components/schemas/ProjectIcon'}
       requestId: {type: string, format: uuid}
       name: {type: string, minLength: 1, maxLength: 160}
       repos:
@@ -3729,13 +3750,15 @@ schemas:
               description: Omit or leave blank to follow the remote HEAD at initial checkout.
   TaskSpace:
     type: object
-    required: [id, name, projectId, ready, repos]
+    required: [id, name, projectId, taskId, kind, revision, ready, repos]
     properties:
       id: {type: string, format: uuid}
       projectId: {type: string, format: uuid}
-      parentId: {type: string, format: uuid}
+      taskId: {type: string, format: uuid}
+      kind: {type: string, enum: [default, isolated]}
+      revision: {type: integer, format: int64}
+      sourceSpaceId: {type: string, format: uuid}
       name: {type: string}
-      hidden: {type: boolean}
       removalPending: {type: boolean}
       ready:
         type: boolean
@@ -3780,12 +3803,11 @@ schemas:
     required: [name, requestId]
     properties:
       requestId: {type: string, format: uuid}
-      parentId: {type: string, description: Defaults to the project's default workspace.}
       name: {type: string, minLength: 1, maxLength: 160}
       branch: {type: string, description: New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name.}
       repos:
         type: array
-        description: Omit to inherit the parent's repositories. An explicit empty list prepares an empty directory.
+        description: Omit to use the project's default repository selection. An explicit empty list prepares an empty directory.
         items: {$ref: '#/components/schemas/SpaceRepositoryInput'}
   TaskSpaceRetryInput:
     type: object
@@ -3804,8 +3826,8 @@ schemas:
           required: [repositoryId]
           properties:
             repositoryId: {type: string}
-            baseRef: {type: string, description: Child workspaces only. Omit to keep the saved starting point.}
-            branch: {type: string, description: Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for a child.}
+            baseRef: {type: string, description: Non-default workspaces only. Omit to keep the saved starting point.}
+            branch: {type: string, description: Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for other workspaces.}
   SpaceReviewInput:
     type: object
     additionalProperties: false
@@ -3878,12 +3900,6 @@ schemas:
     required: [repositoryId]
     properties:
       repositoryId: {type: string}
-  SpaceVisibilityInput:
-    type: object
-    additionalProperties: false
-    required: [hidden]
-    properties:
-      hidden: {type: boolean}
   SpaceDeleteInput:
     type: object
     additionalProperties: false
@@ -3894,14 +3910,14 @@ schemas:
         items: {type: string}
       expectedSpaceIds: &expectedSpaceIds
         type: array
-        description: Required when deleteChildren is true. Include the selected workspace and every descendant to be removed.
+        description: Required when deleteTask is true. Include the default workspace and all its isolated copies.
         items: {type: string, format: uuid}
-      deleteChildren: {type: boolean, description: Remove all descendants. By default direct children move to the project root.}
+      deleteTask: {type: boolean, description: Confirm removal of the task and its isolated copies.}
       deleteSessions: {type: boolean, description: Delete chats of removed workspaces. By default retain read-only history.}
     allOf:
       - anyOf:
           - properties:
-              deleteChildren: {type: boolean, enum: [false]}
+              deleteTask: {type: boolean, enum: [false]}
           - required: [expectedSpaceIds]
             properties:
               expectedSpaceIds: *expectedSpaceIds

@@ -1,8 +1,12 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+	"gorm.io/gorm"
 
 	"github.com/rs/zerolog/log"
 
@@ -159,15 +163,45 @@ func (s *Service) CurrentArtifactTurn(sessionID string) (artifactapi.Turn, error
 	if !running {
 		return artifactapi.Turn{}, errors.New("inactive sandbox")
 	}
-	c := s.lookup(sessionID)
-	if c == nil {
+	ctx := context.Background()
+	store := s.runtime.PendingStore()
+	rows, err := store.ReadQueue(ctx, sessionID, true)
+	if err != nil {
+		return artifactapi.Turn{}, err
+	}
+	var active conversationTurn
+	if len(rows) == 0 || !rows[0].Started || json.Unmarshal(rows[0].Payload, &active) != nil || active.ID != rows[0].ID || active.Command.ChangesContext() || active.PendingResult != nil {
 		return artifactapi.Turn{}, errors.New("there is no active Conversation turn")
 	}
-	v := c.sess.View()
-	if !v.HasActive || v.Active == nil || v.Active.Command.ChangesContext() {
-		return artifactapi.Turn{}, errors.New("there is no active Conversation turn")
+	if _, err := store.ActiveEpoch(ctx, sessionID, active.ID, active.Claim); err != nil {
+		return artifactapi.Turn{}, err
 	}
-	return artifactapi.Turn{SessionID: session.ID, TurnID: v.Active.ID, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
+	return artifactapi.Turn{SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
+}
+
+// StoreInteraction binds MCP calls routed to any controller to the current
+// activation. The terminal transcript write consumes the same locked reply.
+func (s *Service) StoreInteraction(sessionID string, questions []models.ReactQuestion, forms []models.ReactForm) error {
+	turn, err := s.CurrentArtifactTurn(sessionID)
+	if err != nil {
+		return err
+	}
+	target := artifactapi.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID, ContextID: turn.ContextID, Claim: turn.Claim, SandboxID: turn.SandboxID}
+	replies := conversationrecords.NewFileDeliveryReplies(s.db)
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		ctx := database.WithTx(tx.Statement.Context, tx)
+		if err := replies.LockReply(ctx, target); err != nil {
+			return err
+		}
+		owned, err := turnqueue.OwnsTurn(tx, sessionID, turn.TurnID, turn.Claim)
+		if err != nil {
+			return err
+		}
+		if !owned {
+			return turnqueue.ErrQueueReplaced
+		}
+		return replies.StoreInteraction(ctx, target, questions, forms)
+	})
 }
 
 func (s *Service) ArtifactDelivered(turn artifactapi.Turn, file models.ArtifactAttachment) {

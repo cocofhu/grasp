@@ -11,7 +11,7 @@ func TestSetPreviewGateAndReplace(t *testing.T) {
 	h := NewHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5173"})
 	tok := grantScope(h, "r1")
-	h.SetActiveSession("r1", capsPreview, "")
+	h.SetActiveSession("r1", capsPreview)
 
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"前端"}}}`)
 	text := previewResultText(t, resp)
@@ -47,7 +47,7 @@ func TestSetPreviewGateAndReplace(t *testing.T) {
 		t.Fatalf("replace port: %+v", active)
 	}
 
-	h.SetActiveSession("r1", capsPlain, "")
+	h.SetActiveSession("r1", capsPlain)
 	bad := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8081}}}`)
 	if !previewResultIsError(bad) {
 		t.Fatal("expected set_preview rejected without the grant")
@@ -58,7 +58,7 @@ func TestArtifactPreviewDoesNotGrantAppPreview(t *testing.T) {
 	h := NewHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5006"})
 	tok := grantScope(h, "chat")
-	h.SetActiveSession("chat", capsClarify, "")
+	h.SetActiveSession("chat", capsClarify)
 	resp := callPreviewTool(t, h, "chat", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5006}}}`)
 	if _, ok := h.ActivePreview("chat"); !previewResultIsError(resp) || ok {
 		t.Fatal("app preview permitted without set_preview grant")
@@ -68,7 +68,7 @@ func TestArtifactPreviewDoesNotGrantAppPreview(t *testing.T) {
 func TestSetPreviewURLGateAndUpsert(t *testing.T) {
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveSession("r1", capsPreview, "")
+	h.SetActiveSession("r1", capsPreview)
 
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"set_preview","arguments":{"url":"https://staging.example.com:8443/app","label":"Staging"}}}`)
 	text := previewResultText(t, resp)
@@ -96,7 +96,7 @@ func TestSetPreviewURLGateAndUpsert(t *testing.T) {
 func TestSetPreviewMutualExclusive(t *testing.T) {
 	h := NewHost(&memStore{})
 	tok := grantScope(h, "r1")
-	h.SetActiveSession("r1", capsPreview, "")
+	h.SetActiveSession("r1", capsPreview)
 
 	both := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8080,"url":"https://x.example/"}}}`)
 	if !previewResultIsError(both) {
@@ -137,7 +137,7 @@ func TestSetPreviewUnreachableFails(t *testing.T) {
 	h := NewHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: false, up: "http://10.0.0.1:9"})
 	tok := grantScope(h, "r1")
-	h.SetActiveSession("r1", capsPreview, "")
+	h.SetActiveSession("r1", capsPreview)
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":9}}}`)
 	if !previewResultIsError(resp) {
 		t.Fatal("expected unreachable set_preview to fail")

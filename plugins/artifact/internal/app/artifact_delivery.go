@@ -124,7 +124,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string,
 	key := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%d", sessionID, turn.TurnID, a.ArtifactID, a.Revision)))
 	row := artifactschema.ArtifactDelivery{ID: "delivery-" + hex.EncodeToString(key[:]), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
 	receipt := store.NewDeliveryReceipt(s.db, &row)
-	target := api.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID,
+	target := api.DeliveryTarget{Claim: turn.Claim, SandboxID: turn.SandboxID, SessionID: turn.SessionID, TurnID: turn.TurnID,
 		ContextID: turn.ContextID}
 	inserted, err := s.commit.CommitDelivery(ctx, target, ToAttachment(a), receipt)
 	if err != nil {

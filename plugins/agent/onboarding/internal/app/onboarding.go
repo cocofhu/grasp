@@ -34,20 +34,19 @@ func (s *Service) Bootstrap(req api.OnboardingBootstrapRequest) (api.OnboardingB
 	if err != nil {
 		return api.OnboardingBootstrapResult{}, err
 	}
-	loc := onboardingLocaleFor(req.Language)
+
 	region := strings.TrimSpace(req.Region)
 	if err := s.seedSharedMCP(); err != nil {
 		return api.OnboardingBootstrapResult{}, err
 	}
 
-	defaultAgentLanguageKept, err := ensureDefaultAgent(s.Skills, loc, configuration, req.ModelConfigurationIDs, region)
+	err = ensureDefaultAgent(s.Skills, configuration, req.ModelConfigurationIDs, region)
 	if err != nil {
 		return api.OnboardingBootstrapResult{}, fmt.Errorf("configure default Agent: %w", err)
 	}
 
 	return api.OnboardingBootstrapResult{
-		DefaultAgentID:           DefaultAgentName,
-		DefaultAgentLanguageKept: defaultAgentLanguageKept,
+		DefaultAgentID: DefaultAgentName,
 	}, nil
 }
 

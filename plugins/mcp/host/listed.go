@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
@@ -14,7 +15,7 @@ func (h *Host) ToolsListGeneration(id string) int {
 // A provider is visible only when both the agent grant and its backing
 // service are available. The dispatch path verifies the same permissions.
 func (h *Host) listedTools(id string) []map[string]any {
-	caps, l := h.ActiveCaps(id), h.ActiveLanguage(id)
+	caps, l := h.ActiveCaps(id), lang.EN
 	h.mu.RLock()
 	history, files, workspaceTool := h.conversationHistory, h.artifactFiles, h.workspaceTool
 	h.mu.RUnlock()

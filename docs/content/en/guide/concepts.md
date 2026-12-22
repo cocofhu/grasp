@@ -13,11 +13,11 @@ An Agent specifies its coding tool, model choices, explicit instructions and too
 
 ## Projects and workspaces {#projects}
 
-A **project** belongs to an account and contains a default workspace, child workspaces and conversations. New accounts start with an empty list. Any project can start without a repository.
+Each **project** belongs to an account and includes a primary workspace. You can add more workspaces as needed. Repositories are optional. New accounts start with an empty project list.
 
 A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
 
-A **workspace** sets the agent’s starting directory. Chats in the default workspace appear directly under the project. A child workspace creates a separate Git worktree for each selected repository and can have children of its own.
+A **workspace** sets the agent’s starting directory. Each additional workspace creates a separate Git worktree for every selected repository. All workspaces appear directly under the project and list only their own chats.
 
 ## Conversations and sandboxes {#sandboxes}
 
@@ -31,7 +31,7 @@ You can also open the toolbar's **Clipboard** dialog, enter or paste text, and c
 
 ## Review workspace changes {#workspace-changes}
 
-Review the branch, diff and untracked files per repository in Changes. Changes can come from multiple Agents and terminal commands. Simultaneous edits can overwrite each other. To edit code independently, [create a child workspace](/en/guide/workspaces/). For a separate runtime environment, create a new project.
+Review the branch, diff and untracked files per repository in Changes. Changes can come from multiple Agents and terminal commands. Simultaneous edits can overwrite each other. To edit code independently, [create a workspace](/en/guide/workspaces/). For a separate runtime environment, create a new project.
 
 ## @ references in chat {#references}
 

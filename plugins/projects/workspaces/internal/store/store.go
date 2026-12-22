@@ -207,3 +207,15 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply
 		Updates(map[string]any{"revision": claim + 1, "checkout_until": 0, "checkout_repo_id": ""})
 	return errors.Join(err, release.Error)
 }
+
+// SaveIcon updates only the owner's icon, leaving repository settings untouched.
+func (s *Store) SaveIcon(ctx context.Context, project *Project) error {
+	change := s.dbFor(ctx).Model(&Project{}).
+		Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
+		Select("Icon", "Revision").Updates(&Project{Icon: project.Icon, Revision: project.Revision + 1})
+	if err := requireChanged(change, 1); err != nil {
+		return err
+	}
+	project.Revision++
+	return nil
+}

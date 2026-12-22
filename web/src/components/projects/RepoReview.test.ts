@@ -18,8 +18,8 @@ const repo: SpaceRepo = {
   skippedChanges: true,
   skippedFiles: ['local.txt'],
 }
-const child: Space = { id: 'work', projectId: 'shop', name: 'Cart', parentId: 'root', ready: true, repos: [repo] }
-const root: Space = { ...child, id: 'root', parentId: undefined, repos: [{ ...repo, branch: 'main' }] }
+const child: Space = { id: 'work', projectId: 'shop', name: 'Cart', kind:'default',taskId:'work',revision:1, ready: true, repos: [repo] }
+const root: Space = { ...child, id: 'root', taskId:'root', repos: [{ ...repo, branch: 'main' }] }
 const sibling: Space = { ...child, id: 'other', name: 'Tests', repos: [{ ...repo, branch: 'qa' }] }
 const project: Project = { id: 'shop', name: 'Shop', defaultSpaceId: 'root', spaces: [sibling, child, root] }
 const pair = { repositoryId: 'web', targetId: 'root' }
@@ -186,12 +186,11 @@ describe('repository merge review', () => {
     w.unmount()
   })
 
-  it('skips unavailable, hidden, removed and missing target checkouts', async () => {
+  it('skips unavailable, removed and missing target checkouts', async () => {
     const check = vi.spyOn(api, 'reviewSpace').mockResolvedValue(summary)
     const w = panel([
       child,
       { ...root, repos: [{ ...repo, ready: false }] },
-      { ...sibling, hidden: true },
       { ...sibling, id: 'removed', removalPending: true },
       { ...sibling, id: 'empty', repos: [] },
     ])

@@ -33,8 +33,6 @@ type TurnOutput struct {
 	Events    []json.RawMessage
 	Usage     *models.TokenUsage
 	ByModel   models.TokenUsageByModel
-	Questions []models.ReactQuestion
-	Forms     []models.ReactForm
 	Status    models.ConversationMessageStatus
 	ErrorText string
 	Err       error
@@ -83,17 +81,13 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	finishChanges := steps.BeginChanges(ctx, prep, q.ID)
 	out := steps.RunAgent(ctx, prep, in)
 	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
-		finishChanges(true)
 		return false, turnqueue.ErrQueueReplaced
 	}
 	if out.NeedsResume {
 		// Recovery owns the only terminal write. Keep the workspace capture
 		// open while the original operation can still change files.
 		observer := q.Dispatched()
-		observer.PendingQuestions, observer.PendingForms = out.Questions, out.Forms
-		stopped, err := steps.ResumeDispatched(ctx, &observer, started)
-		finishChanges(stopped || err != nil)
-		return stopped, err
+		return steps.ResumeDispatched(ctx, &observer, started)
 	}
 	finishChanges(out.Err != nil || ctx.Err() != nil)
 	if saveErr := steps.SaveResult(q.ID, started, prep, in, out); saveErr != nil {
@@ -109,7 +103,6 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 type AgentSteps struct {
 	Chat        func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
 	DrainReply  func() (string, []json.RawMessage)
-	Language    func() lang.Tag
 	FailureText func(error) string
 }
 
@@ -125,7 +118,7 @@ func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentStep
 	switch {
 	case ctx.Err() != nil:
 		// An interrupted turn keeps its partial output.
-		out.Status, out.ErrorText = models.ConversationMessageStatusStopped, prompts.Text(steps.Language(), prompts.StatusTurnStopped, nil)
+		out.Status, out.ErrorText = models.ConversationMessageStatusStopped, prompts.Text(lang.EN, prompts.StatusTurnStopped, nil)
 	case out.Err != nil:
 		out.Status, out.ErrorText = models.ConversationMessageStatusFailed, steps.FailureText(out.Err)
 	}

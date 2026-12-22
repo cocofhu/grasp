@@ -14,7 +14,7 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	first, second := grantScope(h, "one"), grantScope(h, "two")
 	grants := &models.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
 	for _, id := range []string{"one", "two"} {
-		h.SetActiveSession(id, grants, "")
+		h.SetActiveSession(id, grants)
 	}
 	args := map[string]any{"name": "memo.md", "content": "note"}
 	if _, failed := h.runTool("one", first, "write_artifact", args); failed {
@@ -45,15 +45,12 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	if _, err := h.WriteArtifact("one", second, "memo.md", "overwrite", ""); err == nil {
 		t.Fatal("foreign token changed an artifact")
 	}
-	h.SetPendingForms("one", []models.ReactForm{{}})
-	h.SetPendingQuestions("one", []models.ReactQuestion{{}})
-	if len(h.TakePendingForms("two")) != 0 || len(h.TakePendingQuestions("two")) != 0 {
-		t.Fatal("crossed sessions")
+	h.SetActiveSession("one", &models.AgentCapabilities{Tools: []string{"ask_form", "ask_question"}})
+	h.StoreInteraction = func(string, []models.ReactQuestion, []models.ReactForm) error {
+		t.Fatal("foreign session wrote prompts")
+		return nil
 	}
-	if len(h.TakePendingForms("one")) != 1 || len(h.TakePendingQuestions("one")) != 1 {
-		t.Fatal("lost pending input")
-	}
-	if len(h.TakePendingForms("one")) != 0 || len(h.TakePendingQuestions("one")) != 0 {
-		t.Fatal("stale pending input")
+	if _, failed := h.ToolAskQuestion("one", second, map[string]any{"questions": []any{map[string]any{"prompt": "Pick one"}}}); !failed {
+		t.Fatal("foreign session accepted")
 	}
 }

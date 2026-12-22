@@ -8,20 +8,17 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
-func ensureDefaultAgent(agentCatalog agentapi.Provisioning, loc onboardingLocale, configuration modelrouting.Configuration, ids []string, region string) (bool, error) {
-	target := agentapi.DefaultAgentInstructions{Language: loc.Language, Content: loc.DefaultAgentInstructions}
-	templates := make([]agentapi.DefaultAgentInstructions, 0, len(onboardingLocales))
-	for _, template := range onboardingLocales {
-		templates = append(templates, agentapi.DefaultAgentInstructions{Language: template.Language, Content: template.DefaultAgentInstructions})
-	}
-	return agentCatalog.EnsureDefaultAgent(target, templates, func() agentapi.Agent {
+const defaultInstructions = "# Assistant\n\nWhen you need the user to choose or confirm something, call the grasp-tool `ask_question` tool with the options and mark the one you recommend; call `ask_form` when you need the user to fill in values. Then end the turn and wait for the user's answer in the UI. Do not call the coding tool's own AskQuestion: Grasp cannot answer it mid-turn, so the call fails.\n"
+
+func ensureDefaultAgent(agentCatalog agentapi.Provisioning, configuration modelrouting.Configuration, ids []string, region string) error {
+	return agentCatalog.EnsureDefaultAgent(func() agentapi.Agent {
 		assistant := agentapi.Agent{
-			Name:         DefaultAgentName,
-			Language:     string(loc.Language),
+			Name: DefaultAgentName,
+
 			AcpBackend:   configuration.Backend,
 			ModelBinding: &modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), ids...)},
 			Capabilities: &models.AgentCapabilities{Tools: grants.PresetTools()},
-			Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: loc.DefaultAgentInstructions}},
+			Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: defaultInstructions}},
 			MCP:          defaultAgentMCP(),
 			Env:          map[string]string{},
 			Layout: agentapi.AgentLayout{

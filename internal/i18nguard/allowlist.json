@@ -1,6 +1,5 @@
 {
   "internal/config/descriptor.go": "Configuration reference data: every setting carries both its ZH and EN description.",
   "internal/models/token_usage_by_model.go#TokenUsageModelUnknown": "Persistent key for unattributed usage. Remove once all writers, stored buckets and supported imports use a language-independent key.",
-  "internal/models/token_usage_by_model.go#TokenUsageModelUnknownDisplay": "Clients and stored aliases use this default label to mean unset. Remove once supported clients and saved aliases use an explicit unset value.",
-  "plugins/agent/onboarding/internal/app/onboarding_names.go#onboardingLocaleZH": "Chinese copy of the onboarding names; onboardingLocaleEN holds the English."
+  "internal/models/token_usage_by_model.go#TokenUsageModelUnknownDisplay": "Clients and stored aliases use this default label to mean unset. Remove once supported clients and saved aliases use an explicit unset value."
 }

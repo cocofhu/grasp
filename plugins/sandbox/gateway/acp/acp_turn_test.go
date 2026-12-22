@@ -476,7 +476,7 @@ func TestRunTurnStuck(t *testing.T) {
 func TestRunTurnStuckDefaultReason(t *testing.T) {
 	c := &ACPClient{}
 	_, err := c.finishTurn(&ChatResult{OpID: "g-1", StopReason: stopReasonStuck})
-	if !errors.Is(err, ErrAgentStuck) || !strings.Contains(err.Error(), "已被终止") {
+	if !errors.Is(err, ErrAgentStuck) || !strings.Contains(err.Error(), "was stopped") {
 		t.Fatalf("err = %v", err)
 	}
 }

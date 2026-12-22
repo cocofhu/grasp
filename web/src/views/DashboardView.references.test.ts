@@ -41,7 +41,7 @@ vi.mock('@/lib/api/api', async () => {
             id: 'f',
             name: 'web',
             defaultSpaceId: 's',
-            spaces: [{ id: 's', projectId: 'f', ready: true, repos: [{ repositoryId: 'p1' }] }],
+            spaces: [{ id: 's', kind:'default',taskId:'baseline',revision:1,projectId: 'f', ready: true, repos: [{ repositoryId: 'p1' }] }],
           },
         ],
       })),
@@ -57,6 +57,7 @@ vi.mock('@/lib/api/api', async () => {
       listModelConnections: vi.fn(async () => ({ items: [] })),
       listCredentials: vi.fn(async () => ({ items: [] })),
       cliModels: vi.fn(async () => ({ models: [] })),
+      createSpace: vi.fn(async () => ({ id: 'independent', projectId: 'f', name: 'Task', kind:'default',taskId:'independent',revision:1, ready: true, repos: [] })),
       createConversation: mocks.createConversation,
       searchLaunchReferences: mocks.searchLaunchReferences,
     },
@@ -158,7 +159,7 @@ describe('home Conversation composer @ references', () => {
       await w.get('[data-testid="home-send"]').trigger('click')
       await flushPromises()
       expect(mocks.createConversation).toHaveBeenCalledWith(
-        expect.objectContaining({ agentName: 'Conversation', projectId: 'f', spaceId: 's' }),
+        expect.objectContaining({ agentName: 'Conversation', projectId: 'f', spaceId: 'independent' }),
       )
       expect(mocks.sendConversationTurn).toHaveBeenCalledWith(
         'new',

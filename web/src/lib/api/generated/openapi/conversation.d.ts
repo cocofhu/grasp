@@ -60,8 +60,8 @@ export interface paths {
         delete: operations["deleteConversation"];
         options?: never;
         head?: never;
-        /** Rename an owned Conversation */
-        patch: operations["renameConversation"];
+        /** Change the title or avatar of an owned Conversation */
+        patch: operations["updateConversation"];
         trace?: never;
     };
     "/conversations/{id}/env": {
@@ -296,7 +296,14 @@ export interface operations {
                     agentName: string;
                     title?: string;
                     projectId: string;
+                    /** @description The default workspace of the task. */
                     spaceId?: string;
+                    /**
+                     * @description An isolated copy requires a requestId.
+                     * @default inherit
+                     * @enum {string}
+                     */
+                    workspaceMode?: "inherit" | "isolated";
                     /** @description An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request. */
                     requestId?: string;
                     initialModelId?: string;
@@ -478,7 +485,7 @@ export interface operations {
             };
         };
     };
-    renameConversation: {
+    updateConversation: {
         parameters: {
             query?: never;
             header?: never;
@@ -491,6 +498,7 @@ export interface operations {
             content: {
                 "application/json": {
                     title?: string;
+                    avatar?: components["schemas"]["SessionAvatar"];
                 };
             };
         };
@@ -504,7 +512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationRecord"];
                 };
             };
-            /** @description Title is required and is trimmed. */
+            /** @description Provide a nonblank title or a complete avatar with supported shape and color. */
             400: {
                 headers: {
                     [name: string]: unknown;

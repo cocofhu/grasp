@@ -52,5 +52,5 @@ type Provisioning interface {
 	Save(Agent) error
 	List() []Agent
 	WorkDir(name string) string
-	EnsureDefaultAgent(DefaultAgentInstructions, []DefaultAgentInstructions, func() Agent) (bool, error)
+	EnsureDefaultAgent(func() Agent) error
 }

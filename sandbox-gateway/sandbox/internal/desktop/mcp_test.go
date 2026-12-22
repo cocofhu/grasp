@@ -63,7 +63,7 @@ func TestMCPServeProtocol(t *testing.T) {
 	var init rpcResponse
 	_ = json.Unmarshal([]byte(lines[0]), &init)
 	res := init.Result.(map[string]any)
-	if res["protocolVersion"] != "2025-03-26" || !strings.Contains(res["instructions"].(string), "命令行优先") {
+	if res["protocolVersion"] != "2025-03-26" || !strings.Contains(res["instructions"].(string), "prefer the command line") {
 		t.Fatalf("initialize = %v", res)
 	}
 	if !strings.Contains(lines[1], `"code":-32700`) {
@@ -115,7 +115,7 @@ func TestMCPServeWaitCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(out.String()); strings.Contains(got, "\n") ||
-		!strings.Contains(got, `"id":2`) || !strings.Contains(got, "已等待 1 毫秒") {
+		!strings.Contains(got, `"id":2`) || !strings.Contains(got, "Waited 1 ms") {
 		t.Fatalf("expected a response only to the uncancelled request: %s", got)
 	}
 }
@@ -153,7 +153,7 @@ func TestMCPScreenshotRegion(t *testing.T) {
 	fr.out["import -silent"] = data.Bytes()
 
 	got := callTool(s, "screenshot", `{"region":{"x":2,"y":1,"width":2,"height":3}}`)
-	if got.IsError || !strings.Contains(text(got), "屏幕 5x4") ||
+	if got.IsError || !strings.Contains(text(got), "Screen 5x4") ||
 		!strings.Contains(text(got), "x=2, y=1, width=2, height=3") {
 		t.Fatalf("region screenshot: %s", text(got))
 	}
@@ -169,7 +169,7 @@ func TestMCPScreenshotRegion(t *testing.T) {
 		t.Fatalf("crop = %v with first pixel %v", crop.Bounds(), crop.At(0, 0))
 	}
 	got = callTool(s, "screenshot", `{"region":{"x":4,"y":1,"width":2,"height":3}}`)
-	if !got.IsError || !strings.Contains(text(got), "超出") {
+	if !got.IsError || !strings.Contains(text(got), "falls outside") {
 		t.Fatalf("out of bounds region: %s", text(got))
 	}
 }
@@ -285,36 +285,36 @@ func TestMCPToolsDriveX(t *testing.T) {
 func TestMCPArgumentErrors(t *testing.T) {
 	s, fr, _ := newMCP(t, true)
 	bad := []struct{ name, args, want string }{
-		{"screenshot", `{"region":null}`, "必须是 JSON 对象"},
-		{"screenshot", `{"region":{"x":0,"y":null,"width":10,"height":10}}`, "必须是整数"},
-		{"screenshot", `{"region":{"x":0,"y":0,"width":0,"height":10}}`, "必须大于 0"},
-		{"wait", `{"milliseconds":5001}`, "超出范围"},
-		{"nope", `{}`, "未知工具"},
-		{"click", `[1]`, "JSON 对象"},
-		{"click", `{"y":1}`, "缺少参数 x"},
-		{"click", `{"x":1}`, "缺少参数 y"},
-		{"click", `{"x":1.5,"y":1}`, "必须是整数"},
-		{"click", `{"x":-1,"y":1}`, "超出范围"},
+		{"screenshot", `{"region":null}`, "must be a JSON object"},
+		{"screenshot", `{"region":{"x":0,"y":null,"width":10,"height":10}}`, "must be an integer"},
+		{"screenshot", `{"region":{"x":0,"y":0,"width":0,"height":10}}`, "must be greater than 0"},
+		{"wait", `{"milliseconds":5001}`, "is outside"},
+		{"nope", `{}`, "Unknown tool"},
+		{"click", `[1]`, "JSON object"},
+		{"click", `{"y":1}`, "Missing argument x"},
+		{"click", `{"x":1}`, "Missing argument y"},
+		{"click", `{"x":1.5,"y":1}`, "must be an integer"},
+		{"click", `{"x":-1,"y":1}`, "is outside"},
 		{"click", `{"x":1,"y":1,"button":"side"}`, "button"},
-		{"click", `{"x":1,"y":1,"button":3}`, "必须是字符串"},
-		{"click", `{"x":1,"y":1,"double":"yes"}`, "布尔"},
-		{"drag", `{"from_x":1,"from_y":1,"to_x":1}`, "缺少参数 to_y"},
-		{"type_text", `{}`, "缺少参数 text"},
-		{"type_text", `{"text":1}`, "必须是字符串"},
-		{"key", `{"keys":"ctrl+s; rm -rf /"}`, "keys 无效"},
-		{"key", `{"keys":1}`, "必须是字符串"},
+		{"click", `{"x":1,"y":1,"button":3}`, "must be a string"},
+		{"click", `{"x":1,"y":1,"double":"yes"}`, "boolean"},
+		{"drag", `{"from_x":1,"from_y":1,"to_x":1}`, "Missing argument to_y"},
+		{"type_text", `{}`, "Missing argument text"},
+		{"type_text", `{"text":1}`, "must be a string"},
+		{"key", `{"keys":"ctrl+s; rm -rf /"}`, "keys is invalid"},
+		{"key", `{"keys":1}`, "must be a string"},
 		{"scroll", `{"x":1,"y":1,"direction":"in"}`, "direction"},
 		{"scroll", `{"x":1,"y":1,"direction":"up","amount":0}`, "1–20"},
-		{"scroll", `{"x":1,"y":1,"direction":"up","amount":"a"}`, "整数"},
-		{"scroll", `{"y":1,"direction":"up"}`, "缺少参数 x"},
-		{"scroll", `{"x":1,"direction":"up"}`, "缺少参数 y"},
-		{"scroll", `{"x":1,"y":1,"direction":2}`, "必须是字符串"},
-		{"focus_window", `{}`, "window_id 或 title"},
-		{"focus_window", `{"window_id":"1; reboot"}`, "window_id 无效"},
-		{"focus_window", `{"window_id":1}`, "必须是字符串"},
-		{"focus_window", `{"title":1}`, "必须是字符串"},
-		{"launch_app", `{"id":"rm"}`, "未安装的应用"},
-		{"launch_app", `{"id":1}`, "必须是字符串"},
+		{"scroll", `{"x":1,"y":1,"direction":"up","amount":"a"}`, "integer"},
+		{"scroll", `{"y":1,"direction":"up"}`, "Missing argument x"},
+		{"scroll", `{"x":1,"direction":"up"}`, "Missing argument y"},
+		{"scroll", `{"x":1,"y":1,"direction":2}`, "must be a string"},
+		{"focus_window", `{}`, "window_id or title"},
+		{"focus_window", `{"window_id":"1; reboot"}`, "window_id is invalid"},
+		{"focus_window", `{"window_id":1}`, "must be a string"},
+		{"focus_window", `{"title":1}`, "must be a string"},
+		{"launch_app", `{"id":"rm"}`, "App not installed"},
+		{"launch_app", `{"id":1}`, "must be a string"},
 	}
 	for _, tc := range bad {
 		r := callTool(s, tc.name, tc.args)
@@ -335,16 +335,16 @@ func TestMCPCommandFailures(t *testing.T) {
 	}
 	fr.fail["start blender"] = fail
 	for _, tc := range []struct{ name, args, want string }{
-		{"click", `{"x":1,"y":1}`, "xdotool 失败"},
-		{"drag", `{"from_x":1,"from_y":1,"to_x":2,"to_y":2}`, "xdotool 失败"},
-		{"type_text", `{"text":"a"}`, "xdotool 失败"},
-		{"key", `{"keys":"a"}`, "xdotool 失败"},
-		{"scroll", `{"x":1,"y":1,"direction":"up"}`, "xdotool 失败"},
-		{"screenshot", `{}`, "截图失败"},
-		{"list_windows", `{}`, "列出窗口失败"},
-		{"focus_window", `{"window_id":"0x1"}`, "没有找到窗口"},
-		{"focus_window", `{"title":"x"}`, "没有找到标题"},
-		{"launch_app", `{"id":"blender"}`, "启动 Blender 失败"},
+		{"click", `{"x":1,"y":1}`, "xdotool failed"},
+		{"drag", `{"from_x":1,"from_y":1,"to_x":2,"to_y":2}`, "xdotool failed"},
+		{"type_text", `{"text":"a"}`, "xdotool failed"},
+		{"key", `{"keys":"a"}`, "xdotool failed"},
+		{"scroll", `{"x":1,"y":1,"direction":"up"}`, "xdotool failed"},
+		{"screenshot", `{}`, "screenshot failed"},
+		{"list_windows", `{}`, "Listing windows failed"},
+		{"focus_window", `{"window_id":"0x1"}`, "No window 0x1 was found"},
+		{"focus_window", `{"title":"x"}`, "in its title was found"},
+		{"launch_app", `{"id":"blender"}`, "Launching Blender failed"},
 	} {
 		r := callTool(s, tc.name, tc.args)
 		if !r.IsError || !strings.Contains(text(r), tc.want) {

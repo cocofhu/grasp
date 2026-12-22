@@ -80,7 +80,7 @@ func (c *conversationChat) retrySandboxWake(ctx context.Context, err error, fail
 }
 
 func conversationSandboxSessionError(row *conversationapi.Session) error {
-	l := row.Language()
+	l := lang.EN
 	switch row.Status {
 	case models.ConversationStatusClosed, models.ConversationStatusClosing:
 		return errors.New(prompts.Text(l, prompts.ConversationClosed, nil))
@@ -171,6 +171,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				// Preparation can outlive our controller. Verify ownership before
 				// every dispatch and clear the preparation marker in the same edit.
 				dispatch := q.Dispatched()
+				dispatch.Execution = prep.execution
 				check := func() error {
 					if err := c.svc.authorize(ctx, prep.row.UserID); err != nil {
 						return err
@@ -204,7 +205,7 @@ func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, 
 		Claim:     q.Claim,
 		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
 		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
-		Questions: out.Questions, Forms: out.Forms, Status: out.Status, ErrorText: out.ErrorText,
+		Status: out.Status, ErrorText: out.ErrorText,
 		Failed: out.Err != nil, ResetContext: in.ResetContext,
 	}
 	return c.commitResult(ctx, q, started, result)
@@ -290,6 +291,9 @@ func retiredWorker(err error) bool {
 func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversationTurn, started time.Time) (bool, error) {
 	observer := *q
 	observer.ResumeStartedAt = started
+	c.mu.Lock()
+	observer.Execution = c.execution
+	c.mu.Unlock()
 	for {
 		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
 			return false, turnqueue.ErrQueueReplaced
@@ -352,7 +356,13 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	applied.CurrentModelID = row.AppliedModelID
 	applied.CurrentReasoningEffort = row.AppliedReasoningEffort
 	applied.CurrentServiceTier = row.AppliedServiceTier
-	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
+	execution := q.Execution
+	if execution == nil {
+		execution = s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)
+	} else {
+		applied.CurrentConfigurationID = execution.ConfigurationID
+	}
+	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: &applied, resumeID: q.ID, execution: execution}
 	c.mu.Lock()
 	c.acpPosition = 0
 	c.acpPending = nil
@@ -378,17 +388,17 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if errors.Is(out.Err, gateway.ErrTurnUnavailable) {
 		return true, c.settleLostTurn(ctx, q)
 	}
-	// Each MCP tool replaces its own pending set. A later call on the
-	// same operation supersedes the corresponding checkpoint.
-	if out.Questions == nil {
-		out.Questions = q.PendingQuestions
+	// Reuse the original baseline only when the operation is terminal.
+	if _, err := s.runtime.PendingStore().ActiveEpoch(context.WithoutCancel(ctx), c.id, q.ID, q.Claim); err != nil {
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
+			return false, err
+		}
+		return false, errors.Join(gateway.ErrResumePending, err)
 	}
-	if out.Forms == nil {
-		out.Forms = q.PendingForms
-	}
+	s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
 	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
 		out.Status = models.ConversationMessageStatusStopped
-		out.ErrorText = prompts.Text(row.Language(), prompts.StatusTurnStopped, nil)
+		out.ErrorText = prompts.Text(lang.EN, prompts.StatusTurnStopped, nil)
 	}
 	if err = c.saveResult(ctx, q, q.ResumeStartedAt, prep, in, out); err != nil {
 		return ctx.Err() != nil, err
@@ -488,12 +498,7 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		}
 		return s.env.RunChat(ctx, conversationrecords.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
 	}
-	// Only a new prompt starts a new set of questions. A reconnect may
-	// have received additional asks while the ACP stream was down.
-	if prep.resumeID == "" {
-		s.takeConversationAsks(c.id)
-	}
-	out := conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
+	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
 		Chat: chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
@@ -502,11 +507,6 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			c.mu.Unlock()
 			return text, frames
 		},
-		Language:    func() lang.Tag { return prep.row.Language() },
-		FailureText: func(err error) string { return prompts.StoredFailureText(prep.row.Language(), err) },
+		FailureText: func(err error) string { return prompts.StoredFailureText(lang.EN, err) },
 	})
-	if prep.resumeID == "" || !retryObservation(out.Err) {
-		out.Questions, out.Forms = s.takeConversationAsks(c.id)
-	}
-	return out
 }

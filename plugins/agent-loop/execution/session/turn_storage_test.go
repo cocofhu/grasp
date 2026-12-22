@@ -3,7 +3,9 @@ package session
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"io"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -127,6 +129,12 @@ func TestRejectOldSubmissionAfterRestart(t *testing.T) {
 	a, _ := newSiblingController(t, owner)
 	agent := newRestoreChat(false)
 	a.SetChatterForTest(agent)
+	root := t.TempDir()
+	files, err := blob.NewLocalFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.SetBlobStore(files)
 	var queries atomic.Int32
 	observed, proceed, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	release := sync.OnceFunc(func() { close(proceed) })
@@ -141,7 +149,7 @@ func TestRejectOldSubmissionAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_, err := a.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "old-request", Text: "belongs to the old worker"})
+		_, err := a.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "old-request", Text: "belongs to the old worker", Images: []models.PromptImage{{Data: "aGVsbG8=", Name: "note.txt", MimeType: "text/plain"}}})
 		done <- err
 	}()
 	select {
@@ -161,6 +169,9 @@ func TestRejectOldSubmissionAfterRestart(t *testing.T) {
 	}
 	release()
 	submitErr := <-done
+	if files, err := filepath.Glob(filepath.Join(root, "*", "*", "blob")); err != nil || len(files) > 0 {
+		t.Fatal("leaked rejected upload", files, err)
+	}
 	if q := a.findQueue(row.ID); q != nil {
 		waitFor(t, "idle", q.Idle)
 	}

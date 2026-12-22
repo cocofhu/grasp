@@ -220,7 +220,7 @@ describe('AgentToolGroup Grasp-aware rows', () => {
   it('names Grasp MCP tools whatever prefix the agent adds, keeping the raw name in the tooltip', () => {
     const w = mountGroup([{ title: 'mcp__grasp__workspace_create', status: 'completed' }, { title: 'grasp-write_artifact', summary: 'spec.md' }, { title: 'custom_tool' }])
     const labels = w.findAll('[data-testid="agent-tool-label"]')
-    expect(labels.map((l) => l.text())).toEqual(['创建子工作区', '写入产物', 'custom_tool'])
+    expect(labels.map((l) => l.text())).toEqual(['创建工作区', '写入产物', 'custom_tool'])
     expect(labels[0]!.attributes('title')).toBe('mcp__grasp__workspace_create')
     expect(w.findAll('[data-testid="agent-tool-icon"]').map((i) => i.attributes('name'))).toEqual(['connector', 'artifact', 'sparkles'])
   })

@@ -1,7 +1,7 @@
 {
   "artifact": [
     {
-      "description": "Prepare a child workspace here. Reuse requestId on retries. Use the returned spaceId for agent_handoff once ready. Omit repos to inherit the parent’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the repository default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
+      "description": "Prepare a workspace in the current project. Reuse requestId on retries. Omit repos to use the current workspace’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the repository default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -167,7 +167,7 @@
       "name": "ask_form"
     },
     {
-      "description": "Start another agent immediately with one explicit task of up to 2048 characters. Only prompt is sent. Do not include history, logs or attachments. Omit spaceId for the current workspace, supply a ready spaceId in this project, or supply workspace to create a child with workspace_create permission. Keep requestId stable on retries. If ready is false, no conversation started. No reply or result is returned.",
+      "description": "Start a separate session in this task with one explicit prompt (up to 2048 characters). No history, attachments or automatic reply are forwarded. workspaceMode inherit shares the current files, including within an isolated workspace. isolated requires workspace_create permission and makes a one-time copy of current work. Reuse requestId for retries.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -182,48 +182,13 @@
           "requestId": {
             "type": "string"
           },
-          "spaceId": {
-            "type": "string"
-          },
-          "workspace": {
-            "additionalProperties": false,
-            "properties": {
-              "branch": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "repos": {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "baseRef": {
-                      "type": "string"
-                    },
-                    "branch": {
-                      "type": "string"
-                    },
-                    "repositoryId": {
-                      "type": "string"
-                    },
-                    "required": {
-                      "default": true,
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "repositoryId"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
-              }
-            },
-            "required": [
-              "name"
+          "workspaceMode": {
+            "default": "inherit",
+            "enum": [
+              "inherit",
+              "isolated"
             ],
-            "type": "object"
+            "type": "string"
           }
         },
         "required": [

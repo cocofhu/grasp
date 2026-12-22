@@ -378,6 +378,9 @@ func checkPeerWaiting(t *testing.T, first string) {
 			t.Fatal(err)
 		}
 	}
+	if first == "reorder" {
+		owner, peer = peer, owner
+	}
 	if err := peer.RemoveQueued(id, "alice", one); err != nil {
 		t.Fatal(err)
 	}

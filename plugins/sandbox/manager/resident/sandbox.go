@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
@@ -24,10 +23,8 @@ import (
 )
 
 type sessionScope interface {
-	SetActiveSession(sessionID string, capabilities *models.AgentCapabilities, language lang.Tag)
+	SetActiveSession(sessionID string, capabilities *models.AgentCapabilities)
 	ReleaseSession(sessionID, reason string)
-	TakePendingQuestions(sessionID string) []models.ReactQuestion
-	TakePendingForms(sessionID string) []models.ReactForm
 }
 
 // Service owns admission, activity, recovery and cleanup for project environments.

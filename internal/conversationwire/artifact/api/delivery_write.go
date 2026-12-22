@@ -4,6 +4,8 @@ import "context"
 
 // DeliveryTarget identifies the conversation receiving an attachment.
 type DeliveryTarget struct {
+	Claim     string
+	SandboxID uint
 	SessionID string
 	TurnID    string
 	ContextID string

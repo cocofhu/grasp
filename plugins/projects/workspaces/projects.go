@@ -20,14 +20,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
 const (
-	memberDir      = ".grasp-spaces"
-	defaultRequest = "root"
+	memberDir = ".grasp-spaces"
 )
 
 type Service struct {
@@ -145,6 +145,9 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 	if !validRequest(in.RequestID, in.Name) {
 		return store.Project{}, invalid("expected request UUID and project name")
 	}
+	if in.Icon != nil && !validIcon(*in.Icon) {
+		return store.Project{}, invalid("invalid project icon")
+	}
 	signature := digest(in)
 	if found, ok, err := s.store.Existing(ctx, user, in.RequestID); err != nil || ok {
 		if ok && signature != found.Digest {
@@ -156,9 +159,9 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 	if err != nil {
 		return store.Project{}, err
 	}
-	project := store.Project{ID: uuid.NewString(), Owner: user, RequestID: in.RequestID, Digest: signature, Name: in.Name,
+	project := store.Project{ID: uuid.NewString(), Icon: in.Icon, Owner: user, RequestID: in.RequestID, Digest: signature, Name: in.Name,
 		DefaultSpaceID: uuid.NewString(), Repos: repos}
-	root := store.TaskSpace{ID: project.DefaultSpaceID, ProjectID: project.ID, RequestID: defaultRequest, Digest: signature,
+	root := store.TaskSpace{TaskID: uuid.NewString(), Kind: models.WorkspaceDefault, ID: project.DefaultSpaceID, ProjectID: project.ID, RequestID: store.DefaultRequest, Digest: signature,
 		Name: project.Name, Ready: len(repos) == 0, Repos: make([]api.Repo, 0, len(repos))}
 	for _, r := range repos {
 		root.Repos = append(root.Repos, api.Repo{RepositoryID: r.RepositoryID, Name: r.Name, RepoDirName: r.RepoDirName, Branch: r.Branch})
@@ -201,8 +204,8 @@ func (s *Service) space(ctx context.Context, project store.Project, id string) (
 
 func spaceView(t store.TaskSpace) api.Space {
 	exposeSetupProgress(&t)
-	return api.Space{ID: t.ID, Name: t.Name, ProjectID: t.ProjectID, ParentID: t.ParentID, Ready: t.Ready && t.RemovalID == "", Repos: t.Repos,
-		Hidden: t.Hidden, RemovalPending: t.RemovalID != ""}
+	return api.Space{ID: t.ID, Name: t.Name, ProjectID: t.ProjectID, SourceSpaceID: t.SourceSpaceID, Ready: t.Ready && t.RemovalID == "", Repos: t.Repos,
+		TaskID: t.TaskID, Kind: t.Kind, Revision: t.Revision, RemovalPending: t.RemovalID != ""}
 }
 
 func (s *Service) views(ctx context.Context, rows []store.Project) ([]api.Project, error) {
@@ -212,7 +215,7 @@ func (s *Service) views(ctx context.Context, rows []store.Project) ([]api.Projec
 	for i, project := range rows {
 		ids[i] = project.ID
 		indexes[project.ID] = i
-		list[i] = api.Project{ID: project.ID, SetupScripts: project.SetupScripts, Name: project.Name, DefaultSpaceID: project.DefaultSpaceID, Spaces: []api.Space{}}
+		list[i] = api.Project{ID: project.ID, Icon: project.Icon, Revision: project.Revision, SetupScripts: project.SetupScripts, Name: project.Name, DefaultSpaceID: project.DefaultSpaceID, Spaces: []api.Space{}}
 	}
 	spaces, err := s.store.Spaces(ctx, ids)
 	if err != nil {
@@ -304,7 +307,7 @@ func (s *Service) Resolve(ctx context.Context, user, projectID, spaceID string) 
 			return api.Location{}, err
 		}
 	}
-	return api.Location{ProjectID: project.ID, SpaceID: sp.ID, Dir: dir, Ready: sp.Ready, Repos: rootRepos, SpaceRepos: repos}, nil
+	return api.Location{TaskID: sp.TaskID, WorkspaceKind: sp.Kind, ProjectID: project.ID, SpaceID: sp.ID, Dir: dir, Ready: sp.Ready, Repos: rootRepos, SpaceRepos: repos}, nil
 }
 
 func (s *Service) initialRepos(ctx context.Context, project store.Project) ([]reporef.SessionRepo, error) {

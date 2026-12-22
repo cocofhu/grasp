@@ -1,5 +1,4 @@
 import type {
-  AgentLanguage,
   Artifact,
   ArtifactAttachment,
   ClarifyImage,
@@ -149,7 +148,6 @@ export interface Agent {
   credentialBindings?: Record<string, string | null>
   name: string
   acpBackend: BackendId
-  language?: AgentLanguage | ''
   files?: AgentFile[]
   mcp?: MCPServer[]
   env?: Record<string, string>
@@ -357,10 +355,15 @@ export interface SessionRepo {
   branch?: string
 }
 
+export type SessionAvatar = components['schemas']['SessionAvatar']
+
 export interface Conversation {
+  avatar?: SessionAvatar
   projectId?: string
   workDir?: string
   spaceId?: string
+  taskId?: string
+  workspaceKind?: components['schemas']['TaskSpace']['kind']
   sourceSessionId?: string
   workspaceDeleted?: boolean
   turnStates?: Record<string, components['schemas']['ConversationTurnState']>
@@ -368,7 +371,6 @@ export interface Conversation {
   userId: string
   title: string
   agentName: string
-  agentLanguage?: AgentLanguage
   /** Opening model. Empty follows the Agent configuration's primary model. */
   initialModelId?: string
   initialConfigurationId?: string
@@ -445,6 +447,7 @@ export interface RepoChoice {
 }
 
 export interface ConversationCreateBody {
+  workspaceMode?: 'inherit' | 'isolated'
   agentName: string
   projectId: string
   spaceId: string

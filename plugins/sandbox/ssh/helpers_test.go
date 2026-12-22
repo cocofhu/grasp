@@ -17,8 +17,6 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
-
-	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // fakeSandbox is a minimal sandbox sshd: exec, shell, sftp and direct-tcpip.
@@ -229,13 +227,6 @@ type fakeSandboxes struct {
 	touches  int
 	dials    int
 	dialGate chan struct{}
-	language lang.Tag
-}
-
-func (s *fakeSandboxes) Language(uint) lang.Tag {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return lang.OrDefault(s.language)
 }
 
 func (s *fakeSandboxes) AuthorizeSSH(_ string, id uint) error {

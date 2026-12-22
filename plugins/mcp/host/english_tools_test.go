@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func hasHan(s string) bool {
@@ -17,10 +17,11 @@ func hasHan(s string) bool {
 	return false
 }
 
-// An English Agent gets every tool list, result and error in English: denials,
+// Agents get every tool list, result and error in English: denials,
 // argument errors, product validation errors and successes alike.
 func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	h := NewHost(&memStore{})
+	h.StoreInteraction = func(string, []models.ReactQuestion, []models.ReactForm) error { return nil }
 	sessionID := "r-en"
 	tok := grantScope(h, sessionID)
 	tc := func(name, argsJSON string) string {
@@ -37,7 +38,7 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 		}
 	}
 
-	h.SetActiveSession(sessionID, capsClarify, lang.EN)
+	h.SetActiveSession(sessionID, capsClarify)
 	list := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if raw, _ := json.Marshal(list); hasHan(string(raw)) {
 		t.Errorf("tools/list carries Chinese for an English Agent")
@@ -48,7 +49,7 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	check("set_artifact_preview", `{"name":"missing.md"}`, true)
 	check("write_artifact", `{"name":"preflight.json","content":"{}"}`, true)
 
-	h.SetActiveSession(sessionID, capsClarify, lang.EN)
+	h.SetActiveSession(sessionID, capsClarify)
 	check("ask_form", `{"fields":[]}`, true)
 	check("ask_form", `{"fields":[{"name":"db","label":"Database","type":"url"}]}`, false)
 }

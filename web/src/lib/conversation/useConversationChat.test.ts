@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => {
     sendConversationTurn: vi.fn(),
     cancelConversationTurn: vi.fn(),
     closeConversation: vi.fn(),
-    renameConversation: vi.fn(),
+    updateConversation: vi.fn(),
     wakeSandbox: vi.fn(),
     removeConversationQueued: vi.fn(),
     steerConversationQueued: vi.fn(),

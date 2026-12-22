@@ -330,7 +330,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The save result and submitted language. */
+            /** @description The save result. */
             200: {
                 headers: {
                     [name: string]: unknown;

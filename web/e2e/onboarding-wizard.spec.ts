@@ -10,7 +10,6 @@ test.beforeAll(() => {
 
 type BootstrapBody = {
  modelConfigurationId: string
- language: string
 }
 const key = { id: 'cursor-key', name: 'Team Cursor key', purpose: 'tool_auth', toolId: 'cursor', issuer: 'cursor', secretKind: 'api_key', type: 'ai', provider: 'cursor', configured: true, enabled: true }
 const gitKey = { id: 'github-key', name: 'Team GitHub', purpose: 'git', secretKind: 'token', type: 'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true, enabled: true }
@@ -128,7 +127,7 @@ for (const lang of ['zh-CN', 'en']) {
   await expect(page.getByTestId('onboarding-success')).toBeVisible()
   await expect(page.getByTestId('onboarding-success-agents')).toContainText('Assistant')
   await expect(page.getByTestId('onboarding-success-agents').locator('li')).toHaveCount(1)
-  expect(state.body).toEqual({ modelConfigurationId: model.id, language: lang })
+  expect(state.body).toEqual({ modelConfigurationId: model.id })
   expect(state.body).not.toHaveProperty('gitBindings')
   expect(state.body).not.toHaveProperty('apiKey')
   expect(state.body).not.toHaveProperty('acpBackend')

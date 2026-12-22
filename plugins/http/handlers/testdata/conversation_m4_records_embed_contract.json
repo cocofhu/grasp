@@ -269,8 +269,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
-      "agentLanguage": "en",
       "agentName": "saved-agent",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "busy": false,
       "createdAt": "2025-01-02T10:00:00Z",
       "id": "record-embed-session",
@@ -293,11 +296,13 @@
       "serviceTiers": [],
       "spaceId": "root",
       "status": "running",
+      "taskId": "",
       "title": "Embedded",
       "updatedAt": "2025-01-02T10:00:00Z",
       "userId": "admin",
       "waiting": 0,
-      "workDir": "/root/workspace"
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
     }
   },
   "session_wrong_session": {

@@ -22,8 +22,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentLanguage": "en",
       "agentName": "fixture-agent",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "busy": false,
       "createdAt": "2025-01-02T10:00:00Z",
       "id": "conversation-running",
@@ -36,11 +39,13 @@
       "serviceTiers": [],
       "spaceId": "",
       "status": "running",
+      "taskId": "",
       "title": "Running session",
       "updatedAt": "2025-01-02T12:00:00Z",
       "userId": "admin",
       "waiting": 0,
-      "workDir": "/root/workspace"
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
     }
   },
   "list_active": {
@@ -51,8 +56,11 @@
       "maxSandboxes": 2,
       "sessions": [
         {
-          "agentLanguage": "en",
           "agentName": "fixture-agent",
+          "avatar": {
+            "color": "blue",
+            "shape": "circle"
+          },
           "busy": false,
           "createdAt": "2025-01-02T10:00:00Z",
           "id": "conversation-running",
@@ -65,11 +73,13 @@
           "serviceTiers": [],
           "spaceId": "",
           "status": "running",
+          "taskId": "",
           "title": "Running session",
           "updatedAt": "2025-01-02T12:00:00Z",
           "userId": "admin",
           "waiting": 0,
-          "workDir": "/root/workspace"
+          "workDir": "/root/workspace",
+          "workspaceKind": ""
         }
       ],
       "usedSandboxes": 0
@@ -83,8 +93,11 @@
       "maxSandboxes": 2,
       "sessions": [
         {
-          "agentLanguage": "en",
           "agentName": "fixture-agent",
+          "avatar": {
+            "color": "blue",
+            "shape": "circle"
+          },
           "busy": false,
           "createdAt": "2025-01-02T10:00:00Z",
           "id": "conversation-running",
@@ -97,15 +110,20 @@
           "serviceTiers": [],
           "spaceId": "",
           "status": "running",
+          "taskId": "",
           "title": "Running session",
           "updatedAt": "2025-01-02T12:00:00Z",
           "userId": "admin",
           "waiting": 0,
-          "workDir": "/root/workspace"
+          "workDir": "/root/workspace",
+          "workspaceKind": ""
         },
         {
-          "agentLanguage": "zh-CN",
           "agentName": "fixture-agent",
+          "avatar": {
+            "color": "blue",
+            "shape": "circle"
+          },
           "busy": false,
           "closedAt": "2025-01-02T11:00:00Z",
           "createdAt": "2025-01-02T10:00:00Z",
@@ -118,11 +136,13 @@
           "serviceTiers": [],
           "spaceId": "",
           "status": "closed",
+          "taskId": "",
           "title": "Closed session",
           "updatedAt": "2025-01-02T11:00:00Z",
           "userId": "admin",
           "waiting": 0,
-          "workDir": "/root/workspace"
+          "workDir": "/root/workspace",
+          "workspaceKind": ""
         }
       ],
       "usedSandboxes": 0
@@ -203,8 +223,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentLanguage": "en",
       "agentName": "fixture-agent",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "createdAt": "2025-01-02T10:00:00Z",
       "id": "conversation-running",
       "lastActiveAt": "2025-01-02T10:00:00Z",
@@ -214,10 +237,12 @@
       "serviceTier": "",
       "spaceId": "",
       "status": "running",
+      "taskId": "",
       "title": "Retitled session",
-      "updatedAt": "2025-01-02T12:00:00Z",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
-      "workDir": ""
+      "workDir": "",
+      "workspaceKind": ""
     }
   },
   "rename_empty": {

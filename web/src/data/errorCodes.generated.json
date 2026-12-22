@@ -8,7 +8,6 @@
   "agent_json_duplicate",
   "agent_json_invalid",
   "agent_json_missing",
-  "agent_language_invalid",
   "agent_model_configuration_invalid",
   "agent_name_invalid",
   "agent_name_taken",

@@ -57,7 +57,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 	defer cancel()
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session conversationschema.Conversation
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "agent_language").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
 			Take(&session, "id = ?", sessionID).Error; err != nil {
 			return err
 		}
@@ -67,7 +67,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		if e := advanceHistory(tx, sessionID); e != nil {
 			return e
 		}
-		errText := render(session.Language(), err)
+		errText := render(lang.EN, err)
 		reply := conversationschema.ConversationMessage{
 			ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: models.ConversationMessageRoleAssistant,
 			Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
@@ -177,7 +177,6 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	reply := conversationschema.ConversationMessage{
 		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: out.ContextID, Role: models.ConversationMessageRoleAssistant, Content: out.Text, Events: out.Events,
 		Status: out.Status, Error: out.ErrorText, Usage: out.Usage, UsageByModel: out.ByModel,
-		Questions: out.Questions, Forms: out.Forms,
 		Execution:  out.Execution,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
@@ -194,11 +193,29 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		if err := s.checkTurn(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
 		}
-		if out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 || len(out.Questions) > 0 || len(out.Forms) > 0 {
-			// Delivery owns the placeholder's files. A tool may finish between the
-			// delivery query above and this upsert; never overwrite its attachments.
-			columns := []string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"}
-			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error; err != nil {
+		var tools conversationschema.ConversationMessage
+		err := tx.Select("id", "turn_id", "context_id", "status", "questions", "forms", "files").
+			Where("session_id = ? AND id = ?", sessionID, reply.ID).Take(&tools).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if tools.ID != "" {
+			if tools.TurnID != turnID || tools.ContextID != out.ContextID {
+				return errors.New("reply belongs to another turn")
+			}
+			if tools.Status != models.ConversationMessageStatusUnset {
+				return nil
+			}
+			// A steer might already have pinned a later message. Publish the
+			// completed reply at a new sequence, preserving the stable ID and
+			// every tool write committed under the session lock.
+			reply.Questions, reply.Forms, reply.Files = tools.Questions, tools.Forms, tools.Files
+			if err := tx.Where("session_id = ? AND id = ?", sessionID, reply.ID).Delete(&tools).Error; err != nil {
+				return err
+			}
+		}
+		if tools.ID != "" || out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 {
+			if err := tx.Create(&reply).Error; err != nil {
 				return err
 			}
 		}

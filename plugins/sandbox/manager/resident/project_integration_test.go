@@ -152,7 +152,7 @@ func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *
 	}
 	t.Logf("shared sandbox %s, project %s", row.Name, root.ID)
 	for _, branch := range []string{"feature", "review"} {
-		sp, err := fs.CreateSpace(ctx, "alice", root.ID, projectapi.SpaceInput{ParentID: loc.SpaceID, RequestID: uuid.NewString(), Name: branch, Branch: branch})
+		sp, err := fs.CreateSpace(ctx, "alice", root.ID, projectapi.SpaceInput{RequestID: uuid.NewString(), Name: branch, Branch: branch})
 		if err != nil || !sp.Ready || len(sp.Repos) != 2 {
 			t.Fatalf("create %s: %+v err=%v", branch, sp, err)
 		}

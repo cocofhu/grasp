@@ -924,7 +924,7 @@
     "duration": 550,
     "viewBox": "0 0 20 20",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "hover：能量符单次亮起归位。与触发器闪电原图不同，为实心变体。"
   },
   "steer": {
@@ -932,7 +932,7 @@
     "duration": 620,
     "viewBox": "0 0 24 24",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "使用实心转向箭头表达把排队消息导入当前回合，悬停时轻微向前落位。"
   },
   "priority-low": {
@@ -940,7 +940,7 @@
     "duration": 800,
     "viewBox": "0 0 20 20",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "面板进入或选择改变：三根柱从左到右升起一次，保留当前档位明暗。"
   },
   "priority-medium": {
@@ -948,7 +948,7 @@
     "duration": 800,
     "viewBox": "0 0 20 20",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "面板进入或选择改变：三根柱从左到右升起一次，保留当前档位明暗。"
   },
   "priority-high": {
@@ -956,7 +956,7 @@
     "duration": 800,
     "viewBox": "0 0 20 20",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "面板进入或选择改变：三根柱从左到右升起一次，保留当前档位明暗。"
   },
   "sort-ascending": {
@@ -964,7 +964,7 @@
     "duration": 550,
     "viewBox": "0 0 10 10",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "排序按钮 hover：轻微上移；实际升序状态持续保持明亮。"
   },
   "sort-descending": {
@@ -972,7 +972,7 @@
     "duration": 550,
     "viewBox": "0 0 10 10",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "排序按钮 hover：轻微下移；实际降序状态持续保持明亮。"
   },
   "preview-expand": {
@@ -988,7 +988,7 @@
     "duration": 550,
     "viewBox": "0 0 24 24",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "hover：两列握点微分开再归位，实际拖动中保持稳定。"
   },
   "confirmation-check": {
@@ -1020,7 +1020,7 @@
     "duration": 1200,
     "viewBox": "0 0 14 14",
     "filled": true,
-    "strokeWidth": 0.0,
+    "strokeWidth": 0,
     "note": "真实正在回复期间可持续呼吸；此预览只演示一轮。"
   },
   "info": {
@@ -1028,7 +1028,7 @@
     "duration": 650,
     "viewBox": "0 0 24 24",
     "filled": false,
-    "strokeWidth": 2.0,
+    "strokeWidth": 2,
     "note": "hover：外环固定，信息标点轻亮一次。"
   },
   "warning": {
@@ -1036,7 +1036,7 @@
     "duration": 650,
     "viewBox": "0 0 24 24",
     "filled": false,
-    "strokeWidth": 2.0,
+    "strokeWidth": 2,
     "note": "错误横幅首次出现时强调一次，历史错误保持静止。"
   },
   "preview-target": {
@@ -1166,5 +1166,29 @@
     "filled": false,
     "strokeWidth": 1.7,
     "note": "喇叭固定，静音叉轻缩后复位"
+  },
+  "task": {
+    "body": "<path d=\"M8 4.5H6.75A2.75 2.75 0 0 0 4 7.25v11.5a2.75 2.75 0 0 0 2.75 2.75h10.5A2.75 2.75 0 0 0 20 18.75V7.25a2.75 2.75 0 0 0-2.75-2.75H16\"/><rect x=\"8\" y=\"2.5\" width=\"8\" height=\"4.5\" rx=\"1.7\"/><path d=\"M8.5 11.75h7M8.5 16h4.25\"/>",
+    "viewBox": "0 0 24 24",
+    "filled": false,
+    "strokeWidth": 2,
+    "duration": 350,
+    "note": "任务单，随标题行变色"
+  },
+  "task-list": {
+    "body": "<path d=\"M1.4 4.95l1.5 1.55 3.18-3.41M9 4.9h7M9 12.25h5.4\" stroke-width=\"1.72\"/><rect x=\"1.95\" y=\"10.325\" width=\"3.85\" height=\"3.85\" rx=\"1.28\" stroke-width=\"1.46\"/>",
+    "viewBox": "0 0 18 18",
+    "filled": false,
+    "strokeWidth": 1.5,
+    "duration": 350,
+    "note": "任务清单"
+  },
+  "workspace-isolated": {
+    "body": "<path d=\"M4 2.25V10M4.25 10.5C4.25 6.8 11.5 9.1 11.5 5.35\"/><circle cx=\"11.5\" cy=\"3.75\" r=\"1.75\"/><circle cx=\"4\" cy=\"12\" r=\"1.75\"/>",
+    "viewBox": "0 0 16 16",
+    "filled": false,
+    "strokeWidth": 1.5,
+    "duration": 350,
+    "note": "独立工作区"
   }
 }

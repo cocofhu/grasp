@@ -152,7 +152,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 		}
 	}
 	want := []string{
-		"user:first:stopped", "assistant:stopped:" + prompts.Text(lang.ZH, prompts.StatusRestartStopped, nil),
+		"user:first:stopped", "assistant:stopped:" + prompts.Text(lang.EN, prompts.StatusRestartStopped, nil),
 		"user:second:", "assistant:ok:", "user:third:", "assistant:ok:",
 	}
 	if strings.Join(order, "|") != strings.Join(want, "|") {
@@ -266,7 +266,7 @@ func TestConversationStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range messages {
-		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == prompts.Text(lang.ZH, prompts.StatusRestartStopped, nil) {
+		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == prompts.Text(lang.EN, prompts.StatusRestartStopped, nil) {
 			t.Fatal("startup restore interrupted a turn accepted by the new process")
 		}
 	}

@@ -13,7 +13,7 @@ Create or choose a project on the home page and send a message, with or without 
 
 ## Select a model or hand off a task {#switch-model}
 
-Choose a model independently for each chat. Manually opening another chat starts an empty conversation. Use the same workspace to share files or a [child workspace](/en/guide/workspaces/) for independent edits.
+Choose a model independently for each chat. Select a workspace to start a new chat there. Chats in the same workspace share files. For independent edits, [create a workspace](/en/guide/workspaces/).
 
 An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Closing the original chat leaves the recipient running.
 
@@ -42,7 +42,7 @@ Send `/new` and `/compact` by themselves without attachments, references, or ann
 
 ## Close or restart a chat {#lifecycle}
 
-Open **Sandbox info** in the upper right to view the workspace, create a child workspace or close the chat. Once the chat is closed, you can restart or delete it.
+Open **Sandbox info** in the upper right to view the workspace or close the chat. Once the chat is closed, you can restart or delete it.
 
 Closing affects only this conversation. Other chats, worktrees and branches stay in place. Keep-alive and wake apply to the shared project sandbox. Only E2B reclaims idle environments. With keep-alive off, it waits until the entire project reaches the idle timeout. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
 

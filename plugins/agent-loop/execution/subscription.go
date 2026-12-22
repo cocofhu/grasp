@@ -48,7 +48,7 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 	ch, unsub := o.stream.Subscribe(func() (map[string]any, bool) {
 		local := o.queue.Snapshot()
 		state := local.QueueState()
-		if len(saved) > 0 && local.Revision == before.Revision {
+		if saved != nil && local.Revision == before.Revision {
 			state = peer.QueueState()
 		}
 		live(state, local.Busy)
@@ -67,11 +67,11 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 // the new owner's begin frame is still in flight.
 func (o *QueueObserver) replaySnapshot(ctx context.Context) (before turnqueue.Snapshot, saved []turnqueue.PendingTurn, peer turnqueue.Snapshot, matched bool, err error) {
 	for range 2 {
-		if err = o.stream.CatchUp(ctx); err != nil {
+		if err = o.stream.CatchUpQueue(ctx, o.queue.Snapshot); err != nil {
 			return
 		}
 		before = o.queue.Snapshot()
-		if before.Busy || before.Waiting != 0 {
+		if before.Busy || o.store == nil {
 			saved = nil
 			return
 		}
@@ -160,11 +160,30 @@ func settingsChanged(a, b *conversationapi.Session) bool {
 func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
 	for range o.store.Poll(ctx, o.id) {
 		before := o.queue.Snapshot()
-		if before.Busy || before.Waiting != 0 || !o.queue.Idle() {
+		if before.Busy {
+			// A delivery may commit at a different node while our local
+			// turn is active. Notify viewers even without a local callback.
+			if o.ReadVersion != nil {
+				version, err := o.ReadVersion(ctx, o.id)
+				if err != nil || version == nil {
+					continue
+				}
+				o.mu.Lock()
+				changed := historyChanged(w.version, version)
+				if changed {
+					w.version = version
+				}
+				o.mu.Unlock()
+				if changed {
+					state := o.queue.Snapshot().QueueState()
+					state["historyChanged"] = true
+					o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
+				}
+			}
 			continue
 		}
 		o.catchupMu.Lock()
-		err := o.stream.CatchUp(ctx)
+		err := o.stream.CatchUpQueue(ctx, o.queue.Snapshot)
 		o.catchupMu.Unlock()
 		if err != nil {
 			continue
@@ -190,7 +209,7 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		o.mu.Lock()
 		if before.Revision != revision {
 			revision = before.Revision
-			w.saved = nil
+			w.refresh = true
 		}
 		history, lifecycle := historyChanged(w.version, version), sessionChanged(w.version, version)
 		details := lifecycle || settingsChanged(w.version, version)
@@ -209,7 +228,7 @@ func (o *QueueObserver) publishSnapshot(ctx context.Context, w *queueWatch, befo
 	if len(rows) > 0 {
 		rows[0].Payload = nil
 	}
-	if err != nil || o.queue.Snapshot().Revision != before.Revision || !o.queue.Idle() {
+	if err != nil || o.queue.Snapshot().Revision != before.Revision {
 		o.mu.Lock()
 		w.refresh = true
 		o.mu.Unlock()

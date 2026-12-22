@@ -17,11 +17,45 @@ import (
 //go:embed worktree.py
 var worktreeCoreScript string
 
-var worktreeScript = worktreeSetupScript + "\n" + worktreeRemovalScript + "\n" + worktreeCoreScript
+//go:embed worktree_snapshot.py
+var worktreeSnapshotScript string
 
-// worktreeCommand sends a data-only JSON payload on stdin. The executable,
-// operation and script are fixed by the server, and Git runs without a shell.
+var worktreeScript = worktreeSnapshotScript + "\n" + worktreeSetupScript + "\n" + worktreeRemovalScript + "\n" + worktreeCoreScript
+
+type worktreeLease struct {
+	lifetime context.Context
+	check    func(context.Context) error
+}
+
+// WithWorktreeLease scopes a copy to the acquiring reader, leaving other
+// clients of the same live sandbox independent.
+func (s *Sandbox) WithWorktreeLease(lifetime context.Context, check func(context.Context) error) *Sandbox {
+	client := *s
+	client.worktreeLease = &worktreeLease{lifetime, check}
+	return &client
+}
+
 func (s *Sandbox) worktreeCommand(ctx context.Context, op string, data, dest any) error {
+	if lease := s.worktreeLease; lease != nil {
+		if err := lease.lifetime.Err(); err != nil {
+			return err
+		}
+		call, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(lease.lifetime, cancel)
+		defer stop()
+		defer cancel()
+		if err := lease.check(call); err != nil {
+			return err
+		}
+		if err := s.runWorktreeCommand(call, op, data, dest); err != nil {
+			return err
+		}
+		return lease.check(call)
+	}
+	return s.runWorktreeCommand(ctx, op, data, dest)
+}
+
+func (s *Sandbox) runWorktreeCommand(ctx context.Context, op string, data, dest any) error {
 	root := s.WorkspaceDir
 	if !strings.HasPrefix(root, "/") || root == "/" {
 		return errors.New("invalid Git workspace")

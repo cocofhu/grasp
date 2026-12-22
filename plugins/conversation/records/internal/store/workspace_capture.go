@@ -15,7 +15,7 @@ func BindingFor(row *api.Session) api.ChatBinding {
 		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
 		ChatVersion: row.ChatVersion, Closing: row.Status == models.ConversationStatusClosing,
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
-		ContextResetPending: row.ContextResetPending, Language: row.Language(), Running: row.Status == models.ConversationStatusRunning,
+		ContextResetPending: row.ContextResetPending, Running: row.Status == models.ConversationStatusRunning,
 	}
 }
 

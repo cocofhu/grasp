@@ -341,10 +341,6 @@ function editAgents() {
                     {{ t('pages.onboarding.success.written') }}
                   </div>
                   <ul class="mt-3 space-y-2.5 text-[12.5px] leading-5">
-                    <li v-if="result?.defaultAgentLanguageKept" class="onb-status is-warn" data-testid="onboarding-success-default-agent-language">
-                      <Icon name="alert" :size="14" />
-                      <span>{{ t('pages.onboarding.defaultAgent.languageKept') }}</span>
-                    </li>
                     <li class="onb-status is-ok" data-testid="onboarding-success-preview">
                       <Icon name="check" :size="14" />
                       <span>{{ t('pages.onboarding.success.preview') }}</span>

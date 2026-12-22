@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
 )
@@ -102,14 +101,14 @@ func SetDesktopControl(ctx context.Context, host string, port int, password, hol
 	return acp.SetDesktopControl(ctx, host, port, password, holder, client)
 }
 
-func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
-	return acp.AggregateFrames(l, frames)
+func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
+	return acp.AggregateFrames(frames)
 }
 
 func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
 	return acp.MergeAttemptUsage(previous, current)
 }
 
-func NewReply(l lang.Tag) *Reply {
-	return acp.NewReply(l)
+func NewReply() *Reply {
+	return acp.NewReply()
 }

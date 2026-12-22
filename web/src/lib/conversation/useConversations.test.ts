@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, ConversationList } from '@/lib/api/apiTypes'
 
 const listConversations = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/api/api', () => ({ api: { listConversations } }))
+const updateConversation = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api/api', () => ({ api: { listConversations, updateConversation } }))
 import { useConversations } from './useConversations'
 
 const session = (id: string, at: Partial<Conversation> = {}): Conversation =>
@@ -19,6 +20,20 @@ describe('useConversations refresh vs local edits', () => {
     listConversations.mockReset()
     listConversations.mockResolvedValue({ sessions: [session('a'), session('b')], maxSandboxes: 5 })
     await useConversations().refresh()
+  })
+
+  it('preserves live details during an avatar save and ignores a slower list response', async () => {
+    const store = useConversations()
+    store.upsert(session('a', { busy: true, waiting: 5, title: 'Concurrent rename' }))
+    const pending = deferred()
+    listConversations.mockReturnValueOnce(pending.promise)
+    const refreshing = store.refresh()
+    const avatar = { shape: 'diamond', color: 'blue' } as const
+    updateConversation.mockResolvedValueOnce({ id: 'a', title: 'Older', avatar, updatedAt: '2026-11-02T00:00:00Z' })
+    await store.updatePresentation('a', { avatar })
+    pending.resolve({ sessions: [session('a')], maxSandboxes: 5, usedSandboxes: 1 })
+    await refreshing
+    expect(store.sessions.value[0]).toMatchObject({ avatar, busy: true, waiting: 5, title: 'Concurrent rename' })
   })
 
   it('keeps a delete, rename and create made while an older snapshot is in flight', async () => {

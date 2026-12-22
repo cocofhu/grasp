@@ -13,7 +13,7 @@ func rewriteCodexAuthError(message string) string {
 		if strings.TrimSpace(os.Getenv(modelconnection.EnvConfig)) != "" {
 			return i18n.T(i18n.CodexConnectionAuthFailed)
 		}
-		// Grasp recognizes this text in each language: keep it identical to its
+		// Grasp recognizes this text: keep it identical to its
 		// runtime.codex_login_rejected catalog entries.
 		return i18n.T(i18n.CodexLoginRepaste)
 	}
@@ -25,10 +25,8 @@ func codexAuthRejected(text string) bool {
 	if s == "" {
 		return false
 	}
-	for _, repaste := range i18n.All(i18n.CodexLoginRepaste) {
-		if strings.Contains(text, repaste) {
-			return true
-		}
+	if strings.Contains(text, i18n.F(i18n.CodexLoginRepaste)) {
+		return true
 	}
 	if strings.Contains(s, "请重新粘贴登录文件") {
 		return true

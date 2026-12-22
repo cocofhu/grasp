@@ -1,4 +1,6 @@
 <script setup lang="ts">
+     import LangSelect from '@/components/ui/LangSelect.vue'
+     import { locale, setLocale } from '@/lib/shared/locale'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type BrandSettings, type SandboxCapacity, type SettingItem } from '@/lib/api/api'
@@ -346,6 +348,14 @@ onBeforeUnmount(() => {
     :aria-busy="loading || saving ? 'true' : 'false'"
   >
     <SettingsPageHeader class="mb-5" icon="settings" :title="t('pages.settings.title')" />
+      <section class="interface-language" data-testid="interface-language">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <Icon name="globe" :size="17" class="text-txt3" />
+          <h2>{{ t('projects.interfaceLanguage') }}</h2>
+        </div>
+        <LangSelect :model-value="locale" @update:model-value="setLocale"/>
+      </section>
+
 
     <div
       v-if="showRefreshProgress"
@@ -637,4 +647,12 @@ onBeforeUnmount(() => {
   .settings-fields .input, .settings-actions :deep(button), .resource-help summary { min-height: 44px; }
   .settings-clear { width: 44px; }
 }
+</style>
+
+<style>
+.interface-language{margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 20px;background:rgb(var(--c-surface));border:1px solid rgb(var(--c-line));border-radius:12px}
+.interface-language h2{font-size:14px;line-height:22px;font-weight:600}
+.interface-language [data-testid=lang-select-trigger]{min-width:114px;justify-content:space-between}
+.interface-language [data-testid=lang-select-trigger] .app-icon:first-child{display:none}
+@media(max-width:767px){.interface-language{padding:12px 15px;flex-wrap:wrap}.interface-language [data-testid=lang-select-trigger]{min-width:96px}}
 </style>

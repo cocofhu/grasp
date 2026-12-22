@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/prompts"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -210,7 +213,7 @@ func TestSessionPanickingTurnPublishesErrorAndKeepsPumping(t *testing.T) {
 	h.waitIdle(t)
 
 	failed := h.last(EventError)
-	if failed == nil || failed["item"].(map[string]any)["id"] != "a" || failed["message"] != errTurnPanicked.Error() {
+	if failed == nil || failed["item"].(map[string]any)["id"] != "a" || failed["message"] != prompts.Message(lang.EN, errTurnPanicked) {
 		t.Fatalf("error frame=%v", failed)
 	}
 	if done := h.last(EventTurnDone); done == nil || done["item"].(map[string]any)["id"] != "b" {
@@ -237,7 +240,7 @@ func TestSessionPanickingBeforeTurnSkipsExecute(t *testing.T) {
 	}
 	h.waitIdle(t)
 
-	if failed := h.last(EventError); failed == nil || failed["message"] != errTurnPanicked.Error() {
+	if failed := h.last(EventError); failed == nil || failed["message"] != prompts.Message(lang.EN, errTurnPanicked) {
 		t.Fatalf("error frame=%v", failed)
 	}
 	if len(h.ran) != 0 {

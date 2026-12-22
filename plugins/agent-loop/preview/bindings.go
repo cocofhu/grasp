@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -41,9 +40,9 @@ func (s *previewRecords) binding(sessionID, user string) (sandboxapi.PreviewBind
 	}, chat, true
 }
 
-func (s *previewRecords) Session(sessionID string) (sandboxapi.PreviewBinding, lang.Tag, bool) {
-	row, chat, ok := s.binding(sessionID, "")
-	return row, lang.OrDefault(chat.Language), ok
+func (s *previewRecords) Session(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	row, _, ok := s.binding(sessionID, "")
+	return row, ok
 }
 
 func (s *previewRecords) OwnedConversation(sessionID, user string) (sandboxapi.PreviewBinding, bool) {

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -49,7 +48,7 @@ func TestRecoveryAfterSuccessorExitsBeforePump(t *testing.T) {
 		},
 		ResumeStart: func(string, string) (time.Time, error) { return start, nil },
 		NewChat: func(id string) *admissionQueue {
-			q, _ := NewQueue(id, lang.EN, store, QueueHooks{
+			q, _ := NewQueue(id, store, QueueHooks{
 				Publish: func(string, map[string]any) {
 					if child {
 						os.Exit(45) // ClaimSaved has committed, but has not started the pump.
@@ -120,7 +119,7 @@ func TestRecoveryAfterTerminalQueueWriteFailure(t *testing.T) {
 		},
 		Settle: func(string, string, string) (bool, error) { return true, nil },
 		NewChat: func(id string) *admissionQueue {
-			q, _ := NewQueue(id, lang.EN, store, QueueHooks{
+			q, _ := NewQueue(id, store, QueueHooks{
 				Publish: func(string, map[string]any) {},
 				Execute: func(context.Context, *Turn) (bool, error) {
 					executions.Add(1)

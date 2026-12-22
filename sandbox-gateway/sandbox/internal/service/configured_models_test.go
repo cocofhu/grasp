@@ -12,7 +12,7 @@ func TestProjectConfiguredModelsKeepsOrderAndMarksMissing(t *testing.T) {
 	spec := []configuredModelSpec{{ID: "", Vendor: "cursor"}, {ID: "aux", Vendor: "cursor"}, {ID: "gone", Vendor: "xai"}}
 	catalog := []AgentModel{{ID: "aux", Name: "Auxiliary", Vendor: "xai"}, {ID: "other", Name: "Other"}}
 	got := projectConfiguredModels(spec, catalog, nil)
-	if len(got) != 3 || got[0].ID != "" || got[0].Name != "自动" || got[0].Unavailable {
+	if len(got) != 3 || got[0].ID != "" || got[0].Name != "Auto" || got[0].Unavailable {
 		t.Fatalf("primary auto: %+v", got)
 	}
 	if got[1].ID != "aux" || got[1].Name != "Auxiliary" || got[1].Vendor != "xai" || got[1].Unavailable {

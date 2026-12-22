@@ -1,6 +1,11 @@
 package session
 
 import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
@@ -29,13 +34,31 @@ func (s *Service) SandboxResources(id, user string) (conversationapi.SandboxReso
 	}, nil
 }
 
-// RenameSession changes the title and returns the resulting session view.
-func (s *Service) RenameSession(id, user, title string) (conversationapi.SessionRecord, error) {
-	row, err := s.Rename(id, user, title)
+// PatchSession validates the full request before writing its presentation fields.
+func (s *Service) PatchSession(ctx context.Context, id, user string, patch conversationapi.SessionPatch) (conversationapi.SessionRecord, error) {
+	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return conversationapi.SessionRecord{}, err
 	}
-	return conversationrecords.PresentSession(row), nil
+	if patch.Title == nil && patch.Avatar == nil || patch.Avatar != nil && !patch.Avatar.Valid() {
+		return conversationapi.SessionRecord{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "expected a title or a valid avatar")
+	}
+	if patch.Title != nil {
+		title := strings.TrimSpace(*patch.Title)
+		if title == "" {
+			return conversationapi.SessionRecord{}, conversationErr(http.StatusBadRequest, apperr.TitleRequired, "title is required")
+		}
+		title = truncRunes(title, 60)
+		patch.Title = &title
+	}
+	if err := s.UpdatePresentation(ctx, row.ID, user, patch); err != nil {
+		return conversationapi.SessionRecord{}, err
+	}
+	updated, err := s.requireWritable(row.ID, user)
+	if err != nil {
+		return conversationapi.SessionRecord{}, err
+	}
+	return conversationrecords.PresentSession(updated), nil
 }
 
 // MessagePage returns a bounded window of saved messages, oldest first.

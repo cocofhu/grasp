@@ -2,7 +2,7 @@
 """Real-model bilingual regression: one language per process.
 
 Starts a real Grasp server, sandbox gateway and Docker sandboxes built from
-this checkout, onboards in the given language with DeepSeek Harness, then runs
+this checkout, onboards with DeepSeek Harness, then runs
 one project-bound session. Verify the selected language against the original
 response and keep report.json on failure.
 
@@ -144,17 +144,18 @@ class Run:
     def onboard(self):
         cred = self.req('/api/installation/credentials', {'purpose': 'tool_auth', 'toolId': 'deepseek_harness', 'name': 'DeepSeek', 'value': os.environ['DEEPSEEK_API_KEY']})
         cfg = self.req('/api/installation/model-configurations', {'name': 'DeepSeek Flash', 'backend': 'deepseek_harness', 'binding': {'kind': 'platform', 'credentialId': cred['id'], 'modelId': 'deepseek-flash'}, 'state': 'active'})
-        res = self.req('/api/installation/bootstrap-onboarding', {'modelConfigurationId': cfg['id'], 'language': self.lang})
+        res = self.req('/api/installation/bootstrap-onboarding', {'modelConfigurationId': cfg['id']})
         self.conversation_agent = res['defaultAgentId']
-        agents = {a['name']: a.get('language', '') for a in self.req('/api/agents')}
+        agents = [a['name'] for a in self.req('/api/agents')]
         self.report['onboarding'] = {'agents': agents}
         self.log(f'onboarded: agents={agents}')
 
     def conversation(self):
         project = self.req('/api/projects', {'name': 'Bilingual chat', 'requestId': str(uuid.uuid4())})
+        task = self.req('/api/projects/'+project['id']+'/spaces', {'name':'Language test', 'requestId':str(uuid.uuid4())})
         s = self.req('/api/conversations', {'agentName': self.conversation_agent, 'title': 'Conversation',
-                                             'projectId': project['id'], 'spaceId': project['defaultSpaceId']})
-        if s.get('projectId') != project['id'] or s.get('spaceId') != project['defaultSpaceId']:
+                                             'projectId': project['id'], 'spaceId': task['id']})
+        if s.get('projectId') != project['id'] or s.get('spaceId') != task['id']:
             raise AssertionError('Conversation was not bound to its selected project and workspace')
         sid = s['id']
         self.req('/api/conversations/'+sid+'/turns', {'clientMessageId': str(uuid.uuid4()), 'text': self.copy['conversation']})
@@ -172,14 +173,12 @@ class Run:
         tools = [json.loads(e) if isinstance(e, str) else e for e in reply.get('events', [])]
         names = sorted({str(((t.get('data') or {}).get('update') or {}).get('title', '')) for t in tools if ((t.get('data') or {}).get('update') or {}).get('sessionUpdate') == 'tool_call'})
         system = [m['content'] for m in msgs if m['role'] == 'system']
-        self.report['conversation'] = {'agentLanguage': st.get('agentLanguage'), 'reply': reply.get('content', ''), 'hanShare': han_share(reply.get('content', '')), 'tools': names, 'status': reply.get('status'), 'error': reply.get('error'), 'system': system}
+        self.report['conversation'] = {'reply': reply.get('content', ''), 'hanShare': han_share(reply.get('content', '')), 'tools': names, 'status': reply.get('status'), 'error': reply.get('error'), 'system': system}
         self.log(f'conversation reply ({han_share(reply.get("content", ""))} Han): {reply.get("content", "")[:300]!r} tools={names}')
 
         status = reply.get('status')
         if status != 'ok' or reply.get('error'):
             raise AssertionError(f'Conversation reply ended with {status}: {reply.get("error")}')
-        if st.get('agentLanguage') != self.lang:
-            raise AssertionError(f'Conversation language is {st.get("agentLanguage")}, expected {self.lang}')
         check_language(self.lang, 'Conversation reply', [reply.get('content', '')])
 
     def stop(self):

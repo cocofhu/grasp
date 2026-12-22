@@ -62,7 +62,7 @@ func TestDefaultBranchAndExplicitReferences(t *testing.T) {
 		{"from-origin", "origin/main", current, ""},
 		{"from-short-sha", old[:9], old, ""},
 	} {
-		child := f.create(api.SpaceInput{Name: tc.branch, ParentID: empty.ID, Branch: tc.branch,
+		child := f.create(api.SpaceInput{Name: tc.branch, SourceSpaceID: empty.ID, Branch: tc.branch,
 			Repos: []api.Pick{{RepositoryID: "web", BaseRef: tc.ref}}})
 		if child.Ready != (tc.reason == "") || child.Repos[0].BaseSHA != tc.want || child.Repos[0].Error != tc.reason {
 			t.Fatalf("ref %q: %+v", tc.ref, child)
@@ -73,7 +73,7 @@ func TestDefaultBranchAndExplicitReferences(t *testing.T) {
 func TestRetryClearedMissingBaseUsesDefaultForRejoinedRepository(t *testing.T) {
 	f := newFixture(t, "web")
 	empty := f.create(api.SpaceInput{Name: "Empty", Repos: []api.Pick{}})
-	broken := f.create(api.SpaceInput{Name: "Restore", ParentID: empty.ID, Branch: "feature",
+	broken := f.create(api.SpaceInput{Name: "Restore", SourceSpaceID: empty.ID, Branch: "feature",
 		Repos: []api.Pick{{RepositoryID: "web", BaseRef: "missing"}}})
 	if broken.Ready || broken.Repos[0].Error != "missingBase" {
 		t.Fatalf("expected missing base: %+v", broken)

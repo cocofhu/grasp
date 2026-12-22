@@ -5,14 +5,13 @@ import (
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
-// text renders a catalog entry in the language of the Agent running sessionID.
+// MCP tool messages are always in English.
 func (h *Host) text(sessionID string, key prompts.Key, args prompts.Args) string {
-	return prompts.Text(h.ActiveLanguage(sessionID), key, args)
+	return prompts.Text(lang.EN, key, args)
 }
 
-// message renders err in the language of the Agent running sessionID.
 func (h *Host) message(sessionID string, err error) string {
-	return prompts.Message(h.ActiveLanguage(sessionID), err)
+	return prompts.Message(lang.EN, err)
 }
 
 func trunc(l lang.Tag, s string, max int) string {

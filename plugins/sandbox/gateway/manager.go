@@ -15,7 +15,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -130,13 +129,7 @@ type Spec struct {
 	// from the bound repositories. An empty catalog still owns transport: Git
 	// identity never comes from Env.
 	GitCredentials []hostingapi.GitCredential
-	// Language is the language of the Agent the sandbox serves; the runtime
-	// writes its own words for that Agent and its user in it.
-	Language lang.Tag
 }
-
-// EnvAgentLanguage tells the sandbox runtime the language of the current Agent.
-const EnvAgentLanguage = "GRASP_AGENT_LANGUAGE"
 
 // runtimeEnv is the environment common to provisioning and in-place switches.
 func (spec Spec) runtimeEnv() map[string]string {
@@ -147,7 +140,7 @@ func (spec Spec) runtimeEnv() map[string]string {
 		}
 		env[k] = v
 	}
-	env[EnvAgentLanguage] = string(lang.OrDefault(spec.Language))
+
 	return env
 }
 
@@ -158,6 +151,7 @@ const SSHInjectStagingDir = "/tmp/grasp-ssh-inject"
 // Sandbox identifies a live allocation. Its local endpoints carry session
 // and SSH streams over the authenticated Runtime connection.
 type Sandbox struct {
+	worktreeLease  *worktreeLease
 	runtimeBinding string
 	ID             string // gateway sandbox id (authoritative handle)
 	Image          string // gateway-reported image of the existing container
@@ -812,8 +806,8 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
-func (s *Sandbox) ACP(language lang.Tag) *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithLanguage(language)
+func (s *Sandbox) ACP() *ACPClient {
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password)
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}

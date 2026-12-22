@@ -41,6 +41,7 @@ Closing a chat during snapshot suspension records its old binding ID on the sand
 - `runtime`
 - `sandbox`
 - `tokenledger`
+- `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

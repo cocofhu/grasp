@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+	"syscall"
 
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -25,7 +25,6 @@ type sharedAgentDisk struct {
 //	<root>/agent.json    -- mcp / env / layout / meta
 type SharedAgentService struct {
 	root string
-	mu   sync.Mutex
 }
 
 // NewSharedAgentService builds the service. defaulting to the local data directory.
@@ -42,6 +41,11 @@ func (s *SharedAgentService) Root() string { return s.root }
 
 // Get returns the shared config. Missing files → empty valid config.
 func (s *SharedAgentService) Get() SharedAgentConfig {
+	unlock, err := lockProfile(s.root, syscall.LOCK_SH)
+	if err != nil {
+		return SharedAgentConfig{}
+	}
+	defer unlock()
 	cfg := s.readConfig()
 	layout := AgentLayout{}
 	if cfg.Layout != nil {
@@ -70,16 +74,16 @@ func (s *SharedAgentService) Get() SharedAgentConfig {
 
 // Save writes the shared config (full replace of workspace + agent.json).
 func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, err := lockProfile(s.root, syscall.LOCK_EX)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := envauth.RejectSecretEnvKeys(cfg.Env); err != nil {
 		return err
 	}
 	cfg.Env = envauth.ModelIndependentEnv(cfg.Env)
 	dir := s.root
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	layout := layoutWithDefaults(cfg.Layout)
 	disk := sharedAgentDisk{
 		MCP:    cfg.MCP,

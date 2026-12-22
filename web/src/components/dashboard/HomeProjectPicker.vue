@@ -7,7 +7,8 @@ import { useProjects } from '@/lib/conversation/useProjects'
 
 defineProps<{ disabled: boolean; counts: ReadonlyMap<string, number> }>()
 const { t } = useI18n()
-const { projects, home, selection, manager } = useProjects()
+const emit = defineEmits<{ select: [id: string] }>()
+const { projects, home, manager } = useProjects()
 
 function matches(query: string) {
   return projects.value.filter((project) => project.name.toLowerCase().includes(query))
@@ -26,7 +27,7 @@ function matches(query: string) {
     flat
   >
     <template #trigger>
-      <ProjectIcon />
+      <ProjectIcon :project-id="home?.id" :draft="home?.icon" />
       <span class="sr-only">{{ t('projects.location') }}</span>
     </template>
     <template #default="{ close, query }">
@@ -37,9 +38,9 @@ function matches(query: string) {
         role="option"
         data-picker-opt
         :aria-selected="home?.id === option.id"
-        @click="selection = option.id; close()"
+        @click="close(false); emit('select', option.id)"
       >
-        <ProjectIcon :size="17" />
+        <ProjectIcon :project-id="option.id" :draft="option.icon" :size="17" />
         <span class="min-w-0 flex-1 truncate" :title="option.name">{{ option.name }}</span>
         <span class="shrink-0 text-xs text-txt2">{{ t('projects.count', { count: counts.get(option.id) || 0 }) }}</span>
         <Icon name="check" :size="15" class="shrink-0 text-accent-2" :class="{ invisible: home?.id !== option.id }" />

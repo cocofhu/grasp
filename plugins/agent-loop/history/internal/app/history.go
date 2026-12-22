@@ -273,15 +273,15 @@ func conversationMessage(l lang.Tag, row transcript.Message) mcp.ConversationHis
 	for i := range images {
 		images[i].Data = ""
 	}
-	reply := replyOf(l, row.Events)
+	reply := replyOf(row.Events)
 	return mcp.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: conversationHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
 		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers(), SteerItems: reply.SteerItems()}
 }
 
 // replyOf folds a reply's persisted frames. A steer the turn joined has no
 // message row of its own; these frames are its only record.
-func replyOf(l lang.Tag, events []json.RawMessage) *gateway.Reply {
-	reply := gateway.NewReply(l)
+func replyOf(events []json.RawMessage) *gateway.Reply {
+	reply := gateway.NewReply()
 	for _, raw := range events {
 		reply.Add(raw)
 	}
@@ -415,7 +415,7 @@ func selectHistoryAttachments(rows []transcript.Message) []models.PromptImage {
 			break
 		}
 		images := slices.Clone(row.Images)
-		for _, steer := range replyOf(lang.EN, row.Events).SteerItems() {
+		for _, steer := range replyOf(row.Events).SteerItems() {
 			images = append(images, steer.Attachments...)
 		}
 		// Steers are in delivery order. Select the newest ones before applying
@@ -476,7 +476,7 @@ func ReadContextPreamble(reader transcript.Reader, l lang.Tag, sessionID, except
 			break
 		}
 		var part strings.Builder
-		reply := replyOf(l, row.Events)
+		reply := replyOf(row.Events)
 		content := historyExcerpt(l, strings.TrimSpace(conversationHistoryContent(l, row)), min(budget-200, 8000), OwnHistoryTool)
 		role := prompts.Text(l, prompts.ConversationRoleUser, nil)
 		if row.Role == models.ConversationMessageRoleAssistant {

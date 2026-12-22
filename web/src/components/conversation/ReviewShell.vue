@@ -143,6 +143,8 @@ async function onSidebarClick(e: MouseEvent) {
         </section>
       </template>
       <template v-if="$slots.leading" #leading><slot name="leading" /></template>
+      <template v-if="$slots['session-icon']" #session-icon><slot name="session-icon" /></template>
+      <template v-if="$slots['workspace-label']" #workspace-label><slot name="workspace-label" /></template>
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </ConversationWorkspace>
   </div>

@@ -5,11 +5,13 @@ import { api } from '@/lib/api/api'
 import type { Repository } from '@/lib/api/apiTypes'
 import type { Space, SpaceInput } from '@/lib/api/clients/projectsClient'
 import { conversationErrorText } from '@/lib/conversation/conversationErrors'
+import ProjectIdentity from '@/components/projects/ProjectIdentity.vue'
 import RepositoryDrawer from '@/components/conversation/RepositoryDrawer.vue'
 import Icon from '@/components/ui/Icon.vue'
 
 const { parent, repositoryId } = defineProps<{ parent?: Space; repositoryId?: string }>()
 const { t, te, locale } = useI18n()
+const identity = ref<InstanceType<typeof ProjectIdentity>>()
 const name = ref('')
 const branch = ref('')
 const repositoryNames = ref(new Map<string, string>())
@@ -27,7 +29,6 @@ const choices = computed(() => {
 })
 const input = computed<SpaceInput>(() => ({
   name: name.value.trim(),
-  parentId: parent?.id || '',
   ...(parent && branch.value.trim() && { branch: branch.value.trim() }),
   repos: selected.value.map((id) => ({
     repositoryId: id,
@@ -36,7 +37,7 @@ const input = computed<SpaceInput>(() => ({
   })),
 }))
 const valid = computed(
-  () => !!input.value.name && (!!parent || selected.value.every((id) => branches.value[id] !== undefined)),
+  () => !identity.value?.busy && !!input.value.name && (!!parent || selected.value.every((id) => branches.value[id] !== undefined)),
 )
 function register(repository: Repository) {
   repositoryNames.value.set(repository.id, repository.name)
@@ -60,12 +61,13 @@ function add(repository: Repository) {
   drawer.value = false
 }
 onMounted(load)
-defineExpose({ input, valid })
+defineExpose({ input, valid, identity })
 </script>
 
 <template>
   <div class="space-y-4 text-[13px] text-txt2">
-    <label class="block">
+    <ProjectIdentity v-if="!parent" ref="identity" v-model="name" />
+    <label v-else class="block">
       <span class="label">{{ t(parent ? 'projects.spaceName' : 'projects.projectName') }}</span>
       <input
         v-model="name"

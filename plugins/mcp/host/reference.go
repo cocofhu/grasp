@@ -26,7 +26,7 @@ func (h *Host) ResolveArtifactReference(sessionID, token, refID string) (string,
 	if !h.authorize(sessionID, token) {
 		return "", 0, ErrUnauthorized
 	}
-	l := h.ActiveLanguage(sessionID)
+	l := lang.EN
 	reader, ok := h.referenceReader().(interface {
 		ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error)
 	})
@@ -56,7 +56,7 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 	}
 	reader := h.referenceReader()
 	if reader == nil {
-		return "read_reference failed: " + prompts.Text(h.ActiveLanguage(sessionID), prompts.ToolReferenceUnavailable, nil), true
+		return "read_reference failed: " + prompts.Text(lang.EN, prompts.ToolReferenceUnavailable, nil), true
 	}
 	for key := range args {
 		if key != string(historyArgRef) && key != string(historyArgView) && key != string(historyArgCursor) && key != string(historyArgLimit) {
@@ -68,7 +68,7 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 		return "read_reference failed: ref is required", true
 	}
 	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
-		Language: h.ActiveLanguage(sessionID)}
+		Language: lang.EN}
 	if req.View == models.ConversationHistoryViewUnset {
 		req.View = models.ConversationHistoryViewSummary
 	}

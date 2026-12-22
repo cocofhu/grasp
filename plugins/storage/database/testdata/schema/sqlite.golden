@@ -155,6 +155,16 @@ table "chat_stream_frames"
   primary key ("session_id", "cursor", "tenant_id")
   index "sqlite_autoindex_chat_stream_frames_1" ("session_id", "cursor", "tenant_id") unique=true
 
+table "conversation_attachments"
+  column "ref" type="TEXT" nullable=true default=none
+  column "retired" type="numeric" nullable=false default="false"
+  column "session_id" type="TEXT" nullable=true default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  primary key ("ref", "session_id", "tenant_id")
+  index "idx_conversation_attachments_retired" ("retired") unique=false
+  index "idx_conversation_attachments_session_id" ("session_id") unique=false
+  index "sqlite_autoindex_conversation_attachments_1" ("ref", "session_id", "tenant_id") unique=true
+
 table "conversation_creation_keys"
   column "digest" type="TEXT" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
@@ -174,29 +184,31 @@ table "conversation_messages"
   column "execution" type="TEXT" nullable=true default=none
   column "files" type="TEXT" nullable=true default=none
   column "forms" type="TEXT" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
+  column "id" type="TEXT" nullable=false default=none
   column "images" type="TEXT" nullable=true default=none
   column "message_references" type="TEXT" nullable=true default=none
   column "questions" type="TEXT" nullable=true default=none
   column "role" type="TEXT" nullable=true default=none
+  column "sequence" type="INTEGER" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
   column "status" type="TEXT" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
   column "turn_id" type="TEXT" nullable=true default=none
   column "usage" type="TEXT" nullable=true default=none
   column "usage_by_model" type="TEXT" nullable=true default=none
-  primary key ("id", "tenant_id")
+  primary key ("sequence")
   index "idx_conversation_messages_session_id" ("session_id") unique=false
   index "idx_conversation_messages_turn_id" ("turn_id") unique=false
-  index "sqlite_autoindex_conversation_messages_1" ("id", "tenant_id") unique=true
+  index "uidx_message_id" ("id", "tenant_id") unique=true
 
 table "conversations"
-  column "agent_language" type="TEXT" nullable=true default=none
   column "agent_name" type="TEXT" nullable=true default=none
   column "applied_configuration_id" type="TEXT" nullable=true default=none
   column "applied_model_id" type="TEXT" nullable=true default=none
   column "applied_reasoning_effort" type="TEXT" nullable=true default=none
   column "applied_service_tier" type="TEXT" nullable=true default=none
+  column "avatar_color" type="TEXT" nullable=false default="\"blue\""
+  column "avatar_shape" type="TEXT" nullable=false default="\"circle\""
   column "chat_id" type="TEXT" nullable=true default=none
   column "chat_version" type="INTEGER" nullable=false default="0"
   column "closed_at" type="datetime" nullable=true default=none
@@ -225,6 +237,7 @@ table "conversations"
   column "source_session_id" type="TEXT" nullable=true default=none
   column "space_id" type="TEXT" nullable=false default=none
   column "status" type="TEXT" nullable=true default=none
+  column "task_id" type="TEXT" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
   column "title" type="TEXT" nullable=true default=none
   column "tool_token" type="TEXT" nullable=true default=none
@@ -232,12 +245,14 @@ table "conversations"
   column "user_id" type="TEXT" nullable=true default=none
   column "work_dir" type="TEXT" nullable=true default=none
   column "workspace_deleted" type="numeric" nullable=false default="false"
+  column "workspace_kind" type="TEXT" nullable=true default=none
   primary key ("id", "tenant_id")
   index "idx_conversations_agent_name" ("agent_name") unique=false
   index "idx_conversations_project_id" ("project_id") unique=false
   index "idx_conversations_sandbox_id" ("sandbox_id") unique=false
   index "idx_conversations_space_id" ("space_id") unique=false
   index "idx_conversations_status" ("status") unique=false
+  index "idx_conversations_task_id" ("task_id") unique=false
   index "idx_conversations_user_id" ("user_id") unique=false
   index "sqlite_autoindex_conversations_1" ("id", "tenant_id") unique=true
 
@@ -390,6 +405,7 @@ table "projects"
   column "default_space_id" type="TEXT" nullable=false default=none
   column "digest" type="TEXT" nullable=false default=none
   column "git_catalog_until" type="INTEGER" nullable=false default="0"
+  column "icon" type="TEXT" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=false default=none
   column "owner" type="TEXT" nullable=false default=none
@@ -502,10 +518,9 @@ table "task_spaces"
   column "created_at" type="datetime" nullable=true default=none
   column "deleted_at" type="datetime" nullable=true default=none
   column "digest" type="TEXT" nullable=false default=none
-  column "hidden" type="numeric" nullable=false default="false"
   column "id" type="TEXT" nullable=true default=none
+  column "kind" type="TEXT" nullable=false default=none
   column "name" type="TEXT" nullable=false default=none
-  column "parent_id" type="TEXT" nullable=false default=none
   column "project_id" type="TEXT" nullable=false default=none
   column "queued_scripts" type="TEXT" nullable=true default=none
   column "ready" type="numeric" nullable=false default=none
@@ -513,8 +528,11 @@ table "task_spaces"
   column "repos" type="TEXT" nullable=false default=none
   column "request_id" type="TEXT" nullable=false default=none
   column "revision" type="INTEGER" nullable=false default=none
+  column "source_space_id" type="TEXT" nullable=false default=none
+  column "task_id" type="TEXT" nullable=false default=none
   column "updated_at" type="datetime" nullable=true default=none
   primary key ("id")
+  index "idx_task_spaces_task_id" ("task_id") unique=false
   index "space_request" ("project_id", "request_id") unique=true
   index "sqlite_autoindex_task_spaces_1" ("id") unique=true
 

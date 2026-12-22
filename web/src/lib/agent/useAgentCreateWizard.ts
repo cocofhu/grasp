@@ -4,14 +4,13 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type Agent, type ModelConfiguration } from '@/lib/api/api'
 import { WIZARD_STEPS, applyAcpBackend, assembleCreatePayload, buildReviewSummary, freshDraft, hasPathDeps, validateBasics, type WizardBackendId, type WizardDraft, type WizardStepId } from './agentCreateWizard'
-import { locale } from '@/lib/shared/locale'
 import { useRoutingCopy } from './modelRouting'
 export interface AgentCreateWizardProps { open: boolean; existingNames: string[] }
 export type AgentCreateWizardEmit = { (e: 'close'): void; (e: 'created', agent: Agent): void }
 export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentCreateWizardEmit) {
   const { t } = useI18n()
   const c = useRoutingCopy()
-  const draft = ref<WizardDraft>(freshDraft(locale.value))
+  const draft = ref<WizardDraft>(freshDraft())
   const nameError = ref(''); const creating = ref(false); const createError = ref('')
   const pendingAcp = ref<WizardBackendId | null>(null); const showAcpConfirm = ref(false); const stepAnimKey = ref(0)
   const modelConfigurations = ref<ModelConfiguration[]>([])
@@ -31,7 +30,7 @@ export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentC
   onMounted(loadOptions)
   ensureModelCatalogEvents()
   watch(modelCatalogRevision, loadOptions)
-  watch(() => props.open, (open) => { if (open) { draft.value = freshDraft(locale.value); nameError.value = ''; createError.value = ''; creating.value = false; pendingAcp.value = null; showAcpConfirm.value = false; stepAnimKey.value++; void loadOptions(); void nextTick(() => document.getElementById('wiz-name-input')?.focus()) } })
+  watch(() => props.open, (open) => { if (open) { draft.value = freshDraft(); nameError.value = ''; createError.value = ''; creating.value = false; pendingAcp.value = null; showAcpConfirm.value = false; stepAnimKey.value++; void loadOptions(); void nextTick(() => document.getElementById('wiz-name-input')?.focus()) } })
   function close() { if (!creating.value) emit('close') }
   function markConfigured(step: WizardStepId) { delete draft.value.skipped[step] }
   function selectAcp(id: WizardBackendId) {

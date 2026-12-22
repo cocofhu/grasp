@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -23,6 +24,8 @@ func (s *Records) CreateSession(row *api.Session) error {
 // CreateSessionWithKey commits a fresh identity and its idempotency key together.
 func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api.Session) error {
 	db := s.db.For(ctx).WithContext(ctx)
+	avatar := sessionavatar.Random()
+	row.AvatarShape, row.AvatarColor = avatar.Shape, avatar.Color
 	if key == "" {
 		return db.Create((*conversationschema.Conversation)(row)).Error
 	}
@@ -67,8 +70,19 @@ func (s *Records) CreationSessionID(ctx context.Context, key string) (string, er
 	return *row.SessionID, nil
 }
 
-func (s *Records) UpdateTitle(id, title string) error {
-	return s.connection().Model(&conversationschema.Conversation{}).Where("id = ? AND workspace_deleted = ?", id, false).Update("title", title).Error
+// UpdatePresentation writes only changed fields. A simultaneous title edit
+// cannot undo an avatar change, and an avatar edit never restores an old title.
+func (s *Records) UpdatePresentation(ctx context.Context, id, user string, patch api.SessionPatch) error {
+	changes := make(map[string]any, 3)
+	if patch.Title != nil {
+		changes["title"] = *patch.Title
+	}
+	if patch.Avatar != nil {
+		changes["avatar_shape"] = patch.Avatar.Shape
+		changes["avatar_color"] = patch.Avatar.Color
+	}
+	return s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
+		Where("id = ? AND user_id = ? AND workspace_deleted = ?", id, user, false).Updates(changes).Error
 }
 
 // DeleteSessionRows keeps the key reserved and rolls back all deletions if
@@ -99,6 +113,9 @@ func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, delet
 		return apperr.New(http.StatusConflict, apperr.RequestConflict, "session changed during deletion", nil)
 	}
 	if err := tx.Model(&conversationschema.ConversationCreationKey{}).Where("session_id = ?", id).Update("session_id", nil).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ?", id).Update("retired", true).Error; err != nil {
 		return err
 	}
 	if err := tx.Delete(&conversationschema.ConversationMessage{}, "session_id = ?", id).Error; err != nil {

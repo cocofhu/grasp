@@ -39,7 +39,7 @@ type firstTurnQueue interface {
 type publication func(context.Context, string, projectapi.Location, func(context.Context) error) error
 
 // Executor has access only to the operations needed to authorize and create
-// a child workspace or deliver a single explicit handoff.
+// a project workspace or deliver a single explicit handoff.
 type Executor struct {
 	Records records
 	Agents  interface {
@@ -53,26 +53,32 @@ type Executor struct {
 	Notify   func(string)
 }
 
-// Only the source session can supply the owner, project and parent directory.
+// Only the source session can supply the owner, project and repository selection.
 type workspaceFields struct {
 	Name   string            `json:"name"`
 	Branch string            `json:"branch,omitempty"`
 	Repos  []projectapi.Pick `json:"repos"`
 }
 
+type toolInput struct {
+	handoffInput
+	Create *workspaceFields
+}
+
 type handoffInput struct {
-	RequestID string           `json:"requestId,omitempty"`
-	AgentName string           `json:"agentName"`
-	Prompt    string           `json:"prompt"`
-	SpaceID   string           `json:"spaceId,omitempty"`
-	Workspace *workspaceFields `json:"workspace,omitempty"`
+	RequestID     string               `json:"requestId,omitempty"`
+	AgentName     string               `json:"agentName"`
+	Prompt        string               `json:"prompt"`
+	WorkspaceMode models.WorkspaceMode `json:"workspaceMode"`
 }
 
 // Result identifies the checkout and, after admission, its target session.
 type Result struct {
-	SpaceID         string `json:"spaceId"`
-	Ready           bool   `json:"ready"`
-	TargetSessionID string `json:"targetSessionId,omitempty"`
+	TaskID          string               `json:"taskId"`
+	WorkspaceKind   models.WorkspaceKind `json:"workspaceKind"`
+	SpaceID         string               `json:"spaceId"`
+	Ready           bool                 `json:"ready"`
+	TargetSessionID string               `json:"targetSessionId,omitempty"`
 }
 
 func invalidWorkspaceTool() error {
@@ -95,8 +101,8 @@ func (s Executor) toolSource(id, token string, kind models.WorkspaceToolKind, cr
 	return source, nil
 }
 
-func decodeWorkspaceTool(kind models.WorkspaceToolKind, args map[string]any) (handoffInput, error) {
-	var in handoffInput
+func decodeWorkspaceTool(kind models.WorkspaceToolKind, args map[string]any) (toolInput, error) {
+	var in toolInput
 	data, err := json.Marshal(args)
 	if err != nil {
 		return in, invalidWorkspaceTool()
@@ -112,17 +118,22 @@ func decodeWorkspaceTool(kind models.WorkspaceToolKind, args map[string]any) (ha
 		if decoder.Decode(&create) != nil {
 			return in, invalidWorkspaceTool()
 		}
-		in.RequestID, in.Workspace = create.RequestID, &create.workspaceFields
+		in.RequestID, in.Create = create.RequestID, &create.workspaceFields
 	case models.WorkspaceToolHandoff:
-		if decoder.Decode(&in) != nil || strings.TrimSpace(in.AgentName) == "" ||
+		if decoder.Decode(&in.handoffInput) != nil || strings.TrimSpace(in.AgentName) == "" ||
 			strings.TrimSpace(in.Prompt) == "" || utf8.RuneCountInString(in.Prompt) > models.HandoffPromptLimit ||
-			chatcmd.Parse(in.Prompt).Name != "" || (in.Workspace != nil && in.SpaceID != "") {
+			chatcmd.Parse(in.Prompt).Name != "" {
+			return in, invalidWorkspaceTool()
+		}
+		if _, present := args["workspaceMode"]; !present {
+			in.WorkspaceMode = models.WorkspaceInherit
+		} else if in.WorkspaceMode != models.WorkspaceInherit && in.WorkspaceMode != models.WorkspaceIsolate {
 			return in, invalidWorkspaceTool()
 		}
 	default:
 		return in, invalidWorkspaceTool()
 	}
-	if (in.Workspace != nil && strings.TrimSpace(in.Workspace.Name) == "") ||
+	if (in.Create != nil && strings.TrimSpace(in.Create.Name) == "") ||
 		len(in.RequestID) > 128 || (in.RequestID != "" && strings.TrimSpace(in.RequestID) == "") {
 		return in, invalidWorkspaceTool()
 	}
@@ -137,7 +148,7 @@ func (s Executor) Execute(ctx context.Context, id, token, name string, args map[
 	if err != nil {
 		return "", err
 	}
-	source, err := s.toolSource(id, token, kind, in.Workspace != nil)
+	source, err := s.toolSource(id, token, kind, in.Create != nil || in.WorkspaceMode == models.WorkspaceIsolate)
 	if err != nil {
 		return "", err
 	}
@@ -163,17 +174,17 @@ func (s Executor) Execute(ctx context.Context, id, token, name string, args map[
 	return string(out), err
 }
 
-func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, kind models.WorkspaceToolKind, in handoffInput, request, digest string) (Result, error) {
+func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, kind models.WorkspaceToolKind, in toolInput, request, digest string) (Result, error) {
 	creationID := "handoff/" + request
-	result := Result{SpaceID: in.SpaceID, Ready: true}
-	if result.SpaceID == "" {
-		result.SpaceID = source.SpaceID
-	}
-	if in.Workspace != nil {
-		input := projectapi.SpaceInput{
-			RequestID: request, ParentID: source.SpaceID, Name: in.Workspace.Name, Branch: in.Workspace.Branch, Repos: in.Workspace.Repos,
-		}
-		if kind == models.WorkspaceToolHandoff {
+	result := Result{TaskID: source.TaskID, WorkspaceKind: source.WorkspaceKind, SpaceID: source.SpaceID, Ready: true}
+	isolated := in.WorkspaceMode == models.WorkspaceIsolate
+	if in.Create != nil || isolated {
+		input := projectapi.SpaceInput{RequestID: request, SourceSpaceID: source.SpaceID}
+		if create := in.Create; create != nil {
+			input.Name, input.Branch, input.Repos = create.Name, create.Branch, create.Repos
+		} else {
+			input.Isolated = true
+			input.Name = in.AgentName
 			// Check an earlier admission before a changed request can create
 			// another checkout or an old replay can recreate a removed one.
 			key, err := conversationops.CreationKey(source.UserID, creationID)
@@ -185,7 +196,7 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 				return Result{}, err
 			}
 			if existing != nil {
-				return Result{SpaceID: existing.SpaceID, Ready: true, TargetSessionID: existing.ID}, nil
+				return Result{TaskID: existing.TaskID, WorkspaceKind: existing.WorkspaceKind, SpaceID: existing.SpaceID, Ready: true, TargetSessionID: existing.ID}, nil
 			}
 			if _, ok := s.Agents.Get(in.AgentName); !ok {
 				return Result{}, apperr.NewAgentNotFound(in.AgentName)
@@ -199,12 +210,13 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 		if err != nil {
 			return Result{}, err
 		}
+		result.TaskID, result.WorkspaceKind = space.TaskID, space.Kind
 		result.SpaceID, result.Ready = space.ID, space.Ready
 		if kind == models.WorkspaceToolCreate || !space.Ready {
 			return result, nil
 		}
 	}
-	first := &Task{source: source, create: in.Workspace != nil}
+	first := &Task{source: source, create: isolated}
 	first.turn.ClientMessageID, first.turn.Text = request, in.Prompt
 	turnDigest, err := conversationops.ContentDigest(opsapi.TurnInput{ClientMessageID: request, Text: in.Prompt})
 	if err != nil {

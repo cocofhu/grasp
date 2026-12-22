@@ -25,7 +25,7 @@ type ConversationSubmitInput = components['schemas']['ConversationSubmitInput']
 type ConversationSubmitWaiting = components['schemas']['ConversationSubmitWaiting']
 type ConversationModelInput = components['schemas']['ConversationModelInput']
 type ConversationCreateInput = operations['createConversation']['requestBody']['content']['application/json']
-type ConversationRenameInput = operations['renameConversation']['requestBody']['content']['application/json']
+type ConversationUpdateInput = operations['updateConversation']['requestBody']['content']['application/json']
 type ConversationDeleteResult = operations['deleteConversation']['responses'][200]['content']['application/json']
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
@@ -102,8 +102,8 @@ export const conversationClient = {
     req<ConversationTaskInfo>(`/conversations/${enc(id)}/task-info`, { signal }),
   conversationEmbedTicket: (id: string) =>
     req<EmbedTicket>(`/conversations/${enc(id)}/embed-ticket`, { method: 'POST' }),
-  renameConversation: (id: string, title: string) =>
-    req<Conversation>(`/conversations/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ title } satisfies ConversationRenameInput) }),
+  updateConversation: (id: string, body: ConversationUpdateInput) =>
+    req<components['schemas']['ConversationRecord']>(`/conversations/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteConversation: (id: string) =>
     req<ConversationDeleteResult>(`/conversations/${enc(id)}`, { method: 'DELETE' }),
   closeConversation: (id: string) =>

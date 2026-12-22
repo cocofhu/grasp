@@ -198,7 +198,6 @@
           "path": "AGENTS.md"
         }
       ],
-      "language": "en",
       "layout": {
         "configRoot": "/root/.config/opencode",
         "workspaceDir": "/root/workspace"
@@ -212,11 +211,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "agent_language_invalid",
-      "message": "unsupported language \"fr\" (expected zh-CN or en)",
-      "params": {
-        "language": "fr"
-      }
+      "code": "agent_backend_invalid",
+      "message": "invalid acpBackend"
     }
   },
   "restore": {
@@ -233,7 +229,6 @@
             "path": "AGENTS.md"
           }
         ],
-        "language": "en",
         "layout": {
           "configRoot": "/root/.config/opencode",
           "workspaceDir": "/root/workspace"
@@ -280,7 +275,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "language": "en",
       "status": "saved"
     }
   }

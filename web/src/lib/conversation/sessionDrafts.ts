@@ -5,6 +5,8 @@ import type { ClarifyImage, ReactAnnotation } from '@/lib/shared/types'
 import type { ReferenceToken } from './referenceTokens'
 import { useAuth } from '@/lib/composables/useAuth'
 
+import { resetWorkspaceChoices } from './workspaceChoice'
+
 export interface Draft {
   text: string
   tokens: ReferenceToken[]
@@ -24,12 +26,13 @@ export interface Delivery {
 // the original draft even after a navigation.
 export const drafts = shallowReactive(new Map<string, Draft>())
 export const deliveries = ref(new Map<string, Delivery[]>())
-// The home composer can unmount while either POST is still in flight.
+// The home composer can unmount while workspace creation, chat creation or delivery is in flight.
 // A restored draft retains this ID only until its next edit.
 export interface HomeSubmission {
   id: string
   snapshot: Draft
   pending: boolean
+  workspace?: { name: string; requestId: string }
   attempt?: { body: ConversationCreateBody; modelRoute: string }
   error?: string
 }
@@ -39,6 +42,7 @@ export function discardDrafts() {
   epoch++
   drafts.clear()
   homeSubmissions.clear()
+  resetWorkspaceChoices()
   deliveries.value.clear()
 }
 const { user } = useAuth()

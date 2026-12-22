@@ -19,7 +19,6 @@ const (
 	AgentJSONDuplicate             Code = "agent_json_duplicate"
 	AgentJSONInvalid               Code = "agent_json_invalid"
 	AgentJSONMissing               Code = "agent_json_missing"
-	AgentLanguageInvalid           Code = "agent_language_invalid"
 	AgentModelConfigurationInvalid Code = "agent_model_configuration_invalid"
 	AgentNameInvalid               Code = "agent_name_invalid"
 	AgentNameTaken                 Code = "agent_name_taken"
@@ -287,7 +286,6 @@ var codes = []Code{
 	AgentJSONDuplicate,
 	AgentJSONInvalid,
 	AgentJSONMissing,
-	AgentLanguageInvalid,
 	AgentModelConfigurationInvalid,
 	AgentNameInvalid,
 	AgentNameTaken,

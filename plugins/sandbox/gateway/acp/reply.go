@@ -3,7 +3,6 @@ package acp
 import (
 	"encoding/json"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -14,10 +13,9 @@ type Reply struct {
 	r ChatResult
 }
 
-// NewReply folds frames writing the platform's own words (such as a steer's
-// attachment line) in language l; the zero Reply writes Chinese.
-func NewReply(l lang.Tag) *Reply {
-	return &Reply{r: ChatResult{language: l}}
+// NewReply creates an empty transcript accumulator.
+func NewReply() *Reply {
+	return &Reply{}
 }
 
 // ReplyTool holds a transcript tool call with redacted, truncated text output.
@@ -56,10 +54,9 @@ func (p *Reply) Tools() []ReplyTool {
 	return out
 }
 
-// AggregateFrames folds raw event frames into AcpEvents, writing the
-// platform's own words in language l.
-func AggregateFrames(l lang.Tag, frames []json.RawMessage) []models.AcpEvent {
-	result := &ChatResult{language: l}
+// AggregateFrames folds raw event frames into AcpEvents.
+func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
+	result := &ChatResult{}
 	for _, frame := range frames {
 		dispatchFrame(frame, result)
 	}

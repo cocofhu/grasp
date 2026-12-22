@@ -130,7 +130,6 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 		defer cancel()
 	}
 	v := ConversationView{Session: *row, ReasoningEfforts: []string{}, ServiceTiers: s.selection.ServiceTiers(row)}
-	v.AgentLanguage = string(row.Language())
 	s.populateAgentView(ctx, &v, live)
 	v.Busy, v.Waiting = depth.Busy, depth.Waiting
 	if s.sbx == nil || row.WorkspaceDeleted {

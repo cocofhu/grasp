@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -35,13 +34,6 @@ func (s *Service) GitCredentialResolver() envauth.GitCredentialFunc {
 
 func (s *Service) RepositoryCommitLookup() envauth.RepositoryLookup {
 	return s.repository
-}
-
-func (s *Service) TakeSandboxAsks(sessionID string) ([]models.ReactQuestion, []models.ReactForm) {
-	if s.tools == nil {
-		return nil, nil
-	}
-	return s.tools.TakePendingQuestions(sessionID), s.tools.TakePendingForms(sessionID)
 }
 
 func (s *Service) SetConversationBusyLookup(lookup func(uint) bool) {

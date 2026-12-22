@@ -59,15 +59,17 @@ func (s *Store) CheckRepositoryRemoval(ctx context.Context, repositoryID, user s
 }
 
 func locationName(spaces map[string]TaskSpace, space TaskSpace) string {
-	parts := []string{space.Name}
-	for space.ParentID != "" && len(parts) < len(spaces) {
-		parent, ok := spaces[space.ParentID]
-		if !ok || parent.ProjectID != space.ProjectID {
-			break
+	var project, task string
+	for _, other := range spaces {
+		if other.ProjectID != space.ProjectID || other.ID == space.ID {
+			continue
 		}
-		space = parent
-		parts = append(parts, space.Name)
+		if other.RequestID == DefaultRequest {
+			project = other.Name
+		} else if other.TaskID == space.TaskID && other.SourceSpaceID == "" {
+			task = other.Name
+		}
 	}
-	slices.Reverse(parts)
-	return strings.Join(parts, " / ")
+	parts := []string{project, task, space.Name}
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " / ")
 }

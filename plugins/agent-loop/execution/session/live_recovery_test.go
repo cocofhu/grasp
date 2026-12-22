@@ -24,7 +24,6 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -279,7 +278,7 @@ func TestRouteChangedBeforeAdmissionIsResolvedAgain(t *testing.T) {
 
 func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 	seeded := make(chan struct{})
-	var host *mcp.Host
+	var peer *Service
 	var srcID string
 	var opID atomic.Value
 	var observers atomic.Int32
@@ -290,8 +289,9 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		host.SetPendingQuestions(srcID, []models.ReactQuestion{{ID: "q1", Prompt: "Which one?"}})
-		host.SetPendingForms(srcID, []models.ReactForm{{Fields: []models.ReactFormField{{Name: "url", Label: "URL"}}}})
+		if err := peer.StoreInteraction(srcID, []models.ReactQuestion{{ID: "q1", Prompt: "Which one?"}}, []models.ReactForm{{Fields: []models.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
+			t.Error(err)
+		}
 		opID.Store(turn.OpID)
 	}, true, map[string]any{"type": "prompt_begin"})
 	defer original.Close()
@@ -318,8 +318,8 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 		_, _, _ = conn.ReadMessage()
 	}))
 	defer bridge.Close()
-	s, _, _, _, h := newConversationFixtureWithHost(t, bridge.Listener.Addr().(*net.TCPAddr).Port, 3)
-	host = h
+	s, _, _, _, _ := newConversationFixtureWithHost(t, bridge.Listener.Addr().(*net.TCPAddr).Port, 3)
+	peer, _ = newSiblingController(t, s)
 	view, err := s.Create(t.Context(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)

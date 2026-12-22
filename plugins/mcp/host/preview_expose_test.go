@@ -57,7 +57,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 	h.SetPreviewExposePolicy(pol)
 	tok := grantScope(h, "r1")
-	h.SetActiveSession("r1", capsPreview, "")
+	h.SetActiveSession("r1", capsPreview)
 
 	// 1. First set_preview mints a 32-hex subdomain key.
 	resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"App"}}}`)
@@ -247,7 +247,7 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("savePreviewPort must degrade instead of failing: %v", err)
 	}
-	if reg.PublicURL != "" || !strings.Contains(reg.Note, "降级") {
+	if reg.PublicURL != "" || !strings.Contains(reg.Note, "only the remote desktop preview") {
 		t.Fatalf("expected degraded registration with note, got %+v", reg)
 	}
 	p := activePreviewOrFail(t, h, "r1")

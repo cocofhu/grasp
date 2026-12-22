@@ -3,6 +3,17 @@
 /* Loading rotates its inner group only, including when wrapped by AppSpinner. */
 .app-icon.app-spinner, .app-icon.animate-spin, .app-icon.icon-spinner { animation: none; }
 
+/* Task and workspace controls. The passive sidebar glyphs opt out. */
+.app-icon[data-icon="task"][data-icon-motion="once"] path:last-child,
+.app-icon[data-icon="task-list"][data-icon-motion="once"] path,
+.app-icon[data-icon="workspace-isolated"][data-icon-motion="once"] circle:first-of-type {
+  animation: iconMotion_taskLift 350ms ease-out
+}
+@keyframes iconMotion_taskLift {
+  0%, 100% { transform: translateY(0) }
+  45% { transform: translateY(-1px) }
+}
+
 /* Attachment glyphs keep the page outline fixed. */
 /* icon: file-audio */
 .app-icon[data-icon="file-audio"][data-icon-motion="once"] .file-note{animation:iconMotion_fileAudio_note 1050ms ease-in-out 1}

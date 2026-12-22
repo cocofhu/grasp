@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -173,15 +172,15 @@ func (h *Handlers) doctorScope(sessionID string) (string, bool, bool) {
 // WithDoctorSessions gives live local diagnostics only the two artifact
 // operations they exercise. Scope authentication still checks each token.
 func (h *Handlers) WithDoctorSessions(next mcp.SessionSource) mcp.SessionSource {
-	return func(id string) (*models.AgentCapabilities, lang.Tag, bool) {
+	return func(id string) (*models.AgentCapabilities, bool) {
 		_, live, owned := h.doctorScope(id)
 		if !owned {
 			return next(id)
 		}
 		if !live {
-			return nil, lang.Default, false
+			return nil, false
 		}
-		return &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, lang.Default, true
+		return &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, true
 	}
 }
 

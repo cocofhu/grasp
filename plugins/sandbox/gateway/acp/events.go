@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 )
 
@@ -40,7 +39,6 @@ type Liveness struct {
 //   - Commands:  latest available_commands_update list
 type ChatResult struct {
 	// language is the language the record writes the platform's own words in.
-	language lang.Tag
 
 	Narration string        `json:"narration,omitempty"`
 	Thought   string        `json:"thought,omitempty"`

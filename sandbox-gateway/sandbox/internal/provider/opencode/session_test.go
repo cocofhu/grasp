@@ -381,7 +381,7 @@ func TestUnconfirmedAbortStopsTheServer(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("server kept running after ignoring the abort")
 	}
-	if msg, _ := s.ExitInfo(); !strings.Contains(msg, "OpenCode serve 已退出") {
+	if msg, _ := s.ExitInfo(); !strings.Contains(msg, "OpenCode serve exited") {
 		t.Fatalf("exit banner %q", msg)
 	}
 }
@@ -431,7 +431,7 @@ func TestTurnWaitsForBusySubagents(t *testing.T) {
 		t.Fatalf("turn: %+v %v", res, err)
 	}
 	calls, updates := rec.updates("tool_call"), rec.updates("tool_call_update")
-	if len(calls) != 1 || calls[0]["title"] != "等待 1 个子 Agent 完成" || len(updates) != 1 || updates[0]["status"] != "completed" {
+	if len(calls) != 1 || calls[0]["title"] != "Waiting for 1 sub-Agents to finish" || len(updates) != 1 || updates[0]["status"] != "completed" {
 		t.Fatalf("subagent wait: %v %v", calls, updates)
 	}
 }
@@ -445,7 +445,7 @@ func TestAnUnreadableSubagentStateIsAskedAgain(t *testing.T) {
 		t.Fatalf("turn: %+v %v", res, err)
 	}
 	calls, updates := rec.updates("tool_call"), rec.updates("tool_call_update")
-	if len(calls) != 1 || calls[0]["title"] != "等待子 Agent 完成" || len(updates) != 1 || updates[0]["status"] != "completed" {
+	if len(calls) != 1 || calls[0]["title"] != "Waiting for sub-Agents to finish" || len(updates) != 1 || updates[0]["status"] != "completed" {
 		t.Fatalf("subagent wait: %v %v", calls, updates)
 	}
 }
@@ -458,7 +458,7 @@ func TestTurnWaitsForABackgroundSubagentThatHasNotStarted(t *testing.T) {
 	if err != nil || res.StopReason != "end_turn" {
 		t.Fatalf("turn: %+v %v", res, err)
 	}
-	if calls := rec.updates("tool_call"); len(calls) != 1 || calls[0]["title"] != "等待 1 个子 Agent 完成" {
+	if calls := rec.updates("tool_call"); len(calls) != 1 || calls[0]["title"] != "Waiting for 1 sub-Agents to finish" {
 		t.Fatalf("the turn ended before its background subagent ran: %v", calls)
 	}
 }
@@ -504,7 +504,7 @@ func TestStartupFailureReportsTheServerOutput(t *testing.T) {
 	}
 	s := newSession(srv, provider.OpenOptions{Cwd: dir}, nil, nil, nil)
 	err = s.handshake(promptCtx(t), "")
-	if err == nil || !strings.Contains(err.Error(), "bad config") || !strings.Contains(err.Error(), "退出码=3") {
+	if err == nil || !strings.Contains(err.Error(), "bad config") || !strings.Contains(err.Error(), "exit code 3") {
 		t.Fatalf("startup failure: %v", err)
 	}
 }

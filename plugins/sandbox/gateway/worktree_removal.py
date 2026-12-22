@@ -155,6 +155,9 @@ def _remove_locked(data, plan):
             for path in (staging, parent):
                 if path.exists():
                     directory(path).rmdir()
+            receipts = parent.parent / ".snapshots"
+            if receipts.exists():
+                (directory(receipts) / parent.name).unlink(missing_ok=True)
     except Exception:
         # Never overwrite a concurrently recreated path. If a move back
         # fails, leave the worktree in .removing for recovery or retry.

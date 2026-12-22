@@ -28,8 +28,8 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
-	h.SetActiveSession("current", capsHistory, "")
-	if text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "不可用") {
+	h.SetActiveSession("current", capsHistory)
+	if text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "unavailable") {
 		t.Fatalf("missing reader must fail: %s", text)
 	}
 	f := &referenceFake{}
@@ -76,7 +76,7 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
-	h.SetActiveSession("current", capsHistory, "")
+	h.SetActiveSession("current", capsHistory)
 	listed := func() bool {
 		for _, tool := range h.listedTools("current") {
 			if tool["name"] == "read_reference" {
@@ -93,7 +93,7 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
-	h.SetActiveSession("current", nil, "")
+	h.SetActiveSession("current", nil)
 	if listed() {
 		t.Fatal("revoked access")
 	}
@@ -108,13 +108,13 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	}
 }
 
-func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
+func TestHistoryToolsUseEnglish(t *testing.T) {
 	h := NewHost(&memStore{})
 	sessionID := conversationwire.IDPrefix + "en"
 	token := grantScope(h, sessionID)
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)
-	h.SetActiveSession(sessionID, capsHistory, lang.EN)
+	h.SetActiveSession(sessionID, capsHistory)
 	if _, failed := h.runTool(sessionID, token, "get_history", nil); failed || f.req.Language != lang.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
@@ -141,7 +141,7 @@ func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 	for _, id := range []string{"bound", "unbound"} {
 		token := grantScope(h, id)
 		if id == "bound" {
-			h.SetActiveSession(id, capsHistory, lang.EN)
+			h.SetActiveSession(id, capsHistory)
 		}
 		listed := false
 		for _, tool := range h.listedTools(id) {

@@ -53,7 +53,6 @@ type conversationResidentWorkspace interface {
 
 type conversationResidentChat interface {
 	MarkModelActivity(uint)
-	TakeSandboxAsks(string) ([]models.ReactQuestion, []models.ReactForm)
 }
 
 type conversationResidentModel interface {

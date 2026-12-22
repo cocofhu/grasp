@@ -3,7 +3,6 @@ package api
 
 import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
@@ -17,8 +16,6 @@ type Agent struct {
 	// AcpBackend selects the ACP bridge (cursor | claude_code | codebuddy | trae | opencode | codex | deepseek_harness | kimi_code).
 	// Required on save.
 	AcpBackend clicatalog.Backend `json:"acpBackend"`
-	// Language describes the Agent's workspace and sets its conversation language.
-	Language string `json:"language,omitempty"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
 	Files []AgentFile `json:"files"`
 	// MCP lists the MCP servers wired into the sandbox for this agent.
@@ -124,10 +121,4 @@ type ImportInstallationAgentsResult struct {
 	Created     []string          `json:"created,omitempty"`
 	Overwritten []string          `json:"overwritten,omitempty"`
 	Renamed     map[string]string `json:"renamed,omitempty"`
-}
-
-// DefaultAgentInstructions pairs an onboarding language with its built-in workspace instructions.
-type DefaultAgentInstructions struct {
-	Language lang.Tag
-	Content  string
 }

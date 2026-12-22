@@ -47,6 +47,7 @@ func TestTableRegistration(t *testing.T) {
     projects
     task_spaces
     conversations
+    conversation_attachments
     conversation_creation_keys
     conversation_messages
     chat_capacities

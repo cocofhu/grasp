@@ -53,7 +53,14 @@ type Tree struct {
 	BaseSHA  string `json:"base"`
 }
 
+// SnapshotInput groups every repository and ordinary file in a single publication.
+type SnapshotInput struct {
+	Source  string          `json:"source"`
+	Members []CheckoutInput `json:"members"`
+}
+
 type CheckoutInput struct {
+	Snapshot *SnapshotInput `json:"snapshot,omitempty"`
 	Tree
 	From          *Tree  `json:"from"`
 	AllowClone    bool   `json:"allowClone"`
@@ -66,12 +73,13 @@ type CheckoutInput struct {
 }
 
 type CheckoutResult struct {
-	Unborn    bool     `json:"unborn,omitempty"`
-	BaseSHA   string   `json:"base"`
-	Branch    string   `json:"branch"`
-	Skipped   []string `json:"skipped"`
-	Truncated bool     `json:"truncated"`
-	Error     string   `json:"error"`
+	Members   []CheckoutResult `json:"members,omitempty"`
+	Unborn    bool             `json:"unborn,omitempty"`
+	BaseSHA   string           `json:"base"`
+	Branch    string           `json:"branch"`
+	Skipped   []string         `json:"skipped"`
+	Truncated bool             `json:"truncated"`
+	Error     string           `json:"error"`
 }
 
 // Confirmed distinguishes an empty receipt from a verified empty repository.

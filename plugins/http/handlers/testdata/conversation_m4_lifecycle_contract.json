@@ -4,8 +4,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentLanguage": "zh-CN",
       "agentName": "",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "busy": false,
       "closedAt": "\u003cpersisted-request-time\u003e",
       "createdAt": "2025-01-03T01:02:03Z",
@@ -19,11 +22,13 @@
       "serviceTiers": [],
       "spaceId": "",
       "status": "closed",
+      "taskId": "",
       "title": "",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
       "waiting": 0,
-      "workDir": "/root/workspace"
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
     }
   },
   "close_idempotent": {
@@ -31,8 +36,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentLanguage": "zh-CN",
       "agentName": "",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "busy": false,
       "closedAt": "\u003cpersisted-request-time\u003e",
       "createdAt": "2025-01-03T01:02:03Z",
@@ -46,11 +54,13 @@
       "serviceTiers": [],
       "spaceId": "",
       "status": "closed",
+      "taskId": "",
       "title": "",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
       "waiting": 0,
-      "workDir": "/root/workspace"
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
     }
   },
   "embed_model_anonymous": {
@@ -67,8 +77,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
-      "agentLanguage": "en",
       "agentName": "M4Conversation",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
@@ -103,11 +116,13 @@
       ],
       "spaceId": "root",
       "status": "running",
+      "taskId": "",
       "title": "Retain next-session choice",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
       "waiting": 0,
-      "workDir": "/root/workspace"
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
     }
   },
   "embed_model_invalid_effort": {
@@ -124,8 +139,11 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "agentLanguage": "en",
       "agentName": "M4Conversation",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
       "backend": "codex",
       "busy": false,
       "createdAt": "2025-01-03T01:02:03Z",
@@ -161,11 +179,13 @@
       ],
       "spaceId": "root",
       "status": "running",
+      "taskId": "",
       "title": "Retain next-session choice",
       "updatedAt": "\u003cpersisted-request-time\u003e",
       "userId": "admin",
       "waiting": 0,
-      "workDir": "/root/workspace"
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
     }
   },
   "model_malformed": {

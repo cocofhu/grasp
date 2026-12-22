@@ -61,8 +61,8 @@ func TestOnboardingRetryPreservesExistingRoleAndDoesNotRecreateOthers(t *testing
 	if err := svc.Skills.Save(existing); err != nil {
 		t.Fatal(err)
 	}
-	for _, language := range []string{"en", "zh-CN", "en"} {
-		if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{Language: language, ModelConfigurationID: "model-onboarding"}); err != nil {
+	for range 3 {
+		if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
 			t.Fatal(err)
 		}
 		agent, ok := svc.Skills.Get(existing.Name)
@@ -159,18 +159,15 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 	}
 }
 
-func TestOnboardingBootstrapCreatesAssistantInWizardLanguage(t *testing.T) {
+func TestOnboardingBootstrapCreatesAssistantWithEnglishInstructions(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", Language: "en"}); err != nil {
+	if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
 		t.Fatal(err)
 	}
 	name := onboarding.DefaultAgentName
-	agent, ok := svc.Skills.Get(name)
+	_, ok := svc.Skills.Get(name)
 	if !ok {
 		t.Fatalf("missing Agent %s", name)
-	}
-	if agent.Language != "en" {
-		t.Errorf("%s language = %q, want en", name, agent.Language)
 	}
 	md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
 	if err != nil {

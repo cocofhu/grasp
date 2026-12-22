@@ -21,12 +21,12 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&conversationschema.Conversation{ID: "records-failed", UserID: "admin", Title: "Failed", AgentName: "records-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "records-failed", UserID: "admin", Title: "Failed", AgentName: "records-agent",
 			Status: models.ConversationStatusError, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
 			EnvSources: map[string]string{"REPOSITORY_Z": "repository", "CREDENTIAL": "credential", "REPOSITORY_A": "repository", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
-		&conversationschema.Conversation{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent",
 			Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
-		&conversationschema.Conversation{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent", AgentLanguage: "en",
+		&conversationschema.Conversation{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent",
 			Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
 		&conversationschema.Conversation{ID: "records-foreign", UserID: "another", Title: "Foreign", AgentName: "records-agent", Status: models.ConversationStatusError,
 			CreatedAt: stamp, UpdatedAt: stamp},

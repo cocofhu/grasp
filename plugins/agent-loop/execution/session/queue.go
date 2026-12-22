@@ -161,7 +161,7 @@ func (s *Service) newChat(id string) *conversationChat {
 			return s.steerSandboxTurn(ctx, id, sid, item.Text, item.Images, claim)
 		},
 	}
-	c.sess, c.stream = conversationops.NewQueue(id, s.SessionLanguage(id), s.runtime.PendingStore(), hooks)
+	c.sess, c.stream = conversationops.NewQueue(id, s.runtime.PendingStore(), hooks)
 	c.observer = conversationops.NewQueueObserver(s.runtime.PendingStore(), id, c.sess, c.stream)
 	c.observer.ReadVersion = s.SubscriptionVersion
 	return c
@@ -242,7 +242,10 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 	if err == nil && !ok {
 		return conversationErr(http.StatusConflict, apperr.RequestConflict, "session changed before admission")
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return s.PinAttachments(ctx, id, b.Attachments)
 }
 
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []conversationwire.ReferenceInput) (int, error) {

@@ -23,8 +23,13 @@ const project = computed(() => {
 })
 const space = computed(() => {
   const target = manager.value
-  return target && target.kind !== 'project' ? project.value?.spaces.find((s) => s.id === target.spaceId) : undefined
+  if (!target || target.kind === 'project' || !project.value) return
+  const id = target.kind === 'workspace' ? project.value.defaultSpaceId : target.spaceId
+  return project.value.spaces.find((s) => s.id === id)
 })
+const copies = computed(
+  () => project.value?.spaces.filter((s) => s.kind === 'isolated' && s.taskId === space.value?.taskId) ?? [],
+)
 const inspect = computed(() => manager.value?.kind === 'inspect')
 const readyRepos = computed(() => space.value?.repos.filter((repo) => repo.ready) ?? [])
 watch(
@@ -42,7 +47,7 @@ watch(
 const title = computed(() =>
   inspect.value
     ? space.value?.name || t('projects.inspect')
-    : t(project.value ? 'projects.newChild' : 'projects.newProject'),
+    : t(project.value ? 'projects.newWorkspace' : 'projects.newProject'),
 )
 const fields = ref<InstanceType<typeof SpaceFields>>()
 const retry = ref<InstanceType<typeof SpaceRetry>>()
@@ -57,32 +62,38 @@ async function create() {
   if (busy.value || !fields.value?.valid || !manager.value) return
   const start = manager.value
   const input = fields.value.input
-  const key = JSON.stringify(input)
+  const icon = fields.value.identity?.snapshot()
+  const key = JSON.stringify([start, input, icon])
   if (attempt?.key !== key) attempt = { key, id: newClientMessageId() }
   const requestId = attempt.id
   creating.value = true
   error.value = ''
   try {
     if (start.kind === 'project') {
-      const before = projects.value.slice()
-      const row = await api.createProject({ name: input.name, repos: input.repos, requestId })
+      const row = await api.createProject({ name: input.name, repos: input.repos, icon, requestId })
       if (start !== manager.value) return
       if (loading.value) await refresh()
       if (start !== manager.value) return
-      const current = projects.value.find((p) => p.id === row.id && !before.includes(p))
+      const current = projects.value.find((p) => p.id === row.id)
+      // A list response can observe the project between reservation and checkout.
+      // Preserve other tasks and only advance the baseline's own revision.
       if (!current) save(row)
+      else {
+        const baseline = row.spaces.find((s) => s.id === row.defaultSpaceId)
+        if (baseline) save(baseline)
+      }
       selection.value = row.id
       const saved = current ?? row
       const root = saved.spaces.find((s) => s.id === saved.defaultSpaceId)
       manager.value = root && !root.ready ? { kind: 'inspect', spaceId: root.id, projectId: row.id } : undefined
       void router.push('/dashboard')
-    } else {
+    } else if (start.kind === 'workspace') {
       const row = await api.createSpace(start.projectId, { ...input, requestId })
       if (start !== manager.value) return
       if (loading.value) await refresh()
       if (start !== manager.value) return
       // The list may already contain a later retry from another tab.
-      if (!project.value?.spaces.some((s) => s.id === row.id)) save(row)
+      save(row)
       manager.value = { kind: 'inspect', spaceId: row.id, projectId: row.projectId }
     }
   } catch (e) {
@@ -117,13 +128,34 @@ function startChat() {
   >
     <div class="space-y-4">
       <p v-if="project && space" class="break-words text-xs text-txt3">
-        {{ t(inspect ? 'projects.location' : 'projects.parent') }} · {{ spacePath(project, space) }}
+        {{ t(inspect ? 'projects.location' : 'projects.title') }} · {{ spacePath(project, space) }}
       </p>
       <template v-if="inspect && space && project">
         <p v-if="space.removalPending" class="text-warn">{{ t('projects.resumeRemoval') }}</p>
         <template v-else>
+          <section v-if="space.kind === 'default' && copies.length" class="space-y-1">
+            <strong>{{ t('projects.copies') }}</strong>
+            <div v-for="copy in copies" :key="copy.id" class="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                class="truncate"
+                @click="manager = { kind: 'inspect', projectId: copy.projectId, spaceId: copy.id }"
+              >
+                {{ copy.name }}
+              </button>
+              <button
+                type="button"
+                class="shrink-0 text-err"
+                :data-testid="'delete-space-' + copy.id"
+                @click="manager = { kind: 'delete', projectId: copy.projectId, spaceId: copy.id }"
+              >
+                {{ t('projects.deleteSpace') }}
+              </button>
+            </div>
+          </section>
           <SpaceRetry
             v-if="!space.ready || space.repos.some((repo) => !repo.ready)"
+            :baseline="space.id === project.defaultSpaceId"
             ref="retry"
             :key="space.id"
             :space="space"
@@ -150,11 +182,23 @@ function startChat() {
       <AppButton variant="ghost" :disabled="busy" @click="dismiss">{{
         t(inspect ? 'common.buttons.close' : 'common.buttons.cancel')
       }}</AppButton>
-      <AppButton v-if="inspect" variant="primary" :disabled="!space?.ready || busy" @click="startChat">{{
-        t('projects.chat')
-      }}</AppButton>
       <AppButton
-        v-else
+        v-if="inspect && project && space?.id === project.defaultSpaceId"
+        variant="primary"
+        :disabled="busy || !space.ready"
+        data-testid="project-new-workspace"
+        @click="manager = { kind: 'workspace', projectId: project.id }"
+        >{{ t('projects.newWorkspace') }}</AppButton
+      >
+      <AppButton
+        v-else-if="inspect && space?.kind === 'default' && space.id !== project?.defaultSpaceId"
+        variant="primary"
+        :disabled="!space?.ready || busy"
+        @click="startChat"
+        >{{ t('projects.chat') }}</AppButton
+      >
+      <AppButton
+        v-else-if="!inspect"
         variant="primary"
         :disabled="!fields?.valid"
         :loading="busy"

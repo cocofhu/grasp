@@ -1,4 +1,4 @@
-// Package lang defines the languages supported by Agent sessions.
+// Package lang defines the languages supported by the user interface and HTTP errors.
 package lang
 
 import (
@@ -14,7 +14,7 @@ const (
 	ZH Tag = "zh-CN"
 	EN Tag = "en"
 
-	// Default is used when the Agent has no configured language.
+	// Default is the fallback for a missing or unsupported Accept-Language header.
 	Default = ZH
 )
 
@@ -95,8 +95,7 @@ func Parse(s string) (Tag, error) {
 	}
 }
 
-// OrDefault resolves an unset language, including snapshots from older runs,
-// and an unsupported one, such as a hand-edited agent.json, to the default.
+// OrDefault selects the display language for a catalog lookup.
 func OrDefault(t Tag) Tag {
 	if slices.Contains(Supported, t) {
 		return t

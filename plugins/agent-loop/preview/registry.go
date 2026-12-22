@@ -12,7 +12,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
@@ -149,7 +148,7 @@ func (s *Service) PreviewSandbox(sessionID string) (sandboxapi.PreviewBinding, b
 	if s.bindings.sessions == nil || sessionID == "" {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	row, _, ok := s.bindings.Session(sessionID)
+	row, ok := s.bindings.Session(sessionID)
 	return row, ok && strings.TrimSpace(row.Name) != ""
 }
 
@@ -167,22 +166,22 @@ func (s *Service) PinConversationArtifact(sessionID, name string) error {
 }
 
 // ConversationMCPBinding resolves a running Conversation's sandbox, Agent capabilities
-// and frozen language, including after a server restart. Both the current
+// including after a server restart. Both the current
 // session binding and the persisted Agent must exist.
 // Nil capabilities preserve basic artifact access without granting Agent tools.
-func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, lang.Tag, bool) {
+func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, bool) {
 	if s.bindings.sessions == nil {
-		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
+		return sandboxapi.PreviewBinding{}, nil, false
 	}
-	row, language, ok := s.bindings.Session(sessionID)
+	row, ok := s.bindings.Session(sessionID)
 	if !ok || s.opts.Agents == nil {
-		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
+		return sandboxapi.PreviewBinding{}, nil, false
 	}
 	agent, ok := s.opts.Agents.Get(row.Profile)
 	if !ok {
-		return sandboxapi.PreviewBinding{}, nil, lang.Default, false
+		return sandboxapi.PreviewBinding{}, nil, false
 	}
-	return row, agent.Capabilities.Clone(), language, true
+	return row, agent.Capabilities.Clone(), true
 }
 
 // PreviewConnection returns the owning gateway connection ID for sandboxName.
@@ -212,7 +211,7 @@ func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port 
 
 // DirectPreview checks the current session's Agent permission.
 func (s *Service) DirectPreview(sessionID string) bool {
-	_, caps, _, ok := s.ConversationMCPBinding(sessionID)
+	_, caps, ok := s.ConversationMCPBinding(sessionID)
 	return ok && caps.CanPreview()
 }
 

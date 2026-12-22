@@ -110,6 +110,9 @@ func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID s
 	}); err != nil {
 		return err
 	}
+	if remove {
+		s.collectAttachments()
+	}
 	for _, row := range rows {
 		if !remove && s.lookup(row.ID) != nil {
 			s.publishStatus(row.ID)

@@ -49,7 +49,7 @@ try {
   const requestId = randomUUID()
   const create = async () => {
     const saved = await context.request.post(projects, {
-      data: { requestId, name: projectName, repos: [] },
+      data: { requestId, name: projectName, repos: [], icon: { type: 'preset', name: 'leaf', color: 4 } },
     })
     assert.ok(saved.ok(), `save project: ${saved.status()} ${await saved.text()}`)
     return (await saved.json()).id
@@ -58,6 +58,13 @@ try {
   assert.ok(id, 'saved project has an ID')
   assert.equal(await create(), id, 'retry returns the original project')
   assert.deepEqual((await list()).map(project => project.id), [id], 'only the requested project exists')
+
+  assert.equal((await list())[0].icon.name, 'leaf')
+  const icon = { type: 'icon', name: 'task', color: 6 }
+  const edited = await context.request.patch(projects + '/' + id + '/icon', { data: icon })
+  assert.ok(edited.ok(), 'update project icon')
+  assert.equal(await create(), id, 'project retry after editing still returns the same ID')
+  assert.deepEqual((await list())[0].icon, icon, 'project retry preserves the edited icon')
 
   for (const path of pages) {
     current = path

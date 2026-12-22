@@ -17,7 +17,12 @@ func (h *Host) ToolAskQuestion(sessionID, token string, args map[string]any) (st
 	if len(qs) == 0 {
 		return h.text(sessionID, prompts.McpAskQuestionInvalid, nil), true
 	}
-	h.SetPendingQuestions(sessionID, qs)
+	if h.StoreInteraction == nil {
+		return "ask_question failed: conversation unavailable", true
+	}
+	if err := h.StoreInteraction(sessionID, qs, nil); err != nil {
+		return "ask_question failed: " + err.Error(), true
+	}
 	return h.text(sessionID, prompts.McpAskQuestionOk, prompts.Args{"Count": len(qs)}), false
 }
 
@@ -33,7 +38,12 @@ func (h *Host) ToolAskForm(sessionID, token string, args map[string]any) (string
 	if len(forms) == 0 {
 		return h.text(sessionID, prompts.McpAskFormInvalid, nil), true
 	}
-	h.SetPendingForms(sessionID, forms)
+	if h.StoreInteraction == nil {
+		return "ask_form failed: conversation unavailable", true
+	}
+	if err := h.StoreInteraction(sessionID, nil, forms); err != nil {
+		return "ask_form failed: " + err.Error(), true
+	}
 	nFields := 0
 	for _, f := range forms {
 		nFields += len(f.Fields)

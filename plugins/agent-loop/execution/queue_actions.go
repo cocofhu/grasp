@@ -35,17 +35,28 @@ func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueu
 	var out turnqueue.SteerOutcome
 	var err error
 	queue := q.Lookup(id)
+	if queue != nil {
+		if err := queue.RefreshWaiting(); err != nil {
+			return out, err
+		}
+	}
 	forward := queue == nil || queue.Ready()
 	if !forward {
 		switch action {
 		case turnqueue.EditRemove:
 			// Preserve the live queue's conflict response for a repeated removal.
-			return turnqueue.SteerOutcomeUnset, queue.Remove(ids[0])
+			err = queue.Remove(ids[0])
+			if !errors.Is(err, turnqueue.ErrQueueReplaced) {
+				return out, err
+			}
 		case turnqueue.EditReorder:
 			err = queue.Reorder(ids)
 		case turnqueue.EditSteer:
 			out, err = queue.Steer(ctx, ids[0], steerGuard(claim))
 			forward = errors.Is(err, turnqueue.ErrNotFound)
+		}
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
+			forward, err = true, nil
 		}
 	}
 	if forward {

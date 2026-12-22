@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/lang"
+
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -201,7 +203,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
 
-	result := &ChatResult{OpID: opID, language: c.language}
+	result := &ChatResult{OpID: opID}
 	return c.readTurn(ctx, result, idle, onEvent)
 }
 
@@ -239,7 +241,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
-				prompts.Text(c.language, prompts.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
+				prompts.Text(lang.EN, prompts.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
 			return c.abortContextTurn(ctx, result)
@@ -252,7 +254,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			default:
 				if hasContent(result) {
 					result.Interrupted = true
-					result.appendErrorText(prompts.Text(c.language, prompts.TurnConnectionLost, nil))
+					result.appendErrorText(prompts.Text(lang.EN, prompts.TurnConnectionLost, nil))
 					return result, nil
 				}
 				return result, fmt.Errorf("%w during chat", ErrConnClosed)
@@ -280,11 +282,11 @@ func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*
 		c.setDesynced()
 		return result, ErrResumePending
 	}
-	reason := prompts.Text(c.language, prompts.TurnStopped, nil)
+	reason := prompts.Text(lang.EN, prompts.TurnStopped, nil)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		reason = prompts.Text(c.language, prompts.TurnDeadline, nil)
+		reason = prompts.Text(lang.EN, prompts.TurnDeadline, nil)
 		if cause != ctx.Err() {
-			reason = prompts.Text(c.language, prompts.TurnCutCause, prompts.Args{"Cause": cause})
+			reason = prompts.Text(lang.EN, prompts.TurnCutCause, prompts.Args{"Cause": cause})
 		}
 	}
 	return c.abortTurn(result, reason, cause)
@@ -310,9 +312,8 @@ func (c *ACPClient) processTurnFrame(result *ChatResult, f frame, raw json.RawMe
 		if f.Busy != nil {
 			result.Busy, result.BusySet = *f.Busy, true
 		}
-		if onEvent != nil {
-			onEvent(raw)
-		}
+		// Global queue updates are mirrored above. They are absent from
+		// the per-operation replay log and must not advance its cursor.
 		if f.Busy == nil {
 			return nil, nil
 		}
@@ -347,13 +348,13 @@ func (c *ACPClient) finishTurn(result *ChatResult) (*ChatResult, error) {
 		Msg("acp chat complete")
 	if result.StopReason == stopReasonStuck {
 		if result.ErrorText == "" {
-			result.appendErrorText(prompts.Text(c.language, prompts.TurnAgentIdle, nil))
+			result.appendErrorText(prompts.Text(lang.EN, prompts.TurnAgentIdle, nil))
 		}
 		return result, fmt.Errorf("%w: %s", ErrAgentStuck, result.ErrorText)
 	}
 	if result.StopReason == stopReasonTimeout {
 		if result.ErrorText == "" {
-			result.appendErrorText(prompts.Text(c.language, prompts.TurnSandboxTimeout, nil))
+			result.appendErrorText(prompts.Text(lang.EN, prompts.TurnSandboxTimeout, nil))
 		}
 		if !hasContent(result) {
 			return result, fmt.Errorf("%w: %s", ErrSandboxTurnTimeout, result.ErrorText)

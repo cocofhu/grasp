@@ -20,7 +20,7 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	t.Cleanup(blocked.Stop)
 	tools := s.WorkspaceTools()
 	tools.Projects = blocked
-	args := map[string]any{"requestId": "job-1", "agentName": source.AgentName, "prompt": "Update files in this checkout", "workspace": map[string]any{"name": "Topic", "repos": []any{}}}
+	args := map[string]any{"requestId": "job-1", "agentName": source.AgentName, "prompt": "Update files in this checkout", "workspaceMode": "isolated"}
 	first, err := tools.Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
 	if err != nil {
 		t.Fatal(err)
@@ -54,9 +54,9 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	args["prompt"] = "Different task"
 	assertConflict()
 	args["prompt"] = originalPrompt
-	delete(args, "workspace")
+	delete(args, "workspaceMode")
 	assertConflict()
-	args["spaceId"] = source.SpaceID
+	args["workspaceMode"] = "inherit"
 	assertConflict()
 	if n, _ := counts(t, s.db); n != 1 || receiver.count() != 0 {
 		t.Fatalf("request was redirected: sessions=%d tasks=%d", n, receiver.count())

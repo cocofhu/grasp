@@ -41,13 +41,6 @@ func lockTaskSpace(db *gorm.DB, projectID, id string) (TaskSpace, error) {
 	return row, err
 }
 
-// SetHidden only updates presentation. Checkout and setup writers use the
-// workspace revision and must be able to finish while it is hidden.
-func (s *Store) SetHidden(ctx context.Context, t TaskSpace, hidden bool) error {
-	return s.dbFor(ctx).Model(&TaskSpace{}).Where("project_id = ? AND id = ? AND removal_id = ?", t.ProjectID, t.ID, "").
-		UpdateColumn("hidden", hidden).Error
-}
-
 func requireChanged(result *gorm.DB, count int) error {
 	if result.Error != nil {
 		return result.Error
@@ -142,10 +135,6 @@ func (s *Store) FinishRemoval(ctx context.Context, project *Project, ids []strin
 		remove := tx.Where("project_id = ? AND id IN ? AND id <> ? AND removal_id = ?", project.ID, ids, project.DefaultSpaceID, plan).
 			Delete(&TaskSpace{})
 		if err := requireChanged(remove, len(ids)); err != nil {
-			return err
-		}
-		if err := tx.Model(&TaskSpace{}).Where("project_id = ? AND parent_id IN ?", project.ID, ids).
-			Update("parent_id", project.DefaultSpaceID).Error; err != nil {
 			return err
 		}
 		var err error

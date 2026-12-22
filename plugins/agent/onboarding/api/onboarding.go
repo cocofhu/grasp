@@ -10,15 +10,12 @@ var ErrOnboardingModelRequired = errors.New("modelConfigurationId is required")
 type OnboardingBootstrapRequest struct {
 	ModelConfigurationID  string   `json:"modelConfigurationId"`
 	ModelConfigurationIDs []string `json:"modelConfigurationIds,omitempty"`
-	// Language selects the default Assistant instructions.
-	Language string `json:"language,omitempty"`
-	Region   string `json:"region,omitempty"`
+	Region                string   `json:"region,omitempty"`
 }
 
 // OnboardingBootstrapResult is returned after a successful (idempotent) bootstrap.
 type OnboardingBootstrapResult struct {
-	DefaultAgentID           string `json:"defaultAgentId"`
-	DefaultAgentLanguageKept bool   `json:"defaultAgentLanguageKept,omitempty"`
+	DefaultAgentID string `json:"defaultAgentId"`
 }
 
 type Onboarding interface {

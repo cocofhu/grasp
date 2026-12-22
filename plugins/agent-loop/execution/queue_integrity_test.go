@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
@@ -43,7 +42,7 @@ func verifyCorruptSnapshot(t *testing.T, bad turnqueue.PendingTurn) {
 		ChatReady: func() bool { return true },
 		QueueOf:   func(q *admissionQueue) *admissionQueue { return q },
 		NewChat: func(id string) *admissionQueue {
-			q, _ := NewQueue(id, lang.EN, store, QueueHooks{
+			q, _ := NewQueue(id, store, QueueHooks{
 				Execute: func(_ context.Context, q *Turn) (bool, error) { executed <- q.ID; return false, nil },
 				Publish: func(string, map[string]any) {},
 			})
@@ -124,7 +123,7 @@ func TestInlineSteerBetweenActivations(t *testing.T) {
 	defer release()
 	pause := sync.OnceFunc(func() { close(transition); <-advance })
 	var deliveries int
-	q, _ := NewQueue("session", lang.EN, store, QueueHooks{
+	q, _ := NewQueue("session", store, QueueHooks{
 		Publish: func(event string, _ map[string]any) {
 			if event == turnqueue.EventTurnDone {
 				pause()

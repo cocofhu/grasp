@@ -242,6 +242,7 @@ func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(co
 		return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "message queue is unavailable", nil)
 	}
 	turn.ID = uuid.NewString()
+	turn.Claim = uuid.NewString()
 	payload, err := json.Marshal(turn)
 	if err != nil {
 		return err
@@ -252,7 +253,6 @@ func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(co
 	}); err != nil {
 		return err
 	}
-	turn.Claim = uuid.NewString()
 	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved([]*Turn{turn}, []turnqueue.PendingTurn{entry})
 	return nil
 }
@@ -300,6 +300,15 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	turn.Claim = uuid.NewString()
 	turn.Preparing = !turn.Command.ChangesContext()
 	turn.Images = images
+	if turn.Admission != nil && len(images) > 0 {
+		refs := make(map[string]bool, len(images))
+		for i, img := range images {
+			if img.Ref != "" {
+				refs[img.Ref] = refs[img.Ref] || input[i].Ref == ""
+			}
+		}
+		turn.Admission.Attachments = refs
+	}
 	n, err := r.admitPrepared(id, turn)
 	if err != nil && turn.ClientMessageID != "" {
 		// A peer can win the receipt insert after both preflight reads.
@@ -314,6 +323,11 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 			turn.ID, turn.ReceiptReplay = original, true
 			return 0, nil
 		}
+	}
+	// A rejected precondition rolls the transaction back. An uncertain
+	// commit must retain its attachments until admission is reconciled.
+	if app, ok := errors.AsType[*apperr.Error](err); ok && app.Code == apperr.RequestConflict {
+		discard()
 	}
 	if errors.Is(err, turnqueue.ErrQueueFull) {
 		discard()
@@ -517,6 +531,9 @@ func decodeSavedQueue(rows []turnqueue.PendingTurn) ([]*Turn, error) {
 		}
 		if q.ID == "" || q.ID != row.ID || i != 0 && row.Started || !row.Started && q.ResumingTurn() {
 			return nil, fmt.Errorf("inconsistent queued turn %s at position %d", row.ID, i)
+		}
+		if !row.Started && q.Claim == "" {
+			q.Claim = uuid.NewString()
 		}
 		turns[i] = q
 	}

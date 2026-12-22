@@ -130,7 +130,7 @@ func (s *Sandbox) OpenChat(ctx context.Context, chatID string, spec Spec, cwd st
 	if err != nil {
 		return nil, err
 	}
-	client := s.ACP(spec.Language).WithChatID(chatID).WithSession(cwd, mcp).WithBridgeModel(spec.Env[envauth.EnvACPBridgeModel])
+	client := s.ACP().WithChatID(chatID).WithSession(cwd, mcp).WithBridgeModel(spec.Env[envauth.EnvACPBridgeModel])
 	if err := client.BindChat(ctx, payload); err != nil {
 		return nil, fmt.Errorf("bind chat: %w", err)
 	}

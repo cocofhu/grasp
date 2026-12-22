@@ -5,6 +5,7 @@
   "summary": "会话与消息",
   "paths": [
     "plugins/conversation/records/api",
+    "plugins/conversation/records/api/avatar",
     "plugins/conversation/records/api/storage",
     "plugins/conversation/records/api/transcript",
     "plugins/conversation/records/api/turn",
@@ -18,6 +19,7 @@
   ],
   "tables": [
     "ConversationCreationKey",
+    "ConversationAttachment",
     "ConversationMessage",
     "Conversation"
   ],
