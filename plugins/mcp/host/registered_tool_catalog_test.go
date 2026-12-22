@@ -32,7 +32,7 @@ func referenceTool(l lang.Tag) map[string]any {
 
 func TestProductionToolRegistry(t *testing.T) {
 	registry := NewHost(nil).tools
-	providers := []toolapi.ProviderName{"conversation", "projects", "agent-loop"}
+	providers := []toolapi.ProviderName{"projects", "conversation", "agent-loop"}
 	for _, id := range []string{"artifact", "reference"} {
 		if plugintest.Selected(id) {
 			providers = append(providers, toolapi.ProviderName(id))

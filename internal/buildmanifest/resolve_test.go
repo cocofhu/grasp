@@ -34,6 +34,9 @@ func TestInvalidGraphs(t *testing.T) {
 		{"a -> missing service", Selection{}, []Plugin{a}},
 		{"a -> b -> missing service", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Requires: []string{"c"}}}},
 		{"a -> b -> a", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Requires: []string{"a"}}}},
+		{"a -> b -> a", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Imports: []string{"a"}}}},
+		{"a -> b -> missing imported plugin", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Imports: []string{"c"}}}},
+		{"duplicate dependency", Selection{}, []Plugin{{Name: "a", Requires: []string{"b"}, Imports: []string{"b"}}}},
 		{"duplicate service", Selection{}, []Plugin{a, {Name: "b", Exports: a.Exports}}},
 		{"duplicate tool", Selection{}, []Plugin{a, {Name: "b", Tools: a.Tools}}},
 		{"duplicate route", Selection{}, []Plugin{a, {Name: "b", Routes: []string{"GET /items/:other"}}}},
@@ -109,5 +112,12 @@ func TestOptionalServicesAndSeeds(t *testing.T) {
 	}
 	if _, err := resolve(Selection{}, []Plugin{{Name: "owner", Seeds: []string{"internal/other"}}}); err == nil {
 		t.Fatal("unowned seed")
+	}
+}
+
+func TestImportedPluginPrecedesCallerWithoutServiceInjection(t *testing.T) {
+	resolved, err := resolve(Selection{}, []Plugin{{Name: "application", Imports: []string{"port"}, Service: true}, {Name: "port"}})
+	if err != nil || len(resolved) != 2 || resolved[0].Name != "port" || resolved[1].Name != "application" {
+		t.Fatalf("import order %v %v", resolved, err)
 	}
 }

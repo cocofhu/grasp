@@ -1,10 +1,9 @@
-package api
+package previewtypes
 
 import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 
@@ -21,13 +20,13 @@ const (
 
 // PreviewPort is a registered preview endpoint of a session (set_preview).
 type PreviewPort struct {
-	SessionID   string                       `json:"sessionId"`
-	Kind        previewtypes.PreviewPortKind `json:"kind,omitempty"`
-	Port        int                          `json:"port"`
-	URL         string                       `json:"url,omitempty"`
-	Label       string                       `json:"label,omitempty"`
-	ProxyURL    string                       `json:"proxyUrl"`
-	SandboxName string                       `json:"-"`
+	SessionID   string          `json:"sessionId"`
+	Kind        PreviewPortKind `json:"kind,omitempty"`
+	Port        int             `json:"port"`
+	URL         string          `json:"url,omitempty"`
+	Label       string          `json:"label,omitempty"`
+	ProxyURL    string          `json:"proxyUrl"`
+	SandboxName string          `json:"-"`
 	// RegistrationID prevents an old probe from updating a later registration.
 	RegistrationID uint `json:"-"`
 	// ExposeStrategy is the persisted resolved preview exposure strategy (never "auto").

@@ -1,6 +1,53 @@
 {
   "artifact": [
     {
+      "description": "在当前位置创建子工作区。重试时沿用 requestId。工作区就绪后可将返回的 spaceId 用于 agent_handoff。省略 repos 继承父级已就绪的仓库，空数组表示不带仓库。可逐仓用 baseRef 指定分支或提交，默认从 main 开始，若不存在则使用仓库默认分支。省略 branch 时根据工作区名称生成新分支。仓库默认必需，可将可选仓库的 required 设为 false。若所有仓库都创建失败，任务将暂停。不传递对话或任务。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repos": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "baseRef": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "repositoryId": {
+                  "type": "string"
+                },
+                "required": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "repositoryId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "workspace_create"
+    },
+    {
       "description": "向用户提出一个或多个选择题。列出选项，清楚说明需要用户决定什么。等待用户答复。",
       "inputSchema": {
         "properties": {
@@ -118,53 +165,6 @@
         "type": "object"
       },
       "name": "ask_form"
-    },
-    {
-      "description": "在当前位置创建子工作区。重试时沿用 requestId。工作区就绪后可将返回的 spaceId 用于 agent_handoff。省略 repos 继承父级已就绪的仓库，空数组表示不带仓库。可逐仓用 baseRef 指定分支或提交，默认从 main 开始，若不存在则使用仓库默认分支。省略 branch 时根据工作区名称生成新分支。仓库默认必需，可将可选仓库的 required 设为 false。若所有仓库都创建失败，任务将暂停。不传递对话或任务。",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "branch": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repos": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "baseRef": {
-                  "type": "string"
-                },
-                "branch": {
-                  "type": "string"
-                },
-                "repositoryId": {
-                  "type": "string"
-                },
-                "required": {
-                  "default": true,
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "repositoryId"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "workspace_create"
     },
     {
       "description": "立即让另一个助手执行一条明确的任务说明，最多 2048 个字符。只发送 prompt，不要附加历史、日志或附件。省略 spaceId 使用当前位置，或指定当前项目中已就绪的 spaceId。有 workspace_create 权限时也可用 workspace 创建子工作区。重试时沿用 requestId。若 ready 为 false，则未启动新会话。不会返回接手助手的回复或结果。",

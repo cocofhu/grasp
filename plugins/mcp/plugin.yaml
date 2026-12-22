@@ -3,7 +3,6 @@ version: 1.0.0
 description: Authenticated agent tool transport.
 server: true
 exports: [mcp]
-requires: [http]
 public: [host, api]
 coreModules: [artifact, platform]
-platform: [plugins/agent-loop/preview/api, internal/models, internal/textutil, internal/shutdown, kernel/registry, plugins/agent/api/grants]
+platform: [internal/models, internal/textutil, internal/shutdown, kernel/registry, internal/models/preview]

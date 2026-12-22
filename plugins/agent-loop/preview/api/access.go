@@ -3,12 +3,13 @@ package api
 import (
 	"context"
 
+	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 // Access reads and refreshes registrations for proxies and preview drawers.
 type Access interface {
-	ProbeRegisteredPort(ctx context.Context, rec PreviewPort) (string, bool)
+	ProbeRegisteredPort(ctx context.Context, rec previewtypes.PreviewPort) (string, bool)
 	UpdatePreviewHealth(registrationID uint, healthy bool) error
 	PreviewConnection(sandboxName string) (string, bool)
 	SandboxForSession(sessionID string) (string, bool)

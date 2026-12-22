@@ -1,13 +1,13 @@
 package mcp
 
-import previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
+import previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 
-type PreviewMode = previewapi.PreviewMode
+type PreviewMode = previewtypes.PreviewMode
 
 const (
-	PreviewModeUnset  = previewapi.PreviewModeUnset
-	PreviewModeDirect = previewapi.PreviewModeDirect
-	PreviewModeVNC    = previewapi.PreviewModeVNC
+	PreviewModeUnset  = previewtypes.PreviewModeUnset
+	PreviewModeDirect = previewtypes.PreviewModeDirect
+	PreviewModeVNC    = previewtypes.PreviewModeVNC
 )
 
 // toolName identifies the built-in tools recognized by MCP dispatch and logging.

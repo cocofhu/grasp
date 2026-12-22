@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
+	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 )
 
 // listenerFns defines listeners(), which prints "<local-addr> <pid>" for each
@@ -50,7 +50,7 @@ listeners() {
 // the listener is detached only when every ancestor below PID 1 shares its
 // session: started via setsid, or orphaned once its launching shell exited.
 // It never restarts the listener; the Agent relaunches it (see
-// previewapi.AttachedListenerError).
+// previewtypes.AttachedListenerError).
 const detachedCheck = `
 field() { ps -o "$1=" -p "$2" 2>/dev/null | tr -d ' ' || true; }
 
@@ -104,7 +104,7 @@ func listenerScript(port int, body string) string {
 }
 
 // DetachedListener returns the pid serving port once it no longer depends on
-// the Agent's terminal, or *previewapi.AttachedListenerError while it still does.
+// the Agent's terminal, or *previewtypes.AttachedListenerError while it still does.
 func (s *Service) DetachedListener(ctx context.Context, sandboxName string, port int) (int, error) {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return 0, nil
@@ -120,7 +120,7 @@ func (s *Service) DetachedListener(ctx context.Context, sandboxName string, port
 }
 
 func parseDetached(out string, port int) (int, error) {
-	var attached *previewapi.AttachedListenerError
+	var attached *previewtypes.AttachedListenerError
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		switch {
@@ -129,7 +129,7 @@ func parseDetached(out string, port int) (int, error) {
 				return pid, nil
 			}
 		case strings.HasPrefix(line, "ATTACHED pid="):
-			attached = &previewapi.AttachedListenerError{Port: port, PID: atoiPositive(strings.TrimPrefix(line, "ATTACHED pid="))}
+			attached = &previewtypes.AttachedListenerError{Port: port, PID: atoiPositive(strings.TrimPrefix(line, "ATTACHED pid="))}
 		case attached != nil && strings.HasPrefix(line, "CWD "):
 			attached.Cwd = strings.TrimPrefix(line, "CWD ")
 		case attached != nil && strings.HasPrefix(line, "CMD "):

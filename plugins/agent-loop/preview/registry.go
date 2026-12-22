@@ -14,7 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
+	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -59,7 +59,7 @@ func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
 // SetAgentsForTest replaces the Agent reader for test fixtures that exercise catalog changes.
 func (s *Service) SetAgentsForTest(agents agentapi.Getter) { s.opts.Agents = agents }
 
-func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
+func (s *Service) ReplacePreview(rec previewtypes.PreviewPort) error {
 	var exposeKey *string
 	if k := strings.TrimSpace(rec.ExposeKey); k != "" {
 		exposeKey = &k
@@ -88,12 +88,12 @@ func (s *Service) ReplacePreview(rec previewapi.PreviewPort) error {
 }
 
 // ActivePreview returns the session's registration, or nil when none.
-func (s *Service) ActivePreview(sessionID string) (*previewapi.PreviewPort, error) {
+func (s *Service) ActivePreview(sessionID string) (*previewtypes.PreviewPort, error) {
 	return s.findPreview(s.db.Where("session_id = ?", sessionID))
 }
 
 // PreviewByExposeKey looks up the active preview registration bound to an inbound expose key.
-func (s *Service) PreviewByExposeKey(key string) (*previewapi.PreviewPort, error) {
+func (s *Service) PreviewByExposeKey(key string) (*previewtypes.PreviewPort, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return nil, nil
@@ -101,7 +101,7 @@ func (s *Service) PreviewByExposeKey(key string) (*previewapi.PreviewPort, error
 	return s.findPreview(s.db.Where("expose_key = ?", key))
 }
 
-func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
+func (s *Service) findPreview(q *gorm.DB) (*previewtypes.PreviewPort, error) {
 	var row previewschema.SessionPreviewPort
 	err := q.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -114,7 +114,7 @@ func (s *Service) findPreview(q *gorm.DB) (*previewapi.PreviewPort, error) {
 	if row.ExposeKey != nil {
 		exposeKey = *row.ExposeKey
 	}
-	return &previewapi.PreviewPort{
+	return &previewtypes.PreviewPort{
 		RegistrationID: row.ID, SessionID: row.SessionID, Kind: row.Kind,
 		Port: row.Port, URL: row.ExternalURL, Label: row.Label,
 		ProxyURL: row.ProxyURL, SandboxName: row.SandboxName,
@@ -253,7 +253,7 @@ func probePreviewHTTP(ctx context.Context, base string) bool {
 }
 
 // ProbeRegisteredPort checks the registered transport and resolves its current address.
-func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewapi.PreviewPort) (string, bool) {
+func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewtypes.PreviewPort) (string, bool) {
 	if base, ok := s.PreviewUpstream(ctx, rec.SandboxName, rec.Port); ok {
 		return base, probePreviewHTTP(ctx, base)
 	}

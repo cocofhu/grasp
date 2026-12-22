@@ -79,6 +79,7 @@ type Plugin struct {
 	Mount       bool     `yaml:"mount"`
 	Extension   bool     `yaml:"extension"`
 	Exports     []string `yaml:"exports"`
+	Imports     []string `yaml:"imports"`
 	Requires    []string `yaml:"requires"`
 	Tools       []Tool   `yaml:"tools"`
 	Routes      []string `yaml:"routes"`
@@ -144,7 +145,7 @@ func ReadPlugin(root, name string) (Plugin, error) {
 	if err := checkNames("public package", plugin.Public, valid); err != nil {
 		return Plugin{}, err
 	}
-	if err := checkNames("platform package", plugin.Platform, valid); err != nil {
+	if err := checkNames("platform package", plugin.Platform, func(name string) bool { return valid(name) && !strings.HasPrefix(name, "plugins/") }); err != nil {
 		return Plugin{}, err
 	}
 	return plugin, nil

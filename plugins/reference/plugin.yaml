@@ -10,6 +10,7 @@ server: true
 web: true
 extension: true
 exports: [reference]
+imports: [mcp]
 requires: [conversation, artifact, http]
 parts: [conversation, github, artifact]
 routes:
@@ -20,4 +21,4 @@ routes:
 tools:
   - {name: read_reference, group: conversation, preset: true}
 mount: true
-platform: [plugins/mcp/api]
+platform: []

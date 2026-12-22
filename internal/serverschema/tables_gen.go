@@ -4,19 +4,19 @@ package serverschema
 
 import (
 	schema13 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
-	schema8 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
-	schema9 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
+	schema5 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
+	schema6 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
 	schema14 "github.com/cocofhu/grasp/plugins/artifact/schema"
-	schema7 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
-	schema6 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
-	schema5 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	schema11 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	schema9 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	schema2 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	schema4 "github.com/cocofhu/grasp/plugins/identity/share/schema"
 	schema0 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
-	schema10 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
-	schema11 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
+	schema7 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	schema12 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	schema15 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 	"gorm.io/gorm"
@@ -53,4 +53,4 @@ func SeedInstallation(db *gorm.DB) error {
 }
 func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }
 
-const ProductID = "d2a705ffd45d35464798fce1d75ca5c3260eb927913040905f6a582ce3e507e8"
+const ProductID = "80a1cd7b2279b696826bf4e457ef61206867f58b54a75795cdccd500c1bff88d"

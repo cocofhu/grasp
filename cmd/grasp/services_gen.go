@@ -23,9 +23,9 @@ type services struct {
 	Storage      *pluginStorage.Service
 	Identity     *pluginIdentity.Service
 	Redis        *pluginRedis.Service
-	Conversation *pluginConversation.Service
 	Agent        *pluginAgent.Service
 	Projects     *pluginProjects.Service
+	Conversation *pluginConversation.Service
 }
 
 func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (services, lifecycle.Stop, error) {
@@ -64,17 +64,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			out.Redis = instance
 			return instance.Close, err
 		}},
-		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginConversation.New(ctx, cfg, out.Storage, out.Redis)
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
-			}
-			out.Conversation = instance
-			return nil, err
-		}},
 		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			instance, err := pluginAgent.New(ctx, cfg, out.Storage)
 			if instance == nil {
@@ -95,6 +84,17 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 				return nil, err
 			}
 			out.Projects = instance
+			return nil, err
+		}},
+		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			instance, err := pluginConversation.New(ctx, cfg, out.Storage, out.Redis)
+			if instance == nil {
+				if err == nil {
+					err = errors.New("constructor returned no service")
+				}
+				return nil, err
+			}
+			out.Conversation = instance
 			return nil, err
 		}},
 	)

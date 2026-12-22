@@ -3,11 +3,12 @@ version: 1.0.0
 description: Conversations, messages, history and turn receipts.
 server: true
 exports: [conversation]
+imports: [agent, identity, mcp, projects]
 requires: [storage]
 optional: [redis]
 service: true
 public: [reporting, reporting/httpapi, queue, records/api, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi]
-platform: [plugins/identity/installation/api/pricing, plugins/identity/usage/api/queries, plugins/mcp/api, internal/config, internal/clicatalog, internal/envauth, internal/models, plugins/projects/repositories/api/reporef, internal/sessionstate, internal/textutil, plugins/agent/api/grants, plugins/identity/usage/api, plugins/identity/usage/api/usageinput]
+platform: [internal/config, internal/clicatalog, internal/envauth, internal/models, internal/sessionstate, internal/textutil]
 coreModules: [artifact]
 tools:
   - {name: ask_question, group: conversation, preset: true}

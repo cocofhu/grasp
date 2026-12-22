@@ -4,10 +4,10 @@ package grants
 
 func GrantableTools() []string {
 	return []string{
+		"workspace_create",
 		"ask_question",
 		"ask_form",
 		"get_history",
-		"workspace_create",
 		"agent_handoff",
 		"set_preview",
 		"set_artifact_preview",

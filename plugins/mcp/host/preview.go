@@ -14,9 +14,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	"github.com/cocofhu/grasp/plugins/mcp/host/internal/previewview"
 )
 
@@ -26,7 +26,7 @@ const (
 )
 
 // PreviewPort is the preview registration carried by MCP.
-type PreviewPort = previewapi.PreviewPort
+type PreviewPort = previewtypes.PreviewPort
 
 // PreviewStore persists one registration per session.
 type PreviewStore interface {
@@ -46,7 +46,7 @@ type PreviewSandboxOps interface {
 	PreviewUpstream(ctx context.Context, sandboxName string, port int) (string, bool)
 }
 
-type AttachedListenerError = previewapi.AttachedListenerError
+type AttachedListenerError = previewtypes.AttachedListenerError
 
 // previewDirectChecker is optionally implemented by PreviewSandboxOps.
 type previewDirectChecker interface {

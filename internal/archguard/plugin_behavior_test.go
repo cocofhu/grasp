@@ -77,3 +77,21 @@ func TestToolProviderImportsRequireGeneratedHostAndDeclaredTools(t *testing.T) {
 		}
 	}
 }
+
+func TestPlatformCannotBypassPluginGraph(t *testing.T) {
+	var m manifest
+	files := map[string]buildmanifest.Plugin{
+		"consumer": {Platform: []string{"plugins/other/api"}},
+		"other":    {Public: []string{"api"}},
+	}
+	check := func() string {
+		return m.checkPluginImport("plugins/consumer/service.go", "consumer", true, "other/api", files)
+	}
+	if check() == "" {
+		t.Fatal("unexpected cross-plugin import through the platform")
+	}
+	files["consumer"] = buildmanifest.Plugin{Imports: []string{"other"}}
+	if err := check(); err != "" {
+		t.Fatal(err)
+	}
+}

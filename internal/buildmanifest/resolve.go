@@ -52,7 +52,7 @@ func (g *graph) add(p Plugin, s Selection) error {
 	if err := checkNames("export", p.Exports, pluginName.MatchString); err != nil {
 		return err
 	}
-	if err := checkNames("dependency", slices.Concat(p.Requires, p.Optional), pluginName.MatchString); err != nil {
+	if err := checkNames("dependency", slices.Concat(p.Requires, p.Optional, p.Imports), pluginName.MatchString); err != nil {
 		return err
 	}
 	for _, service := range p.Exports {
@@ -152,6 +152,16 @@ func (g *graph) visit(name string) error {
 		}
 		if !exists {
 			return fmt.Errorf("%s -> missing service %q", strings.Join(g.visiting, " -> "), service)
+		}
+		if err := g.visit(owner); err != nil {
+			return err
+		}
+	}
+	// A direct Go import needs its owner in the graph but is not an
+	// argument to the service constructor. Optional code uses an injected port.
+	for _, owner := range p.Imports {
+		if _, ok := g.plugins[owner]; !ok {
+			return fmt.Errorf("%s -> missing imported plugin %q", strings.Join(g.visiting, " -> "), owner)
 		}
 		if err := g.visit(owner); err != nil {
 			return err
