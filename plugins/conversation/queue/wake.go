@@ -14,7 +14,9 @@ type Wakeups interface {
 }
 
 func (p *PendingStore) WithWakeups(w Wakeups) *PendingStore {
-	return &PendingStore{db: p.db, edits: p.edits, onDiscard: p.onDiscard, wake: w}
+	writer := p.writer()
+	writer.wake = w
+	return writer
 }
 
 func (p *PendingStore) Watch(session string) (<-chan struct{}, func()) {

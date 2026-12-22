@@ -92,6 +92,11 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 	} else if err != nil {
 		return 0, err
 	}
+	if next != "" && next != prev {
+		if err := p.reserveExecution(tx, key); err != nil {
+			return 0, err
+		}
+	}
 	var now int64
 	if err := tx.Raw("SELECT " + clockMillis(tx)).Scan(&now).Error; err != nil {
 		return 0, err

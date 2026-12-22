@@ -36,6 +36,7 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
+- `ChatCapacity`
 - `ChatExecution`
 - `ChatPendingTurn`
 - `ChatQueueEdit`

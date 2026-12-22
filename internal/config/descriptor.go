@@ -32,6 +32,7 @@ func OptionDescriptors() []OptionDescriptor {
 		{Env: "GRASP_DB_DRIVER", YAML: "database.driver", Type: optionEnum, Default: "sqlite", ZH: "默认使用 sqlite，设置连接串时必须显式选择 mysql 或 postgres", EN: "Defaults to sqlite. A DSN requires an explicit mysql or postgres driver."},
 		{Env: "GRASP_DB_MAX_OPEN_CONNS", YAML: "database.max_open_conns", Type: optionInteger, Default: "20", ZH: "每个节点的数据库连接数上限，SQLite 固定为 1", EN: "Per-node database connection limit. SQLite always uses one."},
 		{Env: "GRASP_DB_DSN", YAML: "database.dsn", Type: optionString, Sensitive: true, ZH: "MySQL 和 PostgreSQL 必填的连接串，SQLite 禁用", EN: "Required for MySQL and PostgreSQL. Leave unset for SQLite."},
+		{Env: "GRASP_MAX_CONCURRENT_TURNS", YAML: "engine.max_concurrent_turns", Type: optionInteger, Default: "0", ZH: "租户跨节点并发回合上限，0 表示不限，首次启动时固定", EN: "Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start."},
 		{Env: "GRASP_PROFILES_ROOT", YAML: "engine.profiles_root", Type: optionPath, Default: "data/profiles", ZH: "Agent profile 根目录", EN: "Agent profile root"},
 		{Env: "GRASP_SANDBOX_RUNNERS", YAML: "sandbox.runners", Type: optionString, Sensitive: true, Default: "local (GRASP_RUNNER_SECRET)", ZH: "Runner 资源池列表，使用 YAML 或 JSON 数组，密钥优先使用 api_key_env", EN: "Runner pools as YAML or JSON. Use api_key_env for secrets."},
 		{Env: "GRASP_SANDBOX_DEFAULT_RUNNER", YAML: "sandbox.default_runner", Type: optionString, Default: "", ZH: "新沙箱使用的Runner 资源池；已有沙箱保持原绑定", EN: "Runner pool for new sandboxes; existing sandboxes retain their binding"},

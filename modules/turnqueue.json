@@ -8,6 +8,7 @@
     "plugins/conversation/queue/schema"
   ],
   "tables": [
+    "ChatCapacity",
     "ChatExecution",
     "ChatStreamFrame",
     "ChatPendingTurn",

@@ -86,6 +86,12 @@ table "audit_events"
   index "idx_audit_events_session_id" ("session_id") unique=false
   index "sqlite_autoindex_audit_events_1" ("id", "tenant_id") unique=true
 
+table "chat_capacities"
+  column "max_concurrent_turns" type="INTEGER" nullable=false default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  primary key ("tenant_id")
+  index "sqlite_autoindex_chat_capacities_1" ("tenant_id") unique=true
+
 table "chat_executions"
   column "claim" type="TEXT" nullable=true default=none
   column "cursor" type="INTEGER" nullable=false default=none

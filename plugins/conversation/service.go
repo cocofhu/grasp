@@ -28,6 +28,10 @@ func New(ctx context.Context, cfg *config.Config, storage Storage, wake turnqueu
 		return nil, errors.New("GRASP_REDIS_URL requires the redis plugin in this profile")
 	}
 	db := storage.Database()
+	queues, err := turnqueue.OpenPendingStore(db, cfg.Engine.MaxConcurrentTurns)
+	if err != nil {
+		return nil, err
+	}
 	rows := records.NewRecords(db)
-	return &Service{Queues: turnqueue.NewPendingStore(db).WithWakeups(wake), Records: rows, Notifications: notification.New(db, rows)}, nil
+	return &Service{Queues: queues.WithWakeups(wake), Records: rows, Notifications: notification.New(db, rows)}, nil
 }

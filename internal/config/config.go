@@ -341,6 +341,7 @@ type DatabaseConfig struct {
 }
 
 type EngineConfig struct {
+	MaxConcurrentTurns int `yaml:"max_concurrent_turns"`
 	// ProfilesRoot is where skill profiles (rules) are stored.
 	ProfilesRoot string `yaml:"profiles_root"`
 }
@@ -516,6 +517,9 @@ func parse(path string) (*Config, error) {
 	}
 	applyEnvOverrides(c)
 	setDefaults(c)
+	if c.Engine.MaxConcurrentTurns < 0 {
+		return nil, fmt.Errorf("engine.max_concurrent_turns must be nonnegative")
+	}
 	if err := validateDatabase(c.Database); err != nil {
 		return nil, err
 	}
@@ -1019,6 +1023,14 @@ func validateBucket(s S3Config) error {
 }
 
 func applyEngineEnv(engine *EngineConfig) {
+	if v := env("GRASP_MAX_CONCURRENT_TURNS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			n = -1
+		}
+		engine.MaxConcurrentTurns = n
+	}
+
 	if v := env("GRASP_PROFILES_ROOT"); v != "" {
 		engine.ProfilesRoot = v
 	}

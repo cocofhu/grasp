@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 可用 `GRASP_MAX_CONCURRENT_TURNS` 设定租户所有节点合计的活跃回合上限。队列保留超出名额的任务。
+
 - 服务器启动时核对已安装的插件契约，集群各节点必须部署相同契约。支持用 `GRASP_DB_MAX_OPEN_CONNS` 限制每节点数据库连接数。
 
 - 附件与工作区备份统一使用 `storage.s3` 或共享文件目录，按安装实例隔离对象。支持跨节点播放和分段下载。删除独立的备份 S3 配置与未实现的存储驱动选项。

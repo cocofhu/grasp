@@ -926,6 +926,9 @@ func (s *Session[T]) persist(st persistState[T]) error {
 		return nil
 	}
 	saveErr := s.persistClaimed(st)
+	if errors.Is(saveErr, errTurnCapacity) {
+		return saveErr
+	}
 	if errors.Is(saveErr, ErrQueueReplaced) {
 		s.snapshotLost = true
 		return saveErr

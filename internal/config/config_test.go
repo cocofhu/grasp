@@ -420,3 +420,18 @@ func TestDatabasePoolLimit(t *testing.T) {
 		t.Fatalf("pool limit %v", err)
 	}
 }
+
+func TestTenantTurnLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, bad := range []string{"invalid", "-1"} {
+		t.Setenv("GRASP_MAX_CONCURRENT_TURNS", bad)
+		if _, err := parse(path); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	t.Setenv("GRASP_MAX_CONCURRENT_TURNS", "12")
+	cfg, err := parse(path)
+	if err != nil || cfg.Engine.MaxConcurrentTurns != 12 {
+		t.Fatalf("turn limit %v", err)
+	}
+}

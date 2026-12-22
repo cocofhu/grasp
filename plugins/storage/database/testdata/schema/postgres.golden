@@ -87,6 +87,12 @@ table "audit_events"
   index "idx_audit_events_resource_type" ("resource_type") unique=false
   index "idx_audit_events_session_id" ("session_id") unique=false
 
+table "chat_capacities"
+  column "max_concurrent_turns" type="bigint" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("tenant_id")
+  index "chat_capacities_pkey" ("tenant_id") unique=true
+
 table "chat_executions"
   column "claim" type="character varying(64)" nullable=true default=none
   column "cursor" type="bigint" nullable=false default=none

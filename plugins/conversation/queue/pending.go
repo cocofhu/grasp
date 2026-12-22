@@ -34,6 +34,7 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
+	capacity  *turnqueueschema.ChatCapacity
 	wake      Wakeups
 	owner     atomic.Pointer[executionToken]
 	edits     *editRouter
@@ -58,7 +59,13 @@ func (p *PendingStore) Fenced() *PendingStore {
 	if !p.enabled() {
 		return nil
 	}
-	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, onDiscard: p.onDiscard, fenced: true}
+	writer := p.writer()
+	writer.fenced = true
+	return writer
+}
+
+func (p *PendingStore) writer() *PendingStore {
+	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, capacity: p.capacity, onDiscard: p.onDiscard}
 }
 
 func (p *PendingStore) Expect(items []PendingTurn) {
@@ -71,7 +78,9 @@ func (p *PendingStore) Expect(items []PendingTurn) {
 // WithDiscard returns a store that settles removed waiters in the same
 // transaction as the FIFO edit. Active turns settle through their worker.
 func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) error) *PendingStore {
-	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, onDiscard: fn}
+	writer := p.writer()
+	writer.onDiscard = fn
+	return writer
 }
 
 // ClearPolicy decides which removed turns need settlement. Returning an
@@ -118,7 +127,9 @@ func (p *PendingStore) SaveFirst(ctx context.Context, key string, first PendingT
 		return ErrPendingSave
 	}
 	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
-	return NewPendingStore(db).Save(key, []PendingTurn{first})
+	writer := p.writer()
+	writer.db = db
+	return writer.Save(key, []PendingTurn{first})
 }
 
 // Save replaces the stored turns of one session with turns, in order.

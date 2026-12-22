@@ -72,6 +72,13 @@ type ChatStreamFrame struct {
 	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
+// ChatCapacity pins the tenant-wide policy shared by every controller.
+// Active executions themselves reserve slots, so recovery needs no counter.
+type ChatCapacity struct {
+	TenantID           string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	MaxConcurrentTurns int    `gorm:"not null"`
+}
+
 func Tables() []any {
-	return []any{&ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
+	return []any{&ChatCapacity{}, &ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
 }

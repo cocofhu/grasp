@@ -48,6 +48,7 @@ func TestTableRegistration(t *testing.T) {
     conversations
     conversation_creation_keys
     conversation_messages
+    chat_capacities
     chat_executions
     chat_stream_frames
     chat_pending_turns
