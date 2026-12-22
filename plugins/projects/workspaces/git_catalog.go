@@ -8,8 +8,8 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
 type catalogUpdate struct {

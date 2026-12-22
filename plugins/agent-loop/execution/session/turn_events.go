@@ -7,10 +7,10 @@ import (
 	"github.com/rs/zerolog/log"
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func (c *conversationChat) publish(event string, payload map[string]any) {

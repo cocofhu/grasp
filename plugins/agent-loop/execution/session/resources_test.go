@@ -9,12 +9,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {

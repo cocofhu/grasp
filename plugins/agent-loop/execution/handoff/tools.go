@@ -13,13 +13,13 @@ import (
 
 	"github.com/google/uuid"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/internal/models"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 

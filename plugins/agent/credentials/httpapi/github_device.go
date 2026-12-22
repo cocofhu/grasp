@@ -8,9 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	"github.com/cocofhu/grasp/internal/models"
+	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
 type deviceStartBody struct {

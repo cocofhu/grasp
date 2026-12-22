@@ -6,8 +6,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/internal/textutil"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 // archiveLog keeps diagnostic output by gateway allocation ID across chats.

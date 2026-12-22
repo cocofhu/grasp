@@ -2,9 +2,9 @@
 package api
 
 import (
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 

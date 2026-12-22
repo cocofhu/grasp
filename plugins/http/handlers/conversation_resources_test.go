@@ -3,19 +3,19 @@ package handlers_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {

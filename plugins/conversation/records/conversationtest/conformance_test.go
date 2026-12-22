@@ -4,12 +4,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 type sqliteRecords struct{ conversation.Records }

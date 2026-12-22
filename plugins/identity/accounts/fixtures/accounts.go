@@ -2,8 +2,9 @@
 package fixtures
 
 import (
-	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 )
 
 func CreateAccount(db *gorm.DB, username, passwordHash string, admin bool) error {

@@ -3,16 +3,16 @@ package handlers_test
 import (
 	"bytes"
 	"errors"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 )
 
 type errReader struct{}

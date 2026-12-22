@@ -18,9 +18,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/models"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 

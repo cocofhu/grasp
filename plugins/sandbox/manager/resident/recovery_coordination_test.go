@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 // Run recovery cleanup between reserving the last slot and starting the guest.

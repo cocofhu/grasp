@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/models"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestChatRoutesAreIndependentOfOpeningSelection(t *testing.T) {

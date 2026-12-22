@@ -8,18 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	"github.com/gin-gonic/gin"
 
-	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/http/handlers"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
-	"github.com/gin-gonic/gin"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
 func TestModelConfigurationHandlerLifecycle(t *testing.T) {

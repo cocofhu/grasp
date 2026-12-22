@@ -1,8 +1,8 @@
 package mcp
 
 import (
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/internal/models"
+	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 func (h *Host) ToolsListGeneration(id string) int {

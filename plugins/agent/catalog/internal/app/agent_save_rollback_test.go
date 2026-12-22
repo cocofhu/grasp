@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
 // conflictingFiles passes validation but fails on write: "a" is written as a

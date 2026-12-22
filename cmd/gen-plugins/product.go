@@ -9,8 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"gopkg.in/yaml.v3"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 type product struct {

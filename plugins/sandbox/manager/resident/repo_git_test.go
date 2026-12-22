@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 

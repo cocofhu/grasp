@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/sandbox/runtime/MODULE.md",
   "layer": "app",
   "context": "沙箱与执行",
   "summary": "Agent 启动配置、提示词与凭据绑定",

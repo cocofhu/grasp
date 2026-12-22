@@ -2,12 +2,12 @@ package mcp
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
 

@@ -19,9 +19,9 @@ import (
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 

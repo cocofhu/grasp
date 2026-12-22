@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
@@ -15,7 +15,7 @@ import (
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 

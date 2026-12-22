@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 

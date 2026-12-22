@@ -4,7 +4,6 @@ package docguard
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -19,13 +18,14 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	markdownhtml "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"golang.org/x/net/html"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 // manifestPath names the module manifests in messages.
@@ -46,7 +46,7 @@ var markdown = goldmark.New(
 )
 
 type moduleEntry struct {
-	Paths  []string `json:"paths"`
+	Doc    string   `json:"doc"`
 	Tables []string `json:"tables"`
 	Deps   []string `json:"deps"`
 }
@@ -116,27 +116,10 @@ func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
 		if path.Base(name) != name || name == "." || name == ".." || name == "" {
 			return nil, fmt.Errorf("%s: invalid module name %q", manifestPath, name)
 		}
-		dir := path.Join("internal", name)
-		if plugin := path.Join("plugins", name); slices.Contains(module.Paths, plugin) {
-			dir = plugin
+		filename := module.Doc
+		if !fs.ValidPath(filename) || path.Base(filename) != "MODULE.md" {
+			return nil, fmt.Errorf("module %s requires a MODULE.md path inside the repository", name)
 		}
-		if _, err := fs.Stat(repo, path.Join(dir, "MODULE.md")); errors.Is(err, fs.ErrNotExist) && !slices.Contains(module.Paths, dir) {
-			for _, source := range module.Paths {
-				if !strings.HasPrefix(source, "plugins/") {
-					continue
-				}
-				for d := source; d != "plugins" && d != "."; d = path.Dir(d) {
-					if _, err := fs.Stat(repo, path.Join(d, "MODULE.md")); err == nil {
-						dir = d
-						break
-					}
-				}
-				if strings.HasPrefix(dir, "plugins/") {
-					break
-				}
-			}
-		}
-		filename := path.Join(dir, "MODULE.md")
 		if files[filename] != nil {
 			return nil, fmt.Errorf("duplicate module documentation: %s", filename)
 		}
@@ -151,7 +134,7 @@ func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
 
 	// Also validate source documentation outside the manifest, including the
 	// gateway driver seam. Fixtures that belong to guard tests are skipped.
-	for _, dir := range []string{"internal", "plugins", "sandbox-gateway"} {
+	for _, dir := range []string{"internal", "cmd", "plugins", "sandbox-gateway"} {
 		err := addUnlistedDocuments(repo, dir, files)
 		if err != nil {
 			return nil, err

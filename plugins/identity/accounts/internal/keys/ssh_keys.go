@@ -15,10 +15,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/internal/sshkey"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
-	"github.com/cocofhu/grasp/internal/sshkey"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const maxSSHKeysPerUser = 20

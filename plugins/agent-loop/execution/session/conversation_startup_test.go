@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {

@@ -2,9 +2,11 @@
 package routes
 
 import (
-	"github.com/cocofhu/grasp/plugins/http/mount"
-	"github.com/gin-gonic/gin"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/plugins/http/mount"
 )
 
 type Handlers interface {

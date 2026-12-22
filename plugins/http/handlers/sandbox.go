@@ -20,10 +20,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 

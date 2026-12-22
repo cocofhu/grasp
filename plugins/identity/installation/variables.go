@@ -4,9 +4,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
 // SecretMask is the placeholder returned for secret values on read and accepted

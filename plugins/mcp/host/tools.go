@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/internal/models"
+	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 const (

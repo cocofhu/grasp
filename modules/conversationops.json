@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/agent-loop/execution/MODULE.md",
   "layer": "app",
   "context": "会话与消息",
   "summary": "会话执行、消息回执与任务交接",

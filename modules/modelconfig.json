@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/agent/modelconfig/MODULE.md",
   "layer": "domain",
   "context": "Agent 与模型",
   "summary": "模型连接、路由、配置与发现",

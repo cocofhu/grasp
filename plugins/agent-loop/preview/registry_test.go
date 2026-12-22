@@ -4,9 +4,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func newTestDB(t *testing.T) *gorm.DB {

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 )
 
 func TestM4AuditTimeWindowPresets(t *testing.T) {

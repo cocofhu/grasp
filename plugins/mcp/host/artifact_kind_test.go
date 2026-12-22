@@ -2,11 +2,11 @@ package mcp
 
 import (
 	"encoding/base64"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
 func pngB64() string {

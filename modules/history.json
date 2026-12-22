@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/agent-loop/history/MODULE.md",
   "layer": "app",
   "context": "查询与引导",
   "summary": "跨会话的对话历史查询",

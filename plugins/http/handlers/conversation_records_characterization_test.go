@@ -11,9 +11,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/models"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestM4ConversationRecordWritesAndExtras(t *testing.T) {

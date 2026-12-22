@@ -6,8 +6,8 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
 const (

@@ -6,8 +6,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 // Project freezes base clone identities, including repositories added to

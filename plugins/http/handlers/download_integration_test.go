@@ -3,10 +3,10 @@ package handlers_test
 import (
 	"encoding/base64"
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )

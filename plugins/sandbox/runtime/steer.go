@@ -3,8 +3,8 @@ package runtime
 import (
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // SteerResult maps a bridge steer answer onto the turnqueue contract: a

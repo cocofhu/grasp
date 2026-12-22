@@ -5,13 +5,13 @@ import (
 	"slices"
 	"strings"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/internal/models"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
-	"github.com/cocofhu/grasp/internal/models"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 func (s *Resolver) resolveSessionEffort(ctx context.Context, row *conversationapi.Session, agent agentapi.Agent, stored string, requestedEffort *string) (string, error) {

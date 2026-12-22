@@ -5,9 +5,9 @@ import (
 	"math"
 	"strings"
 
-	_ "github.com/cocofhu/grasp/plugins/storage/filestore" // registers file-backed payload serializers
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	_ "github.com/cocofhu/grasp/plugins/storage/filestore" // registers file-backed payload serializers
 )
 
 // EnvEntry is one session-scoped sandbox OS environment variable (key/value + secret flag).

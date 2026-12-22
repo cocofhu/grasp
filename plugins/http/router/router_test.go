@@ -4,10 +4,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestForwardedClientIPRequiresConfiguredPeer(t *testing.T) {

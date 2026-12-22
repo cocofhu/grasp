@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/identity/share/MODULE.md",
   "layer": "domain",
   "context": "产物、预览与工具",
   "summary": "登录用户的预览抽屉票据与嵌入会话",

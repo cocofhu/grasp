@@ -8,9 +8,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // ConfigureSetup stores commands in the owner's project, never in a global

@@ -2,8 +2,9 @@
 package fixture
 
 import (
-	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 )
 
 // Event has the persisted event fields for fixture data.

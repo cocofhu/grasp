@@ -4,12 +4,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/google/uuid"
 
-	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 )
 
 func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {

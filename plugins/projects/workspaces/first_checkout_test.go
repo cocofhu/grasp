@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 func TestExcludedFirstCheckoutReleasesDirectory(t *testing.T) {

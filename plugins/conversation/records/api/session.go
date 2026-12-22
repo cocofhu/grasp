@@ -5,8 +5,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/sessionstate"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 // Session carries the state used to run one conversation. The store maps it to

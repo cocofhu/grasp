@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 )
 
 func TestCredentialToolPlatformCapabilityMatchesRouting(t *testing.T) {

@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"testing"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/internal/models"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 

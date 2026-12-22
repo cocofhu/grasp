@@ -5,17 +5,18 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/internal/version"
-	"github.com/google/uuid"
+	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 )
 
 func TestRootHTTPProbesContract(t *testing.T) {

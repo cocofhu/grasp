@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
 // commitWorkspaceFile writes rel under the agent workspace and records it as one revision.

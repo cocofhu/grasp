@@ -5,10 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/models"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
-
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func (h *Handlers) ResolveWorkspaceChanges(c *gin.Context) (*changesapi.Access, func(*gin.Context, error)) {

@@ -3,11 +3,11 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
 // memStore is a minimal in-memory Store for testing the MCP dispatcher.

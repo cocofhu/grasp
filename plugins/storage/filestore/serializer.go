@@ -10,10 +10,11 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/cocofhu/grasp/plugins/storage/filestore/api"
 	"gorm.io/gorm"
 	"gorm.io/gorm/callbacks"
 	"gorm.io/gorm/schema"
+
+	"github.com/cocofhu/grasp/plugins/storage/filestore/api"
 )
 
 const jsonNull = "null"

@@ -4,8 +4,8 @@ package httpapi
 import (
 	"github.com/gin-gonic/gin"
 
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
 // DeviceConfig connects credential services to login sessions, auditing, and API errors.

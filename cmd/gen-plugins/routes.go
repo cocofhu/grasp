@@ -2,9 +2,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"go/format"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 // Each adapter names only the handler methods it consumes. Signature changes

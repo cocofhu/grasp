@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestPreflightRequiresRecoverableWorktrees(t *testing.T) {

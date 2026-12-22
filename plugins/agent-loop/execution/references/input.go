@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )

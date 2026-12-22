@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 

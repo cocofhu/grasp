@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func ids(rows []conversationapi.Message) []string {

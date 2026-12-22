@@ -8,12 +8,12 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {

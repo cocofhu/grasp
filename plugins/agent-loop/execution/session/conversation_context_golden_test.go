@@ -11,21 +11,20 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cocofhu/grasp/plugins/reference/parts/github"
-
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/plugins/agent-loop/history"
-	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
+	"github.com/cocofhu/grasp/plugins/agent-loop/history"
+	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/reference/parts/github"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")

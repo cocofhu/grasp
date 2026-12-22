@@ -11,14 +11,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
 )
 
 // artifactExcerptBytes bounds the start of a text artifact included in a reference read.

@@ -4,15 +4,14 @@ package agent
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
-	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
-
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"

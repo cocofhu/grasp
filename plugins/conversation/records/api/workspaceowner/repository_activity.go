@@ -6,8 +6,8 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 // ActiveRepositorySessions lists sessions still holding a sandbox for the repository.

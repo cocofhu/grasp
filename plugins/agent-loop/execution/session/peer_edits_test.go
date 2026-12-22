@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestPeerEditsUseCurrentWorker(t *testing.T) {

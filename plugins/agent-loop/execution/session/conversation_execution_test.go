@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 type executionSnapshotChat struct {

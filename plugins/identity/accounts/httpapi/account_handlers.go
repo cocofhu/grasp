@@ -4,9 +4,10 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
-	"github.com/gin-gonic/gin"
 )
 
 func (s *HTTP) adminSession(c *gin.Context) *api.Session {

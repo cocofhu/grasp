@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
-	"github.com/cocofhu/grasp/internal/models"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 // Resolve tool defaults once for this turn. Do not overwrite the user's

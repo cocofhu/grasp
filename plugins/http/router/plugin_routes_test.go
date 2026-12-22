@@ -1,16 +1,17 @@
 package router
 
 import (
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/http/handlers"
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
 type routePlugin func(*plugin.Host) error

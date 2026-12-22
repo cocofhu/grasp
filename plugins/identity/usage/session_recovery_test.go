@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/usage"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestSessionRecorderRetriesInvalidJournalDirectory(t *testing.T) {

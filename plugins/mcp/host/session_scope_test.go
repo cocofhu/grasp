@@ -1,11 +1,11 @@
 package mcp
 
 import (
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
 func TestConversationArtifactToolsAndPendingInput(t *testing.T) {

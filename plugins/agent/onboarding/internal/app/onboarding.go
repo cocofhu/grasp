@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/envauth"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding/api"
-	"github.com/cocofhu/grasp/internal/envauth"
 )
 
 const (

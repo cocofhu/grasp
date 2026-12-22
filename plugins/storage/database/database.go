@@ -79,17 +79,7 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs 
 	}
 	if err == nil {
 		err = withSchemaLock(db, func(tx *gorm.DB) error {
-			if cfg.TenantID != "" {
-				ready, err := s.schemaReady(tx)
-				if err != nil {
-					return err
-				}
-				if !ready {
-					return errors.New("a pinned tenant requires an existing database")
-				}
-				return nil
-			}
-			return s.initializeSchema(tx, append(freshDirs, root))
+			return s.prepareInstallation(tx, cfg.TenantID, append(freshDirs, root))
 		})
 	}
 	if err == nil {
@@ -344,4 +334,18 @@ func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gor
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
+}
+
+func (s *Schema) prepareInstallation(tx *gorm.DB, tenantID string, dirs []string) error {
+	if tenantID == "" {
+		return s.initializeSchema(tx, dirs)
+	}
+	ready, err := s.schemaReady(tx)
+	if err != nil {
+		return err
+	}
+	if !ready {
+		return errors.New("a pinned tenant requires an existing database")
+	}
+	return nil
 }

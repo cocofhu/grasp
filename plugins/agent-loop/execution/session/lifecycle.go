@@ -11,10 +11,10 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 // Close revokes this chat's grants immediately. Publish the terminal state

@@ -2,7 +2,6 @@ package handlers_test
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
 func TestDoctorUsesScopedSessionMCP(t *testing.T) {

@@ -3,9 +3,9 @@ package handlers
 import (
 	"strings"
 
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-
 	"github.com/gin-gonic/gin"
+
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 func (h *Handlers) notificationUsername(c *gin.Context) (string, bool) {

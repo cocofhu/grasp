@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestSteerResult(t *testing.T) {

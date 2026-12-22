@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 )
 
 func TestRunMCPTransportHTTPContract(t *testing.T) {

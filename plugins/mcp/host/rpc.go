@@ -6,12 +6,11 @@ import (
 	"maps"
 	"strings"
 
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
-
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 const (

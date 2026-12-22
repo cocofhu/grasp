@@ -6,9 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
-	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 func sharedAgentDTO(cfg agentapi.SharedAgentConfig) gin.H {

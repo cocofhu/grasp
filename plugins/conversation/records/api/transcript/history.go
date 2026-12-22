@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Reader resolves the live session, attached references and bounded transcript

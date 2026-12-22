@@ -7,9 +7,9 @@ import (
 	"path"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 func treeOf(project store.Project, space store.TaskSpace, member api.Repo) (worktree.Tree, error) {

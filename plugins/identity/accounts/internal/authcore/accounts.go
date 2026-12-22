@@ -8,10 +8,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
-
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/accountname"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 var (

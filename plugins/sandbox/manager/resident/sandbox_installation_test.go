@@ -3,9 +3,9 @@ package resident
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 func TestStartupPreservesUnownedGuests(t *testing.T) {

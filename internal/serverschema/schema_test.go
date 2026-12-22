@@ -1,8 +1,6 @@
 package serverschema_test
 
 import (
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +8,8 @@ import (
 
 	"gorm.io/gorm/schema"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 

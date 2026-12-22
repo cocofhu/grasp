@@ -4,13 +4,13 @@ import (
 	"testing"
 	"time"
 
-	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/notificationtest"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestNotificationServiceContract(t *testing.T) {

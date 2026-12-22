@@ -9,11 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -21,6 +18,9 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 )
 
 type sessionScope interface {

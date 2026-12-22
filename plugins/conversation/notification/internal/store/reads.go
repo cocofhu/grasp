@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 type Store struct{ db database.Handle }

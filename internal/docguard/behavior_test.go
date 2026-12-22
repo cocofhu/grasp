@@ -8,10 +8,11 @@ import (
 
 func TestDocumentationFilesFollowManifest(t *testing.T) {
 	repo := fstest.MapFS{
-		"architecture.json":                               {Data: []byte(`{"seams":{"extension":{"definition":"internal/book/api"}}}`)},
-		"modules/book.json":                               {Data: []byte(`{}`)},
-		"modules/foo.json":                                {Data: []byte(`{"paths":["plugins/foo"]}`)},
-		"plugins/foo/MODULE.md":                           {},
+		"cmd/fixture.go":        {},
+		"architecture.json":     {Data: []byte(`{"seams":{"extension":{"definition":"internal/book/api"}}}`)},
+		"modules/book.json":     {Data: []byte(`{"doc":"internal/book/MODULE.md"}`)},
+		"modules/foo.json":      {Data: []byte(`{"doc":"plugins/foo/MODULE.md","paths":["plugins/foo"]}`)},
+		"plugins/foo/MODULE.md": {},
 		"sandbox-gateway/gateway/internal/driver/SEAM.md": {},
 		"internal/fixtures/testdata/invalid/SEAM.md":      {},
 	}
@@ -130,3 +131,16 @@ Text.
 
 Text.
 `
+
+func TestModuleDocIsUniqueAndLocal(t *testing.T) {
+	for _, doc := range []string{"", "../MODULE.md", "/tmp/MODULE.md", "cmd/readme.md", "cmd/grasp/MODULE.md"} {
+		repo := fstest.MapFS{
+			"architecture.json": {Data: []byte(`{"seams":{}}`)},
+			"modules/app.json":  {Data: []byte(`{"doc":"cmd/grasp/MODULE.md"}`)},
+			"modules/peer.json": {Data: []byte(`{"doc":"` + doc + `"}`)},
+		}
+		if _, err := documentationFiles(repo); err == nil || !strings.Contains(err.Error(), "MODULE.md") {
+			t.Errorf("invalid document %q: %v", doc, err)
+		}
+	}
+}

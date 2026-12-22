@@ -4,12 +4,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 )
 
 func TestRejectSecretEnvKeys(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // SetWorkspaceSessions wires the conversation owner before serving requests.

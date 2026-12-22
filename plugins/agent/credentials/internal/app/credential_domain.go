@@ -4,9 +4,9 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/codehosting"
-	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 )
 
 // Credential domains are stored explicitly. Reading a credential never infers

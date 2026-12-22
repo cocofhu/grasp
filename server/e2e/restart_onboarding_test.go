@@ -16,16 +16,17 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
-	"github.com/gin-gonic/gin"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
 func TestRestartReattachComposeReadsOnlyStdout(t *testing.T) {

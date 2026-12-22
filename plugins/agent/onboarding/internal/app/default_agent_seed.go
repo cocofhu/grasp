@@ -1,11 +1,11 @@
 package app
 
 import (
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func ensureDefaultAgent(agentCatalog agentapi.Provisioning, loc onboardingLocale, configuration modelrouting.Configuration, ids []string, region string) (bool, error) {

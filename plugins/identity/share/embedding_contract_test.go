@@ -4,11 +4,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	"github.com/cocofhu/grasp/plugins/identity/share/api"
 	"github.com/cocofhu/grasp/plugins/identity/share/sharetest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestEmbeddingContract(t *testing.T) {

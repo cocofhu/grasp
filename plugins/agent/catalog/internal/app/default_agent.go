@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
 // EnsureDefaultAgent reports whether a customized default Agent needs the user's attention.

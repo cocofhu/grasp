@@ -4,11 +4,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestMemoryLedgerContract(t *testing.T) {

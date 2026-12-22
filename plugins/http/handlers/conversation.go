@@ -6,19 +6,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/plugin"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/internal/plugin"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 const conversationEmbedUserKey = "conversation_embed_user"

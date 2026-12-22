@@ -1,4 +1,5 @@
 {
+  "doc": "internal/MODULE.md",
   "layer": "platform",
   "context": "平台基础",
   "summary": "配置、存储、通信协议与共享基础类型",

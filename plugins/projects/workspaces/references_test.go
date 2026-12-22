@@ -11,12 +11,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	catalogmodule "github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	repositoryschema "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 type catalogCheckout struct {

@@ -21,14 +21,14 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/logging"
-	"github.com/cocofhu/grasp/plugins/http/router"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	"github.com/cocofhu/grasp/plugins/http/router"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -69,9 +69,6 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 		return err
 	}
 	defer func() { result = errors.Join(result, release(context.WithoutCancel(process))) }()
-	db := services.Storage.DB
-	authModule := services.Identity.Auth
-	installationID := services.Identity.TenantID()
 	sbxGateway, err := gateway.NewConfiguredGatewayClient(cfg.Sandbox)
 	if err != nil {
 		return fmt.Errorf("invalid sandbox gateway configuration: %w", err)
@@ -81,8 +78,8 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	gatewayTimers.Start()
 	defer gatewayTimers.Stop()
 	port := strconv.Itoa(cfg.Server.Port)
-	var app atomic.Pointer[http.Handler]
-	srv, err := serveMachineLinks(cfg, sbxGateway, &app, port, stop)
+	node := serverNode{gateway: sbxGateway, services: services}
+	srv, err := serveMachineLinks(cfg, sbxGateway, &node.app, port, stop)
 	if err != nil {
 		return err
 	}
@@ -97,6 +94,16 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	}
 	go logSandboxGatewayEnvironment(process, sbxGateway)
 
+	return node.serve(process, cfg, cfgPath, srv)
+}
+
+type serverNode struct {
+	services
+	gateway *gateway.GatewayClient
+	app     atomic.Pointer[http.Handler]
+}
+
+func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPath string, srv *http.Server) error {
 	configureKeySource(cfg)
 
 	// Reload on ConfigMap writes. Values captured below at boot
@@ -110,22 +117,22 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer configWatcher.Stop()
 	gin.SetMode(gin.ReleaseMode)
 
-	core, err := startInstallationServices(cfg, services)
+	core, err := startInstallationServices(cfg, node.services)
 	if err != nil {
 		return err
 	}
 	defer core.close()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
 	defer stopSweeper()
-	project, err := startProjectServices(sweeperCtx, cfg, db, core, sbxGateway, installationID)
+	project, err := startProjectServices(sweeperCtx, cfg, node.Storage.DB, core, node.gateway, node.Identity.TenantID())
 	if err != nil {
 		return err
 	}
 	defer project.close()
 	coord := shutdown.New(shutdownHTTPTimeout)
-	h, authHTTP := newHTTPHandlers(cfg, db, authModule, core, project, coord)
+	h, authHTTP := newHTTPHandlers(cfg, node.Storage.DB, node.Identity.Auth, core, project, coord)
 	defer authHTTP.Stop()
-	sshKeys := services.Identity.SSHKeys
+	sshKeys := node.Identity.SSHKeys
 	h.SSHKeys = sshKeys
 	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Audit))
 	if err != nil {
@@ -146,10 +153,10 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
 	srv.RegisterOnShutdown(core.host.CloseToolStreams)
 
-	log.Info().Str("port", port).
+	log.Info().Int("port", cfg.Server.Port).
 		Str("config_path", cfgPath).Msg("grasp server starting")
 
-	app.Store(&public)
+	node.app.Store(&public)
 
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
 	// Retry pending chat releases after restart and on each recovery sweep.

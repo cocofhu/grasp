@@ -10,10 +10,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func freshAuth(t *testing.T) (*Service, *gorm.DB) {

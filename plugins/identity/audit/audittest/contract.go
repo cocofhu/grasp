@@ -4,8 +4,8 @@ package audittest
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
 const (

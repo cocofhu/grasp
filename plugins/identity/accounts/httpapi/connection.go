@@ -3,15 +3,16 @@ package httpapi
 import (
 	"bufio"
 	"context"
-	"github.com/cocofhu/grasp/internal/tenant"
 	"net"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/internal/tenant"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 
 func (s *HTTP) bindSession(c *gin.Context, sess *api.Session) {

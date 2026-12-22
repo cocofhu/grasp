@@ -3,8 +3,8 @@ package credentialtest
 import (
 	"testing"
 
-	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/internal/envauth"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 )
 
 type modelKeyCreator interface {

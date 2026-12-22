@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 )
 
 func TestManualGitHubTokenRecordsAccountForGitHubDotComOnly(t *testing.T) {

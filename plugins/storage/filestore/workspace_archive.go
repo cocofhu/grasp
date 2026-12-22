@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cocofhu/grasp/plugins/storage/filestore/api"
 	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/plugins/storage/filestore/api"
 )
 
 const workspaceArchiveNamespace = "workspace"

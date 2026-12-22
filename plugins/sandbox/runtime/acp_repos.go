@@ -5,8 +5,8 @@ import (
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // safeRepoName reports whether name is safe to use as a flat workspace subdir

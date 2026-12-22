@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"errors"
-
 	"net/http"
 	"strconv"
 	"time"
@@ -12,8 +11,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/http/artifacts"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 func artifactRevisionQuery(c *gin.Context) (int, bool) {

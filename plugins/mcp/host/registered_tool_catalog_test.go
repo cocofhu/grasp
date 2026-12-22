@@ -4,10 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-
-	"github.com/cocofhu/grasp/internal/lang"
 	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )

@@ -3,8 +3,8 @@ package serverschema_test
 import (
 	"testing"
 
-	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
 )
 
 func TestNotificationRegistration(t *testing.T) {

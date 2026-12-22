@@ -2,11 +2,11 @@ package handlers_test
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 )
 

@@ -6,8 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/internal/apperr"
 )
 
 var (

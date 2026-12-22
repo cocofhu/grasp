@@ -13,13 +13,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
-
-	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/internal/models"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-
-	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func sameWorkspacePair(t *testing.T, interceptor func(http.ResponseWriter, *http.Request) bool) (*Service, *conversationapi.Session, *conversationapi.Session) {

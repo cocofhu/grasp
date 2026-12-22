@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/internal/models"
+	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 type WorkspaceTool func(context.Context, string, string, string, map[string]any) (string, error)

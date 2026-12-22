@@ -12,13 +12,12 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
-	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 type exitPublisherAtWake struct{ ConversationResidents }

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // records is the subset of the Sandbox record store exercised by the contract.

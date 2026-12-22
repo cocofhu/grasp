@@ -7,9 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/internal/store"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 //grasp:enum

@@ -11,8 +11,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 func TestHandoffReconnectsAfterFirstDispatch(t *testing.T) {

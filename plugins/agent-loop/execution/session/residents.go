@@ -4,12 +4,12 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
 // ConversationResidents are the shared Sandbox operations used by a Conversation.

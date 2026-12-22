@@ -11,9 +11,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 func TestTurnStatesAcrossControllers(t *testing.T) {
@@ -193,14 +193,7 @@ func checkPeerDrain(t *testing.T, frames <-chan turnqueue.Event, remaining ...st
 				}
 				continue
 			}
-			items, ok := e.Payload["items"].([]map[string]any)
-			head, active := e.Payload["activeItem"].(map[string]any)
-			if e.Event != turnqueue.EventQueueState || !ok || e.Payload["busy"] != active || e.Payload["waiting"] != len(items) {
-				t.Fatalf("invalid peer snapshot: %v", e.Payload)
-			}
-			if active {
-				items = append([]map[string]any{head}, items...)
-			}
+			items := queueSnapshotItems(t, e)
 			if len(items) > len(remaining) {
 				t.Fatalf("draining queue grew: %v", e.Payload)
 			}
@@ -370,4 +363,17 @@ func TestPeerResumesOnlyUnseenFrames(t *testing.T) {
 	if peer.ActiveCount() != 0 {
 		t.Fatal("cursor replay took the execution lease")
 	}
+}
+
+func queueSnapshotItems(t *testing.T, e turnqueue.Event) []map[string]any {
+	t.Helper()
+	items, ok := e.Payload["items"].([]map[string]any)
+	head, active := e.Payload["activeItem"].(map[string]any)
+	if !ok || e.Payload["busy"] != active || e.Payload["waiting"] != len(items) {
+		t.Fatalf("invalid peer snapshot: %v", e.Payload)
+	}
+	if active {
+		items = append([]map[string]any{head}, items...)
+	}
+	return items
 }

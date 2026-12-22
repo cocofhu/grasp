@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin/codexlogintest"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
-	"gorm.io/gorm"
 )
 
 func TestCodexCredentialEditDuringRenewal(t *testing.T) {

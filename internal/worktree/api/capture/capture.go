@@ -4,9 +4,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 // BindCapture supplies the capture API at the point a workspace is attached.

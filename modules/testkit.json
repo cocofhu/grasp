@@ -1,4 +1,5 @@
 {
+  "doc": "internal/databasetest/MODULE.md",
   "layer": "testkit",
   "context": "",
   "summary": "测试专用的数据库、认证及模块辅助代码",

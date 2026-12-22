@@ -5,8 +5,8 @@ import (
 
 	"gorm.io/gorm"
 
-	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	"github.com/cocofhu/grasp/internal/models"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 )
 

@@ -11,15 +11,15 @@ import (
 
 	"github.com/google/uuid"
 
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	"github.com/cocofhu/grasp/internal/models"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/repositorytest"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
 func TestM4RepositoryHTTPContract(t *testing.T) {

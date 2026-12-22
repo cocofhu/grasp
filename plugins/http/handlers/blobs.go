@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-
-	"github.com/gin-gonic/gin"
 )
 
 // GetBlob streams a stored attachment by id (blob:{id} without the prefix).

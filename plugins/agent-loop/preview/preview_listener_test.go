@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 func listenerTestService(t *testing.T, name string) *Service {

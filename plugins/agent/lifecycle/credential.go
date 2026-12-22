@@ -4,10 +4,11 @@ package lifecycle
 import (
 	"context"
 
-	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
-	"github.com/cocofhu/grasp/plugins/storage/database"
-	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"gorm.io/gorm"
+
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 type CredentialRemoval struct {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // Removal describes the Sandbox record and its operations during one deletion.

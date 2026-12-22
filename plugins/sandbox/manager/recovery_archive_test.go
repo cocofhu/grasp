@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
 func TestRestoreValidatesBytesBeforeGuestPublish(t *testing.T) {

@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
 func TestAgentServiceCRUD(t *testing.T) {

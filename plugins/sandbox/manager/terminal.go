@@ -3,8 +3,8 @@ package sandboxops
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // TerminalTarget describes the resident whose accessible workspace will be opened.

@@ -4,9 +4,9 @@ package api
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/worktree"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // Catalog supplies authorized clone descriptors. Repositories retain ownership of

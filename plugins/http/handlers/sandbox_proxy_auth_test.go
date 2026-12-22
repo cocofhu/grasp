@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-
 	"github.com/gin-gonic/gin"
+
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 func splitTestServerHostPort(t *testing.T, rawURL string) (string, string) {

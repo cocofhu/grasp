@@ -3,7 +3,6 @@ package router
 import (
 	"crypto/sha256"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 

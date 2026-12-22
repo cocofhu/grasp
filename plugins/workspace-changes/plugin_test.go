@@ -3,10 +3,11 @@ package changes
 import (
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
-	"gorm.io/gorm"
 )
 
 func TestPluginEnablesWorkspaceChanges(t *testing.T) {

@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

@@ -6,12 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-
-	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	"github.com/gin-gonic/gin"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
 func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {

@@ -8,12 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/shutdown"
 )
 
 // Fixed remote desktop. The Xvfb framebuffer is 1920x1080 and the outer

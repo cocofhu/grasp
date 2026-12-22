@@ -7,12 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 

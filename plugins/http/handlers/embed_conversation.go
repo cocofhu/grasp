@@ -7,8 +7,8 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 var errEmbedSessionInvalid = apperr.New(http.StatusUnauthorized, apperr.EmbedSessionInvalid, "The embedded session has expired or is invalid. Reopen the preview", nil)

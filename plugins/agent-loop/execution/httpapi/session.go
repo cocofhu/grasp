@@ -1,9 +1,9 @@
 package httpapi
 
 import (
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 )
 
 // Session projects the current session view for both the workspace and drawer.

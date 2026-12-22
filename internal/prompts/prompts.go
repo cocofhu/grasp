@@ -15,8 +15,9 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/internal/lang"
 )
 
 // Key names one catalog entry.

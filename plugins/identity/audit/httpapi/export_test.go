@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/internal/textutil"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
 func TestFormatAuditText(t *testing.T) {

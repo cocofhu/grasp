@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 func TestPreviewProxySandboxRecycled(t *testing.T) {

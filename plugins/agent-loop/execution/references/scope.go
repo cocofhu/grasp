@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 

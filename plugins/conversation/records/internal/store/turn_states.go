@@ -3,9 +3,9 @@ package store
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // SavedTurnStates reads only identity and status, independent of the loaded

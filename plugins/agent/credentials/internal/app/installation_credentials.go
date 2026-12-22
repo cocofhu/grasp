@@ -17,11 +17,11 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	"github.com/cocofhu/grasp/internal/codexoauth"
-	"github.com/cocofhu/grasp/plugins/agent/credentials/api"
-	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 )
 
 var credentialEnvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

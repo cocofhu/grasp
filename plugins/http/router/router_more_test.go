@@ -2,7 +2,6 @@ package router
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,11 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/http/handlers"
-	"github.com/cocofhu/grasp/internal/shutdown"
-
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
 func TestIsDrainBlocked(t *testing.T) {

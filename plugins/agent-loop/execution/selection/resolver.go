@@ -5,12 +5,12 @@ import (
 	"errors"
 	"strings"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 // Resolver computes per-session model settings. Catalog access is read-only,

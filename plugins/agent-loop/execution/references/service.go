@@ -5,13 +5,11 @@ package references
 import (
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 

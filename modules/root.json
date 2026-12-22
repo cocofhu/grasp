@@ -1,4 +1,5 @@
 {
+  "doc": "cmd/grasp/MODULE.md",
   "layer": "root",
   "context": "组合根",
   "summary": "服务装配、诊断和代码生成命令",

@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 // StopDiscardedInputs settles pre-recorded handoffs and turns abandoned when

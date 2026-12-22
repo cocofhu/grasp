@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/prompts"
-
 	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 

@@ -3,13 +3,13 @@ package mcp
 import (
 	"encoding/json"
 	"flag"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 var updateToolGolden = flag.Bool("update-tools", false, "rewrite testdata/tool_schemas")

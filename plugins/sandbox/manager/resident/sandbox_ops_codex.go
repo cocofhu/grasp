@@ -1,8 +1,8 @@
 package resident
 
 import (
-	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
 // SetCodexLogins wires the shared Hub into the resident Sandbox operations.

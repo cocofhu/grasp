@@ -15,10 +15,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/sshkey"
 	"github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/ssh"
-	"github.com/cocofhu/grasp/internal/sshkey"
 )
 
 // startEchoSSHD answers every exec with "sandbox:<command>".

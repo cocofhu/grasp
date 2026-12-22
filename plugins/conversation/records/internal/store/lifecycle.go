@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm/clause"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // PendingChatCloses retains the incarnation, not just the session ID, so a

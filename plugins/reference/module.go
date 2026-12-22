@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 )

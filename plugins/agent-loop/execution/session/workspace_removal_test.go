@@ -11,13 +11,13 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
-	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {

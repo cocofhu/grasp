@@ -12,10 +12,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
-	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // These transport and guest errors can leave a checkout without a confirmed receipt.

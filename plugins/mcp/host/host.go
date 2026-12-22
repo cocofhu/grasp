@@ -21,11 +21,11 @@ import (
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/internal/models"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 // ErrUnauthorized is returned when a token does not match the session scope.

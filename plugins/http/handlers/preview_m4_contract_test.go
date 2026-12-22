@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
-	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 )
 
 func TestM4PreviewRegistryAndIssues(t *testing.T) {

@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/projects/repositories/MODULE.md",
   "layer": "domain",
   "context": "平台通用",
   "summary": "Git 仓库目录",

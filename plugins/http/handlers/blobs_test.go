@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/blob"
-
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestGetBlobSniffsImageMIMEWithoutRewritingStore(t *testing.T) {

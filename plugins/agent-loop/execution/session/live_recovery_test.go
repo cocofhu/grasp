@@ -15,14 +15,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {

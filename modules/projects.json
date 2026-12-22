@@ -1,4 +1,5 @@
 {
+  "doc": "plugins/projects/workspaces/MODULE.md",
   "layer": "domain",
   "context": "会话与消息",
   "summary": "项目、工作区与多仓库工作树",

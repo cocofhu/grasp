@@ -20,6 +20,7 @@ const packageLineBudget = 6000
 var layers = []string{"platform", "domain", "app", "entry", "root"}
 
 type module struct {
+	Doc     string   `json:"doc"`
 	Layer   string   `json:"layer"`
 	Context string   `json:"context"`
 	Summary string   `json:"summary"`

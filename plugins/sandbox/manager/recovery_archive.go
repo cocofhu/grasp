@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
 // RecoveryArchives coordinates archive objects with the Sandbox record's saved

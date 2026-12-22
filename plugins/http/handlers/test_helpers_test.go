@@ -5,11 +5,11 @@ import (
 
 	"gorm.io/gorm"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/internal/models"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func enableAdmin(t *testing.T, db *gorm.DB) {

@@ -4,8 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // TemporarySQLite starts with the current schema and closes on test cleanup.

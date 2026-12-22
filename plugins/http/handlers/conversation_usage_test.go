@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/internal/models"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 

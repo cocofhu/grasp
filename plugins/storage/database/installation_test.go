@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {

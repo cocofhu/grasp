@@ -15,12 +15,12 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
@@ -84,15 +84,15 @@ func validateAgentLanguage(language string) error {
 // agentConfig is the on-disk shape of agent.json (working-dir files live under
 // the workspace/ subfolder).
 type agentConfig struct {
-	ModelBinding       *modelrouting.AgentBinding           `json:"modelBinding,omitempty"`
-	CredentialBindings map[string]*string                   `json:"credentialBindings,omitempty"`
-	AcpBackend         clicatalog.Backend                   `json:"acpBackend,omitempty"`
-	Language           string                               `json:"language,omitempty"`
-	MCP                []MCPServer                          `json:"mcp,omitempty"`
-	Env                map[string]string                    `json:"env,omitempty"`
-	Layout             *AgentLayout                         `json:"layout,omitempty"`
-	Capabilities       *grants.AgentCapabilities `json:"capabilities,omitempty"`
-	Icon               *AgentIcon                           `json:"icon,omitempty"`
+	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
+	AcpBackend         clicatalog.Backend         `json:"acpBackend,omitempty"`
+	Language           string                     `json:"language,omitempty"`
+	MCP                []MCPServer                `json:"mcp,omitempty"`
+	Env                map[string]string          `json:"env,omitempty"`
+	Layout             *AgentLayout               `json:"layout,omitempty"`
+	Capabilities       *grants.AgentCapabilities  `json:"capabilities,omitempty"`
+	Icon               *AgentIcon                 `json:"icon,omitempty"`
 }
 
 // List returns all agents, sorted by name.

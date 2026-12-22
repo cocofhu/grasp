@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 
 // HTTP serves account and session requests with the original attempt limiter.

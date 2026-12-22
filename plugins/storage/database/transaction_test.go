@@ -7,10 +7,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 type transactionProbe struct{ ID int }

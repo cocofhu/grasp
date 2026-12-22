@@ -8,9 +8,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const TokenPricingSettingKey = "token_pricing"

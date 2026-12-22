@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
@@ -23,18 +23,18 @@ const AgentExportSchemaVersion = 1
 
 // agentExportJSON is the root agent.json inside an export ZIP.
 type agentExportJSON struct {
-	ModelBinding       *modelrouting.AgentBinding           `json:"modelBinding,omitempty"`
-	CredentialBindings map[string]*string                   `json:"credentialBindings,omitempty"`
-	Name               string                               `json:"name"`
-	AcpBackend         clicatalog.Backend                   `json:"acpBackend,omitempty"`
-	Language           string                               `json:"language,omitempty"`
-	MCP                []MCPServer                          `json:"mcp,omitempty"`
-	Env                map[string]string                    `json:"env,omitempty"`
-	Layout             *AgentLayout                         `json:"layout,omitempty"`
-	Capabilities       *grants.AgentCapabilities `json:"capabilities,omitempty"`
-	Icon               *AgentIcon                           `json:"icon,omitempty"`
-	SchemaVersion      int                                  `json:"schemaVersion"`
-	ExportedAt         string                               `json:"exportedAt"`
+	ModelBinding       *modelrouting.AgentBinding `json:"modelBinding,omitempty"`
+	CredentialBindings map[string]*string         `json:"credentialBindings,omitempty"`
+	Name               string                     `json:"name"`
+	AcpBackend         clicatalog.Backend         `json:"acpBackend,omitempty"`
+	Language           string                     `json:"language,omitempty"`
+	MCP                []MCPServer                `json:"mcp,omitempty"`
+	Env                map[string]string          `json:"env,omitempty"`
+	Layout             *AgentLayout               `json:"layout,omitempty"`
+	Capabilities       *grants.AgentCapabilities  `json:"capabilities,omitempty"`
+	Icon               *AgentIcon                 `json:"icon,omitempty"`
+	SchemaVersion      int                        `json:"schemaVersion"`
+	ExportedAt         string                     `json:"exportedAt"`
 }
 
 func (e *agentExportJSON) UnmarshalJSON(data []byte) error {

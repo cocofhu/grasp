@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The manifest lists the platform packages. [Worktree contracts](../worktree/worktree.go) describe checkout operations, and [snapshot contracts](../worktree/snapshots.go) describe Git captures. The shared models package provides value types. Each business module registers its own database tables.
+The manifest lists the platform packages. [Worktree contracts](worktree/worktree.go) describe checkout operations, and [snapshot contracts](worktree/snapshots.go) describe Git captures. The shared models package provides value types. Each business module registers its own database tables.
 
 ## Allowed dependencies
 

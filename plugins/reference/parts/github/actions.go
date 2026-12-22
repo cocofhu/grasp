@@ -6,17 +6,16 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/plugins/reference/parts/github/source"
-
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/parts/github/source"
 )
 
 // githubActions implements one GitHub reference kind on top of the core GitHub capability.

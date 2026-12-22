@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/identity/audit/audittest"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/identity/audit/audittest"
 )
 
 func openAudit(t *testing.T, name string) *Service {

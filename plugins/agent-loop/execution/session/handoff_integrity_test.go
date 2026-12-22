@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 // The real handoff transaction has committed but the initial worker has not

@@ -3,11 +3,11 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
 type workspaceCapture interface {

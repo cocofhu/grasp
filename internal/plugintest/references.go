@@ -5,9 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
-
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/codehosting"
@@ -16,9 +13,10 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugin"
-
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
 // capabilities are the core services behind the plugin capability slots.

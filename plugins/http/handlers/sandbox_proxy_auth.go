@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-
 	"github.com/gin-gonic/gin"
+
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 const upstreamLoginTimeout = 5 * time.Second

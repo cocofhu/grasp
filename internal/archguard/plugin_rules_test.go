@@ -146,55 +146,63 @@ func (m manifest) moduleAPIs(mod string) []string {
 
 func (m manifest) pluginImportProblem(filename, name string, external bool, importPath string, plugins map[string]buildmanifest.Plugin) string {
 	if target, builtin := strings.CutPrefix(importPath, pluginImportPrefix); builtin {
-		imported, child, _ := strings.Cut(target, "/")
-		if external && name == imported {
-			return ""
-		}
-		targetPlugin := plugins[imported]
-		if slices.Contains(m.Modules["testkit"].Paths, path.Dir(filename)) && child != "" && !slices.Contains(strings.Split(child, "/"), "internal") {
-			return ""
-		}
-		if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
-			return ""
-		}
-		if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables.go") {
-			return ""
-		}
-		if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Platform, "plugins/"+target)) {
-			return ""
-		}
-		if filename == "plugins/mcp/host/tools_gen.go" && name == "mcp" && child == "tools" && len(targetPlugin.Tools) != 0 {
-			return ""
-		}
-		if filename == "plugins/http/router/mounts_gen.go" && name == "http" && child == "routes" && plugins[imported].Mount {
-			return ""
-		}
-		part, isPart := strings.CutPrefix(child, "parts/")
-		entry := child == "" || isPart && slices.Contains(plugins[imported].Parts, part)
-		if !external && entry && (filename == "cmd/grasp/plugins_gen.go" || filename == "internal/plugintest/registry_gen.go") {
-			return ""
-		}
-		return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)
+		return m.checkPluginImport(filename, name, external, target, plugins)
 	}
 	if core, local := strings.CutPrefix(importPath, coreImportPrefix); external && local {
-		if slices.Contains(plugins[name].Platform, core) && (slices.Contains(m.Modules["platform"].Paths, core) || core == "link") {
-			return ""
-		}
-		if slices.Contains(pluginPlatformPackages, core) {
-			return ""
-		}
-		for _, mod := range plugins[name].CoreModules {
-			if slices.Contains(m.moduleAPIs(mod), core) || apiPackage(core) && slices.Contains(m.Modules[mod].Paths, core) {
-				return ""
-			}
-		}
-		for _, seam := range plugins[name].Provides {
-			if m.Seams[seam].Definition == core {
-				return ""
-			}
-		}
-		return fmt.Sprintf("plugin %s must use a declared core API to import %s; "+
-			"declare the owning module in coreModules or the seam in provides", name, core)
+		return m.checkCoreImport(name, core, plugins[name])
 	}
 	return ""
+}
+
+func (m manifest) checkCoreImport(name, core string, source buildmanifest.Plugin) string {
+	if slices.Contains(source.Platform, core) && (slices.Contains(m.Modules["platform"].Paths, core) || core == "link") {
+		return ""
+	}
+	if slices.Contains(pluginPlatformPackages, core) {
+		return ""
+	}
+	for _, mod := range source.CoreModules {
+		if slices.Contains(m.moduleAPIs(mod), core) || apiPackage(core) && slices.Contains(m.Modules[mod].Paths, core) {
+			return ""
+		}
+	}
+	for _, seam := range source.Provides {
+		if m.Seams[seam].Definition == core {
+			return ""
+		}
+	}
+	return fmt.Sprintf("plugin %s must use a declared core API to import %s; "+
+		"declare the owning module in coreModules or the seam in provides", name, core)
+}
+
+func (m manifest) checkPluginImport(filename, name string, external bool, target string, plugins map[string]buildmanifest.Plugin) string {
+	imported, child, _ := strings.Cut(target, "/")
+	if external && name == imported {
+		return ""
+	}
+	targetPlugin := plugins[imported]
+	if slices.Contains(m.Modules["testkit"].Paths, path.Dir(filename)) && child != "" && !slices.Contains(strings.Split(child, "/"), "internal") {
+		return ""
+	}
+	if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
+		return ""
+	}
+	if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables.go") {
+		return ""
+	}
+	if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Platform, "plugins/"+target)) {
+		return ""
+	}
+	if filename == "plugins/mcp/host/tools_gen.go" && name == "mcp" && child == "tools" && len(targetPlugin.Tools) != 0 {
+		return ""
+	}
+	if filename == "plugins/http/router/mounts_gen.go" && name == "http" && child == "routes" && plugins[imported].Mount {
+		return ""
+	}
+	part, isPart := strings.CutPrefix(child, "parts/")
+	entry := child == "" || isPart && slices.Contains(plugins[imported].Parts, part)
+	if !external && entry && (filename == "cmd/grasp/plugins_gen.go" || filename == "internal/plugintest/registry_gen.go") {
+		return ""
+	}
+	return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)
 }

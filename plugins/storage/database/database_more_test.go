@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
-	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestOpenSQLiteTestBadParent(t *testing.T) {

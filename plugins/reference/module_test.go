@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
-
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"

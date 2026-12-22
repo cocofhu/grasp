@@ -2,7 +2,6 @@ package onboarding_test
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 )

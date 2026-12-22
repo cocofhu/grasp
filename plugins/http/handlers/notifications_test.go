@@ -13,15 +13,15 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
-	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 )
 
 func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {

@@ -5,8 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/plugin"
 )
 
 // pluginRoutes mounts the routes registered by the selected plugins.

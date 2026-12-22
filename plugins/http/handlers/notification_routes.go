@@ -1,11 +1,11 @@
 package handlers
 
 import (
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/gin-gonic/gin"
+
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
-
-	"github.com/gin-gonic/gin"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 // NotificationRouteConfig shares the session and the API error format with

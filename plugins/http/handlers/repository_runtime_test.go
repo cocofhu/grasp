@@ -10,8 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 

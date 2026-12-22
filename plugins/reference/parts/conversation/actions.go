@@ -7,15 +7,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
-
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
 )
 
 // referenceSummaryBudget bounds a pinned session's brief in the reference block, in runes.

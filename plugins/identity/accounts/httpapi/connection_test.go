@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 )
 
 func TestConnectionClosesWhenSessionIsRevoked(t *testing.T) {

@@ -1,12 +1,12 @@
 package database_test
 
 import (
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"

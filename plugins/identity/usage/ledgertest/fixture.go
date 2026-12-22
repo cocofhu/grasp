@@ -1,8 +1,9 @@
 package ledgertest
 
 import (
-	"github.com/cocofhu/grasp/plugins/identity/usage/internal/fixture"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/identity/usage/internal/fixture"
 )
 
 // Event contains persisted ledger event fixture data.

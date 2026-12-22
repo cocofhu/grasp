@@ -4,9 +4,10 @@ package authtest
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 )
 
 func SeedAccount(t testing.TB, db *gorm.DB, username, password string, admin bool) {

@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestPostgresFirstAdmissionSerializesEmptyQueue(t *testing.T) {

@@ -60,34 +60,8 @@ func (g *graph) add(p Plugin, s Selection) error {
 			return err
 		}
 	}
-	if err := checkNames("schema", p.Schemas, func(dir string) bool {
-		if !strings.HasPrefix(dir, "internal/") && dir != "plugins/"+p.Name && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
-			return false
-		}
-		for _, name := range strings.Split(dir, "/") {
-			if !pluginName.MatchString(name) {
-				return false
-			}
-		}
-		return true
-	}); err != nil {
+	if err := g.addSchemas(p); err != nil {
 		return err
-	}
-	if p.TenantProvider != "" {
-		if !slices.Contains(p.Seeds, p.TenantProvider) {
-			return fmt.Errorf("tenant provider %q must own a seed", p.TenantProvider)
-		}
-		if err := claim(g.schemas, "tenant provider", "@tenant", p.Name); err != nil {
-			return err
-		}
-	}
-	if err := checkNames("seed", p.Seeds, func(dir string) bool { return slices.Contains(p.Schemas, dir) }); err != nil {
-		return err
-	}
-	for _, schema := range p.Schemas {
-		if err := claim(g.schemas, "schema", schema, p.Name); err != nil {
-			return err
-		}
 	}
 	for _, tool := range p.Tools {
 		if !toolID.MatchString(tool.Name) || !slices.Contains([]string{"artifacts", "files", "collaboration", "conversation"}, tool.Group) {
@@ -186,5 +160,38 @@ func (g *graph) visit(name string) error {
 	g.visiting = g.visiting[:len(g.visiting)-1]
 	g.emitted[name] = true
 	g.order = append(g.order, p)
+	return nil
+}
+
+func (g *graph) addSchemas(p Plugin) error {
+	if err := checkNames("schema", p.Schemas, func(dir string) bool {
+		if !strings.HasPrefix(dir, "internal/") && dir != "plugins/"+p.Name && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
+			return false
+		}
+		for _, name := range strings.Split(dir, "/") {
+			if !pluginName.MatchString(name) {
+				return false
+			}
+		}
+		return true
+	}); err != nil {
+		return err
+	}
+	if p.TenantProvider != "" {
+		if !slices.Contains(p.Seeds, p.TenantProvider) {
+			return fmt.Errorf("tenant provider %q must own a seed", p.TenantProvider)
+		}
+		if err := claim(g.schemas, "tenant provider", "@tenant", p.Name); err != nil {
+			return err
+		}
+	}
+	if err := checkNames("seed", p.Seeds, func(dir string) bool { return slices.Contains(p.Schemas, dir) }); err != nil {
+		return err
+	}
+	for _, schema := range p.Schemas {
+		if err := claim(g.schemas, "schema", schema, p.Name); err != nil {
+			return err
+		}
+	}
 	return nil
 }

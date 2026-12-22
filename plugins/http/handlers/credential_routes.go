@@ -3,12 +3,12 @@ package handlers
 import (
 	"strings"
 
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	"github.com/gin-gonic/gin"
+
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-
-	"github.com/gin-gonic/gin"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
 // CredentialDeviceRouteConfig shares session ownership, auditing, and error mapping with device login.

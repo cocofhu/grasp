@@ -7,11 +7,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/internal/crypto"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/internal/models"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
 var errInstallationUnavailable = apperr.New(http.StatusInternalServerError, apperr.InstallationUnavailable, "installation unavailable", nil)

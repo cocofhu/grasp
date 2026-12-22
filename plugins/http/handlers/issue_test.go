@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestDeletePreviewIssueNilService(t *testing.T) {
