@@ -22,6 +22,10 @@ func baselinePin(scope api.Scope, directory string) string {
 	return fmt.Sprintf("refs/grasp/changes/%x", sha256.Sum256([]byte(key)))
 }
 
+func baselineQuery(scope api.Scope, dir, start string) worktree.Query {
+	return worktree.Query{Directory: dir, Pin: baselinePin(scope, dir), TreeOnly: true, From: start}
+}
+
 func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
 	return s.publishBaseline(ctx, scope, row, "")
 }
@@ -159,25 +163,29 @@ func (s *Service) restoreBaseline(ctx context.Context, sb worktree.Snapshots, sc
 	return sb.RestoreWorkspaceTree(ctx, query, pack)
 }
 
-// extendBaseline compares newly available members against their checkout
-// receipts, even when the first refresh is after the user's edits.
+// extendBaseline adds only trees recovered from checkout receipts. Leave a
+// missing start out of the baseline so the next capture retries it.
 func (s *Service) extendBaseline(ctx context.Context, sb worktree.Snapshots, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
-	missing := scope
-	missing.Repos = nil
-	for _, r := range scope.Repos {
-		if _, ok := row.Trees[directory(r)]; !ok {
-			missing.Repos = append(missing.Repos, r)
-		}
-	}
-	if len(missing.Repos) == 0 || len(row.Trees) == 0 {
+	if len(row.Trees) == 0 {
 		return nil
 	}
-	added, err := s.capture(ctx, sb, missing, true, true)
-	if err != nil {
-		return err
+	missing := scope
+	missing.Repos = nil
+	var queries []worktree.Query
+	for _, r := range scope.Repos {
+		dir := directory(r)
+		if _, ok := row.Trees[dir]; ok || r.BaseSHA == "" {
+			continue
+		}
+		missing.Repos = append(missing.Repos, r)
+		queries = append(queries, baselineQuery(scope, dir, r.BaseSHA))
 	}
-	if len(added) != len(missing.Repos) {
-		return api.ErrUnavailable
+	if len(queries) == 0 {
+		return nil
+	}
+	added, err := s.capture(ctx, sb, queries)
+	if err != nil || len(added) == 0 {
+		return err
 	}
 	maps.Copy(row.Trees, added)
 	if err := s.saveBaseline(ctx, scope, row); err != nil {

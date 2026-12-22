@@ -33,6 +33,11 @@ None.
 
 The composition root supplies a task workspace row lock. Baseline claims and comparison publication take this lock inside short transactions. Each publication retains the previous comparison for other open tabs and enqueues older archives for cleanup. A conversation ending or the sandbox sleeping leaves the workspace baseline intact.
 
+A repository added after the first capture uses the starting commit from
+its checkout receipt. Persist each available starting tree and archive it.
+When Git has pruned a start, mark that member unavailable and retry the
+same commit on the next capture. Other members can still publish changes.
+
 ## In-process state
 
 Captures share a concurrency budget and publish serially per owner. Module

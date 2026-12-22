@@ -102,7 +102,11 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope a
 		s.report(scope, s.extendBaseline(captureCtx, sb, scope, &row))
 		return
 	}
-	trees, err := s.capture(captureCtx, sb, scope, true, false)
+	queries := make([]worktree.Query, len(scope.Repos))
+	for i, repo := range scope.Repos {
+		queries[i] = baselineQuery(scope, directory(repo), "")
+	}
+	trees, err := s.capture(captureCtx, sb, queries)
 	if err == nil {
 		row.Trees = trees
 		err = s.saveBaseline(captureCtx, scope, &row)
@@ -116,34 +120,19 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope a
 	s.report(scope, s.archiveBaseline(ctx, sb, scope, &row))
 }
 
-func (s *Service) capture(ctx context.Context, sb worktree.Snapshots, scope api.Scope, baseline, checkout bool) (api.Trees, error) {
+func (s *Service) capture(ctx context.Context, sb worktree.Snapshots, queries []worktree.Query) (api.Trees, error) {
 	release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	queries := make([]worktree.Query, len(scope.Repos))
-	for i, repo := range scope.Repos {
-		dir := directory(repo)
-		queries[i].Directory = dir
-		if baseline {
-			queries[i].Pin = baselinePin(scope, dir)
-			queries[i].TreeOnly = true
-			if checkout {
-				queries[i].From = repo.BaseSHA
-				if queries[i].From == "" {
-					queries[i].From = "HEAD"
-				}
-			}
-		}
-	}
 	trees, err := sb.CaptureWorkspaceTrees(ctx, queries)
 	if err != nil {
 		return nil, err
 	}
 	out := make(api.Trees, len(trees))
 	for i, tree := range trees {
-		if !tree.Unavailable {
+		if !tree.Unavailable && tree.Ref != "" {
 			out[queries[i].Directory] = api.Tree{Ref: tree.Ref, Head: tree.Head, Branch: tree.Branch}
 		}
 	}
@@ -193,10 +182,17 @@ func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope api.S
 	if err := s.extendBaseline(ctx, sb, scope, &baseline); err != nil {
 		return nil, err
 	}
-	if len(scope.Repos) < len(baseline.Trees) {
+	queries := make([]worktree.Query, 0, len(baseline.Trees))
+	for _, repo := range scope.Repos {
+		dir := directory(repo)
+		if _, ok := baseline.Trees[dir]; ok {
+			queries = append(queries, worktree.Query{Directory: dir})
+		}
+	}
+	if len(queries) != len(baseline.Trees) {
 		return nil, api.ErrUnavailable
 	}
-	after, err := s.capture(ctx, sb, scope, false, false)
+	after, err := s.capture(ctx, sb, queries)
 	if err != nil {
 		return nil, err
 	}
@@ -215,11 +211,11 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 		Workspace: scope.Workspace, CapturedAt: at,
 		Repos: make([]store.WorkspaceChangeRepository, len(scope.Repos)),
 	}
-	queries := make([]worktree.Query, len(scope.Repos))
+	queries := make([]worktree.Query, 0, len(scope.Repos))
+	indexes := make([]int, 0, len(scope.Repos))
 	for i, repo := range scope.Repos {
 		dir := directory(repo)
 		from, to := before[dir], after[dir]
-		queries[i] = worktree.Query{Directory: dir, From: from.Ref, To: to.Ref}
 		name := repo.Name
 		if name == "" {
 			name = dir
@@ -228,6 +224,15 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 			Name: name, Directory: dir, Branch: to.Branch, BaseBranch: from.Branch, BaseSHA: from.Head,
 			HeadSHA: to.Head, From: from.Ref, To: to.Ref, Files: []store.WorkspaceChangePath{},
 		}
+		if from.Ref == "" || to.Ref == "" {
+			item.Repos[i].Unavailable = true
+			continue
+		}
+		queries = append(queries, worktree.Query{Directory: dir, From: from.Ref, To: to.Ref})
+		indexes = append(indexes, i)
+	}
+	if len(queries) == 0 {
+		return nil, api.ErrUnavailable
 	}
 	last, readErr := selectLatest(s.comparisons(s.db.For(ctx).WithContext(ctx), scope, scope.Workspace))
 	if readErr == nil && sameComparison(last, item) {
@@ -238,7 +243,7 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 		return nil, err
 	}
 	s.recoverBaseline(ctx, sb, scope, before, queries, raw)
-	content, available := collectWorkspaceComparison(item, raw)
+	content, available := collectWorkspaceComparison(item, indexes, raw)
 	if !available {
 		return nil, api.ErrUnavailable
 	}
@@ -277,11 +282,11 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 	return item, nil
 }
 
-func collectWorkspaceComparison(item *store.WorkspaceChangeSnapshot, reports []worktree.Diff) ([]store.WorkspaceChangeContent, bool) {
+func collectWorkspaceComparison(item *store.WorkspaceChangeSnapshot, indexes []int, reports []worktree.Diff) ([]store.WorkspaceChangeContent, bool) {
 	content := make([]store.WorkspaceChangeContent, 0)
 	available := false
 	for i, report := range reports {
-		repo := &item.Repos[i]
+		repo := &item.Repos[indexes[i]]
 		repo.Unavailable = report.Unavailable
 		if report.Unavailable {
 			continue

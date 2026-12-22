@@ -22,24 +22,36 @@ import (
 	"github.com/cocofhu/grasp/internal/worktree"
 )
 
-func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
+func localWorkspaceGit(t *testing.T) func(string, ...string) string {
+	t.Helper()
 	for _, tool := range []string{"git", "python3", "bash"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is required by the sandbox", tool)
 		}
 	}
-	ctx := t.Context()
-	env := append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
-	git := func(dir string, args ...string) string {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_TERMINAL_PROMPT", "0")
+	t.Cleanup(gateway.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "sh", "-c", command)
+		cmd.Stdin = stdin
+		return cmd.CombinedOutput()
+	}))
+	return func(dir string, args ...string) string {
 		t.Helper()
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = env
+		options := []string{"-C", dir, "-c", "user.name=Baseline fixture", "-c", "user.email=fixture@example.invalid"}
+		cmd := exec.CommandContext(t.Context(), "git", append(options, args...)...)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 		return strings.TrimSpace(string(out))
 	}
+}
+
+func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
+	ctx := t.Context()
+	git := localWorkspaceGit(t)
 	write := func(dir, content string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(content), 0o600); err != nil {
@@ -50,19 +62,12 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 	remote, seed, first, second := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	git(remote, "init", "--bare", "-b", "main")
 	git(seed, "init", "-b", "main")
-	git(seed, "config", "user.name", "Baseline fixture")
-	git(seed, "config", "user.email", "fixture@example.invalid")
 	write(seed, "original run checkout\n")
 	git(seed, "add", "README.md")
 	git(seed, "commit", "-m", "baseline")
 	firstHead := git(seed, "rev-parse", "HEAD")
 	git(seed, "push", remote, "HEAD:refs/heads/main")
 	git(first, "clone", "--no-local", remote, repoName)
-	defer gateway.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "sh", "-c", command)
-		cmd.Env, cmd.Stdin = env, stdin
-		return cmd.CombinedOutput()
-	})()
 
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "review.db"))
 	if err != nil {
@@ -94,7 +99,6 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 		}
 	}
 	check := exec.CommandContext(ctx, "git", "-C", filepath.Join(second, repoName), "cat-file", "-e", tree.Ref)
-	check.Env = env
 	if err := check.Run(); err == nil {
 		t.Fatal("new clone unexpectedly contains the original tree")
 	}
@@ -129,38 +133,18 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()
+	git := localWorkspaceGit(t)
 	setup := func(name string) api.Repo {
 		dir := filepath.Join(root, name)
-		git := func(args ...string) string {
-			cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "user.name=Work", "-c", "user.email=work@example.invalid"}, args...)...)
-			cmd.Dir = dir
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("%s: %v", out, err)
-			}
-			return strings.TrimSpace(string(out))
-		}
-		if err := os.Mkdir(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		git("init", "-b", "main")
+		git(root, "init", "-b", "main", name)
 		if err := os.WriteFile(filepath.Join(dir, "file"), []byte("start"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		git("add", "file")
-		git("commit", "-m", "start")
-		return api.Repo{RepoDirName: name, BaseSHA: git("rev-parse", "HEAD")}
+		git(dir, "add", "file")
+		git(dir, "commit", "-m", "start")
+		return api.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
 	}
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "review.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
-	defer gateway.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "sh", "-c", command)
-		cmd.Stdin = stdin
-		return cmd.CombinedOutput()
-	})()
+	db := databasetest.TemporarySQLite(t)
 	members := []api.Repo{setup("web")}
 	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: members}
 	owners := testOwners(db)
@@ -169,6 +153,16 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 	sb := &gateway.Sandbox{WorkspaceDir: root}
 	service.Initialize(ctx, sb, scope)
 	members = append(members, setup("api"))
+	start := members[1].BaseSHA
+	members[1].BaseSHA = ""
+	if err := service.Refresh(ctx, sb, scope); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := selectLatest(service.comparisons(db, scope, scope.Workspace))
+	if err != nil || len(pending.Repos) != 2 || !pending.Repos[1].Unavailable || pending.Repos[1].From != "" {
+		t.Fatalf("used HEAD without a checkout receipt: %+v %v", pending, err)
+	}
+	members[1].BaseSHA = start
 	for _, repo := range members {
 		if err := os.WriteFile(filepath.Join(root, repo.RepoDirName, "file"), []byte("modified"), 0600); err != nil {
 			t.Fatal(err)
@@ -190,6 +184,109 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 	var row store.WorkspaceChangeBaseline
 	if err := service.scoped(db, scope).Take(&row).Error; err != nil || row.Trees["api"].ArchiveID == "" || row.Trees["web"].Pack == "" {
 		t.Fatalf("lost archive: %+v %v", row, err)
+	}
+}
+
+func TestPrunedLateCheckoutDoesNotBlockOtherRepositories(t *testing.T) {
+	ctx := t.Context()
+	git := localWorkspaceGit(t)
+	root := t.TempDir()
+	setup := func(name string) api.Repo {
+		dir := filepath.Join(root, name)
+		git(root, "init", "-b", "main", name)
+		git(dir, "commit", "--allow-empty", "-m", "initial")
+		return api.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
+	}
+	write := func(repo, name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, repo, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := databasetest.TemporarySQLite(t)
+	members := []api.Repo{setup("web")}
+	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: members}
+	owners := testOwners(db)
+	owners.Members = func(*gorm.DB, string) ([]api.Repo, error) { return members, nil }
+	service := New(db, 0, owners)
+	sb := &gateway.Sandbox{WorkspaceDir: root}
+	service.Initialize(ctx, sb, scope)
+
+	late := setup("api")
+	dir := filepath.Join(root, "api")
+	git(dir, "switch", "-c", "temporary")
+	write("api", "temporary.txt", "checkout only")
+	git(dir, "add", "temporary.txt")
+	git(dir, "commit", "-m", "temporary base")
+	late.BaseSHA = git(dir, "rev-parse", "HEAD")
+	tree := git(dir, "rev-parse", "HEAD^{tree}")
+	bundle := filepath.Join(t.TempDir(), "original.bundle")
+	git(dir, "bundle", "create", bundle, "temporary")
+	git(dir, "switch", "-c", "topic")
+	members = append(members, late)
+	write("api", "topic.txt", "after checkout")
+	git(dir, "add", "topic.txt")
+	git(dir, "commit", "-m", "topic")
+	git(dir, "rebase", "--onto", "main", "temporary")
+	git(dir, "branch", "-D", "temporary")
+	git(dir, "reflog", "expire", "--expire=now", "--all")
+	git(dir, "gc", "--prune=now")
+	git(dir, "fsck")
+	objects := git(dir, "cat-file", "--batch-check=%(objectname)", "--batch-all-objects")
+	if strings.Contains(objects, late.BaseSHA) || strings.Contains(objects, tree) {
+		t.Fatal("expected the original commit and tree to be pruned")
+	}
+
+	check := func(value string) {
+		t.Helper()
+		view, err := service.List(ctx, scope, scope.Workspace)
+		if err != nil || view.Snapshot == nil || len(view.Snapshot.Repos) != len(members) {
+			t.Fatalf("missing comparison: %+v %v", view, err)
+		}
+		web, unavailable := view.Snapshot.Repos[0], view.Snapshot.Repos[1]
+		if web.Unavailable || web.BaseSHA != members[0].BaseSHA || len(web.Files) != 1 || web.Files[0].Path != "edited.txt" {
+			t.Fatalf("lost web changes: %+v", web)
+		}
+		file, err := service.File(ctx, scope.SpaceID, view.Snapshot.ID, web.Files[0].ID)
+		if err != nil || file.After == nil || *file.After != value {
+			t.Fatalf("stale web contents: %+v %v", file, err)
+		}
+		if unavailable.Directory != "api" || !unavailable.Unavailable || unavailable.From != "" {
+			t.Fatalf("replaced checkout with a different baseline: %+v", unavailable)
+		}
+		if len(members) == 3 {
+			if docs := view.Snapshot.Repos[2]; docs.Unavailable || docs.BaseSHA != members[2].BaseSHA || len(docs.Files) != 1 || docs.Files[0].Path != "docs.txt" {
+				t.Fatalf("lost late member after unavailable repository: %+v", docs)
+			}
+		}
+	}
+	write("web", "edited.txt", "refresh")
+	if err := service.Refresh(ctx, sb, scope); err != nil {
+		t.Fatal(err)
+	}
+	check("refresh")
+
+	// Another late member can still acquire and archive its baseline.
+	members = append(members, setup("docs"))
+	write("docs", "docs.txt", "new work")
+	write("web", "edited.txt", "finish")
+	service.Finish(ctx, sb, scope)
+	check("finish")
+	var row store.WorkspaceChangeBaseline
+	if err := service.scoped(db, scope).Take(&row).Error; err != nil || len(row.Trees) != 2 || row.Trees["web"].Pack == "" || row.Trees["docs"].Pack == "" {
+		t.Fatalf("incorrect partial baseline: %+v %v", row, err)
+	}
+
+	git(dir, "fetch", bundle, "temporary")
+	if err := service.Refresh(ctx, sb, scope); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := selectLatest(service.comparisons(db, scope, scope.Workspace))
+	if err != nil || len(snap.Repos) != 3 {
+		t.Fatalf("missing recovery snapshot: %+v %v", snap, err)
+	}
+	if got := snap.Repos[1]; got.Unavailable || got.BaseSHA != late.BaseSHA || got.From != tree || got.FileCount != 2 {
+		t.Fatalf("failed to retry original checkout: %+v", got)
 	}
 }
 
