@@ -4,10 +4,11 @@ import (
 	"context"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 const (
@@ -28,7 +29,7 @@ func (s *Service) RenderBlock(l lang.Tag, refs []models.MessageReference) string
 	sources := s.sources
 	ctx := context.Background()
 	for _, ref := range refs {
-		display := sources.Describe(ctx, refapi.DisplayRequest{Language: l, Reference: ref})
+		display := sources.Describe(ctx, conversationwire.ReferenceDisplayRequest{Language: l, Reference: ref})
 		hasIssueOrPR = hasIssueOrPR || display.GitHubGuide
 		if len([]rune(b.String()))+len([]rune(display.Text)) > BlockBudget {
 			b.WriteString(prompts.Text(l, prompts.ReferenceBlockFull, prompts.Args{"ID": ref.ID}))

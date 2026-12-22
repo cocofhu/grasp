@@ -5,64 +5,65 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 // artifactExcerptBytes bounds the start of a text artifact included in a reference read.
 const artifactExcerptBytes = 8 << 10
 
 type artifactCandidate struct {
-	Kind     api.ReferenceKind `json:"kind"`
-	Target   string            `json:"target"`
-	Title    string            `json:"title"`
-	FileKind string            `json:"fileKind"`
-	Source   string            `json:"source,omitempty"`
+	Kind     conversationwire.ReferenceKind `json:"kind"`
+	Target   string                         `json:"target"`
+	Title    string                         `json:"title"`
+	FileKind string                         `json:"fileKind"`
+	Source   string                         `json:"source,omitempty"`
 }
 
 // artifactActions implements artifact references on top of the artifact module.
 func artifactActions(artifacts artifactapi.ReferenceAccess) api.Actions {
 	return api.Actions{
-		SearchPage: func(ctx context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+		SearchPage: func(ctx context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 			return searchArtifacts(ctx, artifacts, scope.UserID, q)
 		},
-		PrepareReference: func(ctx context.Context, scope api.Scope, in api.ReferenceInput) (conversationwire.Reference, error) {
+		PrepareReference: func(ctx context.Context, scope conversationwire.ReferenceScope, in conversationwire.ReferenceInput) (conversationwire.Reference, error) {
 			return prepareArtifact(ctx, artifacts, scope.UserID, in.Target, in.Revision)
 		},
-		ReadPage: func(ctx context.Context, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
+		ReadPage: func(ctx context.Context, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
 			return readArtifact(ctx, artifacts, req)
 		},
-		PinReference: func(ctx context.Context, scope api.Scope, ref conversationwire.Reference) conversationwire.Reference {
+		PinReference: func(ctx context.Context, scope conversationwire.ReferenceScope, ref conversationwire.Reference) conversationwire.Reference {
 			if _, err := artifacts.ArtifactReferenceRecord(ctx, scope.UserID, ref.Target); errors.Is(err, artifactapi.ErrReferenceNotFound) {
-				ref.Error = api.ArtifactDeleted
+				ref.Error = conversationwire.ReferenceErrorDeleted
 			}
 			return ref
 		},
 	}
 }
 
-func searchArtifacts(ctx context.Context, artifacts artifactapi.ReferenceReader, userID string, q api.SearchQuery) (conversationwire.SearchResult, error) {
+func searchArtifacts(ctx context.Context, artifacts artifactapi.ReferenceReader, userID string, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 	page, err := artifacts.SearchArtifactReferences(ctx, userID, q.Query, q.Page)
 	if err != nil {
 		return conversationwire.SearchResult{}, err
 	}
 	items := make([]artifactCandidate, 0, len(page.Items))
 	for _, a := range page.Items {
-		items = append(items, artifactCandidate{Kind: api.ArtifactReference, Target: a.ID, Title: a.Name, FileKind: a.Kind,
+		items = append(items, artifactCandidate{Kind: conversationwire.ArtifactReference, Target: a.ID, Title: a.Name, FileKind: a.Kind,
 			Source: cmp.Or(a.SessionTitle, a.SessionID)})
 	}
-	return conversationwire.SearchResult{Lane: string(api.ArtifactLane), Items: items, Total: &page.Total, NextPage: page.NextPage,
+	return conversationwire.SearchResult{Lane: string(conversationwire.ArtifactLane), Items: items, Total: &page.Total, NextPage: page.NextPage,
 		Source: string(conversationwire.ReferenceSearchSourceSearch)}, nil
 }
 
@@ -91,10 +92,10 @@ func prepareArtifact(ctx context.Context, artifacts artifactapi.ReferenceReader,
 		}
 		current = revision
 	}
-	return conversationwire.Reference{Kind: api.ArtifactReference, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
+	return conversationwire.Reference{Kind: conversationwire.ArtifactReference, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
-func readArtifact(ctx context.Context, artifacts artifactapi.ReferenceAccess, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
+func readArtifact(ctx context.Context, artifacts artifactapi.ReferenceAccess, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
 	l, ref := req.Page.Language, req.Reference
 	page := conversationwire.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []conversationwire.ConversationHistoryMessage{}}
 	revision, err := conversationwire.ArtifactRevision(l, ref)
@@ -149,5 +150,5 @@ func Install(h *plugin.Host) ([]api.Contribution, error) {
 	if !ok || artifacts == nil {
 		return nil, errors.New("missing artifact reader")
 	}
-	return []api.Contribution{{Kind: api.ArtifactReference, Entry: source.New(artifactActions(artifacts))}}, nil
+	return []api.Contribution{{Kind: conversationwire.ArtifactReference, Entry: source.New(artifactActions(artifacts))}}, nil
 }

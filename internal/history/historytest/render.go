@@ -2,10 +2,10 @@
 package historytest
 
 import (
-	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 )
 
 const MaxAttachmentBytes = app.MaxHistoryAttachmentBytes
@@ -14,7 +14,7 @@ func RenderSummary(l lang.Tag, title string, instructions []conversationturn.Ins
 	return app.RenderContextBrief(l, title, instructions, app.OwnHistoryTool)
 }
 
-func ArtifactRevision(l lang.Tag, ref refapi.Reference) (int, error) {
+func ArtifactRevision(l lang.Tag, ref conversationwire.Reference) (int, error) {
 	return app.ArtifactReferenceRevision(l, ref)
 }
 

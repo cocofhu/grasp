@@ -10,16 +10,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 	var seen struct {
-		scope api.Scope
-		query api.SearchQuery
+		scope conversationwire.ReferenceScope
+		query conversationwire.ReferenceSearchQuery
 	}
 	failure := errors.New("search failed")
-	conversation := api.Actions{SearchPage: func(_ context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+	conversation := api.Actions{SearchPage: func(_ context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 		seen.scope, seen.query = scope, q
 		if q.Query == "fail" {
 			return conversationwire.SearchResult{}, failure
@@ -27,7 +27,7 @@ func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 		return conversationwire.SearchResult{}, nil
 	}}
 	m := &module{}
-	m.registry.Register(api.ConversationReference, api.Entry{Lane: api.ConversationLane, Source: conversation, Key: api.ScopedKey})
+	m.registry.Register(conversationwire.ConversationReference, api.Entry{Lane: conversationwire.ConversationLane, Source: conversation, Key: api.ScopedKey})
 	host, err := plugin.Load(routeFixture{m})
 	if err != nil {
 		t.Fatal(err)
@@ -46,8 +46,8 @@ func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 	var failed error
 	request := func(target string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, target, nil)
-		r = r.WithContext(plugin.WithClaim(r.Context(), plugin.Claim[api.Scope]{
-			Value: api.Scope{UserID: "alice"},
+		r = r.WithContext(plugin.WithClaim(r.Context(), plugin.Claim[conversationwire.ReferenceScope]{
+			Value: conversationwire.ReferenceScope{UserID: "alice"},
 			Fail:  func(err error) { failed = err },
 		}))
 		w := httptest.NewRecorder()
@@ -58,7 +58,7 @@ func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatalf("search: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
-	want := api.SearchQuery{Lane: api.ConversationLane, Query: "login", State: "open", Kinds: []string{"github_pr"}, Page: 2}
+	want := conversationwire.ReferenceSearchQuery{Lane: conversationwire.ConversationLane, Query: "login", State: "open", Kinds: []string{"github_pr"}, Page: 2}
 	if seen.scope.UserID != "alice" || seen.query.Query != want.Query || seen.query.State != want.State ||
 		seen.query.Page != want.Page || !slices.Equal(seen.query.Kinds, want.Kinds) || seen.query.Lane != want.Lane {
 		t.Fatalf("search saw %+v", seen)

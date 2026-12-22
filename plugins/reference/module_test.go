@@ -3,8 +3,10 @@ package reference
 import (
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
 
@@ -17,7 +19,7 @@ func TestSourceContributedThroughConstructor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		service, ok := api.Implementation.Get(h)
+		service, ok := conversationwire.ReferenceProvider.Get(h)
 		if !ok {
 			t.Fatal("missing reference service")
 		}
@@ -31,10 +33,10 @@ func TestSourceContributedThroughConstructor(t *testing.T) {
 
 func TestUnknownSourceCannotFallBackToAnotherProvider(t *testing.T) {
 	m := &module{}
-	if _, err := m.Read(t.Context(), api.ReadRequest{}); err == nil {
+	if _, err := m.Read(t.Context(), conversationwire.ReferenceReadRequest{}); err == nil {
 		t.Fatal("accepted unknown source")
 	}
-	if d := m.Describe(t.Context(), api.DisplayRequest{}); d.Text != "" || d.GitHubGuide {
+	if d := m.Describe(t.Context(), conversationwire.ReferenceDisplayRequest{}); d.Text != "" || d.GitHubGuide {
 		t.Fatal(d)
 	}
 }

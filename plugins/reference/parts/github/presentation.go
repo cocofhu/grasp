@@ -1,4 +1,4 @@
-package api
+package github
 
 import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"

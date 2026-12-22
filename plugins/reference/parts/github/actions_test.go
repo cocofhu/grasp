@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/reference/api"
 )
 
 func TestGitHubReferencePromptText(t *testing.T) {
@@ -18,14 +17,14 @@ func TestGitHubReferencePromptText(t *testing.T) {
 	if got := renderGitHubReference(lang.ZH, issue); !strings.Contains(got, "访问失败") || !strings.Contains(got, "GitHub 404") {
 		t.Fatalf("denied: %s", got)
 	}
-	if got := api.GitHubHint(lang.ZH, issue); !strings.Contains(got, "gh issue view 3 -R acme/web") {
+	if got := GitHubHint(lang.ZH, issue); !strings.Contains(got, "gh issue view 3 -R acme/web") {
 		t.Fatalf("hint: %s", got)
 	}
 	discussion := conversationwire.Reference{Kind: conversationwire.DiscussionReference, Target: "acme/web#3", Access: conversationwire.ReferenceAccessDenied}
 	if got := renderGitHubReference(lang.ZH, discussion); !strings.Contains(got, "访问失败") || !strings.Contains(got, `read-github-discussion.py" https://github.com/acme/web/discussions/3`) {
 		t.Fatalf("discussion with insufficient API permissions: %s", got)
 	}
-	if api.GitHubCommands(lang.ZH, conversationwire.Reference{Target: "junk"}) != "" {
+	if GitHubCommands(lang.ZH, conversationwire.Reference{Target: "junk"}) != "" {
 		t.Fatal("junk target")
 	}
 }

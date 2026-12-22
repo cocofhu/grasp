@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -14,10 +16,9 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	conversationopshttp "github.com/cocofhu/grasp/internal/conversationops/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers/internal/chatsocket"
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/plugin"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 const conversationEmbedUserKey = "conversation_embed_user"
@@ -285,13 +286,13 @@ func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
 
 // useReferenceScope ends the request with err, or passes scope to the plugin
 // handler that serves the rest of it; fail writes errors in either case.
-func useReferenceScope(c *gin.Context, scope refapi.Scope, err error, fail func(*gin.Context, error)) {
+func useReferenceScope(c *gin.Context, scope conversationwire.ReferenceScope, err error, fail func(*gin.Context, error)) {
 	if err != nil {
 		fail(c, err)
 		c.Abort()
 		return
 	}
-	c.Request = c.Request.WithContext(plugin.WithClaim(c.Request.Context(), plugin.Claim[refapi.Scope]{
+	c.Request = c.Request.WithContext(plugin.WithClaim(c.Request.Context(), plugin.Claim[conversationwire.ReferenceScope]{
 		Value: scope,
 		Fail:  func(err error) { fail(c, err) },
 	}))

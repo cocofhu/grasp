@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
@@ -26,7 +28,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugin"
 	preview "github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/projects"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+
 	"github.com/cocofhu/grasp/internal/reporting"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/runtime"
@@ -203,7 +205,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		project.sessions.SetWorkspaceRetirement(observers.Retire)
 		project.changes = observers.Reader
 	}
-	references := refapi.Bind(project.plugins)
+	references := conversationwire.BindReferences(project.plugins)
 	project.sessions.References.UseReferences(references)
 	conversationHistory.UseReferences(references)
 	core.Identity.Settings.Bind(project.sandboxes)

@@ -37,7 +37,6 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `onboarding`
 - `preview`
 - `projects`
-- `reference`
 - `reporting`
 - `repositories`
 - `sandbox`

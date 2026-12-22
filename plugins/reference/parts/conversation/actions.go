@@ -3,18 +3,19 @@ package conversation
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
+
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/reference/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 // referenceSummaryBudget bounds a pinned session's brief in the reference block, in runes.
@@ -27,57 +28,57 @@ const snapshotUnavailable = "snapshot_unavailable"
 // and conversation history capabilities.
 func conversationActions(sessions conversationapi.ReferenceIndex, history conversationapi.ReferenceReader) api.Actions {
 	return api.Actions{
-		SearchPage: func(ctx context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+		SearchPage: func(ctx context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 			return searchSessions(ctx, sessions, scope, q)
 		},
-		PrepareReference: func(ctx context.Context, scope api.Scope, in api.ReferenceInput) (conversationwire.Reference, error) {
+		PrepareReference: func(ctx context.Context, scope conversationwire.ReferenceScope, in conversationwire.ReferenceInput) (conversationwire.Reference, error) {
 			return prepareSession(ctx, sessions, scope, in.Target)
 		},
-		ReadPage: func(ctx context.Context, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
+		ReadPage: func(ctx context.Context, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
 			return history.ReadConversationReference(ctx, req.SessionID, req.Reference, req.Page)
 		},
-		DisplayReference: func(_ context.Context, req api.DisplayRequest) api.Display {
-			return api.Display{Text: renderSession(req.Language, req.Reference, history)}
+		DisplayReference: func(_ context.Context, req conversationwire.ReferenceDisplayRequest) conversationwire.ReferenceDisplay {
+			return conversationwire.ReferenceDisplay{Text: renderSession(req.Language, req.Reference, history)}
 		},
-		PinReference: func(ctx context.Context, scope api.Scope, ref conversationwire.Reference) conversationwire.Reference {
+		PinReference: func(ctx context.Context, scope conversationwire.ReferenceScope, ref conversationwire.Reference) conversationwire.Reference {
 			return pinSession(ctx, sessions, scope, ref)
 		},
 	}
 }
 
-func searchSessions(ctx context.Context, sessions conversationapi.ReferenceIndex, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+func searchSessions(ctx context.Context, sessions conversationapi.ReferenceIndex, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 	page := max(q.Page, 1)
 	rows, err := sessions.ReferenceCandidates(ctx, scope.UserID, scope.SessionID, q.Query, page)
 	if err != nil {
 		return conversationwire.SearchResult{}, err
 	}
-	res := conversationwire.SearchResult{Lane: string(api.ConversationLane), Source: string(conversationwire.ReferenceSearchSourceSearch)}
+	res := conversationwire.SearchResult{Lane: string(conversationwire.ConversationLane), Source: string(conversationwire.ReferenceSearchSourceSearch)}
 	if len(rows) > conversationapi.ReferencePageSize {
 		rows = rows[:conversationapi.ReferencePageSize]
 		res.NextPage = page + 1
 	}
 	items := make([]conversationwire.ConversationCandidate, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, conversationwire.ConversationCandidate{Kind: api.ConversationReference, Target: r.ID, Title: r.Title, Status: r.Status, LastActiveAt: r.LastActiveAt})
+		items = append(items, conversationwire.ConversationCandidate{Kind: conversationwire.ConversationReference, Target: r.ID, Title: r.Title, Status: r.Status, LastActiveAt: r.LastActiveAt})
 	}
 	res.Items = items
 	return res, nil
 }
 
-func prepareSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope api.Scope, target string) (conversationwire.Reference, error) {
+func prepareSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope conversationwire.ReferenceScope, target string) (conversationwire.Reference, error) {
 	if target == scope.SessionID {
 		return conversationwire.Reference{}, apperr.New(http.StatusBadRequest, apperr.SelfReference, "a session cannot reference itself", nil)
 	}
 	if target != "" {
 		// Another user's session answers exactly like a missing one.
 		if other, err := sessions.ReferenceTarget(ctx, scope.UserID, target); err == nil {
-			return conversationwire.Reference{Kind: api.ConversationReference, Target: other.ID, Title: other.Title}, nil
+			return conversationwire.Reference{Kind: conversationwire.ConversationReference, Target: other.ID, Title: other.Title}, nil
 		}
 	}
 	return conversationwire.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceSessionNotFound, "referenced session not found", nil)
 }
 
-func pinSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope api.Scope, ref conversationwire.Reference) conversationwire.Reference {
+func pinSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope conversationwire.ReferenceScope, ref conversationwire.Reference) conversationwire.Reference {
 	other, err := sessions.ReferenceTarget(ctx, scope.UserID, ref.Target)
 	if err != nil {
 		ref.Error = conversationwire.ReferenceErrorDeleted
@@ -132,5 +133,5 @@ func Install(h *plugin.Host) ([]api.Contribution, error) {
 	if !ok || history == nil {
 		return nil, errors.New("missing conversation history")
 	}
-	return []api.Contribution{{Kind: api.ConversationReference, Entry: source.New(conversationActions(sessions, history))}}, nil
+	return []api.Contribution{{Kind: conversationwire.ConversationReference, Entry: source.New(conversationActions(sessions, history))}}, nil
 }

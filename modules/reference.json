@@ -3,7 +3,7 @@
   "context": "会话与消息",
   "summary": "会话、产物与代码的引用搜索",
   "paths": [
-    "internal/reference/api",
+    "plugins/reference/api",
     "plugins/reference",
     "plugins/reference/parts/artifact",
     "plugins/reference/parts/artifact/source",

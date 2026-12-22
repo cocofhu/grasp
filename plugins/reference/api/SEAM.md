@@ -11,17 +11,17 @@ conversation. The `reference` module owns the
 | Role | Package | Responsibility |
 | --- | --- | --- |
 | Definition | [`reference/api`](source.go) | Source operations, caller scope, registry, and display metadata |
-| Provider | [`source/conversation`](../../../plugins/reference/parts/conversation/source/source.go) | Sessions, snapshot anchors, and history |
-| Provider | [`parts/github`](../../../plugins/reference/parts/github/source/source.go) | Issues and pull requests share a search lane. Discussions have a dedicated lane. |
-| Provider | [`source/artifact`](../../../plugins/reference/parts/artifact/source/source.go) | Artifact display; search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../../../plugins/reference/parts/artifact/actions.go) over the `artifactapi.References` capability |
-| Consumer | [`reference`](../../../plugins/reference/module.go) | Select the source, deduplicate, and assign local handles |
+| Provider | [`source/conversation`](../parts/conversation/source/source.go) | Sessions, snapshot anchors, and history |
+| Provider | [`parts/github`](../parts/github/source/source.go) | Issues and pull requests share a search lane. Discussions have a dedicated lane. |
+| Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display; search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `artifactapi.References` capability |
+| Consumer | [`reference`](../module.go) | Select the source, deduplicate, and assign local handles |
 | Consumer | `conversationops/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
-| Consumer | [`http.go`](../../../plugins/reference/http.go) | Serve the search routes the core resolves scope for, read through `plugin.ClaimFrom[Scope]` |
+| Consumer | [`http.go`](../http.go) | Serve the search routes the core resolves scope for, read through `plugin.ClaimFrom[Scope]` |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/grasp` | Provide the core capabilities (`artifactapi.References`, `hostingapi.GitHubReferenceCapability`, `conversationapi.References`, `conversationapi.ReferenceHistory`), load the plugin, and obtain the registered service with `Bind` |
+| Composition | `cmd/grasp` | Provide capabilities (`hostingapi.GitHubReferenceCapability`, `conversationapi.References`, `conversationapi.ReferenceHistory`), load the plugin, and obtain the registered service with `conversationwire.BindReferences` |
 
-The plugin fills the `Implementation` slot of the plugin host. Without the
-plugin, `Bind` returns a service that keeps plain conversations working and
+The plugin fills the `conversationwire.ReferenceProvider` slot of the plugin host. Without the
+plugin, `conversationwire.BindReferences` returns a service that keeps plain conversations working and
 reports reference requests as unavailable.
 
 The profile selects sources from the plugin manifest. Issue and PR use the same

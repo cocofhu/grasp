@@ -45,7 +45,6 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 - `history`
 - `modelconfig`
 - `projects`
-- `reference`
 - `reporting`
 - `repositories`
 - `runtime`

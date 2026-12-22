@@ -8,7 +8,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/plugin"
-	"github.com/cocofhu/grasp/internal/reference/api"
 )
 
 // searchRoutes are the core's @ picker endpoints. The core registers them
@@ -32,7 +31,7 @@ func (m *module) handleSearch(h *plugin.Host) error {
 }
 
 func (m *module) serveSearch(w http.ResponseWriter, r *http.Request) {
-	claim, ok := plugin.ClaimFrom[api.Scope](r.Context())
+	claim, ok := plugin.ClaimFrom[conversationwire.ReferenceScope](r.Context())
 	if !ok {
 		http.Error(w, "reference scope was not resolved", http.StatusInternalServerError)
 		return
@@ -52,10 +51,10 @@ func (m *module) serveSearch(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-func searchQuery(r *http.Request) api.SearchQuery {
+func searchQuery(r *http.Request) conversationwire.ReferenceSearchQuery {
 	values := r.URL.Query()
 	page, _ := strconv.Atoi(values.Get("page"))
-	q := api.SearchQuery{Lane: conversationwire.SearchLane(values.Get("lane")), Query: values.Get("q"), State: values.Get("state"), Page: page}
+	q := conversationwire.ReferenceSearchQuery{Lane: conversationwire.SearchLane(values.Get("lane")), Query: values.Get("q"), State: values.Get("state"), Page: page}
 	if kind := values.Get("kind"); kind != "" {
 		q.Kinds = []string{kind}
 	}

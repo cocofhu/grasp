@@ -16,7 +16,7 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugin"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
@@ -80,7 +80,7 @@ func host(t testing.TB, db *gorm.DB, c capabilities) *plugin.Host {
 
 // ReferenceUser is a service that uses the shared reference service.
 type ReferenceUser interface {
-	UseReferences(refapi.Module)
+	UseReferences(conversationwire.ReferenceService)
 }
 
 // GitHubOwner supplies the GitHub capability, as the Conversation service does with
@@ -108,7 +108,7 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Ho
 		}
 	}
 	plugins := host(t, db, c)
-	module := refapi.Bind(plugins)
+	module := conversationwire.BindReferences(plugins)
 	for _, user := range users {
 		user.UseReferences(module)
 	}
@@ -117,9 +117,9 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Ho
 
 // References builds the reference service of the default plugin selection
 // from db alone.
-func References(t testing.TB, db *gorm.DB) refapi.Module {
+func References(t testing.TB, db *gorm.DB) conversationwire.ReferenceService {
 	t.Helper()
-	return refapi.Bind(Host(t, db))
+	return conversationwire.BindReferences(Host(t, db))
 }
 
 // Requires skips the test when the named plugin is not in this build's selection.

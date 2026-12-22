@@ -5,30 +5,33 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/prompts"
+
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 func New(actions api.Actions) api.Entry {
 	actions.DisplayReference = display
-	return api.Entry{Lane: api.ArtifactLane, Source: actions, Key: api.ScopedKey}
+	return api.Entry{Lane: conversationwire.ArtifactLane, Source: actions, Key: api.ScopedKey}
 }
 
-func display(_ context.Context, req api.DisplayRequest) api.Display {
+func display(_ context.Context, req conversationwire.ReferenceDisplayRequest) conversationwire.ReferenceDisplay {
 	ref := req.Reference
 	data := map[string]any{"ID": ref.ID, "Title": ref.Title}
 	var text string
 	switch ref.Error {
-	case api.ArtifactDeleted:
-		text = req.ArtifactDeletedText(data)
+	case conversationwire.ReferenceErrorDeleted:
+		text = prompts.Text(req.Language, prompts.ReferenceArtifactDeleted, prompts.Args(data))
 	case "":
 		data["Revision"] = ref.Anchor
 		data["Tool"] = fmt.Sprintf("grasp-tool.read_reference(ref=%q)", ref.ID)
-		text = req.ArtifactEntryText(data)
+		text = prompts.Text(req.Language, prompts.ReferenceArtifactEntry, prompts.Args(data))
 	default:
-		text = req.ArtifactUnavailableText(data)
+		text = prompts.Text(req.Language, prompts.ReferenceArtifactUnavailable, prompts.Args(data))
 	}
 	if req.Index {
 		text = strings.TrimSpace(text)
 	}
-	return api.Display{Text: text}
+	return conversationwire.ReferenceDisplay{Text: text}
 }

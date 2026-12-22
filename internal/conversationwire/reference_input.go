@@ -1,4 +1,4 @@
-package api
+package conversationwire
 
 // ReferenceInput is what the client may send: the kind and a stable target.
 // Titles, states and URLs are always resolved by the server.

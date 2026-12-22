@@ -3,12 +3,14 @@ package ports
 import (
 	"context"
 
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/conversationops/session"
-	referenceapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+
 	"github.com/cocofhu/grasp/internal/reporting"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // Conversation exposes session commands and views needed by the HTTP transport.
@@ -66,6 +68,6 @@ type ConversationModels interface {
 
 // ConversationReferences resolves references for a Conversation turn.
 type ConversationReferences interface {
-	SessionReferenceScope(id string, user string) (referenceapi.Scope, error)
-	LaunchReferenceScope(user string, agentName string, repositoryIDs []string) (referenceapi.Scope, error)
+	SessionReferenceScope(id string, user string) (conversationwire.ReferenceScope, error)
+	LaunchReferenceScope(user string, agentName string, repositoryIDs []string) (conversationwire.ReferenceScope, error)
 }

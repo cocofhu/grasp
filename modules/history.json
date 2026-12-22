@@ -9,7 +9,6 @@
   "tables": [],
   "deps": [
     "mcp",
-    "reference",
     "sandbox",
     "conversation"
   ]

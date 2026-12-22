@@ -157,7 +157,7 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `architecture.json` 的 `unitsOfWork`。 |
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/runtime/api/SEAM.md) |
 | 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/mcp/toolreg/api/SEAM.md) |
-| 加一种 @ 引用来源 | 在 `plugins/reference/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/reference/api/SEAM.md) |
+| 加一种 @ 引用来源 | 在 `plugins/reference/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/` 下建立功能目录和 `plugin.yaml`，更新 `profiles/full.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |

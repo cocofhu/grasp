@@ -8,11 +8,10 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
-func newConversationReferenceScope(sessionID, userID, agent string, repos []conversationwire.Repository) refapi.Scope {
-	return refapi.Scope{SessionID: sessionID, UserID: userID, AgentName: agent, Repos: repos}
+func newConversationReferenceScope(sessionID, userID, agent string, repos []conversationwire.Repository) conversationwire.ReferenceScope {
+	return conversationwire.ReferenceScope{SessionID: sessionID, UserID: userID, AgentName: agent, Repos: repos}
 }
 
 // RenderIndex lists references from earlier turns for an Agent that starts over.
@@ -21,7 +20,7 @@ func (s *Service) RenderIndex(l lang.Tag, references []models.MessageReference) 
 	sources := s.sources
 	ctx := context.Background()
 	for _, ref := range references {
-		display := sources.Describe(ctx, refapi.DisplayRequest{Language: l, Reference: ref, Index: true})
+		display := sources.Describe(ctx, conversationwire.ReferenceDisplayRequest{Language: l, Reference: ref, Index: true})
 		lines = append(lines, display.Text)
 	}
 	if len(lines) == 0 {

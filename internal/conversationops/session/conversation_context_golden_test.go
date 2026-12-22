@@ -11,10 +11,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/cocofhu/grasp/plugins/reference/parts/github"
+
 	"gorm.io/gorm"
 
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/history"
@@ -24,7 +24,8 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/prompts"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")
@@ -145,7 +146,7 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	out["reference_block"] = conversation.References.RenderBlock(l, block)
 	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindConversation, Target: "other", Title: strings.Repeat(say("长", "x"), references.BlockBudget), Anchor: "o1"}}
 	out["reference_block_full"] = conversation.References.RenderBlock(l, full)
-	out["reference_hints"] = refapi.GitHubHint(l, block[7]) + "\n---\n" + refapi.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
+	out["reference_hints"] = github.GitHubHint(l, block[7]) + "\n---\n" + github.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
 
 	out["turn_texts"] = strings.Join(conversationTurnTexts(l), "\n---\n")
 	out["tool_errors"] = strings.Join(historyToolErrors(t, l, svc, db), "\n")
@@ -180,7 +181,7 @@ func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service, db *gorm.
 	out = append(out, err.Error())
 	_, err = historytest.ArtifactRevision(l, models.MessageReference{})
 	out = append(out, err.Error())
-	_, err = plugintest.References(t, db).Read(t.Context(), refapi.ReadRequest{
+	_, err = plugintest.References(t, db).Read(t.Context(), conversationwire.ReferenceReadRequest{
 		Reference: models.MessageReference{Kind: models.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
 		Page:      mcp.ConversationHistoryRequest{Language: l},
 	})

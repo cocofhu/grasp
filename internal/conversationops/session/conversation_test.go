@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
@@ -26,13 +28,13 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+
 	"github.com/cocofhu/grasp/internal/repositories"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/plugins/agent/catalog"
+	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -47,7 +49,7 @@ import (
 // SendWithReferences queues a user turn with explicit @ picks and returns the
 // number of turns ahead of it. References only come from refs; the text is
 // never parsed for @.
-func (s *Service) SendWithReferences(id, user, text string, images []models.PromptImage, refs []refapi.ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+func (s *Service) SendWithReferences(id, user, text string, images []models.PromptImage, refs []conversationwire.ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
 	result, err := s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Images: images, References: refs, Annotations: picks})
 	return result.Waiting, err
 }

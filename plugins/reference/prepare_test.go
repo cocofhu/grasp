@@ -10,15 +10,15 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 func TestPrepareKeepsFirstReferenceAcrossGitHubSources(t *testing.T) {
 	ctx := t.Context()
-	scope := api.Scope{SessionID: "current", UserID: "owner"}
-	var calls []api.ReferenceInput
+	scope := conversationwire.ReferenceScope{SessionID: "current", UserID: "owner"}
+	var calls []conversationwire.ReferenceInput
 	bind := func(kind conversationwire.ReferenceKind) api.Actions {
-		return api.Actions{PrepareReference: func(got context.Context, s api.Scope, in api.ReferenceInput) (conversationwire.Reference, error) {
+		return api.Actions{PrepareReference: func(got context.Context, s conversationwire.ReferenceScope, in conversationwire.ReferenceInput) (conversationwire.Reference, error) {
 			if got != ctx || s.SessionID != scope.SessionID || s.UserID != scope.UserID {
 				t.Fatalf("prepare scope changed: %+v", s)
 			}
@@ -27,11 +27,11 @@ func TestPrepareKeepsFirstReferenceAcrossGitHubSources(t *testing.T) {
 		}}
 	}
 	m := &module{}
-	for _, kind := range []api.ReferenceKind{api.IssueReference, api.PullReference} {
-		m.registry.Register(kind, api.Entry{Lane: api.GitHubLane, Source: bind(kind), Key: api.GitHubKey})
+	for _, kind := range []conversationwire.ReferenceKind{conversationwire.IssueReference, conversationwire.PullReference} {
+		m.registry.Register(kind, api.Entry{Lane: conversationwire.GitHubLane, Source: bind(kind), Key: api.GitHubKey})
 	}
-	m.registry.Register(api.ArtifactReference, api.Entry{Lane: api.ArtifactLane, Source: bind(api.ArtifactReference), Key: api.ScopedKey})
-	refs, err := m.Prepare(ctx, scope, []api.ReferenceInput{
+	m.registry.Register(conversationwire.ArtifactReference, api.Entry{Lane: conversationwire.ArtifactLane, Source: bind(conversationwire.ArtifactReference), Key: api.ScopedKey})
+	refs, err := m.Prepare(ctx, scope, []conversationwire.ReferenceInput{
 		{Kind: " " + string(conversationwire.IssueReference) + " ", Target: " Org/Repo#1 "},
 		{Kind: string(conversationwire.PullReference), Target: "org/repo#1"},
 		{Kind: string(conversationwire.ArtifactReference), Target: "item", Revision: 2},
@@ -50,7 +50,7 @@ func TestPrepareKeepsFirstReferenceAcrossGitHubSources(t *testing.T) {
 			t.Fatalf("prepare changed assigned reference metadata: %+v", ref)
 		}
 	}
-	_, err = m.Prepare(ctx, scope, []api.ReferenceInput{{Kind: "unsupported"}})
+	_, err = m.Prepare(ctx, scope, []conversationwire.ReferenceInput{{Kind: "unsupported"}})
 	var coded *apperr.Error
 	if !errors.As(err, &coded) || coded.Status != http.StatusBadRequest || coded.Code != apperr.ReferenceKindInvalid {
 		t.Fatalf("unsupported reference returned %v", err)

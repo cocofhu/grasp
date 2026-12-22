@@ -17,7 +17,6 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -103,7 +102,7 @@ func checkReferenceSearch(t *testing.T, db *gorm.DB) {
 	plugintest.UseReferences(t, db, conversation.References)
 	scope := references.Scope("alice", "", nil)
 	results, err := conversation.References.SearchScopedReferences(t.Context(), scope,
-		refapi.SearchQuery{Lane: "conversation", Query: "cli_100%"})
+		conversationwire.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
 	if err != nil {
 		t.Fatal(err)
 	}

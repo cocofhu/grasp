@@ -3,14 +3,15 @@ package references
 import (
 	"context"
 
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/cocofhu/grasp/internal/models"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
-func referenceScopeOf(row *conversationapi.Session) refapi.Scope {
+func referenceScopeOf(row *conversationapi.Session) conversationwire.ReferenceScope {
 	if row == nil {
-		return refapi.Scope{}
+		return conversationwire.ReferenceScope{}
 	}
 	return newConversationReferenceScope(row.ID, row.UserID, row.AgentName, row.Repos)
 }
@@ -19,7 +20,7 @@ func referenceScopeOf(row *conversationapi.Session) refapi.Scope {
 // be other sessions of the same user; GitHub targets get one access check with
 // the credential the sandbox would use. The snapshot is pinned later, when the
 // turn begins.
-func (s *Service) Prepare(ctx context.Context, row *conversationapi.Session, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
+func (s *Service) Prepare(ctx context.Context, row *conversationapi.Session, inputs []conversationwire.ReferenceInput) ([]models.MessageReference, error) {
 	return s.PrepareScoped(ctx, referenceScopeOf(row), inputs)
 }
 
@@ -31,6 +32,6 @@ func (s *Service) Pin(row *conversationapi.Session, refs []models.MessageReferen
 }
 
 // PrepareScoped validates picks for an already authorized scope.
-func (s *Service) PrepareScoped(ctx context.Context, scope refapi.Scope, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
+func (s *Service) PrepareScoped(ctx context.Context, scope conversationwire.ReferenceScope, inputs []conversationwire.ReferenceInput) ([]models.MessageReference, error) {
 	return s.sources.Prepare(ctx, scope, inputs)
 }

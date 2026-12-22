@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 )
@@ -262,11 +264,11 @@ func TestIndependentTurnsInOneWorkspace(t *testing.T) {
 }
 
 type gatedSessionReferences struct {
-	refapi.Module
+	conversationwire.ReferenceService
 	entered, release chan struct{}
 }
 
-func (g gatedSessionReferences) Prepare(_ context.Context, _ refapi.Scope, _ []refapi.ReferenceInput) ([]refapi.Reference, error) {
+func (g gatedSessionReferences) Prepare(_ context.Context, _ conversationwire.ReferenceScope, _ []conversationwire.ReferenceInput) ([]conversationwire.Reference, error) {
 	close(g.entered)
 	<-g.release
 	return nil, nil
@@ -276,13 +278,13 @@ func (g gatedSessionReferences) Prepare(_ context.Context, _ refapi.Scope, _ []r
 // session during that lookup must invalidate the old submission.
 func TestSiblingAdmissionDuringReferenceLookup(t *testing.T) {
 	s, a, b := sameWorkspacePair(t, nil)
-	g := gatedSessionReferences{refapi.Bind(nil), make(chan struct{}), make(chan struct{})}
+	g := gatedSessionReferences{conversationwire.BindReferences(nil), make(chan struct{}), make(chan struct{})}
 	s.References.UseReferences(g)
 	release := sync.OnceFunc(func() { close(g.release) })
 	defer release()
 	old, other := make(chan error, 1), make(chan error, 1)
 	go func() {
-		_, err := s.SendWithReferences(a.ID, a.UserID, "old request", nil, []refapi.ReferenceInput{{Kind: "github", Target: "example/project#1"}})
+		_, err := s.SendWithReferences(a.ID, a.UserID, "old request", nil, []conversationwire.ReferenceInput{{Kind: "github", Target: "example/project#1"}})
 		old <- err
 	}()
 	select {

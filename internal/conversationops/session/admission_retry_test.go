@@ -4,11 +4,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/google/uuid"
 
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
@@ -21,7 +22,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	}
 	release := sync.OnceFunc(unlock)
 	defer release()
-	in := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []refapi.ReferenceInput{}}
+	in := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []conversationwire.ReferenceInput{}}
 	read := func(s *Service) conversationopsapi.Receipt {
 		got, err := s.MessageReceipt(t.Context(), row.ID, row.UserID, in.ClientMessageID)
 		if err != nil {

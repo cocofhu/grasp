@@ -6,15 +6,17 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -242,7 +244,7 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 	return err
 }
 
-func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []refapi.ReferenceInput) (int, error) {
+func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []conversationwire.ReferenceInput) (int, error) {
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id := row.ID
 	b := conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
@@ -250,7 +252,7 @@ func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conve
 	turn.CheckAdmission = func(ctx context.Context) error { return s.checkAdmission(ctx, id, b) }
 	submitter := conversationops.Submitter{
 		PrepareCommand: s.prepareConversationCommand,
-		PrepareReferences: func(ctx context.Context, inputs []refapi.ReferenceInput) ([]models.MessageReference, error) {
+		PrepareReferences: func(ctx context.Context, inputs []conversationwire.ReferenceInput) ([]models.MessageReference, error) {
 			return s.References.Prepare(ctx, row, inputs)
 		},
 		Enqueue: s.runtime.Enqueue,

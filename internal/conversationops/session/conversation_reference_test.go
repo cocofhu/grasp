@@ -14,7 +14,6 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codehosting/codehostingtest"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
@@ -22,7 +21,8 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/repositories/repositorytest"
@@ -120,7 +120,7 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	conversation, _, _, _ := referenceFixture(t)
 	const link = "https://github.com/acme/web/discussions/42"
-	refs, err := prepareFixtureReferences(conversation, context.Background(), references.Scope("alice", "", nil), []refapi.ReferenceInput{
+	refs, err := prepareFixtureReferences(conversation, context.Background(), references.Scope("alice", "", nil), []conversationwire.ReferenceInput{
 		{Kind: string(models.ReferenceKindGitHubDiscussion), Target: link + "#discussioncomment-7"},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Kind != models.ReferenceKindGitHubDiscussion ||
@@ -177,7 +177,7 @@ func TestConversationSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-gate.start
-	refs := []refapi.ReferenceInput{
+	refs := []conversationwire.ReferenceInput{
 		{Kind: "conversation", Target: "older"},
 		{Kind: "github_issue", Target: "https://github.com/acme/web/pull/7"},
 		{Kind: "github_pr", Target: "acme/web#7"},
@@ -187,7 +187,7 @@ func TestConversationSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 	if _, err := conversation.SendWithReferences(id, "alice", "参考 @登录重构 和 @#7", nil, refs); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conversation.SendWithReferences(id, "alice", "", nil, []refapi.ReferenceInput{{Kind: "conversation", Target: "older"}}); err != nil {
+	if _, err := conversation.SendWithReferences(id, "alice", "", nil, []conversationwire.ReferenceInput{{Kind: "conversation", Target: "older"}}); err != nil {
 		t.Fatal(err)
 	}
 	// Written after the send but before the queued turn begins: the pin includes it.
@@ -332,40 +332,40 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "conversation", Query: "登录"})
+	res, err := conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "conversation", Query: "登录"})
 	items := res.Items.([]conversationwire.ConversationCandidate)
 	if err != nil || len(items) != 20 || res.NextPage != 2 || items[0].Target != "s00" || items[0].Kind != "conversation" {
 		t.Fatalf("page 1: %d next=%d %v", len(items), res.NextPage, err)
 	}
-	res, _ = conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "conversation", Query: "登录", Page: 2})
+	res, _ = conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "conversation", Query: "登录", Page: 2})
 	if items := res.Items.([]conversationwire.ConversationCandidate); len(items) != 2 || res.NextPage != 0 {
 		t.Fatalf("page 2: %+v", items)
 	}
-	res, _ = conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "conversation", Query: "%"})
+	res, _ = conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "conversation", Query: "%"})
 	if items := res.Items.([]conversationwire.ConversationCandidate); len(items) != 1 || items[0].Target != "pct" {
 		t.Fatalf("LIKE escaping: %+v", items)
 	}
-	res, _ = conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "conversation"})
+	res, _ = conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "conversation"})
 	for _, it := range res.Items.([]conversationwire.ConversationCandidate) {
 		if it.Target == id || it.Target == "bob1" {
 			t.Fatalf("leaked %s", it.Target)
 		}
 	}
-	if _, err := conversation.References.SearchReferences(ctx, id, "bob", refapi.SearchQuery{Lane: "conversation"}); err == nil {
+	if _, err := conversation.References.SearchReferences(ctx, id, "bob", conversationwire.ReferenceSearchQuery{Lane: "conversation"}); err == nil {
 		t.Fatal("foreign session searchable")
 	}
-	if _, err := conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "jira"}); err == nil {
+	if _, err := conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "jira"}); err == nil {
 		t.Fatal("unknown lane")
 	}
 
-	res, err = conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "github", Query: "bug", Kinds: []string{"github_issue"}})
+	res, err = conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "github", Query: "bug", Kinds: []string{"github_issue"}})
 	if err != nil || res.Error != nil || res.Source != "search" || len(res.Items.([]hostingapi.GitHubItem)) != 1 {
 		t.Fatalf("github search: %+v %v", res, err)
 	}
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to session repo: %q", q)
 	}
-	res, _ = conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "github", Query: "repo:x/y"})
+	res, _ = conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
 	if res.Error == nil || res.Error.Reason != conversationwire.GitHubInvalid || res.Error.Code != apperr.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
 		t.Fatalf("lane error: %+v", res)
 	}
@@ -376,7 +376,7 @@ func TestSearchReferences(t *testing.T) {
 		return true
 	}
 	gh.Mu.Unlock()
-	res, _ = conversation.References.SearchReferences(ctx, id, "alice", refapi.SearchQuery{Lane: "github", Query: "acme/web#55"})
+	res, _ = conversation.References.SearchReferences(ctx, id, "alice", conversationwire.ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
 	if res.Error == nil || res.Error.Reason != conversationwire.GitHubRateLimited || res.Error.Code != apperr.GitHubRateLimited || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
 	}
@@ -400,13 +400,13 @@ func TestConversationReferencesArePinnedOnlyOnExplicitSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") })
-	if _, err = conversation.SendWithReferences(view.ID, "alice", "x", nil, []refapi.ReferenceInput{{Kind: "conversation", Target: "bobs-or-missing"}}); err == nil {
+	if _, err = conversation.SendWithReferences(view.ID, "alice", "x", nil, []conversationwire.ReferenceInput{{Kind: "conversation", Target: "bobs-or-missing"}}); err == nil {
 		t.Fatal("foreign reference accepted")
 	}
 	if msgs, err := conversation.Messages(view.ID, "alice"); err != nil || len(msgs) > 0 {
 		t.Fatalf("unexpected messages %v: %v", msgs, err)
 	}
-	if _, err = conversation.SendWithReferences(view.ID, "alice", "", nil, []refapi.ReferenceInput{{Kind: "conversation", Target: "older"}, {Kind: "github_pr", Target: "acme/web#7"}}); err != nil {
+	if _, err = conversation.SendWithReferences(view.ID, "alice", "", nil, []conversationwire.ReferenceInput{{Kind: "conversation", Target: "older"}, {Kind: "github_pr", Target: "acme/web#7"}}); err != nil {
 		t.Fatal(err)
 	}
 	var msgs []conversationschema.ConversationMessage
@@ -431,12 +431,12 @@ func TestSearchLaunchReferences(t *testing.T) {
 	if err := db.Create(&conversationschema.Conversation{ID: "bob1", UserID: "bob", Title: "bob 的", Status: models.ConversationStatusClosed}).Error; err != nil {
 		t.Fatal(err)
 	}
-	res, err := conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", nil, refapi.SearchQuery{Lane: "conversation"})
+	res, err := conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", nil, conversationwire.ReferenceSearchQuery{Lane: "conversation"})
 	items := res.Items.([]conversationwire.ConversationCandidate)
 	if err != nil || len(items) != 1 || items[0].Target != id {
 		t.Fatalf("launch conversation lane lists every own session: %+v %v", items, err)
 	}
-	res, _ = conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", nil, refapi.SearchQuery{Lane: "github", Query: "bug"})
+	res, _ = conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", nil, conversationwire.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if res.Source != "none" || res.Hint != referenceHintNoRepo {
 		t.Fatalf("no repos picked: %+v", res)
 	}
@@ -444,32 +444,32 @@ func TestSearchLaunchReferences(t *testing.T) {
 	if err := repositorytest.First(db.Where("name = ?", "web"), &p); err != nil {
 		t.Fatal(err)
 	}
-	res, err = conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", []string{" " + p.ID, ""}, refapi.SearchQuery{Lane: "github", Query: "bug"})
+	res, err = conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", []string{" " + p.ID, ""}, conversationwire.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if err != nil || res.Error != nil || res.Source != "search" {
 		t.Fatalf("picked repo: %+v %v", res, err)
 	}
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to picked repo: %q", q)
 	}
-	if _, err := conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", []string{"missing"}, refapi.SearchQuery{Lane: "github"}); err == nil {
+	if _, err := conversation.References.SearchLaunchReferences(ctx, "alice", "agentA", []string{"missing"}, conversationwire.ReferenceSearchQuery{Lane: "github"}); err == nil {
 		t.Fatal("unknown repository accepted")
 	}
-	if _, err := conversation.References.SearchLaunchReferences(ctx, "alice", "", nil, refapi.SearchQuery{Lane: "nope"}); err == nil {
+	if _, err := conversation.References.SearchLaunchReferences(ctx, "alice", "", nil, conversationwire.ReferenceSearchQuery{Lane: "nope"}); err == nil {
 		t.Fatal("unknown lane")
 	}
 }
 
 func assertInvalidReferences(t *testing.T, conversation *Service, id string) {
 	for _, tc := range []struct {
-		refs []refapi.ReferenceInput
+		refs []conversationwire.ReferenceInput
 		code apperr.Code
 	}{
-		{[]refapi.ReferenceInput{{Kind: "conversation", Target: id}}, "self_reference"},
-		{[]refapi.ReferenceInput{{Kind: "conversation", Target: "bobs"}}, "reference_session_not_found"},
-		{[]refapi.ReferenceInput{{Kind: "conversation", Target: ""}}, "reference_session_not_found"},
-		{[]refapi.ReferenceInput{{Kind: "jira", Target: "X-1"}}, "reference_kind_invalid"},
-		{[]refapi.ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_github_invalid"},
-		{[]refapi.ReferenceInput{{Kind: "github_issue", Target: "a/b#1"}, {Kind: "github_issue", Target: "a/b#2"}, {Kind: "github_issue", Target: "a/b#3"}, {Kind: "github_issue", Target: "a/b#4"}, {Kind: "github_issue", Target: "a/b#5"}, {Kind: "github_issue", Target: "a/b#6"}}, "reference_limit"},
+		{[]conversationwire.ReferenceInput{{Kind: "conversation", Target: id}}, "self_reference"},
+		{[]conversationwire.ReferenceInput{{Kind: "conversation", Target: "bobs"}}, "reference_session_not_found"},
+		{[]conversationwire.ReferenceInput{{Kind: "conversation", Target: ""}}, "reference_session_not_found"},
+		{[]conversationwire.ReferenceInput{{Kind: "jira", Target: "X-1"}}, "reference_kind_invalid"},
+		{[]conversationwire.ReferenceInput{{Kind: "github_issue", Target: "#3"}}, "reference_github_invalid"},
+		{[]conversationwire.ReferenceInput{{Kind: "github_issue", Target: "a/b#1"}, {Kind: "github_issue", Target: "a/b#2"}, {Kind: "github_issue", Target: "a/b#3"}, {Kind: "github_issue", Target: "a/b#4"}, {Kind: "github_issue", Target: "a/b#5"}, {Kind: "github_issue", Target: "a/b#6"}}, "reference_limit"},
 	} {
 		_, err := conversation.SendWithReferences(id, "alice", "x", nil, tc.refs)
 		var se *ConversationError

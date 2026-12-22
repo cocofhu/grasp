@@ -2,7 +2,6 @@ package api
 
 import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 // CreateInput reserves an empty conversation. Sending is a separate action.
@@ -21,11 +20,11 @@ type CreateInput struct {
 
 // TurnInput carries a Conversation message and the required ID used for retries and queue events.
 type TurnInput struct {
-	ClientMessageID string                        `json:"clientMessageId"`
-	Text            string                        `json:"text"`
-	Images          []conversationwire.Image      `json:"images,omitempty"`
-	Annotations     []conversationwire.Annotation `json:"annotations,omitempty"`
-	References      []refapi.ReferenceInput       `json:"references,omitempty"`
+	ClientMessageID string                            `json:"clientMessageId"`
+	Text            string                            `json:"text"`
+	Images          []conversationwire.Image          `json:"images,omitempty"`
+	Annotations     []conversationwire.Annotation     `json:"annotations,omitempty"`
+	References      []conversationwire.ReferenceInput `json:"references,omitempty"`
 	// Steer handles the turn now instead of in queue order.
 	Steer bool `json:"steer"`
 }

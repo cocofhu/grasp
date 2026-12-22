@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/reference/api"
 )
 
 type fakeArtifacts struct {
@@ -64,7 +63,7 @@ func artifactFixture() fakeArtifacts {
 }
 
 func TestSearchKeepsTheCandidateWireShape(t *testing.T) {
-	result, err := artifactActions(artifactFixture()).Search(t.Context(), api.Scope{}, api.SearchQuery{Query: "Report", Page: 1})
+	result, err := artifactActions(artifactFixture()).Search(t.Context(), conversationwire.ReferenceScope{}, conversationwire.ReferenceSearchQuery{Query: "Report", Page: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +83,7 @@ func TestSearchKeepsTheCandidateWireShape(t *testing.T) {
 func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 	actions := artifactActions(artifactFixture())
 	prepare := func(target string, revision int) (conversationwire.Reference, error) {
-		return actions.Prepare(t.Context(), api.Scope{}, api.ReferenceInput{Target: target, Revision: revision})
+		return actions.Prepare(t.Context(), conversationwire.ReferenceScope{}, conversationwire.ReferenceInput{Target: target, Revision: revision})
 	}
 	for _, tt := range []struct {
 		target   string
@@ -108,7 +107,7 @@ func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 		anchor   string
 	}{{"a1", 0, "3"}, {"a1", 3, "3"}, {"a1", 2, "2"}, {"new", 0, "1"}} {
 		ref, err := prepare(tt.target, tt.revision)
-		if err != nil || ref.Kind != api.ArtifactReference || ref.Target != tt.target || ref.Anchor != tt.anchor {
+		if err != nil || ref.Kind != conversationwire.ArtifactReference || ref.Target != tt.target || ref.Anchor != tt.anchor {
 			t.Errorf("prepare(%s, %d) = %+v, %v; want anchor %s", tt.target, tt.revision, ref, err, tt.anchor)
 		}
 	}
@@ -116,10 +115,10 @@ func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 
 func TestPinMarksDeletedArtifacts(t *testing.T) {
 	actions := artifactActions(artifactFixture())
-	if ref := actions.Pin(t.Context(), api.Scope{}, conversationwire.Reference{Target: "gone"}); ref.Error != api.ArtifactDeleted {
+	if ref := actions.Pin(t.Context(), conversationwire.ReferenceScope{}, conversationwire.Reference{Target: "gone"}); ref.Error != conversationwire.ReferenceErrorDeleted {
 		t.Fatalf("missing artifact pinned as %+v", ref)
 	}
-	if ref := actions.Pin(t.Context(), api.Scope{}, conversationwire.Reference{Target: "a1"}); ref.Error != "" {
+	if ref := actions.Pin(t.Context(), conversationwire.ReferenceScope{}, conversationwire.Reference{Target: "a1"}); ref.Error != "" {
 		t.Fatalf("existing artifact pinned as %+v", ref)
 	}
 }
@@ -127,8 +126,8 @@ func TestPinMarksDeletedArtifacts(t *testing.T) {
 func TestReadInlinesTextExcerptsOnly(t *testing.T) {
 	actions := artifactActions(artifactFixture())
 	read := func(target, anchor string) (conversationwire.ConversationHistoryPage, error) {
-		return actions.Read(t.Context(), api.ReadRequest{
-			Reference: conversationwire.Reference{ID: "ref-1", Kind: api.ArtifactReference, Target: target, UserID: "alice", Anchor: anchor},
+		return actions.Read(t.Context(), conversationwire.ReferenceReadRequest{
+			Reference: conversationwire.Reference{ID: "ref-1", Kind: conversationwire.ArtifactReference, Target: target, UserID: "alice", Anchor: anchor},
 			Page:      conversationwire.ConversationHistoryRequest{Language: lang.EN},
 		})
 	}

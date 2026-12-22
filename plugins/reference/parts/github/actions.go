@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/plugins/reference/parts/github/source"
-	"net/http"
 
 	"github.com/rs/zerolog/log"
 
@@ -15,36 +16,36 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 // githubActions implements one GitHub reference kind on top of the core GitHub capability.
-func githubActions(github hostingapi.GitHubReferenceAccess, kind api.ReferenceKind) api.Actions {
-	discussion := api.GitHubPresentationFor(kind).Discussion
+func githubActions(github hostingapi.GitHubReferenceAccess, kind conversationwire.ReferenceKind) api.Actions {
+	discussion := GitHubPresentationFor(kind).Discussion
 	return api.Actions{
-		SearchPage: func(ctx context.Context, scope api.Scope, q api.SearchQuery) (conversationwire.SearchResult, error) {
+		SearchPage: func(ctx context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 			return searchGitHub(ctx, github, scope, q, discussion), nil
 		},
-		PrepareReference: func(ctx context.Context, scope api.Scope, in api.ReferenceInput) (conversationwire.Reference, error) {
+		PrepareReference: func(ctx context.Context, scope conversationwire.ReferenceScope, in conversationwire.ReferenceInput) (conversationwire.Reference, error) {
 			return prepareGitHub(ctx, github, scope, kind, in.Target, discussion)
 		},
 		// The Agent reads GitHub items itself; read_reference answers with the commands.
-		ReadPage: func(_ context.Context, req api.ReadRequest) (conversationwire.ConversationHistoryPage, error) {
+		ReadPage: func(_ context.Context, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
 			return conversationwire.ConversationHistoryPage{Messages: []conversationwire.ConversationHistoryMessage{}},
-				&conversationwire.ReferenceHintError{Hint: api.GitHubHint(req.Page.Language, req.Reference)}
+				&conversationwire.ReferenceHintError{Hint: GitHubHint(req.Page.Language, req.Reference)}
 		},
-		DisplayReference: func(_ context.Context, req api.DisplayRequest) api.Display {
+		DisplayReference: func(_ context.Context, req conversationwire.ReferenceDisplayRequest) conversationwire.ReferenceDisplay {
 			ref, l := req.Reference, req.Language
 			if req.Index {
-				return api.Display{Text: prompts.Text(l, prompts.ReferenceIndexGitHub,
-					prompts.Args{"Target": ref.Target, "URL": ref.URL, "Commands": api.GitHubCommands(l, ref)})}
+				return conversationwire.ReferenceDisplay{Text: prompts.Text(l, prompts.ReferenceIndexGitHub,
+					prompts.Args{"Target": ref.Target, "URL": ref.URL, "Commands": GitHubCommands(l, ref)})}
 			}
-			return api.Display{Text: renderGitHubReference(l, ref)}
+			return conversationwire.ReferenceDisplay{Text: renderGitHubReference(l, ref)}
 		},
 	}
 }
 
-func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, scope api.Scope, q api.SearchQuery, discussion bool) conversationwire.SearchResult {
+func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery, discussion bool) conversationwire.SearchResult {
 	tokens := map[hostingapi.GitHubRepository]string{}
 	tokenOf := func(r hostingapi.GitHubRepository) string {
 		if t, ok := tokens[r]; ok {
@@ -74,7 +75,7 @@ func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, 
 		Source: found.Source, Hint: found.Hint, RateLimit: found.RateLimit, Counts: found.Counts}
 }
 
-func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, scope api.Scope, kind api.ReferenceKind, target string, discussion bool) (conversationwire.Reference, error) {
+func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, scope conversationwire.ReferenceScope, kind conversationwire.ReferenceKind, target string, discussion bool) (conversationwire.Reference, error) {
 	t, ok := hostingapi.ParseGitHubTarget(target, nil)
 	segment := hostingapi.GitHubURLSegment(target)
 	if !ok || (segment != "" && (segment == hostingapi.GitHubDiscussionPath) != discussion) {
@@ -103,9 +104,9 @@ func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess,
 }
 
 func renderGitHubReference(l lang.Tag, ref conversationwire.Reference) string {
-	presentation := api.GitHubPresentationFor(ref.Kind)
+	presentation := GitHubPresentationFor(ref.Kind)
 	label := presentation.Label
-	commands := api.GitHubCommands(l, ref)
+	commands := GitHubCommands(l, ref)
 	if ref.Access == conversationwire.ReferenceAccessDenied {
 		warning := prompts.Text(l, prompts.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
 		if presentation.Discussion {
@@ -136,8 +137,8 @@ func Install(h *plugin.Host) ([]api.Contribution, error) {
 	if !ok || client == nil {
 		return nil, errors.New("missing GitHub client")
 	}
-	return []api.Contribution{{Kind: api.IssueReference, Entry: source.IssueOrPull(githubActions(client, api.IssueReference))},
-		{Kind: api.PullReference, Entry: source.IssueOrPull(githubActions(client, api.PullReference))},
-		{Kind: api.DiscussionReference, Entry: source.Discussion(githubActions(client, api.DiscussionReference))},
+	return []api.Contribution{{Kind: conversationwire.IssueReference, Entry: source.IssueOrPull(githubActions(client, conversationwire.IssueReference))},
+		{Kind: conversationwire.PullReference, Entry: source.IssueOrPull(githubActions(client, conversationwire.PullReference))},
+		{Kind: conversationwire.DiscussionReference, Entry: source.Discussion(githubActions(client, conversationwire.DiscussionReference))},
 	}, nil
 }

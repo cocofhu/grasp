@@ -9,16 +9,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
-	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 )
 
@@ -29,7 +31,7 @@ type ConversationScopeSource func(sessionID string) (sandboxapi.PreviewBinding, 
 type ConversationHistoryService struct {
 	reader           transcript.Reader
 	binding          ConversationScopeSource
-	referenceSources refapi.Module
+	referenceSources conversationwire.ReferenceService
 }
 
 func New(reader transcript.Reader, binding ConversationScopeSource) *ConversationHistoryService {
@@ -219,14 +221,14 @@ func (s *ConversationHistoryService) ReadReference(sessionID, refID string, req 
 	if err != nil {
 		return emptyReferencePage(), err
 	}
-	return s.references().Read(context.Background(), refapi.ReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
+	return s.references().Read(context.Background(), conversationwire.ReferenceReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
 }
 
 func emptyReferencePage() mcp.ConversationHistoryPage {
 	return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
 }
 
-func (s *ConversationHistoryService) readAttachedConversation(ctx context.Context, input refapi.ReadRequest) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) readAttachedConversation(ctx context.Context, input conversationwire.ReferenceReadRequest) (mcp.ConversationHistoryPage, error) {
 	ref, req := input.Reference, input.Page
 	unavailable := errors.New(prompts.Text(req.Language, prompts.HistoryReferenceSessionUnavailable, nil))
 	if ref.UserID == "" || s.reader == nil {

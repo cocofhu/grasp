@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
+
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/models"
-	refapi "github.com/cocofhu/grasp/internal/reference/api"
 )
 
 // SubmitTarget is the existing session selection used before a turn is queued.
@@ -22,7 +23,7 @@ type SubmitTarget struct {
 type Submitter struct {
 	Reload            func() (SubmitTarget, error)
 	PrepareCommand    func(string, *Turn, bool) error
-	PrepareReferences func(context.Context, []refapi.ReferenceInput) ([]models.MessageReference, error)
+	PrepareReferences func(context.Context, []conversationwire.ReferenceInput) ([]models.MessageReference, error)
 	Enqueue           func(string, *Turn) (int, error)
 }
 
@@ -46,7 +47,7 @@ func CheckSessionStatus(status models.ConversationStatus) error {
 }
 
 // Send checks the current owned session and returns the pending count at admission.
-func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []refapi.ReferenceInput) (int, error) {
+func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []conversationwire.ReferenceInput) (int, error) {
 	if s.Reload != nil && target.SandboxID != 0 {
 		var err error
 		target, err = s.Reload()

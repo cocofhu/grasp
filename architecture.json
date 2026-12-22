@@ -67,7 +67,7 @@
       "config": "preview.expose.strategy"
     },
     "reference-sources": {
-      "definition": "internal/reference/api",
+      "definition": "plugins/reference/api",
       "providers": [
         "plugins/reference/parts/artifact/source",
         "plugins/reference/parts/github/source",

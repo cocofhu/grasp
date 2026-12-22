@@ -21,7 +21,6 @@
     "plugins/reference/routes",
     "plugins/workspace-changes/routes",
     "plugins/web/routes",
-
     "plugins/workspace-changes/httpapi"
   ],
   "routes": [
@@ -47,7 +46,6 @@
     "onboarding",
     "preview",
     "repositories",
-    "reference",
     "reporting",
     "sandbox",
     "sandboxops",
