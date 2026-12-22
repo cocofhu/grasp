@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -255,4 +256,33 @@ func editError(code string) error {
 		}
 	}
 	return errEditUnknown
+}
+
+// EditWaiting modifies an unclaimed FIFO using the same snapshot fence and
+// withdrawal transaction as a worker. A concurrent activation wins the fence.
+func (p *PendingStore) EditWaiting(key string, rows []PendingTurn, action EditAction, ids []string, validate func([]PendingTurn) error, guard func(context.Context) error) ([]PendingTurn, error) {
+	if len(rows) == 0 || rows[0].Started || (action != EditReorder && action != EditRemove) {
+		return nil, ErrQueueReplaced
+	}
+	if err := checkTargets(rows, action, ids); err != nil {
+		return nil, err
+	}
+	var next []PendingTurn
+	if action == EditRemove {
+		next = slices.DeleteFunc(slices.Clone(rows), func(item PendingTurn) bool { return item.ID == strings.TrimSpace(ids[0]) })
+	} else {
+		byID := make(map[string]PendingTurn, len(rows))
+		for _, row := range rows {
+			byID[row.ID] = row
+		}
+		for _, id := range ids {
+			next = append(next, byID[strings.TrimSpace(id)])
+		}
+	}
+	if err := validate(next); err != nil {
+		return nil, err
+	}
+	writer := p.Fenced()
+	writer.Expect(rows)
+	return next, writer.save(key, next, nil, guard)
 }

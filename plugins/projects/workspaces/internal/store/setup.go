@@ -5,6 +5,9 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 // SaveSetupConfig fences simultaneous Git catalog changes on other replicas.
@@ -42,4 +45,41 @@ func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, chan
 		}
 		return requireChanged(tx.Model(&current).Select("Repos", "QueuedScripts").Updates(&current), 1)
 	})
+}
+
+// SaveSetup snapshots the current script in the same transaction that
+// publishes an explicit retry. Checkout follows the same lock order.
+func (s *Store) SaveSetup(ctx context.Context, t *TaskSpace, id string) error {
+	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := pinSetup(tx, t, id); err != nil {
+			return err
+		}
+		return saveProgress(available(tx), t)
+	})
+}
+
+// Only the repository just populated can acquire a new script. Commands
+// already queued for siblings keep their original snapshot.
+func pinSetup(tx *gorm.DB, space *TaskSpace, id string) error {
+	for i := range space.Repos {
+		repo := &space.Repos[i]
+		if repo.RepositoryID != id || repo.Setup == nil || repo.Setup.State != api.SetupSucceeded {
+			continue
+		}
+		var current Project
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("setup_scripts").Take(&current, "id = ?", space.ProjectID).Error; err != nil {
+			return err
+		}
+		if script := current.SetupScripts[id]; script != "" {
+			if space.QueuedScripts == nil {
+				space.QueuedScripts = make(map[string]string)
+			}
+			space.QueuedScripts[id] = script
+			repo.Setup.State = api.SetupQueued
+		} else if repo.Setup.Copied == 0 {
+			repo.Setup = nil
+		}
+		break
+	}
+	return nil
 }

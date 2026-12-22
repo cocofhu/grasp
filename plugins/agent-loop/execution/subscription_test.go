@@ -66,7 +66,10 @@ func TestPeerSubscriptionsShareOneReadOnlyWatch(t *testing.T) {
 	}
 }
 
-func TestSubscribeDuringPeerActivation(t *testing.T) {
+func TestSubscribeDuringPeerActivation(t *testing.T) { checkActivation(t, false) }
+func TestSubscribeDuringPeerSwitch(t *testing.T)     { checkActivation(t, true) }
+
+func checkActivation(t *testing.T, switching bool) {
 	const key = "chat"
 	db := databasetest.TemporarySQLite(t)
 	store := turnqueue.NewPendingStore(db)
@@ -77,7 +80,17 @@ func TestSubscribeDuringPeerActivation(t *testing.T) {
 	o := NewQueueObserver(store, key, q, stream)
 	read, proceed := make(chan struct{}), make(chan struct{})
 	var paused atomic.Bool
-	if err := db.Callback().Query().After("gorm:query").Register("pause_idle_read", func(tx *gorm.DB) {
+	register := db.Callback().Query().After("gorm:query").Register
+	if switching {
+		register = db.Callback().Query().Before("gorm:query").Register
+		old, _ := json.Marshal(Turn{ID: "old", Claim: "old", Text: "stale"})
+		if err := writer.Save(key, []turnqueue.PendingTurn{{ID: "old", Started: true, Payload: old}}); err != nil {
+			t.Fatal(err)
+		}
+		source.Session(turnqueue.EventTurnBegin, nil, turnqueue.KeepBegin)
+		source.Acp(json.RawMessage(`{"delta":"stale"}`))
+	}
+	if err := register("pause_idle_read", func(tx *gorm.DB) {
 		if tx.Statement.Table == "chat_pending_turns" && paused.CompareAndSwap(false, true) {
 			close(read)
 			<-proceed
@@ -101,6 +114,15 @@ func TestSubscribeDuringPeerActivation(t *testing.T) {
 		close(proceed)
 		t.Fatal("idle snapshot not read")
 	}
+	start := 0
+	if switching {
+		if err := writer.Save(key, nil); err != nil {
+			close(proceed)
+			t.Fatal(err)
+		}
+		source.Session("done", nil, turnqueue.KeepEnd)
+		start = 3
+	}
 	payload, err := json.Marshal(Turn{ID: "turn", Claim: "owner", Text: "hi"})
 	if err != nil {
 		t.Fatal(err)
@@ -117,9 +139,15 @@ func TestSubscribeDuringPeerActivation(t *testing.T) {
 		t.Fatal(sub.err)
 	}
 	defer sub.stop()
-	<-sub.events
+	head := <-sub.events
+	if switching {
+		item, _ := head.Payload["activeItem"].(map[string]any)
+		if item["id"] != "turn" {
+			t.Fatalf("wrong queue snapshot %v", head.Payload)
+		}
+	}
 	source.Acp(json.RawMessage(`{"delta":"b"}`))
-	for want := 0; want < 3; {
+	for want := start; want < start+3; {
 		select {
 		case ev := <-sub.events:
 			if ev.Seq < 0 {

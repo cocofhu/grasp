@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -18,8 +19,12 @@ func workloadReleasedStatus(status string) bool {
 }
 
 func (s *Service) Capacity() (SandboxCapacity, error) {
+	limit, err := capacity.NewLock(s.db).Limit(context.Background(), s.MaxSandboxes())
+	if err != nil {
+		return SandboxCapacity{}, err
+	}
 	used, err := sandboxrecords.NewRecords(s.db).Occupied()
-	return SandboxCapacity{Used: int(used), Limit: s.MaxSandboxes()}, err
+	return SandboxCapacity{Used: int(used), Limit: limit}, err
 }
 
 type sandboxAdmission interface {

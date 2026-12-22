@@ -41,17 +41,82 @@ func (r *Runtime[C]) admitPrepared(id string, turn *Turn) (int, error) {
 	if !queue.Ready() || turn.Admission == nil {
 		return queue.Enqueue(turn, turn.checkAdmissionOrder)
 	}
-	ack, remote, err := r.pending.ForwardAdmission(context.Background(), id, turn, func() ([]byte, error) {
-		return json.Marshal(forwardedInput{Turn: turn, Binding: *turn.Admission, InlineSteer: turn.InlineSteer})
-	})
-	if errors.Is(err, turnqueue.ErrQueueReplaced) {
-		return 0, recoveringTurn()
+	for range 2 {
+		ack, remote, err := r.pending.ForwardAdmission(context.Background(), id, turn, func() ([]byte, error) {
+			return json.Marshal(forwardedInput{Turn: turn, Binding: *turn.Admission, InlineSteer: turn.InlineSteer})
+		})
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
+			return 0, recoveringTurn()
+		}
+		if remote || err != nil {
+			turn.AdmissionClaim = ack.Claim
+			return ack.Waiting, err
+		}
+		if ack.Waiting == 0 {
+			return queue.Enqueue(turn, turn.checkAdmissionOrder)
+		}
+		n, err := r.appendWaiting(id, queue, turn)
+		if !errors.Is(err, turnqueue.ErrQueueReplaced) {
+			return n, err
+		}
 	}
-	if remote || err != nil {
-		turn.AdmissionClaim = ack.Claim
-		return ack.Waiting, err
+	return 0, recoveringTurn()
+}
+
+// An unstarted queue has no worker address. Claim and append in one
+// transaction. ClaimSaved checks the original snapshot before starting a pump.
+func (r *Runtime[C]) appendWaiting(id string, queue *turnqueue.Session[*Turn], turn *Turn) (int, error) {
+	rows, err := r.pending.ReadQueue(context.Background(), id, true)
+	if err != nil {
+		return 0, err
 	}
-	return queue.Enqueue(turn, turn.checkAdmissionOrder)
+	if len(rows) == 0 || rows[0].Started {
+		return 0, turnqueue.ErrQueueReplaced
+	}
+	items, err := decodeSavedQueue(rows)
+	if err != nil {
+		return 0, err
+	}
+	if err := turn.checkAdmissionOrder(nil, false, items); err != nil {
+		return 0, err
+	}
+	if len(items) >= queueCapacity {
+		return 0, turnqueue.ErrQueueFull
+	}
+	if err := queue.ClaimSaved(append(items, turn), rows); err != nil {
+		return 0, err
+	}
+	return len(items) + 1, nil
+}
+
+// EditWaiting returns false when the current execution must handle the edit.
+func (r *Runtime[C]) EditWaiting(ctx context.Context, id string, action turnqueue.EditAction, ids []string, guard func(context.Context) error) (bool, error) {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	for range 2 {
+		rows, err := r.pending.ReadQueue(ctx, id, true)
+		if err != nil || len(rows) == 0 || rows[0].Started {
+			return false, err
+		}
+		if _, err := decodeSavedQueue(rows); err != nil {
+			return true, err
+		}
+		var turns []*Turn
+		next, err := r.pending.EditWaiting(id, rows, action, ids, func(items []turnqueue.PendingTurn) error {
+			var err error
+			turns, err = decodeSavedQueue(items)
+			return err
+		}, guard)
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
+			continue
+		}
+		if err == nil && len(next) > 0 {
+			// The edit is committed. Another pump winning this claim is harmless.
+			_ = r.ports.QueueOf(r.acquireLocked(id)).ClaimSaved(turns, next)
+		}
+		return true, err
+	}
+	return false, nil
 }
 
 // Validate the same snapshot used for forwarding or a fenced clear, even

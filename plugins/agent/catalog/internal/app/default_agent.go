@@ -13,8 +13,11 @@ import (
 
 // EnsureDefaultAgent reports whether a customized default Agent needs the user's attention.
 func (s *AgentService) EnsureDefaultAgent(loc DefaultAgentInstructions, templates []DefaultAgentInstructions, seed func() Agent) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return false, lockErr
+	}
+	defer unlock()
 	dir := filepath.Join(s.root, profile.DefaultAgentName)
 	if info, err := os.Lstat(dir); err == nil {
 		if !info.IsDir() {

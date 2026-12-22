@@ -61,19 +61,9 @@ func (s *Service) planSetup(ctx context.Context, project store.Project, t *store
 		run.Log = "Could not copy .worktreeinclude files. Check paths, ignore rules and file sizes."
 	case result.Failed:
 		run.State, run.Log = api.SetupFailed, result.Log
-	case project.SetupScripts[r.RepositoryID] != "":
-		// Another controller may edit project settings before a later
-		// checkout finishes. Only an explicit retry takes a new snapshot.
-		if t.QueuedScripts == nil {
-			t.QueuedScripts = make(map[string]string)
-		}
-		t.QueuedScripts[r.RepositoryID] = project.SetupScripts[r.RepositoryID]
-		run.State = api.SetupQueued
-	case result.Copied > 0:
-		run.State = api.SetupSucceeded
 	default:
-		r.Setup = nil
-		return
+		// Copying is complete. The commit transaction will choose the script.
+		run.State = api.SetupSucceeded
 	}
 	r.Setup = run
 }
@@ -136,7 +126,7 @@ func (s *Service) RetrySetup(ctx context.Context, user, projectID, spaceID strin
 	}
 	defer release()
 	s.planSetup(ctx, project, &t, r, sb)
-	if err := s.store.SaveProgress(ctx, &t); err != nil {
+	if err := s.store.SaveSetup(ctx, &t, r.RepositoryID); err != nil {
 		return api.Space{}, err
 	}
 	s.launchSetups(project, t)

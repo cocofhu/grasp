@@ -4,25 +4,41 @@ import "strings"
 
 // ListRevisions reads the Agent's sidecar history in descending commit order.
 func (s *AgentService) ListRevisions(agent string, limit int) ([]VcsCommitMeta, error) {
+	unlock, err := s.lockCatalog()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	return s.vcs.ListRevisions(agent, limit)
 }
 
 // DiffRevision returns the recorded change in one Agent revision.
 func (s *AgentService) DiffRevision(agent, sha string) (string, error) {
+	unlock, err := s.lockCatalog()
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	return s.vcs.DiffRevision(agent, sha)
 }
 
 // RestoreWorkspaceVcs restores workspace to a revision.
 func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return "", lockErr
+	}
+	defer unlock()
 	return s.vcs.RestoreRevision(agent, sha, author, strings.TrimSpace(reason))
 }
 
 // SaveAgentWithVcs saves agent files and records one studio revision for the save.
 func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVcs bool) ([]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer unlock()
 	// Validate before EnsureBaseline, which commits a baseline revision: a
 	// rejected save must not leave anything behind.
 	if _, err := s.prepareSave(a); err != nil {

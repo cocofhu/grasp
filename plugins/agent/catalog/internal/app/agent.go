@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
+	"syscall"
 
 	"github.com/rs/zerolog/log"
 
@@ -32,8 +32,8 @@ import (
 //
 // Each chat loads its selected Agent's own configuration and files.
 type AgentService struct {
-	root                      string
-	mu                        sync.Mutex
+	root string
+
 	vcs                       *WorkspaceVcsService
 	validateCapabilities      func(string, *grants.AgentCapabilities) error
 	validateModelBinding      func(string, *modelrouting.AgentBinding) error
@@ -252,8 +252,11 @@ func (s *AgentService) readConfig(name string) (agentConfig, bool) {
 // Save writes an agent's working-dir tree + config, creating it if needed. The
 // workspace/ tree is fully rewritten so removed files disappear from disk.
 func (s *AgentService) Save(a Agent) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	return s.saveUnlocked(a)
 }
 
@@ -422,8 +425,11 @@ func (w agentWrite) write() error {
 
 // Delete removes an agent and all its files.
 func (s *AgentService) Delete(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	return s.deleteUnlocked(name)
 }
 
@@ -442,8 +448,11 @@ func (s *AgentService) deleteUnlocked(name string) error {
 // so the change either fully succeeds or leaves the old agent untouched (no
 // half-copied intermediate state).
 func (s *AgentService) Rename(old, newName string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	o, n := sanitize(old), sanitize(newName)
 	if o == "" || n == "" {
 		return fmt.Errorf("invalid agent name")
@@ -499,4 +508,22 @@ func cloneAgentIcon(icon *AgentIcon) *AgentIcon {
 	}
 	cp := *icon
 	return &cp
+}
+
+// The shared profile root never moves on rename. One catalog lock covers
+// multi-agent imports and both rename endpoints, with no lock ordering cycle.
+// A fresh descriptor per caller also serializes writers within this process.
+func (s *AgentService) lockCatalog() (func(), error) {
+	if err := os.MkdirAll(s.root, 0755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(s.root, ".catalog.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
 }

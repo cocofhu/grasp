@@ -61,8 +61,11 @@ func (s *AgentService) agentNames() []string {
 
 // ExportInstallationAgentsZIP builds an installation package with every Agent.
 func (s *AgentService) ExportInstallationAgentsZIP() ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer unlock()
 
 	names := s.agentNames()
 	manifest := installationAgentsManifest{
@@ -131,8 +134,11 @@ func (s *AgentService) ImportInstallationAgentsZIP(raw []byte, mode ImportInstal
 		return ImportInstallationAgentsResult{}, err
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return ImportInstallationAgentsResult{}, lockErr
+	}
+	defer unlock()
 
 	nameMap, planned, err := s.planAgentImport(manifest.AgentNames, mode)
 	if err != nil {

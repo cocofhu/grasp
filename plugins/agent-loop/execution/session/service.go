@@ -94,6 +94,8 @@ type conversationChat struct {
 	sandboxID                 uint
 	turnID                    string
 	acpPosition, acpPublished int
+	acpPending                []json.RawMessage
+	acpMu                     sync.Mutex
 	reply                     gateway.Reply
 	events                    acpchunk.EventLog
 	execution                 *models.ChatExecution

@@ -22,9 +22,10 @@ import (
 
 func (s *Service) newConversationRuntime() *conversationops.Runtime[conversationChat] {
 	ports := conversationops.RuntimePorts[conversationChat]{
-		NewChat:   s.newChat,
-		QueueOf:   func(c *conversationChat) *turnqueue.Session[*conversationTurn] { return c.sess },
-		ChatReady: func() bool { return s.chat != nil || s.env != nil },
+		NewChat:       s.newChat,
+		QueueOf:       func(c *conversationChat) *turnqueue.Session[*conversationTurn] { return c.sess },
+		ChatReady:     func() bool { return s.chat != nil || s.env != nil },
+		DiscardImages: func(original, stored []models.PromptImage) { blob.DiscardIngested(s.blobs, original, stored) },
 		IngestImages: func(ctx context.Context, images []models.PromptImage) ([]models.PromptImage, error) {
 			return blob.IngestPromptImages(ctx, s.blobs, images)
 		},
@@ -123,6 +124,7 @@ func (s *Service) newChat(id string) *conversationChat {
 			c.turnID = q.ID
 			c.phase = ConversationPhasePreparing
 			c.acpPosition, c.acpPublished = 0, 0
+			c.acpPending = nil
 			c.reply = gateway.Reply{}
 			c.events = acpchunk.EventLog{}
 			c.execution = nil
@@ -280,10 +282,17 @@ func conversationSubmitTarget(row *conversationapi.Session) conversationops.Subm
 }
 
 func (s *Service) queueActions() conversationops.QueueActions {
+	var binding conversationops.AdmissionBinding
 	return conversationops.QueueActions{
 		RequireOwner: func(id, user string) error {
-			_, err := s.requireWritable(id, user)
+			row, err := s.requireWritable(id, user)
+			if err == nil {
+				binding = conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
+			}
 			return err
+		},
+		EditWaiting: func(ctx context.Context, id string, action turnqueue.EditAction, ids []string) (bool, error) {
+			return s.runtime.EditWaiting(ctx, id, action, ids, func(tx context.Context) error { return s.checkAdmission(tx, id, binding) })
 		},
 		Lookup:      s.findQueue,
 		Pending:     s.runtime.PendingStore(),

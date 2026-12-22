@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -52,6 +53,9 @@ func (s Store) SaveSetting(key, value string) error {
 
 func (s Store) SettingsTransaction(write func(Store) error) error {
 	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+		if err := capacity.NewLock(tx).Acquire(tx.Statement.Context); err != nil {
+			return err
+		}
 		return write(New(tx))
 	})
 }

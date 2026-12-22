@@ -30,12 +30,17 @@ func NewAdmission(db *gorm.DB, maximum func() int, limitError func(int) error) *
 	}
 }
 
-func (a *Admission) checkCapacity(used int64, err error) error {
+func (a *Admission) checkCapacity(ctx context.Context) error {
+	limit, err := a.lock.Limit(ctx, a.maximum())
 	if err != nil {
 		return err
 	}
-	if used >= int64(a.maximum()) {
-		return a.limitError(a.maximum())
+	used, err := a.records.CountOccupied(ctx)
+	if err != nil {
+		return err
+	}
+	if used >= int64(limit) {
+		return a.limitError(limit)
 	}
 	return nil
 }
@@ -46,7 +51,7 @@ func (a *Admission) Create(insert func(context.Context) error) error {
 		if err := a.lock.Acquire(ctx); err != nil {
 			return err
 		}
-		if err := a.checkCapacity(a.records.CountOccupied(ctx)); err != nil {
+		if err := a.checkCapacity(ctx); err != nil {
 			return err
 		}
 		return insert(ctx)
@@ -67,7 +72,7 @@ func (a *Admission) Reserve(id uint, owner string) (func(bool), error) {
 		if status != models.SandboxStatusStopped {
 			return nil // The existing resource already owns a slot.
 		}
-		if err := a.checkCapacity(a.records.CountOccupied(ctx)); err != nil {
+		if err := a.checkCapacity(ctx); err != nil {
 			return err
 		}
 		if err := a.records.ReserveRecoveryInTransaction(ctx, id); err != nil {

@@ -410,3 +410,41 @@ func TestSetupAfterSlowCheckouts(t *testing.T) {
 		}
 	})
 }
+
+func TestSetupReadsScriptWhenQueued(t *testing.T) {
+	for name, updated := range map[string]string{"cleared": "", "changed": "echo replacement > which-script"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, "api", "web")
+			f.configure("echo original > which-script")
+			client := editDuringCheckout{f.sb, func(string) {
+				if _, err := f.service.ConfigureSetup(t.Context(), "alice", f.root.ID, api.SetupConfig{RepositoryID: "web", Script: &updated}); err != nil {
+					t.Fatal(err)
+				}
+			}}
+			controller := projects.New(f.db, f.repositories, func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
+				return client, func() {}, nil
+			}, nil)
+			t.Cleanup(controller.Stop)
+			f.router = httpHandler(controller)
+			child := f.create(api.SpaceInput{Name: "late", Repos: []api.Pick{{RepositoryID: "api"}, {RepositoryID: "web"}}})
+			if !child.Ready {
+				t.Fatal(child)
+			}
+			file := f.path(child.ID, "web", "which-script")
+			if updated == "" {
+				if _, err := os.Stat(file); child.Repos[1].Setup != nil || !os.IsNotExist(err) {
+					t.Fatalf("cleared setup ran: %+v", child.Repos[1])
+				}
+				return
+			}
+			deadline := time.Now().Add(10 * time.Second)
+			for time.Now().Before(deadline) {
+				if raw, _ := os.ReadFile(file); string(raw) == "replacement\n" {
+					return
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+			t.Fatal("did not run updated command")
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package turnqueue
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,9 +18,10 @@ import (
 // A stream has one writer per execution. Viewers on other nodes tail the
 // same ordered log. Reconstructed snapshots are ephemeral and never echoed.
 type journal struct {
-	store *PendingStore
-	key   string
-	last  *executionToken
+	store     *PendingStore
+	key       string
+	last      *executionToken
+	uncertain *Event
 }
 
 // Bind installs durable replay before publishing the first frame.
@@ -29,11 +31,11 @@ func (s *Stream) Bind(store *PendingStore, key string) {
 	}
 }
 
-func (s *Stream) publishDurable(ev Event, keep Keep) {
+func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	if keep == KeepNone || keep == KeepFinal {
 		ev.Seq = -1
 		s.deliver(ev, keep, true)
-		return
+		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -42,9 +44,30 @@ func (s *Stream) publishDurable(ev Event, keep Keep) {
 		if !errors.Is(err, ErrQueueReplaced) {
 			log.Warn().Err(err).Msg("conversation: event publication failed")
 		}
-		return
+		return false
 	}
 	s.deliver(ev, keep, true)
+	return true
+}
+
+func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (turnqueueschema.ChatExecution, error) {
+	var row turnqueueschema.ChatExecution
+	q := execution(tx, j.key).Clauses(clause.Locking{Strength: "UPDATE"}).Where("epoch = ?", token.epoch)
+	if keep == KeepEnd {
+		// Completion is published after the terminal FIFO edit retires
+		// this epoch. A new owner supersedes the old terminal frame.
+		q = q.Where("claim IS NULL")
+	} else {
+		q = q.Where("claim = ?", token.claim)
+	}
+	if err := q.Take(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return row, ErrQueueReplaced
+		}
+		return row, err
+	}
+
+	return row, nil
 }
 
 func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
@@ -55,24 +78,18 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 	if token == nil || token.key != j.key {
 		return ErrQueueReplaced
 	}
-	body, err := json.Marshal(ev)
-	if err != nil {
-		return err
-	}
-	err = j.store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row turnqueueschema.ChatExecution
-		q := execution(tx, j.key).Clauses(clause.Locking{Strength: "UPDATE"}).Where("epoch = ?", token.epoch)
-		if keep == KeepEnd {
-			// Completion is published after the terminal FIFO edit retires
-			// this epoch. A new owner supersedes the old terminal frame.
-			q = q.Where("claim IS NULL")
-		} else {
-			q = q.Where("claim = ?", token.claim)
+	var staged bool
+	err := j.store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		row, err := j.lockExecution(tx, token, keep)
+		if err != nil {
+			return err
 		}
-		if err := q.Take(&row).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrQueueReplaced
-			}
+		ev.Epoch, ev.TurnID = row.Epoch, row.TurnID
+		if found, err := j.committed(tx, ev); err != nil || found {
+			return err
+		}
+		body, err := json.Marshal(ev)
+		if err != nil {
 			return err
 		}
 		// Check time in a new statement after taking the row lock. MySQL
@@ -94,10 +111,18 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 			}
 		}
 		ev.Seq = int(row.Cursor)
-		return tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: j.key, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
+		err = tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: j.key, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
+		staged = err == nil
+		return err
 	})
+	if err != nil && staged && ev.Position > 0 {
+		j.uncertain = ev
+	}
 	if err == nil {
 		j.last = token
+		if keep == KeepBegin || keep == KeepEnd || ev.Position > 0 {
+			j.uncertain = nil
+		}
 		if j.store.wake != nil {
 			j.store.wake.Notify(j.key)
 		}
@@ -135,4 +160,51 @@ func (s *Stream) CatchUp(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+// A failed commit acknowledgement need not mean rollback. Check the exact
+// cursor under the execution lock before retrying the same source position.
+func (j *journal) committed(tx *gorm.DB, ev *Event) (bool, error) {
+	prev := j.uncertain
+	if prev == nil || prev.Position != ev.Position || prev.Epoch != ev.Epoch || prev.TurnID != ev.TurnID {
+		return false, nil
+	}
+	var row turnqueueschema.ChatStreamFrame
+	err := tx.Where(map[string]any{"session_id": j.key, "cursor": prev.Seq + 1}).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var saved Event
+	if err := json.Unmarshal(row.Body, &saved); err != nil {
+		return false, err
+	}
+	if saved.Position != prev.Position || saved.Epoch != prev.Epoch || saved.TurnID != prev.TurnID {
+		return false, nil
+	}
+	if !bytes.Equal(saved.Data, ev.Data) {
+		return false, ErrQueueReplaced
+	}
+	ev.Seq = prev.Seq
+	return true, nil
+}
+
+// MatchesActivation verifies the replay buffer against a live FIFO head.
+func (s *Stream) MatchesActivation(ctx context.Context, head PendingTurn) (bool, error) {
+	j := s.journal
+	if j == nil {
+		return true, nil
+	}
+	epoch, err := j.store.ActiveEpoch(ctx, j.key, head.ID, claimOf(head.Payload))
+	if errors.Is(err, ErrQueueReplaced) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.turnID == head.ID && s.epoch == epoch, nil
 }

@@ -29,16 +29,17 @@ type RestoreTarget struct {
 
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
-	NewChat      func(id string) *C
-	QueueOf      func(*C) *turnqueue.Session[*Turn]
-	ChatReady    func() bool
-	IngestImages func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
-	LoadSession  func(string) (RestoreTarget, error)
-	SessionIDs   func(uint) []string
-	SandboxState func(uint) (models.SandboxStatus, error)
-	Settle       func(sessionID, turnID, claim string) (bool, error)
-	ResumeStart  func(sessionID, turnID string) (time.Time, error)
-	CanResume    func() bool
+	NewChat       func(id string) *C
+	QueueOf       func(*C) *turnqueue.Session[*Turn]
+	ChatReady     func() bool
+	IngestImages  func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
+	DiscardImages func([]models.PromptImage, []models.PromptImage)
+	LoadSession   func(string) (RestoreTarget, error)
+	SessionIDs    func(uint) []string
+	SandboxState  func(uint) (models.SandboxStatus, error)
+	Settle        func(sessionID, turnID, claim string) (bool, error)
+	ResumeStart   func(sessionID, turnID string) (time.Time, error)
+	CanResume     func() bool
 }
 
 // Runtime owns the worker registry and recovery of persisted Conversation turns.
@@ -282,12 +283,18 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	if r.recoveryPendingLocked(id) {
 		return 0, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)
 	}
-	images, err := r.ports.IngestImages(context.Background(), turn.Images)
+	if !r.ports.ChatReady() {
+		return 0, errors.New("conversation unavailable")
+	}
+	input := turn.Images
+	images, err := r.ports.IngestImages(context.Background(), input)
 	if err != nil {
 		return 0, fmt.Errorf("ingest attachments: %w", err)
 	}
-	if !r.ports.ChatReady() {
-		return 0, errors.New("conversation unavailable")
+	discard := func() {
+		if r.ports.DiscardImages != nil {
+			r.ports.DiscardImages(input, images)
+		}
 	}
 	turn.ID = uuid.NewString()
 	turn.Claim = uuid.NewString()
@@ -298,15 +305,18 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 		// A peer can win the receipt insert after both preflight reads.
 		original, readErr := r.pending.Receipt(context.Background(), id, turn.ClientMessageID, turn.RequestDigest)
 		if app, ok := errors.AsType[*apperr.Error](readErr); ok && app.Code == apperr.RequestConflict {
+			discard()
 			return 0, readErr
 		}
 		// Never treat an uncertain write of our own ID as another admission.
 		if readErr == nil && original != "" && original != turn.ID {
+			discard()
 			turn.ID, turn.ReceiptReplay = original, true
 			return 0, nil
 		}
 	}
 	if errors.Is(err, turnqueue.ErrQueueFull) {
+		discard()
 		return 0, apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil)
 	}
 	return n, err

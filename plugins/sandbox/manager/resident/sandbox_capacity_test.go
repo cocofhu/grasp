@@ -11,6 +11,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/identity/installation"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -75,6 +77,33 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 	if accepted != 3 {
 		t.Fatalf("independent connections admitted %d, want 3", accepted)
 	}
+	checkLivePolicy(t, services[0], services[1])
+}
+
+func checkLivePolicy(t *testing.T, a, b *SandboxService) {
+	t.Helper()
+	settings := installation.NewSettingsService(a.db, a, func() *config.Config { return &config.Config{} })
+	set := func(n int) {
+		if _, err := settings.UpdateWithBrand(map[string]int{installationapi.KeyMaxSandboxes: n}, installationapi.BrandPatch{}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := b.Capacity(); err != nil || got.Limit != n || got.Used != 3 {
+			t.Fatalf("stale capacity: %+v %v", got, err)
+		}
+	}
+	add := func() error {
+		return b.createSandboxRow(&sandboxrecord.Resident{Name: "late", ProjectOwner: "alice", ProjectID: "late", Status: "creating"})
+	}
+	set(1)
+	var limit ErrSandboxLimit
+	if err := add(); !errors.As(err, &limit) || limit.Max != 1 {
+		t.Fatalf("stale low limit: %v", err)
+	}
+	set(4)
+	if err := add(); err != nil {
+		t.Fatal(err)
+	}
+
 }
 
 func TestSharedCapacityConcurrentProjects(t *testing.T) {

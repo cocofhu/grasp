@@ -71,6 +71,8 @@ func (c *conversationChat) publishPhase() {
 }
 
 func (c *conversationChat) onAcp(raw json.RawMessage) {
+	c.acpMu.Lock()
+	defer c.acpMu.Unlock()
 	c.mu.Lock()
 	c.reply.Add(raw)
 	c.events.Add(raw)
@@ -78,7 +80,9 @@ func (c *conversationChat) onAcp(raw json.RawMessage) {
 	// Rebuild the reply but only append new positions to the shared stream.
 	c.acpPosition++
 	publish := c.acpPosition > c.acpPublished
-	c.acpPublished = max(c.acpPosition, c.acpPublished)
+	if publish {
+		c.acpPending = append(c.acpPending, append(json.RawMessage(nil), raw...))
+	}
 	target := c.turnID
 	c.mu.Unlock()
 	// A replay can be the first successful acknowledgement of a steer.
@@ -87,8 +91,28 @@ func (c *conversationChat) onAcp(raw json.RawMessage) {
 			log.Warn().Err(err).Str("session", c.id).Msg("conversation: record steer delivery")
 		}
 	}
-	if publish {
-		c.stream.Acp(raw)
+	c.flushAcp()
+}
+
+// Retry a missing position before sending any later chunks. Observation
+// restarts from zero, so only the contiguous committed prefix survives it.
+func (c *conversationChat) flushAcp() {
+	for {
+		c.mu.Lock()
+		if len(c.acpPending) == 0 {
+			c.mu.Unlock()
+			return
+		}
+		raw, position := c.acpPending[0], c.acpPublished+1
+		c.mu.Unlock()
+		if !c.stream.PublishAcp(raw, position) {
+			return
+		}
+		c.mu.Lock()
+		c.acpPublished = position
+		c.acpPending[0] = nil
+		c.acpPending = c.acpPending[1:]
+		c.mu.Unlock()
 	}
 }
 

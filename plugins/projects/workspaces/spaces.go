@@ -411,9 +411,6 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		var reconcile bool
 		err := s.store.Checkout(ctx, t, r.RepositoryID, func(ctx context.Context, binding store.CheckoutBinding) {
 			reconcile = s.prepareMember(ctx, project, parent, t, r, sb, binding)
-			if r.Setup != nil && r.Setup.State == api.SetupQueued {
-				queued = append(queued, r.Setup)
-			}
 			refreshQueuedSetups(queued)
 			t.Ready = complete(t)
 		})
@@ -428,6 +425,10 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		if err != nil {
 			return api.Space{}, err
 		}
+		if r.Setup != nil && r.Setup.State == api.SetupQueued {
+			queued = append(queued, r.Setup)
+		}
+
 	}
 	s.launchSetups(project, *t)
 	return spaceView(*t), nil

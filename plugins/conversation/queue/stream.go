@@ -24,6 +24,10 @@ const subscriberGrace = 3 * time.Second
 
 // Event is one frame of a chat stream.
 type Event struct {
+	// Journal metadata, excluded from the client wire frame.
+	Epoch    int64  `json:",omitempty"`
+	TurnID   string `json:",omitempty"`
+	Position int    `json:",omitempty"`
 	// Final asks the transport to finish this write before it closes.
 	Final bool
 	Seq   int
@@ -79,6 +83,8 @@ type Stream struct {
 	nextSeq int
 	final   *Event
 	turn    []turnFrame
+	epoch   int64
+	turnID  string
 	fold    TextFolder
 }
 
@@ -127,18 +133,24 @@ func (s *Stream) Session(event string, payload map[string]any, keep Keep) {
 
 // Acp emits a raw ACP frame as part of the active turn.
 func (s *Stream) Acp(raw json.RawMessage) {
-	s.Emit(Event{Type: FrameAcp, Data: append(json.RawMessage(nil), raw...)}, KeepAppend)
+	s.PublishAcp(raw, 0)
+}
+
+// PublishAcp acknowledges a source position only after its journal commit.
+func (s *Stream) PublishAcp(raw json.RawMessage, position int) bool {
+	return s.emit(Event{Type: FrameAcp, Data: append(json.RawMessage(nil), raw...), Position: position}, KeepAppend)
 }
 
 // Emit assigns the next seq and sends ev to every subscriber.
-func (s *Stream) Emit(ev Event, keep Keep) {
+func (s *Stream) Emit(ev Event, keep Keep) { s.emit(ev, keep) }
+func (s *Stream) emit(ev Event, keep Keep) bool {
 	s.emitMu.Lock()
 	defer s.emitMu.Unlock()
 	if s.journal != nil {
-		s.publishDurable(ev, keep)
-		return
+		return s.publishDurable(ev, keep)
 	}
 	s.deliver(ev, keep, false)
+	return true
 }
 
 // deliver runs under emitMu. Only ordered durable events advance a shared
@@ -163,13 +175,16 @@ func (s *Stream) deliver(ev Event, keep Keep, durable bool) {
 	}
 	switch keep {
 	case KeepBegin:
+		s.epoch, s.turnID = ev.Epoch, ev.TurnID
 		s.turn = []turnFrame{{ev: ev}}
 	case KeepAppend:
 		s.appendTurnLocked(ev)
 	case KeepEnd:
+		s.epoch, s.turnID = 0, ""
 		s.turn = nil
 	case KeepFinal:
 		ev.Final = true
+		s.epoch, s.turnID = 0, ""
 		s.turn = nil
 		s.final = &ev
 	case KeepNone:

@@ -106,3 +106,76 @@ func TestJournalDoesNotAdvanceOnFailure(t *testing.T) {
 		t.Fatalf("corrupt replay %v", err)
 	}
 }
+
+func TestJournalResolvesUnknownCommit(t *testing.T) {
+	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+		const key = "ack"
+		owner := NewPendingStore(db).Fenced()
+		head := executionHead("writer")
+		if err := owner.Save(key, head); err != nil {
+			t.Fatal(err)
+		}
+		stream := NewStream(8)
+		stream.Bind(owner, key)
+		stream.Session(EventTurnBegin, nil, KeepBegin)
+		if matched, err := stream.MatchesActivation(t.Context(), head[0]); err != nil || !matched {
+			t.Fatalf("match %v %v", matched, err)
+		}
+		chunk := Event{Type: FrameAcp, Data: json.RawMessage(`{"text":"abc"}`), Position: 1}
+		if err := stream.journal.append(t.Context(), &chunk, KeepAppend); err != nil {
+			t.Fatal(err)
+		}
+		// Simulate a lost COMMIT response before local delivery.
+		stream.journal.uncertain = &chunk
+		if stream.PublishAcp(json.RawMessage(`{"text":"different"}`), 1) {
+			t.Fatal("accepted a conflicting replay")
+		}
+		if !stream.PublishAcp(chunk.Data, 1) || stream.LastSeq() != 1 {
+			t.Fatal("lost or duplicated first chunk")
+		}
+		chunk.Position, chunk.Seq = 2, 2
+		stream.journal.uncertain = &chunk
+		if !stream.PublishAcp(chunk.Data, 2) || stream.LastSeq() != 2 {
+			t.Fatal("failed to retry rolled-back chunk")
+		}
+		if err := owner.Save(key, nil); err != nil {
+			t.Fatal(err)
+		}
+		if matched, err := stream.MatchesActivation(t.Context(), head[0]); err != nil || matched {
+			t.Fatalf("stale match %v %v", matched, err)
+		}
+	})
+}
+
+func TestWaitingEditGuardAndSnapshot(t *testing.T) {
+	p := NewPendingStore(databasetest.TemporarySQLite(t))
+	const key = "waiting"
+	queue := []PendingTurn{{ID: "1", Payload: []byte("{}")}, {ID: "2", Payload: []byte("{}")}}
+	if err := p.Save(key, queue); err != nil {
+		t.Fatal(err)
+	}
+	denied := errors.New("not writable")
+	validate := func([]PendingTurn) error { return nil }
+	if _, err := p.EditWaiting(key, queue, EditRemove, []string{"1"}, validate, func(context.Context) error { return denied }); !errors.Is(err, denied) {
+		t.Fatalf("guard %v", err)
+	}
+	if _, err := p.EditWaiting(key, queue, EditReorder, []string{"2", "1"}, func([]PendingTurn) error { return denied }, nil); !errors.Is(err, denied) {
+		t.Fatalf("order %v", err)
+	}
+	if _, err := p.EditWaiting(key, queue, EditReorder, []string{"1", "1"}, validate, nil); !errors.Is(err, ErrDuplicateItemID) {
+		t.Fatalf("duplicate %v", err)
+	}
+	if _, err := p.EditWaiting(key, queue, EditSteer, []string{"1"}, validate, nil); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("steer %v", err)
+	}
+	next, err := p.EditWaiting(key, queue, EditReorder, []string{"2", "1"}, validate, nil)
+	if err != nil || next[0].ID != "2" {
+		t.Fatalf("reorder %v %v", next, err)
+	}
+	if _, err := p.EditWaiting(key, queue, EditRemove, []string{"2"}, validate, nil); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("stale edit %v", err)
+	}
+	if _, err := p.EditWaiting(key, next, EditRemove, []string{"1"}, validate, nil); err != nil {
+		t.Fatal(err)
+	}
+}

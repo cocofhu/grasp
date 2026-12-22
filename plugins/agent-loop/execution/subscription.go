@@ -41,20 +41,9 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 	// live after registration. Other viewers cannot advance the cursor in between.
 	o.catchupMu.Lock()
 	defer o.catchupMu.Unlock()
-	if err := o.stream.CatchUp(context.Background()); err != nil {
+	before, saved, peer, matched, err := o.replaySnapshot(context.Background())
+	if err != nil {
 		return nil, nil, err
-	}
-	// Read storage outside the stream lock. A concurrent local activation or
-	// completion takes precedence over this read when registering the viewer.
-	before := o.queue.Snapshot()
-	var saved []turnqueue.PendingTurn
-	var peer turnqueue.Snapshot
-	if !before.Busy && before.Waiting == 0 {
-		var err error
-		saved, peer, err = o.readSnapshot(context.Background(), before)
-		if err != nil {
-			return nil, nil, err
-		}
 	}
 	ch, unsub := o.stream.Subscribe(func() (map[string]any, bool) {
 		local := o.queue.Snapshot()
@@ -64,13 +53,39 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 		}
 		live(state, local.Busy)
 		session(state)
-		return state, local.Busy || len(saved) > 0 && peer.Busy
+		return state, local.Busy || local.Revision == before.Revision && matched
 	}, after)
 	stop := o.observe(before, saved, initial)
 	return ch, sync.OnceFunc(func() {
 		stop()
 		unsub()
 	}), nil
+}
+
+// Catch-up and the FIFO read are separate snapshots. A peer may have
+// changed owners between them. Retry once, then rely on live catch-up if
+// the new owner's begin frame is still in flight.
+func (o *QueueObserver) replaySnapshot(ctx context.Context) (before turnqueue.Snapshot, saved []turnqueue.PendingTurn, peer turnqueue.Snapshot, matched bool, err error) {
+	for range 2 {
+		if err = o.stream.CatchUp(ctx); err != nil {
+			return
+		}
+		before = o.queue.Snapshot()
+		if before.Busy || before.Waiting != 0 {
+			saved = nil
+			return
+		}
+		saved, peer, err = o.readSnapshot(ctx, before)
+		if err != nil || !peer.Busy {
+			return
+		}
+		matched, err = o.stream.MatchesActivation(ctx, saved[0])
+		saved[0].Payload = nil
+		if err != nil || matched {
+			return
+		}
+	}
+	return
 }
 
 func (o *QueueObserver) readSnapshot(ctx context.Context, snapshot turnqueue.Snapshot) ([]turnqueue.PendingTurn, turnqueue.Snapshot, error) {
@@ -84,10 +99,10 @@ func (o *QueueObserver) readSnapshot(ctx context.Context, snapshot turnqueue.Sna
 	}
 	snapshot.Items = make([]map[string]any, 0, len(rows))
 	for i, q := range turns {
-		rows[i].Payload = nil
 		if rows[i].Started {
 			snapshot.Busy, snapshot.ActiveItem = true, turnView(q).Frame()
 		} else {
+			rows[i].Payload = nil
 			snapshot.Items = append(snapshot.Items, turnView(q).Frame())
 		}
 	}
@@ -191,6 +206,9 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 
 func (o *QueueObserver) publishSnapshot(ctx context.Context, w *queueWatch, before turnqueue.Snapshot, version *conversationapi.Session, history, details bool) {
 	rows, next, err := o.readSnapshot(ctx, before)
+	if len(rows) > 0 {
+		rows[0].Payload = nil
+	}
 	if err != nil || o.queue.Snapshot().Revision != before.Revision || !o.queue.Idle() {
 		o.mu.Lock()
 		w.refresh = true

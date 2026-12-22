@@ -146,7 +146,7 @@ func (p *product) project(doc object, owners []buildmanifest.Plugin) error {
 		return fmt.Errorf("unmatched plugin routes %v", omit)
 	}
 	slices.Sort(p.Routes)
-	return nil
+	return p.projectReferences(doc)
 }
 
 func (p *product) keepOperations(path string, item, doc object, omit map[string]bool) bool {

@@ -355,6 +355,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
 	c.mu.Lock()
 	c.acpPosition = 0
+	c.acpPending = nil
 	c.reply = gateway.Reply{}
 	c.events = acpchunk.EventLog{}
 	c.sandboxID, c.execution = row.SandboxID, prep.execution

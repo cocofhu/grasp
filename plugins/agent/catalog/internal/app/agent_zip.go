@@ -58,8 +58,11 @@ func (e *agentExportJSON) UnmarshalJSON(data []byte) error {
 
 // ExportZIP builds a portable ZIP for one agent from on-disk state.
 func (s *AgentService) ExportZIP(name string) ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer unlock()
 	buf := &bytes.Buffer{}
 	zw := zip.NewWriter(buf)
 	if err := s.writeAgentToZip(zw, name, ""); err != nil {
@@ -150,8 +153,11 @@ func (s *AgentService) ImportZIPReader(archive io.ReaderAt, size int64, targetNa
 	if size > maxAgentZippedBytes {
 		return Agent{}, profile.ErrAgentZIPBudget
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock, lockErr := s.lockCatalog()
+	if lockErr != nil {
+		return Agent{}, lockErr
+	}
+	defer unlock()
 	budget := &agentZIPBudget{maxEntries: maxAgentZIPEntries, remaining: maxAgentExpandedBytes}
 	export, files, err := parseZipAgent(archive, size, "", 0, budget)
 	if err != nil {

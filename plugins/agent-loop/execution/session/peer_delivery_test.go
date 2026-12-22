@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestPeerCancelStopsActiveAndDropsWaiters(t *testing.T) {
@@ -243,48 +245,62 @@ func checkPeerSteerAcrossActivations(t *testing.T, delayAdmission bool) {
 
 func TestPeerAdmissionLosesReceiptRace(t *testing.T) {
 	for _, text := range []string{"original", "different"} {
-		t.Run(text, func(t *testing.T) {
-			chat := newGateChat(true)
-			defer chat.release()
-			owner, id := startSteerConversation(t, chat)
-			peer, _ := newSiblingController(t, owner)
-			peer.RestoreQueuedTurns()
-			input := conversationopsapi.TurnInput{ClientMessageID: "shared", Text: "original"}
-			var winner string
-			// Admit the owner's copy after the peer's final receipt check,
-			// before its forwarded edit is visible to the worker.
-			if err := owner.db.Callback().Create().Before("gorm:begin_transaction").Register("test:win_receipt", func(tx *gorm.DB) {
-				if _, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit); !ok {
-					return
-				}
-				ack, err := owner.QueueTurn(id, "alice", input)
-				if err != nil {
-					t.Fatal(err)
-				}
-				winner = ack.UserMsgID
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := owner.SendWithReferences(id, "alice", "running", nil, nil); err != nil {
-				t.Fatal(err)
-			}
-			waitFor(t, "first prompt", chat.started)
-			attempt := input
-			attempt.Text = text
-			ack, replay, err := peer.admitTurn(id, "alice", attempt)
-			if text == input.Text {
-				if err != nil || !replay || ack.UserMsgID != winner {
-					t.Errorf("replay=%t ack=%+v winner=%s err=%v", replay, ack, winner, err)
-				}
-			} else if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Status != http.StatusConflict || app.Code != apperr.RequestConflict || replay {
-				t.Errorf("conflicting admission: replay=%t err=%v", replay, err)
-			}
-			chat.release()
-			waitFor(t, "owner drained", owner.findQueue(id).Idle)
-			if winner == "" || !slices.Equal(chat.snapshot(), []string{"running", input.Text}) {
-				t.Fatalf("winner=%q prompts=%v", winner, chat.snapshot())
-			}
-		})
+		t.Run(text, func(t *testing.T) { checkReceiptRace(t, text) })
+	}
+}
+func checkReceiptRace(t *testing.T, text string) {
+	chat := newGateChat(true)
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	root := t.TempDir()
+	objects, err := blob.NewLocalFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.SetBlobStore(objects)
+	peer.SetBlobStore(objects)
+	input := conversationopsapi.TurnInput{ClientMessageID: "shared", Text: "original", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
+	var winner string
+	// Admit the owner's copy after the peer's final receipt check,
+	// before its forwarded edit is visible to the worker.
+	if err := owner.db.Callback().Create().Before("gorm:begin_transaction").Register("test:win_receipt", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit); !ok {
+			return
+		}
+		ack, err := owner.QueueTurn(id, "alice", input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		winner = ack.UserMsgID
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.SendWithReferences(id, "alice", "running", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first prompt", chat.started)
+	attempt := input
+	attempt.Text = text
+	ack, replay, err := peer.admitTurn(id, "alice", attempt)
+	if text == input.Text {
+		if err != nil || !replay || ack.UserMsgID != winner {
+			t.Errorf("replay=%t ack=%+v winner=%s err=%v", replay, ack, winner, err)
+		}
+	} else if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Status != http.StatusConflict || app.Code != apperr.RequestConflict || replay {
+		t.Errorf("conflicting admission: replay=%t err=%v", replay, err)
+	}
+	chat.release()
+	waitFor(t, "owner drained", owner.findQueue(id).Idle)
+	for _, part := range []string{"blob", "meta.json"} {
+		files, err := filepath.Glob(filepath.Join(root, "*", "*", part))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("orphaned %s: %v, %v", part, files, err)
+		}
+	}
+	if winner == "" || !slices.Equal(chat.snapshot(), []string{"running", input.Text}) {
+		t.Fatalf("winner=%q prompts=%v", winner, chat.snapshot())
 	}
 }
 
@@ -323,4 +339,64 @@ func TestPeerAdmissionPreservesQueueFull(t *testing.T) {
 	}
 	chat.release()
 	waitFor(t, "queue drained", owner.findQueue(id).Idle)
+}
+
+func TestPeerEditsWhileWaitingForCapacity(t *testing.T) {
+	for _, first := range []string{"reorder", "append", "remove"} {
+		t.Run(first, func(t *testing.T) { checkPeerWaiting(t, first) })
+	}
+}
+
+func checkPeerWaiting(t *testing.T, first string) {
+	chat := newGateChat(false)
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	peer.SetChatterForTest(chat)
+	holder, err := turnqueue.OpenPendingStore(owner.db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Save("occupied", []turnqueue.PendingTurn{{ID: "other", Started: true, Payload: []byte(`{"ID":"other","Claim":"running"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	submit := func(s *Service, text string) string {
+		ack, err := s.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: text, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ack.UserMsgID
+	}
+	one, two := submit(owner, "one"), submit(owner, "two")
+	peer.runtime.Acquire(id)
+	var three string
+	if first == "append" {
+		three = submit(peer, "three")
+	}
+	if first == "reorder" {
+		if err := peer.ReorderQueued(id, "alice", []string{two, one}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := peer.RemoveQueued(id, "alice", one); err != nil {
+		t.Fatal(err)
+	}
+	if three == "" {
+		three = submit(peer, "three")
+	}
+	if got := submit(peer, "three"); got != three {
+		t.Fatalf("changed receipt %s", got)
+	}
+	rows, err := holder.ReadQueue(t.Context(), id, true)
+	if err != nil || len(rows) != 2 || rows[0].ID != two || rows[1].ID != three || rows[0].Started {
+		t.Fatalf("bad FIFO %+v %v", rows, err)
+	}
+	if err := holder.Save("occupied", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "both prompts", func() bool { return chat.count() == 2 })
+	if got := chat.snapshot(); !slices.Equal(got, []string{"two", "three"}) {
+		t.Fatalf("prompts %v", got)
+	}
+	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
 }

@@ -31,7 +31,7 @@ func (p *PendingStore) ForwardAdmission(ctx context.Context, key string, input K
 	for range 2 {
 		queue, err := p.ReadQueue(ctx, key, false)
 		if err != nil || len(queue) == 0 || !queue[0].Started {
-			return ForwardedAdmission{}, false, err
+			return ForwardedAdmission{Waiting: len(queue)}, false, err
 		}
 		head := queue[0].ID
 		claim, err := p.activeClaim(ctx, key, head)

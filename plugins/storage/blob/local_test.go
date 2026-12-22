@@ -92,3 +92,36 @@ func TestIngestAndResolve(t *testing.T) {
 		t.Fatal("missing current-turn attachment must fail the turn")
 	}
 }
+
+func TestDiscardOnlyIngestedImages(t *testing.T) {
+	store, err := NewLocalFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing, err := store.Put(t.Context(), strings.NewReader("saved"), Meta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := []models.PromptImage{{Ref: existing.String()}, {Data: "YWJj"}}
+	stored, err := IngestPromptImages(t.Context(), store, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	DiscardIngested(store, input, stored)
+	fresh, err := ParseRef(stored[1].Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc, _, err := store.Open(t.Context(), fresh); err == nil {
+		_ = rc.Close()
+		t.Fatal("leaked upload")
+	}
+	if _, err := IngestPromptImages(t.Context(), store, append(input, models.PromptImage{Data: "bad!"})); err == nil {
+		t.Fatal("accepted invalid image")
+	}
+	rc, _, err := store.Open(t.Context(), existing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rc.Close()
+}

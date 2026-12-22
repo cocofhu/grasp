@@ -11,6 +11,7 @@ import (
 
 // QueueActions edits a session's current worker when it exists.
 type QueueActions struct {
+	EditWaiting  func(context.Context, string, turnqueue.EditAction, []string) (bool, error)
 	RequireOwner func(id, user string) error
 	Lookup       func(id string) *turnqueue.Session[*Turn]
 	Pending      *turnqueue.PendingStore
@@ -48,7 +49,13 @@ func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueu
 		}
 	}
 	if forward {
-		out, err = q.Pending.ForwardEdit(ctx, id, action, ids, claim)
+		var handled bool
+		if action != turnqueue.EditSteer && q.EditWaiting != nil {
+			handled, err = q.EditWaiting(ctx, id, action, ids)
+		}
+		if err == nil && !handled {
+			out, err = q.Pending.ForwardEdit(ctx, id, action, ids, claim)
+		}
 	}
 	switch {
 	case errors.Is(err, turnqueue.ErrSteerUnconfirmed):

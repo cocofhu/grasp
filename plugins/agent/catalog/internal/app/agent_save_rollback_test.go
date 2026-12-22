@@ -3,8 +3,10 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
@@ -67,5 +69,55 @@ func TestSaveAgentWithVcs_validationFailureRecordsNothing(t *testing.T) {
 	}
 	if !errors.Is(err, profile.ErrInvalidAgent) {
 		t.Fatalf("want profile.ErrInvalidAgent, got %v", err)
+	}
+}
+
+func TestConcurrentCatalogSaveAndRename(t *testing.T) {
+	root := t.TempDir()
+	a, b := NewAgentService(root), NewAgentService(root)
+	agent := Agent{Name: "writer", AcpBackend: clicatalog.BackendCursor}
+	if err := a.Save(agent); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	a.validateCapabilities = func(string, *grants.AgentCapabilities) error {
+		select {
+		case <-entered:
+		default:
+			close(entered)
+		}
+		<-release
+		return nil
+	}
+	agent.Capabilities = &grants.AgentCapabilities{}
+	agent.Files = []AgentFile{{Path: "part1.txt", Content: "one"}, {Path: "rules/last.md", Content: "two"}}
+	saved, renamed := make(chan error, 1), make(chan error, 1)
+	go func() { _, err := a.SaveAgentWithVcs(agent, "test", "edit", true); saved <- err }()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("save did not enter validation")
+	}
+	go func() { renamed <- b.Rename("writer", "edited") }()
+	select {
+	case err := <-renamed:
+		close(release)
+		t.Fatalf("rename passed a save in progress: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if err := <-saved; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-renamed; err != nil {
+		t.Fatal(err)
+	}
+	got, ok := b.Get("edited")
+	if !ok || a.Exists("writer") || !agentHasFilePath(got, "rules/last.md") || !agentHasFilePath(got, "part1.txt") {
+		t.Fatalf("split files: %+v", got.Files)
+	}
+	if revs, err := a.ListRevisions("edited", 10); err != nil || len(revs) == 0 {
+		t.Fatalf("lost history: %v %v", revs, err)
 	}
 }

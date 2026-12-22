@@ -16,6 +16,7 @@ REQUIRED = {
     "TestConcurrentWorkspaceCaptures": ("sqlite", "postgres", "mysql"),
     "TestConcurrentRetiredDeletes": ("sqlite", "postgres", "mysql"),
     "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
+    "TestJournalResolvesUnknownCommit": ("sqlite", "postgres", "mysql"),
     "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
     "TestPeerNotificationLoad": ("postgres/poll", "mysql/poll", "postgres/redis", "mysql/redis"),
     "TestClusterOwnerKilled": ("postgres", "mysql"),

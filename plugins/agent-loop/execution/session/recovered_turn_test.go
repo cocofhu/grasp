@@ -6,15 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
@@ -245,10 +249,14 @@ type retryGuest struct {
 	*recoveringGuest
 	attempts int
 	partial  bool
+	copies   int
 }
 
 func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	g.attempts++
+	for i := 1; i < g.copies; i++ {
+		on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
+	}
 	if g.attempts == 1 {
 		if g.partial {
 			on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
@@ -259,13 +267,33 @@ func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBin
 }
 
 func TestResumeRetriesWithSameOperation(t *testing.T) {
-	t.Run("before output", func(t *testing.T) { checkRetryOutput(t, false) })
-	t.Run("after output", func(t *testing.T) { checkRetryOutput(t, true) })
+	t.Run("before output", func(t *testing.T) { checkRetryOutput(t, false, 0) })
+	t.Run("after output", func(t *testing.T) { checkRetryOutput(t, true, 0) })
+	t.Run("first insert failed", func(t *testing.T) { checkRetryOutput(t, true, 1) })
+	t.Run("middle insert failed", func(t *testing.T) { checkRetryOutput(t, true, 2) })
 }
 
-func checkRetryOutput(t *testing.T, partial bool) {
+func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 	s, row, g := savedGuestOperation(t, nil, "")
-	guest := &retryGuest{recoveringGuest: g, partial: partial}
+	copies := 1
+	attempts := 0
+	if failAt != 0 {
+		if failAt == 2 {
+			copies = 3
+		}
+		if err := s.db.Callback().Create().Before("gorm:create").Register("test:drop_chunk", func(tx *gorm.DB) {
+			frame, ok := tx.Statement.Dest.(*turnqueueschema.ChatStreamFrame)
+			if ok && bytes.Contains(frame.Body, []byte("recovered")) {
+				attempts++
+				if attempts == failAt {
+					_ = tx.AddError(errors.New("transient insert failure"))
+				}
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	guest := &retryGuest{recoveringGuest: g, partial: partial, copies: copies}
 	s.env = guest
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
@@ -297,13 +325,13 @@ func checkRetryOutput(t *testing.T, partial bool) {
 			count += bytes.Count(ev.Data, []byte("recovered"))
 		}
 	}
-	if count != 1 {
-		t.Fatalf("peer saw %d copies of replay", count)
+	if count != copies || failAt != 0 && attempts != copies+1 {
+		t.Fatalf("peer saw %d copies of replay in %d attempts", count, attempts)
 	}
 	release()
 	waitFor(t, "finished after retry", s.findQueue(row.ID).Idle)
 	messages, err := s.Messages(row.ID, row.UserID)
-	if err != nil || len(messages) != 2 || messages[1].Content != "recovered" || messages[1].Status != models.ConversationMessageStatusOK {
+	if err != nil || len(messages) != 2 || messages[1].Content != strings.Repeat("recovered", copies) || messages[1].Status != models.ConversationMessageStatusOK {
 		t.Fatalf("retry result: %+v %v", messages, err)
 	}
 }

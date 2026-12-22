@@ -172,6 +172,9 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply
 	next := *t
 	next.Revision = claim
 	err := s.dbFor(work).Transaction(func(tx *gorm.DB) error {
+		if err := pinSetup(tx, &next, repoID); err != nil {
+			return err
+		}
 		current, err := lockTaskSpace(tx, next.ProjectID, next.ID)
 		if err != nil {
 			return err

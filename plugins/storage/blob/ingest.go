@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/models"
 )
@@ -19,6 +22,12 @@ func IngestPromptImages(ctx context.Context, store Store, images []models.Prompt
 		return images, nil
 	}
 	out := make([]models.PromptImage, len(images))
+	complete := false
+	defer func() {
+		if !complete {
+			DiscardIngested(store, images, out)
+		}
+	}()
 	for i, im := range images {
 		out[i] = im
 		if ref := strings.TrimSpace(im.Ref); ref != "" {
@@ -54,6 +63,7 @@ func IngestPromptImages(ctx context.Context, store Store, images []models.Prompt
 			out[i].MimeType = "application/octet-stream"
 		}
 	}
+	complete = true
 	return out, nil
 }
 
@@ -115,4 +125,26 @@ func resolveOne(ctx context.Context, store Store, ref string, im models.PromptIm
 		SizeBytes: int64(len(raw)),
 		History:   im.History,
 	}, nil
+}
+
+// DiscardIngested removes only fresh uploads from a known losing admission.
+// A reference supplied by the caller may already belong to another message.
+func DiscardIngested(store Store, input, stored []models.PromptImage) {
+	if store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for i, im := range stored {
+		if i >= len(input) || strings.TrimSpace(input[i].Ref) != "" || im.Ref == "" {
+			continue
+		}
+		ref, err := ParseRef(im.Ref)
+		if err == nil {
+			err = store.Delete(ctx, ref)
+		}
+		if err != nil {
+			log.Warn().Err(err).Msg("discarding unused inline attachment")
+		}
+	}
 }
