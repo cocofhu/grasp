@@ -92,6 +92,8 @@ A conversation you start manually opens blank. Agents have two independent MCP g
 
 The web app connects to the Go server over HTTP and WebSocket. The project service manages directories and Git worktrees. The Runner allocates and restores sandboxes. Each Runtime connects to the server for project services. Each conversation gets a distinct chat connection and tool token. See [Architecture](docs/content/en/guide/architecture.md).
 
+[Compiled plugins and package layout](docs/dev/feature-plugins.md) · [Single-node and clustered deployment guide](deploy/README.md)
+
 ## Deployment
 
 | Target | Guide |

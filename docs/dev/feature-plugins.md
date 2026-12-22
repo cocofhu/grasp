@@ -1,86 +1,107 @@
-# 功能级插件
+# Grasp 编译期插件开发指南
 
-构建选择由仓库根的 `profiles/full.yaml` 决定。默认清单启用全部内置插件。`profiles/minimal.yaml` 保留核心构建和全部编码工具，关闭 `@ 引用` 和工作区改动。自定义清单的 `plugins` 按登记顺序填写，`codingTools` 可选。省略 `codingTools` 选全部；填写时使用 `codingtools/` 中的描述符 ID。已知工具的旧记录仍能显示，所有既有凭据键继续参与脱敏。
+业务能力在构建时选定。每份产品由一个 Go 程序、接口文档、编译清单和按需生成的 Web 静态文件组成。运行时按生成的 Go 调用顺序组装依赖，无需扫描目录或下载代码。所有插件与服务进程共享权限，部署前需要审查源码。部署与故障演练见[运维指南](../../deploy/README.md)。
 
-## 目录模板
+## 从目录找代码
 
 ```text
-plugins/example/
-  plugin.yaml
-  README.md
-  module.go
-  web/
-    index.ts
+go.mod                            Grasp 服务、插件和构建工具
+kernel/
+  registry/                       类型槽、注册表、冲突检查与冻结
+  lifecycle/                      顺序启动、失败回滚与逆序释放
+  scope/                          取消、等待和停止接收后台工作
+cmd/
+  gen-plugins/                    读构建清单，产生装配代码及发布清单
+  grasp/                          进程入口、运维命令、跨域编排与生成的构造调用
+profiles/                         full、headless、development、minimal
+deploy/                           运行配置与故障演练说明
+plugins/
+  storage/                        一个连接池、事务、消息文件与对象存储
+  identity/                       账户、权限、安装、审计、用量和分享
+  agent/                          工具授权、目录、模型、凭据、引导与生命周期
+  projects/                       项目、仓库、多仓工作区
+  sandbox/                        预留、网关、运行时、恢复与 SSH
+  conversation/                   会话、消息、队列、租约、回执和事件
+  agent-loop/                     执行、交接、预览、浏览器和对账
+  artifact/                       产物版本、文件传输、HTTP 与 MCP
+  reference/                      引用协议实现、来源、路由、工具和组件
+  workspace-changes/              变更捕获、归档、回收、路由和组件
+  http/   mcp/   web/             接入、工具协议和 Web 资源
+  redis/                          可选通知加速
+internal/                         共享数据类型、配置、生成器支持和工程检查
+modules/                          代码所有权、依赖与覆盖率清单
+web/                              前端应用、公共组件和测试
+sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协议
 ```
+
+根模块覆盖 Grasp 应用。网关、沙箱内部程序和连接协议有独立的构建、镜像和测试流程。目录中的一个 Go 包只要承担了具体职责就有保留价值，只有文档的空业务包无需存在。模块清单用于标出负责人、表、路由和覆盖率范围，插件清单用于装配一项可发布能力。
+
+## 选定产品
+
+| Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| full | 14 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 13 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 13 | 15 | 有 | 会话、产物 | 有 | 无 |
+| minimal | 9 | 6 | 无 | 无 | 无 | 无 |
+
+表中是可绑定工具数。用户最终可见的列表还要通过会话授权、工具用途与当前资源的检查。minimal 保留任务执行、项目、沙箱、HTTP、MCP 和交接，移除产物与引用等可选实现。编码工具的选择独立使用 `codingTools`，省略时选择全部。
+
+```bash
+# 在仓库根生成和检查默认产品
+go run ./cmd/gen-plugins
+go run ./cmd/gen-codingtools
+go run ./cmd/gen-plugins -check
+go run ./cmd/gen-codingtools -check
+
+# 在空的输出位置生成一份独立产品
+python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --smoke
+```
+
+发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
+
+## 依赖怎样进入二进制
+
+1. `internal/buildmanifest` 严格读取 `profiles/*.yaml` 与每个入选目录的 `plugin.yaml`。同一能力只能有一个提供者。同名工具、相同方法和路径形状的路由、重复表提供者均会中止生成。
+2. 对所有必需依赖、选中的可选依赖和直接导入做拓扑排序。缺失依赖或出现循环时报告依赖路径。没有相互依赖的项遵循清单顺序。
+3. 服务使用构造参数。下游声明自己需要的窄接口，生成器传入具体服务，由 Go 编译器核对参数次序、接口与生命周期。可选能力缺席时传入空值，调用方保留完整的基础路径。
+4. 可裁剪功能可以向宿主提供类型槽。槽由契约包声明，宿主或插件只能提供一次。插件注册时取得依赖，启动时冻结贡献。资源由成功获取它的步骤释放，失败时逆序回收。停止时先关接纳入口，排空后台工作和通知订阅，最后关闭存储。
+5. 产品标识由插件名、版本、部分来源、路由、工具及能力等声明计算。数据库另外核验实际表结构。修改会改变节点协作语义的行为时应更新版本。相同声明不能证明二进制完全相同，部署仍需核对发布文件摘要。
+
+| 清单项 | 用法 |
+| --- | --- |
+| `exports` / `requires` | 发布命名能力并声明必需能力。在服务构造器中按清单顺序注入服务实例。 |
+| `optional` | 可选服务。缺席时仍能启动。例如会话只依赖通知接口，未启用 Redis 时按游标轮询。 |
+| `imports` / `public` | 直接引用另一个插件的公开包。导入关系参与排序，不额外增加构造参数。目标必须公开对应的子包。 |
+| `service` / `inputs` / `ownsResources` | 生成 `New` 调用、外部参数结构与 `Close` 回收。只注册路由或纯函数的插件无需空实现。 |
+| `extension` / `parts` | 加载功能入口及选定来源。Go 和 Web 由同一选择产生。 |
+| `schemas` / `seeds` | 由数据所有者提供模型与首次初始化函数。Storage 按驱动执行建库并校验快照。 |
+| `tools` / `routes` / `mount` | 生成工具、授权清单和 HTTP 挂载表。对应的路由实现、说明和测试随插件维护。 |
+| `platform` / `coreModules` / `provides` | 限定平台依赖、共享接口和扩展点。禁止用平台清单绕开插件间的依赖检查。 |
+
+遇到依赖环，先区分构造依赖和消费端接口。由调用方定义接口，在组合根把提供者传进去。两个方向都需要同一数据结构时，将稳定的数据结构放入共同的协议包。MCP 和预览共用 `internal/models/preview`，工具绑定则由生成器汇总。
+
+## 增加能力
+
+下面的清单展示最小的服务型插件。按需声明字段，避免添加空目录或空的启动与关闭函数。
 
 ```yaml
 name: example
 version: 1.0.0
-description: Describe the feature and its purpose.
-coreModules: [reference]
-provides: [reference-sources]
+description: Resolve project metadata.
 server: true
-web: true
+service: true
+exports: [example]
+requires: [storage]
+public: [api]
 ```
 
-模板中的模块名和扩展点名替换为 `modules/` 与 `architecture.json` 中由实现使用的条目。至少提供一个运行于服务端或前端的入口。插件与主程序共用根 `go.mod`，直接导入 `github.com/cocofhu/grasp/plugins/example`。服务端入口导出 `Plugin() plugin.Plugin`；前端入口导出 `register(registry: FeatureRegistry)`。README 记录用途、配置和从核心获得的权限。
+在 `plugins/example` 定义 `Service` 和 `New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, error)`。本包的 `Storage` 接口只暴露使用的方法。将插件加入需要它的产品，在消费者声明 `requires`。独立插件只给自身增加注册、实现和测试，跨域编排交给组合根。CI 要同时检查完整构建和移除该可选能力后的构建。
 
-## 服务端插件契约
-
-服务端插件实现 `internal/plugin` 的 `Plugin`：`Name()` 与目录名和清单条目一致，`Register(*plugin.Host)` 登记插件的贡献。`gen-plugins` 按清单顺序生成插件列表，组合根用 `plugin.Load` 装配一个 `Host`，在开始接收请求前调用 `Start`，停机时按相反顺序调用 `Stop`。
-
-插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 登记，启动函数返回本次获取资源的释放函数。失败时按相反顺序回收已获取的资源。
-
-组合根为每种贡献只构造一个实例。`@ 引用` 的五类来源都只读核心能力槽，组合根用 `refapi.Bind` 构造一次，再注入会话和会话历史。测试用 `plugintest.UseReferences` 按同样方式装配：Conversation 服务提供 GitHub 能力和会话摘要，会话历史服务提供被引用会话的读取，没有传入的部分以不可用的替身代替。
-
-### 路由
-
-插件用 `Host.Handle(method, path, handler)` 登记 HTTP 处理器，处理器是标准库的 `http.Handler`，路径参数用 `Request.PathValue` 读取。路由有两种：
-
-- 认领核心路由：路径与核心在 `plugins/http/router` 中注册的路由一致，且属于插件实现的模块（见 `modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 3 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
-- 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `modules/<模块>.json` 中登记、在 `server/openapi/paths/<模块>.yaml` 中登记操作。
-
-其他路径会让服务启动失败。插件未被选中时，核心不注册它认领的路由；路由契约测试据此检查，只由插件实现的模块（核心中只有 `api` 包）在未选中插件的构建中没有路由。
-
-### 启动顺序
-
-组合根先创建核心服务，再填入能力槽并加载插件，然后按插件选择完成装配（例如工作区改动的轮次快照），最后才启动引擎调度器。这样插件在 `Register` 中就能拿到所有能力，任何回合开始执行前装配都已完成。新增能力槽时，提供它的服务需要在插件加载前创建。
-
-## 核心能力目录
-
-插件需要的核心能力由各模块在自己的 `api` 包中声明为 `plugin.Slot`，组合根在加载插件前用 `plugin.NewHost()` 建立插座板并填入，插件在 `Register` 中用 `Get` 取用。所有插件共用这一份目录，新增来源只需改插件；插件需要的能力还没有对应的槽时，才需要在核心模块的 `api` 包中新增。
-
-| 槽 | 所属模块 | 提供的能力 |
-| --- | --- | --- |
-| `artifactapi.References` | `artifact` | 搜索可引用的产物、读取产物记录、检查版本是否存在、打开某个版本的文件 |
-| `hostingapi.GitHubReferenceCapability` | `platform` | 共用的 GitHub 引用客户端（搜索、精确查找 Issue、PR、Discussion），以及会话仓库在沙箱中会使用的凭据 |
-| `conversationapi.References` | `conversation` | 按用户搜索可引用的会话、读取引用目标、读取固定快照的锚点和消息数 |
-| `conversationapi.ReferenceHistory` | `conversation` | 渲染固定会话的用户需求摘要，读取被引用会话的对话（由 Conversation 服务与会话历史共同提供） |
-
-工作区改动插件通过 `capture.Observers` 注册查询、捕获和归档回收，在启动时绑定清理循环。会话删除事务只调用已注册的回收函数。关闭插件后，该构建不包含改动表、HTTP 路由和清理循环。
-
-插件使用某个槽，就要把所属模块写进 `plugin.yaml` 的 `coreModules`。组合根没有提供插件需要的槽时，插件应在 `Register` 中返回错误，让启动失败，而不是在请求时才报错。扩展点的提供者（如 `source/*`）仍只依赖扩展点定义和平台层，取数据的逻辑放在插件的主包中。测试用 `plugintest.Host(t, db)` 按组合根的方式填入这些槽。
-
-## 插件可依赖的核心接口
-
-编译进来的插件与服务端进程权限相同，能接触凭据和沙箱。archguard 按 `plugin.yaml` 的声明检查服务端插件的导入，审阅时只需对照声明，就能看出插件会用到哪些核心能力：
-
-| 可以导入 | 条件 |
-| --- | --- |
-| 插件契约 `internal/plugin`（含 `Host.Handle` 与 `Claim`）、API 错误 `internal/apperr`、语言标签 `internal/lang`、文案目录 `internal/prompts`、会话线上类型 `internal/conversationwire` | 所有插件都可以 |
-| 某个核心模块的 `api` 包 | 该模块写在 `coreModules` 中 |
-| 某个扩展点的定义包 | 该扩展点写在 `provides` 中 |
-
-其他核心包，包括 `internal/models`、各模块的实现包和其他平台包，插件都不能导入。`coreModules` 中的每个模块都必须实际被导入，没用到的声明会被拦下。插件之间不能互相导入。
-
-## 稳定性承诺
-
-上表中可以导入的包，以及 `plugin.yaml` 和 `profiles/full.yaml` 的格式，构成插件的公开接口。第一阶段只承诺两点：
-
-1. 修改公开接口时，在 `CHANGELOG.md` 的 `Unreleased` 中单列一条 “Plugin API” 说明，写明受影响的包和迁移方式，并在同一个 PR 中更新所有内置插件。
-2. 删除或改变公开接口中的导出标识符之前，先用 `// Deprecated:` 注释标记，并至少保留一个小版本。
-
-仓库外的插件和带版本号的插件 API 属于 #1492 的第二阶段，本承诺不覆盖它们。
+- 新增引用来源时，在 `plugins/reference/parts/<名称>` 导出 `Install`，在 `plugins/reference/web/parts/<名称>.ts` 导出 `sources`。把名称加入插件声明和目标 Profile。共享搜索通道需要约定唯一的搜索实现。细节见[来源契约](../../plugins/reference/api/SEAM.md)。
+- 新增 HTTP 接口时，由插件的 `routes.Mount` 选择经过鉴权的分组。通过窄接口获取授权主体和作用域，服务层再次检查会话或项目所有者。声明方法和路径，补齐 `server/openapi` 和归属清单。生成的 `plugins/http/router/mounts_gen.go` 只导入被选择的路由。
+- 新增 MCP 工具时，在 `tools.Bind` 返回声明和实现。工具绑定、授权候选和前端分组分别生成在 `plugins/mcp/host`、`plugins/agent/api/grants` 与 `web/src/plugins`。覆盖列表和直接调用两个入口，特别检查无权限与会话成员撤销。创建子工作区与交接须显式授权。
+- 新增数据表时，更新所属插件的 `schema.Tables`、模块清单、三种数据库的结构快照及 `internal/serverschema` 测试。在同一个事务中传递 `database.WithTx` 上下文。新建第二个数据库池会破坏租户和事务边界。
 
 ## 前端插件接口
 
@@ -104,27 +125,3 @@ web: true
 | `ComposerReferenceChipsHost.vue` | `ComposerReferenceChips.vue` | 保留默认插槽中的输入框 |
 
 插件目录没有自己的 `package.json`，需要的第三方库由核心通过 `web/src/plugins/api` 转出。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
-
-## 核心与插件的分工
-
-插件使用声明的核心 `api` 及前端的 `web/src/plugins/api` 和通用 UI。核心只在生成注册文件导入插件。插件扩展数据操作沿用所属模块的契约，持久化表继续归核心所有者。插件 Go 源码沿用核心的枚举、国际化、API 错误和 lint 检查。新能力需要一个清晰的注册入口及其契约测试。
-
-## 生成与构建
-
-命令从仓库根执行，生成文件随默认清单入库。CI 在该清单下检查漂移。
-
-```bash
-(go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools)
-(go run ./cmd/gen-plugins -check && go run ./cmd/gen-codingtools -check)
-```
-
-定制构建可用独立检出目录。设定 `GRASP_PLUGINS` 后重新生成两端的登记与工具清单，再从该目录构建。Docker 使用同名构建参数。
-
-```bash
-export GRASP_PLUGINS=profiles/minimal.yaml
-(go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools && go build ./cmd/grasp)
-(cd web && npm run build)
-docker build -f server/Dockerfile --build-arg GRASP_PLUGINS=profiles/minimal.yaml .
-```
-
-CI 的最小构建运行全部服务端测试，检查 Go 服务端依赖和前端产物的源码来源。依赖某个插件的服务端测试在开头调用 `plugintest.Requires(t, "<插件名>")`，在未选中该插件的构建中跳过并说明原因。前端在最小构建下运行类型检查、构建和全部单测；依赖插件的用例用 `web/src/test/plugins.ts` 中的 `withoutReference`、`withoutWorkspaceChanges` 写成 `it.skipIf(...)`，在未选中对应插件的构建中跳过。最小构建另跑 `npm run test:e2e:minimal`：登录、项目、会话与产物的 Playwright 冒烟用例；需要插件的端到端用例用 `e2e/helpers/plugins.ts` 的 `withoutReference` 写成 `test.skip(...)`。默认构建保留功能契约、已有端到端用例和界面测试。 [引用插件示例](../../plugins/reference/README.md) · [工作区改动插件示例](../../plugins/workspace-changes/README.md)

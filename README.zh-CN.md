@@ -92,6 +92,8 @@ cd grasp
 
 网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。Runner 负责分配与恢复环境，Runtime 回连服务端提供项目服务。聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
 
+[插件与目录结构](docs/dev/feature-plugins.md) · [单机与集群运行指南](deploy/README.md)
+
 ## 部署
 
 | 方式 | 指南 |
