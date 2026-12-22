@@ -47,4 +47,16 @@ type ChatQueueEdit struct {
 	SteerOutcome string `gorm:"size:16"`
 }
 
-func Tables() []any { return []any{&ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}} }
+// ChatExecution keeps the last issued epoch even while a session is idle.
+// A null claim retires the owner without allowing an old epoch to recur.
+type ChatExecution struct {
+	SessionID string  `gorm:"primaryKey;size:191"`
+	Epoch     int64   `gorm:"not null"`
+	Claim     *string `gorm:"size:64;uniqueIndex"`
+	TurnID    string  `gorm:"size:191;not null"`
+	ExpiresAt int64   `gorm:"not null;index"`
+}
+
+func Tables() []any {
+	return []any{&ChatExecution{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
+}

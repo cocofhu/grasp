@@ -152,13 +152,8 @@ func (s *Store) copyVerified(ctx context.Context, ref string, dst io.Writer) err
 	return nil
 }
 
-// ClaimStore supports process-lifetime ownership on the same shared storage
-// that holds the pending payloads. A missing marker never proves abandonment.
+// ClaimStore tracks temporary upload preparations and forwarded bytes.
 type ClaimStore interface {
-	// Release with retire=false if the durable head still needs recovery.
-	HoldClaim(key string) (func(retire bool), error)
-	// A missing marker returns an error matching fs.ErrNotExist.
-	ClaimAbandoned(key string) (bool, error)
 	// Concurrent attempts share an in-flight marker until the last exits.
 	HoldPreparation(key string) (func(), error)
 	Preparing(key string) (bool, error)

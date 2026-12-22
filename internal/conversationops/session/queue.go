@@ -8,8 +8,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/plugins/storage/blob"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -17,6 +17,7 @@ import (
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func (s *Service) newConversationRuntime() *conversationops.Runtime[conversationChat] {
@@ -38,7 +39,7 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 			ids, _ := s.SessionsUsingSandbox(id)
 			return ids
 		},
-		Settle:      s.SettleOwnedTurn,
+		Settle:      conversationrecords.NewGuardedRecords(s.db, turnqueue.GuardInterrupted).SettleOwnedTurn,
 		ResumeStart: s.UnfinishedTurnStart,
 		CanResume:   func() bool { return s.env != nil && s.chat == nil },
 	}

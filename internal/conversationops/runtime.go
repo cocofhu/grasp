@@ -492,9 +492,6 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		log.Warn().Err(err).Str("session", id).Msg("conversation: defer queue takeover until next scan")
 		return
 	}
-	if stored[0].Started {
-		r.pending.RetireClaim(stored[0].Payload)
-	}
 	r.finishRecovery(id)
 	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")
 }
@@ -681,9 +678,6 @@ func (r *Runtime[C]) clearDeferredLocked(id string, policy turnqueue.ClearPolicy
 	store := r.pending.Fenced()
 	store.Expect(observed)
 	err := store.Clear(id, policy)
-	if err == nil && len(observed) > 0 && observed[0].Started {
-		store.RetireClaim(observed[0].Payload)
-	}
 	return r.finishClear(id, err)
 }
 

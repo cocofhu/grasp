@@ -6,6 +6,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
@@ -23,13 +26,14 @@ func TestCorruptSnapshotDefersBeforeSettlement(t *testing.T) {
 		"second activation": {ID: "B", Payload: []byte(`{"ID":"B"}`), Started: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			store := admissionStore(t)
-			abandonClaim(t, store, "gone")
+			db := databasetest.TemporarySQLite(t)
+			store := turnqueue.NewPendingStore(db)
 			head := turnqueue.PendingTurn{ID: "A", Payload: []byte(`{"ID":"A","Claim":"gone"}`), Started: true}
 			bad.RequestID, bad.Digest = "request", "digest"
 			if err := store.Save("session", []turnqueue.PendingTurn{head, bad}); err != nil {
 				t.Fatal(err)
 			}
+			abandonClaim(t, store, "session", "gone")
 			var settlements int
 			executed := make(chan string, 2)
 			rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[admissionQueue]{
@@ -62,7 +66,10 @@ func TestCorruptSnapshotDefersBeforeSettlement(t *testing.T) {
 			}
 			bad.Started = false
 			bad.Payload = []byte(`{"ID":"B","Text":"repaired"}`)
-			if err := store.Save("session", []turnqueue.PendingTurn{head, bad}); err != nil {
+			if err := db.Model(&turnqueueschema.ChatPendingTurn{}).Where("id = ?", "B").Updates(map[string]any{"started": false}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Model(&turnqueueschema.ChatPendingTurn{ID: "B"}).Select("Payload").Updates(&turnqueueschema.ChatPendingTurn{Payload: bad.Payload}).Error; err != nil {
 				t.Fatal(err)
 			}
 			rt.RestoreQueuedTurns()
@@ -78,17 +85,21 @@ func TestCorruptSnapshotDefersBeforeSettlement(t *testing.T) {
 }
 
 func TestActivationWithMissingClaimCannotBeTakenOver(t *testing.T) {
-	store := admissionStore(t)
-	for session, payload := range map[string]string{"no-claim": `{"ID":"no-claim"}`, "missing-marker": `{"ID":"missing-marker","Claim":"lost"}`} {
+	db := databasetest.TemporarySQLite(t)
+	store := turnqueue.NewPendingStore(db)
+	for session, payload := range map[string]string{"no-claim": `{"ID":"no-claim"}`, "missing-lease": `{"ID":"missing-lease","Claim":"lost"}`} {
 		if err := store.Save(session, []turnqueue.PendingTurn{{ID: session, Payload: []byte(payload), Started: true}}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := db.Where("claim = ?", "lost").Delete(&turnqueueschema.ChatExecution{}).Error; err != nil {
+		t.Fatal(err)
 	}
 	rt := blockedAdmissionRuntime(store, "", func() { t.Fatal("unowned activation reached reconciliation") })
 	for range 2 {
 		rt.RestoreQueuedTurns()
 	}
-	for _, id := range []string{"no-claim", "missing-marker"} {
+	for _, id := range []string{"no-claim", "missing-lease"} {
 		if ok, err := store.HasPending(id); err != nil || !ok || !rt.Deferred(id) {
 			t.Fatalf("did not preserve %s: %v", id, err)
 		}

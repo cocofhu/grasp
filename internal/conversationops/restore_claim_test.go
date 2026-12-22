@@ -38,10 +38,10 @@ func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
 				a.Expect([]turnqueue.PendingTurn{prev})
 				next := prev
 				next.Started = true
-				abandonClaim(t, store, input.Claim)
 				if err := a.Save(key, []turnqueue.PendingTurn{next}); err != nil {
 					t.Fatal(err)
 				}
+				abandonClaim(t, a, key, input.Claim)
 			})
 			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
 		},
@@ -89,11 +89,6 @@ func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
 func TestWaitingDiscoveryLeavesPeerActivationAlone(t *testing.T) {
 	store := admissionStore(t)
 	const key = "peer"
-	release, err := store.Claims().HoldClaim("owner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release(true)
 	head := turnqueue.PendingTurn{ID: "first", Payload: []byte(`{"ID":"first","Text":"original","Claim":"owner"}`)}
 	waiter := turnqueue.PendingTurn{ID: "second", Payload: []byte(`{"ID":"second","Text":"pending"}`)}
 	var attempts int

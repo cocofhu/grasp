@@ -85,6 +85,17 @@ table "audit_events"
   index "idx_audit_events_session_id" ("session_id") unique=false
   index "sqlite_autoindex_audit_events_1" ("id") unique=true
 
+table "chat_executions"
+  column "claim" type="TEXT" nullable=true default=none
+  column "epoch" type="INTEGER" nullable=false default=none
+  column "expires_at" type="INTEGER" nullable=false default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  column "turn_id" type="TEXT" nullable=false default=none
+  primary key ("session_id")
+  index "idx_chat_executions_claim" ("claim") unique=true
+  index "idx_chat_executions_expires_at" ("expires_at") unique=false
+  index "sqlite_autoindex_chat_executions_1" ("session_id") unique=true
+
 table "chat_pending_turns"
   column "created_at" type="datetime" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none

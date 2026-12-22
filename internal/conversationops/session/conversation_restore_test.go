@@ -22,33 +22,33 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
-// Simulate a crashed controller without unlocking a live worker in this
-// process. Keep the exact saved queue, changing only its activation to one
-// whose lock has been released without retiring the marker. The original
-// blocked goroutine can still exercise the stale writer checks.
+// Expire the execution without changing the FIFO. The blocked goroutine
+// can subsequently try to commit stale output under its original token.
 func leaveAbandonedHead(t *testing.T, s *Service, id string) {
 	t.Helper()
 	store := s.runtime.PendingStore()
 	rows, err := store.ReadQueue(t.Context(), id, true)
 	if err != nil || len(rows) == 0 || !rows[0].Started {
-		t.Fatalf("expected an active head: rows=%d err=%v", len(rows), err)
+		t.Fatalf("missing active head: %d %v", len(rows), err)
 	}
 	var head conversationTurn
 	if err := json.Unmarshal(rows[0].Payload, &head); err != nil {
 		t.Fatal(err)
 	}
-	head.Claim = uuid.NewString()
-	rows[0].Payload, err = json.Marshal(head)
-	if err != nil {
-		t.Fatal(err)
+	// Synthetic fixtures may not yet have gone through the worker.
+	if head.Claim == "" {
+		head.Claim = uuid.NewString()
+		rows[0].Payload, err = json.Marshal(head)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Save(id, rows); err != nil {
+			t.Fatal(err)
+		}
 	}
-	release, err := store.Claims().HoldClaim(head.Claim)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release(false)
-	if err := store.Save(id, rows); err != nil {
-		t.Fatal(err)
+	result := s.db.Model(&turnqueueschema.ChatExecution{}).Where("session_id = ? AND claim IS NOT NULL", id).UpdateColumn("expires_at", 0)
+	if result.Error != nil || result.RowsAffected != 1 {
+		t.Fatalf("expire active execution: %v (%d rows)", result.Error, result.RowsAffected)
 	}
 }
 

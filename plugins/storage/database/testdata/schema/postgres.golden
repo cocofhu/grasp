@@ -86,6 +86,17 @@ table "audit_events"
   index "idx_audit_events_resource_type" ("resource_type") unique=false
   index "idx_audit_events_session_id" ("session_id") unique=false
 
+table "chat_executions"
+  column "claim" type="character varying(64)" nullable=true default=none
+  column "epoch" type="bigint" nullable=false default=none
+  column "expires_at" type="bigint" nullable=false default=none
+  column "session_id" type="character varying(191)" nullable=false default=none
+  column "turn_id" type="character varying(191)" nullable=false default=none
+  primary key ("session_id")
+  index "chat_executions_pkey" ("session_id") unique=true
+  index "idx_chat_executions_claim" ("claim") unique=true
+  index "idx_chat_executions_expires_at" ("expires_at") unique=false
+
 table "chat_pending_turns"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "id" type="character varying(191)" nullable=false default=none

@@ -17,11 +17,11 @@ import (
 
 	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 type exitPublisherAtWake struct{ ConversationResidents }
@@ -94,6 +94,11 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 	if n, a := pendingTurnCount(t, b, id); n != 1 || a != 1 {
 		t.Fatalf("not activated %d/%d", n, a)
 	}
+	b.RecoverSessions(t.Context())
+	if queue := b.findQueue(id); queue != nil {
+		t.Fatal("early takeover before lease expiry")
+	}
+	leaveAbandonedHead(t, b, id)
 	for range 3 {
 		b.RecoverSessions(t.Context())
 	}

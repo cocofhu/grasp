@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Require the distributed storage tests to pass on their real drivers."""
+import json
+import os
+import subprocess
+import sys
+
+REQUIRED = {
+    "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
+    "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
+    "TestClusterConnectionLoss": ("postgres", "mysql"),
+    "TestForwardEdit": ("sqlite", "postgres", "mysql"),
+}
+
+
+def main():
+    missing = [key for key in ("TEST_MYSQL_DSN", "TEST_POSTGRES_DSN") if not os.getenv(key)]
+    if missing:
+        sys.exit("Set dedicated test databases for " + ", ".join(missing))
+    pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
+    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./internal/turnqueue",
+           "-run", "^(" + "|".join(REQUIRED) + ")$"]
+    with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},
+                          text=True, stdout=subprocess.PIPE) as runner:
+        for line in runner.stdout:
+            event = json.loads(line)
+            if event["Action"] == "output":
+                print(event["Output"], end="")
+            elif event["Action"] == "pass":
+                pending.discard(event.get("Test"))
+        status = runner.wait()
+    if pending:
+        sys.exit("Missing, skipped or failed checks " + ", ".join(sorted(pending)))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

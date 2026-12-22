@@ -7,14 +7,15 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"sync/atomic"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // PendingTurn is one stored unfinished turn of a session.
@@ -32,6 +33,7 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
+	owner     atomic.Pointer[executionToken]
 	edits     *editRouter
 	expected  []PendingTurn
 	joined    *joinedReceipt
@@ -154,10 +156,8 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	if !p.enabled() {
 		return nil
 	}
-	fields := []string{"id", "position", "started"}
-	if policy != nil || p.fenced || len(turns) != 0 {
-		fields = append(fields, "payload")
-	}
+	fields := []string{"id", "position", "started", "payload"}
+	var epoch int64
 	var staged bool
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockQueueEdit(tx, key, guard); err != nil {
@@ -169,15 +169,16 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		if err := query.Find(&existing).Error; err != nil {
 			return err
 		}
-		if p.fenced {
-			if !samePending(existing, p.expected) {
-				return snapshotConflict(existing, p.expected, turns)
-			}
-			// A dispatch checkpoint can validate ownership without changing
-			// the payload. Avoid rewriting the entire FIFO in this case.
-			if samePending(existing, turns) {
-				return nil
-			}
+		if p.fenced && !samePending(existing, p.expected) {
+			return snapshotConflict(existing, p.expected, turns)
+		}
+		var err error
+		epoch, err = p.transitionExecution(tx, key, existing, turns, p.fenced && policy != nil && len(turns) == 0)
+		if err != nil {
+			return err
+		}
+		if p.fenced && samePending(existing, turns) {
+			return nil
 		}
 		if err := p.applyQueueEdit(tx, key, existing, turns, policy); err != nil {
 			return err
@@ -190,6 +191,13 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	// deciding whether a caller must retry.
 	if err != nil && staged {
 		err = p.verifyCommit(key, turns, err)
+	}
+	if err == nil || errors.Is(err, errCommitUnverified) {
+		if epoch > 0 {
+			p.owner.Store(&executionToken{key: key, claim: claimOf(turns[0].Payload), epoch: epoch})
+		} else if err == nil {
+			p.owner.Store(nil)
+		}
 	}
 	if err == nil && p.fenced {
 		p.Expect(turns)

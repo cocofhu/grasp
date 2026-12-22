@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 // persistClaimed runs under persistMu. ClaimSaved can publish an already
@@ -34,7 +33,7 @@ func (s *Session[T]) persistClaimed(st persistState[T]) error {
 	}
 	if !held && s.releaseClaim != nil && errors.Is(err, errCommitUnverified) {
 		// The new activation might already be durable. Yield to recovery
-		// with its marker intact, without dispatching or attempting another
+		// without dispatching or attempting another
 		// activation against the previous snapshot.
 		s.releaseClaim(false)
 		s.releaseClaim = nil
@@ -88,6 +87,14 @@ func (p *PendingStore) Claims() filestore.ClaimStore {
 // The edit router and transcript writers must address the exact same
 // activation. Neither an empty token nor a misplaced row conveys ownership.
 func readActiveClaim(tx *gorm.DB, sessionID, turnID string) (string, error) {
+	claim, err := readHeadClaim(tx.Session(&gorm.Session{}), sessionID, turnID)
+	if err != nil {
+		return "", err
+	}
+	return claim, requireExecution(tx, sessionID, turnID, claim, false)
+}
+
+func readHeadClaim(tx *gorm.DB, sessionID, turnID string) (string, error) {
 	var row turnqueueschema.ChatPendingTurn
 	err := tx.Select("payload").Where("session_id = ? AND id = ? AND position = ? AND started = ?", sessionID, turnID, 0, true).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -106,81 +113,31 @@ func readActiveClaim(tx *gorm.DB, sessionID, turnID string) (string, error) {
 	return head.Claim, nil
 }
 
-// Abandoned authorizes takeover only on positive evidence of process exit.
-// A missing marker, unreadable payload or unavailable lock service leaves the
-// activation unresolved on startup as well as during periodic discovery.
+// Missing execution records and database failures never authorize takeover.
 func (p *PendingStore) Abandoned(payload []byte) (bool, error) {
-	var head struct{ Claim string }
-	if err := json.Unmarshal(payload, &head); err != nil {
-		return false, fmt.Errorf("invalid queue activation: %w", err)
+	claim := claimOf(payload)
+	if !p.enabled() || claim == "" {
+		return false, errors.New("queue activation has no owner")
 	}
-	if head.Claim == "" {
-		return false, errors.New("queue activation has no claim")
-	}
-	claims := p.Claims()
-	if claims == nil {
-		return false, errors.New("queue claim store unavailable")
-	}
-	return claims.ClaimAbandoned(head.Claim)
+	var expired bool
+	err := p.db.Model(&turnqueueschema.ChatExecution{}).Select("expires_at <= "+clockMillis(p.db)).Where("claim = ?", claim).Row().Scan(&expired)
+	return expired, err
 }
 
-// AbandonedSessions avoids reading any payload bytes for local workers.
-// Bounded batches query only active heads belonging to other controllers.
+// Discovery needs only the expiry index. A damaged file in one session cannot
+// prevent discovery in others. Recovery verifies the selected FIFO again.
 func (p *PendingStore) AbandonedSessions(local func(string) bool) ([]string, error) {
 	if !p.enabled() {
 		return nil, nil
 	}
-	var ids []string
-	query := p.db.Model(&turnqueueschema.ChatPendingTurn{}).Where("position = ? AND started = ?", 0, true)
-	if err := query.Pluck("session_id", &ids).Error; err != nil {
+	var ids, keys []string
+	if err := p.db.Model(&turnqueueschema.ChatExecution{}).Where("claim IS NOT NULL AND expires_at <= "+clockMillis(p.db)).Pluck("session_id", &ids).Error; err != nil {
 		return nil, err
 	}
-	var keys []string
-	var firstErr error
-	for batch := range slices.Chunk(slices.DeleteFunc(ids, local), 256) {
-		// Decode each row separately. A broken external payload must not
-		// hide abandoned owners later in this batch or the next one.
-		query := p.db.Model(&turnqueueschema.ChatPendingTurn{}).Select("session_id", "payload").
-			Where("session_id IN ? AND position = ? AND started = ?", batch, 0, true)
-		rows, err := query.Rows()
-		if err != nil {
-			return keys, errors.Join(firstErr, err)
-		}
-		for rows.Next() {
-			var head turnqueueschema.ChatPendingTurn
-			// Preserve the file serializer context from the row callback.
-			if err := p.db.WithContext(query.Statement.Context).ScanRows(rows, &head); err != nil {
-				if firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-			abandoned, err := p.Abandoned(head.Payload)
-			if err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("session %s: %w", head.SessionID, err)
-			}
-			if abandoned {
-				keys = append(keys, head.SessionID)
-			}
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return keys, errors.Join(firstErr, err)
+	for _, id := range ids {
+		if local == nil || !local(id) {
+			keys = append(keys, id)
 		}
 	}
-	return keys, firstErr
-}
-
-// RetireClaim removes crash evidence after a successful replacement. A
-// live owner's lock prevents cleanup even during a startup takeover.
-func (p *PendingStore) RetireClaim(payload []byte) {
-	claims := p.Claims()
-	var head struct{ Claim string }
-	if claims == nil || json.Unmarshal(payload, &head) != nil || head.Claim == "" {
-		return
-	}
-	if abandoned, err := claims.ClaimAbandoned(head.Claim); err == nil && abandoned {
-		if release, err := claims.HoldClaim(head.Claim); err == nil {
-			release(true)
-		}
-	}
+	return keys, nil
 }

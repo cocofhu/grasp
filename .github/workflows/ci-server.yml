@@ -115,7 +115,9 @@ jobs:
         env:
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
-        run: go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
+        run: |
+          python3 scripts/check-cluster.py
+          go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
       - name: Module coverage floors
         run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors server/coverage-floors.json
       - name: Report architecture allowlist counts

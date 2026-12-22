@@ -100,8 +100,8 @@ type Config[T any] struct {
 	FrameExtra map[string]any
 	// TurnBeginExtra adds per-item fields to turn_begin.
 	TurnBeginExtra func(T) map[string]any
-	// HoldActive pins the worker before publishing a started head. Retire
-	// the marker only when the durable head no longer needs this worker.
+	// HoldActive arms the heartbeat before publishing a started head.
+	// An uncertain commit must relinquish the lease for recovery.
 	HoldActive func(T) (func(retire bool), error)
 	// BeforeTurn runs when an item becomes active, before turn_begin; done
 	// closes when the turn ends.

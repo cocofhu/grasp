@@ -4,6 +4,7 @@ package conversationops
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -14,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // A second controller can itself exit after replacing a previously dispatched
@@ -69,7 +70,6 @@ func TestRecoveryAfterSuccessorExitsBeforePump(t *testing.T) {
 	if child {
 		t.Fatal("successor did not commit")
 	}
-	abandonClaim(t, store, "original")
 	payload, err := json.Marshal(Turn{ID: "input", Claim: "original", ResumeStartedAt: start})
 	if err != nil {
 		t.Fatal(err)
@@ -77,12 +77,16 @@ func TestRecoveryAfterSuccessorExitsBeforePump(t *testing.T) {
 	if err := store.Save("chat", []turnqueue.PendingTurn{{ID: "input", Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
+	abandonClaim(t, store, "chat", "original")
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRecoveryAfterSuccessorExitsBeforePump$")
 	cmd.Env = append(os.Environ(), childDB+"="+path, "TMPDIR="+t.TempDir())
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 45 {
 		t.Fatalf("unexpected successor exit %v: %s", err, out)
+	}
+	if err := db.Exec("UPDATE chat_executions SET expires_at = 0 WHERE session_id = ?", "chat").Error; err != nil {
+		t.Fatal(err)
 	}
 	head, err := store.ReadQueue(t.Context(), "chat", true)
 	if err != nil || len(head) != 1 || !head[0].Started || !isAbandoned(t, store, head[0].Payload) {
@@ -145,7 +149,7 @@ func TestRecoveryAfterTerminalQueueWriteFailure(t *testing.T) {
 	}
 	rt.RestoreQueuedTurns()
 	_, claimErr := store.Abandoned(head[0].Payload)
-	if pending, err := store.HasPending("chat"); err != nil || pending || !errors.Is(claimErr, os.ErrNotExist) {
+	if pending, err := store.HasPending("chat"); err != nil || pending || !errors.Is(claimErr, sql.ErrNoRows) {
 		t.Fatalf("settled head was not retired: pending=%v err=%v", pending, err)
 	}
 	if _, err := q.Enqueue(&Turn{ID: "second", Claim: "two"}, nil); err != nil {

@@ -274,5 +274,10 @@ func (p *PendingStore) checkSteerTimeout(ctx context.Context, sessionID, request
 
 // DeleteReceipts participates in the session deletion transaction.
 func DeleteReceipts(tx *gorm.DB, sessionID string) error {
-	return tx.Where("session_id = ?", sessionID).Delete(&turnqueueschema.ChatReceipt{}).Error
+	for _, table := range []any{&turnqueueschema.ChatQueueEdit{}, &turnqueueschema.ChatExecution{}, &turnqueueschema.ChatReceipt{}} {
+		if err := tx.Where("session_id = ?", sessionID).Delete(table).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -199,17 +199,12 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		return turnqueue.New(cfg), stream
 	}
 	var queue *turnqueue.Session[*Turn]
-	claims := pending.Claims()
+
 	cfg.HoldActive = func(q *Turn) (func(bool), error) {
-		if claims == nil || q.Claim == "" {
+		if q.Claim == "" {
 			return nil, errors.New("cannot activate a durable turn without an ownership claim")
 		}
-		release, err := claims.HoldClaim(q.Claim)
-		if err != nil {
-			return nil, err
-		}
-		stop := queue.ServeEdits(pending, id, q.Claim, func(item *Turn) string { return item.Claim })
-		return func(retire bool) { stop(); release(retire) }, nil
+		return queue.WatchExecution(pending, id, q.Claim, func(item *Turn) string { return item.Claim }), nil
 	}
 	queue = turnqueue.New(cfg)
 	return queue, stream

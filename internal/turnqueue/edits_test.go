@@ -12,9 +12,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestForwardEdit(t *testing.T) {
@@ -89,6 +89,12 @@ func checkForwardEdit(t *testing.T, db *gorm.DB) {
 	}
 	// A replacement with the same IDs fences a still-live worker.
 	saved[0].Payload = []byte(`{"ID":"active","Claim":"replacement"}`)
+	if err := peer.Save("session", saved); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("peer displaced live owner: %v", err)
+	}
+	if err := writer.Relinquish(t.Context(), "session", "active"); err != nil {
+		t.Fatal(err)
+	}
 	if err := peer.Save("session", saved); err != nil {
 		t.Fatal(err)
 	}

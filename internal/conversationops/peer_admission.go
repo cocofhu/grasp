@@ -103,9 +103,6 @@ func (r *Runtime[C]) stopRemote(id string, guard func(context.Context) error) er
 	if errors.Is(err, turnqueue.ErrQueueReplaced) {
 		return recoveringTurn()
 	}
-	if err == nil && len(stored) > 0 && stored[0].Started {
-		store.RetireClaim(stored[0].Payload)
-	}
 	return r.finishClear(id, err)
 }
 

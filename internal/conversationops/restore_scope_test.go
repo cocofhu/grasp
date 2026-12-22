@@ -35,10 +35,10 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		abandonClaim(t, pending, id)
 		if err := pending.Save(id, []turnqueue.PendingTurn{{ID: id, Payload: payload, Started: true}}); err != nil {
 			t.Fatal(err)
 		}
+		abandonClaim(t, pending, id, id)
 	}
 	ready := false
 	var settlements int
@@ -124,11 +124,11 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := turnqueue.NewPendingStore(db)
-	abandonClaim(t, store, "gone")
 	observed := []turnqueue.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old","Claim":"gone"}`)}}
 	if err := store.Save("session", observed); err != nil {
 		t.Fatal(err)
 	}
+	abandonClaim(t, store, "session", "gone")
 	rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[struct{}]{
 		LoadSession: func(string) (RestoreTarget, error) {
 			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
@@ -136,7 +136,7 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 		Settle: func(string, string, string) (bool, error) { return true, nil },
 	})
 	live := []turnqueue.PendingTurn{{ID: "new", Payload: []byte(`{"ID":"new"}`)}}
-	if err := store.Save("session", live); err != nil {
+	if err := turnqueue.NewPendingStore(db).Save("session", live); err != nil {
 		t.Fatal(err)
 	}
 	rt.restoreSession("session", observed)
@@ -146,13 +146,11 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 	}
 }
 
-func abandonClaim(t *testing.T, store *turnqueue.PendingStore, claim string) {
+func abandonClaim(t *testing.T, store *turnqueue.PendingStore, id, claim string) {
 	t.Helper()
-	release, err := store.Claims().HoldClaim(claim)
-	if err != nil {
+	if err := store.Relinquish(t.Context(), id, claim); err != nil {
 		t.Fatal(err)
 	}
-	release(false)
 }
 
 func isAbandoned(t *testing.T, store *turnqueue.PendingStore, payload []byte) bool {
