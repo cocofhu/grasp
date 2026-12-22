@@ -132,16 +132,11 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		if settled {
 			return SteerOutcomeUnset, missingEditReply(edit)
 		}
-		// A stale read can race with takeEdit. Only withdraw an edit that
-		// has not been claimed. Otherwise read the owner's result again.
 		if !row.Taken {
-			withdrawn := p.db.WithContext(ctx).Where("id = ? AND taken = ?", edit.ID, false).Delete(&turnqueueschema.ChatQueueEdit{})
-			if withdrawn.Error != nil {
-				return SteerOutcomeUnset, withdrawn.Error
+			if err := p.withdrawExpired(ctx, edit, head); err != nil {
+				return SteerOutcomeUnset, err
 			}
-			if withdrawn.RowsAffected == 0 {
-				continue
-			}
+			continue
 		}
 		// A joined steer can retire the head before the reply is published.
 		// Read the reply a final time after observing that transition.
@@ -149,14 +144,25 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		if err != nil {
 			return SteerOutcomeUnset, err
 		}
-		if !row.Taken {
-			if !ok {
-				return SteerOutcomeUnset, ErrQueueReplaced
-			}
-			return SteerOutcomeUnset, errEditExpired
-		}
 		settled = !ok || edit.Action != int(EditSteer)
 	}
+}
+
+// A stale read can race with takeEdit. A successful withdrawal proves the
+// worker never received the edit. Otherwise the caller must read again.
+func (p *PendingStore) withdrawExpired(ctx context.Context, edit turnqueueschema.ChatQueueEdit, head string) error {
+	withdrawn := p.db.WithContext(ctx).Where("id = ? AND taken = ?", edit.ID, false).Delete(&turnqueueschema.ChatQueueEdit{})
+	if withdrawn.Error != nil || withdrawn.RowsAffected == 0 {
+		return withdrawn.Error
+	}
+	owns, err := p.StillOwnsTurn(edit.SessionID, head, edit.Claim)
+	if err != nil {
+		return err
+	}
+	if !owns {
+		return ErrQueueReplaced
+	}
+	return errEditExpired
 }
 
 var (
