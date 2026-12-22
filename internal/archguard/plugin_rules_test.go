@@ -163,6 +163,9 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Platform, "plugins/"+target)) {
 			return ""
 		}
+		if filename == "plugins/mcp/host/tools_gen.go" && name == "mcp" && child == "tools" && len(targetPlugin.Tools) != 0 {
+			return ""
+		}
 		if filename == "internal/router/mounts_gen.go" && !external && child == "routes" && plugins[imported].Mount {
 			return ""
 		}

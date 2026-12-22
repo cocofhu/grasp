@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"

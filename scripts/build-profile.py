@@ -50,6 +50,32 @@ def select_sources(root, product):
                         part.unlink()
 
 
+def verify_packages(product, deps):
+    prefix = "github.com/cocofhu/grasp/"
+    selected = set(product["Plugins"])
+    linked = set()
+    for line in deps.splitlines():
+        if not line.startswith(prefix):
+            continue
+        path = line[len(prefix):].split("/")
+        if path[0] == "internal" and len(path) > 1 and path[1] in {
+            "reference", "artifact", "changes", "mcp", "pluginregistry",
+        }:
+            raise ValueError(f"removed implementation linked by product: {line}")
+        if path[0] != "plugins" or len(path) < 2:
+            continue
+        owner = path[1]
+        if owner not in selected:
+            raise ValueError(f"unselected plugin linked by product: {line}")
+        if len(path) > 3 and path[2] == "parts":
+            if path[3] not in product["Parts"].get(owner, ()):
+                raise ValueError(f"unselected source linked by product: {line}")
+            linked.add((owner, path[3]))
+    missing = {(owner, part) for owner, parts in product["Parts"].items() for part in parts} - linked
+    if missing:
+        raise ValueError(f"selected sources missing from product: {sorted(missing)}")
+
+
 def compile_product(source, output, profile, verify):
     manifest = "profiles/" + profile + ".yaml"
     select = ("-manifest", manifest)
@@ -60,13 +86,14 @@ def compile_product(source, output, profile, verify):
         for generator in ("gen-plugins", "gen-codingtools"):
             run(source, "go", "run", "./cmd/" + generator, *select, "-check")
         run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
-            "./internal/router", "./internal/mcp", "./internal/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
+            "./internal/router", "./plugins/mcp/host", "./internal/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
     select_sources(source, product)
     deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
+    verify_packages(product, deps)
     (output / "packages.txt").write_text(deps)
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
-        run(source, "go", "test", "./cmd/grasp", "./internal/mcp", "./kernel/...")
+        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./internal/conversationwire", "./internal/serverschema", "./kernel/...")
     if "web" in product["Plugins"]:
         web = source / "web"
         run(web, "npm", "ci", "--no-audit", "--no-fund")

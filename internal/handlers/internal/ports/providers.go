@@ -7,7 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/browser"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 )
 

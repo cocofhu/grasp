@@ -1,0 +1,398 @@
+{
+  "artifact": [
+    {
+      "description": "Ask one or more multiple-choice questions. Explain what the user needs to decide and wait for their answer.",
+      "inputSchema": {
+        "properties": {
+          "questions": {
+            "description": "One or more questions",
+            "items": {
+              "properties": {
+                "allowMultiple": {
+                  "description": "Whether multiple choices are allowed; single choice by default",
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "Optional: question id; generated from the order when omitted",
+                  "type": "string"
+                },
+                "options": {
+                  "description": "Candidate options (objects {id?,label} or plain strings)",
+                  "items": {
+                    "properties": {
+                      "demoHtml": {
+                        "description": "Optional: a complete HTML document (starting with \u003c!doctype html\u003e) for an iframe preview of a visual UI/interaction/layout decision; it runs in the Gates HtmlPreview sandbox (allow-scripts allow-forms, no allow-same-origin, opaque origin), so it must not rely on localStorage/sessionStorage/cookie; for a full SPA or persistence use a set_preview app preview instead, and do not suggest restoring allow-same-origin; external CDN links are allowed; no demo is shown when omitted",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "Optional: option id",
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "Text shown for the option",
+                        "type": "string"
+                      },
+                      "recommended": {
+                        "description": "Optional: whether it is recommended; at most 1 per single-choice question, 1 or more for multiple choice; highlighted in the UI, and auto mode selects every recommended option (falling back to the question's first option when none is marked)",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "prompt": {
+                  "description": "Question text",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "prompt",
+                "options"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "type": "object"
+      },
+      "name": "ask_question"
+    },
+    {
+      "description": "Collect explicit input in a form. Explain what the requested fields will be used for.",
+      "inputSchema": {
+        "properties": {
+          "fields": {
+            "description": "Form fields",
+            "items": {
+              "properties": {
+                "label": {
+                  "description": "Label shown to people",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Field name (the key exported to vars)",
+                  "type": "string"
+                },
+                "placeholder": {
+                  "description": "Optional: placeholder hint",
+                  "type": "string"
+                },
+                "required": {
+                  "description": "Optional: whether it is required",
+                  "type": "boolean"
+                },
+                "type": {
+                  "description": "text|url, text by default; passwords use plain text",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Optional: prefilled value (plain text)",
+                  "type": "string"
+                },
+                "why": {
+                  "description": "Optional: hover note explaining why it is needed (the plan gap)",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "label"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Optional: form title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
+      "name": "ask_form"
+    },
+    {
+      "description": "Prepare a child workspace here. Reuse requestId on retries. Use the returned spaceId for agent_handoff once ready. Omit repos to inherit the parent’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the repository default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repos": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "baseRef": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "repositoryId": {
+                  "type": "string"
+                },
+                "required": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "repositoryId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "workspace_create"
+    },
+    {
+      "description": "Start another agent immediately with one explicit task of up to 2048 characters. Only prompt is sent. Do not include history, logs or attachments. Omit spaceId for the current workspace, supply a ready spaceId in this project, or supply workspace to create a child with workspace_create permission. Keep requestId stable on retries. If ready is false, no conversation started. No reply or result is returned.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "agentName": {
+            "type": "string"
+          },
+          "prompt": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string"
+          },
+          "workspace": {
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "repos": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "baseRef": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "repositoryId": {
+                      "type": "string"
+                    },
+                    "required": {
+                      "default": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "repositoryId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "agentName",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "agent_handoff"
+    },
+    {
+      "description": "Register a preview for this conversation. Specify either a listening port or an accessible external URL.",
+      "inputSchema": {
+        "properties": {
+          "label": {
+            "description": "Optional: UI label, such as \"Frontend\" or \"Staging\"",
+            "type": "string"
+          },
+          "port": {
+            "description": "Port the in-sandbox service listens on (exactly one of port and url)",
+            "type": "integer"
+          },
+          "url": {
+            "description": "External absolute http/https URL, may include a port (such as https://host:8443/path); exactly one of port and url",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "set_preview"
+    },
+    {
+      "description": "Pin an existing artifact from this conversation in the preview pane.",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "description": "Name of the product to preview (required, must already exist)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "set_artifact_preview"
+    },
+    {
+      "description": "List artifacts in this conversation.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_artifacts"
+    },
+    {
+      "description": "Read a named artifact from this conversation.",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "description": "Product file name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "read_artifact"
+    },
+    {
+      "description": "Save a text artifact in this conversation and return its ID. Use artifact-upload for images.",
+      "inputSchema": {
+        "properties": {
+          "content": {
+            "description": "Full text content of the product; never inline image base64 or data:image/...",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Optional: markdown|json|yaml|html|text, inferred from the extension by default; use artifact-upload for images, not this tool",
+            "type": "string"
+          },
+          "name": {
+            "description": "Product file name, such as design.md / result.json / page.html",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "content"
+        ],
+        "type": "object"
+      },
+      "name": "write_artifact"
+    }
+  ],
+  "file": [
+    {
+      "description": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "description": "Product ID",
+            "type": "string"
+          },
+          "caption": {
+            "description": "Optional caption",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Optional version, the current version by default",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id"
+        ],
+        "type": "object"
+      },
+      "name": "send_artifact"
+    },
+    {
+      "description": "Import a sandbox file into this conversation and return its artifact ID and revision. Sending the file requires a separate action.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Optional product file name",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path in the current sandbox",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "upload_file_artifact"
+    },
+    {
+      "description": "Send a file from the current sandbox workspace to the user of the current conversation. The platform imports the file and registers it as a message attachment; images, audio, video, PDFs and other files are supported. Pass only the file path, never inline base64; sending the same version again is deduplicated.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "caption": {
+            "description": "Optional file caption",
+            "type": "string"
+          },
+          "name": {
+            "description": "Optional display file name",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path in the current sandbox, preferably relative to the workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "send_file"
+    }
+  ]
+}

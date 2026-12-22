@@ -70,7 +70,12 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	mcp, err := renderMCP(plugins)
+	if err != nil {
+		return err
+	}
 	outputs := []output{
+		{"plugins/mcp/host/tools_gen.go", mcp},
 		{"cmd/grasp/services_gen.go", services},
 		{"internal/serverschema/tables_gen.go", schema},
 		{"internal/router/mounts_gen.go", routes},

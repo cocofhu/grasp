@@ -15,7 +15,7 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"

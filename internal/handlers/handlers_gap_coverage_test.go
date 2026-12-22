@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/mcp/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )

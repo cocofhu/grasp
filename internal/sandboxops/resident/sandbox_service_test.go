@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"

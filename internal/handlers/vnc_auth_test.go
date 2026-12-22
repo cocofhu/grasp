@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/plugins/artifact"

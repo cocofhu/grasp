@@ -51,3 +51,25 @@ func quoted(names []string) []string {
 	}
 	return out
 }
+
+// renderMCP directly imports selected contributors. The compiler checks the
+// host against each owner's narrow interface. No registration runs via init.
+func renderMCP(plugins []buildmanifest.Plugin) ([]byte, error) {
+	var imports, calls strings.Builder
+	for _, p := range plugins {
+		if len(p.Tools) == 0 {
+			continue
+		}
+		alias := "tools" + serviceName(p.Name)
+		fmt.Fprintf(&imports, "%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+p.Name+"/tools")
+		fmt.Fprintf(&calls, "register(%q,%s.Bind(host)", p.Name, alias)
+		for _, tool := range p.Tools {
+			fmt.Fprintf(&calls, ",%q", tool.Name)
+		}
+		calls.WriteString(")\n")
+	}
+	var source strings.Builder
+	fmt.Fprintf(&source, "%spackage mcp\nimport (\ntoolapi %q\n%s)\n", generated, "github.com/cocofhu/grasp/plugins/mcp/api", imports.String())
+	fmt.Fprintf(&source, "func selectedTools(host *Host,register func(toolapi.ProviderName,[]toolapi.Tool,...toolapi.ToolName)){\n%s}\n", calls.String())
+	return format.Source([]byte(source.String()))
+}

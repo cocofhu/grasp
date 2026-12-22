@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/mcp/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/google/uuid"
 )
 

@@ -12,7 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 

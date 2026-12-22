@@ -2,7 +2,7 @@
 # Regenerate instead of editing by hand.
 
 # Golden snapshots (go test -update / -update-tools)
-internal/mcp/testdata/** linguist-generated=true
+plugins/mcp/host/testdata/** linguist-generated=true
 internal/models/testdata/** linguist-generated=true
 internal/runtime/testdata/** linguist-generated=true
 internal/prompts/locales/en/.source-hashes.json linguist-generated=true

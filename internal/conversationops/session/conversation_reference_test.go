@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"

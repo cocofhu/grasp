@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/history/historytest"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"

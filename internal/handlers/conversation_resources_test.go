@@ -10,7 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"

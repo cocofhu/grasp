@@ -7,7 +7,7 @@ import (
 	"time"
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 )
 

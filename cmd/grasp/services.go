@@ -23,7 +23,7 @@ import (
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/history"
 	resourceops "github.com/cocofhu/grasp/internal/lifecycle"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
 	preview "github.com/cocofhu/grasp/internal/preview"

@@ -8,3 +8,4 @@ tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [internal/preview]
+platform: [plugins/mcp/api, internal/models]

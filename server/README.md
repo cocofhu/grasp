@@ -271,7 +271,7 @@ MCP 的 `workspace_create` 只准备工作区，返回 `spaceId` 和 `ready`。`
 
 ```bash
 go test ./...
-go test -race ./plugins/conversation/queue ./internal/projects ./internal/conversationops/... ./internal/mcp
+go test -race ./plugins/conversation/queue ./internal/projects ./internal/conversationops/... ./plugins/mcp/host
 ```
 
 Docker 验收步骤和环境要求见 [共享沙箱集成测试](internal/sandboxops/resident/project_integration_test.go)。

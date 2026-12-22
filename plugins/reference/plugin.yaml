@@ -20,3 +20,4 @@ routes:
 tools:
   - {name: read_reference, group: conversation, preset: true}
 mount: true
+platform: [plugins/mcp/api]

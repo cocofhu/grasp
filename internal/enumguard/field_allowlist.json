@@ -1,5 +1,4 @@
 {
   "credential/api.CredentialView.ToolID": "凭据视图原样回传存储的工具标识，其中 Git、SSH、MCP、自定义凭据可能包含 AcpBackend 之外的值",
-  "credential/internal/store.Credential.ToolID": "凭据表存储编码工具以及 Git、SSH、MCP、自定义凭据的工具标识，必须保留既有的任意取值",
-  "mcp.toolsCallParams.Name": "Agent 传入的工具名，取值不固定，由工具登记表校验；只有个别名字有特殊日志处理"
+  "credential/internal/store.Credential.ToolID": "凭据表存储编码工具以及 Git、SSH、MCP、自定义凭据的工具标识，必须保留既有的任意取值"
 }

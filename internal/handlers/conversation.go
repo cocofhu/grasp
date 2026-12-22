@@ -16,7 +16,7 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	conversationopshttp "github.com/cocofhu/grasp/internal/conversationops/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers/internal/chatsocket"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/plugin"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )

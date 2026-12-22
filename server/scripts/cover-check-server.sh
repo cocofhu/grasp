@@ -21,7 +21,9 @@ PKGS=(
   ./internal/models/...
   ./internal/shutdown
   ./internal/router
-  ./internal/mcp/...
+  ./plugins/mcp/host/...
+  ./plugins/mcp/api
+  ./plugins/{conversation,projects,agent-loop,artifact,reference}/tools
   ./plugins/conversation/queue
 )
 LIST="$(go list "${PKGS[@]}" | paste -sd, -)"

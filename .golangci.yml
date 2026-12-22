@@ -75,7 +75,7 @@ linters:
               desc: Platform code cannot depend on the share module.
             - pkg: github.com/cocofhu/grasp/internal/handlers
               desc: Platform code cannot depend on HTTP handlers.
-            - pkg: github.com/cocofhu/grasp/internal/mcp
+            - pkg: github.com/cocofhu/grasp/plugins/mcp/host
               desc: Platform code cannot depend on MCP orchestration.
             - pkg: github.com/cocofhu/grasp/plugins/agent/modelconfig
               desc: Platform code cannot depend on the modelconfig module.

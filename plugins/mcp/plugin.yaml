@@ -4,3 +4,6 @@ description: Authenticated agent tool transport.
 server: true
 exports: [mcp]
 requires: [http]
+public: [host, api]
+coreModules: [artifact, preview, platform]
+platform: [internal/models, internal/textutil, internal/shutdown, kernel/registry, plugins/agent/api/grants]

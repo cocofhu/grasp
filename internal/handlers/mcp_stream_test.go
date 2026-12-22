@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/mcp/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 )
 
 type mcpHTTPClient struct {

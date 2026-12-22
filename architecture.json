@@ -47,14 +47,13 @@
       "config": ""
     },
     "mcp-tools": {
-      "definition": "internal/mcp/toolreg/api",
+      "definition": "plugins/mcp/api",
       "providers": [
-        "internal/mcp/toolreg/provider/artifact",
-        "internal/mcp/toolreg/provider/file",
-        "internal/mcp/toolreg/provider/history",
-        "internal/mcp/toolreg/provider/interaction",
-        "internal/mcp/toolreg/provider/preview",
-        "internal/mcp/toolreg/provider/workspace"
+        "plugins/conversation/tools",
+        "plugins/projects/tools",
+        "plugins/agent-loop/tools",
+        "plugins/artifact/tools",
+        "plugins/reference/tools"
       ],
       "config": ""
     },

@@ -59,3 +59,21 @@ func TestPluginDeclaresOnlyUsedCoreModules(t *testing.T) {
 	used["reference"]["internal/installation/api"] = true
 	assertFindings(t, m.unusedPluginModules(plugins, used), nil)
 }
+
+func TestToolProviderImportsRequireGeneratedHostAndDeclaredTools(t *testing.T) {
+	plugins := map[string]buildmanifest.Plugin{"example": {Tools: []buildmanifest.Tool{{Name: "list_examples"}}}}
+	for _, test := range []struct {
+		filename, provider string
+		allow              bool
+	}{
+		{"plugins/mcp/host/tools_gen.go", "example/tools", true},
+		{"plugins/mcp/host/module.go", "example/tools", false},
+		{"plugins/mcp/host/tools_gen.go", "example/internal", false},
+		{"plugins/mcp/host/tools_gen.go", "undeclared/tools", false},
+	} {
+		message := (manifest{}).pluginImportProblem(test.filename, "mcp", true, pluginImportPrefix+test.provider, plugins)
+		if (message == "") != test.allow {
+			t.Errorf("%s importing %s: %q", test.filename, test.provider, message)
+		}
+	}
+}

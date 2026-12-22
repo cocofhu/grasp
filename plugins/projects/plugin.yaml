@@ -7,3 +7,4 @@ requires: [storage]
 tools:
   - {name: workspace_create, group: collaboration}
 schemas: [internal/repositories, internal/projects]
+platform: [plugins/mcp/api]

@@ -13,7 +13,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/mcp"
+	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/preview"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
