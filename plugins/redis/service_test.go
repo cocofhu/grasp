@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 type tenant string
@@ -160,7 +162,12 @@ func TestRedisRecovery(t *testing.T) {
 	if time.Since(start) > time.Second {
 		t.Fatal("Redis failure blocked caller")
 	}
-	time.Sleep(250 * time.Millisecond)
+	if os.Getenv("GRASP_CLUSTER_TEST") == "1" {
+		store := turnqueue.NewPendingStore(databasetest.TemporarySQLite(t))
+		runLoad(t, store.WithWakeups(a), store.WithWakeups(b))
+	} else {
+		time.Sleep(250 * time.Millisecond)
+	}
 	relay.isolate(false)
 	check()
 	select {

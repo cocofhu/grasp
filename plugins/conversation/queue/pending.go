@@ -3,6 +3,7 @@ package turnqueue
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -143,6 +144,12 @@ func lockQueueEdit(tx *gorm.DB, key string, guard func(context.Context) error) e
 			return err
 		}
 	}
+	// InnoDB cannot serialize an empty queue with a range lock: concurrent
+	// first inserts for unrelated sessions can lock the same index gap.
+	// Create or exclusively lock a single, durable row per session instead.
+	if tx.Name() == string(config.DatabaseDriverMySQL) {
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&turnqueueschema.ChatExecution{SessionID: key}).Error
+	}
 	// PostgreSQL cannot row-lock an empty FIFO. Serialize all editors
 	// before reading, including the first enqueue and a concurrent clear.
 	if tx.Name() == string(config.DatabaseDriverPostgres) {
@@ -160,13 +167,22 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	fields := []string{"id", "position", "started", "payload"}
 	var epoch int64
 	var staged bool
+	options := &sql.TxOptions{}
+	if p.db.Name() == string(config.DatabaseDriverMySQL) {
+		options.Isolation = sql.LevelReadCommitted
+	}
 	err := p.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockQueueEdit(tx, key, guard); err != nil {
 			return err
 		}
 		var existing []turnqueueschema.ChatPendingTurn
-		query := tx.Select(fields).Where("session_id = ?", key).
-			Order("position asc").Clauses(clause.Locking{Strength: "UPDATE"})
+		query := tx.Select(fields).Where("session_id = ?", key).Order("position asc")
+		// A first admission can be nested in a handoff transaction at the
+		// default isolation level. The MySQL anchor already holds the FIFO;
+		// locking its empty secondary-index range would reintroduce gap locks.
+		if tx.Name() != string(config.DatabaseDriverMySQL) {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
 		if err := query.Find(&existing).Error; err != nil {
 			return err
 		}
@@ -186,7 +202,7 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		}
 		staged = true
 		return nil
-	})
+	}, options)
 	// A failed COMMIT acknowledgement can follow a successful write. The
 	// session still serializes edits, so verify this exact snapshot before
 	// deciding whether a caller must retry.
@@ -508,7 +524,11 @@ func (p *PendingStore) StillOwnsTurn(sessionID, turnID, claim string) (bool, err
 
 // OwnsTurn locks the activation token in the transaction settling the transcript.
 func OwnsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {
-	return ownsTurn(tx.Clauses(clause.Locking{Strength: "UPDATE"}), sessionID, turnID, claim)
+	err := verifyActivation(tx, sessionID, turnID, claim, false)
+	if errors.Is(err, ErrQueueReplaced) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func ownsTurn(tx *gorm.DB, sessionID, turnID, claim string) (bool, error) {

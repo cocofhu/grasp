@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -139,24 +138,7 @@ func settingsChanged(a, b *conversationapi.Session) bool {
 // Watch for the full subscription lifetime, including gaps between peer
 // turns. A local worker already publishes every queue transition itself.
 func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
-	hints, release := o.store.Watch(o.id)
-	defer release()
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		case <-hints:
-			// Coalesce bursts and bound the rate at which a noisy publisher
-			// can wake a database reader. Polling remains independent of Redis.
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(50 * time.Millisecond):
-			}
-		}
+	for range o.store.Poll(ctx, o.id) {
 		before := o.queue.Snapshot()
 		if before.Busy || before.Waiting != 0 || !o.queue.Idle() {
 			continue

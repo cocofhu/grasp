@@ -8,8 +8,10 @@ import sys
 REQUIRED = {
     "TestTenantBoundaries": ("sqlite", "postgres", "mysql"),
     "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
+    "TestConcurrentFirstAdmissions": ("sqlite", "postgres", "mysql"),
     "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
     "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
+    "TestPeerNotificationLoad": ("postgres/poll", "mysql/poll", "postgres/redis", "mysql/redis"),
     "TestClusterOwnerKilled": ("postgres", "mysql"),
     "TestClusterConnectionLoss": ("postgres", "mysql"),
     "TestForwardEdit": ("sqlite", "postgres", "mysql"),
@@ -21,7 +23,7 @@ def main():
     if missing:
         sys.exit("Set dedicated test services for " + ", ".join(missing))
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
-    single = {"TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestVolumeOwnership"}
+    single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestVolumeOwnership"}
     pending.update(single)
     cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis",
            "./plugins/identity", "./plugins/storage", "./plugins/storage/database",

@@ -83,7 +83,8 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 	}
 	var row turnqueueschema.ChatExecution
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ?", key).Take(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	missing := errors.Is(err, gorm.ErrRecordNotFound)
+	if missing {
 		if prev != "" {
 			return 0, ErrQueueReplaced
 		}
@@ -109,7 +110,7 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 	}
 	row.Epoch++
 	row.TurnID, row.Claim, row.ExpiresAt = turn, &next, now+leaseDuration.Milliseconds()
-	if row.Epoch == 1 {
+	if missing {
 		return row.Epoch, tx.Create(&row).Error
 	}
 	return row.Epoch, execution(tx, key).Updates(&row).Error
@@ -206,18 +207,33 @@ func (s *Session[T]) WatchExecution(p *PendingStore, key, claim string, owner fu
 	}
 }
 
-// GuardInterrupted is reserved for recovery settlement. The check and
-// transcript write share one transaction and lock the FIFO before the lease.
+// GuardInterrupted only permits settlement of an expired activation.
 func GuardInterrupted(tx *gorm.DB, key, turn, claim string) error {
-	locked := tx.Clauses(clause.Locking{Strength: "UPDATE"})
-	current, err := readHeadClaim(locked, key, turn)
+	return verifyActivation(tx, key, turn, claim, true)
+}
+
+// On MySQL acquire the session anchor before the FIFO, in the same order
+// as lockQueueEdit. Always recheck expiration after obtaining both locks.
+func verifyActivation(tx *gorm.DB, key, turn, claim string, expired bool) error {
+	lock := clause.Locking{Strength: "UPDATE"}
+	if tx.Name() == string(config.DatabaseDriverMySQL) {
+		var row turnqueueschema.ChatExecution
+		err := execution(tx.Clauses(lock), key).Select("epoch").Take(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrQueueReplaced
+		}
+		if err != nil {
+			return err
+		}
+	}
+	current, err := readHeadClaim(tx.Clauses(lock), key, turn)
 	if err != nil {
 		return err
 	}
 	if current != claim {
 		return ErrQueueReplaced
 	}
-	return requireExecution(tx.Clauses(clause.Locking{Strength: "UPDATE"}), key, turn, claim, true)
+	return requireExecution(tx.Clauses(lock), key, turn, claim, expired)
 }
 
 func requireExecution(tx *gorm.DB, key, turn, claim string, expired bool) error {
