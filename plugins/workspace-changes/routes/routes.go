@@ -2,14 +2,23 @@
 package routes
 
 import (
+	"github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/plugins/http/mount"
+	"github.com/cocofhu/grasp/plugins/workspace-changes/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
-type Handlers interface{ ConversationWorkspaceChanges(*gin.Context) }
+type Handlers interface {
+	ResolveWorkspaceChanges(*gin.Context) (*api.Access, func(*gin.Context, error))
+}
 
 func Mount(g mount.Groups, h Handlers) {
-	g.Conversation.GET("/changes", h.ConversationWorkspaceChanges)
-	g.Conversation.POST("/changes/refresh", h.ConversationWorkspaceChanges)
-	g.Conversation.GET("/changes/:snapshotId/files/:fileId", h.ConversationWorkspaceChanges)
+	serve := func(c *gin.Context) {
+		if access, writeError := h.ResolveWorkspaceChanges(c); access != nil {
+			httpapi.Serve(c, access, writeError)
+		}
+	}
+	g.Conversation.GET("/changes", serve)
+	g.Conversation.POST("/changes/refresh", serve)
+	g.Conversation.GET("/changes/:snapshotId/files/:fileId", serve)
 }

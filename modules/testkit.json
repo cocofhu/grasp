@@ -27,7 +27,7 @@
     "internal/share/sharetest",
     "plugins/conversation/records/conversationtest",
     "plugins/identity/usage/ledgertest",
-    "internal/changes/changestest"
+    "plugins/workspace-changes/changestest"
   ],
   "tables": [],
   "deps": []

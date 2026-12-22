@@ -4,7 +4,6 @@ package serverschema
 
 import (
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	changesschema "github.com/cocofhu/grasp/internal/changes/schema"
 	credentialschema "github.com/cocofhu/grasp/internal/credential/schema"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 	projectsschema "github.com/cocofhu/grasp/internal/projects/schema"
@@ -19,6 +18,7 @@ import (
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	usageschema "github.com/cocofhu/grasp/plugins/identity/usage/schema"
+	workspace_changesschema "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 	"gorm.io/gorm"
 )
 
@@ -39,7 +39,7 @@ func Tables() []any {
 	tables = append(tables, sandboxschema.Tables()...)
 	tables = append(tables, previewschema.Tables()...)
 	tables = append(tables, artifactschema.Tables()...)
-	tables = append(tables, changesschema.Tables()...)
+	tables = append(tables, workspace_changesschema.Tables()...)
 	return tables
 }
 func SeedInstallation(db *gorm.DB) error {

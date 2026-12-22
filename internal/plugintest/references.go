@@ -3,6 +3,8 @@ package plugintest
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/projects"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"testing"
 
 	"gorm.io/gorm"
@@ -11,12 +13,12 @@ import (
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugin"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 // capabilities are the core services behind the plugin capability slots.
@@ -60,6 +62,7 @@ func host(t testing.TB, db *gorm.DB, c capabilities) *plugin.Host {
 	}
 	h := plugin.NewHost()
 	for _, err := range []error{
+		capture.Workspace.Provide(h, capture.Inputs{DB: db, LockSpace: projects.LockSpace}),
 		artifactapi.References.Provide(h, artifact.References(db)),
 		hostingapi.GitHubReferenceCapability.Provide(h, c.github),
 		conversationapi.References.Provide(h, conversation.ReferenceIndex(conversation.NewRecords(db))),

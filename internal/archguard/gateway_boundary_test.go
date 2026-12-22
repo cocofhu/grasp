@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	changesPackage  = coreImportPrefix + "internal/changes"
+	changesPackage  = coreImportPrefix + "plugins/workspace-changes"
 	opsPackage      = coreImportPrefix + "internal/conversationops"
 	projectsPackage = coreImportPrefix + "internal/projects"
 	queuePackage    = coreImportPrefix + "plugins/conversation/queue"
@@ -85,8 +85,8 @@ func TestGatewayBoundary(t *testing.T) {
 		imports map[string][]string
 		want    []string
 	}{
-		{"capture adapter", changesPackage, map[string][]string{changesPackage: {changesPackage + "/api/capture"}, changesPackage + "/api/capture": {gatewayPackage + "/acp"}},
-			[]string{"internal/changes", "internal/changes/api/capture", "internal/gateway/acp"}},
+		{"capture adapter", changesPackage, map[string][]string{changesPackage: {coreImportPrefix + "internal/worktree/api/capture"}, coreImportPrefix + "internal/worktree/api/capture": {gatewayPackage + "/acp"}},
+			[]string{"plugins/workspace-changes", "internal/worktree/api/capture", "internal/gateway/acp"}},
 		{"project API", projectsPackage, map[string][]string{projectsPackage: {projectsPackage + "/api"}, projectsPackage + "/api": {gatewayPackage}},
 			[]string{"internal/projects", "internal/projects/api", "internal/gateway"}},
 		{"queue through runtime", queuePackage, map[string][]string{queuePackage: {runtime}, runtime: {gatewayPackage}},

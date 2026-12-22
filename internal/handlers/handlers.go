@@ -7,18 +7,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	"github.com/cocofhu/grasp/plugins/storage/blob"
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
-	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
-	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
-	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
@@ -27,6 +18,15 @@ import (
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 	shareapi "github.com/cocofhu/grasp/internal/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
+	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
+	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // ProjectRoutes adds route registration at the HTTP boundary. Applications

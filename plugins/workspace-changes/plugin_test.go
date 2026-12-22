@@ -3,19 +3,34 @@ package changes
 import (
 	"testing"
 
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"gorm.io/gorm"
 )
 
 func TestPluginEnablesWorkspaceChanges(t *testing.T) {
-	host, err := plugin.Load(Plugin())
-	if err != nil {
+	if _, err := plugin.Load(Plugin()); err == nil {
+		t.Fatal("missing owners accepted")
+	}
+	host := plugin.NewHost()
+	if _, ok := capture.Observers.Get(host); ok {
+		t.Fatal("unregistered observers")
+	}
+	if err := capture.Workspace.Provide(host, capture.Inputs{DB: databasetest.TemporarySQLite(t), LockSpace: func(*gorm.DB, string) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := changesapi.Feature.Get(host); !ok {
-		t.Fatal("the plugin does not provide the workspace changes feature")
+	if err := host.Load(Plugin()); err != nil {
+		t.Fatal(err)
 	}
-	if _, ok := changesapi.Feature.Get(plugin.NewHost()); ok {
-		t.Fatal("an empty host reports the workspace changes feature")
+	hooks, ok := capture.Observers.Get(host)
+	if !ok || hooks.Bind == nil || hooks.Retire == nil || hooks.Reader == nil {
+		t.Fatal("missing workspace hooks")
+	}
+	if err := host.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Stop(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -2,8 +2,12 @@
 package changes
 
 import (
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
+	"context"
+	"errors"
 	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/app"
 )
 
 type feature struct{}
@@ -14,8 +18,16 @@ func Plugin() plugin.Plugin { return feature{} }
 // Name matches the plugin directory and profiles/full.yaml entry.
 func (feature) Name() string { return "workspace-changes" }
 
-// Register turns on turn snapshots and the change views of the core
-// changes module, which keeps its tables and capture rules.
+// Register binds archive retention and cleanup to the selected product.
 func (feature) Register(h *plugin.Host) error {
-	return changesapi.Feature.Provide(h, changesapi.Enabled{})
+	in, ok := capture.Workspace.Get(h)
+	if !ok || in.DB == nil || in.LockSpace == nil {
+		return errors.New("workspace changes requires storage and workspace ownership")
+	}
+	m := New(in.DB, in.MaxBytes, Owners{LockSpace: in.LockSpace, Members: in.Members})
+	h.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
+		m.Start(ctx)
+		return m.Close, nil
+	})
+	return capture.Observers.Provide(h, capture.Hooks{Reader: m.Reader(), Bind: m.Bind, Retire: app.RetireSpaces})
 }

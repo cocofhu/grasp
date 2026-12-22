@@ -91,7 +91,7 @@ linters:
               desc: Platform code cannot depend on the SSH entry point.
             - pkg: github.com/cocofhu/grasp/plugins/identity/usage
               desc: Platform code cannot depend on the tokenledger module.
-            - pkg: github.com/cocofhu/grasp/internal/changes
+            - pkg: github.com/cocofhu/grasp/plugins/workspace-changes
               desc: Platform code cannot depend on the changes module.
         contracts-are-transport-neutral:
           list-mode: lax

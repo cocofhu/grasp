@@ -22,7 +22,7 @@
     "plugins/workspace-changes/routes",
     "plugins/web/routes",
 
-    "internal/changes/httpapi"
+    "plugins/workspace-changes/httpapi"
   ],
   "routes": [
     "/",

@@ -3,14 +3,13 @@
   "context": "产物、预览与工具",
   "summary": "工作区基线、快照与差异数据",
   "paths": [
-    "internal/changes",
-    "internal/changes/api",
-    "internal/changes/api/capture",
-    "internal/changes/internal/app",
-    "internal/changes/internal/fixture",
-    "internal/changes/internal/store",
-    "internal/changes/schema",
-    "plugins/workspace-changes"
+    "plugins/workspace-changes",
+    "internal/worktree/api",
+    "internal/worktree/api/capture",
+    "plugins/workspace-changes/internal/app",
+    "plugins/workspace-changes/internal/fixture",
+    "plugins/workspace-changes/internal/store",
+    "plugins/workspace-changes/schema"
   ],
   "routes": [
     "/api/conversations/:id/changes"

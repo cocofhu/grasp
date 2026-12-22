@@ -5,16 +5,16 @@ import (
 	"path"
 	"time"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	"github.com/cocofhu/grasp/internal/chatcmd"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/history"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 // Ordinary turns carry only the requested input. A rebuilt Runtime has no
@@ -113,7 +113,7 @@ func (s *Service) beginWorkspaceChanges(ctx context.Context, prep conversationTu
 	copy := *sb
 	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, prep.row.WorkDir)
 	sb = &copy
-	capture := s.sbx.WorkspaceCaptureBinder().For(sb)
+	capture := s.sbx.WorkspaceCaptureBinder()(sb)
 	capture.Initialize(ctx, scope)
 	return func(bool) { capture.Finish(ctx, scope) }
 }

@@ -5,27 +5,23 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	changeshttp "github.com/cocofhu/grasp/internal/changes/httpapi"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+
 	"github.com/cocofhu/grasp/internal/models"
 )
 
-func (h *Handlers) ConversationWorkspaceChanges(c *gin.Context) {
+func (h *Handlers) ResolveWorkspaceChanges(c *gin.Context) (*changesapi.Access, func(*gin.Context, error)) {
 	user, ok := h.conversationReady(c)
 	if !ok {
-		return
+		return nil, nil
 	}
 	session, err := h.Conversation.SessionRecord(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
-		return
+		return nil, nil
 	}
-	h.serveWorkspaceChanges(c, capture.SpaceScope(session.SpaceID, session.ID, session.Repos), !session.WorkspaceDeleted)
-}
-
-func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope, live bool) {
-	opts := changeshttp.Options{Reader: h.Changes, WriteError: writeError}
+	opts := &changesapi.Access{Scope: capture.SpaceScope(session.SpaceID, session.ID, session.Repos), Live: !session.WorkspaceDeleted, Reader: h.Changes}
 	if sbx := h.Sbx; sbx != nil {
 		opts.Refresh = sbx.RefreshWorkspaceChanges
 		opts.CurrentWorkspace = func(ctx context.Context, scope changesapi.Scope, workspace string) (string, bool) {
@@ -36,5 +32,5 @@ func (h *Handlers) serveWorkspaceChanges(c *gin.Context, scope changesapi.Scope,
 			return scope.SpaceID, current.Status == models.SandboxStatusRunning && !current.CleanupPending
 		}
 	}
-	changeshttp.Serve(c, scope, live, opts)
+	return opts, writeError
 }

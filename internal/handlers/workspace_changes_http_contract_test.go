@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/internal/projects"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/changes/changestest"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
@@ -24,6 +23,8 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/worktree"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/workspace-changes/changestest"
 )
 
 const changesPrivateCache = "private, no-store"
@@ -144,7 +145,7 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	plugintest.Requires(t, "workspace-changes")
 	hn := newHarness(t)
-	module := changestest.NewModule(hn.db)
+	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Bind)
 	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
@@ -205,7 +206,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	plugintest.Requires(t, "workspace-changes")
 	hn := newHarness(t)
-	module := changestest.NewModule(hn.db)
+	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Bind)
 	service := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)

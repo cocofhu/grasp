@@ -7,12 +7,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/storage/database"
+
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // requireWritable leaves saved history and individual deletion available
@@ -107,7 +107,7 @@ func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID s
 		if err := checkPendingWriters(tx, retainedIDs); err != nil {
 			return err
 		}
-		return capture.RetireSpaces(tx, expired)
+		return s.retireSpaces(tx, expired)
 	}); err != nil {
 		return err
 	}

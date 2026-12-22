@@ -12,9 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
 	"github.com/cocofhu/grasp/internal/browser"
-	"github.com/cocofhu/grasp/internal/changes"
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
+
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
@@ -40,6 +38,8 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
@@ -61,8 +61,6 @@ type installationServices struct {
 	repositories *repositories.Service
 	logins       *runtime.CodexLoginHub
 	loginManager *codexlogin.Module
-
-	changes *changes.Module
 }
 
 func startInstallationServices(cfg *config.Config, components services) (*installationServices, error) {
@@ -176,6 +174,9 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	// exist. Bind turn capture before restoring the session queues.
 	project.plugins = plugin.NewHost()
 	if err := registerCapabilities(
+		func() error {
+			return capture.Workspace.Provide(project.plugins, capture.Inputs{DB: db, MaxBytes: cfg.Storage.MaxFileBytes, LockSpace: projects.LockSpace, Members: workspaceChangeMembers})
+		},
 		func() error { return artifactapi.References.Provide(project.plugins, artifact.References(db)) },
 		func() error {
 			return hostingapi.GitHubReferenceCapability.Provide(project.plugins, project.sessions.References.GitHubReferences())
@@ -194,17 +195,11 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		project.service.Stop()
 		return nil, fmt.Errorf("feature plugins: %w", err)
 	}
-	var captureChanges capture.BindCapture
-
-	if _, ok := changesapi.Feature.Get(project.plugins); ok {
-		core.changes = changes.New(db, cfg.Storage.MaxFileBytes, changes.Owners{
-			LockSpace: projects.LockSpace,
-			Members:   workspaceChangeMembers,
-		})
-
-		captureChanges, project.changes = core.changes.Bind, core.changes.Reader()
+	if observers, ok := capture.Observers.Get(project.plugins); ok {
+		project.sandboxes.SetWorkspaceChanges(observers.Bind)
+		project.sessions.SetWorkspaceRetirement(observers.Retire)
+		project.changes = observers.Reader
 	}
-	project.sandboxes.SetWorkspaceChanges(captureChanges)
 	references := refapi.Bind(project.plugins)
 	project.sessions.References.UseReferences(references)
 	conversationHistory.UseReferences(references)

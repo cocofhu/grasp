@@ -61,7 +61,7 @@ func (g *graph) add(p Plugin, s Selection) error {
 		}
 	}
 	if err := checkNames("schema", p.Schemas, func(dir string) bool {
-		if !strings.HasPrefix(dir, "internal/") && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
+		if !strings.HasPrefix(dir, "internal/") && dir != "plugins/"+p.Name && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
 			return false
 		}
 		for _, name := range strings.Split(dir, "/") {

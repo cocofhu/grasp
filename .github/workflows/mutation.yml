@@ -31,7 +31,7 @@ jobs:
             --output-statuses lc --output "$report_dir/gremlins.json" \
             --threshold-efficacy 70 --threshold-mcover 65 \
             ./plugins/storage/filestore ./plugins/storage/filestore/local ./plugins/storage/blob ./internal/apperr \
-            ./internal/credential/internal/app ./internal/share/internal/links ./internal/changes \
+            ./internal/credential/internal/app ./internal/share/internal/links ./plugins/workspace-changes \
             2>&1 | tee "$report_dir/gremlins.log" || status=$?
           {
             printf '# Weekly Go mutation testing\n\n'

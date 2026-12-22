@@ -138,7 +138,7 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	h.Start()
 	defer h.Stop()
 	r := router.New(h, config.GetConfig)
-	stopBackground, err := startBackground(sweeperCtx, core, project)
+	stopBackground, err := startBackground(sweeperCtx, project)
 	if err != nil {
 		return fmt.Errorf("start background services: %w", err)
 	}
@@ -300,7 +300,7 @@ func logSandboxGatewayEnvironment(parent context.Context, gw *gateway.GatewayCli
 
 // startBackground starts only the services selected for this process.
 // Acquisition and cleanup share one entry so they cannot drift apart.
-func startBackground(ctx context.Context, core *installationServices, project *projectServices) (lifecycle.Stop, error) {
+func startBackground(ctx context.Context, project *projectServices) (lifecycle.Stop, error) {
 	steps := []lifecycle.Step{
 		{Name: "features", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			if err := project.plugins.Start(ctx); err != nil {
@@ -312,12 +312,6 @@ func startBackground(ctx context.Context, core *installationServices, project *p
 			project.sweeper.Start(ctx)
 			return project.sweeper.Close, nil
 		}},
-	}
-	if core.changes != nil {
-		steps = append(steps, lifecycle.Step{Name: "workspace-changes", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			core.changes.Start(ctx)
-			return core.changes.Close, nil
-		}})
 	}
 	return lifecycle.Start(ctx, steps...)
 }

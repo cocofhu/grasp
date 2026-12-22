@@ -3,7 +3,7 @@ version: 1.0.0
 description: Show shared Git changes for the active workspace.
 coreModules:
   - changes
-provides: []
+platform: [kernel/lifecycle, internal/models, internal/shutdown, internal/worktree, internal/repositories/api/reporef]
 server: true
 web: true
 extension: true
@@ -14,4 +14,4 @@ routes:
   - GET /api/conversations/:id/changes
   - POST /api/conversations/:id/changes/refresh
   - GET /api/conversations/:id/changes/:snapshotId/files/:fileId
-schemas: [internal/changes]
+schemas: [plugins/workspace-changes]

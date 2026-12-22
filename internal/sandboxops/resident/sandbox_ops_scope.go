@@ -7,14 +7,14 @@ import (
 
 	"gorm.io/gorm"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/archive"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 )
 

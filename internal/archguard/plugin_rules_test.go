@@ -157,7 +157,7 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
 			return ""
 		}
-		if child != "" && strings.HasSuffix(child, "/schema") && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables.go") {
+		if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables.go") {
 			return ""
 		}
 		if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Platform, "plugins/"+target)) {

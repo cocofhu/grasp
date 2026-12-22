@@ -11,13 +11,13 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/projects"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
@@ -284,5 +284,40 @@ func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
 	archived, err := s.Load(first.ID)
 	if err != nil || !archived.WorkspaceDeleted || !archived.UpdatedAt.Equal(first.UpdatedAt) {
 		t.Fatalf("archive changed last activity: %v %v", archived, err)
+	}
+}
+
+func TestRemovalWithoutWorkspacePlugin(t *testing.T) {
+	db := newTestDB(t)
+	if db.Migrator().HasTable("workspace_change_baselines") {
+		if err := db.Migrator().DropTable("workspace_change_baselines"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(db, nil, nil, nil)
+	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: "work", SpaceID: "one", Status: models.ConversationStatusClosed}
+	if err := s.CreateSession(&row); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("retirement refused")
+	s.SetWorkspaceRetirement(func(tx *gorm.DB, ids []string) error {
+		if tx == db || !slices.Equal(ids, []string{"one"}) {
+			t.Fatal("wrong retirement scope")
+		}
+		return refused
+	})
+	retire := func() error { return s.RetireWorkspaceSessions(t.Context(), "alice", "work", []string{"one"}, true) }
+	if err := retire(); !errors.Is(err, refused) {
+		t.Fatalf("retirement did not fail: %v", err)
+	}
+	s.SetWorkspaceRetirement(nil)
+	if _, err := s.SessionRecord(row.ID, row.UserID); err != nil {
+		t.Fatalf("retirement did not roll back: %v", err)
+	}
+	if err := retire(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SessionRecord(row.ID, row.UserID); err == nil {
+		t.Fatal("session retained")
 	}
 }

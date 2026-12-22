@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/internal/worktree"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 )
 
 type capturedChanges struct {

@@ -6,18 +6,19 @@ import (
 	"gorm.io/gorm"
 
 	artifactqueries "github.com/cocofhu/grasp/internal/artifact/api/queries"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/storage/database"
+
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // conversationRows connects the Conversation records to the remaining application flows.
 type conversationRows struct {
+	retire          func(*gorm.DB, []string) error
 	db              *gorm.DB
 	residentRecords sandboxrecords.Records
 	conversationrecords.Records
@@ -56,7 +57,7 @@ func (s *conversationRows) deleteSessionRows(ctx context.Context, row *conversat
 		if err != nil || len(remaining) > 0 {
 			return err
 		}
-		return capture.RetireSpaces(tx, ids)
+		return s.retireSpaces(tx, ids)
 	})
 }
 
@@ -75,4 +76,14 @@ func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, tu
 		out = append(out, conversationrecords.MessageAttachment(file))
 	}
 	return out, err
+}
+
+// SetWorkspaceRetirement installs the observer before restoring sessions.
+func (s *Service) SetWorkspaceRetirement(retire func(*gorm.DB, []string) error) { s.retire = retire }
+
+func (s *conversationRows) retireSpaces(tx *gorm.DB, ids []string) error {
+	if s.retire == nil {
+		return nil
+	}
+	return s.retire(tx, ids)
 }

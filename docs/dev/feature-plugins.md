@@ -57,7 +57,7 @@ web: true
 | `conversationapi.References` | `conversation` | 按用户搜索可引用的会话、读取引用目标、读取固定快照的锚点和消息数 |
 | `conversationapi.ReferenceHistory` | `conversation` | 渲染固定会话的用户需求摘要，读取被引用会话的对话（由 Conversation 服务与会话历史共同提供） |
 
-核心模块也可以在 `api` 包中声明由插件提供、组合根读取的功能开关。`changesapi.Feature` 由工作区改动插件提供：组合根只在该槽有值时开启轮次快照和查看接口，表和捕获规则仍归 `changes` 模块。插件名可以与模块名不同，`workspace-changes` 插件与 `changes` 模块即如此，模块说明继续放在核心目录。
+工作区改动插件通过 `capture.Observers` 注册查询、捕获和归档回收，在启动时绑定清理循环。会话删除事务只调用已注册的回收函数。关闭插件后，该构建不包含改动表、HTTP 路由和清理循环。
 
 插件使用某个槽，就要把所属模块写进 `plugin.yaml` 的 `coreModules`。组合根没有提供插件需要的槽时，插件应在 `Register` 中返回错误，让启动失败，而不是在请求时才报错。扩展点的提供者（如 `source/*`）仍只依赖扩展点定义和平台层，取数据的逻辑放在插件的主包中。测试用 `plugintest.Host(t, db)` 按组合根的方式填入这些槽。
 

@@ -7,14 +7,14 @@ import (
 
 	"gorm.io/gorm"
 
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
-	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 // WorkspaceChanges connects directory comparisons to their project resident.
@@ -28,7 +28,7 @@ type WorkspaceChanges struct {
 func (p WorkspaceChanges) capture(sb *gateway.Sandbox, dir string) changesapi.Capture {
 	copy := *sb
 	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, dir)
-	return p.Bind().For(&copy)
+	return p.Bind()(&copy)
 }
 
 func (p WorkspaceChanges) Archive(ctx context.Context, id uint, sb *gateway.Sandbox) {
@@ -83,6 +83,9 @@ func (p WorkspaceChanges) Resolve(ctx context.Context, scope changesapi.Scope, w
 }
 
 func (p WorkspaceChanges) Refresh(ctx context.Context, scope changesapi.Scope, workspace string) error {
+	if p.Bind == nil || p.Bind() == nil {
+		return changesapi.ErrUnavailable
+	}
 	row, err := p.Resolve(ctx, scope, workspace)
 	if err != nil {
 		return err

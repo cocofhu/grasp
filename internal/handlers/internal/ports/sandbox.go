@@ -3,11 +3,11 @@ package ports
 import (
 	"context"
 
-	changesapi "github.com/cocofhu/grasp/internal/changes/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/sandboxops"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 )
 
 // Sandbox serves sandbox connections, observations, and lifecycle commands.
