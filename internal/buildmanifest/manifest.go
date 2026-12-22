@@ -66,6 +66,7 @@ type Tool struct {
 }
 
 type Plugin struct {
+	Mount       bool     `yaml:"mount"`
 	Extension   bool     `yaml:"extension"`
 	Exports     []string `yaml:"exports"`
 	Requires    []string `yaml:"requires"`

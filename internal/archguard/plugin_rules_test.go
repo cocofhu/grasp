@@ -150,6 +150,9 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		if external && name == imported {
 			return ""
 		}
+		if filename == "internal/router/mounts_gen.go" && !external && child == "routes" && plugins[imported].Mount {
+			return ""
+		}
 		part, isPart := strings.CutPrefix(child, "parts/")
 		entry := child == "" || isPart && slices.Contains(plugins[imported].Parts, part)
 		if !external && entry && (filename == "cmd/grasp/plugins_gen.go" || filename == "internal/plugintest/registry_gen.go") {

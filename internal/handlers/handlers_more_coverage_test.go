@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"context"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"strings"
 	"testing"
@@ -42,6 +43,7 @@ func TestDeleteAgent(t *testing.T) {
 }
 
 func TestArtifactContentReturnsETag(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "chat-et")
 	content := `{"summary":"x"}`
@@ -65,6 +67,7 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 }
 
 func TestArtifactVersionListAndContent(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "chat-ver")
 	if _, err := hn.h.Arts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":1}`); err != nil {

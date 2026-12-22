@@ -73,34 +73,35 @@ func TestRoutesContract(t *testing.T) {
 	if allowlist == nil {
 		t.Fatal("route_allowlist.json must be a JSON object")
 	}
-	// A module whose only core packages are api packages is implemented by
-	// plugins; outside this build's plugin selection it serves no routes.
-	selected := make(map[string]bool)
-	for _, p := range plugintest.Plugins() {
-		selected[p.Name()] = true
+	// Compare every optional contribution against both the public contract
+	// and the actual Gin table, including routes owned by another OpenAPI tag.
+	full, err := buildmanifest.Read("../..", buildmanifest.Default)
+	if err != nil {
+		t.Fatal(err)
 	}
-	withheld := make(map[string]bool)
-	for owner, module := range manifest.Modules {
-		absent := false
-		for _, path := range module.Paths {
-			if name, ok := strings.CutPrefix(path, "plugins/"); ok {
-				absent = absent || !selected[strings.Split(name, "/")[0]]
-			} else if filepath.Base(path) != "api" {
-				absent = false
-				break
+	owners, err := full.LoadPlugins("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mounted := map[string]bool{}
+	for _, r := range routes {
+		mounted[r.Method+" "+r.Path] = true
+	}
+	for _, owner := range owners {
+		active := plugintest.Selected(owner.Name)
+		for _, route := range owner.Routes {
+			method, path, _ := strings.Cut(route, " ")
+			_, normalized := ginRoutePaths(path)
+			key := method + " " + normalized
+			if _, ok := operations[key]; !ok {
+				t.Errorf("missing OpenAPI operation %s from %s", key, owner.Name)
 			}
-		}
-		withheld[owner] = absent
-	}
-	for key := range operations {
-		_, path, _ := strings.Cut(key, " ")
-		if withheld[routeOwner(openAPIPathParameter.ReplaceAllString(path, ":"), prefixes)] {
-			delete(operations, key)
-		}
-	}
-	for _, route := range routes {
-		if shape, _ := ginRoutePaths(route.Path); withheld[routeOwner(shape, prefixes)] {
-			t.Errorf("%s %s: module %s is not in this build's plugin selection", route.Method, route.Path, routeOwner(shape, prefixes))
+			if mounted[route] != active {
+				t.Errorf("%s: %s mounted=%t selected=%t", owner.Name, route, mounted[route], active)
+			}
+			if !active {
+				delete(operations, key)
+			}
 		}
 	}
 	for _, problem := range routeContractProblems(routes, prefixes, operations, allowlist) {

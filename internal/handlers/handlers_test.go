@@ -724,6 +724,7 @@ func TestAgentErrorBranches(t *testing.T) {
 }
 
 func TestDoctorArtifactSessionIsLoopbackAndTokenProtected(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	t.Setenv("GRASP_DOCTOR_TOKEN", "doctor-secret")
 	h := newHarness(t)
 

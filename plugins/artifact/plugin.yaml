@@ -13,3 +13,21 @@ tools:
   - {name: upload_file_artifact, group: files, preset: true}
   - {name: upload_image_artifact, group: files, preset: true}
   - {name: send_file, group: files, preset: true}
+coreModules: [http]
+mount: true
+routes:
+  - GET /api/artifacts
+  - DELETE /api/artifacts/:id
+  - GET /api/artifacts/:id/content
+  - GET /api/artifacts/:id/versions
+  - GET /api/artifacts/:id/versions/:rev/content
+  - GET /api/artifacts/:id/download
+  - HEAD /api/artifacts/:id/download
+  - GET /api/artifacts/:id/raw
+  - HEAD /api/artifacts/:id/raw
+  - GET /api/conversations/:id/artifacts
+  - GET /api/conversations/:id/artifacts/pack
+  - GET /embed-api/conversations/:sessionId/artifacts
+  - GET /embed/sessions/:sessionId/artifacts
+  - POST /_internal/doctor/artifact-sessions
+  - DELETE /_internal/doctor/artifact-sessions/:id

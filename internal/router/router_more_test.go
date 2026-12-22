@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -87,6 +88,7 @@ func TestNewLive(t *testing.T) {
 }
 
 func TestWorkspacePagesCannotBeFramed(t *testing.T) {
+	plugintest.Requires(t, "web")
 	r := New(&handlers.Handlers{}, config.GetConfig)
 	for _, path := range []string{"/", "/dashboard", "/settings/credentials"} {
 		w := httptest.NewRecorder()
@@ -103,6 +105,7 @@ func TestWorkspacePagesCannotBeFramed(t *testing.T) {
 }
 
 func TestWorkspaceFramingCanBeAllowedForConfiguredOrigins(t *testing.T) {
+	plugintest.Requires(t, "web")
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "web", "dist"), 0o755); err != nil {
 		t.Fatal(err)

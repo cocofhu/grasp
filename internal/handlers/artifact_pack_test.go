@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/base64"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"io"
 	"net/http"
 	"reflect"
@@ -16,6 +17,7 @@ import (
 )
 
 func TestPackSessionArtifacts(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	now := time.Now()
 	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}

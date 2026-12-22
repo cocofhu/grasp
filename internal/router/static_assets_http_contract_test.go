@@ -3,6 +3,7 @@ package router
 import (
 	"crypto/sha256"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 )
 
 func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "web")
 	snapshot := newHTTPContractSnapshot(t, "static_assets_http_contract.json")
 	read := func(name string) []byte {
 		t.Helper()

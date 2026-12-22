@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -67,10 +68,14 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}
 	token := issueOwnedEmbedToken(t, hn, &row)
 	path := "/embed-api/conversations/" + sessionID
-	requireConversationEmbedArtifacts(t, hn, path, sessionID, token)
+	resources := []string{"/messages"}
+	if plugintest.Selected("artifact") {
+		requireConversationEmbedArtifacts(t, hn, path, sessionID, token)
+		resources = append(resources, "/artifacts")
+	}
 	sibling := conversationschema.Conversation{ID: "sibling", UserID: "admin", AgentName: row.AgentName, ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
 	seedM4HTTPRows(t, hn, &sibling)
-	for _, sub := range []string{"/messages", "/artifacts"} {
+	for _, sub := range resources {
 		if w := hn.doEmbed(http.MethodGet, "/embed-api/conversations/"+sibling.ID+sub, nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 			t.Fatalf("sibling access %s: %d", sub, w.Code)
 		}
@@ -80,7 +85,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 		if err := hn.db.Model(&sb).Update(field, "other").Error; err != nil {
 			t.Fatal(err)
 		}
-		if w := hn.doEmbed(http.MethodGet, path+"/artifacts", nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
+		if w := hn.doEmbed(http.MethodGet, path+resources[len(resources)-1], nil, bearerHeader(token)); w.Code != http.StatusUnauthorized {
 			t.Fatalf("wrong %s: %d", field, w.Code)
 		}
 		if err := hn.db.Model(&sb).Updates(map[string]any{"project_id": project, "project_owner": "admin"}).Error; err != nil {

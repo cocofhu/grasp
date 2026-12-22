@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,6 +60,7 @@ func seedArtifactContractRows(t *testing.T, hn *harness, rows ...any) {
 }
 
 func TestArtifactNativeContracts(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
 	stamp := artifactContractStamp
 	seedArtifactContractRows(t, hn,
@@ -136,6 +138,7 @@ func requestArtifactContract(hn *harness, method, path string, headers map[strin
 }
 
 func TestArtifactRawAndDownloadContracts(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
 	stamp := artifactContractStamp
 	const payload = "%PDF-1.7\noffline fixture\n"

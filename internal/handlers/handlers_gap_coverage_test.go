@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"bytes"
 	"errors"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -84,6 +85,7 @@ func TestImportAgentValidationBranches(t *testing.T) {
 }
 
 func TestListArtifactsPaged(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	now := time.Now()
 	seedArtifactOwner(t, h.db, "chat-artifacts-paged")

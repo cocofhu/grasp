@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Build a selected product in a private working tree. Only tracked sources are copied."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run(directory, *args, capture=False):
+    result = subprocess.run(
+        args, cwd=directory, text=True, stdout=subprocess.PIPE if capture else None,
+        check=True, env={**os.environ, "GRASP_PLUGINS": "", "GOWORK": "off"},
+    )
+    return result.stdout
+
+
+def copy_project(target):
+    for name in run(ROOT, "git", "ls-files", "-z", capture=True).split("\0"):
+        if not name or not (ROOT / name).is_file():
+            continue
+        destination = target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / name, destination, follow_symlinks=False)
+
+
+def select_sources(root, product):
+    for directory in (root / "plugins").iterdir():
+        if not directory.is_dir():
+            continue
+        if directory.name not in product["Plugins"]:
+            shutil.rmtree(directory)
+            continue
+        selected = product["Parts"].get(directory.name, [])
+        for folder in (directory / "parts", directory / "web/parts"):
+            if not folder.exists():
+                continue
+            for part in folder.iterdir():
+                if part.stem not in selected:
+                    if part.is_dir():
+                        shutil.rmtree(part)
+                    else:
+                        part.unlink()
+
+
+def compile_product(source, output, profile, verify):
+    manifest = "profiles/" + profile + ".yaml"
+    select = ("-manifest", manifest)
+    run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", str(output))
+    run(source, "go", "run", "./cmd/gen-codingtools", *select)
+    product = json.loads((output / "profile.json").read_text())
+    if verify or product["Checks"] == "strict":
+        for generator in ("gen-plugins", "gen-codingtools"):
+            run(source, "go", "run", "./cmd/" + generator, *select, "-check")
+        run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
+            "./internal/router", "./internal/mcp", "./internal/agentcapabilities", "./internal/onboarding")
+    select_sources(source, product)
+    deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
+    (output / "packages.txt").write_text(deps)
+    run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
+    if verify:
+        run(source, "go", "test", "./cmd/grasp", "./internal/mcp", "./kernel/...")
+    if "web" in product["Plugins"]:
+        web = source / "web"
+        run(web, "npm", "ci", "--no-audit", "--no-fund")
+        if verify:
+            run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts",
+                "src/components/agent/AgentCapabilitiesPanel.test.ts")
+        run(web, "npm", "run", "build")
+        shutil.copytree(web / "dist", output / "web/dist")
+    product["Files"] = {}
+    for path in sorted(output.rglob("*")):
+        if path.is_file() and path.name != "profile.json":
+            with path.open("rb") as file:
+                digest = hashlib.sha256()
+                while chunk := file.read(1024 * 1024):
+                    digest.update(chunk)
+                product["Files"][str(path.relative_to(output))] = digest.hexdigest()
+    (output / "profile.json").write_text(json.dumps(product, indent=2) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("profile", choices=["full", "headless", "minimal", "development"])
+    parser.add_argument("--output", required=True, type=Path, help="New directory for the build")
+    parser.add_argument("--verify", action="store_true", help="Check generated sources and product contracts")
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.exists():
+        parser.error(f"output path already exists: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as workspace:
+        source = Path(workspace) / "src"
+        stage = Path(workspace) / "release"
+        copy_project(source)
+        compile_product(source, stage, args.profile, args.verify)
+        stage.rename(output)
+
+
+if __name__ == "__main__":
+    main()

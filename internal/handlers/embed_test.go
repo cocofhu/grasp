@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,6 +64,12 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 		"/embed/sessions/chat-emb-page/demo",
 	} {
 		w := hn.doEmbed(http.MethodGet, path, nil, nil)
+		if strings.HasSuffix(path, "/artifacts") && !plugintest.Selected("artifact") {
+			if w.Code != http.StatusNotFound {
+				t.Fatal("artifact route still mounted")
+			}
+			continue
+		}
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s page: %d", path, w.Code)
 		}

@@ -3,8 +3,6 @@ package router
 
 import (
 	"net/http"
-	"os"
-	"regexp"
 	"strings"
 	"time"
 
@@ -12,11 +10,11 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/artifact/httpapi"
 	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
 	"github.com/cocofhu/grasp/internal/config"
 	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/internal/http/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfighttp "github.com/cocofhu/grasp/internal/modelconfig/httpapi"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
@@ -35,6 +33,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 	r.Use(gin.Recovery())
 	r.Use(errorLogger())
 	r.Use(cors())
+	r.NoRoute(func(c *gin.Context) { c.String(http.StatusNotFound, "not found: %s", c.Request.URL.Path) })
 	var server config.ServerConfig
 	if cfg := getConfig(); cfg != nil {
 		server = cfg.Server
@@ -44,52 +43,18 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		log.Error().Msg("invalid trusted proxy configuration, forwarded client IP headers disabled")
 	}
 
-	// Vite-built SPA assets and self-hosted fonts, baked into the image at
-	// ./web/dist (see server/Dockerfile). Served from the filesystem, not
-	// embedded. /fonts must be mounted (and excluded from SPA NoRoute below)
-	// so woff2 is not swallowed as index.html (OTS / Failed to decode).
-	r.Static("/assets", "./web/dist/assets")
-	r.Static("/fonts", "./web/dist/fonts")
-	r.StaticFile("/favicon.ico", "./web/dist/favicon.ico")
-	serveWorkspaceSPA := workspaceSPA(h.FrameAncestors)
-	r.GET("/", serveWorkspaceSPA)
-	r.HEAD("/", serveWorkspaceSPA)
-
 	plugins := newPluginRoutes(h.Plugins)
-	registerSessionAPI(r, h, plugins)
-	registerMCPAndEmbedRoutes(r, h, plugins)
+	groups := api.Groups{Public: r, Claim: plugins.claim}
+	groups.API, groups.Conversation = registerSessionAPI(r, h, plugins)
+	groups.Embed = registerMCPAndEmbedRoutes(r, h)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
+	mountRoutes(groups, h)
 	plugins.requireMounted()
-
-	// SPA fallback: serve index.html for unknown non-API paths so vue-router
-	// deep links work; real API/asset/mcp misses still 404.
-	r.NoRoute(func(c *gin.Context) {
-		p := c.Request.URL.Path
-		if strings.HasPrefix(p, "/assets/") ||
-			strings.HasPrefix(p, "/fonts/") ||
-			strings.HasPrefix(p, "/api/") ||
-			strings.HasPrefix(p, "/mcp/") ||
-			strings.HasPrefix(p, "/sandbox/") ||
-			strings.HasPrefix(p, "/sandbox-bridge/") ||
-			strings.HasPrefix(p, "/sandbox-vnc/") ||
-			strings.HasPrefix(p, "/sandbox-audio/") ||
-			strings.HasPrefix(p, "/preview/") ||
-			strings.HasPrefix(p, "/preview-vnc/") ||
-			strings.HasPrefix(p, "/embed/") ||
-			strings.HasPrefix(p, "/embed-api/") ||
-			strings.HasPrefix(p, "/public/") {
-			// /mcp/ covers every platform MCP host
-			c.String(http.StatusNotFound, "not found: %s", p)
-			return
-		}
-		serveWorkspaceSPA(c)
-	})
-
 	return r
 }
 
-func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
+func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) (*gin.RouterGroup, *gin.RouterGroup) {
 	api := r.Group("/api")
 	api.Use(drainMiddleware(h))
 	if h.Auth != nil {
@@ -98,10 +63,11 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRout
 	registerAccountAndPlatformRoutes(api, h)
 	registerWorkspaceRoutes(api, h)
 	registerRepositoryRoutes(api, h)
-	registerConversationRoutes(api, h, plugins)
+	session := registerConversationRoutes(api, h)
 	registerCatalogRoutes(api, h)
 	registerSandboxRoutes(api, h)
 	plugins.mountNew(api)
+	return api, session
 }
 
 func registerAccountAndPlatformRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
@@ -172,11 +138,10 @@ func registerRepositoryRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.DELETE("/repositories/:id", h.DeleteRepository)
 }
 
-func registerConversationRoutes(api *gin.RouterGroup, h *handlers.Handlers, plugins *pluginRoutes) {
+func registerConversationRoutes(api *gin.RouterGroup, h *handlers.Handlers) *gin.RouterGroup {
 	h.RegisterProjects(api)
 	api.GET("/conversations", h.ListConversations)
 	api.POST("/conversations", h.CreateConversation)
-	plugins.claim(api, http.MethodGet, "/conversations/references/search", h.LaunchReferenceScope)
 	session := api.Group("/conversations/:id")
 	session.GET("", h.GetConversation)
 	session.PATCH("", h.PatchConversation)
@@ -185,18 +150,13 @@ func registerConversationRoutes(api *gin.RouterGroup, h *handlers.Handlers, plug
 	session.POST("/restart", h.RestartConversation)
 	session.GET("/messages", h.ListConversationMessages)
 	session.GET("/resources", h.GetConversationResources)
-	httpapi.RegisterSessionArtifacts(session, h.ArtifactRouteConfig())
 	session.GET("/preview", h.GetSessionPreview)
 	session.GET("/preview-issues", h.ListPreviewIssues)
 	session.POST("/preview-issues", h.CreatePreviewIssue)
 	session.DELETE("/preview-issues/:issueId", h.DeletePreviewIssue)
-	session.GET("/changes", h.ConversationWorkspaceChanges)
-	session.POST("/changes/refresh", h.ConversationWorkspaceChanges)
-	session.GET("/changes/:snapshotId/files/:fileId", h.ConversationWorkspaceChanges)
 	session.GET("/task-info", h.GetConversationTaskInfo)
 	session.POST("/embed-ticket", h.CreateConversationEmbedTicket)
 	session.GET("/env", h.GetConversationEnv)
-	plugins.claim(session, http.MethodGet, "/references/search", h.ConversationReferenceScope)
 	session.POST("/model", h.SetConversationModel)
 	session.GET("/receipts/:clientMessageId", h.ConversationReceipt)
 	session.POST("/turns", h.StartConversationTurn)
@@ -205,10 +165,10 @@ func registerConversationRoutes(api *gin.RouterGroup, h *handlers.Handlers, plug
 	session.DELETE("/queue/:turnId", h.RemoveConversationQueued)
 	session.POST("/queue/:turnId/steer", h.SteerConversationQueued)
 	session.GET("/chat", h.ConversationChat)
+	return session
 }
 
 func registerCatalogRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	httpapi.RegisterArtifactCatalog(api, h.ArtifactRouteConfig())
 	api.GET("/blobs/:id", h.GetBlob)
 	api.HEAD("/blobs/:id", h.GetBlob)
 
@@ -242,7 +202,7 @@ func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	sandbox.PUT("/desktop/clipboard", h.SandboxDesktopClipboard)
 }
 
-func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) {
+func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterGroup {
 	// Session-scoped grasp-tool MCP (outside /api): the in-container
 	// Cursor agent connects here via host.docker.internal with a per-session
 	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
@@ -250,13 +210,11 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.DELETE("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.GET("/mcp/sessions/:sessionId/embed-origin", h.MCPEmbedOrigin)
-	r.GET("/mcp/sessions/:sessionId/references/:refId", h.MCPReferenceArtifact)
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
 	// no cf_session, which a cross-site iframe never carries). The ticket is
 	// exchanged for a bearer scoped to the drawer's conversation.
 	r.GET("/embed/sessions/:sessionId/chat", h.EmbedChatPage)
-	r.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)
 	r.GET("/embed/sessions/:sessionId/image", h.EmbedChatPage)
 	r.GET("/embed/sessions/:sessionId/demo", h.EmbedChatPage)
 	r.POST("/embed-api/session", h.RedeemEmbedSession)
@@ -268,20 +226,17 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers, plugins *plu
 	conversationEmbed.GET("/messages/:messageId/blobs/:blobId", h.ConversationEmbedAttachment)
 	conversationEmbed.GET("/model-catalog", h.ConversationEmbedModelCatalog)
 	conversationEmbed.POST("/model", h.SetConversationModel)
-	plugins.claim(conversationEmbed, http.MethodGet, "/references/search", h.ConversationReferenceScope)
 	conversationEmbed.PUT("/queue", h.ReorderConversationQueue)
 	conversationEmbed.DELETE("/queue/:turnId", h.RemoveConversationQueued)
 	conversationEmbed.POST("/queue/:turnId/steer", h.SteerConversationQueued)
-	conversationEmbed.GET("/artifacts", h.ConversationEmbedArtifacts)
 	conversationEmbed.POST("/turns", h.StartConversationTurn)
 	conversationEmbed.POST("/turns/cancel", h.CancelConversationTurn)
+	return conversationEmbed
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
 	// Loopback-only, token-protected sessions used by `grasp doctor
 	// --run-demo` to exercise the live MCP HTTP control plane.
-	r.POST("/_internal/doctor/artifact-sessions", h.DoctorArtifactSession)
-	r.DELETE("/_internal/doctor/artifact-sessions/:id", h.DoctorArtifactSession)
 	r.POST("/_internal/doctor/sandboxes", h.DoctorSandbox)
 	r.DELETE("/_internal/doctor/sandboxes/:id", h.DoctorSandbox)
 
@@ -318,36 +273,6 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	r.GET("/sandbox-vnc/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxVNC)
 	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
 	r.GET("/sandbox-audio/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxAudio)
-}
-
-// workspaceFramingMeta tells the SPA that a framed workspace page is allowed;
-// without it, a framed document renders only preview routes.
-const workspaceFramingMeta = `<meta name="grasp-workspace-framing" content="allowed">`
-
-var reWorkspaceHeadOpen = regexp.MustCompile(`(?i)<head[^>]*>`)
-
-func workspaceSPA(frameAncestors []string) gin.HandlerFunc {
-	if len(frameAncestors) == 0 {
-		return func(c *gin.Context) {
-			c.Header("X-Frame-Options", "DENY")
-			c.Header("Content-Security-Policy", "frame-ancestors 'none'")
-			c.File("./web/dist/index.html")
-		}
-	}
-	policy := "frame-ancestors " + strings.Join(frameAncestors, " ")
-	return func(c *gin.Context) {
-		c.Header("Content-Security-Policy", policy)
-		page, err := os.ReadFile("./web/dist/index.html")
-		if err != nil {
-			c.File("./web/dist/index.html")
-			return
-		}
-		html := string(page)
-		if loc := reWorkspaceHeadOpen.FindStringIndex(html); loc != nil {
-			html = html[:loc[1]] + workspaceFramingMeta + html[loc[1]:]
-		}
-		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
-	}
 }
 
 // errorLogger centralizes server-side visibility for failed requests. Handlers

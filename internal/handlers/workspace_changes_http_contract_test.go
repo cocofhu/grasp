@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -141,6 +142,7 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 }
 
 func TestWorkspaceChangesHTTPContracts(t *testing.T) {
+	plugintest.Requires(t, "workspace-changes")
 	hn := newHarness(t)
 	module := changestest.NewModule(hn.db)
 	hn.h.Changes = module.Reader()
@@ -201,6 +203,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 }
 
 func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
+	plugintest.Requires(t, "workspace-changes")
 	hn := newHarness(t)
 	module := changestest.NewModule(hn.db)
 	hn.h.Changes = module.Reader()

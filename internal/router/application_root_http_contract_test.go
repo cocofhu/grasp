@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 )
 
 func TestApplicationRootHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "web")
 	snapshot := newHTTPContractSnapshot(t, "application_root_http_contract.json")
 	t.Chdir(t.TempDir())
 	const dist = "./web/dist"

@@ -284,6 +284,32 @@ jobs:
           name: trivy-server
           path: ${{ runner.temp }}/trivy-server.json
 
+  profile-build:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [full, development, headless, minimal]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        if: matrix.profile == 'full' || matrix.profile == 'development'
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build after physically removing unselected plugin sources
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify
+
   minimal-feature-build:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
@@ -319,6 +345,8 @@ jobs:
           fi
           # Tests that need a feature plugin call plugintest.Requires and skip here.
           go test ./...
+      - name: Select a browser build with artifacts but without optional picker and comparison widgets
+        run: go run ./cmd/gen-plugins -manifest internal/buildmanifest/testdata/web-without-extensions.yaml
       - name: Compile and test the web core without feature plugins
         working-directory: web
         run: |
@@ -381,7 +409,7 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [gate, changes, go-hygiene, go-race, server-image, minimal-feature-build, real-backend-e2e]
+    needs: [gate, changes, go-hygiene, go-race, server-image, profile-build, minimal-feature-build, real-backend-e2e]
     runs-on: ubuntu-latest
     # Waits for ci-sandbox, whose image job may take up to 180 minutes.
     timeout-minutes: 200

@@ -8,6 +8,7 @@ import capabilityLabels from '@/locales/zh-CN/agentCapabilities.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { AgentCapabilities } from '@/lib/api/apiTypes'
 import type { AgentStudioDraft } from '@/lib/agent/agentStudioDraft'
+import { GRANTABLE_TOOLS } from '@/lib/agent/agentCapabilities'
 import AgentCapabilitiesPanel from './AgentCapabilitiesPanel.vue'
 
 function mountPanel(capabilities: AgentCapabilities | null) {
@@ -45,9 +46,10 @@ describe('Agent tool permissions', () => {
     const switches = wrapper.findAll('[role="switch"]')
     const tools = capabilityLabels.agentCapabilities.tools
     expect(switches.map(el => el.attributes('data-testid')).sort()).toEqual(
-      Object.keys(tools).map(name => 'caps-tool-' + name).sort(),
+      GRANTABLE_TOOLS.map(name => 'caps-tool-' + name).sort(),
     )
-    for (const [name, { label, desc }] of Object.entries(tools)) {
+    for (const name of GRANTABLE_TOOLS) {
+      const { label, desc } = tools[name]
       const control = wrapper.get('[data-testid="caps-tool-' + name + '"]')
       expect(control.attributes('aria-label')).toBe(label)
       expect(wrapper.get('#' + control.attributes('aria-describedby')).text()).toBe(desc)
@@ -71,7 +73,7 @@ describe('Agent tool permissions', () => {
     await wrapper.get('[data-testid="caps-tool-get_history"]').trigger('click')
     expect(wrapper.get('[role="status"]').text()).toContain('还没有开启')
     await wrapper.get('[data-testid="caps-all"]').trigger('click')
-    expect(wrapper.findAll('[role="switch"]')).toHaveLength(15)
+    expect(wrapper.findAll('[role="switch"]')).toHaveLength(GRANTABLE_TOOLS.length)
     expect(draft.capabilities?.tools).toEqual([])
     wrapper.unmount()
   })

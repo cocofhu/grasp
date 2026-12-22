@@ -104,3 +104,5 @@ func (h *Handlers) Start() { h.tickers.Start() }
 
 // Stop releases HTTP timers after the server drains its requests.
 func (h *Handlers) Stop() { h.tickers.Stop() }
+
+func (h *Handlers) WorkspaceFrameAncestors() []string { return h.FrameAncestors }

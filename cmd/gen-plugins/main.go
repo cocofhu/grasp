@@ -25,8 +25,13 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	manifest := flag.String("manifest", os.Getenv("GRASP_PLUGINS"), "selection in the repository (default profiles/full.yaml)")
 	check := flag.Bool("check", false, "fail if the registries differ from the selection")
+	productDir := flag.String("product", "", "write the selected profile and OpenAPI JSON to this directory")
 	flag.Parse()
-	if err := run(*root, *manifest, *check); err != nil {
+	err := run(*root, *manifest, *check)
+	if err == nil && *productDir != "" {
+		err = writeProduct(*root, *manifest, *productDir)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -53,7 +58,12 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	routes, err := renderRoutes(plugins)
+	if err != nil {
+		return err
+	}
 	outputs := []output{
+		{"internal/router/mounts_gen.go", routes},
 		{"internal/agentcapabilities/tools_gen.go", grants},
 		{"web/src/plugins/tools.generated.ts", groups},
 		{"cmd/grasp/plugins_gen.go", server},

@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 )
 
 func TestDownloadArtifactImageDecode(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "r1", UserID: "admin"})
 	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
@@ -45,6 +47,7 @@ func TestDownloadArtifactImageDecode(t *testing.T) {
 }
 
 func TestArtifactContentPreservesImageReference(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "r1", UserID: "admin"})
 	shotB64 := base64.StdEncoding.EncodeToString([]byte{0x89, 0x50, 0x4e, 0x47})

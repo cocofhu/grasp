@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	artifacthttpapi "github.com/cocofhu/grasp/internal/artifact/httpapi"
 	"net/http"
 	"strconv"
 	"time"
@@ -91,4 +92,11 @@ func (h *Handlers) ArtifactRouteConfig() transport.Config {
 		WriteError:       writeError,
 		ArtifactNotFound: errArtifactRecordNotFound,
 	}
+}
+
+func (h *Handlers) RegisterSessionArtifacts(r gin.IRoutes) {
+	artifacthttpapi.RegisterSessionArtifacts(r, h.ArtifactRouteConfig())
+}
+func (h *Handlers) RegisterArtifactCatalog(r gin.IRoutes) {
+	artifacthttpapi.RegisterArtifactCatalog(r, h.ArtifactRouteConfig())
 }

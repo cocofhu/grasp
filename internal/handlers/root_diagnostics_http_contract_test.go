@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,6 +59,7 @@ func TestRootHTTPProbesContract(t *testing.T) {
 }
 
 func TestRootDoctorArtifactHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	const (
 		base  = "/_internal/doctor/artifact-sessions"
 		local = "[::1]:43210"

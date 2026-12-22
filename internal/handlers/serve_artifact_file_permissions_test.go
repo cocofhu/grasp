@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 )
 
 func TestFileZIPStreamsOriginalBytesAndRejectsMissingStorage(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	if err := h.db.Create(&conversationschema.Conversation{ID: "binary-pack", UserID: "admin", CreatedAt: time.Now()}).Error; err != nil {
 		t.Fatal(err)

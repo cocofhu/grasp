@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,8 +32,10 @@ func TestPluginRoutesMount(t *testing.T) {
 	reached := false
 	r := pluginPlatform(t, func(h *plugin.Host) error {
 		claimed := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })
-		if err := h.Handle(http.MethodGet, "/api/conversations/references/search", claimed); err != nil {
-			return err
+		if plugintest.Selected("reference") {
+			if err := h.Handle(http.MethodGet, "/api/conversations/references/search", claimed); err != nil {
+				return err
+			}
 		}
 		return h.Handle(http.MethodGet, "/api/plugins/demo/items/:id", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(r.PathValue("id")))
@@ -41,7 +44,11 @@ func TestPluginRoutesMount(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/conversations/references/search", nil))
-	if w.Code != http.StatusServiceUnavailable || reached {
+	want := http.StatusNotFound
+	if plugintest.Selected("reference") {
+		want = http.StatusServiceUnavailable
+	}
+	if w.Code != want || reached {
 		t.Fatalf("claimed route must run the core scope handler first: %d reached=%v", w.Code, reached)
 	}
 	w = httptest.NewRecorder()
