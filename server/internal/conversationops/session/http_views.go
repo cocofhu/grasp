@@ -14,15 +14,6 @@ func (s *Service) SessionRecord(id, user string) (conversationapi.SessionRecord,
 	return conversationrecords.PresentSession(row), nil
 }
 
-// PreviewModelContext reads the saved route and available tiers from one session.
-func (s *Service) PreviewModelContext(id, user string) (conversationapi.SessionRecord, []string, error) {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return conversationapi.SessionRecord{}, nil, err
-	}
-	return conversationrecords.PresentSession(row), s.selection.ServiceTiers(row), nil
-}
-
 // SandboxResources keeps the artifact pin scoped to the owned conversation.
 func (s *Service) SandboxResources(id, user string) (conversationapi.SandboxResources, error) {
 	row, err := s.Require(id, user)

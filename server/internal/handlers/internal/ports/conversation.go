@@ -61,7 +61,6 @@ type ConversationTurnQueue interface {
 
 // ConversationModels reads and changes the selected model route.
 type ConversationModels interface {
-	PreviewModelContext(id string, user string) (conversationapi.SessionRecord, []string, error)
 	SetCurrentModelRouteSettings(ctx context.Context, id string, user string, requestedConfiguration *string, requested *string, requestedEffort *string, requestedServiceTier *string) (*session.ConversationView, error)
 }
 
