@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"

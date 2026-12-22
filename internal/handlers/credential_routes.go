@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
-	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
+	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
+	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 
 	"github.com/gin-gonic/gin"

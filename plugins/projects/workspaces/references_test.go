@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lifecycle"
+	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	catalogmodule "github.com/cocofhu/grasp/plugins/projects/repositories"

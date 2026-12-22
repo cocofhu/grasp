@@ -10,10 +10,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"

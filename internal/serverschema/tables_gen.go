@@ -3,17 +3,17 @@
 package serverschema
 
 import (
-	schema4 "github.com/cocofhu/grasp/internal/credential/schema"
 	schema13 "github.com/cocofhu/grasp/internal/preview/schema"
-	schema5 "github.com/cocofhu/grasp/internal/share/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
 	schema9 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
 	schema14 "github.com/cocofhu/grasp/plugins/artifact/schema"
-	schema8 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
-	schema7 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
-	schema6 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	schema7 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	schema6 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	schema5 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	schema2 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	schema4 "github.com/cocofhu/grasp/plugins/identity/share/schema"
 	schema0 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
 	schema10 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
 	schema11 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"

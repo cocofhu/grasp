@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/codexoauth"
-	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 )
 
 type TokenReply struct {

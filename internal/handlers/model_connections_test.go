@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"

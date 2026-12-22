@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"

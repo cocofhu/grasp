@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"

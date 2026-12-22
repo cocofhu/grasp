@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 
-	credential "github.com/cocofhu/grasp/internal/credential"
-	device "github.com/cocofhu/grasp/internal/credential/api/device"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
+	device "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 

@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 

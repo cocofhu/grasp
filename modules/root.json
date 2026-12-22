@@ -11,6 +11,7 @@
     "cmd/gen-plugins",
     "cmd/grasp",
     "plugins/agent",
+    "plugins/projects",
     "plugins/identity",
     "plugins/conversation",
     "plugins/redis",

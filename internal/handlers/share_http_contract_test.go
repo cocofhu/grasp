@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
-	"github.com/cocofhu/grasp/internal/share"
+	"github.com/cocofhu/grasp/plugins/identity/share"
 )
 
 func shareContractJSON(t *testing.T, w *httptest.ResponseRecorder, status int) map[string]any {

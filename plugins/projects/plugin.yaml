@@ -3,7 +3,8 @@ version: 1.0.0
 description: Repositories, projects and workspace preparation.
 server: true
 exports: [projects]
-requires: [storage]
+requires: [storage, agent]
+service: true
 tools:
   - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]

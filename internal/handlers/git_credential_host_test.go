@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lifecycle/lifecycletest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 )
 

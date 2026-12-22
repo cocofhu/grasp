@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/internal/credential"
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/credential/credentialtest"
-	"github.com/cocofhu/grasp/internal/lifecycle"
+	"github.com/cocofhu/grasp/plugins/agent/credentials"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
+	agentlifecycle "github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -82,7 +82,7 @@ func TestServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 func TestServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	credentialtest.SetKey(t)
 	conversation := serviceTierFixture(t)
-	removal := lifecycle.NewCredentialRemoval(conversation.db, credential.NewRemoval(conversation.db), modelconfig.DeleteConnectionsForCredential)
+	removal := agentlifecycle.NewCredentialRemoval(conversation.db, credential.NewRemoval(conversation.db), modelconfig.DeleteConnectionsForCredential)
 	key, err := credential.New(conversation.db, removal.RemoveCredential).Create(credentialapi.CredentialInput{
 		Purpose: "model_api", Issuer: "deepseek", Name: "API key", Value: "private-model-key",
 	})

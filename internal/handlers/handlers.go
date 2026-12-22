@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
+	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	"github.com/cocofhu/grasp/internal/handlers/internal/ports"
 	"github.com/cocofhu/grasp/internal/plugin"
 	previewapi "github.com/cocofhu/grasp/internal/preview/api"
@@ -16,7 +16,7 @@ import (
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"

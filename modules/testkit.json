@@ -14,7 +14,7 @@
     "plugins/storage/filestore/filestoretest",
     "internal/history/historytest",
     "plugins/identity/accounts/identitytest",
-    "internal/lifecycle/lifecycletest",
+    "plugins/agent/lifecycle/lifecycletest",
     "plugins/mcp/host/mcptest",
     "plugins/mcp/toolregtest",
     "plugins/conversation/notification/notificationtest",
@@ -24,7 +24,7 @@
     "plugins/projects/repositories/repositorytest",
     "plugins/sandbox/runtime/adaptertest",
     "plugins/sandbox/gateway/sandboxtest",
-    "internal/share/sharetest",
+    "plugins/identity/share/sharetest",
     "plugins/conversation/records/conversationtest",
     "plugins/identity/usage/ledgertest",
     "plugins/workspace-changes/changestest"

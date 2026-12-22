@@ -3,11 +3,11 @@
   "context": "产物、预览与工具",
   "summary": "登录用户的预览抽屉票据与嵌入会话",
   "paths": [
-    "internal/share",
-    "internal/share/api",
-    "internal/share/internal/embed",
-    "internal/share/internal/store",
-    "internal/share/schema"
+    "plugins/identity/share",
+    "plugins/identity/share/api",
+    "plugins/identity/share/internal/embed",
+    "plugins/identity/share/internal/store",
+    "plugins/identity/share/schema"
   ],
   "routes": [
     "/api/conversations/:id/embed-ticket",

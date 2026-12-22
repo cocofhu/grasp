@@ -71,7 +71,7 @@ linters:
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/plugins/conversation/queue
               desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/share
+            - pkg: github.com/cocofhu/grasp/plugins/identity/share
               desc: Platform code cannot depend on the share module.
             - pkg: github.com/cocofhu/grasp/internal/handlers
               desc: Platform code cannot depend on HTTP handlers.

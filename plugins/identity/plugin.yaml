@@ -7,8 +7,8 @@ requires: [storage]
 service: true
 inputs: true
 ownsResources: true
-public: [accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit/api, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, usage/api, usage/api/queries, usage/api/usageinput]
+public: [share, share/api, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit/api, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, usage/api, usage/api/queries, usage/api/usageinput]
 platform: [internal/tenant, internal/config, internal/models, internal/previewexpose, internal/shutdown, internal/sshkey, internal/textutil]
 tenantProvider: plugins/identity/accounts
 seeds: [plugins/identity/installation, plugins/identity/accounts]
-schemas: [plugins/identity/usage, plugins/identity/installation, plugins/identity/accounts, plugins/identity/audit, internal/credential, internal/share]
+schemas: [plugins/identity/usage, plugins/identity/installation, plugins/identity/accounts, plugins/identity/audit, plugins/identity/share]

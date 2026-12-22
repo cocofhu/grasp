@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/handlers/internal/previewrouting"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 )
 
 var (

@@ -4,8 +4,7 @@ description: Agent catalog, presets, model configurations and grants.
 server: true
 exports: [agent]
 requires: [storage]
-schemas: [plugins/agent/modelconfig]
+schemas: [plugins/agent/credentials, plugins/agent/modelconfig]
 service: true
-public: [api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog]
-platform: [internal/config, internal/models, internal/envauth, internal/clicatalog]
-coreModules: [credential]
+public: [credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog]
+platform: [internal/codehosting, internal/codexoauth, internal/crypto, plugins/identity/audit/api, internal/config, internal/models, internal/envauth, internal/clicatalog]

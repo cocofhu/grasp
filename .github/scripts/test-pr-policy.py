@@ -191,7 +191,7 @@ class PRPolicyTest(unittest.TestCase):
         base = self.commit("install policy and manifest")
         manifest["layers"].append("entry")
         manifest["modules"]["artifact"]["deps"] = ["run"]
-        manifest["modules"]["share"] = {"layer": "domain", "deps": [], "paths": ["internal/share"]}
+        manifest["modules"]["share"] = {"layer": "domain", "deps": [], "paths": ["plugins/identity/share"]}
         self.write_json(MANIFEST, manifest)
         head = self.commit("change the architecture")
         failed, report = self.run_policy(base, head)

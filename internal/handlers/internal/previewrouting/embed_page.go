@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	shareapi "github.com/cocofhu/grasp/internal/share/api"
+	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 )
 
 const (

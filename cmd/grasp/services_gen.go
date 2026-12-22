@@ -10,6 +10,7 @@ import (
 	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
 	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
 	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
+	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 )
@@ -24,6 +25,7 @@ type services struct {
 	Redis        *pluginRedis.Service
 	Conversation *pluginConversation.Service
 	Agent        *pluginAgent.Service
+	Projects     *pluginProjects.Service
 }
 
 func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (services, lifecycle.Stop, error) {
@@ -82,6 +84,17 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 				return nil, err
 			}
 			out.Agent = instance
+			return nil, err
+		}},
+		lifecycle.Step{Name: "projects", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			instance, err := pluginProjects.New(ctx, cfg, out.Storage, out.Agent)
+			if instance == nil {
+				if err == nil {
+					err = errors.New("constructor returned no service")
+				}
+				return nil, err
+			}
+			out.Projects = instance
 			return nil, err
 		}},
 	)

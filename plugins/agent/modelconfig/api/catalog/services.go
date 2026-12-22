@@ -4,7 +4,7 @@ package catalog
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/credential/api/modelaccess"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/modelaccess"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/internal/app"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/internal/store"

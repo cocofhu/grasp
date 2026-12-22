@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/codexlogin/codexlogintest"
-	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	"github.com/cocofhu/grasp/internal/credential/credentialtest"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 

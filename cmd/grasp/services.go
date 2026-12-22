@@ -18,26 +18,19 @@ import (
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
-	"github.com/cocofhu/grasp/internal/credential"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/history"
-	resourceops "github.com/cocofhu/grasp/internal/lifecycle"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
 	preview "github.com/cocofhu/grasp/internal/preview"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 
 	"github.com/cocofhu/grasp/internal/reporting"
-	"github.com/cocofhu/grasp/plugins/projects/repositories"
-	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
-	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
-	"github.com/cocofhu/grasp/internal/share"
+
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
@@ -47,6 +40,13 @@ import (
 	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/share"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -58,14 +58,11 @@ type installationServices struct {
 	bundles      *gateway.BundleStore
 	runtime      *gateway.RuntimeBundle
 	blobs        blob.Store
-	credentials  *credential.Service
-	repositories *repositories.Service
 	logins       *runtime.CodexLoginHub
 	loginManager *codexlogin.Module
 }
 
 func startInstallationServices(cfg *config.Config, components services) (*installationServices, error) {
-	db := components.Storage.DB
 	core := &installationServices{services: components, blobs: components.Storage.Blobs}
 	core.host = mcp.NewHost(nil)
 	core.host.Start()
@@ -79,12 +76,8 @@ func startInstallationServices(cfg *config.Config, components services) (*instal
 		log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")
 	}
 
-	credentialRemoval := resourceops.NewCredentialRemoval(db, credential.NewRemoval(db), core.Agent.DeleteConnectionsForCredential)
-	core.credentials = credential.New(db, credentialRemoval.RemoveCredential)
-	repositoryLifecycle := resourceops.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
-	core.repositories = repositories.New(db, core.credentials.ResolveGitValue, repositoryLifecycle)
 	core.logins = runtime.NewCodexLoginHub(nil)
-	core.loginManager = codexlogin.New(core.credentials, core.logins, codexlogin.Config{
+	core.loginManager = codexlogin.New(core.Agent.Credentials, core.logins, codexlogin.Config{
 		RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
 	})
 	core.sshKeyPath = gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
@@ -116,13 +109,6 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		return nil, fmt.Errorf("sandbox backup storage: %w", err)
 	}
 	project := &projectServices{}
-	repositoryLookup := func(id string) (url, name, email, credentialID string, ok bool) {
-		p, err := core.repositories.Get(id)
-		if err != nil || p == nil {
-			return "", "", "", "", false
-		}
-		return p.RepoURL, p.CommitName, p.CommitEmail, p.CredentialID, true
-	}
 	sbxMgr := gateway.NewManager(sbxGateway, gateway.ManagerOptions{
 		InstallationID:    installationID,
 		WorkspaceDir:      "/root/workspace",
@@ -144,11 +130,11 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 		IdleTTL:              time.Duration(core.Identity.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
 		Max:                  core.Identity.Settings.Value(installationapi.KeyMaxSandboxes),
-		CredentialReferences: core.credentials.ResolveReferences,
+		CredentialReferences: core.Agent.Credentials.ResolveReferences,
 		ModelBinding:         core.Agent.ResolveModelBinding,
-		SelectedCredential:   core.credentials.ResolveSelectedValue,
-		GitCredential:        core.credentials.ResolveGitValue,
-		Repository:           repositoryLookup,
+		SelectedCredential:   core.Agent.Credentials.ResolveSelectedValue,
+		GitCredential:        core.Agent.Credentials.ResolveGitValue,
+		Repository:           core.Projects.Lookup,
 	}, core.Identity.Usage.Writer())
 	project.sandboxes.SetCodexLogins(core.logins)
 	project.issues = preview.NewIssues(db, core.blobs)
@@ -162,9 +148,9 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	})
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox and retire its chats.
-	project.service = projects.New(db, core.repositories, project.sandboxes.AcquireProject, project.sandboxes.GitCredentialResolver())
+	project.service = core.Projects.Open(project.sandboxes.AcquireProject)
 	project.sandboxes.SetProjectValidator(project.service.Validate)
-	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.repositories, sessionapp.WithQueueStore(core.Conversation.Queues))
+	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.Projects.Repositories, sessionapp.WithQueueStore(core.Conversation.Queues))
 	project.service.SetWorkspaceSessions(project.sessions)
 	project.sessions.SetProjects(project.service, project.sandboxes)
 	core.host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)
@@ -268,8 +254,8 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		core.host.SetArtifactFiles(mcp.NewArtifactFiles(files, conversation.MessageAttachment))
 	}
 	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
-	githubDevice := credential.NewGitHubDeviceFlow(core.credentials, func() string { return config.GetConfig().GitHubOAuthClientID() })
-	core.credentials.SetGitHubLoginLookup(githubDevice.LookupLogin)
+	githubDevice := credential.NewGitHubDeviceFlow(core.Agent.Credentials, func() string { return config.GetConfig().GitHubOAuthClientID() })
+	core.Agent.Credentials.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	authHTTP := authhttp.NewHTTP(authModule.Ports)
 	authHTTP.Start()
 	h := &handlers.Handlers{
@@ -295,7 +281,7 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		Issues:              project.issues,
 		Notifications:       core.Conversation.Notifications,
 		MCP:                 core.host,
-		Repositories:        core.repositories,
+		Repositories:        core.Projects.Repositories,
 		Projects:            project.service,
 		Conversation:        project.sessions,
 		ConversationRefs:    project.sessions.References,
@@ -304,9 +290,9 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		Auth:                authHTTP,
 		Browser:             project.browser,
 		Audit:               core.Identity.Audit,
-		Credentials:         core.credentials,
+		Credentials:         core.Agent.Credentials,
 		GitHubDevice:        githubDevice,
-		CodexDevice:         credential.NewCodexDeviceFlow(core.credentials, cfg.CodexAuthBaseURL()),
+		CodexDevice:         credential.NewCodexDeviceFlow(core.Agent.Credentials, cfg.CodexAuthBaseURL()),
 		OpenCodeCatalog:     core.Agent.OpenCode,
 		ModelConnections:    core.Agent.Models.Connections,
 		ModelConfigurations: core.Agent.Models.Configurations,

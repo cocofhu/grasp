@@ -6,7 +6,7 @@
     "plugins/artifact/httpapi",
     "plugins/http/artifacts",
     "plugins/identity/audit/httpapi",
-    "internal/credential/httpapi",
+    "plugins/agent/credentials/httpapi",
     "internal/handlers",
     "internal/handlers/internal/chatsocket",
     "internal/handlers/internal/ports",

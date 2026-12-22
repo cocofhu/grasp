@@ -4,6 +4,10 @@ package agent
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/envauth"
+	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
+
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
@@ -16,11 +20,12 @@ import (
 )
 
 type Service struct {
-	Catalog    *agentcatalog.Service
-	Shared     *agentcatalog.Shared
-	Models     *modelconfig.Module
-	OpenCode   *opencodecatalog.Store
-	Onboarding *onboarding.Service
+	Credentials *credential.Service
+	Catalog     *agentcatalog.Service
+	Shared      *agentcatalog.Shared
+	Models      *modelconfig.Module
+	OpenCode    *opencodecatalog.Store
+	Onboarding  *onboarding.Service
 }
 
 type Storage interface{ Database() *gorm.DB }
@@ -34,6 +39,9 @@ func New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, er
 		Shared:   agentcatalog.NewShared(cfg.Engine.SharedAgentRoot()),
 		OpenCode: opencodecatalog.New(cfg.Sandbox.OpenCodeCatalogURL),
 	}
+	db := storage.Database()
+	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	s.Credentials = credential.New(db, removal.RemoveCredential)
 	s.Catalog = agentcatalog.New(cfg.Engine.ProfilesRoot, agentcatalog.Options{
 		Shared: s.Shared, ValidateCapabilities: grants.Validate,
 		ResolveModelConfiguration: s.resolveModelConfiguration,
@@ -47,8 +55,8 @@ func New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, er
 	return s, nil
 }
 
-func (*Service) DeleteConnectionsForCredential(ctx context.Context, id string) error {
-	return modelconfig.DeleteConnectionsForCredential(ctx, id)
+func (s *Service) ResolveGitValue(id string) (envauth.GitCredentialValue, bool) {
+	return s.Credentials.ResolveGitValue(id)
 }
 
 func (core *Service) ResolveModelBinding(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {

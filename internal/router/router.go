@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
 	"github.com/cocofhu/grasp/internal/config"
-	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
+	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/internal/lang"

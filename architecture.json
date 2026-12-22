@@ -8,9 +8,9 @@
   ],
   "unitsOfWork": [
     "plugins/conversation/queue/pending.go#PendingStore.save",
-    "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
-    "internal/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
-    "internal/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
+    "plugins/agent/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
+    "plugins/projects/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
+    "plugins/projects/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
     "plugins/sandbox/manager/admission.go#Admission.Create",
     "plugins/sandbox/manager/admission.go#Admission.Reserve",
     "plugins/sandbox/manager/file_delivery.go#FileDelivery.CommitDelivery",
