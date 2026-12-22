@@ -1,6 +1,6 @@
 package mcp
 
-import previewapi "github.com/cocofhu/grasp/internal/preview/api"
+import previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 
 type PreviewMode = previewapi.PreviewMode
 

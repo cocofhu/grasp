@@ -137,7 +137,7 @@ func (m manifest) unusedPluginModules(plugins map[string]buildmanifest.Plugin, u
 func (m manifest) moduleAPIs(mod string) []string {
 	var apis []string
 	for _, p := range m.Modules[mod].Paths {
-		if path.Base(p) == "api" {
+		if apiPackage(p) {
 			apis = append(apis, p)
 		}
 	}
@@ -166,7 +166,7 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		if filename == "plugins/mcp/host/tools_gen.go" && name == "mcp" && child == "tools" && len(targetPlugin.Tools) != 0 {
 			return ""
 		}
-		if filename == "internal/router/mounts_gen.go" && !external && child == "routes" && plugins[imported].Mount {
+		if filename == "plugins/http/router/mounts_gen.go" && name == "http" && child == "routes" && plugins[imported].Mount {
 			return ""
 		}
 		part, isPart := strings.CutPrefix(child, "parts/")

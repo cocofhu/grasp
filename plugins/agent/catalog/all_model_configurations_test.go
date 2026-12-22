@@ -9,7 +9,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/conversationops/selection"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"

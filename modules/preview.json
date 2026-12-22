@@ -3,9 +3,9 @@
   "context": "产物、预览与工具",
   "summary": "应用预览、取点标注与问题反馈",
   "paths": [
-    "internal/preview",
-    "internal/preview/api",
-    "internal/preview/schema"
+    "plugins/agent-loop/preview",
+    "plugins/agent-loop/preview/api",
+    "plugins/agent-loop/preview/schema"
   ],
   "routes": [
     "/api/conversations/:id/preview",

@@ -3,7 +3,26 @@ version: 1.0.0
 description: HTTP routes, websocket streams and middleware.
 server: true
 exports: [http]
-requires: [identity]
-public: [mount, artifacts]
-coreModules: [artifact]
-platform: [internal/models]
+requires: [identity, agent, projects, conversation, storage]
+public: [router, handlers, mount, artifacts]
+coreModules: [artifact, changes, platform]
+platform:
+  - internal/models
+  - internal/config
+  - internal/clicatalog
+  - internal/crypto
+  - internal/envauth
+  - internal/previewexpose/origin
+  - internal/shutdown
+  - internal/textutil
+  - internal/version
+  - plugins/agent-loop/browser
+  - plugins/agent-loop/execution/api
+  - plugins/agent-loop/execution/httpapi
+  - plugins/agent-loop/execution/session
+  - plugins/agent-loop/preview/api
+  - plugins/mcp/host
+  - plugins/sandbox/gateway
+  - plugins/sandbox/manager
+  - plugins/sandbox/records/api
+  - plugins/sandbox/records/api/record

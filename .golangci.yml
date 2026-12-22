@@ -56,7 +56,7 @@ linters:
             - "${config-path}/plugins/sandbox/gateway/*.go"
             - "${config-path}/plugins/sandbox/gateway/acp/*.go"
             - "${config-path}/plugins/sandbox/gateway/confighome/*.go"
-            - "${config-path}/internal/conversationops/session/enums.go"
+            - "${config-path}/plugins/agent-loop/execution/session/enums.go"
             - "${config-path}/internal/shutdown/*.go"
             - "${config-path}/plugins/sandbox/manager/archive/*.go"
             - "${config-path}/internal/textutil/*.go"
@@ -65,15 +65,15 @@ linters:
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.
-            - pkg: github.com/cocofhu/grasp/internal/browser
+            - pkg: github.com/cocofhu/grasp/plugins/agent-loop/browser
               desc: Platform code cannot depend on the browser entry point.
-            - pkg: github.com/cocofhu/grasp/internal/chatcmd
+            - pkg: github.com/cocofhu/grasp/plugins/agent-loop/chatcmd
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/plugins/conversation/queue
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/plugins/identity/share
               desc: Platform code cannot depend on the share module.
-            - pkg: github.com/cocofhu/grasp/internal/handlers
+            - pkg: github.com/cocofhu/grasp/plugins/http/handlers
               desc: Platform code cannot depend on HTTP handlers.
             - pkg: github.com/cocofhu/grasp/plugins/mcp/host
               desc: Platform code cannot depend on MCP orchestration.
@@ -81,13 +81,13 @@ linters:
               desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/modelrouting
               desc: Platform code cannot depend on the modelconfig module.
-            - pkg: github.com/cocofhu/grasp/internal/router
+            - pkg: github.com/cocofhu/grasp/plugins/http/router
               desc: Platform code cannot depend on HTTP routing.
             - pkg: github.com/cocofhu/grasp/plugins/sandbox/runtime
               desc: Platform code cannot depend on Agent orchestration.
             - pkg: github.com/cocofhu/grasp/internal/services
               desc: Platform code cannot depend on domain or application services.
-            - pkg: github.com/cocofhu/grasp/internal/sshgateway
+            - pkg: github.com/cocofhu/grasp/plugins/sandbox/ssh
               desc: Platform code cannot depend on the SSH entry point.
             - pkg: github.com/cocofhu/grasp/plugins/identity/usage
               desc: Platform code cannot depend on the tokenledger module.
@@ -115,7 +115,7 @@ linters:
       - path: ^cmd/grasp/
         linters: [forbidigo]
       # Existing interfaces across the server, gateway and sandbox.
-      - path: internal/browser/types\.go$
+      - path: plugins/agent-loop/browser/types\.go$
         linters: [interfacebloat]
         source: ^type Page interface
       - path: sandbox-gateway/gateway/internal/driver/driver\.go$

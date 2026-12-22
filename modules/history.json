@@ -3,8 +3,8 @@
   "context": "查询与引导",
   "summary": "跨会话的对话历史查询",
   "paths": [
-    "internal/history",
-    "internal/history/internal/app"
+    "plugins/agent-loop/history",
+    "plugins/agent-loop/history/internal/app"
   ],
   "tables": [],
   "deps": [

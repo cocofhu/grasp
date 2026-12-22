@@ -11,25 +11,25 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/browser"
+	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/codexlogin"
+	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
-	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
-	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/history"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugin"
-	preview "github.com/cocofhu/grasp/internal/preview"
+	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 
-	"github.com/cocofhu/grasp/internal/reporting"
+	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"

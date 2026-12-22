@@ -17,7 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
-	"github.com/cocofhu/grasp/internal/sshgateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/ssh"
 	"github.com/cocofhu/grasp/internal/sshkey"
 )
 

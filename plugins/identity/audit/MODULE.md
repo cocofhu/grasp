@@ -12,7 +12,7 @@ Audit records append-only installation events and supplies the filtered timeline
 
 [`httpapi`](httpapi/routes.go) serves the audit timeline, facets and export. The HTTP layer supplies account authorization, actor attribution, pagination and the API error writer. The export handler writes an audit event after generating the attachment. Other callers can depend on `api.Reader` and `api.Recorder` when composing directly.
 
-`internal/app` applies attribution and masking. Session events use `sessionId` for both recording and filtering. `audittest` supplies the read and filter contract, exercised against the SQLite implementation. Run `go test ./plugins/identity/audit/...` from `server`. `TestM4AuditHTTPContract` in `internal/handlers` covers browser responses and export side effects against the captured Gin behavior.
+`internal/app` applies attribution and masking. Session events use `sessionId` for both recording and filtering. `audittest` supplies the read and filter contract, exercised against the SQLite implementation. Run `go test ./plugins/identity/audit/...` from `server`. `TestM4AuditHTTPContract` in `plugins/http/handlers` covers browser responses and export side effects against the captured Gin behavior.
 
 ## Owned tables
 

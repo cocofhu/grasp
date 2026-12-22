@@ -11,7 +11,7 @@ import (
 // fail during compilation of every profile selecting that adapter.
 func renderRoutes(plugins []buildmanifest.Plugin) ([]byte, error) {
 	var source, mounts strings.Builder
-	fmt.Fprintf(&source, "%spackage router\nimport (\n%q\n%q\n", generated, "github.com/cocofhu/grasp/plugins/http/mount", "github.com/cocofhu/grasp/internal/handlers")
+	fmt.Fprintf(&source, "%spackage router\nimport (\n%q\n%q\n", generated, "github.com/cocofhu/grasp/plugins/http/mount", "github.com/cocofhu/grasp/plugins/http/handlers")
 	for _, p := range plugins {
 		if !p.Mount {
 			continue

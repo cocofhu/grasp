@@ -11,7 +11,7 @@
 /internal/docguard/ @cocofhu
 /internal/enumguard/ @cocofhu
 /internal/i18nguard/ @cocofhu
-/internal/router/route_allowlist.json @cocofhu
+/plugins/http/router/route_allowlist.json @cocofhu
 /server/coverage-floors.json @cocofhu
 /server/scripts/cover-check-server.sh @cocofhu
 

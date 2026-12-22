@@ -201,7 +201,7 @@ jobs:
         run: go test ./internal/archguard -run '^TestKernelDependencies$' -count=1
       - name: Session module contract drift
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
-        run: go test ./internal/docguard ./internal/router
+        run: go test ./internal/docguard ./plugins/http/router
 
   # Concurrency-heavy run / sandbox / bridge code: race detector per module.
   # server is split so no single job runs much over ~10 minutes.
@@ -215,8 +215,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: ., key: server, pkgs: "./plugins/projects/workspaces/... ./plugins/sandbox/gateway/... ./plugins/sandbox/runtime/... ./plugins/sandbox/manager/resident/... ./internal/conversationops/session/... ./plugins/conversation/queue/..."}
-          - {name: server-handlers, dir: ., key: server, pkgs: "./internal/handlers/..."}
+          - {name: server-core, dir: ., key: server, pkgs: "./plugins/projects/workspaces/... ./plugins/sandbox/gateway/... ./plugins/sandbox/runtime/... ./plugins/sandbox/manager/resident/... ./plugins/agent-loop/execution/session/... ./plugins/conversation/queue/..."}
+          - {name: server-handlers, dir: ., key: server, pkgs: "./plugins/http/handlers/..."}
           - {name: server-rest, dir: ., key: server, pkgs: "REST"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
           - {name: link, dir: sandbox-gateway/link, key: gateway, pkgs: "./..."}
@@ -249,7 +249,7 @@ jobs:
         run: >-
           go test -race -count=20 -timeout 5m
           -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffConcurrentAndRestartReplay|TestHandoffIndependentControllersShareOneAdmission|TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants|TestConversationQueuedTurnsSurviveRestart|TestConversationSendPinsReferencesWhenTheTurnBegins)$'
-          ./internal/conversationops ./plugins/conversation/queue ./internal/conversationops/session
+          ./plugins/agent-loop/execution ./plugins/conversation/queue ./plugins/agent-loop/execution/session
 
   # Build and scan the Grasp server+web image (same context/file as
   # publish-image). No push, no secrets, so fork PRs run it too.

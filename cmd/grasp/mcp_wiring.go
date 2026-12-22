@@ -1,11 +1,11 @@
 package main
 
 import (
-	"github.com/cocofhu/grasp/internal/handlers"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/internal/models"
-	preview "github.com/cocofhu/grasp/internal/preview"
+	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 )
 
 // Resolve the agent grant from the current session after a process restart.

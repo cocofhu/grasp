@@ -8,7 +8,7 @@ info:
     **Pagination pattern (shared):** GET /api/artifacts,
     and GET /api/installation/audit always return the paginated
     envelope `{ items, total, page, pageSize, hasMore }` as implemented in
-    `internal/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
+    `plugins/http/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
     Omitted `page` / `pageSize` default to `1` / `20`; `maxPageSize=100`;
     `hasMore = page × pageSize < total`.
 

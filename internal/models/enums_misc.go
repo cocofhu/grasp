@@ -1,7 +1,7 @@
 package models
 
 import (
-	previewtypes "github.com/cocofhu/grasp/internal/preview/types"
+	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 )
 
 //grasp:enum

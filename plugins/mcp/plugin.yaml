@@ -5,5 +5,5 @@ server: true
 exports: [mcp]
 requires: [http]
 public: [host, api]
-coreModules: [artifact, preview, platform]
-platform: [internal/models, internal/textutil, internal/shutdown, kernel/registry, plugins/agent/api/grants]
+coreModules: [artifact, platform]
+platform: [plugins/agent-loop/preview/api, internal/models, internal/textutil, internal/shutdown, kernel/registry, plugins/agent/api/grants]

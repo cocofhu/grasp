@@ -3,7 +3,7 @@
 package serverschema
 
 import (
-	schema13 "github.com/cocofhu/grasp/internal/preview/schema"
+	schema13 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 	schema8 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
 	schema9 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
 	schema14 "github.com/cocofhu/grasp/plugins/artifact/schema"

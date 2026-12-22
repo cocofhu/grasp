@@ -13,7 +13,7 @@ import (
 
 const (
 	changesPackage  = coreImportPrefix + "plugins/workspace-changes"
-	opsPackage      = coreImportPrefix + "internal/conversationops"
+	opsPackage      = coreImportPrefix + "plugins/agent-loop/execution"
 	projectsPackage = coreImportPrefix + "plugins/projects/workspaces"
 	queuePackage    = coreImportPrefix + "plugins/conversation/queue"
 	wirePackage     = coreImportPrefix + "internal/conversationwire"

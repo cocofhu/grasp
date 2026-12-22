@@ -37,7 +37,7 @@ web: true
 
 插件用 `Host.Handle(method, path, handler)` 登记 HTTP 处理器，处理器是标准库的 `http.Handler`，路径参数用 `Request.PathValue` 读取。路由有两种：
 
-- 认领核心路由：路径与核心在 `internal/router` 中注册的路由一致，且属于插件实现的模块（见 `modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 3 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
+- 认领核心路由：路径与核心在 `plugins/http/router` 中注册的路由一致，且属于插件实现的模块（见 `modules/<模块>.json` 的 `routes`）。核心在原位置注册它，保留路径、方法、中间件和注册顺序，先运行自己的处理器完成鉴权和作用域解析，再用 `plugin.WithClaim` 把结果和错误输出方式交给插件；插件用 `plugin.ClaimFrom[T]` 读取。`@ 引用` 的 3 条 `references/search` 路由即如此，`T` 为 `refapi.Scope`。
 - 新路由：放在 `/api/plugins/<插件名>/` 下，挂在 `/api` 分组上，沿用登录校验。新路由同样要在所属模块的 `modules/<模块>.json` 中登记、在 `server/openapi/paths/<模块>.yaml` 中登记操作。
 
 其他路径会让服务启动失败。插件未被选中时，核心不注册它认领的路由；路由契约测试据此检查，只由插件实现的模块（核心中只有 `api` 包）在未选中插件的构建中没有路由。

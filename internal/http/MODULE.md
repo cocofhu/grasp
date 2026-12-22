@@ -55,4 +55,4 @@ Sessions and live stream connections remain attached to their owning registries.
 
 ## Tests
 
-Run `go test ./internal/router/... ./internal/handlers/...` from the repository root.
+Run `go test ./plugins/http/router/... ./plugins/http/handlers/...` from the repository root.

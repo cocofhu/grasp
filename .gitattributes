@@ -25,8 +25,8 @@ web/src/lib/api/generated/** linguist-generated=true
 
 # HTTP and launch characterization fixtures, compared byte for byte; a failing
 # test prints the actual fixture to paste back
-internal/handlers/testdata/*_contract.json linguist-generated=true
-internal/router/testdata/*_contract.json linguist-generated=true
+plugins/http/handlers/testdata/*_contract.json linguist-generated=true
+plugins/http/router/testdata/*_contract.json linguist-generated=true
 plugins/sandbox/manager/resident/testdata/sandbox_launch_specs.json linguist-generated=true
 
 # Recorded provider transcripts and model lists

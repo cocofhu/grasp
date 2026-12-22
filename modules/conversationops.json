@@ -3,13 +3,13 @@
   "context": "会话与消息",
   "summary": "会话执行、消息回执与任务交接",
   "paths": [
-    "internal/conversationops",
-    "internal/conversationops/api",
-    "internal/conversationops/handoff",
-    "internal/conversationops/httpapi",
-    "internal/conversationops/references",
-    "internal/conversationops/selection",
-    "internal/conversationops/session"
+    "plugins/agent-loop/execution",
+    "plugins/agent-loop/execution/api",
+    "plugins/agent-loop/execution/handoff",
+    "plugins/agent-loop/execution/httpapi",
+    "plugins/agent-loop/execution/references",
+    "plugins/agent-loop/execution/selection",
+    "plugins/agent-loop/execution/session"
   ],
   "routes": [
     "/api/conversations/:id/chat",

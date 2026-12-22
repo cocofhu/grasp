@@ -33,7 +33,7 @@
     "internal/models",
     "plugins/agent/opencodecatalog",
     "internal/plugin",
-    "internal/preview/types",
+    "internal/models/preview",
     "internal/previewexpose",
     "internal/previewexpose/api",
     "internal/previewexpose/origin",

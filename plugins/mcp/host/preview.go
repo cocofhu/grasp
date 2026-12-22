@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/mcp/host/internal/previewview"
 	"github.com/cocofhu/grasp/internal/models"
-	previewapi "github.com/cocofhu/grasp/internal/preview/api"
+	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 )

@@ -3,7 +3,7 @@
   "context": "查询与引导",
   "summary": "看板、平台状态与 Token 用量查询",
   "paths": [
-    "internal/reporting"
+    "plugins/conversation/reporting"
   ],
   "routes": [
     "/api/stats"

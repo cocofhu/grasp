@@ -3,8 +3,8 @@
   "context": "Agent 与模型",
   "summary": "Codex 登录续期与运行沙箱通知",
   "paths": [
-    "internal/codexlogin",
-    "internal/codexlogin/internal/app"
+    "plugins/agent-loop/codexlogin",
+    "plugins/agent-loop/codexlogin/internal/app"
   ],
   "tables": [],
   "deps": [

@@ -6,7 +6,7 @@
     "internal/docguard/**",
     "internal/enumguard/**",
     "internal/i18nguard/**",
-    "internal/router/route_allowlist.json",
+    "plugins/http/router/route_allowlist.json",
     "server/coverage-floors.json",
     "server/scripts/cover-check-server.sh",
     ".github/workflows/**",
@@ -34,7 +34,7 @@
     "internal/enumguard/field_allowlist.json",
     "internal/i18nguard/allowlist.json",
     "internal/i18nguard/comment_allowlist.json",
-    "internal/router/route_allowlist.json"
+    "plugins/http/router/route_allowlist.json"
   ],
   "schema_snapshot": "plugins/storage/database/testdata/schema/*.golden",
   "labels": {

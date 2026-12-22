@@ -20,7 +20,7 @@ PKGS=(
   ./internal/logging
   ./internal/models/...
   ./internal/shutdown
-  ./internal/router
+  ./plugins/http/router
   ./plugins/mcp/host/...
   ./plugins/mcp/api
   ./plugins/{conversation,projects,agent-loop,artifact,reference}/tools

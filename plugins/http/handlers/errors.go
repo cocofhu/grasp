@@ -1,0 +1,189 @@
+package handlers
+
+import (
+	"errors"
+	"maps"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/apperr"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
+	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
+	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+)
+
+var (
+	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, apperr.ArtifactRecordNotFound, "artifact not found", nil)
+	errAuthenticationRequired = apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
+	errInvalidRequestBody     = apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil)
+)
+
+// A service sentinel can have different HTTP statuses at different entry points.
+// Keep the handler's status and the specific reason, including when it is wrapped.
+var serviceErrorCodes = []struct {
+	err  error
+	code apperr.Code
+}{
+	{turnqueue.ErrItemIDRequired, apperr.QueueItemIDRequired},
+	{turnqueue.ErrRemoveActive, apperr.QueueItemCannotRemove},
+	{turnqueue.ErrItemCountMismatch, apperr.QueueOrderIncomplete},
+	{turnqueue.ErrNotFound, apperr.TurnNotFound},
+	{turnqueue.ErrItemActive, apperr.QueueItemActive},
+	{artifactapi.ErrNotFound, apperr.ArtifactRecordNotFound},
+	{profile.ErrInvalidAgentName, apperr.AgentNameInvalid},
+	{profile.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
+	{profile.ErrInvalidAgent, apperr.AgentInvalid},
+	{profile.ErrInstallationImportMode, apperr.ImportModeInvalid},
+	{installationapi.ErrInstallationMissing, apperr.InstallationMissing},
+	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
+	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
+	{credentialapi.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},
+	{credentialapi.ErrCredentialType, apperr.CredentialTypeRequired},
+	{credentialapi.ErrCredentialName, apperr.CredentialNameRequired},
+	{credentialapi.ErrCredentialTarget, apperr.CredentialTargetRequired},
+	{credentialapi.ErrCredentialEnvKey, apperr.CredentialEnvKeyInvalid},
+	{credentialapi.ErrCredentialNotFound, apperr.CredentialNotFound},
+	{modelconfigapi.ErrModelConfigurationNotFound, apperr.ModelConfigurationNotFound},
+	{modelconfigapi.ErrModelConfigurationInvalid, apperr.ModelConfigRequestInvalid},
+	{modelconfigapi.ErrModelConnectionNotFound, apperr.ModelConnectionNotFound},
+	{modelconfigapi.ErrModelConnectionInvalid, apperr.ModelConnectionRequestInvalid},
+	{modelconfigapi.ErrModelBindingInvalid, apperr.ModelBindingInvalid},
+	{reporting.ErrInvalidTokenStatsWindow, apperr.StatsWindowInvalid},
+	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
+	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
+	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
+	{notificationapi.ErrSessionIDRequired, apperr.NotificationSessionRequired},
+	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
+	{onboardingapi.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
+}
+
+func knownAPIError(status int, err error) *apperr.Error {
+	var failure *apperr.Error
+	if errors.As(err, &failure) {
+		return failure
+	}
+	var prompt *prompts.Error
+	if errors.As(err, &prompt) {
+		if failure := prompt.APIError(status); failure != nil {
+			return failure
+		}
+	}
+	for _, entry := range serviceErrorCodes {
+		if errors.Is(err, entry.err) {
+			return apperr.Wrap(err, status, entry.code, entry.err.Error(), nil)
+		}
+	}
+	return nil
+}
+
+func fallbackError(status int, err error) *apperr.Error {
+	code := apperr.RequestFailed
+	switch status {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		code = apperr.RequestInvalid
+	case http.StatusUnauthorized:
+		code = apperr.AuthenticationRequired
+	case http.StatusForbidden:
+		code = apperr.AccessDenied
+	case http.StatusNotFound:
+		code = apperr.ResourceNotFound
+	case http.StatusConflict:
+		code = apperr.RequestConflict
+	case http.StatusServiceUnavailable:
+		code = apperr.APIServiceUnavailable
+	case http.StatusBadGateway, http.StatusGatewayTimeout:
+		code = apperr.UpstreamUnavailable
+	}
+	return apperr.Wrap(err, status, code, http.StatusText(status), nil)
+}
+
+func writeError(c *gin.Context, err error) {
+	writeErrorStatus(c, http.StatusInternalServerError, err)
+}
+
+func writeErrorStatus(c *gin.Context, status int, err error) {
+	failure := knownAPIError(status, err)
+	if failure == nil {
+		failure = fallbackError(status, err)
+	}
+	if failure.Status >= http.StatusInternalServerError {
+		_ = c.Error(diagnosticError(err))
+	}
+	c.JSON(failure.Status, failure.Response(requestLanguage(c)))
+}
+
+// A coded error's Error method returns its public message. Keep the wrapped
+// cause available to the request logger when it carries a separate diagnostic.
+func diagnosticError(err error) error {
+	var failure *apperr.Error
+	if errors.As(err, &failure) {
+		if cause := failure.Unwrap(); cause != nil && cause.Error() != err.Error() {
+			return errors.Join(err, cause)
+		}
+	}
+	return err
+}
+
+// Public callers can use validation and state errors. System faults and nested
+// diagnostics may identify an upstream service, file, credential or workspace.
+func safePublicError(failure *apperr.Error) bool {
+	if _, detail := failure.Params["detail"]; detail || !apperr.Registered(failure.Code) {
+		return false
+	}
+	if failure.Status < http.StatusInternalServerError {
+		return true
+	}
+	return failure.Code == apperr.ServerHalting && failure.Unwrap() == nil && len(failure.Params) == 0
+}
+
+func writePublicServiceError(c *gin.Context, status int, err error) {
+	if failure := knownAPIError(status, err); failure != nil {
+		if safePublicError(failure) {
+			c.JSON(failure.Status, failure.Response(requestLanguage(c)))
+			return
+		}
+		status = failure.Status
+	}
+	_ = c.Error(diagnosticError(err))
+	failure := fallbackError(status, err)
+	c.JSON(status, failure.Response(requestLanguage(c)))
+}
+
+func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
+	failure := knownAPIError(http.StatusBadRequest, err)
+	if failure == nil {
+		failure = fallbackError(http.StatusBadRequest, err)
+	}
+	r := failure.Response(readerLanguage)
+	frame := map[string]any{"code": r.Code, "message": r.Message}
+	if len(r.Params) > 0 {
+		frame["params"] = r.Params
+	}
+	return frame
+}
+
+// writeCodedError writes err as writeError does, with extra fields beside it.
+func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
+	if err.Status >= http.StatusInternalServerError && err.Unwrap() != nil {
+		_ = c.Error(diagnosticError(err))
+	}
+	r := err.Response(requestLanguage(c))
+	body := gin.H{"code": r.Code, "message": r.Message}
+	if len(r.Params) > 0 {
+		body["params"] = r.Params
+	}
+	maps.Copy(body, extra)
+	c.JSON(err.Status, body)
+}
+
+var errPublicCSRF = apperr.New(http.StatusForbidden, apperr.CSRF, "request failed the security check", nil)

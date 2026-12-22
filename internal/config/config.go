@@ -213,7 +213,7 @@ func (c *Config) SecretsKey() string {
 
 // BrowserConfig configures the server-side VNC preview path. Each preview
 // sandbox embeds Xvfb+Chromium+x11vnc+websockify; the platform dials that
-// sandbox over CDP/websockify (no global browser pool). See internal/browser.
+// sandbox over CDP/websockify (no global browser pool). See plugins/agent-loop/browser.
 // VNC preview is always available.
 type BrowserConfig struct {
 	// MaxTabs caps globally concurrent preview tabs (one per viewer session).

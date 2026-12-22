@@ -175,7 +175,7 @@ if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'modules/*' 'cmd/*'
     run "server: gen-configdoc -check" . go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
     run "server: gen-codingtools -check" . go run ./cmd/gen-codingtools -check
     run "server: gen-plugins -check" . go run ./cmd/gen-plugins -check
-    run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./internal/router ./internal/apperr
+    run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./internal/apperr
     # The restart suite lives behind the e2ereal tag. Exercise its local
     # contracts separately without launching the full Docker stack.
     if touched 'server/e2e/*'; then

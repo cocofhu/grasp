@@ -87,7 +87,7 @@ COPY kernel/ ./kernel/
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=feature-selection /src/internal/serverschema/tables_gen.go ./internal/serverschema/tables_gen.go
-COPY --from=feature-selection /src/internal/router/mounts_gen.go ./internal/router/mounts_gen.go
+COPY --from=feature-selection /src/plugins/http/router/mounts_gen.go ./plugins/http/router/mounts_gen.go
 COPY --from=feature-selection /src/plugins/agent/api/grants/tools_gen.go ./plugins/agent/api/grants/tools_gen.go
 COPY --from=feature-selection /src/cmd/grasp/ ./cmd/grasp/
 COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go

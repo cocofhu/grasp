@@ -22,7 +22,7 @@ Agent Studio 的版本历史只记录 `workspace/`。向导切换语言时会更
 
 ```sh
 go test ./internal/prompts -run '^TestTranslationsTrackChineseSource$' -update
-go test ./internal/conversationops/session -run '^TestAssistantContextTextMatchesGolden$' -update
+go test ./plugins/agent-loop/execution/session -run '^TestAssistantContextTextMatchesGolden$' -update
 go test ./plugins/mcp/host -run '^TestHistoryToolsMatchGolden$' -update
 go test ./plugins/mcp/host -run '^TestToolSchemasMatchGolden$' -update-tools
 ```
