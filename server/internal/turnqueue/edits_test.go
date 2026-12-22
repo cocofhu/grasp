@@ -18,7 +18,12 @@ import (
 )
 
 func TestForwardEdit(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) { checkForwardEdit(t, databasetest.TemporarySQLite(t)) })
+	testQueueStores(t, checkForwardEdit)
+}
+
+func testQueueStores(t *testing.T, check func(*testing.T, *gorm.DB)) {
+	t.Helper()
+	t.Run("sqlite", func(t *testing.T) { check(t, databasetest.TemporarySQLite(t)) })
 	for driver, dsn := range map[config.DatabaseDriver]func(*testing.T) string{
 		config.DatabaseDriverMySQL:    databasetest.MySQLDSN,
 		config.DatabaseDriverPostgres: databasetest.PostgresDSN,
@@ -29,7 +34,7 @@ func TestForwardEdit(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = database.Close(db) })
-			checkForwardEdit(t, db)
+			check(t, db)
 		})
 	}
 }
@@ -59,19 +64,23 @@ func checkForwardEdit(t *testing.T, db *gorm.DB) {
 			waitFor(t, func() bool { _, ok := queue.Active(); return ok })
 		}
 	}
-	if _, err := peer.ForwardEdit(t.Context(), "session", EditReorder, []string{"two", "one"}); err != nil {
+	idle := ""
+	if _, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"one"}, &idle); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("inline steer followed a new activation: %v", err)
+	}
+	if _, err := peer.ForwardEdit(t.Context(), "session", EditReorder, []string{"two", "one"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if saved, err := peer.ReadQueue(t.Context(), "session", false); err != nil || len(saved) != 3 || saved[1].ID != "two" {
 		t.Fatalf("order %v: %v", saved, err)
 	}
-	if _, err := peer.ForwardEdit(t.Context(), "session", EditRemove, []string{"two"}); err != nil {
+	if _, err := peer.ForwardEdit(t.Context(), "session", EditRemove, []string{"two"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"active"}); !errors.Is(err, ErrItemActive) {
+	if _, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"active"}, nil); !errors.Is(err, ErrItemActive) {
 		t.Fatal(err)
 	}
-	if _, err := peer.ForwardEdit(t.Context(), "session", EditRemove, []string{"active"}); !errors.Is(err, ErrRemoveActive) {
+	if _, err := peer.ForwardEdit(t.Context(), "session", EditRemove, []string{"active"}, nil); !errors.Is(err, ErrRemoveActive) {
 		t.Fatal(err)
 	}
 	saved, err := peer.ReadQueue(t.Context(), "session", true)
@@ -126,7 +135,7 @@ func TestEditCannotFollowWorkerToAnotherTurn(t *testing.T) {
 	if err := queue.reorder(t.Context(), []string{"c"}, active); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal(err)
 	}
-	if _, err := queue.steer(t.Context(), "c", active); !errors.Is(err, ErrQueueReplaced) {
+	if _, err := queue.Steer(t.Context(), "c", editGuard[*testItem](active).check); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal(err)
 	}
 	if queue.CancelRequested() || queue.Snapshot().Waiting != 1 {
@@ -137,7 +146,7 @@ func TestEditCannotFollowWorkerToAnotherTurn(t *testing.T) {
 func TestForwardEditRequiresAnActiveClaim(t *testing.T) {
 	store := NewPendingStore(databasetest.TemporarySQLite(t))
 	edit := func(ctx context.Context, ids ...string) error {
-		_, err := store.ForwardEdit(ctx, "chat", EditRemove, ids)
+		_, err := store.ForwardEdit(ctx, "chat", EditRemove, ids, nil)
 		return err
 	}
 	if err := edit(t.Context()); !errors.Is(err, ErrItemIDRequired) {
@@ -146,7 +155,7 @@ func TestForwardEditRequiresAnActiveClaim(t *testing.T) {
 	if err := edit(t.Context(), "unknown"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
-	if _, err := store.ForwardEdit(t.Context(), "chat", EditReorder, nil); err != nil {
+	if _, err := store.ForwardEdit(t.Context(), "chat", EditReorder, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	row := PendingTurn{ID: "queued", Payload: []byte("{}")}
@@ -190,7 +199,7 @@ func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 		t.Error("started expired edit")
 		return SteerOutcomeJoined, nil
 	}}, stale)
-	_, err := peer.ForwardEdit(t.Context(), "chat", EditReorder, []string{"waiter"})
+	_, err := peer.ForwardEdit(t.Context(), "chat", EditReorder, []string{"waiter"}, nil)
 	if !errors.Is(err, errEditExpired) {
 		t.Fatalf("offline owner: %v", err)
 	}
@@ -205,7 +214,7 @@ func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := peer.ForwardEdit(ctx, "chat", EditSteer, []string{"waiter"})
+		_, err := peer.ForwardEdit(ctx, "chat", EditSteer, []string{"waiter"}, nil)
 		done <- err
 	}()
 	waitFor(t, func() bool { return check(1) })
@@ -301,7 +310,7 @@ func checkShutdownDuringSteer(t *testing.T, result SteerResult) {
 	waitFor(t, func() bool { return queue.Snapshot().Waiting == 1 })
 	response := make(chan error, 1)
 	go func() {
-		out, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"waiter"})
+		out, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"waiter"}, nil)
 		if result == SteerJoined && out != SteerOutcomeJoined {
 			err = errors.New("lost acknowledgement")
 		}

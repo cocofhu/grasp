@@ -41,14 +41,15 @@ func (r *Runtime[C]) admitPrepared(id string, turn *Turn) (int, error) {
 	if !queue.Ready() || turn.Admission == nil {
 		return queue.Enqueue(turn, turn.checkAdmissionOrder)
 	}
-	n, remote, err := r.pending.ForwardAdmission(context.Background(), id, turn, func() ([]byte, error) {
+	ack, remote, err := r.pending.ForwardAdmission(context.Background(), id, turn, func() ([]byte, error) {
 		return json.Marshal(forwardedInput{Turn: turn, Binding: *turn.Admission, InlineSteer: turn.InlineSteer})
 	})
 	if errors.Is(err, turnqueue.ErrQueueReplaced) {
 		return 0, recoveringTurn()
 	}
 	if remote || err != nil {
-		return n, err
+		turn.AdmissionClaim = ack.Claim
+		return ack.Waiting, err
 	}
 	return queue.Enqueue(turn, turn.checkAdmissionOrder)
 }

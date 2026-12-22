@@ -14,17 +14,24 @@ func (p *PendingStore) ForwardCancel(ctx context.Context, key, head, claim strin
 	return err
 }
 
+// ForwardedAdmission identifies the activation that accepted the input.
+// A follow-up inline steer must address that same activation.
+type ForwardedAdmission struct {
+	Waiting int
+	Claim   string
+}
+
 // ForwardAdmission sends an immutable payload reference, never user text or
 // attachment bytes in the edit table. Only the owner writes the FIFO and receipt.
-func (p *PendingStore) ForwardAdmission(ctx context.Context, key string, input KeyedInput, encode func() ([]byte, error)) (int, bool, error) {
+func (p *PendingStore) ForwardAdmission(ctx context.Context, key string, input KeyedInput, encode func() ([]byte, error)) (ForwardedAdmission, bool, error) {
 	requestID, digest := input.ReceiptKey()
 	if requestID == "" || digest == "" {
-		return 0, false, ErrQueueReplaced
+		return ForwardedAdmission{}, false, ErrQueueReplaced
 	}
 	for range 2 {
 		queue, err := p.ReadQueue(ctx, key, false)
 		if err != nil || len(queue) == 0 || !queue[0].Started {
-			return 0, false, err
+			return ForwardedAdmission{}, false, err
 		}
 		head := queue[0].ID
 		claim, err := p.activeClaim(ctx, key, head)
@@ -32,20 +39,21 @@ func (p *PendingStore) ForwardAdmission(ctx context.Context, key string, input K
 			continue
 		}
 		if err != nil {
-			return 0, true, err
+			return ForwardedAdmission{}, true, err
 		}
 		err = p.sendAdmission(ctx, key, head, claim, encode)
 		if errors.Is(err, ErrQueueReplaced) && p.canReroute(ctx, key, head, claim, requestID, digest) {
 			continue
 		}
+		ack := ForwardedAdmission{Waiting: len(queue), Claim: claim}
 		if err == nil {
 			if latest, readErr := p.ReadQueue(ctx, key, false); readErr == nil {
-				return pendingCount(latest), true, nil
+				ack.Waiting = pendingCount(latest)
 			}
 		}
-		return len(queue), true, err
+		return ack, true, err
 	}
-	return 0, true, ErrQueueReplaced
+	return ForwardedAdmission{}, true, ErrQueueReplaced
 }
 
 // The original receipt and chat version fence a concurrent late commit.

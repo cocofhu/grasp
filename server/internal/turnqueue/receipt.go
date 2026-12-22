@@ -2,11 +2,13 @@ package turnqueue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
@@ -108,8 +110,9 @@ func commitSteerDecision(tx *gorm.DB, id, requestID, turnID string, outcome Stee
 		return entry.Error
 	}
 	saved, err := NewPendingStore(tx).steerReceipt(tx.Statement.Context, id, requestID, turnID)
-	preserveEarlier := outcome == SteerOutcomeNext && (saved == SteerOutcomeQueued || saved == SteerOutcomeJoined)
-	if err == nil && (saved == outcome || preserveEarlier) {
+	// A user may explicitly steer an earlier waiter into a later turn.
+	// Its original submission result survives both joining and activation.
+	if err == nil && (saved == SteerOutcomeQueued || saved == SteerOutcomeNext || saved == SteerOutcomeJoined) {
 		return nil
 	}
 	return errors.Join(err, ErrPendingSave)
@@ -132,7 +135,9 @@ func (p *PendingStore) SettleSteer(ctx context.Context, sessionID, requestID, tu
 	if errors.Is(err, ErrSteerUnconfirmed) {
 		return p.WaitSteerReceipt(ctx, sessionID, requestID, turnID)
 	}
-	if err == nil {
+	if errors.Is(err, ErrQueueReplaced) {
+		out, err = p.settleAfterReplacement(ctx, sessionID, requestID, turnID, err)
+	} else if err == nil {
 		err = p.SaveSteerReceipt(context.WithoutCancel(ctx), sessionID, requestID, turnID, out)
 	}
 	if err != nil {
@@ -145,6 +150,54 @@ func (p *PendingStore) SettleSteer(ctx context.Context, sessionID, requestID, tu
 		}
 	}
 	return out, err
+}
+
+// Losing the addressed activation retires only the edit. Lock the input
+// before its receipt, in the same order as activation and withdrawal.
+func (p *PendingStore) settleAfterReplacement(ctx context.Context, sessionID, requestID, turnID string, cause error) (SteerOutcome, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	var out SteerOutcome
+	err := p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockQueueEdit(tx, sessionID, nil); err != nil {
+			return err
+		}
+		lock := clause.Locking{Strength: "UPDATE"}
+		var item turnqueueschema.ChatPendingTurn
+		found := tx.Clauses(lock).Select("started", "payload").
+			Where("session_id = ? AND id = ?", sessionID, turnID).Limit(1).Find(&item)
+		if found.Error != nil {
+			return found.Error
+		}
+		saved, err := NewPendingStore(tx.Clauses(lock)).steerReceipt(ctx, sessionID, requestID, turnID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil || saved != SteerOutcomeUnset || found.RowsAffected == 0 {
+			out = saved
+			return err
+		}
+		// A concurrent delivery intent is not an executable waiter.
+		var marker struct{ SteerTargetID string }
+		if err := json.Unmarshal(item.Payload, &marker); err != nil {
+			return err
+		}
+		if marker.SteerTargetID != "" {
+			return nil
+		}
+		out = SteerOutcomeQueued
+		if item.Started {
+			out = SteerOutcomeNext
+		}
+		return requireRows(updateSteerReceipt(tx, sessionID, requestID, turnID, out), 1)
+	})
+	if err != nil {
+		return SteerOutcomeUnset, receiptUnavailable(err)
+	}
+	if out == SteerOutcomeUnset {
+		return out, cause
+	}
+	return out, nil
 }
 
 // SaveSteerReceipt completes the existing admission. A lost write response

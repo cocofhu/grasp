@@ -174,12 +174,17 @@ func (s *Service) findQueue(id string) *turnqueue.Session[*conversationTurn] {
 // user message ID used by the queue and saved history.
 func (s *Service) QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error) {
 	ack, _, err := s.admitTurn(id, user, input)
-	return ack, err
+	return ack.TurnWaiting, err
+}
+
+type turnAdmission struct {
+	conversationopsapi.TurnWaiting
+	claim string
 }
 
 // Only the controller that created the receipt may offer this input to the
 // agent. A replay can arrive on another controller while delivery is pending.
-func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput) (ack conversationopsapi.TurnWaiting, replay bool, err error) {
+func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput) (ack turnAdmission, replay bool, err error) {
 	row, err := s.requireWritable(id, user)
 	if err != nil {
 		return ack, false, err
@@ -200,14 +205,16 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		return ack, false, err
 	}
 	if original != "" {
-		return conversationopsapi.TurnWaiting{UserMsgID: original}, true, nil
+		ack.UserMsgID = original
+		return ack, true, nil
 	}
 	defer release()
 	waiting, err := s.sendConversationTurn(row, turn, input.References)
 	if err != nil {
 		return ack, false, err
 	}
-	return conversationopsapi.TurnWaiting{Waiting: waiting, UserMsgID: turn.ID}, turn.ReceiptReplay, nil
+	ack.Waiting, ack.UserMsgID, ack.claim = waiting, turn.ID, turn.AdmissionClaim
+	return ack, turn.ReceiptReplay, nil
 }
 
 // LockWorkspaceAdmission serializes both direct prompts and handoffs with
@@ -291,7 +298,7 @@ func (s *Service) Cancel(id, user string) error {
 // agent supports that, otherwise the running turn is interrupted and this one
 // runs next.
 func (s *Service) SteerQueued(ctx context.Context, id, user, turnID string) (turnqueue.SteerOutcome, error) {
-	return s.queueActions().Steer(ctx, id, user, turnID)
+	return s.queueActions().Steer(ctx, id, user, turnID, nil)
 }
 
 // RemoveQueued drops one pending turn.

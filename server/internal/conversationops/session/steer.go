@@ -22,7 +22,7 @@ func (s *Service) SubmitSteer(ctx context.Context, id, user string, input conver
 	if replay {
 		return pending.WaitSteerReceipt(ctx, id, input.ClientMessageID, ack.UserMsgID)
 	}
-	result, err := s.SteerQueued(ctx, id, user, ack.UserMsgID)
+	result, err := s.queueActions().Steer(ctx, id, user, ack.UserMsgID, &ack.claim)
 	return pending.SettleSteer(ctx, id, input.ClientMessageID, ack.UserMsgID, result, err)
 }
 

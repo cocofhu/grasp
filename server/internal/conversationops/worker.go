@@ -25,6 +25,8 @@ type Turn struct {
 	// Admission identifies the session version seen by the original sender.
 	Admission      *AdmissionBinding           `json:"-"`
 	CheckAdmission func(context.Context) error `json:"-"`
+	// The inline delivery attempt ends with the activation that admitted it.
+	AdmissionClaim string `json:"-"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:",omitempty"`
 	// Another controller admitted this request while this one was preparing.
@@ -86,9 +88,12 @@ func (q *Turn) joinsRunningTurn() bool {
 
 // Check the proposed promotion under the enqueue lock, before either the
 // pending item or its receipt can commit. A rejected steer must never run.
-func (q *Turn) checkAdmissionOrder(_ *Turn, _ bool, pending []*Turn) error {
+func (q *Turn) checkAdmissionOrder(active *Turn, hasActive bool, pending []*Turn) error {
 	if !q.InlineSteer {
 		return nil
+	}
+	if hasActive {
+		q.AdmissionClaim = active.Claim
 	}
 	return validateTurnOrder(append([]*Turn{q}, pending...))
 }

@@ -155,3 +155,22 @@ func TestReceiptIsAtomicWithQueue(t *testing.T) {
 		t.Fatalf("returned absence for unknown state: %v", e)
 	}
 }
+
+func TestInlineSteerRequiresTheOriginalActivation(t *testing.T) {
+	active := &Turn{ID: "same-turn", Claim: "original"}
+	input := &Turn{InlineSteer: true}
+	if err := input.checkAdmissionOrder(active, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	guard := steerGuard(&input.AdmissionClaim)
+	if guard == nil || guard(active, true) != nil {
+		t.Fatal("inline input lost its original activation")
+	}
+	recovered := &Turn{ID: active.ID, Claim: "new"}
+	if err := guard(recovered, true); !errors.Is(err, turnqueue.ErrQueueReplaced) {
+		t.Fatalf("retired steer followed a takeover: %v", err)
+	}
+	if steerGuard(nil) != nil {
+		t.Fatal("a standalone queue action inherited a steer claim")
+	}
+}

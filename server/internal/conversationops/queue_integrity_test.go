@@ -94,3 +94,91 @@ func TestActivationWithMissingClaimCannotBeTakenOver(t *testing.T) {
 		}
 	}
 }
+
+// Pause after one has retired and before the pump starts two. An inline
+// input admitted here has no delivery target. A later standalone request
+// may still offer the waiting item to two without changing its receipt.
+func TestInlineSteerBetweenActivations(t *testing.T) {
+	store := admissionStore(t)
+	defer store.StopEdits()
+	transition, advance := make(chan struct{}), make(chan struct{})
+	finishFirst, finishSecond := make(chan struct{}), make(chan struct{})
+	resume := sync.OnceFunc(func() { close(advance) })
+	defer resume()
+	finish := sync.OnceFunc(func() { close(finishSecond) })
+	defer finish()
+	release := sync.OnceFunc(func() { close(finishFirst) })
+	defer release()
+	pause := sync.OnceFunc(func() { close(transition); <-advance })
+	var deliveries int
+	q, _ := NewQueue("session", lang.EN, store, QueueHooks{
+		Publish: func(event string, _ map[string]any) {
+			if event == turnqueue.EventTurnDone {
+				pause()
+			}
+		},
+		Execute: func(_ context.Context, turn *Turn) (bool, error) {
+			switch turn.ID {
+			case "one":
+				<-finishFirst
+			case "two":
+				<-finishSecond
+			default:
+				t.Errorf("joined input executed again: %s", turn.ID)
+			}
+			return false, nil
+		},
+		SteerTarget: func() (uint, bool) { return 1, true },
+		Steer: func(_ context.Context, _ uint, target string, item *Turn, claim func() bool) turnqueue.SteerResult {
+			deliveries++
+			if target != "two" || item.ID != "three" || !claim() {
+				t.Error("unexpected delivery")
+			}
+			return turnqueue.SteerJoined
+		},
+	})
+	enqueue := func(turn *Turn) {
+		t.Helper()
+		if _, err := q.Enqueue(turn, turn.checkAdmissionOrder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enqueue(&Turn{ID: "one", Claim: "first"})
+	enqueue(&Turn{ID: "two", Claim: "second"})
+	release()
+	sandboxtest.WaitFor(t, "between turns", func() bool {
+		select {
+		case <-transition:
+			return true
+		default:
+			return false
+		}
+	})
+	item := &Turn{ID: "three", Claim: "third", ClientMessageID: "request", RequestDigest: "digest", InlineSteer: true}
+	enqueue(item)
+	resume()
+	sandboxtest.WaitFor(t, "second turn active", func() bool { active, ok := q.Active(); return ok && active.ID == "two" })
+	actions := QueueActions{
+		RequireOwner: func(string, string) error { return nil },
+		Lookup:       func(string) *admissionQueue { return q },
+		Pending:      store,
+	}
+	ctx := t.Context()
+	got, err := actions.Steer(ctx, "session", "owner", item.ID, &item.AdmissionClaim)
+	got, err = store.SettleSteer(ctx, "session", item.ClientMessageID, item.ID, got, err)
+	if err != nil || got != turnqueue.SteerOutcomeQueued || deliveries != 0 || q.CancelRequested() {
+		t.Fatalf("inline steer: got=%q err=%v deliveries=%d", got, err, deliveries)
+	}
+	got, err = actions.Steer(ctx, "session", "owner", item.ID, nil)
+	if err != nil || got != turnqueue.SteerOutcomeJoined || deliveries != 1 {
+		t.Fatalf("standalone steer: got=%q err=%v deliveries=%d", got, err, deliveries)
+	}
+	finish()
+	sandboxtest.WaitFor(t, "worker drained", q.Idle)
+	if rows, err := store.ReadQueue(ctx, "session", false); err != nil || len(rows) != 0 {
+		t.Fatalf("joined input still persisted: %+v %v", rows, err)
+	}
+	if saved, err := store.WaitSteerReceipt(ctx, "session", item.ClientMessageID, item.ID); err != nil || saved != turnqueue.SteerOutcomeQueued {
+		t.Fatalf("standalone action replaced the inline receipt: %q %v", saved, err)
+	}
+}

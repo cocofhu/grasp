@@ -27,13 +27,15 @@ func (q QueueActions) Cancel(id, user string) error {
 
 // A subscription may have created an empty local queue. Only a worker with
 // live items can edit them directly. Otherwise address the durable activation.
-func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueue.EditAction, ids []string) (turnqueue.SteerOutcome, error) {
+func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueue.EditAction, ids []string, claim *string) (turnqueue.SteerOutcome, error) {
 	if err := q.RequireOwner(id, user); err != nil {
 		return turnqueue.SteerOutcomeUnset, err
 	}
 	var out turnqueue.SteerOutcome
 	var err error
-	if queue := q.Lookup(id); queue != nil && !queue.Ready() {
+	queue := q.Lookup(id)
+	forward := queue == nil || queue.Ready()
+	if !forward {
 		switch action {
 		case turnqueue.EditRemove:
 			// Preserve the live queue's conflict response for a repeated removal.
@@ -41,13 +43,12 @@ func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueu
 		case turnqueue.EditReorder:
 			err = queue.Reorder(ids)
 		case turnqueue.EditSteer:
-			out, err = queue.Steer(ctx, ids[0])
-			if errors.Is(err, turnqueue.ErrNotFound) {
-				out, err = q.Pending.ForwardEdit(ctx, id, action, ids)
-			}
+			out, err = queue.Steer(ctx, ids[0], steerGuard(claim))
+			forward = errors.Is(err, turnqueue.ErrNotFound)
 		}
-	} else {
-		out, err = q.Pending.ForwardEdit(ctx, id, action, ids)
+	}
+	if forward {
+		out, err = q.Pending.ForwardEdit(ctx, id, action, ids, claim)
 	}
 	switch {
 	case errors.Is(err, turnqueue.ErrSteerUnconfirmed):
@@ -57,23 +58,39 @@ func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueu
 	case errors.Is(err, turnqueue.ErrNotFound) && action != turnqueue.EditReorder:
 		return turnqueue.SteerOutcomeUnset, queuedTurnNotFound()
 	case errors.Is(err, turnqueue.ErrQueueReplaced), errors.Is(err, turnqueue.ErrItemCountMismatch):
-		return turnqueue.SteerOutcomeUnset, apperr.New(http.StatusConflict, apperr.RequestConflict, "queue edit could not be confirmed", nil)
+		return turnqueue.SteerOutcomeUnset, apperr.Wrap(err, http.StatusConflict, apperr.RequestConflict, "queue edit could not be confirmed", nil)
 	}
 	return out, err
 }
 
 func (q QueueActions) Reorder(id, user string, ids []string) error {
-	_, err := q.edit(context.Background(), id, user, turnqueue.EditReorder, ids)
+	_, err := q.edit(context.Background(), id, user, turnqueue.EditReorder, ids, nil)
 	return err
 }
 
 func (q QueueActions) Remove(id, user, turnID string) error {
-	_, err := q.edit(context.Background(), id, user, turnqueue.EditRemove, []string{turnID})
+	_, err := q.edit(context.Background(), id, user, turnqueue.EditRemove, []string{turnID}, nil)
 	return err
 }
 
-func (q QueueActions) Steer(ctx context.Context, id, user, turnID string) (turnqueue.SteerOutcome, error) {
-	return q.edit(ctx, id, user, turnqueue.EditSteer, []string{turnID})
+func (q QueueActions) Steer(ctx context.Context, id, user, turnID string, claim *string) (turnqueue.SteerOutcome, error) {
+	return q.edit(ctx, id, user, turnqueue.EditSteer, []string{turnID}, claim)
+}
+
+// Only a standalone action can choose the current activation. An empty
+// admission claim means there was no active turn when the input arrived.
+func steerGuard(claim *string) func(*Turn, bool) error {
+	if claim == nil {
+		return nil
+	}
+	expected := *claim
+	hadActive := expected != ""
+	return func(active *Turn, present bool) error {
+		if present != hadActive || present && active.Claim != expected {
+			return turnqueue.ErrQueueReplaced
+		}
+		return nil
+	}
 }
 
 func queuedTurnNotFound() error {

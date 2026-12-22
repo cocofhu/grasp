@@ -118,7 +118,7 @@ func (s *Session[T]) applyEdit(ctx context.Context, p *PendingStore, edit turnqu
 	case EditReorder:
 		return SteerOutcomeUnset, s.reorder(ctx, edit.ItemIDs, guard)
 	case EditSteer:
-		return s.steer(ctx, edit.ItemIDs[0], guard)
+		return s.steer(ctx, edit.ItemIDs[0], guard.check)
 	}
 	return SteerOutcomeUnset, errEditUnknown
 }

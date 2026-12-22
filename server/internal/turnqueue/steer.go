@@ -57,11 +57,12 @@ var ErrItemActive = errors.New("item is already running")
 // of its own while it is being delivered into the current one. A caller
 // disconnect must not hand an unacknowledged delivery back to the queue.
 // The owner poller calls steer directly with its own shutdown context.
-func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error) {
-	return s.steer(context.WithoutCancel(ctx), id, nil)
+// An optional guard rechecks the addressed activation under the gate.
+func (s *Session[T]) Steer(ctx context.Context, id string, guard func(T, bool) error) (SteerOutcome, error) {
+	return s.steer(context.WithoutCancel(ctx), id, guard)
 }
 
-func (s *Session[T]) steer(ctx context.Context, id string, guard editGuard[T]) (SteerOutcome, error) {
+func (s *Session[T]) steer(ctx context.Context, id string, guard func(T, bool) error) (SteerOutcome, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return SteerOutcomeUnset, ErrItemIDRequired
@@ -113,16 +114,18 @@ func (s *Session[T]) clearSteerPending(id string) *sessionFrame {
 
 // steerGated is Steer under the transition gate. The frame, when set, is
 // published once the gate is released.
-func (s *Session[T]) steerGated(ctx context.Context, id string, guard editGuard[T]) (SteerOutcome, *sessionFrame, error) {
+func (s *Session[T]) steerGated(ctx context.Context, id string, guard func(T, bool) error) (SteerOutcome, *sessionFrame, error) {
 	if err := s.transitionMu.lockContext(ctx); err != nil {
 		return SteerOutcomeUnset, nil, err
 	}
 	defer s.transitionMu.Unlock()
 
 	s.mu.Lock()
-	if err := guard.check(s.active, s.hasActive); err != nil {
-		s.mu.Unlock()
-		return SteerOutcomeUnset, nil, err
+	if guard != nil {
+		if err := guard(s.active, s.hasActive); err != nil {
+			s.mu.Unlock()
+			return SteerOutcomeUnset, nil, err
+		}
 	}
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()

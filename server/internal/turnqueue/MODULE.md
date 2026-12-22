@@ -24,6 +24,13 @@ The bridge steer ID identifies the target operation and queued input. A matching
 
 An inline steer retains its delivery mode across restart. When the pump starts that input as a standalone turn, the activation transaction also records `next` in its existing receipt. Only an empty outcome for the same session, request and turn can change. A late edit can read that result even after the queue drains. Withdrawal alone leaves the receipt unconfirmed.
 
+An inline steer addresses the activation that admitted the message. If
+the activation changes, settle the original submission under the queue
+edit lock. Read the durable input before the receipt. A waiting input
+can return `queued`, a started one can return `next`, and a withdrawn
+input with no prior decision stays unconfirmed. Never forward a late
+steer to a different activation.
+
 For an inline steer accepted by the running agent, the queue writer saves the decision in the same transaction that removes the waiter. The next queue edit carries the same decision if the transaction fails. The submitter also checks or saves the outcome independently of the HTTP connection. A duplicate waits briefly for the original result. An unresolved input still in the queue returns a retryable error. If recovery has retired the input without a confirmed outcome, the caller gets `steer_delivery_unknown` and the server never repeats the delivery.
 
 ## Owned tables

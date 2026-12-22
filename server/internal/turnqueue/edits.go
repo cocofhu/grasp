@@ -29,7 +29,8 @@ const editWindow = 3 * time.Second
 
 // ForwardEdit addresses the observed worker. A replacement must never inherit
 // an instruction to interrupt the previous worker or reorder its waiters.
-func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditAction, ids []string) (SteerOutcome, error) {
+// An inline steer supplies the original admission claim for this check.
+func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditAction, ids []string, expectedClaim *string) (SteerOutcome, error) {
 	queue, err := p.ReadQueue(ctx, key, false)
 	if err != nil {
 		return SteerOutcomeUnset, err
@@ -46,6 +47,9 @@ func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditA
 	claim, err := p.activeClaim(ctx, key, queue[0].ID)
 	if err != nil {
 		return SteerOutcomeUnset, err
+	}
+	if expectedClaim != nil && claim != *expectedClaim {
+		return SteerOutcomeUnset, ErrQueueReplaced
 	}
 	return p.sendEdit(ctx, key, queue[0].ID, claim, action, ids)
 }

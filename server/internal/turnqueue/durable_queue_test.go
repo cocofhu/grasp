@@ -43,7 +43,7 @@ func TestSessionKeepsQueueWhenDurableTransitionFails(t *testing.T) {
 	if err := s.Remove("first"); !errors.Is(err, writeErr) {
 		t.Fatalf("remove error: %v", err)
 	}
-	if _, err := s.Steer(t.Context(), "second"); !errors.Is(err, writeErr) {
+	if _, err := s.Steer(t.Context(), "second", nil); !errors.Is(err, writeErr) {
 		t.Fatalf("steer reorder error: %v", err)
 	}
 	if err := s.CancelChecked(true); !errors.Is(err, writeErr) {

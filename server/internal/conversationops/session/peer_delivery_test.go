@@ -159,6 +159,88 @@ func checkPeerSteerAfterAdmission(t *testing.T, withdraw bool) {
 	}
 }
 
+// The inline input is already durable when the original worker retires.
+// Neither a late admission reply nor a late edit may interrupt its successor.
+func TestPeerSteerAcrossActivations(t *testing.T) {
+	t.Run("after claim lookup", func(t *testing.T) { checkPeerSteerAcrossActivations(t, false) })
+	t.Run("before claim lookup", func(t *testing.T) { checkPeerSteerAcrossActivations(t, true) })
+}
+
+func checkPeerSteerAcrossActivations(t *testing.T, delayAdmission bool) {
+	t.Helper()
+	chat := newRestoreChat(true)
+	finish := sync.OnceFunc(func() { close(chat.release) })
+	defer finish()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	held, release := make(chan struct{}), make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	defer resume()
+	pause := sync.OnceFunc(func() { close(held); <-release })
+	var err error
+	if delayAdmission {
+		err = owner.db.Callback().Query().After("gorm:query").Register("test:delay_append_reply", func(tx *gorm.DB) {
+			if edit, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit); ok && edit.Done && edit.ErrorCode == "" {
+				pause()
+			}
+		})
+	} else {
+		err = owner.db.Callback().Create().Before("gorm:begin_transaction").Register("test:delay_steer", func(tx *gorm.DB) {
+			if edit, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit); ok && edit.Action == int(turnqueue.EditSteer) {
+				pause()
+			}
+		})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"one", "two"} {
+		if _, err := owner.SendWithReferences(id, "alice", text, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, "first prompt", func() bool { return len(chat.seen()) == 1 })
+	input := conversationopsapi.TurnInput{ClientMessageID: "04035e27-66c2-4aef-b050-718f39711c81", Text: "three", Steer: true}
+	type response struct {
+		out turnqueue.SteerOutcome
+		err error
+	}
+	done := make(chan response, 1)
+	go func() {
+		out, err := peer.SubmitSteer(t.Context(), id, "alice", input)
+		done <- response{out, err}
+	}()
+	select {
+	case <-held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("inline input not admitted")
+	}
+	chat.release <- struct{}{}
+	waitFor(t, "second prompt", func() bool { return len(chat.seen()) == 2 })
+	resume()
+	var got response
+	select {
+	case got = <-done:
+	case <-time.After(6 * time.Second):
+		t.Fatal("steer did not settle")
+	}
+	queue := owner.findQueue(id)
+	view := queue.View()
+	receipt, err := peer.MessageReceipt(t.Context(), id, "alice", input.ClientMessageID)
+	if err != nil || receipt.State != conversationopsapi.ReceiptAccepted || queue.CancelRequested() ||
+		len(view.Pending) != 1 || view.Pending[0].ID != receipt.UserMsgID {
+		t.Errorf("receipt=%+v err=%v prompts=%v waiting=%v", receipt, err, chat.seen(), view.Pending)
+	}
+	finish()
+	waitFor(t, "owner drained", queue.Idle)
+	retry, err := peer.SubmitSteer(t.Context(), id, "alice", input)
+	if got.err != nil || got.out != turnqueue.SteerOutcomeQueued || err != nil || retry != got.out ||
+		!slices.Equal(chat.seen(), []string{"one", "two", "three"}) {
+		t.Fatalf("steer=%q err=%v retry=%q err=%v prompts=%v", got.out, got.err, retry, err, chat.seen())
+	}
+}
+
 func TestPeerAdmissionLosesReceiptRace(t *testing.T) {
 	for _, text := range []string{"original", "different"} {
 		t.Run(text, func(t *testing.T) {

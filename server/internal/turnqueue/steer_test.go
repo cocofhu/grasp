@@ -41,7 +41,7 @@ func TestSteerJoinsActiveTurn(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
 	s, cancels, offered := steerSession(t, h, SteerJoined)
-	out, err := s.Steer(context.Background(), "c")
+	out, err := s.Steer(context.Background(), "c", nil)
 	if err != nil || out != SteerOutcomeJoined {
 		t.Fatalf("steer = %q %v", out, err)
 	}
@@ -69,7 +69,7 @@ func TestSteerRejectedInterruptsAndRunsNext(t *testing.T) {
 	h.hold("a")
 	h.hold("d")
 	s, cancels, _ := steerSession(t, h, SteerRejected)
-	out, err := s.Steer(context.Background(), "d")
+	out, err := s.Steer(context.Background(), "d", nil)
 	if err != nil || out != SteerOutcomeNext || cancels.Load() != 1 {
 		t.Fatalf("steer = %q %v cancels=%d", out, err, cancels.Load())
 	}
@@ -88,7 +88,7 @@ func TestSteerAfterTurnEndedDoesNotInterrupt(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
 	s, cancels, _ := steerSession(t, h, SteerDeferred)
-	out, err := s.Steer(context.Background(), "d")
+	out, err := s.Steer(context.Background(), "d", nil)
 	if err != nil || out != SteerOutcomeNext || cancels.Load() != 0 || s.CancelRequested() {
 		t.Fatalf("steer = %q %v cancels=%d", out, err, cancels.Load())
 	}
@@ -114,7 +114,7 @@ func TestSteerWithoutRuntimeHookInterrupts(t *testing.T) {
 	_, _ = s.Enqueue(&testItem{id: "a"}, nil)
 	waitFor(t, func() bool { return s.Snapshot().Busy })
 	_, _ = s.Enqueue(&testItem{id: "b"}, nil)
-	if out, err := s.Steer(context.Background(), "b"); err != nil || out != SteerOutcomeNext || cancels.Load() != 1 {
+	if out, err := s.Steer(context.Background(), "b", nil); err != nil || out != SteerOutcomeNext || cancels.Load() != 1 {
 		t.Fatalf("steer = %q %v cancels=%d", out, err, cancels.Load())
 	}
 	h.waitIdle(t)
@@ -124,13 +124,13 @@ func TestSteerErrors(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
 	s, _, _ := steerSession(t, h, SteerJoined)
-	if _, err := s.Steer(context.Background(), " "); err == nil {
+	if _, err := s.Steer(context.Background(), " ", nil); err == nil {
 		t.Fatal("empty id")
 	}
-	if _, err := s.Steer(context.Background(), "a"); !errors.Is(err, ErrItemActive) {
+	if _, err := s.Steer(context.Background(), "a", nil); !errors.Is(err, ErrItemActive) {
 		t.Fatalf("active item: %v", err)
 	}
-	if _, err := s.Steer(context.Background(), "zz"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Steer(context.Background(), "zz", nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown item: %v", err)
 	}
 	close(gate)
@@ -146,7 +146,7 @@ func TestSteerPanicIsRejection(t *testing.T) {
 	_, _ = s.Enqueue(&testItem{id: "a"}, nil)
 	waitFor(t, func() bool { return s.Snapshot().Busy })
 	_, _ = s.Enqueue(&testItem{id: "b"}, nil)
-	if out, err := s.Steer(context.Background(), "b"); err != nil || out != SteerOutcomeNext {
+	if out, err := s.Steer(context.Background(), "b", nil); err != nil || out != SteerOutcomeNext {
 		t.Fatalf("steer = %q %v", out, err)
 	}
 	s.Cancel(true)
@@ -167,7 +167,7 @@ func TestSteerItemRemovedDuringDelivery(t *testing.T) {
 		_, _ = s.Enqueue(&testItem{id: "a"}, nil)
 		waitFor(t, func() bool { return s.Snapshot().Busy })
 		_, _ = s.Enqueue(&testItem{id: "b"}, nil)
-		out, err := s.Steer(context.Background(), "b")
+		out, err := s.Steer(context.Background(), "b", nil)
 		if result == SteerJoined && (err != nil || out != SteerOutcomeJoined) {
 			t.Fatalf("delivered then removed = %q %v", out, err)
 		}
@@ -200,7 +200,7 @@ func TestCancelEndsAnInFlightSteer(t *testing.T) {
 		_, _ = s.Enqueue(&testItem{id: "c"}, nil)
 		steered := make(chan SteerOutcome, 1)
 		go func() {
-			out, _ := s.Steer(context.Background(), "c")
+			out, _ := s.Steer(context.Background(), "c", nil)
 			steered <- out
 		}()
 		<-delivering
@@ -257,7 +257,7 @@ func TestASteerOutlivesItsCaller(t *testing.T) {
 	_, _ = s.Enqueue(&testItem{id: "c"}, nil)
 	ctx, leave := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer leave()
-	if out, err := s.Steer(ctx, "c"); err != nil || out != SteerOutcomeJoined || cancels.Load() != 0 {
+	if out, err := s.Steer(ctx, "c", nil); err != nil || out != SteerOutcomeJoined || cancels.Load() != 0 {
 		t.Fatalf("a delivery whose caller left was abandoned: %q %v, interrupts = %d", out, err, cancels.Load())
 	}
 	if got := pendingIDs(s); !slices.Equal(got, []string{"b"}) {
@@ -291,7 +291,7 @@ func TestSteerMarksTheItemPendingWhileDelivering(t *testing.T) {
 	_, _ = s.Enqueue(&testItem{id: "a"}, nil)
 	waitFor(t, func() bool { return s.Snapshot().Busy })
 	_, _ = s.Enqueue(&testItem{id: "b"}, nil)
-	if out, err := s.Steer(context.Background(), "b"); err != nil || out != SteerOutcomeJoined {
+	if out, err := s.Steer(context.Background(), "b", nil); err != nil || out != SteerOutcomeJoined {
 		t.Fatalf("steer = %q %v", out, err)
 	}
 	if seen != string(SteerMarkPending) {
@@ -307,7 +307,7 @@ func TestSteerDeclinedWaitsForTheActiveTurn(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
 	s, cancels, _ := steerSession(t, h, SteerDeclined)
-	out, err := s.Steer(context.Background(), "d")
+	out, err := s.Steer(context.Background(), "d", nil)
 	if err != nil || out != SteerOutcomeQueued || cancels.Load() != 0 || s.CancelRequested() {
 		t.Fatalf("steer = %q %v cancels=%d", out, err, cancels.Load())
 	}
@@ -358,7 +358,7 @@ func TestSteerDeliveryEndsWithTheActiveTurn(t *testing.T) {
 	_, _ = s.Enqueue(&testItem{id: "b"}, nil)
 	steered := make(chan SteerOutcome, 1)
 	go func() {
-		out, _ := s.Steer(context.Background(), "b")
+		out, _ := s.Steer(context.Background(), "b", nil)
 		steered <- out
 	}()
 	<-delivering
@@ -390,7 +390,7 @@ func TestSteerIdleSessionMovesToHead(t *testing.T) {
 	cfg.Capacity = 8
 	s := New(cfg)
 	s.SeedForTest([]*testItem{{id: "a"}, {id: "b"}})
-	if out, err := s.Steer(context.Background(), "b"); err != nil || out != SteerOutcomeNext {
+	if out, err := s.Steer(context.Background(), "b", nil); err != nil || out != SteerOutcomeNext {
 		t.Fatalf("steer = %q %v", out, err)
 	}
 	if got := pendingIDs(s); !slices.Equal(got, []string{"b", "a"}) {
@@ -416,7 +416,7 @@ func TestSteerCannotClaimWithdrawnItem(t *testing.T) {
 	_, _ = s.Enqueue(&testItem{id: "a"}, nil)
 	waitFor(t, func() bool { return s.Snapshot().Busy })
 	_, _ = s.Enqueue(&testItem{id: "b"}, nil)
-	if _, err := s.Steer(t.Context(), "b"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Steer(t.Context(), "b", nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("steer error = %v", err)
 	}
 	close(gate)
@@ -458,11 +458,11 @@ func TestSteerClaimProtectsOnlyInFlightDelivery(t *testing.T) {
 	}
 	waitFor(t, func() bool { return h.last(EventTurnBegin) != nil })
 	fail.Store(true)
-	if _, err := s.Steer(t.Context(), "b"); !errors.Is(err, ErrPendingSave) || attempts != 0 || len(s.View().SteerMarks) != 0 {
+	if _, err := s.Steer(t.Context(), "b", nil); !errors.Is(err, ErrPendingSave) || attempts != 0 || len(s.View().SteerMarks) != 0 {
 		t.Fatalf("failed claim: %v, attempts=%d", err, attempts)
 	}
 	fail.Store(false)
-	if got, err := s.Steer(t.Context(), "b"); err != nil || got != SteerOutcomeQueued || attempts != 1 {
+	if got, err := s.Steer(t.Context(), "b", nil); err != nil || got != SteerOutcomeQueued || attempts != 1 {
 		t.Fatalf("retry: %q, %v, attempts=%d", got, err, attempts)
 	}
 	if pending := s.View().Pending; len(pending) != 1 || pending[0].text != "original" {
