@@ -12,6 +12,7 @@ import { resetProjects, useProjects } from '@/lib/conversation/useProjects'
 import ProjectManager from './ProjectManager.vue'
 import RepoReview from './RepoReview.vue'
 import SpaceRetry from './SpaceRetry.vue'
+import WorkspaceVisibility from './WorkspaceVisibility.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -51,6 +52,19 @@ const partial: Space = {
   repos: [child.repos[0]!, { ...child.repos[1]!, ready: false, error: 'branchConflict' }],
 }
 const project: Project = { id: 'f', name: 'Shop', defaultSpaceId: 'root', spaces: [root, child] }
+const repositories = ['api', 'web', 'docs'].map((id) => ({
+  id,
+  name: id,
+  repoUrl: `https://example.org/${id}`,
+  defaultBranch: id === 'api' ? 'release' : 'stable',
+  createdAt: '2026-12-18T00:00:00Z',
+  updatedAt: '2026-12-18T00:00:00Z',
+}))
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
 const session = {
   id: 'source',
   agentName: 'Owner',
@@ -78,7 +92,7 @@ beforeEach(async () => {
     { name: 'Owner' },
     { name: 'Tester', capabilities: { tools: ['read_artifact'] } },
   ] as never)
-  vi.spyOn(api, 'listRepositories').mockResolvedValue(['api', 'web', 'docs'].map((id) => ({ id, name: id })) as never)
+  vi.spyOn(api, 'listRepositories').mockResolvedValue(repositories)
   vi.spyOn(api, 'listModelConfigurations').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listModelConnections').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listCredentials').mockResolvedValue({ items: [] })
@@ -92,6 +106,60 @@ afterEach(() => {
 describe('default workspace checkout', () => {
   const repo = { ...root.repos[0]!, branch: 'typo', ready: false, error: 'cloneFailed' }
   const incomplete = { ...root, ready: false, repos: [repo] }
+
+  it('prefills registered branches for root checkouts and lets users edit or clear them', async () => {
+    const create = vi.spyOn(api, 'createProject').mockResolvedValue(project)
+    tree.manager.value = { kind: 'project', repositoryId: 'api' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=workspace-name]').setValue('Shop')
+    await w.get('input[value=web]').setValue(true)
+    await w.get('input[value=docs]').setValue(true)
+    const inputs = w.findAll<HTMLInputElement>('input:not([type=checkbox]):not([data-testid])')
+    expect(inputs.map((field) => field.element.value)).toEqual(['release', 'stable', 'stable'])
+    await inputs[1]!.setValue('')
+    expect(inputs[1]!.element.placeholder).toBe(t('baseDefault'))
+    await inputs[2]!.setValue('topic')
+    await w.get('[data-testid=workspace-create]').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith({
+      name: 'Shop',
+      requestId: expect.any(String),
+      repos: [
+        { repositoryId: 'api', branch: 'release' },
+        { repositoryId: 'web' },
+        { repositoryId: 'docs', branch: 'topic' },
+      ],
+    })
+    w.unmount()
+  })
+
+  it('does not submit a preselection before loading its branch or overwrite a pending edit', async () => {
+    const list = deferred<typeof repositories>()
+    vi.mocked(api.listRepositories).mockReturnValueOnce(list.promise)
+    tree.manager.value = { kind: 'project', repositoryId: 'api' }
+    const w = mount(ProjectManager, { global })
+    await w.get('[data-testid=workspace-name]').setValue('Shop')
+    const create = w.get('[data-testid=workspace-create]')
+    expect(create.attributes('disabled')).toBeDefined()
+    const branch = w.get<HTMLInputElement>('input:not([type=checkbox]):not([data-testid])')
+    await branch.setValue('topic')
+    list.resolve(repositories)
+    await flushPromises()
+    expect(branch.element.value).toBe('topic')
+    expect(create.attributes('disabled')).toBeUndefined()
+    w.unmount()
+  })
+
+  it.each([false, true])('distinguishes an unchanged branch from an explicit clear on retry, clear = %s', async (clear) => {
+    const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue(root)
+    const w = mount(SpaceRetry, { props: { space: incomplete }, global })
+    if (clear) await w.get('input').setValue('')
+    await w.get('[data-testid=retry-checkouts]').trigger('click')
+    await flushPromises()
+    expect(retry).toHaveBeenCalledWith(incomplete, [{ repositoryId: 'api', ...(clear && { branch: '' }) }], undefined)
+    w.unmount()
+  })
 
   it('opens the failed checkout after project creation and sends only a corrected branch', async () => {
     const next = { ...root, repos: [root.repos[0]!] }
@@ -122,6 +190,143 @@ describe('default workspace checkout', () => {
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(incomplete, undefined, ['api'])
     w.unmount()
+  })
+})
+
+describe('late workspace responses', () => {
+  const checkedOut = { ...partial, ready: true, repos: [child.repos[0]!, { ...child.repos[1]!, branch: 'fixed' }] }
+
+  it.each(['checkout', 'optional checkout', 'exclusion'])('keeps a refreshed %s after a late failed retry', async (action) => {
+    const previous = structuredClone(partial)
+    const current = structuredClone(checkedOut)
+    if (action !== 'checkout') {
+      previous.ready = true
+      previous.repos[1]!.required = false
+      current.repos[1]!.required = false
+    }
+    if (action === 'exclusion') current.repos.pop()
+    tree.save(structuredClone(previous))
+    tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: partial.id }
+    const retry = deferred<Space>()
+    vi.spyOn(api, 'retrySpace').mockReturnValue(retry.promise)
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=retry-checkouts]').trigger('click')
+    vi.mocked(api.listProjects).mockResolvedValueOnce({
+      projects: [structuredClone({ ...project, spaces: [...project.spaces, current] })],
+    })
+    await tree.refresh()
+    retry.resolve(previous)
+    await flushPromises()
+    expect(tree.home.value?.spaces.find((row) => row.id === partial.id)).toEqual(current)
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
+    expect(w.findAll('button').find((button) => button.text() === t('chat'))?.element.disabled).toBe(false)
+    w.unmount()
+  })
+
+  it.each(['checkout', 'deletion'])('applies only visibility after a concurrent %s', async (action) => {
+    tree.save(structuredClone(partial))
+    const visibility = deferred<Space>()
+    vi.spyOn(api, 'setSpaceVisibility').mockReturnValue(visibility.promise)
+    const w = mount(WorkspaceVisibility, { props: { space: partial }, global })
+    await w.get('[data-testid=hide-space-partial]').trigger('click')
+    expect(api.setSpaceVisibility).toHaveBeenCalledWith(partial, true)
+    if (action === 'deletion') tree.save(structuredClone(project))
+    else {
+      vi.spyOn(api, 'retrySpace').mockResolvedValue(checkedOut)
+      await tree.retrySpace(partial, [{ repositoryId: 'web', branch: 'fixed' }])
+    }
+    visibility.resolve({ ...partial, hidden: true })
+    await flushPromises()
+    const current = tree.projects.value[0]?.spaces.find((row) => row.id === partial.id)
+    expect(current).toEqual(action === 'deletion' ? undefined : { ...checkedOut, hidden: true })
+    w.unmount()
+  })
+})
+
+describe('project setup scripts', () => {
+  it.each([true, false])('merges concurrent checkout and setup retries, setup first = %s', async (setupFirst) => {
+    const space = structuredClone(partial)
+    space.repos[0]!.setup = { state: 'failed', startedAt: '2026-12-18T00:00:00Z' }
+    const checkedOut = { ...structuredClone(space), ready: true }
+    checkedOut.repos[1] = structuredClone(child.repos[1]!)
+    const installed = structuredClone(space)
+    installed.repos[0]!.setup = { state: 'succeeded', startedAt: '2026-12-18T00:00:01Z' }
+    tree.save(space)
+    const checkout = deferred<Space>()
+    const setup = deferred<Space>()
+    vi.spyOn(api, 'retrySpace').mockReturnValue(checkout.promise)
+    vi.spyOn(api, 'retrySetup').mockReturnValue(setup.promise)
+    const retry = tree.retrySpace(space, [{ repositoryId: 'web' }])
+    const install = tree.retrySetup(space, space.repos[0]!)
+    if (setupFirst) {
+      setup.resolve(installed)
+      await install
+      checkout.resolve(checkedOut)
+    } else {
+      checkout.resolve(checkedOut)
+      await retry
+      setup.resolve(installed)
+    }
+    await Promise.all([install, retry])
+    const current = tree.projects.value[0]?.spaces.find((row) => row.id === space.id)
+    expect(current).toEqual({ ...checkedOut, repos: [installed.repos[0], checkedOut.repos[1]] })
+  })
+
+  it('keeps a successful checkout when an earlier setup save returns a project with a failed checkout', async () => {
+    const failed = structuredClone(root)
+    failed.ready = false
+    Object.assign(failed.repos[1]!, { branch: 'typo', ready: false, error: 'cloneFailed' })
+    tree.save(failed)
+    tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: root.id }
+    const save = deferred<Project>()
+    vi.spyOn(api, 'configureSetup').mockReturnValue(save.promise)
+    vi.spyOn(api, 'retrySpace').mockResolvedValue(root)
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('textarea').setValue('npm ci')
+    await w.get('[data-testid=save-setup]').trigger('click')
+    await w.get('[data-testid=space-retry] input').setValue('main')
+    await w.get('[data-testid=retry-checkouts]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
+    save.resolve({ ...project, spaces: [failed], setupScripts: { api: 'npm ci' } })
+    await flushPromises()
+    expect(tree.projects.value[0]).toEqual({ ...project, setupScripts: { api: 'npm ci' } })
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
+    expect(w.findAll('button').find((button) => button.text() === t('chat'))?.element.disabled).toBe(false)
+    w.unmount()
+  })
+
+  it('accepts only the latest save per repository and removes only the cleared script', async () => {
+    tree.save({ ...project, setupScripts: { api: 'old' } })
+    const first = deferred<Project>()
+    vi.spyOn(api, 'configureSetup')
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ ...project, setupScripts: { web: 'npm ci', api: 'old' } })
+      .mockResolvedValueOnce(project)
+    const delayed = tree.configureSetup('f', 'api', 'stale')
+    await tree.configureSetup('f', 'web', 'npm ci')
+    await tree.configureSetup('f', 'api', '')
+    first.resolve({ ...project, setupScripts: { api: 'stale' } })
+    await delayed
+    expect(tree.projects.value[0]?.setupScripts).toEqual({ web: 'npm ci' })
+  })
+
+  it.each(['remove', 'reset'])('ignores a late response after a project list %s', async (action) => {
+    const save = deferred<Project>()
+    vi.spyOn(api, 'configureSetup').mockReturnValue(save.promise)
+    const pending = tree.configureSetup('f', 'api', 'old')
+    if (action === 'reset') {
+      resetProjects()
+      tree.save(structuredClone(project))
+    } else {
+      vi.mocked(api.listProjects).mockResolvedValueOnce({ projects: [] })
+      await tree.refresh()
+    }
+    save.resolve({ ...project, setupScripts: { api: 'old' } })
+    await pending
+    expect(tree.projects.value).toEqual(action === 'reset' ? [project] : [])
   })
 })
 

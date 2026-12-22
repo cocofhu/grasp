@@ -12,15 +12,15 @@ const { parent, repositoryId } = defineProps<{ parent?: Space; repositoryId?: st
 const { t, te, locale } = useI18n()
 const name = ref('')
 const branch = ref('')
-const repositories = ref<Repository[]>([])
+const repositoryNames = ref(new Map<string, string>())
 const selected = ref(parent?.repos?.filter((r) => r.ready).map((r) => r.repositoryId) ?? (repositoryId ? [repositoryId] : []))
 const bases = ref<Record<string, string>>({})
-const overrides = ref<Record<string, string>>({})
+const branches = ref<Record<string, string>>({})
 const drawer = ref(false)
 const error = ref('')
 const loading = ref(false)
 const choices = computed(() => {
-  const known = new Map(repositories.value.map((row) => [row.id, row.name]))
+  const known = new Map(repositoryNames.value)
   for (const repo of parent?.repos || []) known.set(repo.repositoryId, repo.name)
   for (const id of selected.value) if (!known.has(id)) known.set(id, id)
   return [...known].map(([id, label]) => ({ id, label }))
@@ -32,15 +32,22 @@ const input = computed<SpaceInput>(() => ({
   repos: selected.value.map((id) => ({
     repositoryId: id,
     ...(parent && bases.value[id]?.trim() && { baseRef: bases.value[id]!.trim() }),
-    ...(overrides.value[id]?.trim() && { branch: overrides.value[id]!.trim() }),
+    ...(branches.value[id]?.trim() && { branch: branches.value[id]!.trim() }),
   })),
 }))
-const valid = computed(() => !!input.value.name)
+const valid = computed(
+  () => !!input.value.name && (!!parent || selected.value.every((id) => branches.value[id] !== undefined)),
+)
+function register(repository: Repository) {
+  repositoryNames.value.set(repository.id, repository.name)
+  // An explicit empty field follows remote HEAD, even if the list arrives after an edit.
+  if (!parent) branches.value[repository.id] ??= repository.defaultBranch?.trim() ?? ''
+}
 async function load() {
   error.value = ''
   loading.value = true
   try {
-    repositories.value = await api.listRepositories()
+    for (const repository of await api.listRepositories()) register(repository)
   } catch (e) {
     error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
@@ -48,8 +55,8 @@ async function load() {
   }
 }
 function add(repository: Repository) {
-  repositories.value = [...repositories.value, repository]
-  selected.value.push(repository.id)
+  register(repository)
+  if (!selected.value.includes(repository.id)) selected.value.push(repository.id)
   drawer.value = false
 }
 onMounted(load)
@@ -101,7 +108,7 @@ defineExpose({ input, valid })
             <label class="grid min-w-0 gap-1 text-xs text-txt3"
               >{{ t(parent ? 'projects.branch' : 'projects.projectBranch') }}
               <input
-                v-model="overrides[item.id]"
+                v-model="branches[item.id]"
                 class="input !text-xs"
                 :placeholder="parent ? branch || t('projects.inherited') : t('projects.baseDefault')"
               />

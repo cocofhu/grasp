@@ -21,14 +21,14 @@ Each project uses one sandbox. Chats keep their own messages, models and tool pe
 
 A workspace sets the starting directory. A child workspace can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
-Creating a project with repositories checks them out individually. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
+Creating a project with repositories checks them out individually. The form suggests each repository’s configured branch. Clear the branch when creating or retrying a checkout to use the remote HEAD. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
 
 ## Prepare a child workspace {#create}
 
 1. Open **More actions** on a project or existing child workspace and choose **New child workspace**.
 2. Name it, for example “Try a new checkout API”. Keep the parent’s ready repositories, change the selection or select none for an empty directory. The web form treats selected repositories as required. You can exclude a failed repository after creation.
 3. Leave **New branch** empty to generate a name from the workspace name. If the name is taken, Grasp tries suffixes such as `-2` and `-3`. You can also specify a shared name such as `experiment/checkout` or override it per repository.
-4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the repository’s default branch. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
+4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the configured default branch and finally `origin/HEAD`. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
 5. Choose **Create**. If you selected repositories, you can chat when all required repositories and at least one repository overall are ready.
 
 A new worktree starts from a Git commit. Staged changes, local edits and untracked files stay in the original directory. Check the skipped changes in the workspace view or run `git status --short` in the original repository for the complete list.

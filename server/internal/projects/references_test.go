@@ -26,12 +26,17 @@ type catalogCheckout struct {
 	dir     string
 }
 
-func prepareChildCheckout(t *testing.T, f *fixture) catalogCheckout {
+func projectCatalog(t *testing.T, f *fixture) *catalogmodule.Service {
 	t.Helper()
 	if err := f.db.AutoMigrate(repositoryschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}
-	catalog := catalogmodule.New(f.db, nil, lifecycle.NewRepositoryLifecycle(f.db, catalogmodule.NewRows(f.db), projects.NewRepositoryReferences(f.db)))
+	return catalogmodule.New(f.db, nil, lifecycle.NewRepositoryLifecycle(f.db, catalogmodule.NewRows(f.db), projects.NewRepositoryReferences(f.db)))
+}
+
+func prepareChildCheckout(t *testing.T, f *fixture) catalogCheckout {
+	t.Helper()
+	catalog := projectCatalog(t, f)
 	web, err := catalog.Create(repositoryapi.Input{Name: "web", RepoURL: f.repositories["web"].RepoURL, DefaultBranch: "main"}, "alice")
 	if err != nil {
 		t.Fatal(err)
@@ -138,4 +143,34 @@ func TestChildOnlyRepositorySurvivesRepositoryDeletionAttempt(t *testing.T) {
 		return nil
 	})
 	status(t, err, http.StatusNotFound)
+}
+
+func TestRootCheckoutUsesOnlySubmittedBranch(t *testing.T) {
+	for _, tc := range []struct{ branch, want, price string }{
+		{"", "main", "100\n"},
+		{"release", "release", "321\n"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			f := newProjectFixture(t, projectDB(t))
+			remote := f.git(f.workspace, "ls-remote", "--get-url", f.repositories["api"].RepoURL)
+			f.git(remote, "switch", "release")
+			write(t, filepath.Join(remote, "price.txt"), "321\n")
+			f.git(remote, "commit", "-am", "release price")
+			f.git(remote, "switch", "main")
+			catalog := projectCatalog(t, f)
+			repo, err := catalog.Create(repositoryapi.Input{Name: "api", RepoURL: f.repositories["api"].RepoURL, DefaultBranch: "release"}, "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := projects.New(f.db, catalog, f.acquire, nil)
+			t.Cleanup(service.Stop)
+			in := rootInput(reporef.RepoChoice{RepositoryID: repo.ID, Branch: tc.branch})
+			request(t, httpHandler(service), "alice", "POST", "/projects", in, 200, &f.root)
+			root := f.root.Spaces[0]
+			if !root.Ready || root.Repos[0].Branch != tc.want || f.git(f.path("", "api"), "branch", "--show-current") != tc.want ||
+				read(t, f.path("", "api", "price.txt")) != tc.price {
+				t.Fatalf("checkout for branch %q: %+v", tc.branch, root)
+			}
+		})
+	}
 }

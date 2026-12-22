@@ -2,14 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
-import { api } from '@/lib/api/api'
 import type { Project, Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
 import { useProjects } from '@/lib/conversation/useProjects'
 import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
 const { project, space, repo } = defineProps<{ project: Project; space: Space; repo: SpaceRepo }>()
 const { t, te, locale } = useI18n()
-const { save } = useProjects()
+const { configureSetup, retrySetup } = useProjects()
 const configured = computed(() => project.setupScripts?.[repo.repositoryId] || '')
 const draft = ref(configured.value)
 const busy = ref(false)
@@ -31,11 +30,11 @@ async function submit(retry: boolean) {
   saved.value = false
   try {
     if (retry) {
-      save(await api.retrySetup(space, repo.repositoryId))
+      await retrySetup(space, repo)
     } else {
-      const result = await api.configureSetup(project.id, { repositoryId: repo.repositoryId, script: draft.value })
-      save(result)
-      draft.value = result.setupScripts?.[repo.repositoryId] || ''
+      const script = await configureSetup(project.id, repo.repositoryId, draft.value)
+      if (script === undefined) return
+      draft.value = script
       saved.value = true
     }
   } catch (e) {

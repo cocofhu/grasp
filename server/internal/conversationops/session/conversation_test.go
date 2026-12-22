@@ -41,6 +41,7 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/internal/worktree"
 )
 
 // SendWithReferences queues a user turn with explicit @ picks and returns the
@@ -228,7 +229,7 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 	ctx := context.Background()
 	ps := conversation.repositories
 	app, err := ps.Create(repositoryapi.Input{
-		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "main",
+		Name: "app", RepoURL: "https://github.com/acme/app.git", DefaultBranch: "release",
 	}, "alice")
 	if err != nil {
 		t.Fatal(err)
@@ -322,8 +323,17 @@ func testProject(t *testing.T, s *Service, repos []reporef.RepoChoice) string {
 			if !strings.Contains(cmd, "python3") {
 				return nil, errors.New("unexpected checkout command")
 			}
+			if confirmed >= len(repos) {
+				return nil, errors.New("unexpected checkout")
+			}
+			// A real checkout reports the resolved HEAD even when no branch was
+			// submitted. This fixture's remote HEAD is main for every repository.
+			branch := repos[confirmed].Branch
+			if branch == "" {
+				branch = "main"
+			}
 			confirmed++
-			return []byte(`{"result":{"base":"1234567890123456789012345678901234567890"}}`), nil
+			return json.Marshal(map[string]worktree.CheckoutResult{"result": {Branch: branch, BaseSHA: "1234567890123456789012345678901234567890"}})
 		})()
 	}
 	project, err := s.projects.(*projects.Service).CreateProject(context.Background(), "alice", projectapi.ProjectInput{RequestID: "fafb269a-b46c-4edc-859e-61279a1b5fad", Name: "App", Repos: repos})

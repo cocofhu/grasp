@@ -18,7 +18,7 @@ keywords: [Git, GitHub, GitLab, SSH, token, PAT, clone, repository, OAuth, devic
 | --- | --- |
 | Name | Labels the repository in project and workspace pickers. |
 | URL | Sets the clone destination and validates credential host and protocol compatibility. |
-| Default branch | Preselected for new projects. You can override it per repository. |
+| Default branch | Prefilled for each repository when you create a project. Clear the field to check out the remote default branch (`HEAD`). |
 | Credential | Determines the account used by the sandbox. Revoking or deleting it can cause subsequent runs to fail on clone. |
 | Commit name and email | Sets Git commit attribution for that repository. |
 

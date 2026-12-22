@@ -30,7 +30,7 @@
     "branch": "新分支名",
     "perBranch": "留空将按工作区名称生成不重名的分支",
     "base": "起点分支或提交",
-    "baseDefault": "默认分支",
+    "baseDefault": "远端默认分支",
     "inherited": "自动命名",
     "clean": "从提交创建工作树。仅复制默认目录中由 .worktreeinclude 指定且被 Git 忽略的文件。",
     "skipped": "原目录有未提交的改动，本次未带入。",

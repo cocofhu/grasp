@@ -27,7 +27,11 @@ The sandbox owner supplies a temporary lease for Git operations.
   Registration reserves the creation key before any checkout. An empty project
   needs no guest. Otherwise the workspace records each checkout result. Retrying
   the creation key returns current state without rerunning Git.
-- The root selects branches directly. A retry can correct failed branches or
+- The project form prefills catalog branches. An empty root branch follows
+  the remote HEAD. Omitting a branch when retrying keeps the saved selection.
+  The first checkout of a new repository validates the requested starting
+  commit and branch in a private clone before publishing it in the project.
+  A retry can correct failed branches or
   drop failed repositories, including the last one. Only a child can specify a
   starting ref. Reallocation uses the confirmed root checkouts. A failed
   checkout must never prevent allocation of a guest to repair the selection.

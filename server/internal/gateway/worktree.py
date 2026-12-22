@@ -90,25 +90,16 @@ def clone_base(row, repo):
     if requested:
         check_branch(ROOT, requested)
         args = ["--branch", requested]
-    # Failed checkouts (including a same-named tag) must leave no partial
-    # directory. Never reset, delete or switch an existing working copy.
-    with tempfile.TemporaryDirectory(dir=ROOT) as staging:
-        tree = Path(staging) / "checkout"
-        if git(ROOT, "clone", "--quiet", *args, "--", row["url"], str(tree), allow_failure=True) is None:
-            raise Failure("cloneFailed")
-        if not row["space"]:
-            root_receipt(tree, requested)
-        for key in ("commitName", "commitEmail"):
-            if row[key]:
-                git(tree, "config", "--local", "user." + key[6:].lower(), row[key])
-        require(not repo.exists() and not repo.is_symlink())
-        tree.rename(repo)
+    if git(ROOT, "clone", "--quiet", *args, "--", row["url"], str(repo), allow_failure=True) is None:
+        raise Failure("cloneFailed")
+    for key in ("commitName", "commitEmail"):
+        if row[key]:
+            git(repo, "config", "--local", "user." + key[6:].lower(), row[key])
+    return base_repo(row, repo)
 
 
-def base_repo(row, allow_clone=False):
-    repo = repo_path(row)
-    if allow_clone and not repo.exists() and not repo.is_symlink():
-        clone_base(row, repo)
+def base_repo(row, repo=None):
+    repo = repo or repo_path(row)
     directory(repo)
     directory(repo / ".git")
     require(git(repo, "config", "--local", "--get", "remote.origin.url") == row["url"])
@@ -364,6 +355,7 @@ def add_worktree(base, target, sha, row, result):
             require(not os.path.lexists(target))
             git(base, "worktree", "move", "--", str(tree), str(target))
             require(link_metadata(base, target) == (meta, False))
+            return meta
         finally:
             if tree.exists():
                 discard_staging(base, tree, name, sha)
@@ -418,27 +410,95 @@ def checkout_receipt(row):
     return result
 
 
-def checkout(row, result):
-    if not row["space"]:
-        result.update(root_receipt(base_repo(row, row["allowClone"]), row["branch"]))
-        return
-    parent = space(row["space"], create=True)
-    if not row["repo"]:
-        return
-    base = base_repo(row, row["allowClone"])
-    target = parent / row["repo"]
-    if target.exists() or target.is_symlink():
-        # A lost response may leave a complete checkout. Reattach only when
-        # identity matches this request; never remove an existing directory.
-        linked(base, row, receipt=result)
-        return
+def checkout_worktree(base, target, row, result):
     source = linked(base, row["from"]) if row["from"] else base
     sha = start_commit(row, source)
     changed = status(source)
     paths = [entry[3:].decode("utf-8", "replace") for entry in changed.split(b"\0") if entry]
     result.update(space=row["space"], requestedBranch=row["branch"], ref=row["ref"], base=sha,
                   skipped=paths[:100], truncated=len(paths) > 100 or len(changed) > 65536)
-    add_worktree(base, target, sha, row, result)
+    return add_worktree(base, target, sha, row, result)
+
+
+@contextmanager
+def reserve_directory(path):
+    # Reserve an empty destination exclusively. On failure only release our
+    # own empty reservation, never a published checkout or a writer's files.
+    directory(path.parent)
+    try:
+        path.mkdir(mode=0o700)
+    except FileExistsError as exc:
+        raise Failure("unsafeDirectory") from exc
+    identity = path.lstat()
+    try:
+        yield
+    finally:
+        try:
+            if os.path.samestat(path.lstat(), identity):
+                path.rmdir()
+        except OSError:
+            pass
+
+
+def publish_first_worktree(base, repo, tree, target):
+    # Publish a usable base before exposing a link to it. If the second
+    # rename fails, a writer may already have opened the clone. Move only
+    # our own inode out of the way and keep it outside automatic cleanup.
+    with reserve_directory(target), reserve_directory(repo):
+        identity = base.lstat()
+        require(identity.st_dev == target.lstat().st_dev)
+        base.rename(repo)
+        try:
+            tree.rename(target)
+        except OSError:
+            if os.path.samestat(repo.lstat(), identity):
+                parked = Path(tempfile.mkdtemp(prefix=".grasp-checkout-", dir=ROOT))
+                repo.rename(parked / repo.name)
+            raise
+
+
+def first_checkout(repo, target, row):
+    # Keep both checkouts private until Git has resolved the start, created
+    # the branch and recorded its receipt. An excluded failure must not pin
+    # a directory, URL or resolved commit for the next selection.
+    with tempfile.TemporaryDirectory(dir=ROOT) as staging:
+        base = clone_base(row, Path(staging) / "checkout")
+        if target is None:
+            result = root_receipt(base, row["branch"])
+            with reserve_directory(repo):
+                base.rename(repo)
+            return result
+
+        result = {}
+        tree = directory(Path(staging) / "workspace", create=True) / target.name
+        meta = checkout_worktree(base, tree, row, result)
+        # Both Git links are still private. Point them at the final paths
+        # before moving either directory, under the checkout/receipt lock.
+        replace_link(tree / ".git", "gitdir: " + str(repo / meta.relative_to(base)))
+        replace_link(meta / "gitdir", str(target / ".git"))
+        publish_first_worktree(base, repo, tree, target)
+        return result
+
+
+def checkout(row, result):
+    parent = space(row["space"], create=True)
+    if not row["repo"]:
+        return
+    repo = repo_path(row)
+    target = parent / repo.name if row["space"] else None
+    if row["allowClone"] and not os.path.lexists(repo):
+        require(target is None or not os.path.lexists(target))
+        result.update(first_checkout(repo, target, row))
+        return
+    base = base_repo(row)
+    if target is None:
+        result.update(root_receipt(base, row["branch"]))
+    elif os.path.lexists(target):
+        # A lost response may leave a complete checkout. Reattach only when
+        # identity matches this request; never remove an existing directory.
+        linked(base, row, receipt=result)
+    else:
+        checkout_worktree(base, target, row, result)
 
 
 def prepare(row):

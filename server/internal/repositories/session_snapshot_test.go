@@ -56,13 +56,3 @@ func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
 		t.Fatalf("recent order: %+v %v", list, e)
 	}
 }
-
-func TestSessionRepositoryDefaults(t *testing.T) {
-	for _, tc := range []struct{ url, want string }{{"https://example.org/a/catalog.git", "catalog"}, {"", "repo"}} {
-		p := repositoryapi.Repository{RepoURL: tc.url, DefaultBranch: "main"}
-		got := repositories.FromRepository(&p, " ", 1)
-		if got.RepoDirName != tc.want || got.Branch != "main" || got.Position != 1 {
-			t.Errorf("projection: %+v", got)
-		}
-	}
-}

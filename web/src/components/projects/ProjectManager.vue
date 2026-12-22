@@ -45,7 +45,9 @@ const title = computed(() =>
     : t(project.value ? 'projects.newChild' : 'projects.newProject'),
 )
 const fields = ref<InstanceType<typeof SpaceFields>>()
-const busy = ref(false)
+const retry = ref<InstanceType<typeof SpaceRetry>>()
+const creating = ref(false)
+const busy = computed(() => creating.value || !!retry.value?.busy)
 const error = ref('')
 let attempt: { key: string; id: string } | undefined
 function dismiss() {
@@ -58,7 +60,7 @@ async function create() {
   const key = JSON.stringify(input)
   if (attempt?.key !== key) attempt = { key, id: newClientMessageId() }
   const requestId = attempt.id
-  busy.value = true
+  creating.value = true
   error.value = ''
   try {
     if (start.kind === 'project') {
@@ -78,7 +80,7 @@ async function create() {
   } catch (e) {
     error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
-    busy.value = false
+    creating.value = false
   }
 }
 function startChat() {
@@ -114,8 +116,9 @@ function startChat() {
         <template v-else>
           <SpaceRetry
             v-if="!space.ready || space.repos.some((repo) => !repo.ready)"
+            ref="retry"
+            :key="space.id"
             :space="space"
-            @busy="busy = $event"
           />
           <p v-if="space.ready && !space.repos.length" class="text-sm text-txt2">{{ t('projects.noRepo') }}</p>
           <p v-if="space.ready && readyRepos.length && space.id !== project.defaultSpaceId" class="text-xs text-txt3">

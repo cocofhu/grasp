@@ -251,8 +251,7 @@ func (s *Service) PublishReferences(ctx context.Context, ids []string, publish f
 	return s.lifecycle.PublishReferences(ctx, ids, publish)
 }
 
-// Snapshot freezes the chosen repositories in order, each on its chosen
-// branch or its default branch.
+// Snapshot preserves repository order and the caller's branch choices.
 func (s *Service) Snapshot(choices []reporef.RepoChoice) ([]reporef.SessionRepo, error) {
 	out := make([]reporef.SessionRepo, 0, len(choices))
 	for i, c := range choices {
@@ -260,7 +259,7 @@ func (s *Service) Snapshot(choices []reporef.RepoChoice) ([]reporef.SessionRepo,
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, FromRepository(p, c.Branch, i))
+		out = append(out, fromRepository(p, c.Branch, i))
 	}
 	if err := ValidateSessionRepos(out); err != nil {
 		return nil, err

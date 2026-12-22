@@ -133,9 +133,9 @@ func TestExcludeAndSelectiveRetryKeepSuccessfulWorktrees(t *testing.T) {
 	}
 	local := filepath.Join(f.path(child.ID, "web"), "work-in-progress")
 	write(t, local, "preserve me")
-	for _, name := range []string{"api", "extra"} {
-		f.git(f.path("", name), "branch", "later")
-	}
+	f.git(f.path("", "api"), "branch", "later")
+	remote := f.git(f.workspace, "ls-remote", "--get-url", f.repositories["extra"].RepoURL)
+	f.git(remote, "branch", "later")
 	retry := f.spaces() + "/" + child.ID + "/retry"
 	for _, bad := range []string{
 		`{"exclude":["web"]}`, `{"exclude":["unknown"]}`, `{"exclude":["extra","extra"]}`,

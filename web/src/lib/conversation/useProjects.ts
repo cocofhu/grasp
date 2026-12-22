@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { api } from '@/lib/api/api'
 import { useAuth } from '@/lib/composables/useAuth'
-import type { Project, Space } from '@/lib/api/clients/projectsClient'
+import type { Project, Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
 
 export function spacePath(project: Project, space: Space) {
   const names: string[] = []
@@ -32,10 +32,12 @@ const empty = computed(() => loaded.value && !projects.value.length && !error.va
 const spaces = computed(() => projects.value.flatMap((project) => project.spaces.map((space) => ({ project, space }))))
 let version = 0
 let request: Promise<void> | undefined
+const mutations = new Map<string, Promise<unknown>>()
 
 export function resetProjects() {
   version++
   request = undefined
+  mutations.clear()
   projects.value = []
   loaded.value = false
   loading.value = false
@@ -74,12 +76,15 @@ function refresh() {
   return request
 }
 
-function save(row: Project | Space) {
-  // An older list response must never replace newly created or retried work.
+function invalidateRefresh() {
   version++
   request = undefined
   loading.value = false
   error.value = ''
+}
+
+function save(row: Project | Space) {
+  invalidateRefresh()
   if ('spaces' in row) {
     const index = projects.value.findIndex((project) => project.id === row.id)
     if (index >= 0) projects.value.splice(index, 1, row)
@@ -92,6 +97,78 @@ function save(row: Project | Space) {
   if (index >= 0) target.spaces.splice(index, 1, row)
   else target.spaces.push(row)
   reveal(row.id)
+}
+
+// A reopened editor may issue another write before the previous response arrives.
+async function latestMutation<T>(path: string[], pending: Promise<T>) {
+  const key = JSON.stringify(path)
+  mutations.set(key, pending)
+  try {
+    const result = await pending
+    if (mutations.get(key) === pending) return result
+  } finally {
+    if (mutations.get(key) === pending) mutations.delete(key)
+  }
+}
+
+async function configureSetup(projectId: string, repositoryId: string, script: string) {
+  const result = await latestMutation(
+    ['script', projectId, repositoryId],
+    api.configureSetup(projectId, { repositoryId, script }),
+  )
+  if (result?.id !== projectId) return
+  const project = projects.value.find((row) => row.id === projectId)
+  if (!project?.spaces.some((space) => space.repos.some((repo) => repo.repositoryId === repositoryId))) return
+
+  // Only this repository's script belongs to the write. Other fields can already be newer.
+  invalidateRefresh()
+  const value = result.setupScripts?.[repositoryId]
+  if (value === undefined) delete project.setupScripts?.[repositoryId]
+  else project.setupScripts = { ...project.setupScripts, [repositoryId]: value }
+  return value ?? ''
+}
+
+function findSpace(space: Space) {
+  const project = projects.value.find((row) => row.id === space.projectId)
+  return project?.spaces.find((row) => row.id === space.id)
+}
+
+async function retrySetup(space: Space, repo: SpaceRepo) {
+  const { repositoryId, setup } = repo
+  const result = await latestMutation(
+    ['setup', space.projectId, space.id, repositoryId],
+    api.retrySetup(space, repositoryId),
+  )
+  const updated = result?.repos.find((row) => row.repositoryId === repositoryId)
+  const current = findSpace(space)?.repos.find((row) => row.repositoryId === repositoryId)
+  if (!updated || current?.setup?.state !== 'failed' || current.setup.startedAt !== setup?.startedAt) return
+  invalidateRefresh()
+  current.setup = updated.setup
+}
+
+async function retrySpace(...args: Parameters<typeof api.retrySpace>) {
+  const [space] = args
+  const result = await latestMutation(['checkout', space.projectId, space.id], api.retrySpace(...args))
+  const current = findSpace(space)
+  if (!result || !current || current.removalPending || (current.ready && !result.ready)) return
+  const members = new Map(current.repos.map((repo) => [repo.repositoryId, repo]))
+  const repos: SpaceRepo[] = []
+  for (const repo of result.repos) {
+    const member = members.get(repo.repositoryId)
+    // A refresh can already show a later checkout or exclusion. Neither can be undone by a retry.
+    if (!member || (member.ready && !repo.ready)) return
+    repos.push(member.ready ? member : repo)
+  }
+  save({ ...current, ready: result.ready, repos })
+}
+
+async function setSpaceVisibility(space: Space, hidden: boolean) {
+  const result = await latestMutation(
+    ['visibility', space.projectId, space.id],
+    api.setSpaceVisibility(space, hidden),
+  )
+  const current = findSpace(space)
+  if (result && current) save({ ...current, hidden: result.hidden })
 }
 
 function reveal(spaceId: string) {
@@ -107,5 +184,8 @@ function reveal(spaceId: string) {
 }
 
 export function useProjects() {
-  return { projects, loading, empty, home, spaces, selection, manager, error, refresh, save, reveal, collapsed }
+  return {
+    projects, loading, empty, home, spaces, selection, manager, error, collapsed,
+    refresh, save, configureSetup, retrySetup, retrySpace, setSpaceVisibility, reveal,
+  }
 }

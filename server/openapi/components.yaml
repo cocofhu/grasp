@@ -3704,7 +3704,9 @@ schemas:
           required: [repositoryId]
           properties:
             repositoryId: {type: string}
-            branch: {type: string}
+            branch:
+              type: string
+              description: Omit or leave blank to follow the remote HEAD at initial checkout.
   TaskSpace:
     type: object
     required: [id, name, projectId, ready, repos]

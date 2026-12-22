@@ -1,8 +1,7 @@
 // Package reporef defines repository choices and frozen clone inputs.
 package reporef
 
-// RepoChoice picks one repository by repository id. An empty Branch keeps the
-// repository's default branch.
+// RepoChoice selects a repository. An empty Branch follows the remote HEAD.
 type RepoChoice struct {
 	RepositoryID string `json:"repositoryId"`
 	Branch       string `json:"branch,omitempty"`

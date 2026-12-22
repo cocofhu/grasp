@@ -1805,6 +1805,7 @@ export interface components {
             name: string;
             repos?: {
                 repositoryId: string;
+                /** @description Omit or leave blank to follow the remote HEAD at initial checkout. */
                 branch?: string;
             }[];
         };

@@ -10,20 +10,16 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 )
 
-// FromRepository freezes a repository at a position, on branch or its
-// default branch.
-func FromRepository(p *api.Repository, branch string, position int) reporef.SessionRepo {
-	b := strings.TrimSpace(branch)
-	if b == "" {
-		b = strings.TrimSpace(p.DefaultBranch)
-	}
+// Freeze the caller's branch selection. An empty branch lets Git resolve
+// the remote HEAD at checkout, even if the catalog suggests another branch.
+func fromRepository(p *api.Repository, branch string, position int) reporef.SessionRepo {
 	return reporef.SessionRepo{
 		Position:     position,
 		RepositoryID: p.ID,
 		Name:         p.Name,
 		RepoURL:      strings.TrimSpace(p.RepoURL),
 		RepoDirName:  resolvedRepoDir(p.RepoDirName, p.RepoURL),
-		Branch:       b,
+		Branch:       strings.TrimSpace(branch),
 	}
 }
 

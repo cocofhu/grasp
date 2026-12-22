@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api } from '@/lib/api/api'
 import type { Space } from '@/lib/api/clients/projectsClient'
 import { useProjects } from '@/lib/conversation/useProjects'
 
 const { space } = defineProps<{ space: Space }>()
 const emit = defineEmits<{ done: [] }>()
 const { t } = useI18n()
-const { save } = useProjects()
+const { setSpaceVisibility } = useProjects()
 const busy = ref(false)
 const failed = ref(false)
 async function toggle() {
@@ -16,8 +15,7 @@ async function toggle() {
   busy.value = true
   failed.value = false
   try {
-    const updated = await api.setSpaceVisibility(space, !space.hidden)
-    save(updated)
+    await setSpaceVisibility(space, !space.hidden)
     emit('done')
   } catch {
     failed.value = true

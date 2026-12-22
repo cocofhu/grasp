@@ -30,7 +30,7 @@
     "branch": "New branch",
     "perBranch": "Leave blank to generate a unique branch from the workspace name",
     "base": "Base branch or commit",
-    "baseDefault": "Default branch",
+    "baseDefault": "Remote default branch",
     "inherited": "Automatic",
     "clean": "Start from a commit. Only ignored files listed in .worktreeinclude are copied from the default directory.",
     "skipped": "Uncommitted changes were left in the original directory.",

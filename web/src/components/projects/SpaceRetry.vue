@@ -3,21 +3,20 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
-import { api } from '@/lib/api/api'
 import type { Space, SpaceRepo } from '@/lib/api/clients/projectsClient'
 import { useProjects } from '@/lib/conversation/useProjects'
 import { conversationErrorText } from '@/lib/conversation/conversationErrors'
 
 const { space } = defineProps<{ space: Space }>()
-const emit = defineEmits<{ busy: [busy: boolean] }>()
 const { t, te, locale } = useI18n()
-const { save } = useProjects()
+const { retrySpace } = useProjects()
 const fields = computed(() => (space.parentId ? (['baseRef', 'branch'] as const) : (['branch'] as const)))
 const failed = computed(() => space.repos.filter((repo) => !repo.ready))
 type Edit = Partial<Pick<SpaceRepo, 'branch' | 'baseRef'>>
 const edits = ref(new Map<string, Edit>())
 const busy = ref(false)
 const error = ref('')
+defineExpose({ busy })
 
 function edit(repo: SpaceRepo, field: keyof Edit, value: string) {
   const patch = edits.value.get(repo.repositoryId) ?? {}
@@ -60,20 +59,17 @@ function correction(repo: SpaceRepo) {
 async function retry(exclude?: string) {
   if (busy.value) return
   busy.value = true
-  emit('busy', true)
   error.value = ''
   try {
-    const next = await api.retrySpace(
+    await retrySpace(
       space,
       exclude ? undefined : failed.value.map(correction),
       exclude ? [exclude] : undefined,
     )
-    save(next)
   } catch (e) {
     error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
     busy.value = false
-    emit('busy', false)
   }
 }
 </script>
