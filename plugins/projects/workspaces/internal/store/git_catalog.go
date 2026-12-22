@@ -52,7 +52,9 @@ func (s *Store) reserveCatalog(ctx context.Context, project Project) (int64, err
 		until := now.Add(6 * time.Minute).UnixMilli()
 		result := s.dbFor(ctx).Model(&Project{}).Where("id = ? AND owner = ? AND git_catalog_until <= ?", project.ID, project.Owner, now.UnixMilli()).UpdateColumn("git_catalog_until", until)
 		if result.Error != nil {
-			return 0, result.Error
+			// GORM can wrap only the rollback error if database/sql has already
+			// closed the transaction. Keep the cancellation cause observable.
+			return 0, errors.Join(ctx.Err(), result.Error)
 		}
 		if result.RowsAffected == 1 {
 			return until, nil

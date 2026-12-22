@@ -2,6 +2,7 @@ package projects_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"sync"
@@ -125,6 +126,32 @@ func TestCatalogPublicationReleasesProjectOnFailure(t *testing.T) {
 	current, err := owner.Project(ctx, "alice", f.root.ID)
 	if err != nil || current.GitCatalogUntil != 0 || current.Revision != project.Revision {
 		t.Fatalf("stale publisher: %d, %v", current.GitCatalogUntil, err)
+	}
+}
+
+func TestCatalogCancellationPreservesDatabaseError(t *testing.T) {
+	f := newFixture(t, "web")
+	s := store.New(f.db)
+	project, err := s.Project(t.Context(), "alice", f.root.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	const hook = "test:cancel_catalog_update"
+	if err := f.db.Callback().Update().Before("gorm:begin_transaction").Register(hook, func(db *gorm.DB) {
+		cancel()
+		_ = db.AddError(sql.ErrTxDone)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.db.Callback().Update().Remove(hook) }()
+	err = s.WithGitCatalog(ctx, project, func(context.Context, store.Project, []store.TaskSpace) error {
+		t.Fatal("cancelled reservation allowed publication")
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, sql.ErrTxDone) {
+		t.Fatalf("missing cancellation or rollback cause: %v", err)
 	}
 }
 
