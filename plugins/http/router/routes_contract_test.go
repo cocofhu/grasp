@@ -31,7 +31,7 @@ func TestRoutesContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}, Plugins: plugintest.Host(t, db)}
+	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
 	var manifest struct {

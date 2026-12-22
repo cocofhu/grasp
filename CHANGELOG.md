@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- HTTP 插件由编译期生成的挂载表统一注册。扩展开发使用 `kernel/registry`，删除运行时认领路由的接口。
+
 - 凭据主密钥固定到进程启动时。停写后可用 `grasp rotate-secrets` 原子轮换凭据并记录审计。
 
 - 可用 `GRASP_MAX_CONCURRENT_TURNS` 设定租户所有节点合计的活跃回合上限。队列保留超出名额的任务。

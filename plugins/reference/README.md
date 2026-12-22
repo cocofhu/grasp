@@ -6,10 +6,10 @@
 
 会话仅暴露授权范围和引用读写契约。注册表、查找、去重和实际来源都由插件装配。
 
-- 会话：`parts/conversation/actions.go`，通过 `conversationapi.References` 搜索和固定会话，通过 `conversationapi.ReferenceHistory` 渲染摘要并读取被引用的对话；
-- GitHub Issue、PR 与 Discussion：`parts/github/actions.go`，通过 `hostingapi.GitHubReferenceCapability` 取得共用的 GitHub 客户端和沙箱会使用的仓库凭据；
-- 产物：`parts/artifact/actions.go`，通过 `artifactapi.References` 访问产物。
+- 会话来源位于 `parts/conversation/actions.go`，通过 `conversationapi.References` 搜索和固定会话，通过 `conversationapi.ReferenceHistory` 渲染摘要并读取被引用的对话。
+- GitHub 来源位于 `parts/github/actions.go`，通过 `hostingapi.GitHubReferenceCapability` 取得客户端和仓库凭据。
+- 产物来源位于 `parts/artifact/actions.go`，通过 `artifactapi.References` 访问产物。
 
-候选搜索的 3 条路由（`references/search`）由插件的 `http.go` 认领：核心在原位置注册路由，保留中间件，并先完成登录校验和会话或预览抽屉的范围解析，再把范围交给插件处理。未选中插件的构建不注册这些路由。
+候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
 
-新增来源时，按现有接口分别在服务端的 `source/` 和前端的 `web/source/` 实现并登记。 [引用来源契约](api/SEAM.md) · [功能级插件开发](../../docs/dev/feature-plugins.md)
+新增来源时在 `parts/<名称>/` 返回服务端贡献，在 `web/parts/<名称>.ts` 导出组件，随后在插件和选用的构建清单中登记。参见[引用来源契约](api/SEAM.md)和[插件开发指南](../../docs/dev/feature-plugins.md)。

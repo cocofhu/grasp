@@ -13,10 +13,10 @@ conversation. The `reference` module owns the
 | Definition | [`reference/api`](source.go) | Source operations, caller scope, registry, and display metadata |
 | Provider | [`source/conversation`](../parts/conversation/source/source.go) | Sessions, snapshot anchors, and history |
 | Provider | [`parts/github`](../parts/github/source/source.go) | Issues and pull requests share a search lane. Discussions have a dedicated lane. |
-| Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display; search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `artifactapi.References` capability |
+| Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display, search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `artifactapi.References` capability |
 | Consumer | [`reference`](../module.go) | Select the source, deduplicate, and assign local handles |
 | Consumer | `conversationops/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
-| Consumer | [`http.go`](../http.go) | Serve the search routes the core resolves scope for, read through `plugin.ClaimFrom[Scope]` |
+| Consumer | [`routes/routes.go`](../routes/routes.go) | Mount the selected endpoints and invoke the scoped reader with the authenticated subject |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
 | Composition | `cmd/grasp` | Provide capabilities (`hostingapi.GitHubReferenceCapability`, `conversationapi.References`, `conversationapi.ReferenceHistory`), load the plugin, and obtain the registered service with `conversationwire.BindReferences` |
 

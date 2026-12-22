@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/plugin"
 	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
@@ -50,11 +50,10 @@ type Handlers struct {
 	Dash             reportinghttp.Dashboard
 	Sbx              ports.Sandbox
 	Changes          changesapi.Reader
-	Plugins          *plugin.Host // the router serves the routes the selected plugins register
 	MCP              ports.MCP
 	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation
-	ConversationRefs ports.ConversationReferences
+	ConversationRefs conversationwire.ReferenceSearcher
 	Preview          previewapi.Access
 	PageHarness      PageHarness
 

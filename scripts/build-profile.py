@@ -59,7 +59,7 @@ def verify_packages(product, deps):
             continue
         path = line[len(prefix):].split("/")
         if path[0] == "internal" and len(path) > 1 and path[1] in {
-            "reference", "artifact", "changes", "mcp", "pluginregistry",
+            "reference", "artifact", "changes", "mcp", "plugin", "pluginregistry",
         }:
             raise ValueError(f"removed implementation linked by product: {line}")
         if path[0] != "plugins" or len(path) < 2:

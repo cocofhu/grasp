@@ -3,7 +3,6 @@ package ports
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -62,10 +61,4 @@ type ConversationTurnQueue interface {
 // ConversationModels reads and changes the selected model route.
 type ConversationModels interface {
 	SetCurrentModelRouteSettings(ctx context.Context, id string, user string, requestedConfiguration *string, requested *string, requestedEffort *string, requestedServiceTier *string) (*session.ConversationView, error)
-}
-
-// ConversationReferences resolves references for a Conversation turn.
-type ConversationReferences interface {
-	SessionReferenceScope(id string, user string) (conversationwire.ReferenceScope, error)
-	LaunchReferenceScope(user string, agentName string, repositoryIDs []string) (conversationwire.ReferenceScope, error)
 }

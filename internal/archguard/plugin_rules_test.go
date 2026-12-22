@@ -26,7 +26,7 @@ const coreImportPrefix = "github.com/cocofhu/grasp/"
 // reached through the api package of a module declared in coreModules, or the
 // definition of a seam declared in provides.
 var pluginPlatformPackages = []string{
-	"internal/plugin", "internal/apperr", "internal/lang", "internal/prompts", "internal/conversationwire",
+	"kernel/registry", "internal/apperr", "internal/lang", "internal/prompts", "internal/conversationwire",
 }
 
 func architectureSources(root string) (fs.FS, []sourceFile, []string, map[string]buildmanifest.Plugin, error) {

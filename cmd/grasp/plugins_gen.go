@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	feature_reference_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
@@ -13,8 +13,8 @@ import (
 )
 
 // featurePlugins lists the server plugins selected by the build manifest, in dependency order.
-func featurePlugins() []plugin.Plugin {
-	return []plugin.Plugin{
+func featurePlugins() []registry.Plugin {
+	return []registry.Plugin{
 		feature_artifact.Plugin(),
 		feature_reference.Plugin(feature_reference_conversation.Install, feature_reference_github.Install, feature_reference_artifact.Install),
 		feature_workspace_changes.Plugin(),

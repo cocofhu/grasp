@@ -29,8 +29,8 @@ func TestPluginImportBoundaries(t *testing.T) {
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/reference/api", true},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/reference/store", false},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/installation/api", false},
-		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/plugin", true},
-		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/plugin/other", false},
+		{"plugins/reference/module.go", "reference", coreImportPrefix + "kernel/registry", true},
+		{"plugins/reference/module.go", "reference", coreImportPrefix + "kernel/registry/other", false},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/apperr", true},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/lang", true},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/prompts", true},
@@ -52,7 +52,7 @@ func TestPluginDeclaresOnlyUsedCoreModules(t *testing.T) {
 		"installation": {Paths: []string{"internal/installation/api"}},
 	}}
 	plugins := map[string]buildmanifest.Plugin{"reference": {CoreModules: []string{"reference", "installation"}}}
-	used := map[string]map[string]bool{"reference": {"internal/reference/api": true, "internal/plugin": true}}
+	used := map[string]map[string]bool{"reference": {"internal/reference/api": true, "kernel/registry": true}}
 	assertFindings(t, m.unusedPluginModules(plugins, used), []string{
 		"plugins/reference/plugin.yaml: plugin reference declares core module installation but imports none of its api packages; remove it from coreModules",
 	})

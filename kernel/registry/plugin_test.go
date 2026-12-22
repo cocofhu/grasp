@@ -1,9 +1,8 @@
-package plugin
+package registry
 
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -98,65 +97,6 @@ func TestLifecycleOrder(t *testing.T) {
 	}
 }
 
-func TestPluginRoutes(t *testing.T) {
-	ok := http.NotFoundHandler()
-	h, err := Load(
-		fixture{"search", func(h *Host) error {
-			if err := h.Handle(http.MethodGet, "/api/things/:id/search", ok); err != nil {
-				return err
-			}
-			return h.Handle(http.MethodPost, "/api/plugins/search/index", ok)
-		}},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	routes := h.Routes()
-	if len(routes) != 2 || routes[0].Plugin != "search" || routes[0].New() || !routes[1].New() {
-		t.Fatalf("routes = %+v", routes)
-	}
-	if (*Host)(nil).Routes() != nil {
-		t.Fatal("a nil host has no routes")
-	}
-
-	for name, register := range map[string]func(*Host) error{
-		"duplicate": func(h *Host) error {
-			_ = h.Handle(http.MethodGet, "/api/x", ok)
-			return h.Handle(http.MethodGet, "/api/x", ok)
-		},
-		"other prefix": func(h *Host) error { return h.Handle(http.MethodGet, "/api/plugins/other/x", ok) },
-		"lower method": func(h *Host) error { return h.Handle("get", "/api/x", ok) },
-		"relative":     func(h *Host) error { return h.Handle(http.MethodGet, "api/x", ok) },
-		"nil handler":  func(h *Host) error { return h.Handle(http.MethodGet, "/api/x", nil) },
-	} {
-		if _, err := Load(fixture{"bad", register}); err == nil {
-			t.Errorf("%s: route must be rejected", name)
-		}
-	}
-	if err := NewHost().Handle(http.MethodGet, "/api/x", ok); err == nil {
-		t.Fatal("the core must not register plugin routes")
-	}
-}
-
-func TestClaimCarriesTheCoreResolution(t *testing.T) {
-	var failed error
-	ctx := WithClaim(t.Context(), Claim[string]{Value: "scope", Fail: func(err error) { failed = err }})
-	claim, ok := ClaimFrom[string](ctx)
-	if !ok || claim.Value != "scope" {
-		t.Fatalf("claim = %+v, %v", claim, ok)
-	}
-	claim.Fail(errors.New("boom"))
-	if failed == nil {
-		t.Fatal("Fail must reach the core")
-	}
-	if _, ok := ClaimFrom[int](ctx); ok {
-		t.Fatal("claims are keyed by type")
-	}
-	if _, ok := ClaimFrom[string](WithClaim(t.Context(), Claim[string]{Value: "x"})); ok {
-		t.Fatal("a claim without Fail is not resolved")
-	}
-}
-
 func TestCoreProvidesSlotsBeforePluginsLoad(t *testing.T) {
 	store := NewSlot[string]("store")
 	h := NewHost()
@@ -208,4 +148,13 @@ func TestRollbackOnlyStartedFeatures(t *testing.T) {
 	if h.Start(t.Context()) == nil || h.Load(add("late", nil)) == nil || slot.Provide(h, "late") == nil {
 		t.Fatal("late mutation of a frozen host")
 	}
+}
+
+func TestLifecycleRegistrationRequiresAnOwner(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("lifecycle registered outside assembly")
+		}
+	}()
+	NewHost().OnStart(nil)
 }

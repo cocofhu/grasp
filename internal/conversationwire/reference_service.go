@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 // ReferenceScope carries the sender and repository snapshot of the calling surface.
@@ -42,6 +42,12 @@ type ReferenceDisplay struct {
 	GitHubGuide bool
 }
 
+// ReferenceSearcher scopes every picker request to the authenticated user.
+type ReferenceSearcher interface {
+	SearchReferences(context.Context, string, string, ReferenceSearchQuery) (SearchResult, error)
+	SearchLaunchReferences(context.Context, string, string, []string, ReferenceSearchQuery) (SearchResult, error)
+}
+
 // ReferenceService is the reference service used by core conversation endpoints.
 type ReferenceService interface {
 	Search(context.Context, ReferenceScope, ReferenceSearchQuery) (SearchResult, error)
@@ -53,11 +59,11 @@ type ReferenceService interface {
 
 // ReferenceProvider holds the service assembled by the reference plugin from
 // the registered capabilities of its data owners.
-var ReferenceProvider = plugin.NewSlot[ReferenceService]("reference")
+var ReferenceProvider = registry.NewSlot[ReferenceService]("reference")
 
 // BindReferences selects the registered service. Without the plugin, plain conversations
 // keep working and reference requests report that the feature is unavailable.
-func BindReferences(host *plugin.Host) ReferenceService {
+func BindReferences(host *registry.Host) ReferenceService {
 	service, ok := ReferenceProvider.Get(host)
 	if !ok || service == nil {
 		return unavailableReferences{}

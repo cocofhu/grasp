@@ -14,10 +14,10 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
@@ -90,7 +90,7 @@ type projectServices struct {
 	service   *projects.Service
 	sessions  *sessionapp.Service
 	issues    *preview.Issues
-	plugins   *plugin.Host
+	plugins   *registry.Host
 	changes   changesapi.Reader
 	sweeper   *resident.Sweeper
 	browser   *browser.Service
@@ -149,7 +149,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.
-	project.plugins = plugin.NewHost()
+	project.plugins = registry.NewHost()
 	if err := registerCapabilities(
 		func() error {
 			return capture.Workspace.Provide(project.plugins, capture.Inputs{DB: db, MaxBytes: cfg.Storage.MaxFileBytes, LockSpace: projects.LockSpace, Members: workspaceChangeMembers})
@@ -268,7 +268,6 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		Dash:                reporting.NewDashboard(db, true),
 		Sbx:                 project.sandboxes,
 		Changes:             project.changes,
-		Plugins:             project.plugins,
 		Preview:             project.preview,
 		Issues:              project.issues,
 		Notifications:       core.Conversation.Notifications,

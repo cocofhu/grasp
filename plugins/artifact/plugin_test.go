@@ -6,14 +6,14 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 func TestProviderRequiresSessionOwner(t *testing.T) {
-	if _, err := plugin.Load(Plugin()); err == nil {
+	if _, err := registry.Load(Plugin()); err == nil {
 		t.Fatal("missing attachment ownership was accepted")
 	}
-	host := plugin.NewHost()
+	host := registry.NewHost()
 	options := api.Storage{DB: databasetest.TemporarySQLite(t), LockSession: func(context.Context, string) error { return nil }}
 	if err := api.Inputs.Provide(host, options); err != nil {
 		t.Fatal(err)

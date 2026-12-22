@@ -1,11 +1,4 @@
-// Package plugin defines how compiled-in feature plugins contribute to the core.
-//
-// gen-plugins lists the plugins selected by profiles/full.yaml. The composition root
-// loads them into one Host, then reads each contribution through the typed
-// Slot declared by the extension point that owns it. A Slot is identified by
-// its Go value rather than a string key, so the plugin, the extension point and
-// the composition root all import the definition package that declares it.
-package plugin
+package registry
 
 import (
 	"context"
@@ -25,20 +18,18 @@ type Plugin interface {
 
 // Host collects the contributions of the selected plugins.
 type Host struct {
-	values     map[any]any
-	owners     map[any]string
+	values     map[any]entry[any]
 	current    string
 	steps      []lifecycle.Step
 	release    lifecycle.Stop
 	frozen     bool
 	registered map[string]bool
-	routes     []Route
 }
 
 // NewHost returns an empty host. The composition root provides the core
 // capability slots on it before loading the plugins.
 func NewHost() *Host {
-	return &Host{values: make(map[any]any), owners: make(map[any]string)}
+	return &Host{values: make(map[any]entry[any])}
 }
 
 // Load creates a host and registers plugins in order.
@@ -53,7 +44,7 @@ func Load(plugins ...Plugin) (*Host, error) {
 // Load registers plugins in order. Names must be unique.
 func (h *Host) Load(plugins ...Plugin) error {
 	if h.frozen || h.current != "" {
-		return errors.New("plugin registrations are closed")
+		return ErrFrozen
 	}
 	if h.registered == nil {
 		h.registered = make(map[string]bool, len(plugins))
@@ -113,16 +104,16 @@ func NewSlot[T any](name string) *Slot[T] { return &Slot[T]{name: name} }
 // Provide stores value for the slot. A second provider is an error.
 func (s *Slot[T]) Provide(h *Host, value T) error {
 	if h.frozen {
-		return errors.New("plugin registrations are closed")
+		return ErrFrozen
 	}
-	if owner, ok := h.owners[s]; ok {
+	if existing, ok := h.values[s]; ok {
+		owner := existing.owner
 		if owner == "" {
 			owner = "the core"
 		}
 		return fmt.Errorf("slot %s is already provided by %s", s.name, owner)
 	}
-	h.values[s] = value
-	h.owners[s] = h.current
+	h.values[s] = entry[any]{owner: h.current, value: value}
 	return nil
 }
 
@@ -132,7 +123,7 @@ func (s *Slot[T]) Get(h *Host) (T, bool) {
 	if h == nil {
 		return zero, false
 	}
-	value, ok := h.values[s].(T)
+	value, ok := h.values[s].value.(T)
 	if !ok {
 		return zero, false
 	}

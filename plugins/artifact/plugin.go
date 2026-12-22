@@ -6,15 +6,15 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 )
 
 type feature struct{}
 
-func Plugin() plugin.Plugin  { return feature{} }
-func (feature) Name() string { return "artifact" }
-func (feature) Register(host *plugin.Host) error {
+func Plugin() registry.Plugin { return feature{} }
+func (feature) Name() string  { return "artifact" }
+func (feature) Register(host *registry.Host) error {
 	in, ok := api.Inputs.Get(host)
 	if !ok || in.DB == nil || in.LockSession == nil {
 		return errors.New("artifact requires storage and a session lock")

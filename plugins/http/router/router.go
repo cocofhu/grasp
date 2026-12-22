@@ -43,18 +43,16 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 		log.Error().Msg("invalid trusted proxy configuration, forwarded client IP headers disabled")
 	}
 
-	plugins := newPluginRoutes(h.Plugins)
-	groups := mount.Groups{Public: r, Claim: plugins.claim}
-	groups.API, groups.Conversation = registerSessionAPI(r, h, plugins)
+	groups := mount.Groups{Public: r}
+	groups.API, groups.Conversation = registerSessionAPI(r, h)
 	groups.Embed = registerMCPAndEmbedRoutes(r, h)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
 	mountRoutes(groups, h)
-	plugins.requireMounted()
 	return r
 }
 
-func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRoutes) (*gin.RouterGroup, *gin.RouterGroup) {
+func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) (*gin.RouterGroup, *gin.RouterGroup) {
 	api := r.Group("/api")
 	api.Use(drainMiddleware(h))
 	if h.Auth != nil {
@@ -66,7 +64,6 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers, plugins *pluginRout
 	session := registerConversationRoutes(api, h)
 	registerCatalogRoutes(api, h)
 	registerSandboxRoutes(api, h)
-	plugins.mountNew(api)
 	return api, session
 }
 

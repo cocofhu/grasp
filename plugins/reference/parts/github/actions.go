@@ -12,8 +12,8 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/parts/github/source"
 )
@@ -131,7 +131,7 @@ func githubDeniedReason(l lang.Tag, reason string) string {
 	}
 }
 
-func Install(h *plugin.Host) ([]api.Contribution, error) {
+func Install(h *registry.Host) ([]api.Contribution, error) {
 	client, ok := hostingapi.GitHubReferenceCapability.Get(h)
 	if !ok || client == nil {
 		return nil, errors.New("missing GitHub client")

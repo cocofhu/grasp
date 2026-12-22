@@ -3,7 +3,6 @@ package handlers
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/plugin"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
@@ -255,46 +253,17 @@ func (h *Handlers) GetConversationEnv(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// ConversationReferenceScope resolves the scope of a session's @ picker, on the /api
-// route and its embed twin, for the plugin handler that serves the search.
-func (h *Handlers) ConversationReferenceScope(c *gin.Context) {
+// ResolveReferenceSearch provides the authenticated subject and scoped reader.
+func (h *Handlers) ResolveReferenceSearch(c *gin.Context) (string, conversationwire.ReferenceSearcher, func(*gin.Context, error)) {
 	user, ok := h.conversationReady(c)
 	if !ok {
-		c.Abort()
-		return
+		return "", nil, nil
 	}
-	scope, err := h.ConversationRefs.SessionReferenceScope(c.Param("id"), user)
-	useReferenceScope(c, scope, err, writeError)
-}
-
-// LaunchReferenceScope resolves the scope of the launch composer: agent and
-// repositories (comma separated ids) stand in for the session not created yet.
-func (h *Handlers) LaunchReferenceScope(c *gin.Context) {
-	user, ok := h.conversationReady(c)
-	if !ok {
-		c.Abort()
-		return
+	if h.ConversationRefs == nil {
+		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ConversationUnavailable, "conversation unavailable", nil))
+		return "", nil, nil
 	}
-	var repositories []string
-	if raw := c.Query("repositories"); raw != "" {
-		repositories = strings.Split(raw, ",")
-	}
-	scope, err := h.ConversationRefs.LaunchReferenceScope(user, c.Query("agent"), repositories)
-	useReferenceScope(c, scope, err, writeError)
-}
-
-// useReferenceScope ends the request with err, or passes scope to the plugin
-// handler that serves the rest of it; fail writes errors in either case.
-func useReferenceScope(c *gin.Context, scope conversationwire.ReferenceScope, err error, fail func(*gin.Context, error)) {
-	if err != nil {
-		fail(c, err)
-		c.Abort()
-		return
-	}
-	c.Request = c.Request.WithContext(plugin.WithClaim(c.Request.Context(), plugin.Claim[conversationwire.ReferenceScope]{
-		Value: scope,
-		Fail:  func(err error) { fail(c, err) },
-	}))
+	return user, h.ConversationRefs, writeError
 }
 
 // StartConversationTurn handles POST /api/conversations/:id/turns.

@@ -12,7 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 // GitHubReferenceAccess is the GitHub capability @ references read: the shared
@@ -24,7 +24,7 @@ type GitHubReferenceAccess interface {
 }
 
 // GitHubReferenceCapability is provided by the composition root before plugins load.
-var GitHubReferenceCapability = plugin.NewSlot[GitHubReferenceAccess]("github references")
+var GitHubReferenceCapability = registry.NewSlot[GitHubReferenceAccess]("github references")
 
 // GitHubReferences reads the public GitHub service with the scope and
 // credentials supplied by the calling use case.

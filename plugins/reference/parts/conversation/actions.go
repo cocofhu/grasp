@@ -10,8 +10,8 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/registry"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
@@ -123,7 +123,7 @@ func renderSession(l lang.Tag, ref conversationwire.Reference, history conversat
 	return b.String()
 }
 
-func Install(h *plugin.Host) ([]api.Contribution, error) {
+func Install(h *registry.Host) ([]api.Contribution, error) {
 	sessions, ok := conversationapi.References.Get(h)
 	if !ok || sessions == nil {
 		return nil, errors.New("missing conversation index")

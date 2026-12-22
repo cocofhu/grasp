@@ -6,15 +6,15 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 func TestPluginEnablesWorkspaceChanges(t *testing.T) {
-	if _, err := plugin.Load(Plugin()); err == nil {
+	if _, err := registry.Load(Plugin()); err == nil {
 		t.Fatal("missing owners accepted")
 	}
-	host := plugin.NewHost()
+	host := registry.NewHost()
 	if _, ok := capture.Observers.Get(host); ok {
 		t.Fatal("unregistered observers")
 	}

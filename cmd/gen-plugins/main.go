@@ -109,12 +109,12 @@ func renderGo(packageName, list string, plugins []buildmanifest.Plugin) ([]byte,
 	}
 	var source strings.Builder
 	fmt.Fprintf(&source, "%spackage %s\n\n", generated, packageName)
-	fmt.Fprintf(&source, "import (\n\t%q\n%s)\n\n", "github.com/cocofhu/grasp/internal/plugin", imports.String())
+	fmt.Fprintf(&source, "import (\n\t%q\n%s)\n\n", "github.com/cocofhu/grasp/kernel/registry", imports.String())
 	fmt.Fprintf(&source, "// %s lists the server plugins selected by the build manifest, in dependency order.\n", list)
 	if body.Len() == 0 {
-		fmt.Fprintf(&source, "func %s() []plugin.Plugin { return nil }\n", list)
+		fmt.Fprintf(&source, "func %s() []registry.Plugin { return nil }\n", list)
 	} else {
-		fmt.Fprintf(&source, "func %s() []plugin.Plugin {\n\treturn []plugin.Plugin{\n%s\t}\n}\n", list, body.String())
+		fmt.Fprintf(&source, "func %s() []registry.Plugin {\n\treturn []registry.Plugin{\n%s\t}\n}\n", list, body.String())
 	}
 	const fixturePackage = "plugintest"
 	if packageName == fixturePackage {

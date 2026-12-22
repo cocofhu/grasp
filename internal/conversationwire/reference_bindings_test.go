@@ -3,12 +3,12 @@ package conversationwire
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 func TestBindUsesTheProvidedImplementation(t *testing.T) {
 	service := &unavailableReferences{}
-	host, err := plugin.Load(provider{service})
+	host, err := registry.Load(provider{service})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,4 +21,4 @@ type provider struct{ service ReferenceService }
 
 func (provider) Name() string { return "reference" }
 
-func (p provider) Register(h *plugin.Host) error { return ReferenceProvider.Provide(h, p.service) }
+func (p provider) Register(h *registry.Host) error { return ReferenceProvider.Provide(h, p.service) }

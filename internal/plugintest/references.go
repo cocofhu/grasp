@@ -12,8 +12,8 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/kernel/registry"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces"
@@ -42,12 +42,12 @@ type conversationReader struct {
 // Host provides the core capabilities from db, as the composition root does,
 // and loads the default plugin selection. GitHub references read anonymously;
 // referenced sessions cannot be read or summarized.
-func Host(t testing.TB, db *gorm.DB) *plugin.Host {
+func Host(t testing.TB, db *gorm.DB) *registry.Host {
 	t.Helper()
 	return host(t, db, capabilities{})
 }
 
-func host(t testing.TB, db *gorm.DB, c capabilities) *plugin.Host {
+func host(t testing.TB, db *gorm.DB, c capabilities) *registry.Host {
 	t.Helper()
 	if c.github == nil {
 		c.github = anonymousGitHub{}
@@ -58,7 +58,7 @@ func host(t testing.TB, db *gorm.DB, c capabilities) *plugin.Host {
 	if c.summary == nil {
 		c.summary = unavailableHistory{}
 	}
-	h := plugin.NewHost()
+	h := registry.NewHost()
 	for _, err := range []error{
 		capture.Workspace.Provide(h, capture.Inputs{DB: db, LockSpace: projects.LockSpace}),
 		artifactapi.Inputs.Provide(h, artifactapi.Storage{DB: db, LockSession: conversation.NewRecords(db).LockSession}),
@@ -91,7 +91,7 @@ type GitHubOwner interface {
 // root does. The Conversation service supplies the GitHub capability and pinned
 // summaries; conversation history supplies reads of referenced sessions. The
 // returned host carries the plugin routes that serve the same service.
-func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *plugin.Host {
+func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *registry.Host {
 	t.Helper()
 	var c capabilities
 	for _, user := range users {

@@ -3,9 +3,9 @@ package capture
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
@@ -42,5 +42,5 @@ type Hooks struct {
 	Retire func(*gorm.DB, []string) error
 }
 
-var Workspace = plugin.NewSlot[Inputs]("workspace snapshot inputs")
-var Observers = plugin.NewSlot[Hooks]("workspace observers")
+var Workspace = registry.NewSlot[Inputs]("workspace snapshot inputs")
+var Observers = registry.NewSlot[Hooks]("workspace observers")

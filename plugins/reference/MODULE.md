@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[`api`](api/SEAM.md) defines sources, search parameters, request scope, and display results. [`module.go`](module.go) registers the selected source families and provides the service through the `conversationwire.ReferenceProvider` plugin slot. One GitHub search lane returns issues and pull requests. Discussions use their own lane. Callers validate scope and identity at the existing entry point, then pass scope IDs and repository snapshots to the reference module. [`http.go`](http.go) claims the three `references/search` routes of the core with `plugin.Host.Handle`; the core registers them with their middleware and a handler that resolves the caller scope, and the plugin reads that scope with `plugin.ClaimFrom`. Without the plugin the routes are not registered.
+[`api`](api/SEAM.md) defines sources, search parameters, request scope, and display results. [`module.go`](module.go) registers the selected source families and provides the service through the `conversationwire.ReferenceProvider` plugin slot. One GitHub search lane returns issues and pull requests. Discussions use their own lane. Callers validate scope and identity at the existing entry point, then pass scope IDs and repository snapshots to the reference module. [`routes/routes.go`](routes/routes.go) mounts the three authenticated search endpoints through the generated HTTP registry. A scoped reader resolves session membership or the launch repository selection before invoking the provider.
 
 ## Allowed dependencies
 

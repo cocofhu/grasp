@@ -170,7 +170,6 @@ func newHarness(t *testing.T) *harness {
 		Onboarding:    onboarding.New(skills, sharedAgent, onboardingModels),
 		Embed:         embedStore,
 		PreviewExpose: exposePolicy,
-		Plugins:       plugintest.Host(t, db),
 	}
 	hn := &harness{
 		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
@@ -201,12 +200,10 @@ func (hn *harness) login(t *testing.T) string {
 	return ""
 }
 
-// useReferences gives users and the router one reference plugin host, as
-// the composition root does.
+// useReferences shares one reference service across all consumers.
 func (hn *harness) useReferences(t *testing.T, users ...plugintest.ReferenceUser) {
 	t.Helper()
-	hn.h.Plugins = plugintest.UseReferences(t, hn.db, users...)
-	hn.r = router.New(hn.h, config.GetConfig)
+	plugintest.UseReferences(t, hn.db, users...)
 }
 
 func (hn *harness) do(method, path string, body any) *httptest.ResponseRecorder {

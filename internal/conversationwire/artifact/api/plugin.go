@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/plugin"
+	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 // Storage connects the provider to session ownership without requiring
@@ -31,5 +31,5 @@ type Capabilities struct {
 	Delivery func(DeliveryOptions) Delivery
 }
 
-var Inputs = plugin.NewSlot[Storage]("attachment storage")
-var Provider = plugin.NewSlot[Capabilities]("attachments")
+var Inputs = registry.NewSlot[Storage]("attachment storage")
+var Provider = registry.NewSlot[Capabilities]("attachments")

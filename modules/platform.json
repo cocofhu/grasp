@@ -34,7 +34,6 @@
     "internal/logging",
     "internal/models",
     "plugins/agent/opencodecatalog",
-    "internal/plugin",
     "internal/models/preview",
     "internal/previewexpose",
     "internal/previewexpose/api",

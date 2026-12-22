@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
-	"github.com/cocofhu/grasp/plugins/storage"
+	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -51,7 +51,7 @@ func TestPostgresPromotion(t *testing.T) {
 	}
 	cfg.Storage.BlobsRoot = filepath.Join(root, "shared")
 	cfg.SandboxBackup.LocalDir = filepath.Join(root, "backups")
-	s, err := storage.New(t.Context(), cfg, storage.Options{Schema: serverschema.New()})
+	s, err := pluginStorage.New(t.Context(), cfg, pluginStorage.Options{Schema: serverschema.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestPostgresPromotion(t *testing.T) {
 	}
 }
 
-func commitRecoveryPoint(t *testing.T, s *storage.Service, queue *turnqueue.PendingStore) recoveryPoint {
+func commitRecoveryPoint(t *testing.T, s *pluginStorage.Service, queue *turnqueue.PendingStore) recoveryPoint {
 	t.Helper()
 	ctx := t.Context()
 	ref, err := s.Blobs.Put(ctx, strings.NewReader("attachment"), blob.Meta{Name: "document.txt"})
@@ -107,7 +107,7 @@ func commitRecoveryPoint(t *testing.T, s *storage.Service, queue *turnqueue.Pend
 	return recoveryPoint{Tenant: database.TenantID(s.DB), Attachment: ref}
 }
 
-func validateObjects(t *testing.T, s *storage.Service, point recoveryPoint) {
+func validateObjects(t *testing.T, s *pluginStorage.Service, point recoveryPoint) {
 	t.Helper()
 	read := func(r io.ReadCloser, want string) {
 		t.Helper()

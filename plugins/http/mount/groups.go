@@ -8,5 +8,4 @@ import "github.com/gin-gonic/gin"
 type Groups struct {
 	Public                   *gin.Engine
 	API, Conversation, Embed *gin.RouterGroup
-	Claim                    func(group *gin.RouterGroup, method, path string, scope ...gin.HandlerFunc)
 }
