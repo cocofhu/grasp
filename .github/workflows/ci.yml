@@ -225,12 +225,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: ., key: server, pkgs: "./plugins/projects/workspaces/... ./plugins/sandbox/gateway/... ./plugins/sandbox/runtime/... ./plugins/sandbox/manager/resident/... ./plugins/agent-loop/execution/session/... ./plugins/conversation/queue/..."}
-          - {name: server-handlers, dir: ., key: server, pkgs: "./plugins/http/handlers/..."}
-          - {name: server-rest, dir: ., key: server, pkgs: "REST"}
-          - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
-          - {name: link, dir: sandbox-gateway/link, key: gateway, pkgs: "./..."}
-          - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox, pkgs: "./..."}
+          - {name: server-core, dir: ., key: server}
+          - {name: server-handlers, dir: ., key: server}
+          - {name: server-rest, dir: ., key: server}
+          - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
+          - {name: link, dir: sandbox-gateway/link, key: gateway}
+          - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -246,14 +246,26 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true'
         env:
           CGO_ENABLED: "1"
-          PKGS: ${{ matrix.pkgs }}
+          GROUP: ${{ matrix.name }}
         run: |
           set -euo pipefail
-          if [[ "$PKGS" == "REST" ]]; then
-            PKGS="$(go list ./... | grep -vE '/internal/(projects|gateway|runtime|sandboxops/resident|conversationops/session|handlers|turnqueue)(/|$)' | tr '\n' ' ')"
+          targets=(./...)
+          if [[ "$GROUP" == server-* ]]; then
+            # Assign each root package once. New packages default to server-rest.
+            packages="$(go list ./...)"
+            targets=()
+            while read -r pkg; do
+              case "${pkg#github.com/cocofhu/grasp/}/" in
+                plugins/projects/workspaces/*|plugins/sandbox/gateway/*|plugins/sandbox/runtime/*|plugins/sandbox/manager/resident/*|plugins/agent-loop/execution/session/*|plugins/conversation/queue/*)
+                  group=server-core ;;
+                plugins/http/handlers/*) group=server-handlers ;;
+                *) group=server-rest ;;
+              esac
+              if [[ "$group" == "$GROUP" ]]; then targets+=("$pkg"); fi
+            done <<< "$packages"
+            test "${#targets[@]}" -gt 0
           fi
-          # shellcheck disable=SC2086 # PKGS is a space-separated package list
-          go test -race -count=1 -timeout 25m $PKGS
+          go test -race -count=1 -timeout 25m "${targets[@]}"
       - name: Repeat asynchronous chat regressions
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server-core'
         run: >-
