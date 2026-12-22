@@ -4,11 +4,11 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import {
   fileBadge, FileTypeIcon, referenceIcon, referenceTone, referenceTargetKey, useReferenceSearch,
-  type ArtifactReferenceCandidate, type FileBadge, type GitHubReferenceCandidate, type GitHubStateFilter,
+  type ReferenceExtensionId, type ArtifactReferenceCandidate, type FileBadge, type GitHubReferenceCandidate, type GitHubStateFilter,
   type MessageReference, type ReferenceScope, type ReferenceSearchLane, type ReferenceSource, type ReferenceTab,
   type ScopedReferenceSearch, type ConversationReferenceCandidate,
 } from '@/plugins/api/reference-ui'
-import { visibleReferenceSources } from '@/plugins/api/reference-ui'
+import { referenceSourceByTab, visibleReferenceSources } from '@/plugins/api/reference-ui'
 
 const props = withDefaults(defineProps<{
   /** A session or the new conversation's selected repositories. */
@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<{
   placement?: 'up' | 'down'
 }>(), { allowWorkspace: true })
 const emit = defineEmits<{ (e: 'pick', ref: MessageReference): void }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const tab = ref<ReferenceTab>(props.initialTab || 'all')
 const ghState = ref<GitHubStateFilter>('open')
@@ -99,7 +99,23 @@ function laneNote(lane: { loading: boolean; settled: boolean; error: string; hin
   return ''
 }
 
-const optionsFor: Record<ReferenceSearchLane, (source: ReferenceSource, taken: Set<string>) => Option[]> = {
+function tabLabel(tab: ReferenceTab) {
+  return referenceSourceByTab(tab)?.tabLabel?.(locale.value) || t(`pages.conversation.reference.tabs.${tab}`)
+}
+
+function extensionOptions(source: ReferenceSource, taken: Set<string>): Option[] {
+  return search[source.lane as ReferenceExtensionId].items
+    .filter(item => item.kind === source.kind && !taken.has(referenceTargetKey(item)))
+    .map(({ kind, target, title, subtitle }) => {
+      const ref = { kind, target, title }
+      return {
+        type: 'item', key: referenceTargetKey(ref), icon: referenceIcon(ref), tone: referenceTone(ref),
+        ref, title, subtitle: subtitle || '',
+      }
+    })
+}
+
+const optionsFor: Partial<Record<ReferenceSearchLane, (source: ReferenceSource, taken: Set<string>) => Option[]>> = {
   conversation: (_source, taken) => search.conversation.items.filter((item) => !taken.has(item.target)).map(conversationOption),
   github: (source, taken) => search.github.items
     .filter((item) => item.kind === source.kind && !taken.has(referenceTargetKey(item))).map(githubOption),
@@ -115,7 +131,7 @@ const sections = computed<Section[]>(() => {
     if (tab.value !== 'all' && tab.value !== key) return
     const lane = search[name]
     if (lane.skipped) return
-    const title = t(`pages.conversation.reference.tabs.${key}`)
+    const title = tabLabel(key)
     const rows = tab.value === 'all' ? options.slice(0, ALL_LIMIT) : options.slice()
     if (tab.value === 'all' && (options.length > ALL_LIMIT || more)) {
       rows.push({ type: 'action', key: `more:${key}`, label: t('pages.conversation.reference.more', { kind: title }), run: () => setTab(key) })
@@ -131,7 +147,7 @@ const sections = computed<Section[]>(() => {
   for (const source of visibleReferenceSources(props.allowWorkspace)) {
     if (source.lane === 'github' && !showGitHub) continue
     const more = !!search[source.lane].nextPage && (source.lane !== 'github' || tab.value === source.tab)
-    add(source.tab, source.lane, optionsFor[source.lane](source, taken), more)
+    add(source.tab, source.lane, (optionsFor[source.lane] ?? extensionOptions)(source, taken), more)
   }
   // In "all", one GitHub error or hint is enough; do not repeat it under PR.
   if (tab.value === 'all') {
@@ -273,7 +289,7 @@ function tabCount(key: ReferenceTab): TabCount | null {
     const taken = new Set(props.taken)
     return { state: 'value', text: countText(lane.items.filter((i) => !taken.has(i.target)).length, !!lane.nextPage) }
   }
-  if (key === 'discussion' || key === 'artifact') {
+  if (key !== 'issue' && key !== 'pr') {
     const lane = search[key]
     if (!lane.error && typeof lane.total === 'number') return { state: 'value', text: countText(lane.total) }
     return lane.loading ? loading : na
@@ -450,7 +466,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
               :data-testid="`conversation-reference-tab-${key}`"
               @click="setTab(key)"
             >
-              <span>{{ compact && key === 'conversation' ? t('pages.conversation.reference.chatTab') : t(`pages.conversation.reference.tabs.${key}`) }}</span>
+              <span>{{ compact && key === 'conversation' ? t('pages.conversation.reference.chatTab') : tabLabel(key) }}</span>
               <span
                 v-if="!compact && tabCounts[key]"
                 class="ref-picker__count"

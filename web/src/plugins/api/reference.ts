@@ -1,7 +1,7 @@
 import type { Component } from 'vue'
-import type { MessageReference, ReferenceKind, ReferenceSearchLane } from '@/lib/api/apiTypes'
+import type { MessageReference, ReferenceExtensionId, ReferenceKind, ReferenceSearchLane } from '@/lib/api/apiTypes'
 
-export type SourceTab = 'conversation' | 'issue' | 'pr' | 'discussion' | 'artifact'
+export type SourceTab = ReferenceExtensionId | 'conversation' | 'issue' | 'pr' | 'discussion' | 'artifact'
 export type ReferenceLabel = Pick<MessageReference, 'target' | 'title'>
 export type ReferenceLink = Pick<MessageReference, 'target' | 'url' | 'anchor' | 'error'>
 
@@ -13,7 +13,8 @@ export type ReferenceSource = {
   pinsRevision?: boolean
   sameSession?: boolean
   githubSegment?: string
-  menu?: { label: 'session' | 'github' | 'discussion' | 'artifact'; icon: string }
+  tabLabel?: (locale: string) => string
+  menu?: { label: ReferenceExtensionId | 'session' | 'github' | 'discussion' | 'artifact'; icon: string }
   key: (target: string) => string
   label: (ref: ReferenceLabel, defaultRepo: string) => string
   icon: (state?: string) => string

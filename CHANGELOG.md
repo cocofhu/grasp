@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 引用插件支持编译时添加通用文本来源。搜索通道、选择标签、菜单与提交使用同一来源声明。
+
 - 并发等待同一项目的 Git 目录发布时，保留超时和数据库回滚两个错误原因。
 
 - 无产物插件时，会话资源查询返回空列表并保留预览状态。发布镜像按所选产品装配 MCP、Web 与沙箱工具，附带产品清单和 OpenAPI 文档。

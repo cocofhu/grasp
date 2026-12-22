@@ -1979,7 +1979,10 @@ schemas:
     type: object
     required: [kind, target]
     properties:
-      kind: {type: string, enum: [conversation, github_issue, github_pr, github_discussion, artifact]}
+      kind:
+        oneOf:
+          - {type: string, enum: [conversation, github_issue, github_pr, github_discussion, artifact]}
+          - {$ref: '#/components/schemas/ReferenceExtensionId'}
       target: {type: string}
       revision:
         type: integer
@@ -2089,9 +2092,25 @@ schemas:
       content: {type: string}
       live: {type: boolean}
       found: {type: boolean}
-  ReferenceSearchLane:
+  ReferenceExtensionId:
+    type: string
+    description: A compiled reference source. The server accepts only installed identifiers.
+    pattern: '^x_[a-z][a-z0-9_]*$'
+  BuiltinReferenceSearchLane:
     type: string
     enum: [conversation, github, discussion, artifact]
+  ReferenceSearchLane:
+    oneOf:
+      - {$ref: '#/components/schemas/BuiltinReferenceSearchLane'}
+      - {$ref: '#/components/schemas/ReferenceExtensionId'}
+  ExtensionReferenceCandidate:
+    type: object
+    required: [kind, target, title]
+    properties:
+      kind: {$ref: '#/components/schemas/ReferenceExtensionId'}
+      target: {type: string}
+      title: {type: string}
+      subtitle: {type: string}
   ConversationReferenceCandidate:
     type: object
     required: [kind, target, title, status]
@@ -2144,6 +2163,7 @@ schemas:
             - {$ref: '#/components/schemas/ConversationReferenceCandidate'}
             - {$ref: '#/components/schemas/GitHubReferenceCandidate'}
             - {$ref: '#/components/schemas/ArtifactReferenceCandidate'}
+            - {$ref: '#/components/schemas/ExtensionReferenceCandidate'}
       total: {type: integer}
       nextPage: {type: integer}
       incomplete: {type: boolean}

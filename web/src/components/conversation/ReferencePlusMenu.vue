@@ -17,10 +17,10 @@ const props = withDefaults(defineProps<{
   testPrefix: string
 }>(), { placement: 'up', allowWorkspace: true, allowReferences: true })
 const emit = defineEmits<{ (e: 'upload'): void; (e: 'reference', tab: ReferenceTab): void; (e: 'pick'): void }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const pickPageElement = inject(EMBED_PAGE_PICK_KEY, null)
 const sources = computed(() => props.allowReferences
-  ? visibleReferenceSources(props.allowWorkspace).flatMap((source) => source.menu ? [{ tab: source.tab, ...source.menu }] : [])
+  ? visibleReferenceSources(props.allowWorkspace).flatMap((source) => source.menu ? [{ tab: source.tab, title: source.tabLabel?.(locale.value), ...source.menu }] : [])
   : [])
 
 function pick() {
@@ -45,7 +45,7 @@ function pick() {
         <Icon name="paperclip" :size="14" />{{ t('pages.conversation.reference.menu.upload') }}
       </button>
       <button v-for="source in sources" :key="source.tab" type="button" role="menuitem" class="ref-menu__item" :data-testid="`${testPrefix}-${source.label}`" @click="emit('reference', source.tab)">
-        <Icon :name="source.icon" :size="14" />{{ t(`pages.conversation.reference.menu.${source.label}`) }}
+        <Icon :name="source.icon" :size="14" />{{ source.title || t(`pages.conversation.reference.menu.${source.label}`) }}
       </button>
     </div>
   </Transition>

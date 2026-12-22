@@ -13,3 +13,14 @@
 候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
 
 新增来源时在 `parts/<名称>/` 返回服务端贡献，在 `web/parts/<名称>.ts` 导出组件，随后在插件和选用的构建清单中登记。参见[引用来源契约](api/SEAM.md)和[插件开发指南](../../docs/dev/feature-plugins.md)。
+
+## 增加通用文本来源
+
+已经内置的会话、GitHub 和产物来源有各自的字段。只需要标题、目标和可选副标题的新来源可使用通用候选。按以下步骤添加一个命名为 `guide` 的来源。
+
+1. 在 `parts/guide` 提供 `Install`。返回 `api.Contribution`，为新来源定义作用域内唯一的目标键。用相同标识 `x_guide` 登记种类和搜索通道。搜索时用传入的授权范围筛选，在准备和读取时重新校验授权，禁止信任客户端提供的标题、版本或地址。
+2. 候选包含 `kind`、`target`、`title`，可选 `subtitle`。客户端只提交 `kind` 与 `target`。来源负责解析目标、生成展示信息、固定版本并按版本读取。使用已有 `read_reference` 工具及其授权。
+3. 在 `web/parts/guide.ts` 导出来源列表。`kind`、`lane` 和 `tab` 使用同一个满足 `^x_[a-z][a-z0-9_]*$` 的标识。提供本地化 `tabLabel`、键、标题、图标和跳转函数。没有安全的跳转目标时让 `href` 返回空字符串。按可用范围声明 `workspace`。
+4. 在本插件的 `plugin.yaml` 和所需产品的 `parts.reference` 清单中加入 `guide`，重新生成并构建。使用其他来源时替换来源名称和标识。
+
+可运行的最小示例位于 `testdata/guide`。执行 `cd web && npm ci` 后，回到仓库根执行 `python3 scripts/check-reference-source.py`。脚本在独立目录加入示例，用真实 Go 搜索结果测试选择器和引用标签，随后物理删除示例并验证未再编入或发出请求。示例只读取固定公开文本，不示范第三方鉴权。四种发布配置都不包含示例。

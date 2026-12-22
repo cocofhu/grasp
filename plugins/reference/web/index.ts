@@ -5,6 +5,18 @@ import ReferencePicker from './ReferencePicker.vue'
 import type { ReferenceSource } from '@/plugins/api/reference'
 
 export function register(registry: FeatureRegistry, ...sources: ReferenceSource[]) {
+  const kinds = new Set<string>()
+  const tabs = new Set<string>()
+  for (const source of sources) {
+    const { kind, lane, tab } = source
+    if (kinds.has(kind) || tabs.has(tab)) throw new Error(`Duplicate reference source ${kind} or tab ${tab}`)
+    if ([kind, lane, tab].some(name => name.startsWith('x_')) &&
+        (!/^x_[a-z][a-z0-9_]*$/.test(kind) || kind !== lane || kind !== tab || !source.tabLabel)) {
+      throw new Error(`Invalid reference extension ${kind}`)
+    }
+    kinds.add(kind)
+    tabs.add(tab)
+  }
   registry.registerReference({
     picker: ReferencePicker,
     chip: ReferenceChip,

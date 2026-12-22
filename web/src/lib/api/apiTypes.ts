@@ -457,7 +457,9 @@ export interface ConversationCreateBody {
   title?: string
 }
 
-export type ReferenceKind = 'conversation' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
+export type ReferenceExtensionId = `x_${string}`
+export type ExtensionReferenceCandidate = Omit<components['schemas']['ExtensionReferenceCandidate'], 'kind'> & { kind: ReferenceExtensionId }
+export type ReferenceKind = ReferenceExtensionId | 'conversation' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
 
 /** What the composer submits; the server resolves everything else. */
 export interface ReferenceInput {
@@ -482,7 +484,7 @@ export interface MessageReference extends ReferenceInput {
 export type ConversationReferenceCandidate = components['schemas']['ConversationReferenceCandidate']
 export type GitHubReferenceCandidate = components['schemas']['GitHubReferenceCandidate']
 export type ArtifactReferenceCandidate = components['schemas']['ArtifactReferenceCandidate']
-export type ReferenceSearchLane = components['schemas']['ReferenceSearchLane']
+export type ReferenceSearchLane = components['schemas']['BuiltinReferenceSearchLane'] | ReferenceExtensionId
 export type ReferenceSearchResult<T> = Omit<components['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
 
 /**

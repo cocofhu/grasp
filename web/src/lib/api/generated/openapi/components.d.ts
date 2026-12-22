@@ -667,8 +667,7 @@ export interface components {
             outerHTML?: string;
         };
         ConversationSubmitReference: {
-            /** @enum {string} */
-            kind: "conversation" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
+            kind: ("conversation" | "github_issue" | "github_pr" | "github_discussion" | "artifact") | components["schemas"]["ReferenceExtensionId"];
             target: string;
             /** @description An artifact revision to pin. The current revision is used when a positive revision is not supplied. */
             revision?: number;
@@ -760,8 +759,17 @@ export interface components {
             live: boolean;
             found: boolean;
         };
+        /** @description A compiled reference source. The server accepts only installed identifiers. */
+        ReferenceExtensionId: string;
         /** @enum {string} */
-        ReferenceSearchLane: "conversation" | "github" | "discussion" | "artifact";
+        BuiltinReferenceSearchLane: "conversation" | "github" | "discussion" | "artifact";
+        ReferenceSearchLane: components["schemas"]["BuiltinReferenceSearchLane"] | components["schemas"]["ReferenceExtensionId"];
+        ExtensionReferenceCandidate: {
+            kind: components["schemas"]["ReferenceExtensionId"];
+            target: string;
+            title: string;
+            subtitle?: string;
+        };
         ConversationReferenceCandidate: {
             /** @enum {string} */
             kind: "conversation";
@@ -805,7 +813,7 @@ export interface components {
         };
         ReferenceSearchResult: {
             lane: components["schemas"]["ReferenceSearchLane"];
-            items: (components["schemas"]["ConversationReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"])[];
+            items: (components["schemas"]["ConversationReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"] | components["schemas"]["ExtensionReferenceCandidate"])[];
             total?: number;
             nextPage?: number;
             incomplete?: boolean;

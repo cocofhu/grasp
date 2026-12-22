@@ -110,6 +110,8 @@ jobs:
               - "go.sum"
               - "plugins/**"
               - "scripts/build-profile.py"
+              - "scripts/check-reference-source.py"
+              - "plugins/reference/testdata/guide/**"
               - "scripts/check-cluster.py"
               - "scripts/backend_probe.py"
               - "scripts/real-backend-smoke.py"
@@ -140,6 +142,8 @@ jobs:
               - "go.sum"
               - "plugins/**"
               - "scripts/build-profile.py"
+              - "scripts/check-reference-source.py"
+              - "plugins/reference/testdata/guide/**"
               - "scripts/check-cluster.py"
               - "scripts/backend_probe.py"
               - "scripts/real-backend-smoke.py"
@@ -397,6 +401,8 @@ jobs:
           fi
           # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
           npm test
+      - name: Add and remove a guide source without changing the kernel or clients
+        run: python3 scripts/check-reference-source.py
       - name: Smoke-test sign-in, Run, Conversation and artifacts without feature plugins
         working-directory: web
         run: |

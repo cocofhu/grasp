@@ -103,6 +103,10 @@ public: [api]
 - 新增 MCP 工具时，在 `tools.Bind` 返回声明和实现。工具绑定、授权候选和前端分组分别生成在 `plugins/mcp/host`、`plugins/agent/api/grants` 与 `web/src/plugins`。覆盖列表和直接调用两个入口，特别检查无权限与会话成员撤销。创建子工作区与交接须显式授权。
 - 新增数据表时，更新所属插件的 `schema.Tables`、模块清单、三种数据库的结构快照及 `internal/serverschema` 测试。在同一个事务中传递 `database.WithTx` 上下文。新建第二个数据库池会破坏租户和事务边界。
 
+### 验证一个新引用来源
+
+在 `plugins/reference/testdata/guide` 放置测试来源的 Go 实现、Web 描述和选用它的产品清单。执行 `python3 scripts/check-reference-source.py`，脚本在临时目录添加该来源，验证搜索、去重、选择、固定版本读取、标签显示与物理移除。Go 测试的实际响应交给 Web 组件使用。移除后检查依赖、组件导入和真实请求集合。参见[来源扩展说明](../../plugins/reference/README.md)。
+
 ## 前端插件接口
 
 前端入口在 `register(registry)` 中登记贡献。插件只能导入 `web/src/plugins/api` 和 `web/src/components/ui`，其余核心代码由 lint 拦下。

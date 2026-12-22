@@ -1,7 +1,7 @@
 import { onBeforeUnmount, reactive, type Ref } from 'vue'
 import { api } from '@/lib/api/api'
 import { apiErrorText } from '@/lib/api/apiErrors'
-import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, ConversationReferenceCandidate } from '@/lib/api/apiTypes'
+import type { ExtensionReferenceCandidate, ReferenceExtensionId, ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, ConversationReferenceCandidate } from '@/lib/api/apiTypes'
 import type { ReferenceSearchParams } from '@/lib/api/clients/conversationClient'
 import { visibleReferenceSources, referenceSource, referenceSourceByTab, type ReferenceTab } from './referenceSources'
 import { parseGitHubReference } from './referenceTokens'
@@ -44,7 +44,7 @@ type LaneState<T> = {
 }
 
 const CACHE_TTL = 5 * 60_000
-const DEBOUNCE: Record<LaneName, number> = { conversation: 120, artifact: 120, discussion: 250, github: 250 }
+const DEBOUNCE: Partial<Record<LaneName, number>> = { discussion: 250, github: 250 }
 const GITHUB_EXACT = /^(?:https?:\/\/github\.com\/|[\w.-]+\/[\w.-]+#\d+$|#\d+$)/i
 
 function emptyLane<T>(): LaneState<T> {
@@ -62,13 +62,16 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   const github = reactive(emptyLane<GitHubReferenceCandidate>()) as LaneState<GitHubReferenceCandidate>
   const discussion = reactive(emptyLane<GitHubReferenceCandidate>()) as LaneState<GitHubReferenceCandidate>
   const artifact = reactive(emptyLane<ArtifactReferenceCandidate>()) as LaneState<ArtifactReferenceCandidate>
-  const lanes = { conversation, github, discussion, artifact }
-  const control: Record<LaneName, { seq: number; timer?: ReturnType<typeof setTimeout>; abort?: AbortController }> = {
-    conversation: { seq: 0 },
-    github: { seq: 0 },
-    discussion: { seq: 0 },
-    artifact: { seq: 0 },
+  const extensions: Record<ReferenceExtensionId, LaneState<ExtensionReferenceCandidate>> = {}
+  const sources = visibleReferenceSources(allowWorkspace)
+  const active = new Set(sources.map(source => source.lane))
+  for (const name of active) {
+    if (name.startsWith('x_')) extensions[name as ReferenceExtensionId] = reactive(emptyLane<ExtensionReferenceCandidate>())
   }
+  const lanes = Object.assign(extensions, { conversation, github, discussion, artifact })
+  const names = Object.keys(lanes) as LaneName[]
+  type Control = { seq: number; timer?: ReturnType<typeof setTimeout>; abort?: AbortController }
+  const control = Object.fromEntries(names.map(name => [name, { seq: 0 }])) as Record<LaneName, Control>
   const cache = new Map<string, { at: number; data: ReferenceSearchResult<any> }>()
 
   function apply<T>(lane: LaneState<T>, data: ReferenceSearchResult<T>, append = false) {
@@ -90,7 +93,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   }
 
   function run(name: LaneName, params: LaneParams, page = 1) {
-    if (!visibleReferenceSources(allowWorkspace).some(source => source.lane === name)) {
+    if (!active.has(name)) {
       skip(name)
       return
     }
@@ -112,7 +115,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     } else {
       lane.paging = true
     }
-    const delay = page > 1 || ((name === 'github' || name === 'discussion') && GITHUB_EXACT.test(params.q)) ? 0 : DEBOUNCE[name]
+    const delay = page > 1 || ((name === 'github' || name === 'discussion') && GITHUB_EXACT.test(params.q)) ? 0 : (DEBOUNCE[name] ?? 120)
     c.timer = setTimeout(async () => {
       const abort = new AbortController()
       c.abort = abort
@@ -159,8 +162,9 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     const link = /^https?:\/\//i.test(query) ? parseGitHubReference(query) : null
     const linkLane = referenceSource(link?.kind)?.lane
     const local = allowWorkspace && !link && !query.startsWith('#')
-    for (const name of ['conversation', 'artifact'] as const) {
-      if (local) run(name, { q: query })
+    for (const name of names) {
+      if (name === 'github' || name === 'discussion') continue
+      if (name.startsWith('x_') ? !link : local) run(name, { q: query })
       else skip(name)
     }
     if (allowWorkspace && (!link || linkLane === 'discussion')) run('discussion', laneParams('discussion', query, tab, state))
@@ -176,12 +180,12 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   }
 
   function reset() {
-    for (const name of ['conversation', 'github', 'discussion', 'artifact'] as const) {
+    for (const name of names) {
       cancel(name)
       Object.assign(lanes[name], emptyLane())
     }
   }
 
   onBeforeUnmount(reset)
-  return { ...lanes, search, loadMore, reset }
+  return Object.assign(lanes, { search, loadMore, reset })
 }
