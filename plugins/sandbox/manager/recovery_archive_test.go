@@ -7,19 +7,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func TestRestoreValidatesBytesBeforeGuestPublish(t *testing.T) {
 	ctx := t.Context()
-	store, err := archive.NewLocal(t.TempDir(), 1<<20)
+	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := RecoveryArchives{Store: func() archive.Store { return store }}
+	a := RecoveryArchives{Store: func() objectstore.Store { return store }}
 	const key = "point.tar.gz"
-	put := func(text string) archive.Object {
+	put := func(text string) objectstore.Object {
 		t.Helper()
 		obj, err := store.Put(ctx, key, strings.NewReader(text))
 		if err != nil {

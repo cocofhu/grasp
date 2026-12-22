@@ -58,7 +58,7 @@ linters:
             - "${config-path}/plugins/sandbox/gateway/confighome/*.go"
             - "${config-path}/plugins/agent-loop/execution/session/enums.go"
             - "${config-path}/internal/shutdown/*.go"
-            - "${config-path}/plugins/sandbox/manager/archive/*.go"
+            - "${config-path}/plugins/storage/objectstore/*.go"
             - "${config-path}/internal/textutil/*.go"
             - "${config-path}/internal/version/*.go"
             - "${config-path}/internal/worktree/*.go"

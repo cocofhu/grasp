@@ -108,8 +108,8 @@ func TestSetDefaults(t *testing.T) {
 	if c.Engine.ProfilesRoot != "data/profiles" {
 		t.Errorf("default profiles_root = %q", c.Engine.ProfilesRoot)
 	}
-	if c.Storage.Driver != "local" {
-		t.Errorf("default storage.driver = %q", c.Storage.Driver)
+	if c.Storage.S3.Enabled() {
+		t.Error("default object store must be local")
 	}
 	if c.Storage.BlobsRoot != "data/blobs" {
 		t.Errorf("default storage.blobs_root = %q", c.Storage.BlobsRoot)

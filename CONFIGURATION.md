@@ -109,7 +109,6 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 | `auth.session_ttl` | `GRASP_AUTH_SESSION_TTL` | `168h` | 登录会话有效期 |
 | `security.secrets_key` | `GRASP_SECRETS_KEY` | 空 | 固定的凭据加密主密钥。非 production 的 SQLite 文件部署可自动生成在库旁，其他部署显式提供并随数据库备份 |
 | `engine.profiles_root` | `GRASP_PROFILES_ROOT` | `data/profiles` | Agent 配置目录，与 gateway 的环境 `profiles` 是不同概念 |
-| `storage.driver` | `GRASP_STORAGE_DRIVER` | `local` | 附件存储类型 |
 | `storage.blobs_root` | `GRASP_BLOBS_ROOT` | `data/blobs` | 附件文件目录，与数据库一起备份 |
 | `storage.max_file_bytes` | `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | 单个文件导入上限 |
 | `sandbox_backup.local_dir` | `GRASP_SANDBOX_BACKUP_DIR` | `data/sandbox-backups` | 沙箱工作区备份目录；S3 配置见完整环境变量表 |
@@ -172,7 +171,7 @@ Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行
 | `browser.container_idle_ttl_seconds` | `600 秒` | 没有 tab 时清理缓存的 CDP 连接，不销毁沙箱 |
 | `browser.desktop_idle_ttl_seconds` | `0` | 没人观看时释放预览页面的时限；平台打开的页面关闭，Agent 自己的页面只断开连接；`0` 表示随沙箱保留 |
 
-GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和沙箱 S3 备份（`sandbox_backup.s3`）的字段与默认值见 [完整环境变量表](server/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
+GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和附件和沙箱归档用的 S3 存储（`storage.s3`）的字段与默认值见 [完整环境变量表](server/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
 
 ## Runner 公共配置
 

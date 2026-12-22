@@ -10,6 +10,7 @@
     "internal/archguard",
     "plugins/storage",
     "plugins/storage/blob",
+    "plugins/storage/objectstore",
     "internal/buildmanifest",
     "internal/clicatalog",
     "internal/codehosting",

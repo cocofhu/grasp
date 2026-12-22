@@ -51,9 +51,10 @@ head -c 32 /dev/urandom | base64
 | --- | --- | --- |
 | `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | 文件存储根目录，产物与消息负载存放于 `payloads/sha256/` 下 |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | Agent 单次导入文件大小上限，启动时生效 |
-| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | 当前仅支持本地文件系统 |
 
 整个目录须挂载在持久卷上。多个 Grasp 实例共用同一数据库时，必须挂载**同一个**共享目录，且底层文件系统须支持原子重命名与 `fsync`，不能使用容器临时存储或各实例独立磁盘。附件目录目前不支持对象存储，S3 仅用于下文的工作区归档。
+
+设置 S3 后，附件与工作区恢复点按安装标识和对象种类分开存放。消息载荷、配置目录和日志仍需共享持久卷。
 
 ## 工作区归档：本地目录或 S3 {#workspace-archives}
 
@@ -69,23 +70,24 @@ Docker 与 Kubernetes 沙箱停止前，Grasp 会将工作区打包为 gzip 归�
 
 ### 配置 S3 {#s3}
 
-配置 `sandbox_backup.s3.bucket` 后即切换至 S3 存储，否则使用本地目录。支持 AWS S3 及各类 S3 兼容服务（如 MinIO、Ceph RGW 与公有云 S3 兼容端点）。
+配置 `storage.s3.bucket` 后，附件和沙箱归档共用 S3 存储，按安装标识和对象类型隔离，否则使用本地目录。支持 AWS S3 及各类 S3 兼容服务（如 MinIO、Ceph RGW 与公有云 S3 兼容端点）。
 
 | YAML | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `sandbox_backup.s3.bucket` | `GRASP_SANDBOX_BACKUP_S3_BUCKET` | 空 | 存储桶名称，设置后启用 S3 |
-| `sandbox_backup.s3.region` | `GRASP_SANDBOX_BACKUP_S3_REGION` | `us-east-1` | 区域 |
-| `sandbox_backup.s3.endpoint` | `GRASP_SANDBOX_BACKUP_S3_ENDPOINT` | 空 | S3 兼容服务端点（如 `https://minio.example.com:9000`）；留空使用对应区域的 AWS 端点 |
-| `sandbox_backup.s3.prefix` | `GRASP_SANDBOX_BACKUP_S3_PREFIX` | 空 | 对象键前缀，须为相对路径（如 `prod/conversation`） |
-| `sandbox_backup.s3.access_key_id` | `GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID` | 空 | 访问密钥 ID |
-| `sandbox_backup.s3.secret_access_key` | `GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY` | 空 | 访问密钥 |
-| `sandbox_backup.s3.path_style` | `GRASP_SANDBOX_BACKUP_S3_PATH_STYLE` | `false` | 路径式寻址，MinIO 等自建对象存储通常需开启 |
+| `storage.s3.bucket` | `GRASP_STORAGE_S3_BUCKET` | 空 | 存储桶名称，设置后启用 S3 |
+| `storage.s3.region` | `GRASP_STORAGE_S3_REGION` | `us-east-1` | 区域 |
+| `storage.s3.endpoint` | `GRASP_STORAGE_S3_ENDPOINT` | 空 | S3 兼容服务端点（如 `https://minio.example.com:9000`）；留空使用对应区域的 AWS 端点 |
+| `storage.s3.prefix` | `GRASP_STORAGE_S3_PREFIX` | 空 | 对象键前缀，须为相对路径（如 `prod/conversation`） |
+| `storage.s3.access_key_id` | `GRASP_STORAGE_S3_ACCESS_KEY_ID` | 空 | 访问密钥 ID |
+| `storage.s3.secret_access_key` | `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` | 空 | 访问密钥 |
+| `storage.s3.path_style` | `GRASP_STORAGE_S3_PATH_STYLE` | `false` | 路径式寻址，MinIO 等自建对象存储通常需开启 |
 
 AWS S3 配置示例：
 
 ```yaml
 sandbox_backup:
   keep: 1
+storage:
   s3:
     bucket: grasp-backups
     region: ap-northeast-1
@@ -95,11 +97,11 @@ sandbox_backup:
 MinIO 配置示例（通过环境变量注入密钥）：
 
 ```dotenv
-GRASP_SANDBOX_BACKUP_S3_BUCKET=grasp-backups
-GRASP_SANDBOX_BACKUP_S3_ENDPOINT=https://minio.example.com:9000
-GRASP_SANDBOX_BACKUP_S3_PATH_STYLE=true
-GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID=grasp
-GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
+GRASP_STORAGE_S3_BUCKET=grasp-backups
+GRASP_STORAGE_S3_ENDPOINT=https://minio.example.com:9000
+GRASP_STORAGE_S3_PATH_STYLE=true
+GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 ```
 
 为该组密钥分配最小权限即可：仅需对 `bucket/prefix/*` 授予 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject` 和 `s3:AbortMultipartUpload`。Grasp 采用 `8 MiB` 分片上传，不需要列举存储桶权限。存储桶需预先创建；如需版本控制或对象生命周期策略请在存储服务侧配置，Grasp 仅按 `keep` 上限清理自身写入的旧恢复点。

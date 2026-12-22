@@ -16,7 +16,7 @@ workspace archive. Readers support byte ranges. The `platform` module owns the
 
 [`filestore/module.go`](../module.go) registers and selects `local` when the
 payload store opens. The database passes the existing payload directory.
-`storage.driver` selects the separate attachment blob store. The Artifact
+Storage binds attachments and sandbox backups to scoped local or S3 object stores. The Artifact
 module opens authorized payloads for HTTP, MCP and ZIP, and Workspace Changes
 uses the archive namespace for baselines and cleanup. GORM serializers retain
 their existing names and reference encoding.

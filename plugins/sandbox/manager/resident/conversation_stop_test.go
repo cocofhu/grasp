@@ -17,8 +17,8 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func fixtureBinding(row *conversationschema.Conversation) conversationapi.ChatBinding {
@@ -79,7 +79,7 @@ type stopFixture struct {
 	fg    *sandboxtest.FakeGateway
 	db    *gorm.DB
 	exec  *workspaceExec
-	store archive.Store
+	store objectstore.Store
 	id    string
 }
 
@@ -88,7 +88,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	sbx := newSandboxService(t, db, ds)
-	store, err := archive.NewLocal(t.TempDir(), 1<<20)
+	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

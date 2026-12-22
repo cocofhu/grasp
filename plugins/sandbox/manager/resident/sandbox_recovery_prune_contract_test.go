@@ -9,9 +9,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
@@ -20,9 +20,9 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	row := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("retained-workspace"), Status: models.SandboxStatusStopped,
 		RecoveryPoints: []sandboxrecord.RecoveryPoint{
-			{Store: archive.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-			{Store: archive.KindLocal, Key: "failed", CreatedAt: created},
-			{Store: archive.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
+			{Store: objectstore.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
+			{Store: objectstore.KindLocal, Key: "failed", CreatedAt: created},
+			{Store: objectstore.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
 		},
 	}
 	if err := db.Create(&row).Error; err != nil {
@@ -57,8 +57,8 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []sandboxrecord.RecoveryPoint{
-		{Store: archive.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-		{Store: archive.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
+		{Store: objectstore.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
+		{Store: objectstore.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
 	}
 	if !slices.Equal(latest.RecoveryPoints, want) || !slices.Equal(row.RecoveryPoints, want) {
 		t.Fatalf("retained archive state was %+v, persisted %+v", row.RecoveryPoints, latest.RecoveryPoints)
@@ -66,11 +66,11 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 }
 
 type recoveryPruneObserver struct {
-	archive.Store
+	objectstore.Store
 	delete func(context.Context, string) error
 }
 
-func (r recoveryPruneObserver) Kind() string { return archive.KindLocal }
+func (r recoveryPruneObserver) Kind() string { return objectstore.KindLocal }
 
 func (r recoveryPruneObserver) Delete(ctx context.Context, key string) error {
 	return r.delete(ctx, key)

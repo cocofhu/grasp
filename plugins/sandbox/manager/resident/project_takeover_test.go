@@ -10,10 +10,10 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func TestProjectTakeoverDuringInitialHandshake(t *testing.T) {
@@ -91,7 +91,7 @@ func TestProjectTakeoverBeforeSnapshotStop(t *testing.T) {
 }
 
 type takeoverArchive struct {
-	archive.Store
+	objectstore.Store
 	opens     int
 	onRestore func()
 }

@@ -1,4 +1,4 @@
-package archive
+package objectstore
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 
 const partSize = 8 << 20
 
-// S3 streams archives as multipart uploads, so no local spool is needed.
+// S3 streams objects as multipart uploads, so no local spool is needed.
 type S3 struct {
 	client *s3.Client
 	upload *transfermanager.Client
@@ -33,10 +33,10 @@ type S3 struct {
 
 // NewS3 builds a client for an S3-compatible bucket. Config parsing has
 // already validated the endpoint and credentials.
-func NewS3(cfg config.SandboxBackupS3, max int64) (*S3, error) {
+func NewS3(cfg config.S3Config, max int64) (*S3, error) {
 	prefix := strings.Trim(cfg.Prefix, "/")
 	if prefix != "" && !validKey(prefix) {
-		return nil, errors.New("sandbox_backup.s3.prefix must be a relative object prefix")
+		return nil, errors.New("storage.s3.prefix must be a relative object prefix")
 	}
 	region := cfg.Region
 	if region == "" {
@@ -64,6 +64,18 @@ func NewS3(cfg config.SandboxBackupS3, max int64) (*S3, error) {
 	return &S3{client: client, upload: upload, bucket: cfg.Bucket, prefix: prefix, max: max}, nil
 }
 
+// Scope shares the client and uploader, while separating keys and size limits.
+func (s *S3) Scope(prefix string, max int64) (*S3, error) {
+	key, err := s.key(prefix)
+	if err != nil {
+		return nil, err
+	}
+	child := *s
+	child.prefix = key
+	child.max = max
+	return &child, nil
+}
+
 func (s *S3) Kind() string { return KindS3 }
 
 func (s *S3) key(key string) (string, error) {
@@ -84,7 +96,7 @@ func (s *S3) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
 	m := newMeter(r, s.max)
 	_, err = s.upload.UploadObject(ctx, &transfermanager.UploadObjectInput{
 		Bucket: aws.String(s.bucket), Key: aws.String(physical), Body: m,
-		ContentType: aws.String("application/gzip"),
+		ContentType: aws.String("application/octet-stream"),
 	})
 	if errors.Is(err, ErrTooLarge) {
 		return Object{}, ErrTooLarge
@@ -104,7 +116,24 @@ func (s *S3) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, storageError("download", err)
 	}
-	return out.Body, nil
+	if out.ContentLength == nil {
+		return out.Body, nil
+	}
+	return &rangeBody{body: out.Body, size: *out.ContentLength, open: func(position int64) (io.ReadCloser, error) {
+		req := &s3.GetObjectInput{
+			Bucket: aws.String(s.bucket), Key: aws.String(physical), IfMatch: out.ETag, VersionId: out.VersionId,
+			Range: aws.String(fmt.Sprintf("bytes=%d-", position)),
+		}
+		part, err := s.client.GetObject(ctx, req)
+		if err != nil {
+			return nil, storageError("download range", err)
+		}
+		if !strings.HasPrefix(aws.ToString(part.ContentRange), fmt.Sprintf("bytes %d-", position)) {
+			_ = part.Body.Close()
+			return nil, errors.New("unexpected S3 response range")
+		}
+		return part.Body, nil
+	}}, nil
 }
 
 func (s *S3) Delete(ctx context.Context, key string) error {

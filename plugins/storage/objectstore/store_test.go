@@ -1,4 +1,4 @@
-package archive
+package objectstore
 
 import (
 	"bytes"
@@ -79,7 +79,7 @@ func exercise(t *testing.T, s Store) {
 
 func TestLocalStore(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "backups")
-	s, err := New(config.SandboxBackupConfig{LocalDir: root, MaxBytes: 10000})
+	s, err := NewLocal(root, 10000)
 	if err != nil || s.Kind() != KindLocal {
 		t.Fatalf("new: %v", err)
 	}
@@ -152,10 +152,10 @@ func TestS3Store(t *testing.T) {
 	fake := &fakeS3{objects: map[string][]byte{}}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	cfg := config.SandboxBackupConfig{MaxBytes: 10000, S3: config.SandboxBackupS3{
+	cfg := config.S3Config{
 		Endpoint: srv.URL, Bucket: "bkt", Prefix: "/grasp/", AccessKeyID: "ak", SecretAccessKey: "sk", PathStyle: true,
-	}}
-	s, err := New(cfg)
+	}
+	s, err := NewS3(cfg, 10000)
 	if err != nil || s.Kind() != KindS3 {
 		t.Fatalf("new: %v", err)
 	}
@@ -177,10 +177,10 @@ func TestS3Store(t *testing.T) {
 	if err := s.Delete(context.Background(), "sess/c.tar.gz"); err == nil {
 		t.Fatal("denied delete succeeded")
 	}
-	if _, err := NewS3(config.SandboxBackupS3{Bucket: "b", Prefix: "../x"}, 0); err == nil {
+	if _, err := NewS3(config.S3Config{Bucket: "b", Prefix: "../x"}, 0); err == nil {
 		t.Fatal("bad prefix accepted")
 	}
-	if s, err := NewS3(config.SandboxBackupS3{Bucket: "b", AccessKeyID: "a", SecretAccessKey: "s"}, 0); err != nil || s.prefix != "" {
+	if s, err := NewS3(config.S3Config{Bucket: "b", AccessKeyID: "a", SecretAccessKey: "s"}, 0); err != nil || s.prefix != "" {
 		t.Fatalf("default endpoint: %v", err)
 	}
 }

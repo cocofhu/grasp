@@ -20,7 +20,7 @@ import (
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type sessionScope interface {
@@ -60,7 +60,7 @@ type Service struct {
 	max              atomic.Int64
 	capacityMu       sync.Mutex
 	admission        sandboxAdmission
-	backups          archive.Store
+	backups          objectstore.Store
 	archives         residentRecoveryArchives
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper

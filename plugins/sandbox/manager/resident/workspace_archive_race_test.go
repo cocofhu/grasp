@@ -17,9 +17,9 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 const archiveSpaceID = "de3ef2d3-b21c-436c-80d0-1d365e581a4f"
@@ -330,14 +330,14 @@ func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {
 	if err := os.WriteFile(draft, []byte("only copy"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	small, err := archive.NewLocal(t.TempDir(), 1)
+	small, err := objectstore.NewLocal(t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.sbx.SetBackupStore(small)
 	err = f.sbx.Stop(t.Context(), id)
 	var coded *apperr.Error
-	if !errors.Is(err, archive.ErrTooLarge) || !errors.As(err, &coded) || coded.Code != apperr.SandboxBackupTooLarge {
+	if !errors.Is(err, objectstore.ErrTooLarge) || !errors.As(err, &coded) || coded.Code != apperr.SandboxBackupTooLarge {
 		t.Fatalf("unexpected stop error: %v", err)
 	}
 	if f.recovery(t).Status != models.SandboxStatusRunning {

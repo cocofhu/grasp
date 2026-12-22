@@ -6,5 +6,5 @@ exports: [storage]
 service: true
 inputs: true
 ownsResources: true
-public: [database, blob, filestore]
+public: [database, blob, filestore, objectstore]
 platform: [internal/tenant, internal/config, internal/models]

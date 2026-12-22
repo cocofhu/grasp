@@ -31,7 +31,7 @@ import (
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type integrationRepos map[string]*repositoryapi.Repository
@@ -83,7 +83,7 @@ func TestProjectIntegration(t *testing.T) {
 		r.Binding.ModelID = "gpt-5"
 		return r, nil
 	}}
-	store, err := archive.NewLocal(t.TempDir(), 100<<20)
+	store, err := objectstore.NewLocal(t.TempDir(), 100<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

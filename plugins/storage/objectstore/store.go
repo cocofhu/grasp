@@ -1,6 +1,6 @@
-// Package archive stores project workspace archives for sandbox recovery. An
+// Package objectstore provides atomic object storage for attachments and workspace recovery. An
 // S3-compatible bucket is used when configured; otherwise a local directory.
-package archive
+package objectstore
 
 import (
 	"context"
@@ -13,8 +13,6 @@ import (
 	"path"
 	"strings"
 	"unicode"
-
-	"github.com/cocofhu/grasp/internal/config"
 )
 
 // Store kinds recorded with each archive.
@@ -24,7 +22,7 @@ const (
 )
 
 // ErrTooLarge rejects an archive above the configured cap.
-var ErrTooLarge = errors.New("workspace archive exceeds the backup size limit")
+var ErrTooLarge = errors.New("object exceeds the configured size limit")
 
 // Object describes a stored archive.
 type Object struct {
@@ -39,14 +37,6 @@ type Store interface {
 	Put(ctx context.Context, key string, r io.Reader) (Object, error)
 	Open(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
-}
-
-// New selects S3 when a bucket is configured, else the local directory.
-func New(cfg config.SandboxBackupConfig) (Store, error) {
-	if cfg.S3.Enabled() {
-		return NewS3(cfg.S3, cfg.MaxBytes)
-	}
-	return NewLocal(cfg.LocalDir, cfg.MaxBytes)
 }
 
 func validKey(key string) bool {
@@ -83,5 +73,5 @@ func (m *meter) object() Object {
 }
 
 func keyError(key string) error {
-	return fmt.Errorf("invalid backup key %q", key)
+	return fmt.Errorf("invalid object key %q", key)
 }

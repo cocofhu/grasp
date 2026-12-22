@@ -37,7 +37,6 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -99,10 +98,7 @@ type projectServices struct {
 }
 
 func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (*projectServices, error) {
-	sandboxBackups, err := archive.New(cfg.SandboxBackup)
-	if err != nil {
-		return nil, fmt.Errorf("sandbox backup storage: %w", err)
-	}
+	sandboxBackups := core.Storage.Backups
 	project := &projectServices{}
 	sbxMgr := gateway.NewManager(sbxGateway, gateway.ManagerOptions{
 		InstallationID:    installationID,

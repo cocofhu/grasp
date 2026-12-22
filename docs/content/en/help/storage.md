@@ -51,9 +51,10 @@ Attachments, artifact bodies, file revisions, and conversation payloads are stor
 | --- | --- | --- |
 | `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | Root storage directory; artifact and message payloads live under `payloads/sha256/` |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728` (128 MiB) | Maximum size for a single agent file import; read at startup |
-| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | Only local filesystem storage is currently implemented |
 
 Mount this entire directory on a persistent volume. Multiple Grasp replicas sharing one database must mount the **same** shared directory backed by a filesystem supporting atomic rename and `fsync`; ephemeral container storage or per-instance disks will corrupt references. Attachment storage does not yet support object storage—S3 applies only to workspace archives below.
+
+An S3 bucket holds attachment bytes and workspace restore points under separate installation prefixes. Message payloads, profiles and journals still require a shared persistent volume.
 
 ## Workspace archives: local directory or S3 {#workspace-archives}
 
@@ -69,23 +70,24 @@ Before stopping a Docker or Kubernetes sandbox, Grasp archives and verifies the 
 
 ### Configure S3 {#s3}
 
-Setting `sandbox_backup.s3.bucket` switches workspace archives to S3; leaving it unset uses the local directory. AWS S3 and S3-compatible services such as MinIO, Ceph RGW, and cloud S3 endpoints are supported.
+Setting `storage.s3.bucket` enables S3 for attachments and workspace archives. Objects are separated by installation and kind. An empty bucket setting uses local directories. AWS S3 and S3-compatible services such as MinIO, Ceph RGW, and cloud S3 endpoints are supported.
 
 | YAML | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
-| `sandbox_backup.s3.bucket` | `GRASP_SANDBOX_BACKUP_S3_BUCKET` | empty | Bucket name; enables S3 when set |
-| `sandbox_backup.s3.region` | `GRASP_SANDBOX_BACKUP_S3_REGION` | `us-east-1` | Region |
-| `sandbox_backup.s3.endpoint` | `GRASP_SANDBOX_BACKUP_S3_ENDPOINT` | empty | Compatible service endpoint (such as `https://minio.example.com:9000`); blank uses the AWS endpoint for the region |
-| `sandbox_backup.s3.prefix` | `GRASP_SANDBOX_BACKUP_S3_PREFIX` | empty | Relative object key prefix (for example `prod/conversation`) |
-| `sandbox_backup.s3.access_key_id` | `GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID` | empty | Access key ID |
-| `sandbox_backup.s3.secret_access_key` | `GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY` | empty | Secret access key |
-| `sandbox_backup.s3.path_style` | `GRASP_SANDBOX_BACKUP_S3_PATH_STYLE` | `false` | Path-style bucket addressing; typically required for MinIO and self-hosted object stores |
+| `storage.s3.bucket` | `GRASP_STORAGE_S3_BUCKET` | empty | Bucket name; enables S3 when set |
+| `storage.s3.region` | `GRASP_STORAGE_S3_REGION` | `us-east-1` | Region |
+| `storage.s3.endpoint` | `GRASP_STORAGE_S3_ENDPOINT` | empty | Compatible service endpoint (such as `https://minio.example.com:9000`); blank uses the AWS endpoint for the region |
+| `storage.s3.prefix` | `GRASP_STORAGE_S3_PREFIX` | empty | Relative object key prefix (for example `prod/conversation`) |
+| `storage.s3.access_key_id` | `GRASP_STORAGE_S3_ACCESS_KEY_ID` | empty | Access key ID |
+| `storage.s3.secret_access_key` | `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` | empty | Secret access key |
+| `storage.s3.path_style` | `GRASP_STORAGE_S3_PATH_STYLE` | `false` | Path-style bucket addressing; typically required for MinIO and self-hosted object stores |
 
 AWS S3 example:
 
 ```yaml
 sandbox_backup:
   keep: 1
+storage:
   s3:
     bucket: grasp-backups
     region: ap-northeast-1
@@ -95,11 +97,11 @@ sandbox_backup:
 MinIO example with environment credentials:
 
 ```dotenv
-GRASP_SANDBOX_BACKUP_S3_BUCKET=grasp-backups
-GRASP_SANDBOX_BACKUP_S3_ENDPOINT=https://minio.example.com:9000
-GRASP_SANDBOX_BACKUP_S3_PATH_STYLE=true
-GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID=grasp
-GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
+GRASP_STORAGE_S3_BUCKET=grasp-backups
+GRASP_STORAGE_S3_ENDPOINT=https://minio.example.com:9000
+GRASP_STORAGE_S3_PATH_STYLE=true
+GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 ```
 
 Grant the key minimum IAM permissions on `bucket/prefix/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload`. Grasp uploads in `8 MiB` parts and never lists the bucket. Provision the bucket beforehand; manage bucket versioning or lifecycle rules in your object store while Grasp prunes its own older restore points according to `keep`.

@@ -14,12 +14,12 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
-func (s *Service) SetBackupStore(store archive.Store) { s.backups = store }
+func (s *Service) SetBackupStore(store objectstore.Store) { s.backups = store }
 func (s *Service) SetBackupKeep(keep int) {
 	if keep < 1 {
 		keep = 1
@@ -35,7 +35,7 @@ func (s *Service) keepRecoveryPoints() int {
 
 func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
 	err := s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID, row.WorkspaceLeases.Writer))
-	if errors.Is(err, archive.ErrTooLarge) {
+	if errors.Is(err, objectstore.ErrTooLarge) {
 		return apperr.Wrap(err, http.StatusConflict, apperr.SandboxBackupTooLarge,
 			"The workspace backup exceeds sandbox_backup.max_bytes. The sandbox is still running. Check retained worktrees with /opt/grasp-runtime/current/scripts/retained-worktrees.py before retrying.", nil)
 	}

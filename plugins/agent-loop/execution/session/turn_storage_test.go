@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func TestRetryFirstUserInsertWithSameReceipt(t *testing.T) {
@@ -62,7 +62,7 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	agent := newRestoreChat(false)
 	s.SetChatterForTest(agent)
 	sb := s.sbx.(*conversationFixtureResident).SandboxService
-	store, err := archive.NewLocal(t.TempDir(), 1<<20)
+	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestRetryLostGuestSettlement(t *testing.T) {
 func TestRemotePendingBlocksIdleCleanup(t *testing.T) {
 	owner, row := readySource(t)
 	_, other := newSiblingController(t, owner)
-	store, err := archive.NewLocal(t.TempDir(), 1<<20)
+	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

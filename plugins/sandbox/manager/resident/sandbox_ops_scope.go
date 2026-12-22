@@ -14,8 +14,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 // New builds the service.
@@ -24,7 +24,7 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 	s.SetCodexLogins(nil)
 	s.sessions = conversationrecords.ProjectSessions(db)
 	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
-	s.archives = sandboxops.RecoveryArchives{Store: func() archive.Store { return s.backups }}
+	s.archives = sandboxops.RecoveryArchives{Store: func() objectstore.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.workspaceCapture = sandboxops.WorkspaceChanges{
 		Records: sandboxRows, Sessions: s.sessions, Bind: func() capture.BindCapture { return s.changes }, Attach: s.conversationHandle,

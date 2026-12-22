@@ -13,14 +13,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 // RecoveryArchives coordinates archive objects with the Sandbox record's saved
 // recovery points. The caller holds the per-resident lock.
 type RecoveryArchives struct {
-	Store func() archive.Store
+	Store func() objectstore.Store
 }
 
 func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]sandboxrecord.RecoveryPoint,

@@ -37,11 +37,11 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	if err := conn.PingContext(t.Context()); err == nil {
 		t.Fatal("pool was not closed")
 	}
-	cfg.Storage.Driver = "invalid"
+	cfg.Storage.S3 = config.S3Config{Bucket: "test", Prefix: "../bad"}
 	if failed, err := storage.New(t.Context(), cfg, in); err == nil || failed != nil {
 		t.Fatal("accepted missing blob provider")
 	}
-	cfg.Storage.Driver = "local"
+	cfg.Storage.S3 = config.S3Config{}
 	reopened, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
 		t.Fatal(err)

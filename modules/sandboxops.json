@@ -5,7 +5,6 @@
   "summary": "共用沙箱生命周期的编排与接线",
   "paths": [
     "plugins/sandbox/manager",
-    "plugins/sandbox/manager/archive",
     "plugins/sandbox/manager/resident"
   ],
   "tables": [],

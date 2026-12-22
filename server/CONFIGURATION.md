@@ -41,19 +41,18 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes); treat as a fixed salt, do not rotate. When unset, non-production modes generate secrets.key next to the SQLite database |
-| `GRASP_STORAGE_DRIVER` | `storage.driver` | enum | `local` | Public | Attachment storage driver: local (cos reserved) |
 | `GRASP_MAX_FILE_BYTES` | `storage.max_file_bytes` | int | `134217728` | Public | Maximum bytes per Agent file import |
 | `GRASP_BLOBS_ROOT` | `storage.blobs_root` | path | `data/blobs` | Public | Local attachment blob root directory |
 | `GRASP_SANDBOX_BACKUP_DIR` | `sandbox_backup.local_dir` | path | `data/sandbox-backups` | Public | Directory for reclaimed sandbox workspace archives when S3 is not configured |
 | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `sandbox_backup.max_bytes` | int | `4294967296` | Public | Maximum bytes of one compressed sandbox workspace archive; larger workspaces cannot stop |
 | `GRASP_SANDBOX_BACKUP_KEEP` | `sandbox_backup.keep` | int | `1` | Public | Successful restore points kept per sandbox, shared by file archives and E2B snapshots; older points are removed only after a new save succeeds |
-| `GRASP_SANDBOX_BACKUP_S3_ENDPOINT` | `sandbox_backup.s3.endpoint` | URL | `Not set` | Public | S3-compatible endpoint origin; empty uses the AWS endpoint for the region |
-| `GRASP_SANDBOX_BACKUP_S3_REGION` | `sandbox_backup.s3.region` | string | `us-east-1` | Public | S3 region |
-| `GRASP_SANDBOX_BACKUP_S3_BUCKET` | `sandbox_backup.s3.bucket` | string | `Not set` | Public | When set, sandbox workspace archives go to this S3 bucket instead of the local directory |
-| `GRASP_SANDBOX_BACKUP_S3_PREFIX` | `sandbox_backup.s3.prefix` | string | `Not set` | Public | S3 object key prefix |
-| `GRASP_SANDBOX_BACKUP_S3_ACCESS_KEY_ID` | `sandbox_backup.s3.access_key_id` | string | `Not set` | Sensitive | S3 access key ID |
-| `GRASP_SANDBOX_BACKUP_S3_SECRET_ACCESS_KEY` | `sandbox_backup.s3.secret_access_key` | string | `Not set` | Sensitive | S3 secret access key |
-| `GRASP_SANDBOX_BACKUP_S3_PATH_STYLE` | `sandbox_backup.s3.path_style` | boolean | `false` | Public | Use path-style bucket addressing (usually required by MinIO and other self-hosted servers) |
+| `GRASP_STORAGE_S3_ENDPOINT` | `storage.s3.endpoint` | URL | `Not set` | Public | S3-compatible endpoint origin; empty uses the AWS endpoint for the region |
+| `GRASP_STORAGE_S3_REGION` | `storage.s3.region` | string | `us-east-1` | Public | S3 region |
+| `GRASP_STORAGE_S3_BUCKET` | `storage.s3.bucket` | string | `Not set` | Public | S3 bucket shared by attachments and workspace archives. Empty selects filesystem storage |
+| `GRASP_STORAGE_S3_PREFIX` | `storage.s3.prefix` | string | `Not set` | Public | S3 object key prefix |
+| `GRASP_STORAGE_S3_ACCESS_KEY_ID` | `storage.s3.access_key_id` | string | `Not set` | Sensitive | S3 access key ID |
+| `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` | `storage.s3.secret_access_key` | string | `Not set` | Sensitive | S3 secret access key |
+| `GRASP_STORAGE_S3_PATH_STYLE` | `storage.s3.path_style` | boolean | `false` | Public | Use path-style bucket addressing (usually required by MinIO and other self-hosted servers) |
 | `GRASP_GITHUB_OAUTH_CLIENT_ID` | `github.oauth_client_id` | string | `Not set` | Public | Client ID of a GitHub OAuth App with Enable Device Flow checked; enables "Sign in with GitHub" for github.com installation credentials (no client secret needed) |
 | `GRASP_CODEX_LOGIN_REFRESH_LEAD` | `codex_login.refresh_lead` | duration | `96h` | Public | How long before the access token expires the platform renews a Codex ChatGPT login |
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |

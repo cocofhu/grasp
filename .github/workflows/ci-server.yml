@@ -18,6 +18,7 @@ on:
       - "plugins/**/plugin.yaml"
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
+      - "scripts/check-object-store.py"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
@@ -42,6 +43,7 @@ on:
       - "plugins/**/plugin.yaml"
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
+      - "scripts/check-object-store.py"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
@@ -128,6 +130,11 @@ jobs:
         run: |
           python3 scripts/check-cluster.py
           go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
+      - name: S3 multipart, media ranges, deletion and tenant isolation
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s3-test"
+          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
+          "$RUNNER_TEMP/s3-test/bin/python" scripts/check-object-store.py
       - name: Module coverage floors
         run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors server/coverage-floors.json
       - name: Report architecture allowlist counts

@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type deleteFailStore struct {
-	archive.Store
+	objectstore.Store
 	fail bool
 }
 

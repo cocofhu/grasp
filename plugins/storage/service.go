@@ -12,12 +12,14 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 // Service is shared by all selected owners for the lifetime of one process.
 type Service struct {
-	DB    *gorm.DB
-	Blobs blob.Store
+	DB      *gorm.DB
+	Blobs   blob.Store
+	Backups objectstore.Store
 }
 
 // Options contains the schema assembled from the selected business plugins.
@@ -35,8 +37,12 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 		return nil, errors.New("storage requires configuration and a schema")
 	}
 	dirs := append([]string{cfg.Storage.BlobsRoot}, options.FreshDirs...)
-	if !cfg.SandboxBackup.S3.Enabled() {
-		dirs = append(dirs, cfg.SandboxBackup.LocalDir)
+	local := cfg.SandboxBackup.LocalDir
+	if local == "" {
+		local = filepath.Join(cfg.Storage.BlobsRoot, "backups")
+	}
+	if !cfg.Storage.S3.Enabled() {
+		dirs = append(dirs, local)
 	}
 	// Validate existing mounts before opening any file store on a joining node.
 	if cfg.Database.TenantID != "" {
@@ -55,13 +61,34 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 			return nil, errors.Join(fmt.Errorf("bind tenant storage: %w", err), database.Close(db))
 		}
 	}
-	blobs, err := blob.NewFromConfig(cfg)
+	blobs, backups, err := objects(cfg, local, database.TenantID(db))
 	if err != nil {
 		return nil, errors.Join(err, database.Close(db))
 	}
-	return &Service{DB: db, Blobs: blobs}, nil
+	return &Service{DB: db, Blobs: blobs, Backups: backups}, nil
 }
 
 func (s *Service) Database() *gorm.DB { return s.DB }
 
 func (s *Service) Close(context.Context) error { return database.Close(s.DB) }
+
+func objects(cfg *config.Config, local, tenant string) (blob.Store, objectstore.Store, error) {
+	if !cfg.Storage.S3.Enabled() {
+		files, err := blob.NewLocalFS(filepath.Join(cfg.Storage.BlobsRoot, "attachments", tenant))
+		if err != nil {
+			return nil, nil, err
+		}
+		backups, err := objectstore.NewLocal(filepath.Join(local, tenant), cfg.SandboxBackup.MaxBytes)
+		return files, backups, err
+	}
+	bucket, err := objectstore.NewS3(cfg.Storage.S3, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	files, err := bucket.Scope(tenant+"/attachments", 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	backups, err := bucket.Scope(tenant+"/backups", cfg.SandboxBackup.MaxBytes)
+	return blob.New(files), backups, err
+}
