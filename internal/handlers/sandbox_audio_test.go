@@ -19,7 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/mcp"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 func TestSandboxAudioEarlyFailures(t *testing.T) {

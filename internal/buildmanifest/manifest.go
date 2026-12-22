@@ -72,6 +72,8 @@ type Plugin struct {
 	Platform      []string `yaml:"platform"`
 	Service       bool     `yaml:"service"`
 
+	Seeds       []string `yaml:"seeds"`
+	Optional    []string `yaml:"optional"`
 	Schemas     []string `yaml:"schemas"`
 	Mount       bool     `yaml:"mount"`
 	Extension   bool     `yaml:"extension"`

@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
-	installationapi "github.com/cocofhu/grasp/internal/installation/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
 func TestWriteInstallationErrBranches(t *testing.T) {

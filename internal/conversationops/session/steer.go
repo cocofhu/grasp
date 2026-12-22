@@ -7,7 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // SubmitSteer handles an inline steer. The standalone queue action still

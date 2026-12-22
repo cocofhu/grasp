@@ -23,7 +23,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/sandboxops/archive"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 // dockerState wraps a fake sandbox-gateway so the service tests can drive

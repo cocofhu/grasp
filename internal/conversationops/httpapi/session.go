@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 )
 

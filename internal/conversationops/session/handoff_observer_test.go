@@ -13,11 +13,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 type delayedDispatchAgent struct {

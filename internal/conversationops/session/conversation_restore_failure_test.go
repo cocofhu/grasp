@@ -8,11 +8,11 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/turnqueue"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestConversationRestoreKeepsUnreadableWork(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 func sessionUsername(c *gin.Context) string {

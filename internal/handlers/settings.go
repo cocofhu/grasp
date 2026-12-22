@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	installationapi "github.com/cocofhu/grasp/internal/installation/api"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
 // GetSettings returns scheduling params and instance brand overrides to every

@@ -13,14 +13,14 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sandboxops/archive"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 func TestRetryFirstUserInsertWithSameReceipt(t *testing.T) {

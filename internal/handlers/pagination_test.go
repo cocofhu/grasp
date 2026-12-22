@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestParsePaginationValidation(t *testing.T) {

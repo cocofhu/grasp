@@ -4,6 +4,7 @@ package docguard
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -119,18 +120,27 @@ func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
 		if plugin := path.Join("plugins", name); slices.Contains(module.Paths, plugin) {
 			dir = plugin
 		}
-		if dir == path.Join("internal", name) && !slices.Contains(module.Paths, dir) {
+		if _, err := fs.Stat(repo, path.Join(dir, "MODULE.md")); errors.Is(err, fs.ErrNotExist) && !slices.Contains(module.Paths, dir) {
 			for _, source := range module.Paths {
 				if !strings.HasPrefix(source, "plugins/") {
 					continue
 				}
-				if _, err := fs.Stat(repo, path.Join(source, "MODULE.md")); err == nil {
-					dir = source
+				for d := source; d != "plugins" && d != "."; d = path.Dir(d) {
+					if _, err := fs.Stat(repo, path.Join(d, "MODULE.md")); err == nil {
+						dir = d
+						break
+					}
+				}
+				if strings.HasPrefix(dir, "plugins/") {
 					break
 				}
 			}
 		}
-		files[path.Join(dir, "MODULE.md")] = &module
+		filename := path.Join(dir, "MODULE.md")
+		if files[filename] != nil {
+			return nil, fmt.Errorf("duplicate module documentation: %s", filename)
+		}
+		files[filename] = &module
 	}
 	for name, seam := range manifest.Seams {
 		if !fs.ValidPath(seam.Definition) || seam.Definition == "." {

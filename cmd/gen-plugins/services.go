@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/format"
+	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -17,7 +18,7 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 		if !p.Service {
 			continue
 		}
-		id := strings.ReplaceAll(p.Name, "-", "_")
+		id := "plugin" + serviceName(p.Name)
 		field := serviceName(p.Name)
 		fmt.Fprintf(&imports, "%s %q\n", id, "github.com/cocofhu/grasp/plugins/"+p.Name)
 		if p.Inputs {
@@ -28,8 +29,12 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 		if p.Inputs {
 			args = append(args, "in."+field)
 		}
-		for _, req := range p.Requires {
+		for _, req := range slices.Concat(p.Requires, p.Optional) {
 			owner, ok := provided[req]
+			if !ok && slices.Contains(p.Optional, req) && !slices.ContainsFunc(plugins, func(decl buildmanifest.Plugin) bool { return slices.Contains(decl.Exports, req) }) {
+				args = append(args, "nil")
+				continue
+			}
 			if !ok {
 				return nil, fmt.Errorf("%s requires constructible service %q", p.Name, req)
 			}

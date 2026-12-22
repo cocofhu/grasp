@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
+	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 )
 
 func TestInstallationSettings(t *testing.T) {

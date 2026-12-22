@@ -11,16 +11,16 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 func routeSettingsFixture(t *testing.T) (*Service, conversationschema.Conversation, string) {

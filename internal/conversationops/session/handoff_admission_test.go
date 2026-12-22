@@ -10,11 +10,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {

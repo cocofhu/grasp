@@ -7,8 +7,8 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	identityfixtures "github.com/cocofhu/grasp/internal/identity/fixtures"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

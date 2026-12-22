@@ -4,7 +4,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // SteerResult maps a bridge steer answer onto the turnqueue contract: a

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
+	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 )
 
 func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {

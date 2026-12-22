@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"

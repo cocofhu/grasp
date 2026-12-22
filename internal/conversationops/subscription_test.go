@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 func TestPeerSubscriptionsShareOneReadOnlyWatch(t *testing.T) {

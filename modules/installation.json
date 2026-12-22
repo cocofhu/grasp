@@ -3,13 +3,13 @@
   "context": "平台通用",
   "summary": "平台信息、设置与变量",
   "paths": [
-    "internal/installation",
-    "internal/installation/api",
-    "internal/installation/api/capacity",
-    "internal/installation/api/pricing",
-    "internal/installation/internal/store",
-    "internal/installation/schema",
-    "internal/installation/installationtest"
+    "plugins/identity/installation",
+    "plugins/identity/installation/api",
+    "plugins/identity/installation/api/capacity",
+    "plugins/identity/installation/api/pricing",
+    "plugins/identity/installation/internal/store",
+    "plugins/identity/installation/schema",
+    "plugins/identity/installation/installationtest"
   ],
   "routes": [
     "/api/settings",

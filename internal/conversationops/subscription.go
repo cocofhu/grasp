@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // QueueObserver shares one read-only observer across viewers of a peer's FIFO.

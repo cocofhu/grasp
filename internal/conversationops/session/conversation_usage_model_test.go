@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 // Usage the coding tool names keeps its model. Codex reports "default"; that

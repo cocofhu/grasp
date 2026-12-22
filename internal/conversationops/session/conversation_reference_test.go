@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codehosting/codehostingtest"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"

@@ -9,8 +9,8 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/identity"
-	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
+	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	identityschema "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 
 	"gorm.io/gorm"
 )

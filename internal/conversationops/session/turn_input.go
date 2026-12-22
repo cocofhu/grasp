@@ -8,7 +8,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
 	"github.com/cocofhu/grasp/internal/chatcmd"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/history"

@@ -3,7 +3,7 @@ package reporting
 import (
 	"gorm.io/gorm"
 
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 // Service reads token analytics, events and pricing for the installation.

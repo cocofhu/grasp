@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/sshgateway"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/identity"
+	"github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 

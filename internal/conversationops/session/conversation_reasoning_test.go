@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"

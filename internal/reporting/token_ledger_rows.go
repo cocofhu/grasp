@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/models"
-	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 )
 
 // ledgerRowFilter narrows the ledger scan before the reporting filters run.

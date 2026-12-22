@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"

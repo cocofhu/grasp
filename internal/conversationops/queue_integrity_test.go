@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // Neither a healthy head nor a healthy tail may be processed in isolation.

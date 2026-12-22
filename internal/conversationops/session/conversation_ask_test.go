@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"

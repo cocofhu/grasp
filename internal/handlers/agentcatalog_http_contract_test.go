@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 func TestM4AgentcatalogHTTPContract(t *testing.T) {

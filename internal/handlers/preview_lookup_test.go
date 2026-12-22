@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/preview/previewtest"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 func TestLookupPreviewAndResolveDesktop(t *testing.T) {

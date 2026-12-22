@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/internal/installation/api/capacity"
+	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecords "github.com/cocofhu/grasp/internal/sandbox/api/storage"
 )

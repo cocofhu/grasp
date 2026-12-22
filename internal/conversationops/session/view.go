@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/internal/sandbox/api/record"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // ConversationSandboxInfo is the sandbox state shown on a session.

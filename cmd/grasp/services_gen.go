@@ -7,23 +7,28 @@ import (
 	"errors"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
-	agent "github.com/cocofhu/grasp/plugins/agent"
-	storage "github.com/cocofhu/grasp/plugins/storage"
+	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
+	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
+	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
+	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 )
 
 type serviceInputs struct {
-	Storage storage.Options
+	Storage  pluginStorage.Options
+	Identity pluginIdentity.Options
 }
 type services struct {
-	Storage *storage.Service
-	Agent   *agent.Service
+	Storage      *pluginStorage.Service
+	Identity     *pluginIdentity.Service
+	Conversation *pluginConversation.Service
+	Agent        *pluginAgent.Service
 }
 
 func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (services, lifecycle.Stop, error) {
 	var out services
 	closeAll, err := lifecycle.Start(ctx,
 		lifecycle.Step{Name: "storage", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := storage.New(ctx, cfg, in.Storage)
+			instance, err := pluginStorage.New(ctx, cfg, in.Storage)
 			if instance == nil {
 				if err == nil {
 					err = errors.New("constructor returned no service")
@@ -33,8 +38,30 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			out.Storage = instance
 			return instance.Close, err
 		}},
+		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			instance, err := pluginIdentity.New(ctx, cfg, in.Identity, out.Storage)
+			if instance == nil {
+				if err == nil {
+					err = errors.New("constructor returned no service")
+				}
+				return nil, err
+			}
+			out.Identity = instance
+			return instance.Close, err
+		}},
+		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			instance, err := pluginConversation.New(ctx, cfg, out.Storage)
+			if instance == nil {
+				if err == nil {
+					err = errors.New("constructor returned no service")
+				}
+				return nil, err
+			}
+			out.Conversation = instance
+			return nil, err
+		}},
 		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := agent.New(ctx, cfg, out.Storage)
+			instance, err := pluginAgent.New(ctx, cfg, out.Storage)
 			if instance == nil {
 				if err == nil {
 					err = errors.New("constructor returned no service")

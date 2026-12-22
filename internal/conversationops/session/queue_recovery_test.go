@@ -9,12 +9,12 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 // After an owner exit, let B read the unfinished input before another

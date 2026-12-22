@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
-	identityapi "github.com/cocofhu/grasp/internal/identity/api"
+	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 
 // Authentication serves identity middleware, account routes, and session checks.

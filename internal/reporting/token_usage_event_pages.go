@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	pricingconfig "github.com/cocofhu/grasp/internal/installation/api/pricing"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 )
 
 const (

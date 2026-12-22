@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
 )

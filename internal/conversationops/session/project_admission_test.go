@@ -6,11 +6,11 @@ import (
 
 	"github.com/google/uuid"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {

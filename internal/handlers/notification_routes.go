@@ -1,9 +1,9 @@
 package handlers
 
 import (
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	notificationapi "github.com/cocofhu/grasp/internal/notification/api"
-	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
+	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 
 	"github.com/gin-gonic/gin"
 )

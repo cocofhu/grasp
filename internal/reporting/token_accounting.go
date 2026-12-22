@@ -6,8 +6,8 @@ import (
 
 	"gorm.io/gorm"
 
-	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 )
 
 // TokenAccountingStatus makes unavailable or provisional measurements explicit.

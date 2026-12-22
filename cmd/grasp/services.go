@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -12,8 +11,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/artifact"
 	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	"github.com/cocofhu/grasp/internal/audit"
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
 	"github.com/cocofhu/grasp/internal/browser"
 	"github.com/cocofhu/grasp/internal/changes"
 	changesapi "github.com/cocofhu/grasp/internal/changes/api"
@@ -21,21 +18,14 @@ import (
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/credential"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/internal/history"
-	"github.com/cocofhu/grasp/internal/identity"
-	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/installation"
-	installationapi "github.com/cocofhu/grasp/internal/installation/api"
 	resourceops "github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/notification"
 	"github.com/cocofhu/grasp/internal/plugin"
 	preview "github.com/cocofhu/grasp/internal/preview"
 	"github.com/cocofhu/grasp/internal/projects"
@@ -50,40 +40,36 @@ import (
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
 	"github.com/cocofhu/grasp/internal/share"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/tokenledger"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
+	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 type installationServices struct {
 	services
 	sshKeyPath   string
-	ledger       *tokenledger.Module
 	artifacts    *artifact.Module
 	host         *mcp.Host
 	bundles      *gateway.BundleStore
 	runtime      *gateway.RuntimeBundle
 	blobs        blob.Store
-	installation *installation.Service
-	audit        *audit.Service
 	credentials  *credential.Service
 	repositories *repositories.Service
 	logins       *runtime.CodexLoginHub
 	loginManager *codexlogin.Module
 
-	changes  *changes.Module
-	settings *installation.SettingsService
+	changes *changes.Module
 }
 
 func startInstallationServices(cfg *config.Config, components services) (*installationServices, error) {
 	db := components.Storage.DB
 	core := &installationServices{services: components, blobs: components.Storage.Blobs}
-	core.ledger = tokenledger.New(db)
-	if err := core.ledger.Start(filepath.Join(cfg.Storage.BlobsRoot, "token-ledger")); err != nil {
-		return nil, fmt.Errorf("open token ledger: %w", err)
-	}
-
 	core.artifacts = artifact.New(db, cfg.Storage.MaxFileBytes)
-	core.artifacts.Store.LockSession = conversation.NewRecords(db).LockSession
+	core.artifacts.Store.LockSession = core.Conversation.Records.LockSession
 	core.host = mcp.NewHost(mcp.NewArtifactStore(core.artifacts.API()))
 	core.host.Start()
 	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
@@ -96,8 +82,6 @@ func startInstallationServices(cfg *config.Config, components services) (*instal
 		log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")
 	}
 
-	core.installation = installation.New(db)
-	core.audit = audit.New(db)
 	credentialRemoval := resourceops.NewCredentialRemoval(db, credential.NewRemoval(db), core.Agent.DeleteConnectionsForCredential)
 	core.credentials = credential.New(db, credentialRemoval.RemoveCredential)
 	repositoryLifecycle := resourceops.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
@@ -109,8 +93,7 @@ func startInstallationServices(cfg *config.Config, components services) (*instal
 	core.sshKeyPath = gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
 	gateway.SetDataPlaneKeyFile(core.sshKeyPath)
 	log.Info().Str("path", core.sshKeyPath).Msg("data-plane ssh key file")
-	core.settings = installation.NewSettingsService(db, nil, config.GetConfig)
-	wireMCPAudit(core.host, core.audit)
+	wireMCPAudit(core.host, core.Identity.Audit)
 
 	// Stage project configuration before publishing the bootstrap bundle.
 	gateway.HomeBaseDir = cfg.Sandbox.WorkDir
@@ -119,16 +102,15 @@ func startInstallationServices(cfg *config.Config, components services) (*instal
 }
 
 type projectServices struct {
-	sandboxes     *resident.Service
-	service       *projects.Service
-	sessions      *sessionapp.Service
-	issues        *preview.Issues
-	plugins       *plugin.Host
-	changes       changesapi.Reader
-	sweeper       *resident.Sweeper
-	browser       *browser.Service
-	preview       *preview.Service
-	notifications *notification.Service
+	sandboxes *resident.Service
+	service   *projects.Service
+	sessions  *sessionapp.Service
+	issues    *preview.Issues
+	plugins   *plugin.Host
+	changes   changesapi.Reader
+	sweeper   *resident.Sweeper
+	browser   *browser.Service
+	preview   *preview.Service
 }
 
 func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (*projectServices, error) {
@@ -162,20 +144,20 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	project.sandboxes = resident.New(db, sbxMgr, core.Agent.Catalog, core.host, resident.Options{
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
-		IdleTTL:              time.Duration(core.settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
+		IdleTTL:              time.Duration(core.Identity.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
-		Max:                  core.settings.Value(installationapi.KeyMaxSandboxes),
+		Max:                  core.Identity.Settings.Value(installationapi.KeyMaxSandboxes),
 		CredentialReferences: core.credentials.ResolveReferences,
 		ModelBinding:         core.Agent.ResolveModelBinding,
 		SelectedCredential:   core.credentials.ResolveSelectedValue,
 		GitCredential:        core.credentials.ResolveGitValue,
 		Repository:           repositoryLookup,
-	}, core.ledger.Writer())
+	}, core.Identity.Usage.Writer())
 	project.sandboxes.SetCodexLogins(core.logins)
 	project.issues = preview.NewIssues(db, core.blobs)
 	// The preview service resolves MCP bindings once both services are wired.
 	var conversationMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
-	conversationHistory := history.New(conversation.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	conversationHistory := history.New(core.Conversation.Records, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
 		if conversationMCPBinding == nil {
 			return sandboxapi.PreviewBinding{}, false
 		}
@@ -226,7 +208,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	references := refapi.Bind(project.plugins)
 	project.sessions.References.UseReferences(references)
 	conversationHistory.UseReferences(references)
-	core.settings.Bind(project.sandboxes)
+	core.Identity.Settings.Bind(project.sandboxes)
 	project.sessions.SetBlobStore(core.blobs)
 	project.sandboxes.SetBackupStore(sandboxBackups)
 	project.sandboxes.SetBackupKeep(cfg.SandboxBackup.Keep)
@@ -246,8 +228,6 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	}
 	core.host.SetConversationHistoryProvider(conversationHistory)
 
-	project.notifications = notification.New(db, conversation.NewRecords(db))
-
 	return project, nil
 }
 
@@ -264,7 +244,7 @@ func (project *projectServices) startPreview(cfg *config.Config, db *gorm.DB, co
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	project.preview = preview.New(db, sbxMgr, preview.Options{
-		Agents: core.Agent.Catalog, Sessions: conversation.NewRecords(db),
+		Agents: core.Agent.Catalog, Sessions: core.Conversation.Records,
 		ShowDesktopURL: project.browser.ShowURL,
 	})
 	core.host.SetArtifactPreviewHook(project.preview.PinConversationArtifact)
@@ -301,7 +281,7 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 			}
 			return sqlDB.PingContext(ctx)
 		},
-		Installation:        core.installation,
+		Installation:        core.Identity.Installation,
 		Reporting:           reporting.New(db),
 		Arts:                core.artifacts.API(),
 		Agents:              core.Agent.Catalog,
@@ -313,17 +293,17 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 		Plugins:             project.plugins,
 		Preview:             project.preview,
 		Issues:              project.issues,
-		Notifications:       project.notifications,
+		Notifications:       core.Conversation.Notifications,
 		MCP:                 core.host,
 		Repositories:        core.repositories,
 		Projects:            project.service,
 		Conversation:        project.sessions,
 		ConversationRefs:    project.sessions.References,
-		Settings:            core.settings,
+		Settings:            core.Identity.Settings,
 		Shutdown:            coord,
 		Auth:                authHTTP,
 		Browser:             project.browser,
-		Audit:               core.audit,
+		Audit:               core.Identity.Audit,
 		Credentials:         core.credentials,
 		GitHubDevice:        githubDevice,
 		CodexDevice:         credential.NewCodexDeviceFlow(core.credentials, cfg.CodexAuthBaseURL()),
@@ -354,10 +334,9 @@ func (core *installationServices) close() {
 
 	core.host.Stop()
 
-	core.ledger.Stop()
 }
 
-func wireMCPAudit(host *mcp.Host, auditSvc *audit.Service) {
+func wireMCPAudit(host *mcp.Host, auditSvc auditapi.Recorder) {
 	host.SetAuditHook(func(sessionID, tool string, args map[string]any, resultText string, isError bool) {
 		outcome := models.AuditOutcomeOK
 		if isError {

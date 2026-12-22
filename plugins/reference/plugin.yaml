@@ -5,7 +5,6 @@ coreModules:
   - reference
   - artifact
   - platform
-  - conversation
 provides:
   - reference-sources
 server: true

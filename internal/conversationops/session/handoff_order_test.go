@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) {

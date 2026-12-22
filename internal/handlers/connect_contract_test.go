@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 // CONNECT must never enter a browser proxy, even for a signed-in caller.

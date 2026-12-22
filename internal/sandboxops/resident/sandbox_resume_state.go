@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"

@@ -16,16 +16,16 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	sessionapp "github.com/cocofhu/grasp/internal/conversationops/session"
 	"github.com/cocofhu/grasp/internal/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories"
 	"github.com/cocofhu/grasp/internal/sandboxops/resident"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	"github.com/cocofhu/grasp/internal/turnqueue"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestConversationSteerEndpoints(t *testing.T) {

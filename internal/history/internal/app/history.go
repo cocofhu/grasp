@@ -11,8 +11,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
-	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/mcp"

@@ -5,9 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
-	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 // AuditRouteConfig shares installation access, attribution, and pagination with the audit routes.

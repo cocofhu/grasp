@@ -3,10 +3,10 @@ package handlers
 import (
 	"strings"
 
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 
 	"github.com/gin-gonic/gin"
 )

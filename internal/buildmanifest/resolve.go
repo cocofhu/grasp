@@ -52,7 +52,7 @@ func (g *graph) add(p Plugin, s Selection) error {
 	if err := checkNames("export", p.Exports, pluginName.MatchString); err != nil {
 		return err
 	}
-	if err := checkNames("dependency", p.Requires, pluginName.MatchString); err != nil {
+	if err := checkNames("dependency", slices.Concat(p.Requires, p.Optional), pluginName.MatchString); err != nil {
 		return err
 	}
 	for _, service := range p.Exports {
@@ -71,6 +71,9 @@ func (g *graph) add(p Plugin, s Selection) error {
 		}
 		return true
 	}); err != nil {
+		return err
+	}
+	if err := checkNames("seed", p.Seeds, func(dir string) bool { return slices.Contains(p.Schemas, dir) }); err != nil {
 		return err
 	}
 	for _, schema := range p.Schemas {
@@ -160,8 +163,11 @@ func (g *graph) visit(name string) error {
 	}
 	g.visiting = append(g.visiting, name)
 	p := g.plugins[name]
-	for _, service := range p.Requires {
+	for _, service := range slices.Concat(p.Requires, p.Optional) {
 		owner, exists := g.services[service]
+		if !exists && slices.Contains(p.Optional, service) {
+			continue
+		}
 		if !exists {
 			return fmt.Errorf("%s -> missing service %q", strings.Join(g.visiting, " -> "), service)
 		}

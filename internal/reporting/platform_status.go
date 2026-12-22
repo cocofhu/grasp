@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	ledgerqueries "github.com/cocofhu/grasp/internal/tokenledger/api/queries"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 )
 
 const platformStatusTimeout = 15 * time.Second

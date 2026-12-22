@@ -7,7 +7,7 @@
     "root"
   ],
   "unitsOfWork": [
-    "internal/turnqueue/pending.go#PendingStore.save",
+    "plugins/conversation/queue/pending.go#PendingStore.save",
     "internal/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
     "internal/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
     "internal/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",

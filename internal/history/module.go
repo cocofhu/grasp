@@ -2,8 +2,8 @@
 package history
 
 import (
-	"github.com/cocofhu/grasp/internal/conversation/api/transcript"
-	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"

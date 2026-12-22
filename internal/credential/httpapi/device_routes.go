@@ -4,7 +4,7 @@ package httpapi
 import (
 	"github.com/gin-gonic/gin"
 
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	deviceapi "github.com/cocofhu/grasp/internal/credential/api/device"
 )
 

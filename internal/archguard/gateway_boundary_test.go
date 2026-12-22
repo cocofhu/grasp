@@ -15,7 +15,7 @@ const (
 	changesPackage  = coreImportPrefix + "internal/changes"
 	opsPackage      = coreImportPrefix + "internal/conversationops"
 	projectsPackage = coreImportPrefix + "internal/projects"
-	queuePackage    = coreImportPrefix + "internal/turnqueue"
+	queuePackage    = coreImportPrefix + "plugins/conversation/queue"
 	wirePackage     = coreImportPrefix + "internal/conversationwire"
 	gatewayPackage  = coreImportPrefix + "internal/gateway"
 )
@@ -77,7 +77,7 @@ func sandboxGatewayRoute(imports map[string][]string, start string) []string {
 
 func TestGatewayBoundary(t *testing.T) {
 	runtime := coreImportPrefix + "internal/runtime"
-	port := coreImportPrefix + "internal/conversation/api"
+	port := coreImportPrefix + "plugins/conversation/records/api"
 	preview := coreImportPrefix + "internal/sandbox/api"
 	for _, tc := range []struct {
 		name    string
@@ -90,7 +90,7 @@ func TestGatewayBoundary(t *testing.T) {
 		{"project API", projectsPackage, map[string][]string{projectsPackage: {projectsPackage + "/api"}, projectsPackage + "/api": {gatewayPackage}},
 			[]string{"internal/projects", "internal/projects/api", "internal/gateway"}},
 		{"queue through runtime", queuePackage, map[string][]string{queuePackage: {runtime}, runtime: {gatewayPackage}},
-			[]string{"internal/turnqueue", "internal/runtime", "internal/gateway"}},
+			[]string{"plugins/conversation/queue", "internal/runtime", "internal/gateway"}},
 		{"direct", wirePackage, map[string][]string{wirePackage: {gatewayPackage}},
 			[]string{strings.TrimPrefix(wirePackage, coreImportPrefix), "internal/gateway"}},
 		{"through the port", wirePackage, map[string][]string{wirePackage: {port}, port: {preview}}, nil},

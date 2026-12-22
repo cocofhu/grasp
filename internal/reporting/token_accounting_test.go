@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
+	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
 func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing.T) {

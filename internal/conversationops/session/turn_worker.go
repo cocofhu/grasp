@@ -12,9 +12,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
-	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is

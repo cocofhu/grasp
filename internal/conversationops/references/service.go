@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
-	"github.com/cocofhu/grasp/internal/conversation/api/turn"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/internal/lang"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"

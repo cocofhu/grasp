@@ -3,7 +3,7 @@ package selection
 import (
 	"strings"
 
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 func ConfigurationID(row *conversationapi.Session) string {

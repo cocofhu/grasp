@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/gateway"
-	ledgerapi "github.com/cocofhu/grasp/internal/tokenledger/api"
-	"github.com/cocofhu/grasp/internal/tokenledger/api/usageinput"
+	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 )
 
 // recordTurnUsage ledgers one ACP turn of a platform sandbox chat (Conversation,

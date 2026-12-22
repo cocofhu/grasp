@@ -3,8 +3,8 @@
   "context": "会话与消息",
   "summary": "对话队列、取消与重连",
   "paths": [
-    "internal/turnqueue",
-    "internal/turnqueue/schema"
+    "plugins/conversation/queue",
+    "plugins/conversation/queue/schema"
   ],
   "tables": [
     "ChatExecution",

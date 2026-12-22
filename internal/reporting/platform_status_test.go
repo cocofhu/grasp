@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/installation/installationtest"
+	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/tokenledger/ledgertest"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {

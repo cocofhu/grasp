@@ -14,7 +14,7 @@ import (
 	"time"
 
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

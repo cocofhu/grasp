@@ -215,7 +215,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: ., key: server, pkgs: "./internal/projects/... ./internal/gateway/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/conversationops/session/... ./internal/turnqueue/..."}
+          - {name: server-core, dir: ., key: server, pkgs: "./internal/projects/... ./internal/gateway/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/conversationops/session/... ./plugins/conversation/queue/..."}
           - {name: server-handlers, dir: ., key: server, pkgs: "./internal/handlers/..."}
           - {name: server-rest, dir: ., key: server, pkgs: "REST"}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
@@ -249,7 +249,7 @@ jobs:
         run: >-
           go test -race -count=20 -timeout 5m
           -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffConcurrentAndRestartReplay|TestHandoffIndependentControllersShareOneAdmission|TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants|TestConversationQueuedTurnsSurviveRestart|TestConversationSendPinsReferencesWhenTheTurnBegins)$'
-          ./internal/conversationops ./internal/turnqueue ./internal/conversationops/session
+          ./internal/conversationops ./plugins/conversation/queue ./internal/conversationops/session
 
   # Build and scan the Grasp server+web image (same context/file as
   # publish-image). No push, no secrets, so fork PRs run it too.

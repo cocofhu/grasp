@@ -7,10 +7,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	credentialapi "github.com/cocofhu/grasp/internal/credential/api"
 	"github.com/cocofhu/grasp/internal/crypto"
-	installationapi "github.com/cocofhu/grasp/internal/installation/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

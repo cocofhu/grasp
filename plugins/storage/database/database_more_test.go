@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
+	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 

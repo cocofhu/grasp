@@ -11,6 +11,8 @@
     "cmd/gen-plugins",
     "cmd/grasp",
     "plugins/agent",
+    "plugins/identity",
+    "plugins/conversation",
     "internal/serverschema"
   ],
   "routes": [

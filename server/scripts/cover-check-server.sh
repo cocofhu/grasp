@@ -10,8 +10,8 @@ cd "$ROOT"
 COVER="$(mktemp)"; trap 'rm -f "$COVER"' EXIT
 PKGS=(
   ./kernel/...
-  ./internal/identity/httpapi
-  ./internal/identity/internal/authcore
+  ./plugins/identity/accounts/httpapi
+  ./plugins/identity/accounts/internal/authcore
   ./plugins/agent/api/grants
   ./internal/config
   ./internal/crypto
@@ -22,7 +22,7 @@ PKGS=(
   ./internal/shutdown
   ./internal/router
   ./internal/mcp/...
-  ./internal/turnqueue
+  ./plugins/conversation/queue
 )
 LIST="$(go list "${PKGS[@]}" | paste -sd, -)"
 go test "${PKGS[@]}" -count=1 -timeout 20m -coverpkg="$LIST" -coverprofile="$COVER"

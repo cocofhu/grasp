@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // QueueActions edits a session's current worker when it exists.

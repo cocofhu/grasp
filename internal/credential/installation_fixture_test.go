@@ -3,9 +3,9 @@ package credential_test
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/installation"
-	installationapi "github.com/cocofhu/grasp/internal/installation/api"
-	"github.com/cocofhu/grasp/internal/installation/installationtest"
+	"github.com/cocofhu/grasp/plugins/identity/installation"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
 )
 
 func createInstallationFixture(db *gorm.DB, name, description string) (installationapi.Profile, error) {

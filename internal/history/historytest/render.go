@@ -2,7 +2,7 @@
 package historytest
 
 import (
-	conversationturn "github.com/cocofhu/grasp/internal/conversation/api/turn"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/internal/history/internal/app"
 	"github.com/cocofhu/grasp/internal/lang"
 	refapi "github.com/cocofhu/grasp/internal/reference/api"

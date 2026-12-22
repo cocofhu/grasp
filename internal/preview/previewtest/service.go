@@ -4,7 +4,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-	conversation "github.com/cocofhu/grasp/internal/conversation/api/storage"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/preview"
 )
 

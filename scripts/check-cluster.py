@@ -19,7 +19,7 @@ def main():
     if missing:
         sys.exit("Set dedicated test databases for " + ", ".join(missing))
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
-    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./internal/turnqueue",
+    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue",
            "-run", "^(" + "|".join(REQUIRED) + ")$"]
     with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},
                           text=True, stdout=subprocess.PIPE) as runner:

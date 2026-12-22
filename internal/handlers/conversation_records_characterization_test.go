@@ -11,8 +11,8 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

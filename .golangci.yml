@@ -69,7 +69,7 @@ linters:
               desc: Platform code cannot depend on the browser entry point.
             - pkg: github.com/cocofhu/grasp/internal/chatcmd
               desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/turnqueue
+            - pkg: github.com/cocofhu/grasp/plugins/conversation/queue
               desc: Platform code cannot depend on chat orchestration.
             - pkg: github.com/cocofhu/grasp/internal/share
               desc: Platform code cannot depend on the share module.
@@ -89,7 +89,7 @@ linters:
               desc: Platform code cannot depend on domain or application services.
             - pkg: github.com/cocofhu/grasp/internal/sshgateway
               desc: Platform code cannot depend on the SSH entry point.
-            - pkg: github.com/cocofhu/grasp/internal/tokenledger
+            - pkg: github.com/cocofhu/grasp/plugins/identity/usage
               desc: Platform code cannot depend on the tokenledger module.
             - pkg: github.com/cocofhu/grasp/internal/changes
               desc: Platform code cannot depend on the changes module.

@@ -89,3 +89,25 @@ func TestRepositoryProfiles(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionalServicesAndSeeds(t *testing.T) {
+	q := Plugin{Name: "consumer", Exports: []string{"consumer"}, Optional: []string{"signal"}}
+	service := Plugin{Name: "cache", Exports: []string{"signal"}}
+	if got, err := resolve(Selection{}, []Plugin{q}); err != nil || len(got) != 1 {
+		t.Fatal(got, err)
+	}
+	if got, err := resolve(Selection{}, []Plugin{q, service}); err != nil || got[0].Name != "cache" {
+		t.Fatal(got, err)
+	}
+	service.Requires = []string{"consumer"}
+	if _, err := resolve(Selection{}, []Plugin{q, service}); err == nil || !strings.Contains(err.Error(), "consumer -> cache -> consumer") {
+		t.Fatal(err)
+	}
+	q.Requires = []string{"signal"}
+	if _, err := resolve(Selection{}, []Plugin{q}); err == nil {
+		t.Fatal("duplicate contract")
+	}
+	if _, err := resolve(Selection{}, []Plugin{{Name: "owner", Seeds: []string{"internal/other"}}}); err == nil {
+		t.Fatal("unowned seed")
+	}
+}

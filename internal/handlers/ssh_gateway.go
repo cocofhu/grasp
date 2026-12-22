@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 // SSHGatewayInfo is the connection data users need for the SSH gateway.

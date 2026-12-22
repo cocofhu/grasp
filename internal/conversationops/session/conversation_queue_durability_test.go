@@ -13,7 +13,7 @@ import (
 
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/turnqueue"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
 // TestConversationQueueEditsSurviveRestart mirrors TestConversationQueuedTurnsSurviveRestart.

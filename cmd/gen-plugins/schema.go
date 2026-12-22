@@ -12,15 +12,20 @@ import (
 // Schema packages publish the actual GORM models. Storage owns the connection
 // and bootstrap protocol, and never imports a business module.
 func renderTables(plugins []buildmanifest.Plugin) ([]byte, error) {
-	var code, providers strings.Builder
-	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n", generated)
+	var code, providers, seeds strings.Builder
+	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n", generated, "gorm.io/gorm")
 	for _, p := range plugins {
 		for _, name := range p.Schemas {
 			alias := strings.ReplaceAll(path.Base(name), "-", "_") + "schema"
 			fmt.Fprintf(&code, "%s %q\n", alias, "github.com/cocofhu/grasp/"+name+"/schema")
 			fmt.Fprintf(&providers, "tables=append(tables,%s.Tables()...)\n", alias)
 		}
+		for _, seed := range p.Seeds {
+			alias := strings.ReplaceAll(path.Base(seed), "-", "_") + "schema"
+			fmt.Fprintf(&seeds, "if err:=%s.SeedInstallation(db);err!=nil{return err}\n", alias)
+		}
 	}
 	fmt.Fprintf(&code, ")\nfunc Tables() []any{\nvar tables []any\n%sreturn tables\n}\n", providers.String())
+	fmt.Fprintf(&code, "func SeedInstallation(db *gorm.DB)error{\n%sreturn nil\n}\n", seeds.String())
 	return format.Source([]byte(code.String()))
 }

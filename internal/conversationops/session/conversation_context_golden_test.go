@@ -13,8 +13,8 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationrecords "github.com/cocofhu/grasp/internal/conversation/api/storage"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/history"

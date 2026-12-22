@@ -17,8 +17,8 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/identity"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	"github.com/cocofhu/grasp/plugins/identity/accounts"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"golang.org/x/crypto/ssh"
 )
 

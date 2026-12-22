@@ -3,13 +3,13 @@
   "context": "会话与消息",
   "summary": "会话与消息",
   "paths": [
-    "internal/conversation/api",
-    "internal/conversation/api/storage",
-    "internal/conversation/api/transcript",
-    "internal/conversation/api/turn",
-    "internal/conversation/api/workspaceowner",
-    "internal/conversation/internal/store",
-    "internal/conversation/schema"
+    "plugins/conversation/records/api",
+    "plugins/conversation/records/api/storage",
+    "plugins/conversation/records/api/transcript",
+    "plugins/conversation/records/api/turn",
+    "plugins/conversation/records/api/workspaceowner",
+    "plugins/conversation/records/internal/store",
+    "plugins/conversation/records/schema"
   ],
   "routes": [
     "/api/conversations",

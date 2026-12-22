@@ -3,15 +3,15 @@
   "context": "平台通用",
   "summary": "Token 用量账本与汇总",
   "paths": [
-    "internal/tokenledger",
-    "internal/tokenledger/api",
-    "internal/tokenledger/api/queries",
-    "internal/tokenledger/api/usageinput",
-    "internal/tokenledger/internal/app",
-    "internal/tokenledger/internal/fixture",
-    "internal/tokenledger/internal/store",
-    "internal/tokenledger/internal/store/query",
-    "internal/tokenledger/schema"
+    "plugins/identity/usage",
+    "plugins/identity/usage/api",
+    "plugins/identity/usage/api/queries",
+    "plugins/identity/usage/api/usageinput",
+    "plugins/identity/usage/internal/app",
+    "plugins/identity/usage/internal/fixture",
+    "plugins/identity/usage/internal/store",
+    "plugins/identity/usage/internal/store/query",
+    "plugins/identity/usage/schema"
   ],
   "tables": [
     "TokenUsageEvent",

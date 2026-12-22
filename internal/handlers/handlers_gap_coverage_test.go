@@ -11,7 +11,7 @@ import (
 	"time"
 
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/internal/mcp/mcptest"
 )
 

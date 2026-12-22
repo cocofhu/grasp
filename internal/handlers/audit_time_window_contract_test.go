@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
+	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	"github.com/cocofhu/grasp/internal/models"
 )
 

@@ -10,14 +10,14 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	audithttp "github.com/cocofhu/grasp/internal/audit/httpapi"
+	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
 	"github.com/cocofhu/grasp/internal/config"
 	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
-	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
+	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	reportinghttp "github.com/cocofhu/grasp/internal/reporting/httpapi"
 	"github.com/cocofhu/grasp/internal/shutdown"
 )

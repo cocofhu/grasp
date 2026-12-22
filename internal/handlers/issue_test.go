@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 )
 

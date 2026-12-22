@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm"
 
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
+	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {

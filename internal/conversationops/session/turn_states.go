@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 // TurnStates checks acknowledged IDs in one session. Snapshot the FIFO first:

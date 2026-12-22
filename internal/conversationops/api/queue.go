@@ -1,6 +1,6 @@
 package api
 
-import "github.com/cocofhu/grasp/internal/turnqueue"
+import "github.com/cocofhu/grasp/plugins/conversation/queue"
 
 // QueueAcknowledged is the existing acknowledgement for a queue edit.
 type QueueAcknowledged struct {

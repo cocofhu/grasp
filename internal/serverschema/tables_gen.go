@@ -4,34 +4,35 @@ package serverschema
 
 import (
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
-	auditschema "github.com/cocofhu/grasp/internal/audit/schema"
 	changesschema "github.com/cocofhu/grasp/internal/changes/schema"
-	conversationschema "github.com/cocofhu/grasp/internal/conversation/schema"
 	credentialschema "github.com/cocofhu/grasp/internal/credential/schema"
-	identityschema "github.com/cocofhu/grasp/internal/identity/schema"
-	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
-	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
 	previewschema "github.com/cocofhu/grasp/internal/preview/schema"
 	projectsschema "github.com/cocofhu/grasp/internal/projects/schema"
 	repositoriesschema "github.com/cocofhu/grasp/internal/repositories/schema"
 	sandboxschema "github.com/cocofhu/grasp/internal/sandbox/schema"
 	shareschema "github.com/cocofhu/grasp/internal/share/schema"
-	tokenledgerschema "github.com/cocofhu/grasp/internal/tokenledger/schema"
-	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 	modelconfigschema "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
+	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	queueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	recordsschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	accountsschema "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
+	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
+	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	usageschema "github.com/cocofhu/grasp/plugins/identity/usage/schema"
+	"gorm.io/gorm"
 )
 
 func Tables() []any {
 	var tables []any
+	tables = append(tables, usageschema.Tables()...)
 	tables = append(tables, installationschema.Tables()...)
-	tables = append(tables, identityschema.Tables()...)
+	tables = append(tables, accountsschema.Tables()...)
 	tables = append(tables, auditschema.Tables()...)
 	tables = append(tables, credentialschema.Tables()...)
 	tables = append(tables, shareschema.Tables()...)
-	tables = append(tables, conversationschema.Tables()...)
-	tables = append(tables, turnqueueschema.Tables()...)
+	tables = append(tables, recordsschema.Tables()...)
+	tables = append(tables, queueschema.Tables()...)
 	tables = append(tables, notificationschema.Tables()...)
-	tables = append(tables, tokenledgerschema.Tables()...)
 	tables = append(tables, modelconfigschema.Tables()...)
 	tables = append(tables, repositoriesschema.Tables()...)
 	tables = append(tables, projectsschema.Tables()...)
@@ -40,4 +41,13 @@ func Tables() []any {
 	tables = append(tables, artifactschema.Tables()...)
 	tables = append(tables, changesschema.Tables()...)
 	return tables
+}
+func SeedInstallation(db *gorm.DB) error {
+	if err := installationschema.SeedInstallation(db); err != nil {
+		return err
+	}
+	if err := accountsschema.SeedInstallation(db); err != nil {
+		return err
+	}
+	return nil
 }

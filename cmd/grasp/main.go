@@ -24,7 +24,6 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/gateway"
-	"github.com/cocofhu/grasp/internal/identity"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/serverschema"
@@ -62,6 +61,7 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	process, stop := context.WithCancelCause(process)
 	defer stop(nil)
 	var inputs serviceInputs
+	inputs.Identity.Config = config.GetConfig
 	inputs.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
 	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
 	services, release, err := openServices(process, cfg, inputs)
@@ -70,14 +70,8 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	}
 	defer func() { result = errors.Join(result, release(context.WithoutCancel(process))) }()
 	db := services.Storage.DB
-	authModule := identity.NewAuth(db, config.GetConfig)
-	installationID, err := authModule.Ports.Installation.InstallationID(db.Statement.Context)
-	if err != nil {
-		return fmt.Errorf("load installation identity: %w", err)
-	}
-	if installationID == "" {
-		return errors.New("missing installation identity")
-	}
+	authModule := services.Identity.Auth
+	installationID := services.Identity.TenantID()
 	sbxGateway, err := gateway.NewConfiguredGatewayClient(cfg.Sandbox)
 	if err != nil {
 		return fmt.Errorf("invalid sandbox gateway configuration: %w", err)
@@ -131,9 +125,9 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	coord := shutdown.New(shutdownHTTPTimeout)
 	h, authHTTP := newHTTPHandlers(cfg, db, authModule, core, project, coord)
 	defer authHTTP.Stop()
-	sshKeys := identity.NewSSHKeys(db, config.GetConfig)
+	sshKeys := services.Identity.SSHKeys
 	h.SSHKeys = sshKeys
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.audit))
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Audit))
 	if err != nil {
 		return fmt.Errorf("ssh gateway: %w", err)
 	}

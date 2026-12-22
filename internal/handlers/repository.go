@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	auditapi "github.com/cocofhu/grasp/internal/audit/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/internal/models"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
 )

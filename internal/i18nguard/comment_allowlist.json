@@ -228,8 +228,7 @@
   "sandbox-gateway/sandbox/internal/service/models.go#7137b5b63fe198c5d3e2730cd18f95cf84f17a469c6e683be473c368d868bee4": "1: Existing Chinese Go comment.",
   "sandbox-gateway/sandbox/internal/service/models.go#bccef18cd7f1e23599daff92409b5eee057254e89e837ac2d3637f9e89256293": "1: Existing Chinese Go comment.",
   "sandbox-gateway/sandbox/internal/service/ws_client.go#da35a68d3478311a6768017240b3b2eab608e54a00ac511cffd382306cd07004": "1: Existing Chinese Go comment.",
-  "internal/turnqueue/stream.go#29bd854f61e16b0cee3d636d992e16684fc9e3eef988a9ab43258aa52f470f6b": "1: Existing Chinese Go comment.",
-  "internal/turnqueue/stream.go#7d5fc1598a8044cabc6d01e3ae6f141a86656b6595571843bf2cb28eef10af3c": "1: Existing Chinese Go comment.",
-  "internal/turnqueue/stream_test.go#21634f6dbc403ec184304bfe3fb5f83a3387b44d7793ad013f2d9b58452bc451": "1: Existing Chinese Go comment.",
+  "plugins/conversation/queue/stream.go#29bd854f61e16b0cee3d636d992e16684fc9e3eef988a9ab43258aa52f470f6b": "1: Existing Chinese Go comment.",
+  "plugins/conversation/queue/stream_test.go#21634f6dbc403ec184304bfe3fb5f83a3387b44d7793ad013f2d9b58452bc451": "1: Existing Chinese Go comment.",
   "internal/textutil/truncate_test.go#d5de1530f3ce51ba71cd3c133bead0889c1370816720a10ff323182cce0943f0": "1: Existing Chinese Go comment."
 }

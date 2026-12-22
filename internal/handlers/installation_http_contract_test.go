@@ -9,9 +9,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/gateway"
-	auth "github.com/cocofhu/grasp/internal/identity/httpapi"
-	"github.com/cocofhu/grasp/internal/installation"
-	installationschema "github.com/cocofhu/grasp/internal/installation/schema"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/cocofhu/grasp/plugins/identity/installation"
+	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 )
 
 func TestM4InstallationSettingsHTTPContract(t *testing.T) {

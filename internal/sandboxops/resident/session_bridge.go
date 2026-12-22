@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/runtime"

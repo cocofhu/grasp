@@ -9,7 +9,7 @@ import (
 
 	changesapi "github.com/cocofhu/grasp/internal/changes/api"
 	"github.com/cocofhu/grasp/internal/changes/api/capture"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"

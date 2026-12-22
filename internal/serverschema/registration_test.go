@@ -3,7 +3,7 @@ package serverschema_test
 import (
 	"testing"
 
-	notificationschema "github.com/cocofhu/grasp/internal/notification/schema"
+	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
