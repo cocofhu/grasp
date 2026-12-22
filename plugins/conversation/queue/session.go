@@ -183,7 +183,7 @@ type Session[T any] struct {
 	queue        []T
 	active       T
 	hasActive    bool
-	cancelFn     context.CancelFunc
+	cancelFn     context.CancelCauseFunc
 	// turnCtx is the active turn's context; it ends with the turn.
 	turnCtx context.Context
 	pumping bool
@@ -531,7 +531,7 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 			// Retire our local worker without dropping the new owner's waiters.
 			s.queue = nil
 			if s.cancelFn != nil {
-				s.cancelFn()
+				s.cancelFn(nil)
 			}
 		}
 		s.mu.Unlock()
@@ -552,7 +552,7 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 	// Cancel the captured turn before publishing: a slow viewer must never
 	// postpone this request until a later turn has become the runtime's target.
 	if cancelFn != nil {
-		cancelFn()
+		cancelFn(nil)
 	}
 	if s.cfg.CancelTurn != nil {
 		s.cfg.CancelTurn()
@@ -795,7 +795,7 @@ func (s *Session[T]) pump() {
 		s.cancelRequested = false
 		s.liveEvents = nil
 		delete(s.steerMarks, s.cfg.View(item).ID)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancelCause(context.Background())
 		s.cancelFn, s.turnCtx = cancel, ctx
 		queueFrame := s.queueFrameLocked(true)
 		begin := s.snapshotLocked().QueueState()
@@ -804,7 +804,7 @@ func (s *Session[T]) pump() {
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 
-		s.runTurn(ctx, cancel, item, queueFrame, beginFrame)
+		s.runTurn(ctx, func() { cancel(nil) }, item, queueFrame, beginFrame)
 	}
 }
 
@@ -842,6 +842,17 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	clear(s.steerMarks)
 	wasCancel := s.cancelRequested || interrupted
 	s.cancelRequested = false
+	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		// Recovery needs the exact dispatched head and all its waiters. Drop
+		// only the local snapshot and let a new observer take ownership.
+		s.queue = nil
+		s.persistMu.Lock()
+		s.yieldClaim()
+		s.persistMu.Unlock()
+		s.mu.Unlock()
+		s.transitionMu.Unlock()
+		return
+	}
 	terminal := s.snapshotLocked().QueueState()
 	terminal["item"] = s.cfg.View(item).Frame()
 	terminal["interrupted"] = wasCancel
@@ -962,12 +973,17 @@ func (s *Session[T]) finishPersist(st persistState[T]) {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 	if !st.hasActive && s.persistedRev < st.revision && s.releaseClaim != nil {
+		s.yieldClaim()
+	}
+}
+
+// Called under persistMu. A fresh admission must read the durable FIFO.
+func (s *Session[T]) yieldClaim() {
+	if s.releaseClaim != nil {
 		s.releaseClaim(false)
 		s.releaseClaim = nil
-		// Recovery may clear the head using a different writer. The idle
-		// pump must no longer expect the failed snapshot on a fresh enqueue.
-		s.snapshotLost = true
 	}
+	s.snapshotLost = true
 }
 
 func (s *Session[T]) pumpExit() {

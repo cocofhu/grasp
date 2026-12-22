@@ -10,7 +10,7 @@ import (
 // ForwardCancel addresses the exact activation observed by the caller.
 // A successful cancellation leaves settlement and removal to its own worker.
 func (p *PendingStore) ForwardCancel(ctx context.Context, key, head, claim string) error {
-	_, err := p.sendEdit(ctx, key, head, claim, editCancel, []string{head})
+	_, err := p.sendEdit(ctx, key, head, claim, editCancel, []string{head}, "")
 	return err
 }
 
@@ -89,7 +89,7 @@ func (p *PendingStore) sendAdmission(ctx context.Context, key, head, claim strin
 		return errors.Join(ErrPendingSave, err)
 	}
 	defer release()
-	_, err = p.sendEdit(ctx, key, head, claim, editAppend, []string{ref})
+	_, err = p.sendEdit(ctx, key, head, claim, editAppend, []string{ref}, "")
 	return err
 }
 

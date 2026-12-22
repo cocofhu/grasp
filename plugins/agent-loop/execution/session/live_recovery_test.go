@@ -16,16 +16,46 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/worktree"
+	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
+	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
+type blockingBaseline struct {
+	changesapi.Capture
+	entered *atomic.Bool
+	release <-chan struct{}
+}
+
+func (b blockingBaseline) Initialize(ctx context.Context, _ changesapi.Scope) {
+	b.entered.Store(true)
+	select {
+	case <-b.release:
+	case <-ctx.Done():
+	}
+}
+func (blockingBaseline) Finish(context.Context, changesapi.Scope) {}
+
 func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
+	verifySteerBeforeDispatch(t, false, nil)
+}
+func TestSteerDuringBaselinePreservesFirstPrompt(t *testing.T) {
+	t.Run("text", func(t *testing.T) { verifySteerBeforeDispatch(t, true, nil) })
+	t.Run("annotated", func(t *testing.T) {
+		verifySteerBeforeDispatch(t, true, []models.ReactAnnotation{{Selector: "#heading", Label: "heading", URL: "http://localhost/"}})
+	})
+}
+func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []models.ReactAnnotation) {
+	t.Helper()
 	var mu sync.Mutex
 	var ops []string
 	original, _ := sandboxtest.ACPServerFramesOnChat(t, func(raw []byte) {
@@ -42,7 +72,7 @@ func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
 	proceed := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(proceed) })
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/chat-bindings/") {
+		if !baseline && r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/chat-bindings/") {
 			entered.Store(true)
 			<-proceed
 		}
@@ -51,17 +81,26 @@ func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
 	defer bridge.Close()
 	defer unblock()
 	s, row := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
-	send := func(text string) string {
+	if baseline {
+		row.Repos = []reporef.SessionRepo{{Name: "repo", RepoDirName: "repo"}}
+		if err := s.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Select("Repos").Updates((*conversationschema.Conversation)(row)).Error; err != nil {
+			t.Fatal(err)
+		}
+		s.sbx.(interface{ SetWorkspaceChanges(capture.BindCapture) }).SetWorkspaceChanges(func(worktree.Snapshots) changesapi.Capture {
+			return blockingBaseline{entered: &entered, release: proceed}
+		})
+	}
+	send := func(text string, picks []models.ReactAnnotation) string {
 		t.Helper()
-		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text})
+		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Annotations: picks})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return ack.UserMsgID
 	}
-	first := send("first")
-	waitFor(t, "binding", entered.Load)
-	second := send("second")
+	first := send("first", nil)
+	waitFor(t, "preparation barrier", entered.Load)
+	second := send("second", annotations)
 	if out, err := s.SteerQueued(t.Context(), row.ID, row.UserID, second); err != nil || out != turnqueue.SteerOutcomeNext {
 		t.Fatalf("steer %q: %v", out, err)
 	}

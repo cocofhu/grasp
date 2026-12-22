@@ -14,7 +14,7 @@ import WorkspaceDelete from './WorkspaceDelete.vue'
 import WorktreeSetup from './WorktreeSetup.vue'
 import RepoReview from './RepoReview.vue'
 
-const { projects, manager, save, refresh, selection } = useProjects()
+const { projects, manager, save, refresh, selection, loading } = useProjects()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const project = computed(() => {
@@ -64,17 +64,25 @@ async function create() {
   error.value = ''
   try {
     if (start.kind === 'project') {
+      const before = projects.value.slice()
       const row = await api.createProject({ name: input.name, repos: input.repos, requestId })
       if (start !== manager.value) return
-      save(row)
+      if (loading.value) await refresh()
+      if (start !== manager.value) return
+      const current = projects.value.find((p) => p.id === row.id && !before.includes(p))
+      if (!current) save(row)
       selection.value = row.id
-      const root = row.spaces.find((s) => s.id === row.defaultSpaceId)
+      const saved = current ?? row
+      const root = saved.spaces.find((s) => s.id === saved.defaultSpaceId)
       manager.value = root && !root.ready ? { kind: 'inspect', spaceId: root.id, projectId: row.id } : undefined
       void router.push('/dashboard')
     } else {
       const row = await api.createSpace(start.projectId, { ...input, requestId })
       if (start !== manager.value) return
-      save(row)
+      if (loading.value) await refresh()
+      if (start !== manager.value) return
+      // The list may already contain a later retry from another tab.
+      if (!project.value?.spaces.some((s) => s.id === row.id)) save(row)
       manager.value = { kind: 'inspect', spaceId: row.id, projectId: row.projectId }
     }
   } catch (e) {

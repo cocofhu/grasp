@@ -58,6 +58,17 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 			checks = append(checks, tree)
 		}
 	}
+	retained, err := s.store.RetainedSpaces(ctx, project.ID)
+	if err != nil {
+		return err
+	}
+	for _, sp := range retained {
+		for _, member := range sp.Repos {
+			if member.Ready {
+				checks = append(checks, worktree.Tree{Retained: true, SpaceID: sp.ID, RepoDir: member.RepoDirName, Branch: member.Branch, BaseSHA: member.BaseSHA})
+			}
+		}
+	}
 	if err := sb.ValidateWorktrees(ctx, checks); err != nil {
 		return checkoutError(checks, err)
 	}

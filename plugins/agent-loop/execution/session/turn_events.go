@@ -74,14 +74,22 @@ func (c *conversationChat) onAcp(raw json.RawMessage) {
 	c.mu.Lock()
 	c.reply.Add(raw)
 	c.events.Add(raw)
+	// The guest replays from the start of the same operation on reconnect.
+	// Rebuild the reply but only append new positions to the shared stream.
+	c.acpPosition++
+	publish := c.acpPosition > c.acpPublished
+	c.acpPublished = max(c.acpPosition, c.acpPublished)
 	target := c.turnID
 	c.mu.Unlock()
+	// A replay can be the first successful acknowledgement of a steer.
 	if item := gateway.DeliveredSteer(raw, target); item != "" {
 		if err := c.svc.runtime.PendingStore().ConfirmSteer(c.id, item); err != nil {
 			log.Warn().Err(err).Str("session", c.id).Msg("conversation: record steer delivery")
 		}
 	}
-	c.stream.Acp(raw)
+	if publish {
+		c.stream.Acp(raw)
+	}
 }
 
 // applyConversationResumeSnapshot attaches the session fields that KeepNone frames

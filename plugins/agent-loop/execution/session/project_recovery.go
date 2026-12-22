@@ -1,9 +1,42 @@
 package session
 
 import (
+	"context"
+
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
+
+// applyStartup orders both callback and reconciliation with a project retry.
+func (s *Service) applyStartup(row *conversationapi.Session, sb *sandboxrecord.Resident) bool {
+	if row.SandboxID != sb.ID {
+		return false
+	}
+	status, message := models.ConversationStatusRunning, ""
+	switch sb.Status {
+	case models.SandboxStatusRunning:
+	case models.SandboxStatusError:
+		status, message = models.ConversationStatusError, sb.Error
+	default:
+		return false
+	}
+	var changed bool
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		ctx := database.WithTx(context.Background(), tx)
+		if err := s.residentRecords.LockStartup(ctx, sb); err != nil {
+			return err
+		}
+		var err error
+		changed, err = s.CompleteStartup(ctx, row, status, message)
+		return err
+	})
+	return err == nil && changed
+}
 
 func (s *Service) onSandboxRecovered(sandboxID uint) {
 	sb, err := s.sbx.Get(sandboxID)
@@ -12,13 +45,7 @@ func (s *Service) onSandboxRecovered(sandboxID uint) {
 	}
 	rows := s.SessionsWithResidentStatus(sandboxID, models.ConversationStatusStarting)
 	for _, row := range rows {
-		if sb.Status == models.SandboxStatusError {
-			if s.MarkResidentStartFailed(row.ID, sandboxID, sb.Error) {
-				s.publishStatus(row.ID)
-			}
-			continue
-		}
-		if s.MarkResidentRecovered(row.ID) {
+		if s.applyStartup(&row, sb) {
 			s.publishStatus(row.ID)
 		}
 	}
@@ -73,7 +100,7 @@ func (s *Service) onSandboxGone(sandboxID uint) {
 	rows := s.SessionsWithResidentStatuses(sandboxID, []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning})
 	for _, r := range rows {
 		message := prompts.Text(r.Language(), prompts.StatusSandboxGone, nil)
-		if !s.MarkResidentGone(r.ID, sandboxID, message) {
+		if !s.MarkResidentGone(&r, message) {
 			continue
 		}
 		if c := s.lookup(r.ID); c != nil {

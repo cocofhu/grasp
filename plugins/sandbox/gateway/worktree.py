@@ -258,9 +258,30 @@ def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False
     return tree
 
 
+def validate_retained(row, repair):
+    # Completed removals have no live membership, but Git still needs both
+    # ends of the registration until the checkout is explicitly reclaimed.
+    require(UUID.fullmatch(row["space"]))
+    parent = ROOT / SPACES / ".retained" / row["space"]
+    base = repo_path(row)
+    tree = parent / base.name
+    require(tree.resolve() == tree)
+    if not os.path.lexists(tree):
+        return
+    directory(base / ".git")
+    meta, _ = link_metadata(base, directory(tree))
+    head = meta / "HEAD"
+    require(head.is_file() and not head.is_symlink() and head.stat().st_size <= 128)
+    require(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head.read_text().strip()))
+    linked(base, row, repair=repair, parent=parent, retained=True)
+
+
 def validate(trees, *, repair):
     for index, row in enumerate(trees):
         try:
+            if row.get("retained"):
+                validate_retained(row, repair)
+                continue
             if not row["repo"]:
                 space(row["space"])
                 continue

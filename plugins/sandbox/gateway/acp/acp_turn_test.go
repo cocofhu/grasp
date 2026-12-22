@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestMain(m *testing.M) {
@@ -515,5 +517,31 @@ func TestRunTurnDeadlineCauseReason(t *testing.T) {
 	defer cancel2()
 	if _, err := c2.ChatStructured(ctx2, "hi", nil); !errors.As(err, new(budgetCause)) {
 		t.Fatalf("err = %v, want the deadline cause", err)
+	}
+}
+
+func TestExecutionLossDetachesWithoutNativeCancel(t *testing.T) {
+	ctx, detach := context.WithCancelCause(t.Context())
+	defer detach(nil)
+	cancelled := make(chan struct{}, 1)
+	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
+		switch op {
+		case "connect":
+			_ = conn.WriteJSON(connectedFrame(msg, "s"))
+		case "chat":
+			detach(models.ErrExecutionLost)
+		case "cancel":
+			cancelled <- struct{}{}
+		}
+	})
+	c := connectAndClient(t, h, p)
+	result, err := c.ChatStructured(WithExecution(ctx, "operation", 1), "run", nil)
+	if !errors.Is(err, ErrResumePending) || result == nil || result.OpID != "g-operation" || !c.BridgeState().Desynced {
+		t.Fatalf("operation no longer resumable: %+v %v", result, err)
+	}
+	select {
+	case <-cancelled:
+		t.Fatal("sent native cancel on observation failure")
+	default:
 	}
 }

@@ -8,6 +8,8 @@ import (
 )
 
 type WorkspaceChangeBaseline struct {
+	Capturing  bool                `gorm:"not null"`
+	Revision   int64               `gorm:"not null"`
 	SpaceID    string              `gorm:"primaryKey;size:128"`
 	Generation int                 `gorm:"primaryKey;autoIncrement:false"`
 	ArchiveID  string              `gorm:"size:36"`
@@ -19,7 +21,8 @@ func (WorkspaceChangeBaseline) TableName() string { return "workspace_change_bas
 // WorkspaceChangeSnapshot identifies an immutable comparison. Payload bytes
 // are stored separately so listing snapshots never loads file content.
 type WorkspaceChangeSnapshot struct {
-	ID string `gorm:"primaryKey;size:36" json:"id"`
+	Revision int64  `gorm:"not null" json:"-"`
+	ID       string `gorm:"primaryKey;size:36" json:"id"`
 
 	SpaceID    string                      `gorm:"index:idx_change_space,priority:1;size:128" json:"-"`
 	Generation int                         `gorm:"index:idx_change_space,priority:2" json:"-"`

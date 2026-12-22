@@ -1,10 +1,14 @@
 package models
 
 import (
+	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/clicatalog"
 )
+
+// ErrExecutionLost detaches a local observer without cancelling the guest operation.
+var ErrExecutionLost = errors.New("cannot confirm execution lease")
 
 // ChatExecution freezes the route used for one assistant turn. It describes
 // the selected execution; UsageByModel separately reports models actually used.

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -317,7 +316,7 @@ func TestStaleComparisonCannotReplaceExpandedBaseline(t *testing.T) {
 	svc.owners.Members = func(*gorm.DB, string) ([]api.Repo, error) {
 		return []api.Repo{{RepoDirName: "web"}, {RepoDirName: "api"}}, nil
 	}
-	if _, err := svc.compare(ctx, fixture, scope, stale.Trees, api.Trees{"web": {Ref: "changed"}}, time.Now()); !errors.Is(err, api.ErrUnavailable) {
+	if _, err := svc.compare(ctx, fixture, scope, stale.Trees, api.Trees{"web": {Ref: "changed"}}, 1); !errors.Is(err, api.ErrUnavailable) {
 		t.Fatalf("stale comparison: %v", err)
 	}
 	if err := db.Delete(&baseline).Error; err != nil {

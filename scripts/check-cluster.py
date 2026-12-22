@@ -10,8 +10,11 @@ REQUIRED = {
     "TestTenantExecutionCapacity": ("sqlite", "postgres", "mysql"),
     "TestProductBootstrapAndReopen": ("sqlite", "postgres", "mysql"),
     "TestOfflineKeyRotation": ("sqlite", "postgres", "mysql"),
+    "TestLeaseClockAfterLockWait": ("mysql", "postgres"),
     "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
     "TestConcurrentFirstAdmissions": ("sqlite", "postgres", "mysql"),
+    "TestConcurrentWorkspaceCaptures": ("sqlite", "postgres", "mysql"),
+    "TestConcurrentRetiredDeletes": ("sqlite", "postgres", "mysql"),
     "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
     "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
     "TestPeerNotificationLoad": ("postgres/poll", "mysql/poll", "postgres/redis", "mysql/redis"),
@@ -28,7 +31,8 @@ def main():
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
     single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestVolumeOwnership"}
     pending.update(single)
-    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis",
+    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis", "./plugins/agent-loop/execution/session",
+            "./plugins/workspace-changes/internal/app",
             "./cmd/grasp", "./internal/serverschema", "./plugins/identity", "./plugins/storage", "./plugins/storage/database",
            "-run", "^(" + "|".join([*REQUIRED, *sorted(single)]) + ")$"]
     with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},

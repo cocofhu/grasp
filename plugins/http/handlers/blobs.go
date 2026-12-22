@@ -2,10 +2,11 @@ package handlers
 
 import (
 	"bytes"
-	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -48,12 +49,59 @@ func (h *Handlers) serveBlob(c *gin.Context, id string) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
-	writeAttachmentContent(c, rc, meta)
+	// Serve ranges directly. If-Range can downgrade to a complete response.
+	if seeker, ok := rc.(io.ReadSeeker); ok && (c.Request.Method == http.MethodHead || c.GetHeader("Range") != "" && c.GetHeader("If-Range") == "") {
+		writeAttachmentContent(c, seeker, meta)
+		return
+	}
+	snapshot, cleanup, err := verifiedAttachment(rc, meta.Size)
+	if err != nil {
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.BlobReadFailed, "blob read failed", nil))
+		return
+	}
+	defer cleanup()
+	writeAttachmentContent(c, snapshot, meta)
+}
+
+// A whole-object checksum is only known at EOF. Do not commit a successful
+// response before that point, or reopen a potentially different object.
+func verifiedAttachment(src io.Reader, size int64) (io.ReadSeeker, func(), error) {
+	if size < 0 || size == math.MaxInt64 {
+		return nil, nil, blob.ErrCorrupt
+	}
+	input := io.LimitReader(src, size+1)
+	if size <= 1<<20 {
+		data, err := io.ReadAll(input)
+		if err != nil {
+			return nil, nil, err
+		}
+		if int64(len(data)) != size {
+			return nil, nil, blob.ErrCorrupt
+		}
+		return bytes.NewReader(data), func() {}, nil
+	}
+	file, err := os.CreateTemp("", "grasp-attachment-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanup := func() { _ = file.Close(); _ = os.Remove(file.Name()) }
+	n, err := io.Copy(file, input)
+	if err == nil && n != size {
+		err = blob.ErrCorrupt
+	}
+	if err == nil {
+		_, err = file.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	return file, cleanup, nil
 }
 
 // Called only after the route has checked its existing workspace/share scope.
 // Seekable stores stream byte ranges directly so media controls can seek.
-func writeAttachmentContent(c *gin.Context, rc io.Reader, meta blob.Meta) {
+func writeAttachmentContent(c *gin.Context, rc io.ReadSeeker, meta blob.Meta) {
 	// Generic downloads may contain active documents; opening their URL must not run scripts.
 	c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
 	c.Header("X-Content-Type-Options", "nosniff")
@@ -82,17 +130,9 @@ func writeAttachmentContent(c *gin.Context, rc io.Reader, meta blob.Meta) {
 	if name := strings.TrimSpace(meta.Name); name != "" {
 		c.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": filepath.Base(name)}))
 	}
-	if seeker, ok := rc.(io.ReadSeeker); ok {
-		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
-			writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.BlobReadFailed, "blob seek failed", nil))
-			return
-		}
-		http.ServeContent(c.Writer, c.Request, meta.Name, time.Time{}, seeker)
+	if _, err := rc.Seek(0, io.SeekStart); err != nil {
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.BlobReadFailed, "blob seek failed", nil))
 		return
 	}
-	if meta.Size > 0 {
-		c.Header("Content-Length", fmt.Sprintf("%d", meta.Size))
-	}
-	c.Status(http.StatusOK)
-	_, _ = io.Copy(c.Writer, io.MultiReader(bytes.NewReader(header), rc))
+	http.ServeContent(c.Writer, c.Request, meta.Name, time.Time{}, rc)
 }

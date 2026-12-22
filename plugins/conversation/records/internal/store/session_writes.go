@@ -75,6 +75,16 @@ func (s *Records) UpdateTitle(id, title string) error {
 // another request has since reopened the session or begun releasing its worker.
 func (s *Records) DeleteSessionRows(ctx context.Context, row *api.Session, deleteChanges func(context.Context, *gorm.DB, string) error) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Lock retained siblings in a stable order before deleting any of
+		// them. Concurrent deletions must agree which one retires the archive.
+		if row.WorkspaceDeleted {
+			var siblings []conversationschema.Conversation
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+				Where("user_id = ? AND project_id = ? AND space_id = ? AND workspace_deleted = ?", row.UserID, row.ProjectID, row.SpaceID, true).
+				Order("id").Find(&siblings).Error; err != nil {
+				return err
+			}
+		}
 		return deleteSessionRows(ctx, tx, row, deleteChanges)
 	})
 }

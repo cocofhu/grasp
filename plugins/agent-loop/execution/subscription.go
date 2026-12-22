@@ -18,8 +18,9 @@ type QueueObserver struct {
 	queue       *turnqueue.Session[*Turn]
 	stream      *turnqueue.Stream
 
-	mu    sync.Mutex
-	watch *queueWatch
+	catchupMu sync.Mutex
+	mu        sync.Mutex
+	watch     *queueWatch
 }
 
 type queueWatch struct {
@@ -36,6 +37,13 @@ func NewQueueObserver(store *turnqueue.PendingStore, id string, queue *turnqueue
 
 // Subscribe delivers the queue state, then the local worker's replay and live events.
 func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, live func(map[string]any, bool), session func(map[string]any)) (<-chan turnqueue.Event, func(), error) {
+	// A peer frame is either replayable before the FIFO read or delivered
+	// live after registration. Other viewers cannot advance the cursor in between.
+	o.catchupMu.Lock()
+	defer o.catchupMu.Unlock()
+	if err := o.stream.CatchUp(context.Background()); err != nil {
+		return nil, nil, err
+	}
 	// Read storage outside the stream lock. A concurrent local activation or
 	// completion takes precedence over this read when registering the viewer.
 	before := o.queue.Snapshot()
@@ -47,9 +55,6 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 		if err != nil {
 			return nil, nil, err
 		}
-	}
-	if err := o.stream.CatchUp(context.Background()); err != nil {
-		return nil, nil, err
 	}
 	ch, unsub := o.stream.Subscribe(func() (map[string]any, bool) {
 		local := o.queue.Snapshot()
@@ -143,7 +148,10 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		if before.Busy || before.Waiting != 0 || !o.queue.Idle() {
 			continue
 		}
-		if err := o.stream.CatchUp(ctx); err != nil {
+		o.catchupMu.Lock()
+		err := o.stream.CatchUp(ctx)
+		o.catchupMu.Unlock()
+		if err != nil {
 			continue
 		}
 		var version *conversationapi.Session

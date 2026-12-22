@@ -84,7 +84,7 @@ func (s *Service) comparisons(db *gorm.DB, scope api.Scope, workspace string) *g
 
 func selectLatest(query *gorm.DB) (*store.WorkspaceChangeSnapshot, error) {
 	var snapshot store.WorkspaceChangeSnapshot
-	if err := query.Order("captured_at DESC, id DESC").Take(&snapshot).Error; err != nil {
+	if err := query.Order("revision DESC, id DESC").Take(&snapshot).Error; err != nil {
 		return nil, err
 	}
 	return &snapshot, nil
@@ -95,7 +95,7 @@ func (s *Service) prune(tx *gorm.DB, scope api.Scope) error {
 	// Keep the immediately previous review readable during a refresh in
 	// another tab. Everything older in this scope can be reclaimed.
 	err := s.comparisons(tx, scope, scope.Workspace).
-		Order("captured_at DESC, id DESC").Pluck("id", &ids).Error
+		Order("revision DESC, id DESC").Pluck("id", &ids).Error
 	if err != nil || len(ids) <= 2 {
 		return err
 	}

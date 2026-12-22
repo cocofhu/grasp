@@ -585,7 +585,9 @@ table "user_ssh_keys"
 
 table "workspace_change_baselines"
   column "archive_id" type="varchar(36)" nullable=true default=none
+  column "capturing" type="tinyint(1)" nullable=false default=none
   column "generation" type="bigint" nullable=false default=none
+  column "revision" type="bigint" nullable=false default=none
   column "space_id" type="varchar(128)" nullable=false default=none
   column "trees" type="longtext" nullable=true default=none
   primary key ("space_id", "generation")
@@ -612,6 +614,7 @@ table "workspace_change_snapshots"
   column "generation" type="bigint" nullable=true default=none
   column "id" type="varchar(36)" nullable=false default=none
   column "repos" type="longtext" nullable=true default=none
+  column "revision" type="bigint" nullable=false default=none
   column "space_id" type="varchar(128)" nullable=true default=none
   column "workspace" type="varchar(255)" nullable=true default=none
   primary key ("id")

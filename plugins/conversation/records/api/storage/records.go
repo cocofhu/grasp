@@ -125,11 +125,9 @@ type ResidentBinding interface {
 	PrepareRestoredSessions(context.Context, uint) error
 	ReloadSession(row *api.Session) error
 	SaveOpeningEnvironment(id string, sources map[string]string)
-	MarkResidentReady(id string, sandboxID uint) bool
-	MarkResidentStartFailed(id string, sandboxID uint, message string) bool
+	CompleteStartup(context.Context, *api.Session, models.ConversationStatus, string) (bool, error)
 	BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error
-	MarkResidentRecovered(id string) bool
-	MarkResidentGone(id string, sandboxID uint, message string) bool
+	MarkResidentGone(row *api.Session, message string) bool
 }
 
 type ResidentQueries interface {

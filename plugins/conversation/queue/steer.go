@@ -216,7 +216,7 @@ func (s *Session[T]) finishSteer(id string, item T, delivery steerDelivery) (Ste
 	}
 	outcome, err := s.applySteerLocked(id, idx, item, result)
 	interrupt := err == nil && s.hasActive && result == SteerRejected
-	var cancelFn context.CancelFunc
+	var cancelFn context.CancelCauseFunc
 	if interrupt {
 		s.cancelRequested = true
 		cancelFn = s.cancelFn
@@ -232,7 +232,7 @@ func (s *Session[T]) finishSteer(id string, item T, delivery steerDelivery) (Ste
 	}
 	if interrupt {
 		if cancelFn != nil {
-			cancelFn()
+			cancelFn(nil)
 		}
 		if s.cfg.CancelTurn != nil {
 			s.cfg.CancelTurn()

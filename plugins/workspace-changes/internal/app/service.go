@@ -78,7 +78,7 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope a
 		s.report(scope, err)
 		return
 	}
-	row := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Generation: scope.Generation}
+	row := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Generation: scope.Generation, Capturing: true, Revision: 1}
 	claimed := false
 	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.LockSpace(tx, scope.SpaceID); err != nil {
@@ -95,10 +95,12 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope a
 	captureCtx, cancel := context.WithTimeout(ctx, 16*time.Second)
 	defer cancel()
 	if !claimed {
-		if err := s.scoped(s.db.For(ctx).WithContext(captureCtx), scope).Take(&row).Error; err != nil {
+		live, err := s.awaitBaseline(captureCtx, scope)
+		if err != nil {
 			s.report(scope, err)
 			return
 		}
+		row = live
 		s.report(scope, s.extendBaseline(captureCtx, sb, scope, &row))
 		return
 	}
@@ -107,15 +109,14 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope a
 		queries[i] = baselineQuery(scope, directory(repo), "")
 	}
 	trees, err := s.capture(captureCtx, sb, queries)
-	if err == nil {
-		row.Trees = trees
-		err = s.saveBaseline(captureCtx, scope, &row)
-	}
-	if err != nil || len(trees) == 0 {
-		s.report(scope, err)
+	row.Trees = trees
+	row.Capturing = false
+	published, publishErr := s.finishInitial(ctx, scope, &row)
+	if !published || err != nil || len(trees) == 0 {
+		s.report(scope, errors.Join(err, publishErr))
 		return
 	}
-	_, err = s.compare(captureCtx, sb, scope, trees, trees, time.Now().UTC())
+	_, err = s.compare(captureCtx, sb, scope, trees, trees, row.Revision)
 	s.report(scope, err)
 	s.report(scope, s.archiveBaseline(ctx, sb, scope, &row))
 }
@@ -192,15 +193,18 @@ func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope api.S
 	if len(queries) != len(baseline.Trees) {
 		return nil, api.ErrUnavailable
 	}
+	revision, err := s.reserveCapture(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
 	after, err := s.capture(ctx, sb, queries)
 	if err != nil {
 		return nil, err
 	}
-	at := time.Now().UTC()
-	return s.compare(ctx, sb, scope, baseline.Trees, after, at)
+	return s.compare(ctx, sb, scope, baseline.Trees, after, revision)
 }
 
-func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.Scope, before, after api.Trees, at time.Time) (*store.WorkspaceChangeSnapshot, error) {
+func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.Scope, before, after api.Trees, revision int64) (*store.WorkspaceChangeSnapshot, error) {
 	release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -208,7 +212,7 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 	defer release()
 	item := &store.WorkspaceChangeSnapshot{
 		ID: uuid.NewString(), SpaceID: scope.SpaceID, Generation: scope.Generation,
-		Workspace: scope.Workspace, CapturedAt: at,
+		Workspace: scope.Workspace, CapturedAt: time.Now().UTC(), Revision: revision,
 		Repos: make([]store.WorkspaceChangeRepository, len(scope.Repos)),
 	}
 	queries := make([]worktree.Query, 0, len(scope.Repos))
@@ -247,6 +251,10 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 	if !available {
 		return nil, api.ErrUnavailable
 	}
+	return s.publishComparison(ctx, scope, item, content)
+}
+
+func (s *Service) publishComparison(ctx context.Context, scope api.Scope, item *store.WorkspaceChangeSnapshot, content []store.WorkspaceChangeContent) (*store.WorkspaceChangeSnapshot, error) {
 	archiveCtx, err := s.stageArchive(ctx, item.ID)
 	if err != nil {
 		return nil, err
@@ -260,6 +268,13 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 			return err
 		}
 		if !slices.Equal(scope.Repos, latest.Repos) {
+			return api.ErrUnavailable
+		}
+		var baseline store.WorkspaceChangeBaseline
+		if err := s.scoped(tx, scope).Select("revision").Take(&baseline).Error; err != nil {
+			return err
+		}
+		if baseline.Revision != item.Revision {
 			return api.ErrUnavailable
 		}
 		if err := tx.Create(item).Error; err != nil {

@@ -245,9 +245,15 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 	const maxAttempts = 7
 	delay, cancelled := 100*time.Millisecond, ctx.Done()
 	for tries := 1; ; tries++ {
+		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+			return turnqueue.ErrQueueReplaced
+		}
 		err := attempt()
 		if err == nil || retiredWorker(err) {
 			return err
+		}
+		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+			return turnqueue.ErrQueueReplaced
 		}
 		if tries >= maxAttempts || tries >= 2 && ctx.Err() != nil {
 			failed := c.svc.FailTurnStorage(c.id, q.ID, q.Claim)
@@ -285,6 +291,9 @@ func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversation
 	observer := *q
 	observer.ResumeStartedAt = started
 	for {
+		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+			return false, turnqueue.ErrQueueReplaced
+		}
 		err := c.sess.CheckpointActive(&observer)
 		if !errors.Is(err, turnqueue.ErrPendingSave) {
 			if err != nil && !errors.Is(err, context.Canceled) {
@@ -300,6 +309,9 @@ func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversation
 // never rebuild the prompt, write another input or configure a new provider.
 func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) (bool, error) {
 	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
+		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+			return false, turnqueue.ErrQueueReplaced
+		}
 		stopped, err := c.observeTurn(ctx, q)
 		if !retryObservation(err) {
 			return stopped, err
@@ -342,17 +354,23 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	applied.CurrentServiceTier = row.AppliedServiceTier
 	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: row, resumeID: q.ID, execution: s.turnExecutionSnapshot(&applied, q.ResumeStartedAt)}
 	c.mu.Lock()
+	c.acpPosition = 0
 	c.reply = gateway.Reply{}
 	c.events = acpchunk.EventLog{}
 	c.sandboxID, c.execution = row.SandboxID, prep.execution
 	c.mu.Unlock()
-	c.setPhase(ConversationPhaseRunning)
 	in := conversationops.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
 	observing := ctx
+	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		return false, turnqueue.ErrQueueReplaced
+	}
 	if q.CancelOnResume || ctx.Err() != nil {
 		observing = gateway.WithCancelOnResume(context.WithoutCancel(ctx))
 	}
 	out := c.runAgent(observing, prep, in)
+	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		return false, turnqueue.ErrQueueReplaced
+	}
 	if retryObservation(out.Err) {
 		return false, out.Err
 	}
@@ -416,9 +434,6 @@ func (c *conversationChat) prepareTurn(ctx context.Context, turnID string, start
 	c.mu.Lock()
 	c.execution = prep.execution
 	c.mu.Unlock()
-	// A steer cannot interrupt a prompt still waiting for its agent binding.
-	// Publish the capability of the newly bound client with the running phase.
-	c.setPhase(ConversationPhaseRunning)
 	if prep.execution != nil {
 		c.publishExecution(turnID, prep.execution)
 	}
@@ -457,6 +472,9 @@ func (c *conversationChat) bindTurn(ctx context.Context, sandboxID uint, started
 func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
 	s := c.svc
 	chat := func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+		// Input construction, baseline capture and dispatch checks still belong
+		// to preparation. An interrupting steer must not discard this prompt.
+		c.setPhase(ConversationPhaseRunning)
 		if s.chat != nil {
 			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
 		}

@@ -58,6 +58,7 @@ type Capacity interface {
 }
 
 type StartLeases interface {
+	LockStartup(ctx context.Context, observed *sandboxrecord.Resident) error
 	RejectStart(id uint, reservation, name, reason string) (bool, error)
 	FinishRejectedStart(id uint, name string) (bool, error)
 	RenewStartLease(ctx context.Context, id uint, reservation string) error

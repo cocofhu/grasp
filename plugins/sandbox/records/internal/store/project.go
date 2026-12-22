@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -40,4 +42,12 @@ func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row
 func (s *Records) RecordPaused(observed *sandboxrecord.Resident) bool {
 	r := s.runningAllocation(observed).Update("status", models.SandboxStatusStopped)
 	return r.Error == nil && r.RowsAffected == 1
+}
+
+// LockStartup confirms the same allocation is still current. Retrying a
+// released project reuses its numeric ID but changes its reservation name.
+func (s *Records) LockStartup(ctx context.Context, observed *sandboxrecord.Resident) error {
+	var live sandboxschema.Sandbox
+	return s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("id = ? AND name = ? AND status = ?", observed.ID, observed.Name, observed.Status).Take(&live).Error
 }

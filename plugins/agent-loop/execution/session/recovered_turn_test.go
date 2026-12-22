@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -243,19 +244,28 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 type retryGuest struct {
 	*recoveringGuest
 	attempts int
+	partial  bool
 }
 
 func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
 	g.attempts++
 	if g.attempts == 1 {
+		if g.partial {
+			on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
+		}
 		return nil, nil, gateway.ErrConnClosed
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
 }
 
 func TestResumeRetriesWithSameOperation(t *testing.T) {
+	t.Run("before output", func(t *testing.T) { checkRetryOutput(t, false) })
+	t.Run("after output", func(t *testing.T) { checkRetryOutput(t, true) })
+}
+
+func checkRetryOutput(t *testing.T, partial bool) {
 	s, row, g := savedGuestOperation(t, nil, "")
-	guest := &retryGuest{recoveringGuest: g}
+	guest := &retryGuest{recoveringGuest: g, partial: partial}
 	s.env = guest
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
@@ -273,6 +283,22 @@ func TestResumeRetriesWithSameOperation(t *testing.T) {
 	}
 	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || start.IsZero() {
 		t.Fatalf("premature settlement: %v %v", start, err)
+	}
+	peer := turnqueue.NewStream(32)
+	peer.Bind(s.runtime.PendingStore(), row.ID)
+	if err := peer.CatchUp(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ch, stop := peer.Subscribe(func() (map[string]any, bool) { return nil, true }, -1)
+	stop()
+	count := 0
+	for ev := range ch {
+		if ev.Type == turnqueue.FrameAcp {
+			count += bytes.Count(ev.Data, []byte("recovered"))
+		}
+	}
+	if count != 1 {
+		t.Fatalf("peer saw %d copies of replay", count)
 	}
 	release()
 	waitFor(t, "finished after retry", s.findQueue(row.ID).Idle)

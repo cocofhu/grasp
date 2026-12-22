@@ -17,9 +17,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
+// Git stores refs/worktree inside each checkout's administrative directory.
+// Removing that worktree also releases its pins, without touching siblings.
 func baselinePin(scope api.Scope, directory string) string {
 	key := fmt.Sprintf("%s/%d/%s", scope.SpaceID, scope.Generation, directory)
-	return fmt.Sprintf("refs/grasp/changes/%x", sha256.Sum256([]byte(key)))
+	return fmt.Sprintf("refs/worktree/grasp/changes/%x", sha256.Sum256([]byte(key)))
 }
 
 func baselineQuery(scope api.Scope, dir, start string) worktree.Query {

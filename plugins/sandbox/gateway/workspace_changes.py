@@ -13,7 +13,7 @@ MAX_FILES = 2000
 MAX_FILE_BYTES = 512 * 1024
 MAX_CONTENT_BYTES = 6 * 1024 * 1024
 OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
-PIN = re.compile(r"refs/grasp/changes/[0-9a-f]{64}\Z")
+PIN = re.compile(r"refs/worktree/grasp/changes/[0-9a-f]{64}\Z")
 DIFF_FLAGS = ("--no-color", "--no-ext-diff", "--no-textconv", "--find-renames")
 
 

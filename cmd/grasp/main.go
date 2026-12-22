@@ -77,6 +77,7 @@ func main() {
 	if err := runServer(process, cfg, cfgPath); err != nil {
 		log.Fatal().Err(err).Msg("server stopped")
 	}
+	log.Info().Msg("exit")
 }
 
 // initialize prepares the same installation as server startup without

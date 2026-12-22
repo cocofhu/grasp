@@ -162,7 +162,7 @@ func TestInlineSteerRequiresTheOriginalActivation(t *testing.T) {
 	if err := input.checkAdmissionOrder(active, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	guard := steerGuard(&input.AdmissionClaim)
+	guard := steerGuard(&turnqueue.SteerAdmission{Claim: input.AdmissionClaim})
 	if guard == nil || guard(active, true) != nil {
 		t.Fatal("inline input lost its original activation")
 	}

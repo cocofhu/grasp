@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
@@ -145,10 +146,27 @@ func (p *PendingStore) checkTransition(row turnqueueschema.ChatExecution, prev, 
 	return nil
 }
 
-// Renew and relinquish compare both identity and epoch, so a paused
-// controller cannot extend or shorten its successor's execution window.
+// Both PostgreSQL and MySQL can evaluate the expiry predicate before
+// waiting for a row lock. Always read the clock in a subsequent statement.
 func (p *PendingStore) renew(ctx context.Context, key, claim string, epoch int64) error {
 	db := p.db.WithContext(ctx)
+	if db.Name() == string(config.DatabaseDriverSQLite) {
+		return renewLease(db, key, claim, epoch)
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		var row turnqueueschema.ChatExecution
+		err := execution(tx, key).Where("claim = ? AND epoch = ?", claim, epoch).Clauses(clause.Locking{Strength: "UPDATE"}).Select("epoch").Take(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrQueueReplaced
+		}
+		if err != nil {
+			return err
+		}
+		return renewLease(tx, key, claim, epoch)
+	})
+}
+
+func renewLease(db *gorm.DB, key, claim string, epoch int64) error {
 	result := execution(db, key).Where("claim = ? AND epoch = ? AND expires_at > "+clockMillis(db), claim, epoch).
 		UpdateColumn("expires_at", gorm.Expr(clockMillis(db)+" + ?", leaseDuration.Milliseconds()))
 	if result.Error != nil {
@@ -169,6 +187,32 @@ func (p *PendingStore) Relinquish(ctx context.Context, key, claim string) error 
 	return execution(p.db.WithContext(ctx), key).Where("claim = ? AND epoch = ?", claim, epoch).UpdateColumn("expires_at", 0).Error
 }
 
+// Bound all retries to one heartbeat interval. The database checks the
+// epoch and expiry again on each attempt, including after any lock wait.
+func (p *PendingStore) heartbeat(parent context.Context, key, claim string, epoch int64) error {
+	ctx, cancel := context.WithTimeout(parent, heartbeatInterval)
+	defer cancel()
+	for delay := 100 * time.Millisecond; ; delay = min(time.Second, delay*2) {
+		err := p.renew(ctx, key, claim, epoch)
+		if err == nil || errors.Is(err, ErrQueueReplaced) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), err)
+		case <-time.After(delay):
+		}
+	}
+}
+
+func (s *Session[T]) detachOwner(ctx context.Context, claim string, owner func(T) string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() == nil && s.hasActive && owner(s.active) == claim && s.cancelFn != nil {
+		s.cancelFn(models.ErrExecutionLost)
+	}
+}
+
 // WatchExecution only cancels the local observer. Native cancellation
 // could otherwise reach an operation now being observed on another node.
 func (s *Session[T]) WatchExecution(p *PendingStore, key, claim string, owner func(T) string) func(bool) {
@@ -186,18 +230,10 @@ func (s *Session[T]) WatchExecution(p *PendingStore, key, claim string, owner fu
 				if epoch == 0 {
 					continue
 				}
-				attempt, cancel := context.WithTimeout(ctx, heartbeatInterval)
-				err := p.renew(attempt, key, claim, epoch)
-				cancel()
-				if err == nil {
-					continue
+				if p.heartbeat(ctx, key, claim, epoch) != nil {
+					s.detachOwner(ctx, claim, owner)
+					return
 				}
-				s.mu.Lock()
-				if ctx.Err() == nil && s.hasActive && owner(s.active) == claim && s.cancelFn != nil {
-					s.cancelFn()
-				}
-				s.mu.Unlock()
-				return
 			}
 		}
 	}()
@@ -222,12 +258,7 @@ func GuardInterrupted(tx *gorm.DB, key, turn, claim string) error {
 func verifyActivation(tx *gorm.DB, key, turn, claim string, expired bool) error {
 	lock := clause.Locking{Strength: "UPDATE"}
 	if tx.Name() == string(config.DatabaseDriverMySQL) {
-		var row turnqueueschema.ChatExecution
-		err := execution(tx.Clauses(lock), key).Select("epoch").Take(&row).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrQueueReplaced
-		}
-		if err != nil {
+		if err := lockExecution(tx, key); err != nil {
 			return err
 		}
 	}
@@ -238,7 +269,21 @@ func verifyActivation(tx *gorm.DB, key, turn, claim string, expired bool) error 
 	if current != claim {
 		return ErrQueueReplaced
 	}
+	if tx.Name() == string(config.DatabaseDriverPostgres) {
+		if err := lockExecution(tx, key); err != nil {
+			return err
+		}
+	}
 	return requireExecution(tx.Clauses(lock), key, turn, claim, expired)
+}
+func lockExecution(tx *gorm.DB, key string) error {
+	lock := clause.Locking{Strength: "UPDATE"}
+	var row turnqueueschema.ChatExecution
+	err := execution(tx.Clauses(lock), key).Select("epoch").Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrQueueReplaced
+	}
+	return err
 }
 
 func requireExecution(tx *gorm.DB, key, turn, claim string, expired bool) error {

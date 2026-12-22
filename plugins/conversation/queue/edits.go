@@ -27,10 +27,14 @@ const (
 
 const editWindow = 3 * time.Second
 
+// SteerAdmission binds an inline edit to the activation and its committed
+// submission receipt. A manual queue action has neither of these constraints.
+type SteerAdmission struct{ Claim, RequestID string }
+
 // ForwardEdit addresses the observed worker. A replacement must never inherit
 // an instruction to interrupt the previous worker or reorder its waiters.
 // An inline steer supplies the original admission claim for this check.
-func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditAction, ids []string, expectedClaim *string) (SteerOutcome, error) {
+func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditAction, ids []string, admission *SteerAdmission) (SteerOutcome, error) {
 	queue, err := p.ReadQueue(ctx, key, false)
 	if err != nil {
 		return SteerOutcomeUnset, err
@@ -48,13 +52,17 @@ func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditA
 	if err != nil {
 		return SteerOutcomeUnset, err
 	}
-	if expectedClaim != nil && claim != *expectedClaim {
-		return SteerOutcomeUnset, ErrQueueReplaced
+	var requestID string
+	if admission != nil {
+		if claim != admission.Claim || action != EditSteer {
+			return SteerOutcomeUnset, ErrQueueReplaced
+		}
+		requestID = admission.RequestID
 	}
-	return p.sendEdit(ctx, key, queue[0].ID, claim, action, ids)
+	return p.sendEdit(ctx, key, queue[0].ID, claim, action, ids, requestID)
 }
 
-func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, action EditAction, ids []string) (SteerOutcome, error) {
+func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, action EditAction, ids []string, requestID string) (SteerOutcome, error) {
 	edit := turnqueueschema.ChatQueueEdit{
 		ID: rand.Text(), SessionID: key, Claim: claim, Action: int(action),
 		ExpiresAt: time.Now().Add(editWindow).UnixMilli(),
@@ -72,7 +80,7 @@ func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, ac
 		return SteerOutcomeUnset, err
 	}
 	defer p.db.Where("id = ?", edit.ID).Delete(&turnqueueschema.ChatQueueEdit{})
-	return p.waitEdit(ctx, edit, head)
+	return p.waitEdit(ctx, edit, head, requestID)
 }
 
 func checkTargets(queue []PendingTurn, action EditAction, ids []string) error {
@@ -106,9 +114,16 @@ func (p *PendingStore) activeClaim(ctx context.Context, key, id string) (string,
 	return readActiveClaim(p.db.WithContext(ctx), key, id)
 }
 
+func editResult(row turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
+	if row.ErrorCode != "" {
+		return SteerOutcomeUnset, editError(row.ErrorCode)
+	}
+	return SteerOutcome(row.SteerOutcome), nil
+}
+
 // A steer can run until the current prompt ends. Only the start is subject to
 // the short delivery deadline. A taken edit is never assigned a second time.
-func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQueueEdit, head string) (SteerOutcome, error) {
+func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQueueEdit, head, requestID string) (SteerOutcome, error) {
 	var settled bool
 	for delay := 25 * time.Millisecond; ; delay = min(250*time.Millisecond, delay*2) {
 		select {
@@ -125,10 +140,15 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 			return SteerOutcomeUnset, err
 		}
 		if row.Done {
-			if row.ErrorCode != "" {
-				return SteerOutcomeUnset, editError(row.ErrorCode)
+			return editResult(row)
+		}
+		// A lost edit reply cannot hide the admission transaction's decision.
+		// A later manual steer must still wait for its own reply.
+		if row.Taken && requestID != "" {
+			out, err := p.steerReceipt(ctx, edit.SessionID, requestID, edit.ItemIDs[0])
+			if err != nil || out != SteerOutcomeUnset {
+				return out, err
 			}
-			return SteerOutcome(row.SteerOutcome), nil
 		}
 		if time.Now().UnixMilli() < edit.ExpiresAt {
 			continue

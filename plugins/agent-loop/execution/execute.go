@@ -60,7 +60,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	started := time.Now()
 	if q.Command.ChangesContext() {
 		err := steps.ContextCommand(ctx, q, started)
-		if err != nil && !errors.Is(err, turnqueue.ErrQueueReplaced) {
+		if err != nil && !errors.Is(err, turnqueue.ErrQueueReplaced) && !errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
 			if user, saveErr := steps.SaveUser(q, started); saveErr == nil {
 				steps.PreparationFailed(ctx, user, started, err)
 			}
@@ -72,6 +72,9 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 		return false, err
 	}
 	prep, stopped, err := steps.Prepare(ctx, q.ID, started)
+	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		return false, turnqueue.ErrQueueReplaced
+	}
 	if err != nil {
 		steps.PreparationFailed(ctx, user, started, err)
 		return stopped, err
@@ -79,6 +82,10 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	in := steps.BuildInput(q, user.References, prep)
 	finishChanges := steps.BeginChanges(ctx, prep, q.ID)
 	out := steps.RunAgent(ctx, prep, in)
+	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		finishChanges(true)
+		return false, turnqueue.ErrQueueReplaced
+	}
 	if out.NeedsResume {
 		// Recovery owns the only terminal write. Keep the workspace capture
 		// open while the original operation can still change files.

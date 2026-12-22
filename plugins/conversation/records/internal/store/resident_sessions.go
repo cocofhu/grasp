@@ -19,19 +19,14 @@ func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
 		Updates(&conversationschema.Conversation{EnvSources: sources})
 }
 
-func (s *Records) MarkResidentReady(id string, sandboxID uint) bool {
-	result := s.connection().Model(&conversationschema.Conversation{}).
-		Where("id = ? AND sandbox_id = ? AND status = ?", id, sandboxID, models.ConversationStatusStarting).
-		Updates(map[string]any{"status": models.ConversationStatusRunning, "error": ""})
-	return result.RowsAffected > 0
-}
-
-func (s *Records) MarkResidentStartFailed(id string, sandboxID uint, message string) bool {
-	result := s.connection().Model(&conversationschema.Conversation{}).
-		Where("id = ? AND sandbox_id = ? AND status IN ?", id, sandboxID,
-			[]models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
-		Updates(map[string]any{"status": models.ConversationStatusError, "error": message})
-	return result.RowsAffected > 0
+// CompleteStartup applies one terminal launch result to exactly the chat
+// incarnation that was waiting when the result was observed.
+func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status models.ConversationStatus, message string) (bool, error) {
+	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
+		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
+		Where("status = ?", models.ConversationStatusStarting).
+		Updates(map[string]any{"status": status, "error": message})
+	return result.RowsAffected == 1, result.Error
 }
 
 // BindOpeningResident records the initial model and sandbox in one update before launch.
@@ -63,16 +58,10 @@ func (s *Records) StartingOrRunningWithResident() []api.Session {
 	return sessionsFromRows(rows)
 }
 
-func (s *Records) MarkResidentRecovered(id string) bool {
-	result := s.connection().Model(&conversationschema.Conversation{}).Where("id = ? AND status = ?", id, models.ConversationStatusStarting).
-		Updates(map[string]any{"status": models.ConversationStatusRunning, "error": ""})
-	return result.Error == nil && result.RowsAffected > 0
-}
-
-func (s *Records) MarkResidentGone(id string, sandboxID uint, message string) bool {
+func (s *Records) MarkResidentGone(row *api.Session, message string) bool {
 	result := s.connection().Model(&conversationschema.Conversation{}).
-		Where("id = ? AND sandbox_id = ? AND status IN ?", id, sandboxID,
-			[]models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
+		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
+		Where("status IN ?", []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
 		Updates(map[string]any{"status": models.ConversationStatusError, "sandbox_id": 0, "error": message})
 	return result.Error == nil && result.RowsAffected != 0
 }

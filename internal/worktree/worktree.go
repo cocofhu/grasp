@@ -45,11 +45,12 @@ type Client interface {
 // Tree identifies a trusted checkout under the sandbox workspace. The
 // empty space ID designates the base clone, never a synthetic worktree.
 type Tree struct {
-	SpaceID string `json:"space"`
-	RepoDir string `json:"repo"`
-	URL     string `json:"url"`
-	Branch  string `json:"branch"`
-	BaseSHA string `json:"base"`
+	Retained bool   `json:"retained,omitempty"`
+	SpaceID  string `json:"space"`
+	RepoDir  string `json:"repo"`
+	URL      string `json:"url"`
+	Branch   string `json:"branch"`
+	BaseSHA  string `json:"base"`
 }
 
 type CheckoutInput struct {

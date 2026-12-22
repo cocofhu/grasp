@@ -156,12 +156,7 @@ func starting(status models.SandboxStatus) bool {
 
 func (s *Service) syncStartup(row *conversationapi.Session) {
 	if sb, err := s.sbx.Get(row.SandboxID); err == nil {
-		switch {
-		case sb.Status == models.SandboxStatusRunning:
-			s.MarkResidentReady(row.ID, sb.ID)
-		case sb.Status == models.SandboxStatusError:
-			s.MarkResidentStartFailed(row.ID, sb.ID, sb.Error)
-		}
+		s.applyStartup(row, sb)
 	}
 }
 

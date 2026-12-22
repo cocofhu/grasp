@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
@@ -123,4 +126,84 @@ func TestTakeoverRollsBackWithQueue(t *testing.T) {
 			t.Fatalf("partial commit: %v %v", lease, err)
 		}
 	})
+}
+
+func TestHeartbeatRetriesTransientWrite(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	p := NewPendingStore(db).Fenced()
+	if err := p.Save("chat", executionHead("alpha")); err != nil {
+		t.Fatal(err)
+	}
+	attempts := 0
+	if err := db.Callback().Update().Before("gorm:update").Register("interrupt_renewal", func(tx *gorm.DB) {
+		attempts++
+		if attempts == 1 {
+			_ = tx.AddError(errors.New("temporary disconnect"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.heartbeat(t.Context(), "chat", "alpha", 1); err != nil || attempts != 2 {
+		t.Fatalf("attempts=%d err=%v", attempts, err)
+	}
+	if err := p.heartbeat(t.Context(), "chat", "alpha", 2); !errors.Is(err, ErrQueueReplaced) || attempts != 3 {
+		t.Fatalf("lost lease retried %d %v", attempts, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := p.heartbeat(ctx, "chat", "alpha", 1); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestLostLeasePreservesDispatchedQueue(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	p := NewPendingStore(db).Fenced()
+	h := newHarness()
+	cfg := h.config()
+	active := make(chan struct{})
+	observed := make(chan error, 1)
+	cfg.Execute = func(ctx context.Context, _ *testItem) (bool, error) {
+		close(active)
+		<-ctx.Done()
+		observed <- context.Cause(ctx)
+		return false, ctx.Err()
+	}
+	cfg.Persist = func(item *testItem, busy bool, pending []*testItem) error {
+		if busy {
+			return p.Save("chat", executionHead(item.id))
+		}
+		if len(pending) == 0 {
+			return p.Save("chat", nil)
+		}
+		return nil
+	}
+	var q *Session[*testItem]
+	owner := func(it *testItem) string { return it.id }
+	cfg.HoldActive = func(it *testItem) (func(bool), error) { return q.WatchExecution(p, "chat", it.id, owner), nil }
+	q = New(cfg)
+	if _, err := q.Enqueue(&testItem{id: "alpha"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-active:
+	case <-time.After(3 * time.Second):
+		t.Fatal("not dispatched")
+	}
+	q.detachOwner(t.Context(), "earlier", owner)
+	if err := p.Relinquish(t.Context(), "chat", "alpha"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case cause := <-observed:
+		if !errors.Is(cause, models.ErrExecutionLost) {
+			t.Fatal(cause)
+		}
+	case <-time.After(2 * heartbeatInterval):
+		t.Fatal("expired observer did not exit")
+	}
+	h.waitIdle(t)
+	if !p.matches("chat", executionHead("alpha")) || h.last(EventTurnDone) != nil || h.last(EventError) != nil {
+		t.Fatal("detaching an observer settled the durable operation")
+	}
 }

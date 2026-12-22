@@ -177,7 +177,7 @@ func TestInlineSteerBetweenActivations(t *testing.T) {
 		Pending:      store,
 	}
 	ctx := t.Context()
-	got, err := actions.Steer(ctx, "session", "owner", item.ID, &item.AdmissionClaim)
+	got, err := actions.Steer(ctx, "session", "owner", item.ID, &turnqueue.SteerAdmission{Claim: item.AdmissionClaim, RequestID: item.ClientMessageID})
 	got, err = store.SettleSteer(ctx, "session", item.ClientMessageID, item.ID, got, err)
 	if err != nil || got != turnqueue.SteerOutcomeQueued || deliveries != 0 || q.CancelRequested() {
 		t.Fatalf("inline steer: got=%q err=%v deliveries=%d", got, err, deliveries)

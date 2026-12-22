@@ -275,6 +275,11 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*ChatResult, error) {
 	c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", result.OpID).Msg("acp chat ctx done")
 	cause := context.Cause(ctx)
+	if errors.Is(cause, models.ErrExecutionLost) {
+		// The operation survives this transport. Do not send a native cancel.
+		c.setDesynced()
+		return result, ErrResumePending
+	}
 	reason := prompts.Text(c.language, prompts.TurnStopped, nil)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		reason = prompts.Text(c.language, prompts.TurnDeadline, nil)

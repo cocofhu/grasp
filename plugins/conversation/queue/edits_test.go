@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
@@ -24,6 +25,10 @@ func TestForwardEdit(t *testing.T) {
 func testQueueStores(t *testing.T, check func(*testing.T, *gorm.DB)) {
 	t.Helper()
 	t.Run("sqlite", func(t *testing.T) { check(t, databasetest.TemporarySQLite(t)) })
+	testServerStores(t, check)
+}
+func testServerStores(t *testing.T, check func(*testing.T, *gorm.DB)) {
+	t.Helper()
 	for driver, dsn := range map[config.DatabaseDriver]func(*testing.T) string{
 		config.DatabaseDriverMySQL:    databasetest.MySQLDSN,
 		config.DatabaseDriverPostgres: databasetest.PostgresDSN,
@@ -64,7 +69,7 @@ func checkForwardEdit(t *testing.T, db *gorm.DB) {
 			waitFor(t, func() bool { _, ok := queue.Active(); return ok })
 		}
 	}
-	idle := ""
+	idle := SteerAdmission{}
 	if _, err := peer.ForwardEdit(t.Context(), "session", EditSteer, []string{"one"}, &idle); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatalf("inline steer followed a new activation: %v", err)
 	}
@@ -102,7 +107,7 @@ func checkForwardEdit(t *testing.T, db *gorm.DB) {
 	if err := db.Create(&edit).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peer.waitEdit(t.Context(), edit, "active"); !errors.Is(err, ErrQueueReplaced) {
+	if _, err := peer.waitEdit(t.Context(), edit, "active", ""); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal("stale edit", err)
 	}
 	if !peer.matches("session", saved) {
@@ -237,13 +242,13 @@ func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	store := NewPendingStore(db)
 	edit := turnqueueschema.ChatQueueEdit{ID: "edit", SessionID: "chat", Claim: "old", Action: int(EditSteer), ItemIDs: []string{"waiter"}, Taken: true, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
-	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrSteerUnconfirmed) {
+	if _, err := store.waitEdit(t.Context(), edit, "head", ""); !errors.Is(err, ErrSteerUnconfirmed) {
 		t.Fatal(err)
 	}
 	if err := db.Create(&edit).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrSteerUnconfirmed) {
+	if _, err := store.waitEdit(t.Context(), edit, "head", ""); !errors.Is(err, ErrSteerUnconfirmed) {
 		t.Fatal(err)
 	}
 	if err := store.Save("chat", []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"ID":"head","Claim":"old"}`)}}); err != nil {
@@ -251,7 +256,7 @@ func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 	defer cancel()
-	if _, err := store.waitEdit(ctx, edit, "head"); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := store.waitEdit(ctx, edit, "head", ""); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 }
@@ -459,7 +464,7 @@ func TestEditDeadlineAfterOwnershipChange(t *testing.T) {
 		if err := db.Create(&edit).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, tc.want) {
+		if _, err := store.waitEdit(t.Context(), edit, "head", ""); !errors.Is(err, tc.want) {
 			t.Fatalf("%s: %v", tc.id, err)
 		}
 	}
@@ -521,7 +526,7 @@ func TestEditExpiryDoesNotDiscardConcurrentReply(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := peer.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueFull) {
+	if _, err := peer.waitEdit(t.Context(), edit, "head", ""); !errors.Is(err, ErrQueueFull) {
 		t.Fatalf("lost concurrent rejection: %v", err)
 	}
 }
@@ -566,5 +571,94 @@ func TestStaleWorkerRejectsEditsEvenIfTurnIDMatches(t *testing.T) {
 	}
 	if _, err := worker.apply(ctx, edit); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatal(err)
+	}
+}
+
+func TestLeaseClockAfterLockWait(t *testing.T) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
+		const key = "held"
+		base, err := OpenPendingStore(db, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := base.Fenced()
+		if err := p.Save(key, executionHead("owner")); err != nil {
+			t.Fatal(err)
+		}
+		for _, publish := range []bool{true, false} {
+			checkLeaseWait(t, db, key, p, publish)
+		}
+	})
+}
+
+func checkLeaseWait(t *testing.T, db *gorm.DB, key string, p *PendingStore, publish bool) {
+	t.Helper()
+	// Hold the row without updating it. Postgres can otherwise recheck
+	// the predicate on the new tuple, masking the stale statement.
+	if err := execution(db, key).UpdateColumn("expires_at", gorm.Expr(clockMillis(db)+" + 650")).Error; err != nil {
+		t.Fatal(err)
+	}
+	tx := db.Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	defer tx.Rollback()
+	if err := execution(tx, key).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&turnqueueschema.ChatExecution{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		if publish {
+			j := journal{store: p, key: key}
+			result <- j.append(t.Context(), &Event{}, KeepAppend)
+			return
+		}
+		result <- p.renew(t.Context(), key, "owner", 1)
+	}()
+	var elapsed bool
+	for !elapsed {
+		if err := execution(tx, key).Select("expires_at <= " + clockMillis(tx)).Scan(&elapsed).Error; err != nil {
+			t.Fatal(err)
+		}
+		if !elapsed {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if !publish {
+		peer := NewPendingStore(db).Fenced()
+		head := executionHead("other")
+		head[0].ID = "other-turn"
+		if err := peer.Save("other-session", head); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrQueueReplaced) {
+		t.Errorf("accepted expired lease after lock wait (publish=%v): %v", publish, err)
+	}
+}
+
+func TestTakenInlineEditReadsOnlyItsOwnReceipt(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	edit := turnqueueschema.ChatQueueEdit{ID: "taken", SessionID: "chat", Taken: true, Action: int(EditSteer), ItemIDs: []string{"item"}, ExpiresAt: time.Now().Add(time.Minute).UnixMilli()}
+	if err := db.Create(&edit).Error; err != nil {
+		t.Fatal(err)
+	}
+	receipt := turnqueueschema.ChatReceipt{SessionID: "chat", RequestID: "req", TurnID: "item", SteerOutcome: string(SteerOutcomeJoined)}
+	if err := db.Create(&receipt).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if out, err := store.waitEdit(ctx, edit, "active", "req"); err != nil || out != SteerOutcomeJoined {
+		t.Fatalf("lost reply: %q %v", out, err)
+	}
+	manual, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer stop()
+	if _, err := store.waitEdit(manual, edit, "active", ""); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("manual steer reused an old receipt: %v", err)
 	}
 }

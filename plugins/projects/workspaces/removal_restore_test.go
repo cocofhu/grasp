@@ -85,3 +85,32 @@ func checkMismatchedRemoval(t *testing.T, f *fixture, route, rel, originalMeta s
 		write(t, tc.path, previous)
 	}
 }
+
+func TestCompletedRemovalSurvivesArchiveRelocation(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	child := f.create(api.SpaceInput{Name: "Feature"})
+	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/delete", "{}", 200, nil)
+	rel := filepath.Join(".grasp-spaces", ".retained", child.ID, "web")
+	original := filepath.Join(f.workspace, rel)
+	oldMeta := f.git(original, "rev-parse", "--absolute-git-dir")
+	originalBack := read(t, filepath.Join(oldMeta, "gitdir"))
+	coldRestoreProjectTo(t, f, t.TempDir())
+	saved := filepath.Join(f.workspace, rel)
+	link := filepath.Join(saved, ".git")
+	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
+		t.Fatal(err)
+	}
+	meta := filepath.Join(f.workspace, "web", ".git", "worktrees", filepath.Base(oldMeta))
+	if got := read(t, link); got != "gitdir: "+meta+"\n" || read(t, filepath.Join(meta, "gitdir")) != link+"\n" {
+		t.Fatalf("retained registration outside restored root: %q", got)
+	}
+	if read(t, filepath.Join(oldMeta, "gitdir")) != originalBack || f.git(saved, "rev-parse", "--show-toplevel") != saved {
+		t.Fatal("changed original or misdirected checkout")
+	}
+	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb.WorktreePreflight()); err != nil {
+		t.Fatal(err)
+	}
+	f.git(saved, "ls-files", "--cached")
+	f.git(filepath.Join(f.workspace, "web"), "worktree", "remove", "--", saved)
+}

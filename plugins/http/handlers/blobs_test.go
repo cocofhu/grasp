@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,5 +136,40 @@ func checkAttachmentRanges(t *testing.T, store blob.Store) {
 		if w.Code != http.StatusRequestedRangeNotSatisfiable {
 			t.Fatalf("range %s: %d", byteRange, w.Code)
 		}
+	}
+}
+
+func TestFullDownloadRejectsCorruptBlob(t *testing.T) {
+	root := t.TempDir()
+	store, err := blob.NewLocalFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Handlers{Blobs: store}
+	r := gin.New()
+	r.GET("/blobs/:id", h.GetBlob)
+	for _, size := range []int{511, 512, 65536, 2 << 20} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			data := bytes.Repeat([]byte("z"), size)
+			ref, err := store.Put(t.Context(), bytes.NewReader(data), blob.Meta{Name: "probe.bin"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			get := func() *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/blobs/"+ref.ID(), nil))
+				return w
+			}
+			if w := get(); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), data) {
+				t.Fatal("valid object rejected")
+			}
+			data[size-1] = 'x'
+			if err := os.WriteFile(filepath.Join(root, ref.ID()[:2], ref.ID(), "blob"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if w := get(); w.Code != http.StatusInternalServerError || bytes.Contains(w.Body.Bytes(), data[:256]) {
+				t.Fatalf("corrupt response: %d %d bytes", w.Code, w.Body.Len())
+			}
+		})
 	}
 }

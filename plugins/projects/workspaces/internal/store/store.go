@@ -46,6 +46,14 @@ func (s *Store) Spaces(ctx context.Context, projects []string) ([]TaskSpace, err
 	return rows, err
 }
 
+// RetainedSpaces supplies checkout receipts even after project membership
+// has been released. A retained directory may already have been reclaimed.
+func (s *Store) RetainedSpaces(ctx context.Context, projectID string) ([]TaskSpace, error) {
+	var rows []TaskSpace
+	err := s.dbFor(ctx).Unscoped().Select("id", "repos").Where("project_id = ? AND deleted_at IS NOT NULL", projectID).Find(&rows).Error
+	return rows, err
+}
+
 func (s *Store) ByRequest(ctx context.Context, projectID, requestID string) (TaskSpace, bool, error) {
 	var row TaskSpace
 	err := s.dbFor(ctx).Unscoped().Where("project_id = ? AND request_id = ?", projectID, requestID).Take(&row).Error

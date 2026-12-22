@@ -67,7 +67,7 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 			// this epoch. A new owner supersedes the old terminal frame.
 			q = q.Where("claim IS NULL")
 		} else {
-			q = q.Where("claim = ? AND expires_at > "+clockMillis(tx), token.claim)
+			q = q.Where("claim = ?", token.claim)
 		}
 		if err := q.Take(&row).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -75,13 +75,23 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 			}
 			return err
 		}
+		// Check time in a new statement after taking the row lock. MySQL
+		// evaluates CURRENT_TIMESTAMP before waiting for a conflicting writer.
+		write := execution(tx, j.key)
+		if keep != KeepEnd {
+			write = write.Where("expires_at > " + clockMillis(tx))
+		}
+		changed := write.UpdateColumn("cursor", row.Cursor+1)
+		if changed.Error != nil {
+			return changed.Error
+		}
+		if changed.RowsAffected != 1 {
+			return ErrQueueReplaced
+		}
 		if keep == KeepBegin || keep == KeepEnd {
 			if err := tx.Where("session_id = ?", j.key).Delete(&turnqueueschema.ChatStreamFrame{}).Error; err != nil {
 				return err
 			}
-		}
-		if err := execution(tx, j.key).UpdateColumn("cursor", row.Cursor+1).Error; err != nil {
-			return err
 		}
 		ev.Seq = int(row.Cursor)
 		return tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: j.key, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error

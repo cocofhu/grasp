@@ -27,7 +27,7 @@ func (q QueueActions) Cancel(id, user string) error {
 
 // A subscription may have created an empty local queue. Only a worker with
 // live items can edit them directly. Otherwise address the durable activation.
-func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueue.EditAction, ids []string, claim *string) (turnqueue.SteerOutcome, error) {
+func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueue.EditAction, ids []string, claim *turnqueue.SteerAdmission) (turnqueue.SteerOutcome, error) {
 	if err := q.RequireOwner(id, user); err != nil {
 		return turnqueue.SteerOutcomeUnset, err
 	}
@@ -73,17 +73,17 @@ func (q QueueActions) Remove(id, user, turnID string) error {
 	return err
 }
 
-func (q QueueActions) Steer(ctx context.Context, id, user, turnID string, claim *string) (turnqueue.SteerOutcome, error) {
+func (q QueueActions) Steer(ctx context.Context, id, user, turnID string, claim *turnqueue.SteerAdmission) (turnqueue.SteerOutcome, error) {
 	return q.edit(ctx, id, user, turnqueue.EditSteer, []string{turnID}, claim)
 }
 
 // Only a standalone action can choose the current activation. An empty
 // admission claim means there was no active turn when the input arrived.
-func steerGuard(claim *string) func(*Turn, bool) error {
+func steerGuard(claim *turnqueue.SteerAdmission) func(*Turn, bool) error {
 	if claim == nil {
 		return nil
 	}
-	expected := *claim
+	expected := claim.Claim
 	hadActive := expected != ""
 	return func(active *Turn, present bool) error {
 		if present != hadActive || present && active.Claim != expected {

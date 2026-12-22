@@ -112,16 +112,32 @@ func TestStaleResidentCallbacksCannotDetachReplacement(t *testing.T) {
 	if err := r.BindOpeningResident("a", 8, "configuration", "model", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if r.MarkResidentReady("a", 7) || r.MarkResidentStartFailed("a", 7, "failed") || r.MarkResidentGone("a", 7, "gone") {
-		t.Fatal("accepted stale callback")
+	row, err := r.Load("a")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !r.MarkResidentRecovered("a") || r.MarkResidentRecovered("a") {
+	complete := func(observed *api.Session, status models.ConversationStatus) bool {
+		t.Helper()
+		changed, err := r.CompleteStartup(t.Context(), observed, status, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return changed
+	}
+	for _, modify := range []func(*api.Session){func(stale *api.Session) { stale.SandboxID = 7 }, func(stale *api.Session) { stale.ChatID = "old" }, func(stale *api.Session) { stale.ChatVersion++ }} {
+		stale := *row
+		modify(&stale)
+		if complete(&stale, models.ConversationStatusRunning) || complete(&stale, models.ConversationStatusError) || r.MarkResidentGone(&stale, "gone") {
+			t.Fatal("accepted stale callback")
+		}
+	}
+	if !complete(row, models.ConversationStatusRunning) || complete(row, models.ConversationStatusRunning) || complete(row, models.ConversationStatusError) {
 		t.Fatal("non-idempotent recovery")
 	}
 	if len(r.StartingOrRunningWithResident()) != 5 || len(r.SessionsWithResidentStatus(8, models.ConversationStatusRunning)) != 1 {
 		t.Fatal("incorrect running sessions")
 	}
-	if !r.MarkResidentGone("a", 8, "gone") {
+	if !r.MarkResidentGone(row, "gone") {
 		t.Fatal("failed to detach lost resident")
 	}
 	if b, err := r.ChatBinding(t.Context(), "b"); err != nil || !b.Running || b.SandboxID != 7 {

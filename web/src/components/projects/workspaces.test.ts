@@ -196,6 +196,27 @@ describe('default workspace checkout', () => {
 describe('late workspace responses', () => {
   const checkedOut = { ...partial, ready: true, repos: [child.repos[0]!, { ...child.repos[1]!, branch: 'fixed' }] }
 
+  it('keeps a successful retry when the original child creation responds after refresh', async () => {
+    const create = deferred<Space>()
+    vi.spyOn(api, 'createSpace').mockReturnValue(create.promise)
+    tree.manager.value = { kind: 'child', projectId: 'f', spaceId: 'child' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=workspace-name]').setValue('Fix')
+    await w.get('[data-testid=workspace-create]').trigger('click')
+    expect(api.createSpace).toHaveBeenCalledOnce()
+    vi.mocked(api.listProjects).mockResolvedValueOnce({
+      projects: [structuredClone({ ...project, spaces: [...project.spaces, checkedOut] })],
+    })
+    await tree.refresh()
+    create.resolve(structuredClone(partial))
+    await flushPromises()
+    expect(tree.home.value?.spaces.find((row) => row.id === partial.id)).toEqual(checkedOut)
+    expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
+    expect(w.findAll('button').find((button) => button.text() === t('chat'))?.element.disabled).toBe(false)
+    w.unmount()
+  })
+
   it.each(['checkout', 'optional checkout', 'exclusion'])('keeps a refreshed %s after a late failed retry', async (action) => {
     const previous = structuredClone(partial)
     const current = structuredClone(checkedOut)

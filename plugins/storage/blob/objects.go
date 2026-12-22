@@ -123,7 +123,8 @@ func (r *verifiedReader) Read(buf []byte) (int, error) {
 	}
 	r.n += int64(n)
 	if r.n > r.meta.Size || err == io.EOF && r.n != r.meta.Size || r.n == r.meta.Size && r.h != nil && hex.EncodeToString(r.h.Sum(nil)) != r.meta.SHA256 {
-		return n, ErrCorrupt
+		// A fixed-length consumer can discard the error when n fills its buffer.
+		return 0, ErrCorrupt
 	}
 	return n, err
 }

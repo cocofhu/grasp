@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/worktree"
@@ -21,6 +23,7 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -29,7 +32,7 @@ import (
 
 const changesPrivateCache = "private, no-store"
 
-func requireWorkspaceChangesContract(t *testing.T, resp *httptest.ResponseRecorder, sample string, status int, cache string) {
+func requireWorkspaceChangesContract(t *testing.T, resp *httptest.ResponseRecorder, sample string, status int, cache string, workspace ...string) {
 	t.Helper()
 	if resp.Code != status || resp.Header().Get("Content-Type") != "application/json; charset=utf-8" || resp.Header().Get("Cache-Control") != cache {
 		t.Fatalf("%s status=%d headers=%v body=%s, want status=%d JSON cache=%q", sample, resp.Code, resp.Header(), resp.Body, status, cache)
@@ -47,6 +50,9 @@ func requireWorkspaceChangesContract(t *testing.T, resp *httptest.ResponseRecord
 		t.Fatal(err)
 	}
 	want, ok := snapshots[sample]
+	if sample == "conversation_ready" {
+		want["snapshot"].(map[string]any)["workspace"] = workspace[0]
+	}
 	if !ok || !reflect.DeepEqual(actual, want) {
 		t.Fatalf("%s: got %#v, want %#v", sample, actual, want)
 	}
@@ -104,21 +110,25 @@ func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
 	}
 }
 
-func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
+func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) projectapi.Project {
 	t.Helper()
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	repos := []reporef.SessionRepo{{Name: "Repository", RepoDirName: "repository"}}
 	trees := map[string]changestest.Tree{"repository": {Ref: "base-tree", Head: "base-head", Branch: "main"}}
-	project := "project"
+	created, err := projects.New(hn.db, nil, nil, nil).CreateProject(t.Context(), "admin", projectapi.ProjectInput{RequestID: uuid.NewString(), Name: "shared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := created.ID
 	conversationSandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("conversation-checkout"), ProjectID: project, ProjectOwner: "admin", Status: models.SandboxStatusRunning, CreatedAt: stamp, UpdatedAt: stamp}
 	seedWorkspaceChangesContractRows(t, hn, &conversationSandbox)
 	seedWorkspaceChangesContractRows(t, hn,
-		&conversationschema.Conversation{ID: "changes-conversation", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
-		&conversationschema.Conversation{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: "shared", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "changes-conversation", UserID: "admin", ProjectID: project, SpaceID: created.DefaultSpaceID, SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "sibling", UserID: "admin", ProjectID: project, SpaceID: created.DefaultSpaceID, SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
 		&conversationschema.Conversation{ID: "child", UserID: "admin", ProjectID: project, SpaceID: "child", SandboxID: conversationSandbox.ID, Repos: repos, Status: models.ConversationStatusRunning},
 		&conversationschema.Conversation{ID: "empty", UserID: "admin", ProjectID: project, SpaceID: "empty", Status: models.ConversationStatusRunning},
 		&conversationschema.Conversation{ID: "changes-hidden", UserID: "other-account", ProjectID: "other", SpaceID: "other", Repos: repos, Status: models.ConversationStatusRunning},
-		&changestest.Baseline{SpaceID: "shared", Trees: trees},
+		&changestest.Baseline{SpaceID: created.DefaultSpaceID, Trees: trees},
 	)
 	hn.fg.Seed(conversationSandbox.Name)
 
@@ -134,12 +144,13 @@ func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) {
 		},
 	}
 	conversation := changestest.Snapshot{
-		ID: "conversation-current", SpaceID: "shared",
-		Workspace: "shared", CapturedAt: stamp, Repos: []changestest.Repository{repository},
+		ID: "conversation-current", SpaceID: created.DefaultSpaceID,
+		Workspace: created.DefaultSpaceID, CapturedAt: stamp, Repos: []changestest.Repository{repository},
 	}
 	seedWorkspaceChangesContractRows(t, hn, &conversation,
 		&changestest.Content{SnapshotID: conversation.ID, FileID: "changed-text", Patch: []byte("@@ -0,0 +1 @@\n+conversation\n"), After: []byte("conversation\n")},
 	)
+	return created
 }
 
 func TestWorkspaceChangesHTTPContracts(t *testing.T) {
@@ -149,7 +160,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Bind)
 	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
-	seedWorkspaceChangesHTTPContract(t, hn)
+	created := seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0
 	captureFailed := false
@@ -185,7 +196,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 		{"refresh_blocked", http.MethodPost, conversationPath + "/refresh?workspace=run-checkout", http.StatusConflict},
 	} {
 		t.Run(tc.sample, func(t *testing.T) {
-			requireWorkspaceChangesContract(t, hn.do(tc.method, tc.path, nil), tc.sample, tc.status, changesPrivateCache)
+			requireWorkspaceChangesContract(t, hn.do(tc.method, tc.path, nil), tc.sample, tc.status, changesPrivateCache, created.DefaultSpaceID)
 		})
 	}
 	if captures != 2 {
@@ -211,15 +222,15 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	hn.sandboxService().SetWorkspaceChanges(module.Bind)
 	service := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Conversation = service
-	seedWorkspaceChangesHTTPContract(t, hn)
+	created := seedWorkspaceChangesHTTPContract(t, hn)
 	const path = "/api/conversations/changes-conversation/changes"
 	const file = "/conversation-current/files/changed-text"
-	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, path, nil), "conversation_ready", http.StatusOK, changesPrivateCache)
-	if err := hn.db.Model(&conversationschema.Conversation{}).Where("space_id = ?", "shared").
+	requireWorkspaceChangesContract(t, hn.do(http.MethodGet, path, nil), "conversation_ready", http.StatusOK, changesPrivateCache, created.DefaultSpaceID)
+	if err := hn.db.Model(&conversationschema.Conversation{}).Where("space_id = ?", created.DefaultSpaceID).
 		Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := service.RetireWorkspaceSessions(t.Context(), "admin", "project", []string{"shared"}, false); err != nil {
+	if err := service.RetireWorkspaceSessions(t.Context(), "admin", created.ID, []string{created.DefaultSpaceID}, false); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
