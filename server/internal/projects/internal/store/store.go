@@ -114,14 +114,15 @@ func (s *Store) SaveProgress(ctx context.Context, t *TaskSpace) error {
 func saveProgress(db *gorm.DB, t *TaskSpace) error {
 	next := t.Revision + 1
 	change := db.Model(&TaskSpace{}).Where("id = ? AND project_id = ? AND revision = ? AND removal_id = ?", t.ID, t.ProjectID, t.Revision, "").
-		Select("Repos", "Revision", "Ready", "CheckoutUntil").Updates(&TaskSpace{Repos: t.Repos, Revision: next, Ready: t.Ready})
+		Select("Repos", "QueuedScripts", "Revision", "Ready", "CheckoutUntil", "CheckoutRepoID").
+		Updates(&TaskSpace{Repos: t.Repos, QueuedScripts: t.QueuedScripts, Revision: next, Ready: t.Ready})
 	if change.Error != nil {
 		return change.Error
 	}
 	if change.RowsAffected != 1 {
 		return changed()
 	}
-	t.Revision, t.CheckoutUntil = next, 0
+	t.Revision, t.CheckoutUntil, t.CheckoutRepoID = next, 0, ""
 	return nil
 }
 
@@ -142,14 +143,14 @@ const checkoutTimeout = 15 * time.Minute
 // Checkout reserves one revision with a short conditional update. Neither
 // the connection nor a row lock is held during sandbox I/O. A replacement
 // after expiry always has a newer revision, so a late receipt cannot win.
-func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func(context.Context)) error {
+func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply func(context.Context)) error {
 	work, cancel := context.WithTimeout(ctx, checkoutTimeout)
 	defer cancel()
 	until := time.Now().Add(checkoutTimeout + time.Minute).Unix()
 	claim := t.Revision + 1
 	reserve := available(s.dbFor(work)).Model(&TaskSpace{}).
 		Where("project_id = ? AND id = ? AND revision = ? AND removal_id = ?", t.ProjectID, t.ID, t.Revision, "").
-		Updates(map[string]any{"revision": claim, "checkout_until": until})
+		Updates(map[string]any{"revision": claim, "checkout_until": until, "checkout_repo_id": repoID})
 	if err := requireChanged(reserve, 1); err != nil {
 		return err
 	}
@@ -171,6 +172,7 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func(context.C
 		for i, repo := range current.Repos {
 			if repo.Ready && repo.Setup != nil && repo.Setup.State != api.SetupQueued {
 				next.Repos[i].Setup = repo.Setup
+				delete(next.QueuedScripts, repo.RepositoryID)
 			}
 		}
 		return saveProgress(tx.Where("checkout_until = ?", until), &next)
@@ -185,6 +187,6 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, apply func(context.C
 	defer stop()
 	release := s.dbFor(cleanup).Model(&TaskSpace{}).
 		Where("project_id = ? AND id = ? AND revision = ? AND checkout_until = ?", t.ProjectID, t.ID, claim, until).
-		Updates(map[string]any{"revision": claim + 1, "checkout_until": 0})
+		Updates(map[string]any{"revision": claim + 1, "checkout_until": 0, "checkout_repo_id": ""})
 	return errors.Join(err, release.Error)
 }

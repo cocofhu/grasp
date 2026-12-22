@@ -347,6 +347,7 @@ table "projects"
   column "created_at" type="datetime" nullable=true default=none
   column "default_space_id" type="TEXT" nullable=false default=none
   column "digest" type="TEXT" nullable=false default=none
+  column "git_catalog_until" type="INTEGER" nullable=false default="0"
   column "id" type="TEXT" nullable=true default=none
   column "name" type="TEXT" nullable=false default=none
   column "owner" type="TEXT" nullable=false default=none
@@ -453,6 +454,7 @@ table "settings"
   index "sqlite_autoindex_settings_1" ("key") unique=true
 
 table "task_spaces"
+  column "checkout_repo_id" type="TEXT" nullable=false default="\"\""
   column "checkout_until" type="INTEGER" nullable=false default="0"
   column "created_at" type="datetime" nullable=true default=none
   column "deleted_at" type="datetime" nullable=true default=none
@@ -462,6 +464,7 @@ table "task_spaces"
   column "name" type="TEXT" nullable=false default=none
   column "parent_id" type="TEXT" nullable=false default=none
   column "project_id" type="TEXT" nullable=false default=none
+  column "queued_scripts" type="TEXT" nullable=true default=none
   column "ready" type="numeric" nullable=false default=none
   column "removal_id" type="TEXT" nullable=false default="\"\""
   column "repos" type="TEXT" nullable=false default=none

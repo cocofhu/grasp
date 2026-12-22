@@ -46,7 +46,7 @@ config/dev.local.json
 
 Only regular files ignored by Git in both checkouts are copied. Existing files are preserved. Avoid secrets, absolute paths, `..`, `.git`, symbolic links, wildcards and negated patterns. Blank lines and lines starting with `#` are ignored. Keep the list within 64 KiB and 256 entries, with at most 1,024 files and 32 MiB of copied data. After directory expansion, the relative paths must fit in 512 KiB including one separator byte per path. Grasp counts bytes in the file system encoding.
 
-For dependency installation, open **View project** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this project. Clear and save to disable it. Keep secrets out of commands and logs.
+For dependency installation, open **View project** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this project. Clear and save to disable it. A queued job keeps the script it had when it entered the queue. Keep secrets out of commands and logs.
 
 After file copying, the script runs in the new worktree using Bash with `-e` and `pipefail`. `GRASP_REPO_ROOT` points to the default checkout and `GRASP_WORKTREE_ROOT` to the new worktree. Scripts can contain up to 8 KiB and run for up to four minutes. Waiting for the other repositories to finish checking out does not count toward this limit. The setup log shows the last 4 KiB of output. You can chat while setup runs or after a failure. Wait for it to finish before running dependent commands.
 
@@ -58,7 +58,8 @@ After file copying, the script runs in the new worktree using Bash with `-e` and
 - **Connection lost during checkout**. Retry with the original base and branch to recover an existing checkout. If the server exited during checkout, you may need to wait until 16 minutes after checkout began. Changing the base or branch conflicts with a worktree that was already created. Create another workspace if you need a different starting point.
 - **Rebase stopped on a conflict**. Restoring a workspace preserves the conflict on its original branch. Run `git status` in the affected worktree and finish the rebase before merging or deleting it.
 - **Unsafe directory**. Preserve the files and inspect the Git links. After a restore, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local changes.
-- **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and the configured commands in the existing worktree.
+- **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and runs the latest saved command in the existing worktree.
+- **Connection lost during setup**. If the result is unknown, you may need to wait until seven minutes after the attempt started. Check the worktree before retrying. A running script blocks another setup in the same worktree.
 
 ## Review and merge one repository at a time {#merge}
 

@@ -13,22 +13,28 @@ import (
 // Project freezes base clone identities, including repositories added to
 // descendants later. Credentials are always resolved from the repository catalog.
 type Project struct {
-	SetupScripts   map[string]string     `gorm:"serializer:json"`
-	ID             string                `gorm:"primaryKey;size:36"`
-	Owner          string                `gorm:"size:191;not null;uniqueIndex:project_request"`
-	RequestID      string                `gorm:"size:36;not null;uniqueIndex:project_request"`
-	Digest         string                `gorm:"size:64;not null"`
-	Name           string                `gorm:"size:160;not null"`
-	DefaultSpaceID string                `gorm:"size:36;not null"`
-	Repos          []reporef.SessionRepo `gorm:"serializer:json;not null"`
-	Revision       int64                 `gorm:"not null"`
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// GitCatalogUntil serializes publication, never cloning or setup.
+	GitCatalogUntil int64                 `gorm:"not null;default:0"`
+	SetupScripts    map[string]string     `gorm:"serializer:json"`
+	ID              string                `gorm:"primaryKey;size:36"`
+	Owner           string                `gorm:"size:191;not null;uniqueIndex:project_request"`
+	RequestID       string                `gorm:"size:36;not null;uniqueIndex:project_request"`
+	Digest          string                `gorm:"size:64;not null"`
+	Name            string                `gorm:"size:160;not null"`
+	DefaultSpaceID  string                `gorm:"size:36;not null"`
+	Repos           []reporef.SessionRepo `gorm:"serializer:json;not null"`
+	Revision        int64                 `gorm:"not null"`
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // TaskSpace contains no sandbox path. ParentID establishes UI lineage only.
 // Repos records progress after every checkout so retry never resets its peers.
 type TaskSpace struct {
+	// QueuedScripts pins each command until its worker claims the attempt.
+	QueuedScripts map[string]string `gorm:"serializer:json" json:"-"`
+	// Only this member may need credentials before its checkout is confirmed.
+	CheckoutRepoID string `gorm:"size:191;not null;default:''"`
 	// CheckoutUntil bounds a checkout reservation after a controller crash.
 	CheckoutUntil int64 `gorm:"not null;default:0"`
 	Hidden        bool  `gorm:"not null;default:false"`

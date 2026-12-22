@@ -54,11 +54,20 @@ func (s *Service) planSetup(ctx context.Context, project store.Project, t *store
 		result, err = sb.PopulateWorktree(ctx, tree)
 	}
 	run := &api.Setup{StartedAt: time.Now().UTC(), Copied: result.Copied}
+	delete(t.QueuedScripts, r.RepositoryID)
 	switch {
 	case err != nil:
 		run.State = api.SetupFailed
 		run.Log = "Could not copy .worktreeinclude files. Check paths, ignore rules and file sizes."
+	case result.Failed:
+		run.State, run.Log = api.SetupFailed, result.Log
 	case project.SetupScripts[r.RepositoryID] != "":
+		// Another controller may edit project settings before a later
+		// checkout finishes. Only an explicit retry takes a new snapshot.
+		if t.QueuedScripts == nil {
+			t.QueuedScripts = make(map[string]string)
+		}
+		t.QueuedScripts[r.RepositoryID] = project.SetupScripts[r.RepositoryID]
 		run.State = api.SetupQueued
 	case result.Copied > 0:
 		run.State = api.SetupSucceeded
@@ -182,7 +191,15 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 	var tree worktree.Tree
 	var treeErr error
 	var started time.Time
+	var script string
 	err = s.setupStep(projectID, spaceID, repository, queued, api.SetupQueued, func(t store.TaskSpace, r *api.Repo) {
+		script = t.QueuedScripts[repository]
+		delete(t.QueuedScripts, repository)
+		if script == "" {
+			r.Setup.State = api.SetupFailed
+			r.Setup.Log = "The queued setup script is unavailable. Check the project settings and retry."
+			return
+		}
 		tree, treeErr = treeOf(project, t, *r)
 		// Other repositories can take minutes to check out. The command's
 		// lease and execution budget start only when the worker claims it.
@@ -191,26 +208,28 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 		r.Setup.State = api.SetupRunning
 	})
 	unlock()
-	if err != nil {
+	if err != nil || script == "" {
 		return
 	}
 	ctx, cancel := context.WithDeadline(s.setupCtx, started.Add(6*time.Minute))
 	defer cancel()
 	var result worktree.SetupResult
-	script := project.SetupScripts[repository]
 	if treeErr != nil {
 		err = treeErr
-	} else if script != "" {
+	} else {
 		var sb worktree.Checkout
 		var release func()
 		sb, release, err = s.open(ctx, project)
 		if err == nil {
 			result, err = sb.RunWorktreeSetup(ctx, tree, script)
 			release()
+			// A lost reply does not establish that Bash has exited. Keep
+			// the original lease. A confirmed nonzero exit is a result.
+			if err != nil {
+				return
+			}
 		}
 	}
-	// A shutdown may interrupt the connection while the guest command is
-	// still running. Keep the attempt leased until its outcome is safe to retry.
 	if s.setupCtx.Err() != nil {
 		return
 	}

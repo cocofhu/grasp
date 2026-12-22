@@ -12,8 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/codehosting"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/projects/api"
 	"github.com/cocofhu/grasp/internal/projects/internal/store"
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
@@ -360,78 +358,6 @@ func (s *Service) open(ctx context.Context, project store.Project) (worktree.Cli
 	return sb, release, nil
 }
 
-// Only installed repositories belong in the credential catalog. A new repository
-// may be retried in isolation without invalidating the other checkouts.
-func installed(spaces []store.TaskSpace) map[string]bool {
-	ready := make(map[string]bool)
-	for _, space := range spaces {
-		for _, member := range space.Repos {
-			if member.Ready {
-				ready[member.RepositoryID] = true
-			}
-		}
-	}
-	return ready
-}
-
-// Install credentials for one additional clone. Failed clones must not
-// leave their credentials available to the remaining checkouts.
-func (s *Service) prepareClone(ctx context.Context, project store.Project, sb worktree.Checkout, ready map[string]bool, candidate string, in worktree.CheckoutInput) (worktree.CheckoutResult, error) {
-	in.AllowClone = true
-	credentials, err := s.gitCredentials(project, ready, candidate)
-	if err != nil {
-		return worktree.CheckoutResult{}, err
-	}
-	if len(credentials) == 0 {
-		return sb.PrepareWorktree(ctx, in)
-	}
-	var result worktree.CheckoutResult
-	if err = sb.RefreshProjectGit(ctx, credentials); err == nil {
-		result, err = sb.PrepareWorktree(ctx, in)
-	}
-	if err == nil && result.Confirmed(in.Tree) {
-		return result, nil
-	}
-	previous, restoreErr := s.gitCredentials(project, ready, "")
-	if restoreErr == nil {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		restoreErr = sb.RefreshProjectGit(cleanup, previous)
-	}
-	return result, errors.Join(err, restoreErr)
-}
-
-// An existing checkout keeps its original URL. A catalog move can happen
-// even after backup, so restoring files must not require the new location.
-// Only the same URL can supply credentials. New clones still require a match.
-func (s *Service) gitCredentials(project store.Project, ready map[string]bool, candidate string) ([]hostingapi.GitCredential, error) {
-	var credentials []hostingapi.GitCredential
-	for _, base := range project.Repos {
-		if !ready[base.RepositoryID] && base.RepositoryID != candidate {
-			continue
-		}
-		repository, err := s.repositories.Get(base.RepositoryID)
-		if err != nil {
-			return nil, err
-		}
-		if repository.RepoURL != base.RepoURL {
-			if base.RepositoryID == candidate {
-				return nil, conflict("repository location changed")
-			}
-			continue
-		}
-		if repository.CredentialID == "" {
-			continue
-		}
-		item, err := codehosting.ResolveRepositoryCredential(base.RepoDirName, base.RepoURL, repository.CredentialID, s.resolve)
-		if err != nil {
-			return nil, apperr.Wrap(err, http.StatusBadRequest, apperr.CredentialInvalid, "repository credential unavailable", nil)
-		}
-		credentials = append(credentials, item)
-	}
-	return credentials, nil
-}
-
 func complete(t *store.TaskSpace) bool {
 	// An explicitly empty workspace has its own directory-only preparation.
 	// Never turn an all-failed selection into one, even if every pick was optional.
@@ -467,18 +393,13 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		}
 	}
 	if len(t.Repos) == 0 {
-		err := s.store.Checkout(ctx, t, func(ctx context.Context) {
+		err := s.store.Checkout(ctx, t, "", func(ctx context.Context) {
 			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}})
 			t.Ready = err == nil && result.Error == ""
 		})
 		return spaceView(*t), err
 	}
 
-	spaces, err := s.store.Spaces(ctx, []string{project.ID})
-	if err != nil {
-		return api.Space{}, err
-	}
-	ready := installed(spaces)
 	// The project mutation keeps setup workers from claiming their jobs
 	// during checkout. Keep the new jobs queued until the batch finishes.
 	var queued []*api.Setup
@@ -487,14 +408,24 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 		if r.Ready || len(retry) > 0 && !retry[r.RepositoryID] {
 			continue
 		}
-		if err := s.store.Checkout(ctx, t, func(ctx context.Context) {
-			s.prepareMember(ctx, project, parent, t, r, sb, ready)
+		var reconcile bool
+		err := s.store.Checkout(ctx, t, r.RepositoryID, func(ctx context.Context) {
+			reconcile = s.prepareMember(ctx, project, parent, t, r, sb)
 			if r.Setup != nil && r.Setup.State == api.SetupQueued {
 				queued = append(queued, r.Setup)
 			}
 			refreshQueuedSetups(queued)
 			t.Ready = complete(t)
-		}); err != nil {
+		})
+		// A successful checkout atomically replaces the in-flight binding with
+		// a ready one. On failure recompute after releasing the reservation.
+		if reconcile && (err != nil || !r.Ready) {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			_, restoreErr := s.publishGitCatalog(cleanup, project, sb, "", true)
+			cancel()
+			err = errors.Join(err, restoreErr)
+		}
+		if err != nil {
 			return api.Space{}, err
 		}
 	}
@@ -504,12 +435,15 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 
 // The checkout reservation covers credential installation as well as Git.
 // A stale retry must not install credentials for an excluded repository.
-func (s *Service) prepareMember(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout, ready map[string]bool) {
+func (s *Service) prepareMember(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout) bool {
 	input, err := s.checkout(project, parent, *t, *r)
+	var update catalogUpdate
+	if err == nil && input.NewRepo {
+		update, err = s.publishGitCatalog(ctx, project, sb, r.RepositoryID, false)
+		input.AllowClone = update.allowClone
+	}
 	var result worktree.CheckoutResult
-	if err == nil && input.NewRepo && !ready[r.RepositoryID] {
-		result, err = s.prepareClone(ctx, project, sb, ready, r.RepositoryID, input)
-	} else if err == nil {
+	if err == nil {
 		result, err = sb.PrepareWorktree(ctx, input)
 	}
 	if err != nil {
@@ -517,15 +451,13 @@ func (s *Service) prepareMember(ctx context.Context, project store.Project, pare
 		if t.ID == project.DefaultSpaceID {
 			r.Error = checkoutFailed
 		}
-		return
+		return update.reconcile
 	}
 	applyCheckoutResult(r, input.Tree, result)
-	if r.Ready {
-		ready[r.RepositoryID] = true
-		if t.ID != project.DefaultSpaceID {
-			s.planSetup(ctx, project, t, r, sb)
-		}
+	if r.Ready && t.ID != project.DefaultSpaceID {
+		s.planSetup(ctx, project, t, r, sb)
 	}
+	return update.reconcile
 }
 
 func applyCheckoutResult(r *api.Repo, tree worktree.Tree, result worktree.CheckoutResult) {

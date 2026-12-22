@@ -40,6 +40,6 @@ func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, chan
 		if current.CheckoutUntil <= time.Now().Unix() {
 			return saveProgress(tx, &current)
 		}
-		return requireChanged(tx.Model(&current).Select("Repos").Updates(&current), 1)
+		return requireChanged(tx.Model(&current).Select("Repos", "QueuedScripts").Updates(&current), 1)
 	})
 }

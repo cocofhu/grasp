@@ -156,26 +156,50 @@ def process_includes(base, tree, verify_paths=None):
 
 
 def inspect_setup(row):
-    require(row["space"])
-    base = base_repo(row)
-    return process_includes(base, linked(base, row))
+    return _locked_setup(row)
 
 
 def run_setup(row):
-    import signal
-    require(row["space"] and 0 < len(row["script"]) <= 8192)
+    require(0 < len(row["script"]) <= 8192)
+    return _locked_setup(row, row["script"])
+
+
+def _locked_setup(row, script=None):
+    require(row["space"])
     base = base_repo(row)
     tree = linked(base, row)
+    # The guest may outlive both the SSH session and the controller's lease.
+    # Lock the checkout itself for copies as well as commands. Pass the same
+    # open file description to Bash so even killing Python keeps it locked.
+    fd = os.open(tree, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return dict(failed=True, log="Setup is still running in this worktree. Retry after it finishes.")
+        if script is None:
+            return process_includes(base, tree)
+        result = _run_setup_command(base, tree, script, fd)
+        # Bash has exited. A detached child can still hold a copy of the
+        # descriptor, so closing our copy alone would block future retries.
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return result
+    finally:
+        os.close(fd)
+
+
+def _run_setup_command(base, tree, script, lock_fd):
+    import signal
     # Neither checkout paths nor the command are interpolated into a shell wrapper.
     env = {**GIT_ENV, "GRASP_REPO_ROOT": str(base), "GRASP_WORKTREE_ROOT": str(tree)}
     # Keep only a short tail. Unbounded install logs must not fill the guest
     # disk or an HTTP response. Apply one wall-clock limit even on silent jobs.
     import selectors
     import time
-    with subprocess.Popen(["bash", "-e", "-o", "pipefail", "-c", row["script"]],
+    with subprocess.Popen(["bash", "-e", "-o", "pipefail", "-c", script],
                           cwd=tree, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          start_new_session=True) as proc, selectors.DefaultSelector() as reader:
+                          pass_fds=(lock_fd,), start_new_session=True) as proc, selectors.DefaultSelector() as reader:
         reader.register(proc.stdout, selectors.EVENT_READ)
         deadline = time.monotonic() + 240
         data = b""

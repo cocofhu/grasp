@@ -267,7 +267,7 @@ func TestCheckoutReservationReleasesSQLiteAndFencesOtherControllers(t *testing.T
 		t.Fatal(err)
 	}
 	original := space.Revision
-	err = first.Checkout(ctx, &space, func(context.Context) {
+	err = first.Checkout(ctx, &space, "web", func(context.Context) {
 		query, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		if _, err := f.service.List(query, "bob"); err != nil {
@@ -281,7 +281,7 @@ func TestCheckoutReservationReleasesSQLiteAndFencesOtherControllers(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		status(t, other.Checkout(query, &current, func(context.Context) { t.Fatal("duplicate checkout") }), 409)
+		status(t, other.Checkout(query, &current, "web", func(context.Context) { t.Fatal("duplicate checkout") }), 409)
 		status(t, other.SaveSelection(query, &project, &current), 409)
 		status(t, other.BeginRemoval(query, &project, []store.TaskSpace{current}, "plan", func(context.Context) error {
 			t.Fatal("removal raced checkout")
@@ -306,7 +306,7 @@ func TestExpiredCheckoutCannotPublishOverReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = first.Checkout(ctx, &space, func(context.Context) {
+	err = first.Checkout(ctx, &space, "web", func(context.Context) {
 		if err := f.db.Model(&space).UpdateColumn("checkout_until", 1).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -314,7 +314,7 @@ func TestExpiredCheckoutCannotPublishOverReplacement(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := other.Checkout(ctx, &current, func(context.Context) { current.Ready = false }); err != nil {
+		if err := other.Checkout(ctx, &current, "web", func(context.Context) { current.Ready = false }); err != nil {
 			t.Fatal(err)
 		}
 	})

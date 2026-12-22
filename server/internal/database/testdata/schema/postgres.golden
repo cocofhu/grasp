@@ -353,6 +353,7 @@ table "projects"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "default_space_id" type="character varying(36)" nullable=false default=none
   column "digest" type="character varying(64)" nullable=false default=none
+  column "git_catalog_until" type="bigint" nullable=false default="0"
   column "id" type="character varying(36)" nullable=false default=none
   column "name" type="character varying(160)" nullable=false default=none
   column "owner" type="character varying(191)" nullable=false default=none
@@ -462,6 +463,7 @@ table "settings"
   index "settings_pkey" ("key") unique=true
 
 table "task_spaces"
+  column "checkout_repo_id" type="character varying(191)" nullable=false default="''::character varying"
   column "checkout_until" type="bigint" nullable=false default="0"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "deleted_at" type="timestamp with time zone" nullable=true default=none
@@ -471,6 +473,7 @@ table "task_spaces"
   column "name" type="character varying(160)" nullable=false default=none
   column "parent_id" type="character varying(36)" nullable=false default=none
   column "project_id" type="character varying(36)" nullable=false default=none
+  column "queued_scripts" type="text" nullable=true default=none
   column "ready" type="boolean" nullable=false default=none
   column "removal_id" type="character varying(64)" nullable=false default="''::character varying"
   column "repos" type="text" nullable=false default=none

@@ -92,9 +92,17 @@ The sandbox owner supplies a temporary lease for Git operations.
   because other writers may already hold open descriptors.
   Only a completed merge containing the reviewed source counts as success.
 - The project's clone catalog includes descendant repositories. A repository
-  cannot be deleted while any project still references it.
+  cannot be deleted while any project still references it. Each checkout
+  reserves its repository until the receipt is saved. Catalog publication
+  takes a project lease and rereads ready and reserved members. A failed
+  clone releases its reservation before rebuilding the catalog. Neither
+  the publication lease nor a database transaction spans the clone.
 - Setup is tracked per repository independently of checkout readiness.
-  A worker starts its execution budget when it claims a queued command.
+  Queueing saves the configured command with the workspace. Claiming
+  consumes that snapshot and starts the execution budget. Explicit retries
+  use the latest configuration. Lost replies leave the attempt leased.
+  A guest lock on the worktree covers copies and the lifetime of Bash,
+  even if the SSH session ends before the command exits.
   A short row lock serializes each transition with checkout publication.
   Checkout keeps the latest setup results for previously ready members.
   The owner configures commands per project. Agents cannot inject a command
