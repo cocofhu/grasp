@@ -16,6 +16,7 @@ import (
 type ConversationCreationKey struct {
 	Digest    string  `gorm:"primaryKey;size:64"`
 	SessionID *string `gorm:"size:64;uniqueIndex"`
+	TenantID  string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // Conversation is a direct CLI chat with one Agent. Its sandbox follows the
@@ -84,6 +85,7 @@ type Conversation struct {
 	ClosedAt     *time.Time `json:"closedAt,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
+	TenantID     string     `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // Language is the session's pinned Agent language.
@@ -120,6 +122,7 @@ type ConversationMessage struct {
 	Execution  *models.ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
 	DurationMs int64                 `json:"durationMs,omitempty"`
 	CreatedAt  time.Time             `json:"createdAt"`
+	TenantID   string                `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 func Tables() []any {

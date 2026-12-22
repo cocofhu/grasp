@@ -8,13 +8,13 @@ import (
 
 	artifactschema "github.com/cocofhu/grasp/internal/artifact/schema"
 	"github.com/cocofhu/grasp/internal/config"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-var testSchema = database.NewSchema(databasetest.Tables(), serverschema.SeedInstallation)
+var testSchema = database.NewSchema(databasetest.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))

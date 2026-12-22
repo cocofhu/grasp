@@ -73,6 +73,14 @@ func (g *graph) add(p Plugin, s Selection) error {
 	}); err != nil {
 		return err
 	}
+	if p.TenantProvider != "" {
+		if !slices.Contains(p.Seeds, p.TenantProvider) {
+			return fmt.Errorf("tenant provider %q must own a seed", p.TenantProvider)
+		}
+		if err := claim(g.schemas, "tenant provider", "@tenant", p.Name); err != nil {
+			return err
+		}
+	}
 	if err := checkNames("seed", p.Seeds, func(dir string) bool { return slices.Contains(p.Schemas, dir) }); err != nil {
 		return err
 	}

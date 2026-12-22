@@ -51,3 +51,4 @@ func SeedInstallation(db *gorm.DB) error {
 	}
 	return nil
 }
+func TenantID(db *gorm.DB) (string, error) { return accountsschema.TenantID(db) }

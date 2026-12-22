@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestProductBootstrapAndReopen(t *testing.T) {
@@ -24,7 +24,7 @@ func TestProductBootstrapAndReopen(t *testing.T) {
 			default:
 				cfg.Path = filepath.Join(dir, "product.sqlite")
 			}
-			catalog := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+			catalog := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 			db, err := catalog.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
 			if err != nil {
 				t.Fatal(err)
@@ -48,7 +48,7 @@ func TestProductBootstrapAndReopen(t *testing.T) {
 			if err := database.Close(opened); err != nil {
 				t.Fatal(err)
 			}
-			incomplete := database.NewSchema(serverschema.Tables()[1:], serverschema.SeedInstallation)
+			incomplete := database.NewSchema(serverschema.Tables()[1:], serverschema.SeedInstallation, serverschema.TenantID)
 			if other, err := incomplete.OpenExisting(cfg); err == nil {
 				_ = database.Close(other)
 				t.Fatal("another schema accepted this installation")

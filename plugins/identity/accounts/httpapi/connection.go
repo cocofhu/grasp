@@ -3,17 +3,20 @@ package httpapi
 import (
 	"bufio"
 	"context"
+	"github.com/cocofhu/grasp/internal/tenant"
 	"net"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
 
 func (s *HTTP) bindSession(c *gin.Context, sess *api.Session) {
+	ctx := tenant.Bind(c.Request.Context(), tenant.Principal{TenantID: sess.TenantID, Subject: sess.Username, SessionID: sess.ID})
+	c.Request = c.Request.WithContext(ctx)
 	c.Set("auth_session", sess)
 	c.Set("auth_username", sess.Username)
 	if !websocket.IsWebSocketUpgrade(c.Request) {

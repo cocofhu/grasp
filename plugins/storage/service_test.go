@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Database.Path = filepath.Join(root, "data.db")
 	cfg.Storage.BlobsRoot = filepath.Join(root, "blobs")
-	in := storage.Options{Schema: database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)}
+	in := storage.Options{Schema: database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)}
 	service, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
 		t.Fatal(err)
@@ -44,6 +45,14 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	reopened, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
 		t.Fatal(err)
+	}
+	cfg.Database.TenantID = database.TenantID(reopened.DB)
+	cfg.Storage.BlobsRoot = filepath.Join(root, "unexpected-mount")
+	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil {
+		t.Fatal("joined with a missing volume")
+	}
+	if _, err := os.Stat(cfg.Storage.BlobsRoot); !os.IsNotExist(err) {
+		t.Fatalf("created a new volume for a joining member: %v", err)
 	}
 	if err := reopened.Close(t.Context()); err != nil {
 		t.Fatal(err)

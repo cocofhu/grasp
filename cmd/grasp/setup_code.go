@@ -10,7 +10,7 @@ import (
 )
 
 func printSetupCode(cfg *config.Config) error {
-	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenExisting(cfg.Database)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID).OpenExisting(cfg.Database)
 	if err != nil {
 		return err
 	}

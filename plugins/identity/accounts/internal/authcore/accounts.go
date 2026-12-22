@@ -8,6 +8,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/plugins/storage/database"
+
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/accountname"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 )
@@ -39,8 +41,8 @@ func newAccount(username, password string, admin bool) (store.Account, error) {
 
 // Serialize account changes across replicas, including concurrent changes to
 // different administrators. The first statement takes the write lock even on SQLite.
-func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admin bool, change func(*gorm.DB, store.Account) error) error {
-	if actor == nil {
+func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admin bool, action, target string, change func(*gorm.DB, store.Account) error) error {
+	if actor == nil || actor.TenantID != database.TenantID(s.db.For(ctx)) {
 		return errForbidden
 	}
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -66,7 +68,10 @@ func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admi
 		if admin && !user.IsAdmin {
 			return errForbidden
 		}
-		return change(tx, user)
+		if err := change(tx, user); err != nil {
+			return err
+		}
+		return s.recordChange(tx, user.Username, action, target)
 	})
 }
 
@@ -75,7 +80,7 @@ func (s *Service) createAccount(ctx context.Context, actor *store.Session, usern
 	if err != nil {
 		return account, err
 	}
-	err = s.changeAccounts(ctx, actor, true, func(tx *gorm.DB, _ store.Account) error {
+	err = s.changeAccounts(ctx, actor, true, "account.create", account.Username, func(tx *gorm.DB, _ store.Account) error {
 		_, err := findAccount(tx, account.Username)
 		if err == nil {
 			return errAccountExists
@@ -95,7 +100,7 @@ type accountPatch struct {
 
 func (s *Service) updateAccount(ctx context.Context, actor *store.Session, username string, patch accountPatch) (store.Account, error) {
 	var account store.Account
-	err := s.changeAccounts(ctx, actor, true, func(tx *gorm.DB, _ store.Account) error {
+	err := s.changeAccounts(ctx, actor, true, "account.update", username, func(tx *gorm.DB, _ store.Account) error {
 		var err error
 		account, err = findAccount(tx, username)
 		if err != nil {
@@ -140,7 +145,7 @@ func (s *Service) changePassword(ctx context.Context, actor *store.Session, curr
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(ctx, actor, false, func(tx *gorm.DB, currentAccount store.Account) error {
+	return s.changeAccounts(ctx, actor, false, "account.password.change", actor.Username, func(tx *gorm.DB, currentAccount store.Account) error {
 		if currentAccount.PasswordHash != account.PasswordHash {
 			return errInvalidCredentials
 		}
@@ -157,7 +162,7 @@ func (s *Service) resetPassword(ctx context.Context, actor *store.Session, usern
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(ctx, actor, true, func(tx *gorm.DB, _ store.Account) error {
+	return s.changeAccounts(ctx, actor, true, "account.password.reset", username, func(tx *gorm.DB, _ store.Account) error {
 		account, err := findAccount(tx, username)
 		if err != nil {
 			return err
@@ -173,4 +178,11 @@ func saveAndRevoke(tx *gorm.DB, account *store.Account) error {
 		return err
 	}
 	return tx.Delete(&store.Session{}, "username = ?", account.Username).Error
+}
+
+func (s *Service) recordChange(tx *gorm.DB, actor, action, target string) error {
+	if s.Audit == nil {
+		return nil
+	}
+	return s.Audit(database.WithTx(tx.Statement.Context, tx), actor, action, target)
 }

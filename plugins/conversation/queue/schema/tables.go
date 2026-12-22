@@ -18,6 +18,7 @@ type ChatPendingTurn struct {
 	Started   bool
 	Payload   []byte `gorm:"serializer:filebytes;type:text"`
 	CreatedAt time.Time
+	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatReceipt survives changes to the FIFO, including completion and cancellation.
@@ -30,6 +31,7 @@ type ChatReceipt struct {
 	// The original steer result outlives the queue item.
 	SteerOutcome string `gorm:"size:16;not null;default:''"`
 	CreatedAt    time.Time
+	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatQueueEdit forwards an edit to a specific activation. Only queue IDs
@@ -45,6 +47,7 @@ type ChatQueueEdit struct {
 	Done         bool
 	ErrorCode    string `gorm:"size:64;not null;default:''"`
 	SteerOutcome string `gorm:"size:16"`
+	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatExecution keeps the last issued epoch even while a session is idle.
@@ -56,6 +59,7 @@ type ChatExecution struct {
 	Claim     *string `gorm:"size:64;uniqueIndex"`
 	TurnID    string  `gorm:"size:191;not null"`
 	ExpiresAt int64   `gorm:"not null;index"`
+	TenantID  string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatStreamFrame stores one transient, ordered event. Completion compacts
@@ -65,6 +69,7 @@ type ChatStreamFrame struct {
 	Cursor    int64  `gorm:"primaryKey;autoIncrement:false"`
 	Kind      int    `gorm:"not null"`
 	Body      []byte `gorm:"not null"`
+	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 func Tables() []any {

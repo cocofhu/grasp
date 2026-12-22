@@ -75,9 +75,10 @@ table "audit_events"
   column "resource_type" type="varchar(191)" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none
   column "summary" type="longtext" nullable=true default=none
+  column "tenant_id" type="varchar(32)" nullable=false default=none
   column "unattributable" type="tinyint(1)" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
+  primary key ("id", "tenant_id")
+  index "PRIMARY" ("id", "tenant_id") unique=true
   index "idx_audit_events_action" ("action") unique=false
   index "idx_audit_events_actor" ("actor") unique=false
   index "idx_audit_events_caller_kind" ("caller_kind") unique=false
@@ -92,9 +93,10 @@ table "chat_executions"
   column "epoch" type="bigint" nullable=false default=none
   column "expires_at" type="bigint" nullable=false default=none
   column "session_id" type="varchar(191)" nullable=false default=none
+  column "tenant_id" type="varchar(32)" nullable=false default=none
   column "turn_id" type="varchar(191)" nullable=false default=none
-  primary key ("session_id")
-  index "PRIMARY" ("session_id") unique=true
+  primary key ("session_id", "tenant_id")
+  index "PRIMARY" ("session_id", "tenant_id") unique=true
   index "idx_chat_executions_claim" ("claim") unique=true
   index "idx_chat_executions_expires_at" ("expires_at") unique=false
 
@@ -105,8 +107,9 @@ table "chat_pending_turns"
   column "position" type="bigint" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=false default=none
   column "started" type="tinyint(1)" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
+  column "tenant_id" type="varchar(32)" nullable=false default=none
+  primary key ("id", "tenant_id")
+  index "PRIMARY" ("id", "tenant_id") unique=true
   index "idx_chat_pending_session" ("session_id") unique=false
 
 table "chat_queue_edits"
@@ -120,8 +123,9 @@ table "chat_queue_edits"
   column "session_id" type="varchar(191)" nullable=false default=none
   column "steer_outcome" type="varchar(16)" nullable=true default=none
   column "taken" type="tinyint(1)" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
+  column "tenant_id" type="varchar(32)" nullable=false default=none
+  primary key ("id", "tenant_id")
+  index "PRIMARY" ("id", "tenant_id") unique=true
   index "idx_chat_queue_edits_claim" ("claim") unique=false
   index "idx_chat_queue_edits_expires_at" ("expires_at") unique=false
   index "idx_chat_queue_edits_session_id" ("session_id") unique=false
@@ -132,23 +136,26 @@ table "chat_receipts"
   column "request_id" type="varchar(64)" nullable=false default=none
   column "session_id" type="varchar(191)" nullable=false default=none
   column "steer_outcome" type="varchar(16)" nullable=false default=""
+  column "tenant_id" type="varchar(32)" nullable=false default=none
   column "turn_id" type="varchar(191)" nullable=false default=none
-  primary key ("session_id", "request_id")
-  index "PRIMARY" ("session_id", "request_id") unique=true
+  primary key ("session_id", "request_id", "tenant_id")
+  index "PRIMARY" ("session_id", "request_id", "tenant_id") unique=true
 
 table "chat_stream_frames"
   column "body" type="longblob" nullable=false default=none
   column "cursor" type="bigint" nullable=false default=none
   column "kind" type="bigint" nullable=false default=none
   column "session_id" type="varchar(191)" nullable=false default=none
-  primary key ("session_id", "cursor")
-  index "PRIMARY" ("session_id", "cursor") unique=true
+  column "tenant_id" type="varchar(32)" nullable=false default=none
+  primary key ("session_id", "cursor", "tenant_id")
+  index "PRIMARY" ("session_id", "cursor", "tenant_id") unique=true
 
 table "conversation_creation_keys"
   column "digest" type="varchar(64)" nullable=false default=none
   column "session_id" type="varchar(64)" nullable=true default=none
-  primary key ("digest")
-  index "PRIMARY" ("digest") unique=true
+  column "tenant_id" type="varchar(32)" nullable=false default=none
+  primary key ("digest", "tenant_id")
+  index "PRIMARY" ("digest", "tenant_id") unique=true
   index "idx_conversation_creation_keys_session_id" ("session_id") unique=true
 
 table "conversation_messages"
@@ -169,11 +176,12 @@ table "conversation_messages"
   column "role" type="longtext" nullable=true default=none
   column "session_id" type="varchar(191)" nullable=true default=none
   column "status" type="longtext" nullable=true default=none
+  column "tenant_id" type="varchar(32)" nullable=false default=none
   column "turn_id" type="varchar(191)" nullable=true default=none
   column "usage" type="longtext" nullable=true default=none
   column "usage_by_model" type="longtext" nullable=true default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
+  primary key ("id", "tenant_id")
+  index "PRIMARY" ("id", "tenant_id") unique=true
   index "idx_conversation_messages_session_id" ("session_id") unique=false
   index "idx_conversation_messages_turn_id" ("turn_id") unique=false
 
@@ -212,14 +220,15 @@ table "conversations"
   column "source_session_id" type="longtext" nullable=true default=none
   column "space_id" type="varchar(64)" nullable=false default=none
   column "status" type="varchar(191)" nullable=true default=none
+  column "tenant_id" type="varchar(32)" nullable=false default=none
   column "title" type="longtext" nullable=true default=none
   column "tool_token" type="longtext" nullable=true default=none
   column "updated_at" type="datetime(3)" nullable=true default=none
   column "user_id" type="varchar(191)" nullable=true default=none
   column "work_dir" type="longtext" nullable=true default=none
   column "workspace_deleted" type="tinyint(1)" nullable=false default="0"
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
+  primary key ("id", "tenant_id")
+  index "PRIMARY" ("id", "tenant_id") unique=true
   index "idx_conversations_agent_name" ("agent_name") unique=false
   index "idx_conversations_project_id" ("project_id") unique=false
   index "idx_conversations_sandbox_id" ("sandbox_id") unique=false
@@ -469,9 +478,10 @@ table "sessions"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "expires_at" type="datetime(3)" nullable=false default=none
   column "id" type="varchar(64)" nullable=false default=none
+  column "tenant_id" type="varchar(32)" nullable=false default=none
   column "username" type="varchar(32)" nullable=false default=none
-  primary key ("id")
-  index "PRIMARY" ("id") unique=true
+  primary key ("id", "tenant_id")
+  index "PRIMARY" ("id", "tenant_id") unique=true
   index "idx_sessions_expires_at" ("expires_at") unique=false
   index "idx_sessions_username" ("username") unique=false
 

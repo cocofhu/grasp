@@ -9,12 +9,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Serialize transcript writes with permanent deletion, including workers
@@ -76,7 +76,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 			Updates(map[string]any{"status": status, "error": errText}).Error; err != nil {
 			return err
 		}
-		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
+		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"status", "error", "duration_ms", "turn_id"})}).Create(&reply).Error
 	})
 }
@@ -122,7 +122,7 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		}
 		// The server may have lost the previous commit acknowledgement.
 		// Keep the exact pinned references and timestamp of that first write.
-		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&userMsg)
+		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}}, DoNothing: true}).Create(&userMsg)
 		if created.Error != nil {
 			return created.Error
 		}
@@ -198,7 +198,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 			// Delivery owns the placeholder's files. A tool may finish between the
 			// delivery query above and this upsert; never overwrite its attachments.
 			columns := []string{"content", "events", "questions", "forms", "status", "error", "usage", "usage_by_model", "execution", "duration_ms", "turn_id"}
-			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error; err != nil {
+			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}}, DoUpdates: clause.AssignmentColumns(columns)}).Create(&reply).Error; err != nil {
 				return err
 			}
 		}

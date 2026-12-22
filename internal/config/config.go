@@ -329,6 +329,8 @@ func (s ServerConfig) FrameAncestorOrigins() (origins, invalid []string) {
 }
 
 type DatabaseConfig struct {
+	// TenantID pins this process to a pre-provisioned installation.
+	TenantID string `yaml:"tenant_id"`
 	// Driver defaults to SQLite. Network databases require an explicit driver.
 	Driver DatabaseDriver `yaml:"driver"`
 	// Path is the SQLite file; ":memory:" is honored for tests.
@@ -621,6 +623,9 @@ func rejectSandboxSecretEnv(c *Config) error {
 // applyEnvOverrides lets explicit env vars win over the file. Secrets such as
 // gateway credentials are injected here from K8s Secret-backed env.
 func applyEnvOverrides(c *Config) {
+	if v := env("GRASP_TENANT_ID"); v != "" {
+		c.Database.TenantID = v
+	}
 	c.RedisURL = env("GRASP_REDIS_URL")
 	if v := env("GRASP_LINK_TLS_ADDR"); v != "" {
 		c.Server.LinkTLSAddr = v

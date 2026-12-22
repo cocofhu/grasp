@@ -52,6 +52,7 @@ type Session struct {
 	ClosedAt               *time.Time            `json:"closedAt,omitempty"`
 	CreatedAt              time.Time             `json:"createdAt"`
 	UpdatedAt              time.Time             `json:"updatedAt"`
+	TenantID               string                `json:"-"`
 }
 
 // Language is the session's pinned Agent language.

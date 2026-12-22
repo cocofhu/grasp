@@ -2,6 +2,7 @@
 package database
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 // Schema opens databases with the table set assembled by the caller. Its
 // SQLite test template is shared by callers using the same Schema.
 type Schema struct {
+	tenantID           func(*gorm.DB) (string, error)
 	tables             []any
 	seedInstallation   func(*gorm.DB) error
 	sqliteTemplateOnce sync.Once
@@ -35,8 +37,8 @@ type Schema struct {
 }
 
 // NewSchema captures table order and the seed hook for a fresh installation.
-func NewSchema(tables []any, seedInstallation func(*gorm.DB) error) *Schema {
-	return &Schema{tables: slices.Clone(tables), seedInstallation: seedInstallation}
+func NewSchema(tables []any, seedInstallation func(*gorm.DB) error, tenantID func(*gorm.DB) (string, error)) *Schema {
+	return &Schema{tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
 }
 
 // Open opens the configured database and file store.
@@ -77,8 +79,21 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs 
 	}
 	if err == nil {
 		err = withSchemaLock(db, func(tx *gorm.DB) error {
+			if cfg.TenantID != "" {
+				ready, err := s.schemaReady(tx)
+				if err != nil {
+					return err
+				}
+				if !ready {
+					return errors.New("a pinned tenant requires an existing database")
+				}
+				return nil
+			}
 			return s.initializeSchema(tx, append(freshDirs, root))
 		})
+	}
+	if err == nil {
+		err = s.bind(db, cfg.TenantID)
 	}
 	if err == nil {
 		err = filestore.Attach(db, root)
@@ -115,6 +130,10 @@ func (s *Schema) OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if err != nil || !ready {
 		_ = Close(db)
 		return nil, fmt.Errorf("start a Grasp installation with the current database schema first")
+	}
+	if err := s.bind(db, cfg.TenantID); err != nil {
+		_ = Close(db)
+		return nil, err
 	}
 	return db, nil
 }
@@ -191,6 +210,11 @@ func pruneSQLiteBackups(dir string, keep int) {
 // disks and routinely pushes engine/handlers packages near the default 10m
 // go-test timeout when every case pays that cost.
 func (s *Schema) OpenSQLiteTest(path string) (*gorm.DB, error) {
+	if _, err := os.Stat(path); err == nil {
+		return s.OpenSQLite(path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	if err := s.ensureSQLiteTemplate(); err != nil {
 		return nil, err
 	}
@@ -202,6 +226,10 @@ func (s *Schema) OpenSQLiteTest(path string) (*gorm.DB, error) {
 	}
 	db, err := connect(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
 	if err != nil {
+		return nil, err
+	}
+	if err := s.bind(db, ""); err != nil {
+		_ = Close(db)
 		return nil, err
 	}
 	if err := filestore.Attach(db, filepath.Join(filepath.Dir(path), "payloads")); err != nil {

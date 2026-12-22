@@ -27,6 +27,7 @@ type AuditEvent struct {
 	Summary   string              `json:"summary"`
 	Payload   map[string]any      `gorm:"serializer:filejson" json:"payload"`
 	CreatedAt time.Time           `json:"createdAt"`
+	TenantID  string              `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 func Tables() []any { return []any{&AuditEvent{}} }

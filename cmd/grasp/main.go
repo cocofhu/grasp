@@ -62,7 +62,7 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer stop(nil)
 	var inputs serviceInputs
 	inputs.Identity.Config = config.GetConfig
-	inputs.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+	inputs.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
 	services, release, err := openServices(process, cfg, inputs)
 	if err != nil {

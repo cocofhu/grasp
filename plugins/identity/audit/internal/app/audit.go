@@ -2,6 +2,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -9,9 +11,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/identity/audit/internal/store"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Service applies audit recording rules and delegates database access to its store.
@@ -50,10 +52,21 @@ func (s *Service) ListFacets(f api.Filter) (api.Facets, error) {
 	return s.readStore().ListFacets(f)
 }
 
-// Record appends a masked audit event. Fail-open on DB errors.
+// Record logs an operational event that is independent of a business transaction.
 func (s *Service) Record(rec api.Record) {
 	if s == nil || s.rows == nil {
 		return
+	}
+	if err := s.Append(context.Background(), rec); err != nil {
+		log.Warn().Err(err).Str("action", rec.Action).Msg("audit write failed")
+	}
+}
+
+// Append joins the supplied transaction. A failure vetoes the mutation that
+// required the record, including revocation of previously active sessions.
+func (s *Service) Append(ctx context.Context, rec api.Record) error {
+	if s == nil || s.rows == nil {
+		return errors.New("audit store unavailable")
 	}
 	actor := rec.Actor
 	if strings.TrimSpace(actor.Username) == "" {
@@ -83,11 +96,7 @@ func (s *Service) Record(rec api.Record) {
 		Summary:        rec.Summary,
 		Payload:        payload,
 	}
-	if err := s.rows.Insert(event, time.Now()); err != nil {
-		log.Warn().Err(err).
-			Str("action", rec.Action).
-			Msg("audit write failed (fail-open)")
-	}
+	return s.rows.Insert(ctx, event, time.Now())
 }
 
 func resolveCallerKind(explicit models.CallerKind, actor api.Actor) models.CallerKind {

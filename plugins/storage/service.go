@@ -38,9 +38,22 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	if !cfg.SandboxBackup.S3.Enabled() {
 		dirs = append(dirs, cfg.SandboxBackup.LocalDir)
 	}
+	// Validate existing mounts before opening any file store on a joining node.
+	if cfg.Database.TenantID != "" {
+		for _, dir := range dirs {
+			if err := bindDirectory(dir, cfg.Database.TenantID, true); err != nil {
+				return nil, fmt.Errorf("validate tenant volume: %w", err)
+			}
+		}
+	}
 	db, err := options.Schema.OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), dirs...)
 	if err != nil {
 		return nil, fmt.Errorf("open storage: %w", err)
+	}
+	for _, dir := range dirs {
+		if err := bindDirectory(dir, database.TenantID(db), cfg.Database.TenantID != ""); err != nil {
+			return nil, errors.Join(fmt.Errorf("bind tenant storage: %w", err), database.Close(db))
+		}
 	}
 	blobs, err := blob.NewFromConfig(cfg)
 	if err != nil {

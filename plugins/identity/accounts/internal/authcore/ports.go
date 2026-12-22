@@ -123,7 +123,7 @@ func sessionDTO(row *store.Session) *api.Session {
 		return nil
 	}
 	return &api.Session{
-		ID:             row.ID,
+		ID: row.ID, TenantID: row.TenantID,
 		Username:       row.Username,
 		AccountVersion: row.AccountVersion,
 		ExpiresAt:      row.ExpiresAt,
@@ -136,7 +136,7 @@ func sessionRow(session *api.Session) *store.Session {
 		return nil
 	}
 	return &store.Session{
-		ID:             session.ID,
+		ID: session.ID, TenantID: session.TenantID,
 		Username:       session.Username,
 		AccountVersion: session.AccountVersion,
 		ExpiresAt:      session.ExpiresAt,

@@ -12,6 +12,7 @@ type Session struct {
 	AccountVersion uint64    `json:"-"`
 	ExpiresAt      time.Time `json:"expires_at"`
 	CreatedAt      time.Time `json:"created_at"`
+	TenantID       string    `json:"-"`
 }
 
 type IssuedSession struct {
@@ -62,3 +63,7 @@ type Auth struct {
 	Sessions     Sessions
 	Accounts     Accounts
 }
+
+// AuditChange receives only the authenticated actor and the affected account.
+// Its context carries the same transaction as the account write.
+type AuditChange func(ctx context.Context, actor, action, target string) error

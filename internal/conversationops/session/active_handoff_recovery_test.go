@@ -8,20 +8,17 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
+	"github.com/cocofhu/grasp/internal/databasetest"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/projects"
 	"github.com/cocofhu/grasp/internal/repositories"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
-	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 type exitPublisherAtWake struct{ ConversationResidents }
@@ -38,11 +35,8 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 	if file := os.Getenv("GRASP_TEST_EXIT_HANDOFF_DB"); file != "" {
 		stub, _ := readySource(t)
 		setGrants(t, stub, "agent_handoff")
-		db, err := gorm.Open(sqlite.Open(file+"?_busy_timeout=5000&_journal_mode=WAL"), &gorm.Config{})
+		db, err := databasetest.OpenSQLite(file)
 		if err != nil {
-			t.Fatal(err)
-		}
-		if err := filestore.Attach(db, filepath.Join(filepath.Dir(file), "payloads")); err != nil {
 			t.Fatal(err)
 		}
 		sb := NewSandboxService(db, stub.sbx.(*conversationFixtureResident).Manager(), conversationFixtureAgentCatalog(stub), nil, SandboxOptions{

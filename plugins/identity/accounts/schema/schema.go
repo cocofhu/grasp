@@ -21,3 +21,10 @@ func SeedInstallation(db *gorm.DB) error {
 	state := store.Installation{ID: store.InstallationRowID, Identity: strings.ToLower(rand.Text())}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&state).Error
 }
+
+// TenantID is the only source for routing an installation's storage.
+func TenantID(db *gorm.DB) (string, error) {
+	var row store.Installation
+	err := db.Select("identity").Take(&row, store.InstallationRowID).Error
+	return row.Identity, err
+}

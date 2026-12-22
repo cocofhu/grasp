@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 REQUIRED = {
+    "TestTenantBoundaries": ("sqlite", "postgres", "mysql"),
     "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
     "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
     "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
@@ -19,9 +20,11 @@ def main():
     if missing:
         sys.exit("Set dedicated test services for " + ", ".join(missing))
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
-    pending.add("TestRedisRecovery")
+    single = {"TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestVolumeOwnership"}
+    pending.update(single)
     cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis",
-           "-run", "^(" + "|".join([*REQUIRED, "TestRedisRecovery"]) + ")$"]
+           "./plugins/identity", "./plugins/storage", "./plugins/storage/database",
+           "-run", "^(" + "|".join([*REQUIRED, *sorted(single)]) + ")$"]
     with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},
                           text=True, stdout=subprocess.PIPE) as runner:
         for line in runner.stdout:

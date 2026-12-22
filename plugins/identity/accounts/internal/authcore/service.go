@@ -13,9 +13,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/accountname"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const ErrInvalidCred = "invalid username or password"
@@ -27,8 +28,9 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 
 // Service handles accounts, login and session revocation.
 type Service struct {
-	db  database.Handle
-	cfg func() *config.Config
+	Audit api.AuditChange
+	db    database.Handle
+	cfg   func() *config.Config
 }
 
 // IssuedSession carries the bearer token only when issuing a cookie.

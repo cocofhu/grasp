@@ -9,6 +9,7 @@ type Session struct {
 	AccountVersion uint64    `gorm:"not null" json:"-"`
 	ExpiresAt      time.Time `gorm:"not null;index" json:"expiresAt"`
 	CreatedAt      time.Time `json:"createdAt"`
+	TenantID       string    `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 func (Session) TableName() string { return "sessions" }

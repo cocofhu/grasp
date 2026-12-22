@@ -44,6 +44,7 @@
     "internal/sessionstate",
     "internal/shutdown",
     "internal/sshkey",
+    "internal/tenant",
     "internal/textutil",
     "internal/version",
     "internal/worktree",

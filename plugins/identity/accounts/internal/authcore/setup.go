@@ -74,6 +74,9 @@ func (s *Service) setup(ctx context.Context, code, username, password string) (*
 		if err := tx.Create(&account).Error; err != nil {
 			return err
 		}
+		if err := s.recordChange(tx, account.Username, "account.bootstrap", account.Username); err != nil {
+			return err
+		}
 		session, err = s.createSession(tx, account)
 		return err
 	})

@@ -17,7 +17,7 @@ func TestCompiledServiceShutdownClosesDatabase(t *testing.T) {
 	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
 	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")
 	var options serviceInputs
-	options.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+	options.Storage.Schema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 	components, release, err := openServices(t.Context(), cfg, options)
 	if err != nil {
 		t.Fatal(err)

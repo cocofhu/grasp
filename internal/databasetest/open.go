@@ -4,11 +4,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-var migratedSchema = database.NewSchema(Tables(), serverschema.SeedInstallation)
+var migratedSchema = database.NewSchema(Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 
 // OpenSQLiteTest clones the production schema for a test.
 func OpenSQLiteTest(path string) (*gorm.DB, error) {
