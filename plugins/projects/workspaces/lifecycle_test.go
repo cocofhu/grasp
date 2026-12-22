@@ -10,14 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"

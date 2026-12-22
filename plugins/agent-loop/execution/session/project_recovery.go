@@ -3,10 +3,9 @@ package session
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/lang"
-
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"

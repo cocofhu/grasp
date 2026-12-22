@@ -130,9 +130,6 @@ type ACPClient struct {
 	// blobs resolves blob:{id} attachments to base64 for the wire format.
 	blobs blob.Store
 
-	// language is the Agent's language; the turn record writes the
-	// platform's own words (such as a steer's attachment line) in it.
-
 	// password is the sandbox token the acp-bridge expects
 	// (ACP_BRIDGE_PASSWORD). Connect logs in first (POST /api/login) and
 	// carries the returned agentchat_session cookie on the /ws handshake.

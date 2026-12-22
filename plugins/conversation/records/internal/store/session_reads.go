@@ -172,7 +172,7 @@ func conversationSourceRank(src envauth.EnvSource) int {
 	return 4
 }
 
-// AppendSystem records a platform notice in the session's language.
+// AppendSystem records a platform notice in the conversation.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
 	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(lang.EN, key, args)}
 	if err := s.connection().Transaction(func(tx *gorm.DB) error {

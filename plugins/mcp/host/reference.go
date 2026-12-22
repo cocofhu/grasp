@@ -52,7 +52,7 @@ func (h *Host) referenceReader() ReferenceReader {
 
 func (h *Host) ReadReference(sessionID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(sessionID, token) {
-		return "read_reference failed: " + h.message(sessionID, ErrUnauthorized), true
+		return "read_reference failed: " + toolMessage(ErrUnauthorized), true
 	}
 	reader := h.referenceReader()
 	if reader == nil {
@@ -87,11 +87,11 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 		if errors.As(err, &hint) {
 			return hint.Hint, false
 		}
-		return "read_reference failed: " + h.message(sessionID, err), true
+		return "read_reference failed: " + toolMessage(err), true
 	}
 	data, err := json.Marshal(page)
 	if err != nil {
-		return "read_reference failed: " + h.message(sessionID, err), true
+		return "read_reference failed: " + toolMessage(err), true
 	}
 	return string(data), false
 }

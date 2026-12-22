@@ -8,7 +8,6 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 )
@@ -129,7 +128,7 @@ func (h *Host) callTool(sessionID, token string, req rpcRequest) (int, []byte) {
 		loggedResult = fmt.Sprintf("[%s body omitted: %d bytes]", entry.OmitBody, len(text))
 	}
 	if isErr {
-		log.Warn().Str("session_id", sessionID).Str("tool", p.Name).Str("result", trunc(lang.Default, text, 300)).Msg("mcp tool call failed")
+		log.Warn().Str("session_id", sessionID).Str("tool", p.Name).Str("result", trunc(text, 300)).Msg("mcp tool call failed")
 	}
 	h.mu.RLock()
 	auditFn := h.auditHook

@@ -87,8 +87,6 @@ const (
 type Config[T any] struct {
 	// Capacity caps pending items; 0 means DefaultCapacity.
 	Capacity int
-	// Language renders a failed turn's message in the error frame.
-
 	// View exposes the client-visible fields of an item.
 	View func(T) ItemView
 	// Execute runs one turn. ctx is cancelled by Cancel; interrupted reports a

@@ -4,10 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"

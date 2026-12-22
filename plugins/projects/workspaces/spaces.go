@@ -9,11 +9,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"

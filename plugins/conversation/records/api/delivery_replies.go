@@ -3,9 +3,8 @@ package api
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // FileDeliveryReplies persists the attachments of an assistant reply.

@@ -5,17 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/storage/database"
-	"gorm.io/gorm"
-
 	"github.com/rs/zerolog/log"
+	"gorm.io/gorm"
 
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func (c *conversationChat) publish(event string, payload map[string]any) {

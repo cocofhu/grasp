@@ -160,8 +160,7 @@ func NormalizePreviewPicks(picks []ReactAnnotation, limit int) []ReactAnnotation
 	return out
 }
 
-// RenderAnnotatedPrompt combines the display text and the Agent's pick
-// context, in the Agent's language l.
+// RenderAnnotatedPrompt combines the user text with the selected elements.
 func RenderAnnotatedPrompt(l lang.Tag, text string, anns []ReactAnnotation) string {
 	block := RenderAnnotations(l, anns)
 	if block == "" {

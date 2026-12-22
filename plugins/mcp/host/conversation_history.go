@@ -4,9 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/lang"
-
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 )
@@ -28,7 +27,7 @@ func (h *Host) SetConversationHistoryProvider(provider ConversationHistoryProvid
 
 func (h *Host) GetConversationHistory(sessionID, token string, args map[string]any) (string, bool) {
 	if !h.authorize(sessionID, token) {
-		return "get_history failed: " + h.message(sessionID, ErrUnauthorized), true
+		return "get_history failed: " + toolMessage(ErrUnauthorized), true
 	}
 	h.mu.RLock()
 	provider := h.conversationHistory
@@ -59,11 +58,11 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 	}
 	page, err := provider.ReadConversationHistory(sessionID, req)
 	if err != nil {
-		return "get_history failed: " + h.message(sessionID, err), true
+		return "get_history failed: " + toolMessage(err), true
 	}
 	data, err := json.Marshal(page)
 	if err != nil {
-		return "get_history failed: " + h.message(sessionID, err), true
+		return "get_history failed: " + toolMessage(err), true
 	}
 	return string(data), false
 }

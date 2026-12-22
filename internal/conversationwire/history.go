@@ -13,7 +13,7 @@ type ConversationHistoryRequest struct {
 	View   models.ConversationHistoryView `json:"view"`
 	Cursor string                         `json:"cursor,omitempty"`
 	Limit  int                            `json:"limit,omitempty"`
-	// Language is the reading Agent's language, set by the host.
+	// The internal renderer uses English for MCP output. Callers cannot override it.
 	Language lang.Tag `json:"-"`
 }
 

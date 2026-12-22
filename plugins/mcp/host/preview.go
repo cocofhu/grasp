@@ -398,7 +398,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 				Str("sandbox", sandboxName).Str("strategy", strategy).
 				Msg("preview expose bind failed; degrading to none")
 			binding = previewexposeapi.Binding{Strategy: previewexposeapi.None}
-			bindNote = h.text(sessionID, prompts.McpPreviewBindDegraded, nil)
+			bindNote = toolPrompt(prompts.McpPreviewBindDegraded, nil)
 		}
 	}
 

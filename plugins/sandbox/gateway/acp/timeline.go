@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/lang"
-
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 )

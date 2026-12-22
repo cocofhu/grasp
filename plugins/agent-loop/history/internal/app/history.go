@@ -97,7 +97,7 @@ func (s *ConversationHistoryService) boundSession(l lang.Tag, sessionID string) 
 
 // CanReadConversationHistory checks the same live binding used by the read.
 func (s *ConversationHistoryService) CanReadConversationHistory(sessionID string) bool {
-	_, err := s.boundSession(lang.Default, sessionID)
+	_, err := s.boundSession(lang.EN, sessionID)
 	return err == nil
 }
 

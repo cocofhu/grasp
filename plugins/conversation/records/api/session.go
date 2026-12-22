@@ -3,9 +3,8 @@ package api
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/sessionstate"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )

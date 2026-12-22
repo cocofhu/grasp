@@ -179,3 +179,50 @@ func TestWaitingEditGuardAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJournalRestoresMissingBeginBeforeAcknowledgingBody(t *testing.T) {
+	for _, failures := range []int{1, 3} {
+		db := databasetest.TemporarySQLite(t)
+		owner := NewPendingStore(db).Fenced()
+		if err := owner.Save("begin", executionHead("writer")); err != nil {
+			t.Fatal(err)
+		}
+		remaining := failures
+		err := db.Callback().Create().Before("gorm:create").Register("fail-initial-frames", func(tx *gorm.DB) {
+			if _, ok := tx.Statement.Dest.(*turnqueueschema.ChatStreamFrame); ok && remaining > 0 {
+				remaining--
+				tx.AddError(errors.New("retryable frame failure"))
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer := NewStream(8)
+		writer.Bind(owner, "begin")
+		writer.Session(EventTurnBegin, map[string]any{"sessionGeneration": 71, "revision": 45}, KeepBegin)
+		body := json.RawMessage(`{"text":"once"}`)
+		if failures > 1 && (writer.PublishAcp(body, 1) || writer.LastSeq() != -1) {
+			t.Fatal("acknowledged a body with no durable begin")
+		}
+		if !writer.PublishAcp(body, 1) || remaining != 0 || writer.LastSeq() != 1 {
+			t.Fatal("retry did not publish exactly one begin and one body")
+		}
+		peer := NewStream(8)
+		peer.Bind(NewPendingStore(db).Fenced(), "begin")
+		local := Snapshot{SessionGeneration: 4, Revision: 9}
+		if err := peer.CatchUpQueue(t.Context(), func() Snapshot { return local }); err != nil {
+			t.Fatal(err)
+		}
+		frames, stop := peer.Subscribe(func() (map[string]any, bool) { return nil, true }, -1)
+		if len(frames) != 3 || (<-frames).Event != EventQueueState {
+			stop()
+			t.Fatal("missing or repeated frame on peer")
+		}
+		begin, next := <-frames, <-frames
+		stop()
+		if begin.Event != EventTurnBegin || begin.Payload["sessionGeneration"] != local.SessionGeneration ||
+			begin.Payload["revision"] != local.Revision || next.Seq != 1 || string(next.Data) != string(body) {
+			t.Fatalf("wrong peer replay: %+v %+v", begin, next)
+		}
+	}
+}
