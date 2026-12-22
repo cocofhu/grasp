@@ -32,6 +32,10 @@ import (
 )
 
 const (
+	initCommand   = "init"
+	setupCommand  = "setup-code"
+	rotateCommand = "rotate-secrets"
+
 	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
 	// requests. It is also the grace shown on the draining banner.
 	shutdownHTTPTimeout = 10 * time.Second
@@ -45,14 +49,26 @@ func main() {
 	defer stopSignals()
 
 	cfg, cfgPath, action := loadServerConfig(os.Args[1:])
+	if cfg.Server.Cluster && action != initCommand && cfg.Database.TenantID == "" {
+		log.Fatal().Msg("set GRASP_TENANT_ID to the identifier returned by grasp init")
+	}
 	switch action {
-	case "rotate-secrets":
+	case initCommand:
+		id, err := initialize(process, cfg)
+		if err != nil {
+			log.Fatal().Err(err).Msg("initialize installation")
+		}
+		if _, err := fmt.Println(id); err != nil {
+			log.Fatal().Err(err).Msg("print installation id")
+		}
+		return
+	case rotateCommand:
 		if err := rotateSecrets(process, cfg); err != nil {
 			log.Fatal().Err(err).Msg("rotate credential key")
 		}
 		log.Info().Msg("credential key rotated")
 		return
-	case "setup-code":
+	case setupCommand:
 		if err := printSetupCode(cfg); err != nil {
 			log.Fatal().Err(err).Msg("issue installation code")
 		}
@@ -63,15 +79,33 @@ func main() {
 	}
 }
 
+// initialize prepares the same installation as server startup without
+// exposing listeners or requiring the runner to be online.
+func initialize(ctx context.Context, cfg *config.Config) (string, error) {
+	core, release, err := assemble(ctx, cfg)
+	if err != nil {
+		return "", err
+	}
+	id := core.Identity.TenantID()
+	if err := release(context.WithoutCancel(ctx)); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop, error) {
+	configureKeySource(cfg)
+	var in serviceInputs
+	in.Identity.Config = config.GetConfig
+	in.Storage.Schema = serverschema.New()
+	in.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
+	return openServices(ctx, cfg, in)
+}
+
 func runServer(process context.Context, cfg *config.Config, cfgPath string) (result error) {
 	process, stop := context.WithCancelCause(process)
 	defer stop(nil)
-	configureKeySource(cfg)
-	var inputs serviceInputs
-	inputs.Identity.Config = config.GetConfig
-	inputs.Storage.Schema = serverschema.New()
-	inputs.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
-	services, release, err := openServices(process, cfg, inputs)
+	services, release, err := assemble(process, cfg)
 	if err != nil {
 		return err
 	}
@@ -247,7 +281,7 @@ func loadServerConfig(args []string) (*config.Config, string, string) {
 		cfgPath = "config.yaml"
 	}
 	action := ""
-	if len(args) > 0 && (args[0] == "setup-code" || args[0] == "rotate-secrets") {
+	if len(args) > 0 && (args[0] == setupCommand || args[0] == rotateCommand || args[0] == initCommand) {
 		action = args[0]
 		args = args[1:]
 	}

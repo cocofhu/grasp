@@ -1,5 +1,6 @@
 GRASP_PORT: "HTTP 监听端口"
 GRASP_TRUSTED_PROXIES: "允许转发客户端 IP 的代理地址，环境变量用逗号分隔；YAML 空列表关闭转发头信任"
+GRASP_CLUSTER: "集群副本必须使用网络数据库、共享凭据密钥和已初始化的租户标识"
 GRASP_DEPLOYMENT_MODE: "部署信任边界；local-demo 仅限 loopback，共享或对外部署须设为 production"
 GRASP_MCP_ADVERTISE: "沙箱回连 grasp-tool MCP 的 API 地址（Base URL）"
 GRASP_PUBLIC_ADVERTISE: "浏览器预览代理的公开地址（不用于生成门禁分享链接）"

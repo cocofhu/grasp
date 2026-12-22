@@ -20,6 +20,7 @@ func OptionDescriptors() []OptionDescriptor {
 		{Env: "GRASP_LINK_TLS_DIR", YAML: "server.link_tls_dir", Type: optionString, Default: "", ZH: "专用 HTTPS 证书目录，包含 tls.crt 和 tls.key", EN: "Directory with tls.crt and tls.key for the machine link listener."},
 		{Env: "GRASP_PORT", YAML: "server.port", Type: optionInteger, Default: "8080", ZH: "HTTP 监听端口", EN: "HTTP listen port"},
 		{Env: "GRASP_TRUSTED_PROXIES", YAML: "server.trusted_proxies", Type: optionIPCIDRList, Default: "127.0.0.1, ::1", ZH: "允许转发客户端 IP 的代理地址，环境变量用逗号分隔。YAML 空列表关闭转发头信任", EN: "Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers"},
+		{Env: "GRASP_CLUSTER", YAML: "server.cluster", Type: optionBoolean, Default: "false", ZH: "集群节点必须使用网络数据库、共享凭据密钥和已初始化的租户标识", EN: "Require a network database, explicit secrets key and pinned tenant on all cluster replicas."},
 		{Env: "GRASP_DEPLOYMENT_MODE", YAML: "server.deployment_mode", Type: optionString, Default: "development", ZH: "部署信任边界；local-demo 仅限 loopback", EN: "Deployment trust boundary; local-demo is loopback-only"},
 		{Env: "GRASP_MCP_ADVERTISE", YAML: "server.mcp_advertise", Type: optionURL, Default: "derived", ZH: "沙箱回连 grasp-tool MCP 的 API 基址", EN: "API base URL used by sandboxes for grasp-tool MCP"},
 		{Env: "GRASP_PUBLIC_ADVERTISE", YAML: "server.public_advertise", Type: optionURL, Default: "derived", ZH: "浏览器预览代理的公开基址", EN: "Public base URL for the browser preview proxy"},

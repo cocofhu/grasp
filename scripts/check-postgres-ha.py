@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Exercise a synchronous PostgreSQL promotion and an isolated restore of real Grasp data."""
+import base64
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import secrets
@@ -7,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 import time
+
+from backend_probe import SAFE_ENV, exercise_api, free_port, wait_ready, write_config
 
 IMAGE = "postgres:16-alpine"
 
@@ -73,9 +77,72 @@ def exercise(work, node, db, password, phase):
         raise RuntimeError(f"missing successful probe at {phase}")
 
 
+def node_drill(work, primary, password):
+    sql(primary, "CREATE DATABASE grasp_nodes")
+    port = docker("port", primary, "5432/tcp").decode().rsplit(":", 1)[1]
+    database = {"driver": "postgres", "max_open_conns": 8,
+                "dsn": f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_nodes?sslmode=disable"}
+    master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    key = secrets.token_hex(32)
+    addresses = []
+    configs = []
+    for name in ("first", "second"):
+        root = work / name
+        root.mkdir()
+        port = free_port()
+        while f"http://127.0.0.1:{port}" in addresses:
+            port = free_port()
+        config, url = write_config(root, port, shared=work / "shared", database=database, master_key=master)
+        configs.append(config)
+        addresses.append(url)
+    server = work / "grasp"
+    common = dict(SAFE_ENV, GRASP_RUNNER_SECRET=key)
+    tenant = subprocess.run([server, "init", configs[0]], cwd=work, env=common,
+                            capture_output=True, text=True, check=True, timeout=40).stdout.splitlines()[-1]
+    if not tenant.isalnum():
+        raise RuntimeError("init did not emit the installed tenant identifier")
+    common["GRASP_TENANT_ID"] = tenant
+    runner_env = dict(SAFE_ENV, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
+                      SBGW_DB_PATH=str(work / "runner.db"), SBGW_API_KEYS=key)
+
+    def stop(proc):
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+    with ExitStack() as stack:
+        log = stack.enter_context((work / "cluster.log").open("w"))
+
+        def launch(command, cwd, env):
+            proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
+            stack.callback(stop, proc)
+            return proc
+
+        launch([work / "runner"], work, runner_env)
+        servers = [launch([server, config], config.parent, common) for config in configs]
+        for url, proc in zip(addresses, servers):
+            wait_ready(url, proc, 60)
+        code = subprocess.run([server, "setup-code", configs[0]], cwd=work, env=common,
+                              capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+
+        def switch():
+            servers[0].kill()
+            servers[0].wait(timeout=10)
+            wait_ready(addresses[1], servers[1], 10)
+            return addresses[1]
+
+        exercise_api(addresses[0], code, ["artifact", "reference"], switch)
+        print("replicas=2 runner=1 redis=off after_kill=authenticated same_project=1", flush=True)
+
+
 def drill(work, net, primary, replica):
     password = secrets.token_hex(24)
     start_pair(net, primary, replica, password)
+    node_drill(work, primary, password)
     exercise(work, primary, "postgres", password, "commit")
     # Isolate the old writer before promotion. No external database is accepted.
     failure = time.monotonic()
@@ -103,6 +170,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="grasp-ha-") as folder:
         work = Path(folder)
         subprocess.run(["go", "test", "-c", "-o", work / "probe", "./cmd/grasp"], check=True)
+        subprocess.run(["go", "build", "-o", work / "grasp", "./cmd/grasp"], check=True)
+        subprocess.run(["go", "build", "-o", work / "runner", "./cmd/server"],
+                       cwd="sandbox-gateway/gateway", check=True)
         docker("network", "create", net)
         try:
             drill(work, net, primary, replica)

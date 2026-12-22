@@ -1,0 +1,92 @@
+"""Shared HTTP probes for isolated Grasp test installations."""
+import base64
+from http.cookiejar import CookieJar
+import json
+import os
+import secrets
+import socket
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
+import uuid
+
+
+SAFE_ENV = {key: os.environ[key] for key in ("PATH", "HOME", "LANG", "LC_ALL", "TZ") if key in os.environ}
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def write_config(work, port, *, shared=None, database=None, master_key=None):
+    data = shared or work / "data"
+    data.mkdir(exist_ok=True)
+    url = f"http://127.0.0.1:{port}"
+    config = work / "config.json"
+    config.write_text(json.dumps({
+        "server": {"port": port, "cluster": database is not None, "deployment_mode": "local-demo", "public_advertise": url},
+        "database": database or {"driver": "sqlite", "path": str(data / "grasp.db")},
+        "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
+        "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
+                    "work_dir": str(data / "sandbox")},
+        "ssh_gateway": {"enabled": False},
+        "storage": {"blobs_root": str(data / "blobs")},
+        "engine": {"profiles_root": str(data / "profiles")},
+        "sandbox_backup": {"local_dir": str(data / "backup")},
+    }))
+    config.chmod(0o600)
+    return config, url
+
+
+def wait_ready(url, process, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"server exited with {process.returncode}")
+        try:
+            with urlopen(url + "/api/health", timeout=1) as response:
+                if response.status == 200 and json.load(response).get("ready") is True:
+                    return
+        except (URLError, OSError, ValueError):
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"server not ready after {timeout}s")
+
+
+def exercise_api(url, setup_code, plugins, switch=None):
+    client = build_opener(HTTPCookieProcessor(CookieJar()))
+
+    def call(path, body=None, expected=(200,)):
+        data = json.dumps(body).encode() if body is not None else None
+        req = Request(url + path, data=data, headers={"Content-Type": "application/json", "Origin": url})
+        try:
+            with client.open(req, timeout=10) as response:
+                if response.status in expected:
+                    return json.load(response)
+                status = response.status
+        except HTTPError as error:
+            status = error.code
+            error.close()
+            if status in expected:
+                return None
+        raise RuntimeError(f"{path} returned {status}, expected {expected}")
+
+    if switch is None:
+        call("/", expected=(404,))
+    call("/api/auth/setup", {"username": "smoke-admin", "password": secrets.token_urlsafe(24),
+                            "setupCode": setup_code, "redirect": "/"}, expected=(201,))
+    call("/api/auth/me")
+    path = "/api/projects"
+    project = {"requestId": str(uuid.uuid4()), "name": "Smoke project", "repos": []}
+    first = call(path, project, (200, 201))
+    if switch:
+        url = switch()
+        call("/api/auth/me")
+    retry = call(path, project, (200, 201))
+    if not first["id"] or retry["id"] != first["id"] or [p["id"] for p in call(path)["projects"]] != [first["id"]]:
+        raise RuntimeError("project retry did not reuse the first receipt")
+    call("/api/artifacts", expected=(200,) if "artifact" in plugins else (404,))
+    call("/api/conversations/references/search", expected=(200, 400) if "reference" in plugins else (404,))
+    print("ok   HTTP setup, authenticated requests, project retry and selected feature routes")

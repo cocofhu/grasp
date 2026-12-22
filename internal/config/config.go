@@ -175,11 +175,8 @@ type StorageConfig struct {
 	MaxFileBytes int64 `yaml:"max_file_bytes"`
 }
 
-// SecurityConfig holds cross-cutting secrets. SecretsKey is the master key used
-// to encrypt at-rest installation credentials — treat it like
-// a fixed salt: set it once and keep it stable, since rotating it makes existing
-// ciphertext undecryptable. Inject via K8s Secret env in production rather than
-// committing it to git.
+// SecurityConfig supplies the installation credential key. Inject it from
+// a secret manager, pin it at boot and rotate offline with rotate-secrets.
 type SecurityConfig struct {
 	// SecretsKey is a base64-encoded 32-byte AES-256 key. Empty disables
 	// credential encryption (secrets cannot be saved).
@@ -261,6 +258,7 @@ func (a AuthConfig) SessionTTLDuration() time.Duration {
 }
 
 type ServerConfig struct {
+	Cluster     bool   `yaml:"cluster"`
 	LinkTLSAddr string `yaml:"link_tls_addr"`
 	LinkTLSDir  string `yaml:"link_tls_dir"`
 	Port        int    `yaml:"port"`
@@ -515,10 +513,20 @@ func parse(path string) (*Config, error) {
 		}
 		c.Sandbox.Runners = runners
 	}
+	if value := env("GRASP_CLUSTER"); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return nil, fmt.Errorf("GRASP_CLUSTER must be a boolean")
+		}
+		c.Server.Cluster = enabled
+	}
 	applyEnvOverrides(c)
 	setDefaults(c)
 	if c.Engine.MaxConcurrentTurns < 0 {
 		return nil, fmt.Errorf("engine.max_concurrent_turns must be nonnegative")
+	}
+	if c.Server.Cluster && (c.Database.Driver == DatabaseDriverSQLite || c.SecretsKey() == "") {
+		return nil, fmt.Errorf("server.cluster requires a network database and an explicit secrets key")
 	}
 	if err := validateDatabase(c.Database); err != nil {
 		return nil, err

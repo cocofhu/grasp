@@ -1,0 +1,22 @@
+# One local Grasp process. Supply the matching Runner pool key separately.
+server:
+  port: 8080
+  deployment_mode: local-demo
+  cluster: false
+database:
+  driver: sqlite
+  path: data/grasp.db
+engine:
+  profiles_root: data/profiles
+  max_concurrent_turns: 2
+storage:
+  blobs_root: data/blobs
+sandbox_backup:
+  local_dir: data/backups
+  keep: 2
+sandbox:
+  default_runner: local
+  runners:
+    - id: local
+      api_key_env: GRASP_RUNNER_SECRET
+  max_sandboxes: 2

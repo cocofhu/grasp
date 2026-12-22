@@ -7,66 +7,20 @@ cookie jar to check installation, project idempotency and actual plugin routes.
 
 import argparse
 from contextlib import closing
-from http.cookiejar import CookieJar
 import json
 import os
 from pathlib import Path
 import secrets
-import socket
 import sqlite3
 import subprocess
 import sys
 import tempfile
-import time
-from urllib.error import HTTPError, URLError
-from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
-import uuid
+
+from backend_probe import SAFE_ENV, exercise_api, free_port, wait_ready, write_config
 
 
 HERE = Path(__file__).resolve().parent
-SAFE_ENV = {key: os.environ[key] for key in ("PATH", "HOME", "LANG", "LC_ALL", "TZ") if key in os.environ}
 BROWSER_ENV = ("PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "XAUTHORITY")
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-def write_config(work, port):
-    data = work / "data"
-    data.mkdir()
-    url = f"http://127.0.0.1:{port}"
-    config = work / "config.json"
-    config.write_text(json.dumps({
-        "server": {"port": port, "deployment_mode": "local-demo", "public_advertise": url},
-        "database": {"driver": "sqlite", "path": str(data / "grasp.db")},
-        "security": {"secrets_key": secrets.token_urlsafe(32)},
-        "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
-                    "work_dir": str(data / "sandbox")},
-        "ssh_gateway": {"enabled": False},
-        "storage": {"blobs_root": str(data / "blobs")},
-        "engine": {"profiles_root": str(data / "profiles")},
-        "sandbox_backup": {"local_dir": str(data / "backup")},
-    }))
-    config.chmod(0o600)
-    return config, url
-
-
-def wait_ready(url, process, timeout):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError(f"server exited with {process.returncode}")
-        try:
-            with urlopen(url + "/api/health", timeout=1) as response:
-                if response.status == 200 and json.load(response).get("ready") is True:
-                    return
-        except (URLError, OSError, ValueError):
-            pass
-        time.sleep(0.1)
-    raise RuntimeError(f"server not ready after {timeout}s")
 
 
 def check_incompatible_database(server, work):
@@ -88,39 +42,6 @@ def check_incompatible_database(server, work):
         rows = db.execute("SELECT * FROM retained").fetchall()
         if tables != [("retained",)] or rows != [(1, "keep this message")]:
             raise RuntimeError("server changed incompatible data")
-
-
-def exercise_api(url, setup_code, plugins):
-    client = build_opener(HTTPCookieProcessor(CookieJar()))
-
-    def call(path, body=None, expected=(200,)):
-        data = json.dumps(body).encode() if body is not None else None
-        req = Request(url + path, data=data, headers={"Content-Type": "application/json", "Origin": url})
-        try:
-            with client.open(req, timeout=10) as response:
-                if response.status in expected:
-                    return json.load(response)
-                status = response.status
-        except HTTPError as error:
-            status = error.code
-            error.close()
-            if status in expected:
-                return None
-        raise RuntimeError(f"{path} returned {status}, expected {expected}")
-
-    call("/", expected=(404,))
-    call("/api/auth/setup", {"username": "smoke-admin", "password": secrets.token_urlsafe(24),
-                            "setupCode": setup_code, "redirect": "/"}, expected=(201,))
-    call("/api/auth/me")
-    path = "/api/projects"
-    project = {"requestId": str(uuid.uuid4()), "name": "Smoke project", "repos": []}
-    first = call(path, project, (200, 201))
-    retry = call(path, project, (200, 201))
-    if not first["id"] or retry["id"] != first["id"] or [p["id"] for p in call(path)["projects"]] != [first["id"]]:
-        raise RuntimeError("project retry did not reuse the first receipt")
-    call("/api/artifacts", expected=(200,) if "artifact" in plugins else (404,))
-    call("/api/conversations/references/search", expected=(200, 400) if "reference" in plugins else (404,))
-    print("ok   HTTP setup, authenticated requests, project retry, feature routes and no web shell")
 
 
 def main():

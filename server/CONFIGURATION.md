@@ -15,6 +15,7 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_LINK_TLS_DIR` | `server.link_tls_dir` | string | `Not set` | Public | Directory with tls.crt and tls.key for the machine link listener. |
 | `GRASP_PORT` | `server.port` | integer | `8080` | Public | HTTP listen port |
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
+| `GRASP_CLUSTER` | `server.cluster` | boolean | `false` | Public | Require a network database, explicit secrets key and pinned tenant on all cluster replicas. |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
 | `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
 | `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy |

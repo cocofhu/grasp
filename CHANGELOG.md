@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 增加 `grasp init`、`GRASP_CLUSTER` 和单机、集群部署样例。集群模式须使用网络数据库并固定同一租户及凭据主密钥。
+
 - HTTP 插件由编译期生成的挂载表统一注册。扩展开发使用 `kernel/registry`，删除运行时认领路由的接口。
 
 - 凭据主密钥固定到进程启动时。停写后可用 `grasp rotate-secrets` 原子轮换凭据并记录审计。

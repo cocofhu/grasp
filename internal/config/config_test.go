@@ -435,3 +435,46 @@ func TestTenantTurnLimit(t *testing.T) {
 		t.Fatalf("turn limit %v", err)
 	}
 }
+
+func TestClusterRequiresNetworkDatabaseAndSharedKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "server.yaml")
+	t.Setenv("GRASP_CLUSTER", "invalid")
+	if _, err := parse(path); err == nil {
+		t.Fatal("invalid flag accepted")
+	}
+	t.Setenv("GRASP_CLUSTER", "true")
+	t.Setenv("GRASP_DB_DRIVER", "sqlite")
+	t.Setenv("GRASP_SECRETS_KEY", "")
+	if _, err := parse(path); err == nil {
+		t.Fatal("cluster used sqlite")
+	}
+	t.Setenv("GRASP_DB_DRIVER", "postgres")
+	t.Setenv("GRASP_DB_DSN", "postgres://localhost/grasp")
+	if _, err := parse(path); err == nil {
+		t.Fatal("cluster used an implicit key")
+	}
+	t.Setenv("GRASP_SECRETS_KEY", "configured")
+	if c, err := parse(path); err != nil || !c.Server.Cluster {
+		t.Fatalf("cluster: %v", err)
+	}
+}
+
+func TestDeploymentExamples(t *testing.T) {
+	for _, env := range []string{"GRASP_DB_DRIVER", "GRASP_CLUSTER", "GRASP_SECRETS_KEY", "GRASP_DB_DSN", "GRASP_TENANT_ID", "GRASP_DB_MAX_OPEN_CONNS", "GRASP_MAX_CONCURRENT_TURNS", "GRASP_DEPLOYMENT_MODE", "GRASP_SANDBOX_RUNNERS", "GRASP_SANDBOX_DEFAULT_RUNNER"} {
+		t.Setenv(env, "")
+	}
+	example := func(name string) string { return filepath.Join("..", "..", "deploy", name+".yaml") }
+	single, err := parse(example("single"))
+	if err != nil || single.Server.Cluster || single.Database.Driver != DatabaseDriverSQLite || single.Engine.MaxConcurrentTurns != 2 {
+		t.Fatalf("single example: %v", err)
+	}
+	if _, err := parse(example("cluster")); err == nil {
+		t.Fatal("cluster boot without secrets")
+	}
+	t.Setenv("GRASP_DB_DSN", "postgres://localhost/grasp")
+	t.Setenv("GRASP_SECRETS_KEY", "injected")
+	multi, err := parse(example("cluster"))
+	if err != nil || !multi.Server.Cluster || multi.Database.Driver != DatabaseDriverPostgres || multi.Database.MaxOpenConns != 12 || multi.Engine.MaxConcurrentTurns != 8 {
+		t.Fatalf("cluster example: %v", err)
+	}
+}

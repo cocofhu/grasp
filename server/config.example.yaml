@@ -1,4 +1,4 @@
-# Grasp 配置示例。完整配置项、默认值与沙箱/gateway 的区别见 ../CONFIGURATION.md。
+# Grasp 配置示例。完整配置项、默认值与沙箱/gateway 的区别见 CONFIGURATION.md。
 #
 # 上线形态:deploy 阶段由 CI 从部署者选择的配置源获取此 YAML，写入 ConfigMap，
 # 以只读卷挂到 CONFIG_PATH;进程读取它。**不要把真实配置提交进 git / 打进镜像**。
@@ -15,6 +15,8 @@
 
 server:
   port: 8080
+  # 多节点示例见 deploy/cluster.yaml。
+  cluster: false
   # Behind a reverse proxy, list the actual source IPs or CIDRs that forward client IPs.
   # Use [] to disable forwarded client IP headers.
   trusted_proxies: ["127.0.0.1", "::1"]
@@ -43,12 +45,15 @@ preview:
 
 database:
   driver: sqlite
+  max_open_conns: 20
   # SQLite 路径(":memory:" 用于测试)。容器内通常用 /data/grasp.db(挂持久卷)。
   path: "grasp.db"
   # SQLite 时不设 DSN。使用网络数据库时将 driver 设为 postgres 或 mysql，
   # 并通过 GRASP_DB_DSN 注入连接串。此时不使用 SQLite 路径。
 
 engine:
+  # 首次启动时固定租户所有副本合计的并发回合数，0 表示不限制。
+  max_concurrent_turns: 0
   profiles_root: "data/profiles"
 
 sandbox:
