@@ -191,7 +191,7 @@ func TestJournalRestoresMissingBeginBeforeAcknowledgingBody(t *testing.T) {
 		err := db.Callback().Create().Before("gorm:create").Register("fail-initial-frames", func(tx *gorm.DB) {
 			if _, ok := tx.Statement.Dest.(*turnqueueschema.ChatStreamFrame); ok && remaining > 0 {
 				remaining--
-				tx.AddError(errors.New("retryable frame failure"))
+				_ = tx.AddError(errors.New("retryable frame failure"))
 			}
 		})
 		if err != nil {
@@ -224,5 +224,80 @@ func TestJournalRestoresMissingBeginBeforeAcknowledgingBody(t *testing.T) {
 			begin.Payload["revision"] != local.Revision || next.Seq != 1 || string(next.Data) != string(body) {
 			t.Fatalf("wrong peer replay: %+v %+v", begin, next)
 		}
+	}
+}
+
+// A failed compaction must leave the old replay readable and its cursor
+// reusable, even if the database already accepted the cursor update.
+func TestJournalCompactionRollsBackCursor(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	owner := NewPendingStore(db).Fenced()
+	const key = "compact"
+	if err := owner.Save(key, executionHead("writer")); err != nil {
+		t.Fatal(err)
+	}
+	writer := NewStream(8)
+	writer.Bind(owner, key)
+	writer.Session(EventTurnBegin, nil, KeepBegin)
+	if err := owner.Save(key, nil); err != nil {
+		t.Fatal(err)
+	}
+	fail := errors.New("cannot compact")
+	deny := true
+	if err := db.Callback().Delete().Before("gorm:delete").Register("fail-compaction", func(tx *gorm.DB) {
+		if deny {
+			_ = tx.AddError(fail)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.journal.append(t.Context(), &Event{Event: EventTurnDone}, KeepEnd); !errors.Is(err, fail) {
+		t.Fatalf("unexpected terminal write: %v", err)
+	}
+	peer := NewStream(8)
+	peer.Bind(NewPendingStore(db).Fenced(), key)
+	if err := peer.CatchUp(t.Context()); err != nil || peer.LastSeq() != 0 {
+		t.Fatalf("lost replay after failed compaction: %d %v", peer.LastSeq(), err)
+	}
+	deny = false
+	writer.Session(EventTurnDone, nil, KeepEnd)
+	if err := peer.CatchUp(t.Context()); err != nil || peer.LastSeq() != 1 {
+		t.Fatalf("cursor gap after retry: %d %v", peer.LastSeq(), err)
+	}
+}
+
+func TestJournalRejectsUnverifiableReceipt(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	owner := NewPendingStore(db).Fenced()
+	const key = "unverified"
+	head := executionHead("writer")
+	if err := owner.Save(key, head); err != nil {
+		t.Fatal(err)
+	}
+	writer := NewStream(8)
+	writer.Bind(owner, key)
+	writer.Session(EventTurnBegin, nil, KeepBegin)
+	chunk := Event{Type: FrameAcp, Data: json.RawMessage(`{"text":"first"}`), Position: 1}
+	if err := writer.journal.append(t.Context(), &chunk, KeepAppend); err != nil {
+		t.Fatal(err)
+	}
+	writer.journal.uncertain = &chunk
+	if err := db.Model(&turnqueueschema.ChatStreamFrame{}).Where("session_id = ? AND cursor = ?", key, chunk.Seq+1).
+		UpdateColumn("body", []byte("corrupt")).Error; err != nil {
+		t.Fatal(err)
+	}
+	if writer.PublishAcp(chunk.Data, chunk.Position) || writer.LastSeq() != 0 {
+		t.Fatal("acknowledged an unreadable receipt")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if ok, err := writer.MatchesActivation(ctx, head[0]); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("matched an unreadable activation: %v %v", ok, err)
+	}
+	if err := execution(db, key).UpdateColumn("expires_at", 0).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.journal.append(t.Context(), &Event{Position: 2}, KeepAppend); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("expired writer advanced the cursor: %v", err)
 	}
 }

@@ -257,28 +257,36 @@ func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(co
 	return nil
 }
 
-// Enqueue admits a turn after the previous queue has recovered.
-func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
-	_, unlock := r.lockSession(id)
-	defer unlock()
+// Check the durable receipt before ingesting any attachments.
+func (r *Runtime[C]) replayAdmission(id string, turn *Turn) (bool, error) {
 	if key, _ := turn.ReceiptKey(); key != "" {
 		if turn.RequestDigest == "" {
 			payload := *turn
 			payload.ID = ""
 			digest, err := ContentDigest(payload)
 			if err != nil {
-				return 0, err
+				return false, err
 			}
 			turn.RequestDigest = digest
 		}
 		original, err := r.pending.Receipt(context.Background(), id, key, turn.RequestDigest)
 		if err != nil {
-			return 0, err
+			return false, err
 		}
 		if original != "" {
 			turn.ID, turn.ReceiptReplay = original, true
-			return 0, nil
+			return true, nil
 		}
+	}
+	return false, nil
+}
+
+// Enqueue admits a turn after the previous queue has recovered.
+func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	if replay, err := r.replayAdmission(id, turn); replay || err != nil {
+		return 0, err
 	}
 	if r.recoveryPendingLocked(id) {
 		return 0, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)

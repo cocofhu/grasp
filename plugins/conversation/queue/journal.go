@@ -88,6 +88,34 @@ func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (
 	return row, nil
 }
 
+// Advance the cursor and replace any compacted range in one transaction.
+func (j *journal) writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev *Event, keep Keep) error {
+	body, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	// Check time in a new statement after taking the row lock. MySQL
+	// evaluates CURRENT_TIMESTAMP before waiting for a conflicting writer.
+	write := execution(tx, j.key)
+	if keep != KeepEnd {
+		write = write.Where("expires_at > " + clockMillis(tx))
+	}
+	changed := write.UpdateColumn("cursor", row.Cursor+1)
+	if changed.Error != nil {
+		return changed.Error
+	}
+	if changed.RowsAffected != 1 {
+		return ErrQueueReplaced
+	}
+	if keep == KeepBegin || keep == KeepEnd {
+		if err := tx.Where("session_id = ?", j.key).Delete(&turnqueueschema.ChatStreamFrame{}).Error; err != nil {
+			return err
+		}
+	}
+	ev.Seq = int(row.Cursor)
+	return tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: j.key, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
+}
+
 func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 	token := j.store.owner.Load()
 	if keep == KeepEnd {
@@ -106,30 +134,7 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 		if found, err := j.committed(tx, ev); err != nil || found {
 			return err
 		}
-		body, err := json.Marshal(ev)
-		if err != nil {
-			return err
-		}
-		// Check time in a new statement after taking the row lock. MySQL
-		// evaluates CURRENT_TIMESTAMP before waiting for a conflicting writer.
-		write := execution(tx, j.key)
-		if keep != KeepEnd {
-			write = write.Where("expires_at > " + clockMillis(tx))
-		}
-		changed := write.UpdateColumn("cursor", row.Cursor+1)
-		if changed.Error != nil {
-			return changed.Error
-		}
-		if changed.RowsAffected != 1 {
-			return ErrQueueReplaced
-		}
-		if keep == KeepBegin || keep == KeepEnd {
-			if err := tx.Where("session_id = ?", j.key).Delete(&turnqueueschema.ChatStreamFrame{}).Error; err != nil {
-				return err
-			}
-		}
-		ev.Seq = int(row.Cursor)
-		err = tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: j.key, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
+		err = j.writeFrame(tx, row, ev, keep)
 		staged = err == nil
 		return err
 	})

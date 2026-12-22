@@ -17,9 +17,7 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
@@ -93,56 +91,17 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	if err != nil {
 		return nil, err
 	}
-	agentName := strings.TrimSpace(in.AgentName)
-	agent, ok := s.agents.Get(agentName)
-	if !ok {
-		return nil, apperr.NewAgentNotFound(agentName)
-	}
-	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
-		return nil, conversationErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
-			map[string]any{"agent": agentName}, agentName)
-	}
-	row, err := s.openingSession(user, in, agent, loc.SpaceRepos)
+	row, err := s.openingSession(user, in)
 	if err != nil {
 		return nil, err
 	}
 	if first == nil {
-		if loc.WorkspaceKind == models.WorkspaceIsolated {
-			return nil, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
-		}
-		if len(in.WorkspaceMode) == 0 {
-			in.WorkspaceMode = models.WorkspaceInherit
-		}
-		switch in.WorkspaceMode {
-		case models.WorkspaceInherit:
-		case models.WorkspaceIsolate:
-			if in.RequestID == "" {
-				return nil, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "workspace copy requires a request ID")
-			}
-			copyID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
-			// The display title may include a timestamp. A retry must reproduce
-			// the exact snapshot reservation even across a server restart.
-			name := strings.TrimSpace(in.Title)
-			if name == "" {
-				name = agent.Name
-			}
-			space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{RequestID: copyID, Name: truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest})
-			if err != nil {
-				return nil, err
-			}
-			if !space.Ready {
-				return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
-			}
-			in.SpaceID = space.ID
-			loc, err = s.resolveSessionLocation(ctx, user, in)
-			if err != nil {
-				return nil, err
-			}
-			row.Repos = loc.SpaceRepos
-		default:
-			return nil, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "unknown workspace mode")
+		loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
+		if err != nil {
+			return nil, err
 		}
 	}
+	row.Repos = loc.SpaceRepos
 	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
 	row.CreateDigest = digest
 	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
@@ -187,6 +146,41 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	return row, nil
 }
 
+// Manual chats may only select the task default. Handoffs have already
+// resolved their source or reserved their own copy before reaching this point.
+func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
+	if loc.WorkspaceKind == models.WorkspaceIsolated {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
+	}
+	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == models.WorkspaceInherit {
+		return loc, nil
+	}
+	if in.WorkspaceMode != models.WorkspaceIsolate {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "unknown workspace mode")
+	}
+	if in.RequestID == "" {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "workspace copy requires a request ID")
+	}
+	// Display titles may contain a timestamp. A retry must reproduce the
+	// exact reservation, even across a server restart.
+	name := strings.TrimSpace(in.Title)
+	if name == "" {
+		name = strings.TrimSpace(in.AgentName)
+	}
+	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
+		RequestID: uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String(),
+		Name:      truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
+	})
+	if err != nil {
+		return projectapi.Location{}, err
+	}
+	if !space.Ready {
+		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
+	}
+	in.SpaceID = space.ID
+	return s.resolveSessionLocation(ctx, user, in)
+}
+
 func starting(status models.SandboxStatus) bool {
 	return status == models.SandboxStatusCreating || status == models.SandboxStatusPulling
 }
@@ -197,8 +191,16 @@ func (s *Service) syncStartup(row *conversationapi.Session) {
 	}
 }
 
-func (s *Service) openingSession(user string, in conversationopsapi.CreateInput, agent agentapi.Agent, snaps []reporef.SessionRepo) (*conversationapi.Session, error) {
+func (s *Service) openingSession(user string, in conversationopsapi.CreateInput) (*conversationapi.Session, error) {
 	agentName := strings.TrimSpace(in.AgentName)
+	agent, ok := s.agents.Get(agentName)
+	if !ok {
+		return nil, apperr.NewAgentNotFound(agentName)
+	}
+	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
+		return nil, conversationErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
+			map[string]any{"agent": agentName}, agentName)
+	}
 	route, err := s.selection.Initial(agent, selection.Route{
 		ConfigurationID: in.InitialConfigurationID, ModelID: in.InitialModelID,
 		ReasoningEffort: in.ReasoningEffort, ServiceTier: in.ServiceTier,
@@ -210,7 +212,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput,
 	now := time.Now()
 	return &conversationapi.Session{
 		ID: conversationwire.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
-		Repos: snaps, InitialModelID: route.ModelID, Status: models.ConversationStatusStarting, LastActiveAt: &now,
+		InitialModelID: route.ModelID, Status: models.ConversationStatusStarting, LastActiveAt: &now,
 		InitialConfigurationID: route.ConfigurationID, CurrentConfigurationID: route.ConfigurationID, AppliedConfigurationID: route.ConfigurationID,
 		CurrentModelID: route.ModelID, AppliedModelID: route.ModelID,
 		CurrentReasoningEffort: route.ReasoningEffort, AppliedReasoningEffort: route.ReasoningEffort,

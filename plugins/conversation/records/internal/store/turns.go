@@ -169,6 +169,38 @@ func (s *Records) RecordConversationPromptFailure(turnID, message string) {
 	s.connection().Model(&conversationschema.ConversationMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.ConversationMessageStatusFailed, "error": message})
 }
 
+// settleReply runs under the session and claim locks. The boolean reports
+// a previously settled turn so retries also skip session and usage updates.
+func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, failed bool) (bool, error) {
+	var tools conversationschema.ConversationMessage
+	err := tx.Select("id", "turn_id", "context_id", "status", "questions", "forms", "files").
+		Where("session_id = ? AND id = ?", reply.SessionID, reply.ID).Take(&tools).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, err
+	}
+	if tools.ID != "" {
+		if tools.TurnID != reply.TurnID || tools.ContextID != reply.ContextID {
+			return false, errors.New("reply belongs to another turn")
+		}
+		if tools.Status != models.ConversationMessageStatusUnset {
+			return true, nil
+		}
+		// A steer might already have pinned a later message. Publish the
+		// completed reply at a new sequence, preserving the stable ID and
+		// every tool write committed under the session lock.
+		reply.Questions, reply.Forms, reply.Files = tools.Questions, tools.Forms, tools.Files
+		if err := tx.Where("session_id = ? AND id = ?", reply.SessionID, reply.ID).Delete(&tools).Error; err != nil {
+			return false, err
+		}
+	}
+	if tools.ID != "" || reply.Content != "" || len(reply.Events) > 0 || failed || len(reply.Files) > 0 {
+		if err := tx.Create(&reply).Error; err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
 // SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
 func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
@@ -193,31 +225,8 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		if err := s.checkTurn(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
 		}
-		var tools conversationschema.ConversationMessage
-		err := tx.Select("id", "turn_id", "context_id", "status", "questions", "forms", "files").
-			Where("session_id = ? AND id = ?", sessionID, reply.ID).Take(&tools).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
 			return err
-		}
-		if tools.ID != "" {
-			if tools.TurnID != turnID || tools.ContextID != out.ContextID {
-				return errors.New("reply belongs to another turn")
-			}
-			if tools.Status != models.ConversationMessageStatusUnset {
-				return nil
-			}
-			// A steer might already have pinned a later message. Publish the
-			// completed reply at a new sequence, preserving the stable ID and
-			// every tool write committed under the session lock.
-			reply.Questions, reply.Forms, reply.Files = tools.Questions, tools.Forms, tools.Files
-			if err := tx.Where("session_id = ? AND id = ?", sessionID, reply.ID).Delete(&tools).Error; err != nil {
-				return err
-			}
-		}
-		if tools.ID != "" || out.Text != "" || len(out.Events) > 0 || out.Failed || len(reply.Files) > 0 {
-			if err := tx.Create(&reply).Error; err != nil {
-				return err
-			}
 		}
 		if out.Status != models.ConversationMessageStatusOK {
 			if err := tx.Model(&conversationschema.ConversationMessage{}).Where("id = ?", turnID).Update("status", out.Status).Error; err != nil {

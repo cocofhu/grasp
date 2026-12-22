@@ -274,32 +274,42 @@ func TestResumeRetriesWithSameOperation(t *testing.T) {
 	t.Run("middle insert failed", func(t *testing.T) { checkRetryOutput(t, true, 2) })
 }
 
-func checkRetryOutput(t *testing.T, partial bool, failAt int) {
-	s, row, g := savedGuestOperation(t, nil, "")
-	copies := 1
+func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
+	t.Helper()
 	attempts := 0
 	if failAt != 0 {
-		if failAt == 2 {
-			copies = 3
-		}
-		if err := s.db.Callback().Create().Before("gorm:create").Register("test:drop_chunk", func(tx *gorm.DB) {
+		err := db.Callback().Create().Before("gorm:create").Register("test:drop_chunk", func(tx *gorm.DB) {
 			frame, ok := tx.Statement.Dest.(*turnqueueschema.ChatStreamFrame)
-			if ok && failAt == -1 && frame.Kind == int(turnqueue.KeepBegin) {
+			if !ok {
+				return
+			}
+			if failAt == -1 && frame.Kind == int(turnqueue.KeepBegin) {
 				attempts++
 				if attempts == 1 {
 					_ = tx.AddError(errors.New("transient begin failure"))
 				}
 			}
-			if ok && failAt > 0 && bytes.Contains(frame.Body, []byte("recovered")) {
+			if failAt > 0 && bytes.Contains(frame.Body, []byte("recovered")) {
 				attempts++
 				if attempts == failAt {
 					_ = tx.AddError(errors.New("transient insert failure"))
 				}
 			}
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	return func() int { return attempts }
+}
+
+func checkRetryOutput(t *testing.T, partial bool, failAt int) {
+	s, row, g := savedGuestOperation(t, nil, "")
+	copies := 1
+	if failAt == 2 {
+		copies = 3
+	}
+	frameAttempts := failRetryFrame(t, s.db, failAt)
 	guest := &retryGuest{recoveringGuest: g, partial: partial, copies: copies}
 	s.env = guest
 	release := sync.OnceFunc(func() { close(g.proceed) })
@@ -339,7 +349,7 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 			count += bytes.Count(ev.Data, []byte("recovered"))
 		}
 	}
-	if count != copies || failAt != 0 && attempts != copies+1 {
+	if attempts := frameAttempts(); count != copies || failAt != 0 && attempts != copies+1 {
 		t.Fatalf("peer saw %d copies of replay in %d attempts", count, attempts)
 	}
 	release()

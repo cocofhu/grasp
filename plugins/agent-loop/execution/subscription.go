@@ -155,31 +155,36 @@ func settingsChanged(a, b *conversationapi.Session) bool {
 		a.CurrentServiceTier != b.CurrentServiceTier)
 }
 
+// A delivery on a different node can change the history of a locally
+// running turn without triggering any local queue callback.
+func (o *QueueObserver) notifyLiveHistory(ctx context.Context, w *queueWatch) {
+	if o.ReadVersion == nil {
+		return
+	}
+	version, err := o.ReadVersion(ctx, o.id)
+	if err != nil || version == nil {
+		return
+	}
+	o.mu.Lock()
+	changed := historyChanged(w.version, version)
+	if changed {
+		w.version = version
+	}
+	o.mu.Unlock()
+	if changed {
+		state := o.queue.Snapshot().QueueState()
+		state["historyChanged"] = true
+		o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
+	}
+}
+
 // Watch for the full subscription lifetime, including gaps between peer
 // turns. A local worker already publishes every queue transition itself.
 func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
 	for range o.store.Poll(ctx, o.id) {
 		before := o.queue.Snapshot()
 		if before.Busy {
-			// A delivery may commit at a different node while our local
-			// turn is active. Notify viewers even without a local callback.
-			if o.ReadVersion != nil {
-				version, err := o.ReadVersion(ctx, o.id)
-				if err != nil || version == nil {
-					continue
-				}
-				o.mu.Lock()
-				changed := historyChanged(w.version, version)
-				if changed {
-					w.version = version
-				}
-				o.mu.Unlock()
-				if changed {
-					state := o.queue.Snapshot().QueueState()
-					state["historyChanged"] = true
-					o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
-				}
-			}
+			o.notifyLiveHistory(ctx, w)
 			continue
 		}
 		o.catchupMu.Lock()
