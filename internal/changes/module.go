@@ -39,3 +39,6 @@ func (m *Module) Bind(sb worktree.Snapshots) api.Capture {
 	}
 	return app.Bind(m.service, sb)
 }
+
+// Close waits for background work to release its resources.
+func (m *Module) Close(ctx context.Context) error { return m.cleanup.Close(ctx) }

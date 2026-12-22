@@ -29,7 +29,7 @@ web: true
 
 服务端插件实现 `internal/plugin` 的 `Plugin`：`Name()` 与目录名和清单条目一致，`Register(*plugin.Host)` 登记插件的贡献。`gen-plugins` 按清单顺序生成插件列表，组合根用 `plugin.Load` 装配一个 `Host`，在开始接收请求前调用 `Start`，停机时按相反顺序调用 `Stop`。
 
-插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 与 `Host.OnStop` 登记。
+插件通过扩展点在定义包中声明的 `plugin.Slot` 提供实现，例如 `@ 引用` 用 `refapi.Implementation.Provide(host, factory)`。槽按 Go 值区分而非字符串键，插件、扩展点和组合根都导入同一个定义包，依赖关系对静态检查可见。同一个槽只允许一个插件提供，重复提供时启动失败。需要随服务启停的工作通过 `Host.OnStart` 登记，启动函数返回本次获取资源的释放函数。失败时按相反顺序回收已获取的资源。
 
 组合根为每种贡献只构造一个实例。`@ 引用` 的五类来源都只读核心能力槽，组合根用 `refapi.Bind` 构造一次，再注入会话和会话历史。测试用 `plugintest.UseReferences` 按同样方式装配：Conversation 服务提供 GitHub 能力和会话摘要，会话历史服务提供被引用会话的读取，没有传入的部分以不可用的替身代替。
 

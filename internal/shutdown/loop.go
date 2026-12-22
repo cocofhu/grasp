@@ -3,39 +3,54 @@ package shutdown
 import (
 	"context"
 	"sync"
+
+	"github.com/cocofhu/grasp/kernel/scope"
 )
 
-// Loop owns a background task whose shutdown boundary is cancellation.
+// Loop owns one background activity. A cancellation request does not free its
+// slot while the previous activity is still handling its last operation.
 type Loop struct {
 	mu     sync.Mutex
-	cancel context.CancelFunc
+	active *scope.Scope
 }
 
-// Start runs a single instance of the task within the component's context.
 func (l *Loop) Start(parent context.Context, run func(context.Context)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.cancel != nil {
+	if l.active != nil {
 		return
 	}
-	ctx, cancel := context.WithCancel(parent)
-	l.cancel = cancel
-	go func() {
+	active := scope.New(parent)
+	if active.Go(func(ctx context.Context) {
 		defer func() {
-			cancel()
+			active.Cancel()
 			l.mu.Lock()
-			l.cancel = nil
+			l.active = nil
 			l.mu.Unlock()
 		}()
 		run(ctx)
-	}()
+	}) {
+		l.active = active
+	}
+}
+
+func (l *Loop) current() *scope.Scope {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.active
 }
 
 // Stop requests cancellation without waiting for the current operation.
 func (l *Loop) Stop() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.cancel != nil {
-		l.cancel()
+	if active := l.current(); active != nil {
+		active.Cancel()
 	}
+}
+
+// Close cancels work and waits for it to leave the resources it uses.
+func (l *Loop) Close(ctx context.Context) error {
+	if active := l.current(); active != nil {
+		return active.Close(ctx)
+	}
+	return nil
 }

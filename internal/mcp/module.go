@@ -39,6 +39,7 @@ func newToolRegistry(host *Host) *toolapi.Registry {
 		UploadFileArtifact: bindNamedTool(host.runFileTool, "upload_file_artifact"),
 		SendArtifact:       bindNamedTool(host.runFileTool, "send_artifact"),
 	}))
+	registry.Freeze()
 	return registry
 }
 

@@ -45,7 +45,10 @@
     "internal/sshkey",
     "internal/textutil",
     "internal/version",
-    "internal/worktree"
+    "internal/worktree",
+    "kernel/lifecycle",
+    "kernel/registry",
+    "kernel/scope"
   ],
   "tables": [],
   "deps": []

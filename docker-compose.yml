@@ -47,6 +47,7 @@ services:
       - ./go.mod:/app/go.mod:ro
       - ./go.sum:/app/go.sum:ro
       - ./cmd:/app/cmd:ro
+      - ./kernel:/app/kernel:ro
       - ./internal:/app/internal:ro
       - ./sandbox-gateway/link:/app/sandbox-gateway/link:ro
       - ./plugins:/app/plugins:ro

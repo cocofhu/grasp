@@ -11,6 +11,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 // Plugin is one compiled-in feature.
@@ -23,12 +25,14 @@ type Plugin interface {
 
 // Host collects the contributions of the selected plugins.
 type Host struct {
-	values  map[any]any
-	owners  map[any]string
-	current string
-	starts  []func(context.Context) error
-	stops   []func(context.Context) error
-	routes  []Route
+	values     map[any]any
+	owners     map[any]string
+	current    string
+	steps      []lifecycle.Step
+	release    lifecycle.Stop
+	frozen     bool
+	registered map[string]bool
+	routes     []Route
 }
 
 // NewHost returns an empty host. The composition root provides the core
@@ -48,7 +52,13 @@ func Load(plugins ...Plugin) (*Host, error) {
 
 // Load registers plugins in order. Names must be unique.
 func (h *Host) Load(plugins ...Plugin) error {
-	seen := make(map[string]bool)
+	if h.frozen || h.current != "" {
+		return errors.New("plugin registrations are closed")
+	}
+	if h.registered == nil {
+		h.registered = make(map[string]bool, len(plugins))
+	}
+	seen := h.registered
 	defer func() { h.current = "" }()
 	for _, p := range plugins {
 		name := p.Name()
@@ -58,35 +68,38 @@ func (h *Host) Load(plugins ...Plugin) error {
 		seen[name] = true
 		h.current = name
 		if err := p.Register(h); err != nil {
+			h.frozen = true
 			return fmt.Errorf("register plugin %s: %w", name, err)
 		}
 	}
 	return nil
 }
 
-// OnStart runs fn when the composition root starts the plugins.
-func (h *Host) OnStart(fn func(context.Context) error) { h.starts = append(h.starts, fn) }
-
-// OnStop runs fn, in reverse registration order, when the composition root stops the plugins.
-func (h *Host) OnStop(fn func(context.Context) error) { h.stops = append(h.stops, fn) }
-
-// Start runs the start hooks in registration order and stops at the first error.
-func (h *Host) Start(ctx context.Context) error {
-	for _, start := range h.starts {
-		if err := start(ctx); err != nil {
-			return err
-		}
+// OnStart pairs an acquisition with the release returned by that acquisition.
+func (h *Host) OnStart(start func(context.Context) (lifecycle.Stop, error)) {
+	if h.current == "" || h.frozen {
+		panic("lifecycle registration outside plugin assembly")
 	}
-	return nil
+	h.steps = append(h.steps, lifecycle.Step{Name: h.current, Start: start})
 }
 
-// Stop runs every stop hook in reverse order and joins their errors.
-func (h *Host) Stop(ctx context.Context) error {
-	var errs []error
-	for i := len(h.stops) - 1; i >= 0; i-- {
-		errs = append(errs, h.stops[i](ctx))
+// Start freezes contributions before any background work can observe them.
+func (h *Host) Start(ctx context.Context) error {
+	if h.frozen {
+		return errors.New("plugin host already started")
 	}
-	return errors.Join(errs...)
+	h.frozen = true
+	release, err := lifecycle.Start(ctx, h.steps...)
+	h.release = release
+	return err
+}
+
+// Stop only releases resources acquired by a successful Start.
+func (h *Host) Stop(ctx context.Context) error {
+	if h.release == nil {
+		return nil
+	}
+	return h.release(ctx)
 }
 
 // Slot is a single value of type T on the host. A plugin fills a slot that an
@@ -99,6 +112,9 @@ func NewSlot[T any](name string) *Slot[T] { return &Slot[T]{name: name} }
 
 // Provide stores value for the slot. A second provider is an error.
 func (s *Slot[T]) Provide(h *Host, value T) error {
+	if h.frozen {
+		return errors.New("plugin registrations are closed")
+	}
 	if owner, ok := h.owners[s]; ok {
 		if owner == "" {
 			owner = "the core"

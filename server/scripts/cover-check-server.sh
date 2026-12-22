@@ -9,6 +9,7 @@ MIN="${1:-90}"
 cd "$ROOT"
 COVER="$(mktemp)"; trap 'rm -f "$COVER"' EXIT
 PKGS=(
+  ./kernel/...
   ./internal/identity/httpapi
   ./internal/identity/internal/authcore
   ./internal/agentcapabilities

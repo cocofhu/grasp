@@ -25,7 +25,7 @@ func TestPackageImportNames(t *testing.T) {
 	pkgs, err := packages.Load(&packages.Config{
 		Dir: root, Tests: true,
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps,
-	}, append([]string{"./internal/...", "./cmd/..."}, plugins...)...)
+	}, append([]string{"./internal/...", "./cmd/...", "./kernel/..."}, plugins...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

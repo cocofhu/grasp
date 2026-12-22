@@ -69,7 +69,7 @@ func TestArchitecture(t *testing.T) {
 	if err := readJSON(fsys, "internal/archguard/allowlist.json", &allowlist); err != nil {
 		t.Fatal(err)
 	}
-	findings := inspect(t, root, m, registeredTables(), "./internal/...", "./cmd/...")
+	findings := inspect(t, root, m, registeredTables(), "./internal/...", "./cmd/...", "./kernel/...")
 	violations, counts := applyAllowlist(findings, allowlist)
 	if report := os.Getenv("ARCHGUARD_REPORT"); report != "" {
 		if err := appendReport(report, counts); err != nil {

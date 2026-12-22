@@ -31,6 +31,7 @@ import (
 	"github.com/cocofhu/grasp/internal/router"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 const (
@@ -114,8 +115,9 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) {
 	h.SSHGateway = sshGatewayInfo
 	h.Start()
 	r := router.New(h, config.GetConfig)
-	if err := project.plugins.Start(context.Background()); err != nil {
-		log.Fatal().Err(err).Msg("start feature plugins")
+	stopBackground, err := startBackground(sweeperCtx, core, project)
+	if err != nil {
+		log.Fatal().Err(err).Msg("start background services")
 	}
 	var public http.Handler = r
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
@@ -143,11 +145,16 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) {
 	// client makes the in-flight turn fail and discard its sandbox, while the
 	// next process recovers session receipts and resumes pending turns.
 	stopSweeper()
-	conversationRecovery.Stop()
 	project.sessions.StopQueueEdits()
 	core.loginManager.Stop()
-	core.changes.Stop()
-	project.sweeper.Stop()
+	drain, cancelDrain := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
+	if err := conversationRecovery.Close(drain); err != nil {
+		log.Warn().Err(err).Msg("drain conversation recovery")
+	}
+	if err := stopBackground(drain); err != nil {
+		log.Warn().Err(err).Msg("drain background services")
+	}
+	cancelDrain()
 	project.browser.Stop()
 	if sshGateway != nil {
 		// IDEs reconnect on their own once the next process is up.
@@ -288,4 +295,28 @@ func logSandboxGatewayEnvironment(parent context.Context, gw *gateway.GatewayCli
 	sort.Strings(profiles)
 	log.Info().Str("driver", info.Driver).Str("default_image", info.DefaultImage).
 		Strs("profiles", profiles).Msg("sandbox gateway environment")
+}
+
+// startBackground starts only the services selected for this process.
+// Acquisition and cleanup share one entry so they cannot drift apart.
+func startBackground(ctx context.Context, core *installationServices, project *projectServices) (lifecycle.Stop, error) {
+	steps := []lifecycle.Step{
+		{Name: "features", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			if err := project.plugins.Start(ctx); err != nil {
+				return nil, err
+			}
+			return project.plugins.Stop, nil
+		}},
+		{Name: "sandbox", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			project.sweeper.Start(ctx)
+			return project.sweeper.Close, nil
+		}},
+	}
+	if core.changes != nil {
+		steps = append(steps, lifecycle.Step{Name: "workspace-changes", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			core.changes.Start(ctx)
+			return core.changes.Close, nil
+		}})
+	}
+	return lifecycle.Start(ctx, steps...)
 }

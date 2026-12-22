@@ -84,7 +84,7 @@ func inventory(fsys fs.FS) ([]sourceFile, error) {
 		}
 		if entry.IsDir() {
 			if filename == "." || strings.HasPrefix(filename, "internal/") || strings.HasPrefix(filename, "cmd/") ||
-				filename == "internal" || filename == "cmd" {
+				filename == "internal" || filename == "cmd" || filename == "kernel" || strings.HasPrefix(filename, "kernel/") {
 				if entry.Name() != "testdata" && entry.Name() != "vendor" {
 					return nil
 				}

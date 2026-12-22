@@ -192,6 +192,9 @@ jobs:
         run: |
           go mod tidy
           git diff --exit-code -- go.mod go.sum || { echo "::error::run go mod tidy in ${{ matrix.dir }}"; exit 1; }
+      - name: Verify kernel dependency isolation
+        if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
+        run: go test ./internal/archguard -run '^TestKernelDependencies$' -count=1
       - name: Session module contract drift
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
         run: go test ./internal/docguard ./internal/router

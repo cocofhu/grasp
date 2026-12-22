@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 type fixture struct {
@@ -70,13 +72,15 @@ func TestLifecycleOrder(t *testing.T) {
 	stopFailure := errors.New("stop failed")
 	h, err := Load(
 		fixture{"a", func(h *Host) error {
-			h.OnStart(hook("start a", nil))
-			h.OnStop(hook("stop a", nil))
+			h.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
+				return hook("stop a", nil), hook("start a", nil)(ctx)
+			})
 			return nil
 		}},
 		fixture{"b", func(h *Host) error {
-			h.OnStart(hook("start b", nil))
-			h.OnStop(hook("stop b", stopFailure))
+			h.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
+				return hook("stop b", stopFailure), hook("start b", nil)(ctx)
+			})
 			return nil
 		}},
 	)
@@ -170,5 +174,38 @@ func TestCoreProvidesSlotsBeforePluginsLoad(t *testing.T) {
 	err = h.Load(fixture{"thief", func(h *Host) error { return store.Provide(h, "other") }})
 	if err == nil || !strings.Contains(err.Error(), "slot store is already provided by the core") {
 		t.Fatalf("overriding a core slot = %v", err)
+	}
+}
+
+func TestRollbackOnlyStartedFeatures(t *testing.T) {
+	var stopped []string
+	slot := NewSlot[string]("test")
+	failure := errors.New("failed start")
+	add := func(name string, err error) fixture {
+		return fixture{name, func(h *Host) error {
+			h.OnStart(func(context.Context) (lifecycle.Stop, error) {
+				if err != nil {
+					return nil, err
+				}
+				return func(context.Context) error { stopped = append(stopped, name); return nil }, nil
+			})
+			return nil
+		}}
+	}
+	h, err := Load(add("first", nil), add("failed", failure), add("last", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.Start(t.Context()); !errors.Is(err, failure) {
+		t.Fatalf("start error: %v", err)
+	}
+	if err = h.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stopped, []string{"first"}) {
+		t.Fatalf("stopped %v", stopped)
+	}
+	if h.Start(t.Context()) == nil || h.Load(add("late", nil)) == nil || slot.Provide(h, "late") == nil {
+		t.Fatal("late mutation of a frozen host")
 	}
 }

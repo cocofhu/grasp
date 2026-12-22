@@ -35,7 +35,7 @@ import (
 	authhttp "github.com/cocofhu/grasp/internal/identity/httpapi"
 	"github.com/cocofhu/grasp/internal/installation"
 	installationapi "github.com/cocofhu/grasp/internal/installation/api"
-	"github.com/cocofhu/grasp/internal/lifecycle"
+	resourceops "github.com/cocofhu/grasp/internal/lifecycle"
 	"github.com/cocofhu/grasp/internal/mcp"
 	"github.com/cocofhu/grasp/internal/modelconfig"
 	"github.com/cocofhu/grasp/internal/modelconfig/api/modelrouting"
@@ -114,10 +114,10 @@ func startInstallationServices(cfg *config.Config, db *gorm.DB) *installationSer
 	core.installation.Start()
 	core.audit = audit.New(db)
 	core.audit.Start()
-	credentialRemoval := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
+	credentialRemoval := resourceops.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	core.credentials = credential.New(db, credentialRemoval.RemoveCredential)
 	core.credentials.Start()
-	repositoryLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
+	repositoryLifecycle := resourceops.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
 	core.repositories = repositories.New(db, core.credentials.ResolveGitValue, repositoryLifecycle)
 	core.repositories.Start()
 	core.logins = runtime.NewCodexLoginHub(nil)
@@ -133,10 +133,6 @@ func startInstallationServices(cfg *config.Config, db *gorm.DB) *installationSer
 	core.sshKeyPath = gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
 	gateway.SetDataPlaneKeyFile(core.sshKeyPath)
 	log.Info().Str("path", core.sshKeyPath).Msg("data-plane ssh key file")
-	core.changes = changes.New(db, cfg.Storage.MaxFileBytes, changes.Owners{
-		LockSpace: projects.LockSpace,
-		Members:   workspaceChangeMembers,
-	})
 	core.settings = installation.NewSettingsService(db, nil, config.GetConfig)
 	wireMCPAudit(core.host, core.audit)
 
@@ -244,6 +240,11 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	var captureChanges capture.BindCapture
 
 	if _, ok := changesapi.Feature.Get(project.plugins); ok {
+		core.changes = changes.New(db, cfg.Storage.MaxFileBytes, changes.Owners{
+			LockSpace: projects.LockSpace,
+			Members:   workspaceChangeMembers,
+		})
+
 		captureChanges, project.changes = core.changes.Bind, core.changes.Reader()
 	}
 	project.sandboxes.SetWorkspaceChanges(captureChanges)
@@ -266,8 +267,6 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	project.sessions.ReconcileSandboxReferences()
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
-	project.sweeper.Start(ctx)
-	core.changes.Start(ctx)
 	core.loginManager.Start(ctx)
 
 	project.startPreview(cfg, db, core, sbxMgr)
@@ -386,9 +385,6 @@ func stopServices(core *installationServices, project *projectServices, h *handl
 	project.sessions.Records.Stop()
 	core.agents.Stop()
 	core.host.Stop()
-	if err := project.plugins.Stop(context.Background()); err != nil {
-		log.Warn().Err(err).Msg("stop feature plugins")
-	}
 	core.models.Stop()
 	core.repositories.Stop()
 	core.credentials.Stop()

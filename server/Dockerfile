@@ -85,6 +85,7 @@ COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
 COPY go.mod go.sum ./
 COPY plugins/ /src/plugins/
 RUN go mod download
+COPY kernel/ ./kernel/
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=feature-selection /src/cmd/grasp/plugins_gen.go ./cmd/grasp/plugins_gen.go
