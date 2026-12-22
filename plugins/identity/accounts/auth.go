@@ -1,6 +1,8 @@
 package identity
 
 import (
+	"context"
+
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
@@ -9,7 +11,8 @@ import (
 )
 
 type AuthModule struct {
-	Ports api.Auth
+	Ports           api.Auth
+	CheckMembership func(context.Context, string) error
 }
 
 type Option func(*auth.Service)
@@ -24,5 +27,5 @@ func NewAuth(db *gorm.DB, cfg func() *config.Config, options ...Option) AuthModu
 		apply(s)
 	}
 	ports := s.Ports()
-	return AuthModule{Ports: ports}
+	return AuthModule{Ports: ports, CheckMembership: s.CheckMembership}
 }

@@ -1,15 +1,17 @@
 package preview_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -22,7 +24,13 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	}
 	testGateway := sandboxtest.New(t)
 	manager := gateway.NewManager(testGateway.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := previewtest.New(db, manager, preview.Options{})
+	var access error
+	svc := previewtest.New(db, manager, preview.Options{CheckMembership: func(_ context.Context, owner string) error {
+		if owner != "owner" {
+			t.Fatalf("unexpected owner %q", owner)
+		}
+		return access
+	}})
 	project := "project"
 	sb := sandboxschema.Sandbox{ProjectID: project, ProjectOwner: "owner", Name: sandboxtest.LocalID("resident"), Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
@@ -44,5 +52,9 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 		if err == nil || stream != nil || session != chat.ID {
 			t.Fatalf("invalid export path returned stream=%v session=%q err=%v", stream, session, err)
 		}
+	}
+	access = errors.New("account disabled")
+	if _, session, err := svc.OpenArtifactSource(ctx, chat.ID, "report.md"); err == nil || session != "" {
+		t.Fatal("retained a binding after revocation")
 	}
 }

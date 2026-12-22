@@ -12,17 +12,17 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is
@@ -33,6 +33,9 @@ func (c *conversationChat) waitSandbox(ctx context.Context) (uint, *conversation
 	for {
 		row, err := s.Load(c.id)
 		if err != nil {
+			return 0, nil, err
+		}
+		if err := s.authorize(ctx, row.UserID); err != nil {
 			return 0, nil, err
 		}
 		if err := conversationSandboxSessionError(row); err != nil {
@@ -168,7 +171,12 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				// Preparation can outlive our controller. Verify ownership before
 				// every dispatch and clear the preparation marker in the same edit.
 				dispatch := q.Dispatched()
-				check := func() error { return c.sess.CheckpointActive(&dispatch) }
+				check := func() error {
+					if err := c.svc.authorize(ctx, prep.row.UserID); err != nil {
+						return err
+					}
+					return c.sess.CheckpointActive(&dispatch)
+				}
 				in.Err = check()
 				ctx = gateway.WithDispatchCheck(ctx, check)
 			}

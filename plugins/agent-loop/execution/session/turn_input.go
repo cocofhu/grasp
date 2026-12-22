@@ -5,16 +5,16 @@ import (
 	"path"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // Ordinary turns carry only the requested input. A rebuilt Runtime has no
@@ -92,6 +92,13 @@ func (s *Service) prepareConversationCommand(agentName string, turn *conversatio
 }
 
 func (c *conversationChat) executeContextCommand(ctx context.Context, turn *conversationTurn, started time.Time) error {
+	row, err := c.svc.Load(c.id)
+	if err != nil {
+		return err
+	}
+	if err := c.svc.authorize(ctx, row.UserID); err != nil {
+		return err
+	}
 	return c.svc.WriteContextChange(ctx, c.id, conversationapi.ContextChange{
 		TurnID: turn.ID, Claim: turn.Claim, Text: turn.Text,
 		Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,

@@ -11,16 +11,16 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
-	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -150,7 +150,8 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	// missing sandbox and retire its chats.
 	project.service = core.Projects.Open(project.sandboxes.AcquireProject)
 	project.sandboxes.SetProjectValidator(project.service.Validate)
-	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.Projects.Repositories, sessionapp.WithQueueStore(core.Conversation.Queues))
+	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.Projects.Repositories,
+		sessionapp.WithQueueStore(core.Conversation.Queues), sessionapp.WithMembershipCheck(core.Identity.Auth.CheckMembership))
 	project.service.SetWorkspaceSessions(project.sessions)
 	project.sessions.SetProjects(project.service, project.sandboxes)
 	core.host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)
@@ -230,7 +231,7 @@ func (project *projectServices) startPreview(cfg *config.Config, db *gorm.DB, co
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	project.preview = preview.New(db, sbxMgr, preview.Options{
-		Agents: core.Agent.Catalog, Sessions: core.Conversation.Records,
+		Agents: core.Agent.Catalog, Sessions: core.Conversation.Records, CheckMembership: core.Identity.Auth.CheckMembership,
 		ShowDesktopURL: project.browser.ShowURL,
 	})
 	core.host.SetArtifactPreviewHook(project.preview.PinConversationArtifact)

@@ -12,12 +12,12 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxstorage "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
@@ -44,14 +44,15 @@ type Service struct {
 type Options struct {
 	Agents agentapi.Getter
 
-	Sessions       conversationapi.PreviewSessions
-	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
+	CheckMembership func(context.Context, string) error
+	Sessions        conversationapi.PreviewSessions
+	ShowDesktopURL  func(ctx context.Context, sandboxName, ip, url string) error
 }
 
 // New opens preview registrations on the application's database connection.
 func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
 	return &Service{db: db, mgr: mgr, opts: opts, bindings: previewRecords{
-		sessions: opts.Sessions, residents: sandboxstorage.NewRecords(db),
+		sessions: opts.Sessions, checkMembership: opts.CheckMembership, residents: sandboxstorage.NewRecords(db),
 	}}
 }
 

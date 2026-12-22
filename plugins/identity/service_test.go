@@ -67,6 +67,12 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 	if _, err := auth.Sessions.ValidateSession(ctx, user.Token); err != nil {
 		t.Fatalf("session revoked despite rollback: %v", err)
 	}
+	if err := service.Auth.CheckMembership(t.Context(), "member"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Auth.CheckMembership(t.Context(), "missing"); err == nil {
+		t.Fatal("accepted unknown account")
+	}
 	if err := db.Exec("DROP TRIGGER deny_audit").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +81,9 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 	}
 	if _, err := auth.Sessions.ValidateSession(ctx, user.Token); err == nil {
 		t.Fatal("disabled session valid")
+	}
+	if err := service.Auth.CheckMembership(t.Context(), "member"); err == nil {
+		t.Fatal("disabled worker retained access")
 	}
 	var rows []auditschema.AuditEvent
 	if err := db.Order("occurred_at").Find(&rows).Error; err != nil || len(rows) != 3 {
@@ -87,6 +96,9 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 		}
 	}
 	bad := tenant.Bind(t.Context(), tenant.Principal{TenantID: "foreign", Subject: "owner"})
+	if err := service.Auth.CheckMembership(bad, "owner"); !errors.Is(err, tenant.ErrMismatch) {
+		t.Fatalf("foreign actor membership: %v", err)
+	}
 	if err := db.WithContext(bad).Find(&rows).Error; !errors.Is(err, tenant.ErrMismatch) {
 		t.Fatalf("foreign read %v", err)
 	}

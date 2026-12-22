@@ -5,16 +5,17 @@ import (
 	"errors"
 	"strings"
 
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxstorage "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 type previewRecords struct {
-	sessions  conversationapi.PreviewSessions
-	residents sandboxstorage.Inventory
+	checkMembership func(context.Context, string) error
+	sessions        conversationapi.PreviewSessions
+	residents       sandboxstorage.Inventory
 }
 
 func (s *previewRecords) binding(sessionID, user string) (sandboxapi.PreviewBinding, conversationapi.ChatBinding, bool) {
@@ -24,6 +25,9 @@ func (s *previewRecords) binding(sessionID, user string) (sandboxapi.PreviewBind
 	chat, err := s.sessions.ChatBinding(context.Background(), sessionID)
 	if err != nil || !chat.Running || chat.ProjectID == "" ||
 		chat.UserID == "" || user != "" && chat.UserID != user || chat.SandboxID == 0 {
+		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
+	}
+	if s.checkMembership != nil && s.checkMembership(context.Background(), chat.UserID) != nil {
 		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	sb, err := s.residents.Get(chat.SandboxID)

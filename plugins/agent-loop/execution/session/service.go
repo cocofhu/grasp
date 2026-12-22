@@ -13,22 +13,22 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
-	"github.com/cocofhu/grasp/internal/models"
-	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
-	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
+	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -54,9 +54,10 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
-	queueStore *turnqueue.PendingStore
-	projects   projectapi.Service
-	env        sandboxops.ProjectRuntime
+	checkMembership func(context.Context, string) error
+	queueStore      *turnqueue.PendingStore
+	projects        projectapi.Service
+	env             sandboxops.ProjectRuntime
 	conversationRows
 	blobs blob.Store
 
@@ -101,6 +102,17 @@ type conversationTurn = conversationops.Turn
 
 // Option supplies optional assembly inputs before any worker is started.
 type Option func(*Service)
+
+func WithMembershipCheck(check func(context.Context, string) error) Option {
+	return func(s *Service) { s.checkMembership = check }
+}
+
+func (s *Service) authorize(ctx context.Context, user string) error {
+	if s.checkMembership == nil {
+		return nil
+	}
+	return s.checkMembership(ctx, user)
+}
 
 func WithQueueStore(store *turnqueue.PendingStore) Option {
 	return func(s *Service) { s.queueStore = store }

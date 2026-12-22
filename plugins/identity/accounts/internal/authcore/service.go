@@ -105,6 +105,17 @@ func (s *Service) DeleteSession(ctx context.Context, token string) error {
 	return s.db.For(ctx).WithContext(ctx).Delete(&store.Session{}, "id = ?", tokenDigest(token)).Error
 }
 
+// CheckMembership reads the account on each use, including operations
+// dispatched long after their admitting HTTP session has ended.
+func (s *Service) CheckMembership(ctx context.Context, username string) error {
+	var user store.Account
+	err := s.db.For(ctx).WithContext(ctx).Select("username", "disabled").Take(&user, "username = ?", username).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) || err == nil && (user.Disabled || username == "" || user.Username != username) {
+		return errors.New("account is not active")
+	}
+	return err
+}
+
 func (s *Service) IsAdmin(ctx context.Context, username string) bool {
 	user, err := findAccount(s.db.For(ctx).WithContext(ctx), username)
 	return err == nil && !user.Disabled && user.IsAdmin
