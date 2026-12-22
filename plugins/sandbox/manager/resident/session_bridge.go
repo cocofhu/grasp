@@ -83,12 +83,15 @@ func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.
 
 // authorizedChat attaches to an existing guest only. The caller holds this
 // chat's lifecycle lock, so a close cannot pass admission concurrently.
-func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent) (*gateway.Sandbox, error) {
+func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, newPrompt bool) (*gateway.Sandbox, error) {
 	current, err := s.sessions.ChatBinding(ctx, row.ID)
 	if err != nil || !current.Running || agent.Name != row.AgentName || !sameChatScope(current, row) {
 		return nil, errors.New("agent session no longer current")
 	}
-	if current != row {
+	// Re-resolve a stale selection before starting a prompt. A reconnect
+	// observes an already submitted operation with its own resolved route.
+	// The saved selection can be empty or belong to the next prompt.
+	if newPrompt && current != row {
 		return nil, sandboxops.ErrChatSelectionChanged
 	}
 	owner, err := s.chatLocation(row)
@@ -142,7 +145,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 		return nil, err
 	}
 	defer unlock()
-	sb, err := s.authorizedChat(ctx, row, agent)
+	sb, err := s.authorizedChat(ctx, row, agent, true)
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +276,7 @@ func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBin
 		return nil, err
 	}
 	defer unlock()
-	sb, err := s.authorizedChat(ctx, row, agent)
+	sb, err := s.authorizedChat(ctx, row, agent, false)
 	if err != nil {
 		return nil, err
 	}

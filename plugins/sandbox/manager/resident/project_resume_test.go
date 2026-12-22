@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
 // A reconnect receives a snapshot even if the model finished while the
@@ -114,5 +115,50 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	}
 	if f.sbx.SessionClient(row.ID) != nil {
 		t.Fatal("observer reopened a worker")
+	}
+}
+
+// A running operation has already resolved its model. The saved selection
+// may still be empty (use defaults) or may describe the following prompt.
+func TestProjectObserverKeepsAppliedRoute(t *testing.T) {
+	for _, selection := range []string{"", "next"} {
+		name := "default"
+		if selection != "" {
+			name = "changed"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newStopFixture(t)
+			row := f.row(t)
+			guest := f.recovery(t)
+			f.fg.SetEndpoints(guest.Name, map[string]string{"session": (&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: recoverySocket(t)}).String(), "ssh": "127.0.0.1:2222"})
+			defer f.sbx.disconnectSessions(row.SandboxID)
+			agent := agentapi.Agent{Name: row.AgentName}
+			execution := &models.ChatExecution{AgentName: row.AgentName, ConfigurationID: "original", ModelID: "chosen"}
+			applied := fixtureBinding(&row)
+			applied.CurrentConfigurationID, applied.CurrentModelID = execution.ConfigurationID, execution.ModelID
+			applied.CurrentReasoningEffort, applied.CurrentServiceTier = "high", "fast"
+			if err := f.db.Model(&row).Updates(map[string]any{
+				"current_configuration_id": selection, "current_model_id": selection,
+				"current_reasoning_effort": "", "current_service_tier": "",
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if _, err := f.sbx.BindChat(ctx, applied, agent, "high"); !errors.Is(err, sandboxops.ErrChatSelectionChanged) {
+				t.Fatalf("new prompt must re-resolve its selection: %v", err)
+			}
+			_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), applied, agent, "known", execution, func(json.RawMessage) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := f.sbx.SessionClient(row.ID)
+			if client == nil || client.BridgeModel() != execution.ModelID || client.Execution().ConfigurationID != execution.ConfigurationID {
+				t.Fatal("resumed the wrong model or configuration")
+			}
+			if saved := f.row(t); saved.CurrentModelID != selection || saved.CurrentConfigurationID != selection {
+				t.Fatal("recovery rewrote the next selection")
+			}
+		})
 	}
 }
