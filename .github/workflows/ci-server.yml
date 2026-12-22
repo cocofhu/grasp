@@ -18,6 +18,7 @@ on:
       - "plugins/**/plugin.yaml"
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
+      - "scripts/check-postgres-ha.py"
       - "scripts/check-object-store.py"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
@@ -43,6 +44,7 @@ on:
       - "plugins/**/plugin.yaml"
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
+      - "scripts/check-postgres-ha.py"
       - "scripts/check-object-store.py"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
@@ -130,6 +132,8 @@ jobs:
         run: |
           python3 scripts/check-cluster.py
           go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
+      - name: PostgreSQL synchronous promotion and consistent restore
+        run: python3 scripts/check-postgres-ha.py
       - name: S3 multipart, media ranges, deletion and tenant isolation
         run: |
           python3 -m venv "$RUNNER_TEMP/s3-test"
