@@ -162,6 +162,12 @@ type ClaimStore interface {
 	// Concurrent attempts share an in-flight marker until the last exits.
 	HoldPreparation(key string) (func(), error)
 	Preparing(key string) (bool, error)
+	// Each transfer is private to one forwarding attempt. Releasing it
+	// retires both the temporary bytes and the sender's proof of liveness.
+	StageTransfer(ctx context.Context, data []byte) (ref string, release func(), err error)
+	ReadTransfer(ctx context.Context, ref string) ([]byte, error)
+	TransferActive(ref string) (bool, error)
+	SweepTransfers() error
 }
 
 // Claims returns nil for providers without process-lifetime locking.

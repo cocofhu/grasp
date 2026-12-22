@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/models"
@@ -107,7 +109,7 @@ func checkPeerSteerAfterAdmission(t *testing.T, withdraw bool) {
 	defer resume()
 	if err := owner.db.Callback().Query().After("gorm:query").Register("test:delay_admission_ack", func(tx *gorm.DB) {
 		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit)
-		if ok && row.Done && row.Applied && first.CompareAndSwap(false, true) {
+		if ok && row.Done && row.ErrorCode == "" && first.CompareAndSwap(false, true) {
 			close(held)
 			<-release
 		}
@@ -155,4 +157,88 @@ func checkPeerSteerAfterAdmission(t *testing.T, withdraw bool) {
 		!slices.Equal(chat.snapshot(), []string{"one", "two"}) || len(chat.steered()) != 0 {
 		t.Fatalf("steer: %+v retry=%q err=%v calls=%v", got, retry, err, chat.snapshot())
 	}
+}
+
+func TestPeerAdmissionLosesReceiptRace(t *testing.T) {
+	for _, text := range []string{"original", "different"} {
+		t.Run(text, func(t *testing.T) {
+			chat := newGateChat(true)
+			defer chat.release()
+			owner, id := startSteerConversation(t, chat)
+			peer, _ := newSiblingController(t, owner)
+			peer.RestoreQueuedTurns()
+			input := conversationopsapi.TurnInput{ClientMessageID: "shared", Text: "original"}
+			var winner string
+			// Admit the owner's copy after the peer's final receipt check,
+			// before its forwarded edit is visible to the worker.
+			if err := owner.db.Callback().Create().Before("gorm:begin_transaction").Register("test:win_receipt", func(tx *gorm.DB) {
+				if _, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit); !ok {
+					return
+				}
+				ack, err := owner.QueueTurn(id, "alice", input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				winner = ack.UserMsgID
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := owner.SendWithReferences(id, "alice", "running", nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "first prompt", chat.started)
+			attempt := input
+			attempt.Text = text
+			ack, replay, err := peer.admitTurn(id, "alice", attempt)
+			if text == input.Text {
+				if err != nil || !replay || ack.UserMsgID != winner {
+					t.Errorf("replay=%t ack=%+v winner=%s err=%v", replay, ack, winner, err)
+				}
+			} else if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Status != http.StatusConflict || app.Code != apperr.RequestConflict || replay {
+				t.Errorf("conflicting admission: replay=%t err=%v", replay, err)
+			}
+			chat.release()
+			waitFor(t, "owner drained", owner.findQueue(id).Idle)
+			if winner == "" || !slices.Equal(chat.snapshot(), []string{"running", input.Text}) {
+				t.Fatalf("winner=%q prompts=%v", winner, chat.snapshot())
+			}
+		})
+	}
+}
+
+func TestPeerAdmissionPreservesQueueFull(t *testing.T) {
+	chat := newGateChat(true)
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	first := queueBehindRunningTurn(t, owner, id, chat)
+	const capacity = 16
+	for i := 1; i < capacity; i++ {
+		if _, err := owner.SendWithReferences(id, "alice", "waiting", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := conversationopsapi.TurnInput{ClientMessageID: "full-queue", Text: "retry after withdrawal"}
+	for _, service := range []*Service{owner, peer, peer} {
+		_, err := service.QueueTurn(id, "alice", input)
+		app, ok := errors.AsType[*apperr.Error](err)
+		if !ok || app.Status != http.StatusConflict || app.Code != apperr.ConversationQueueFull {
+			t.Fatalf("peer=%t: %+v", service == peer, app)
+		}
+	}
+	if total, active := pendingTurnCount(t, owner, id); total != capacity+1 || active != 1 {
+		t.Fatalf("rejected admission changed queue: %d pending, %d active", total, active)
+	}
+	if err := owner.RemoveQueued(id, "alice", first); err != nil {
+		t.Fatal(err)
+	}
+	if ack, err := peer.QueueTurn(id, "alice", input); err != nil || ack.Waiting != capacity {
+		t.Fatalf("retry after withdrawal: %+v %v", ack, err)
+	}
+	if err := owner.Cancel(id, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	chat.release()
+	waitFor(t, "queue drained", owner.findQueue(id).Idle)
 }

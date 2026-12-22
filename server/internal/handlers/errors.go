@@ -35,10 +35,8 @@ var serviceErrorCodes = []struct {
 	code apperr.Code
 }{
 	{turnqueue.ErrItemIDRequired, apperr.QueueItemIDRequired},
-	{turnqueue.ErrItemIDsRequired, apperr.QueueOrderRequired},
 	{turnqueue.ErrRemoveActive, apperr.QueueItemCannotRemove},
 	{turnqueue.ErrItemCountMismatch, apperr.QueueOrderIncomplete},
-	{turnqueue.ErrDuplicateItemID, apperr.QueueOrderDuplicate},
 	{turnqueue.ErrNotFound, apperr.TurnNotFound},
 	{turnqueue.ErrItemActive, apperr.QueueItemActive},
 	{artifactapi.ErrNotFound, apperr.ArtifactRecordNotFound},

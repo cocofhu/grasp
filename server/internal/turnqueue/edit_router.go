@@ -2,7 +2,6 @@ package turnqueue
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -31,6 +30,20 @@ type editWorker struct {
 	apply   func(context.Context, turnqueueschema.ChatQueueEdit) (SteerOutcome, error)
 }
 
+// editGuard checks the addressed activation under the mutation lock. Local
+// operations have no remote deadline or claim to validate.
+type editGuard[T any] func(T) error
+
+func (g editGuard[T]) check(active T, present bool) error {
+	if g == nil {
+		return nil
+	}
+	if !present {
+		return ErrQueueReplaced
+	}
+	return g(active)
+}
+
 // ServeEdits follows the lifetime of the durable activation lock. The
 // activation and deadline are checked again under the queue's mutation lock.
 func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T) string) func() {
@@ -46,28 +59,18 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 		return s.hasActive && owner(s.active) == claim
 	}
 	worker.apply = func(ctx context.Context, edit turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
-		accepts := func(active T) bool {
-			return ctx.Err() == nil && owner(active) == claim && time.Now().UnixMilli() < edit.ExpiresAt
-		}
-		if len(edit.ItemIDs) > 0 {
-			switch EditAction(edit.Action) {
-			case editAppend:
-				return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit, accepts)
-			case editCancel:
-				ok, err := s.cancel(true, edit.ItemIDs[0], accepts)
-				if !ok && err == nil {
-					err = ErrQueueReplaced
-				}
-				return SteerOutcomeUnset, err
-			case EditRemove:
-				return SteerOutcomeUnset, s.remove(ctx, edit.ItemIDs[0], accepts)
-			case EditReorder:
-				return SteerOutcomeUnset, s.reorder(ctx, edit.ItemIDs, accepts)
-			case EditSteer:
-				return s.steer(ctx, edit.ItemIDs[0], accepts)
+		return s.applyEdit(ctx, p, edit, func(active T) error {
+			if err := ctx.Err(); err != nil {
+				return err
 			}
-		}
-		return SteerOutcomeUnset, ErrQueueReplaced
+			if owner(active) != claim {
+				return ErrQueueReplaced
+			}
+			if time.Now().UnixMilli() >= edit.ExpiresAt {
+				return errEditExpired
+			}
+			return nil
+		})
 	}
 	r := p.edits
 	r.mu.Lock()
@@ -95,6 +98,29 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 		}
 		r.mu.Unlock()
 	}
+}
+
+func (s *Session[T]) applyEdit(ctx context.Context, p *PendingStore, edit turnqueueschema.ChatQueueEdit, guard editGuard[T]) (SteerOutcome, error) {
+	if len(edit.ItemIDs) == 0 {
+		return SteerOutcomeUnset, ErrItemIDsRequired
+	}
+	switch EditAction(edit.Action) {
+	case editAppend:
+		return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit, guard)
+	case editCancel:
+		ok, err := s.cancel(true, edit.ItemIDs[0], guard)
+		if !ok && err == nil {
+			err = ErrQueueReplaced
+		}
+		return SteerOutcomeUnset, err
+	case EditRemove:
+		return SteerOutcomeUnset, s.remove(ctx, edit.ItemIDs[0], guard)
+	case EditReorder:
+		return SteerOutcomeUnset, s.reorder(ctx, edit.ItemIDs, guard)
+	case EditSteer:
+		return s.steer(ctx, edit.ItemIDs[0], guard)
+	}
+	return SteerOutcomeUnset, errEditUnknown
 }
 
 // StopEdits stops this controller's poller and drains accepted work before
@@ -164,10 +190,12 @@ func (r *editRouter) takeEdit(ctx context.Context, conn *gorm.DB, w *editWorker,
 	// Use the original DB context to acknowledge an edit even on shutdown.
 	r.tasks.Go(func() {
 		out, err := w.apply(ctx, edit)
-		if errors.Is(err, ErrSteerUnconfirmed) {
-			out = unconfirmedEdit
+		result := map[string]any{"done": true}
+		if err != nil {
+			result["error_code"] = editErrorCode(err)
+		} else {
+			result["steer_outcome"] = string(out)
 		}
-		result := map[string]any{"done": true, "applied": err == nil, "steer_outcome": string(out)}
 		for range 3 {
 			if db.Session(&gorm.Session{}).Updates(result).Error == nil {
 				return

@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
@@ -62,17 +64,6 @@ func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, ac
 	if err := db.Where("expires_at < ?", time.Now().Add(-24*time.Hour).UnixMilli()).Delete(&turnqueueschema.ChatQueueEdit{}).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}
-	if action == editAppend {
-		claims := p.Claims()
-		if claims == nil {
-			return SteerOutcomeUnset, ErrPendingSave
-		}
-		release, err := claims.HoldPreparation(forwardMarker(edit.ID))
-		if err != nil {
-			return SteerOutcomeUnset, ErrPendingSave
-		}
-		defer release()
-	}
 	if err := db.Create(&edit).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}
@@ -97,17 +88,12 @@ func checkTargets(queue []PendingTurn, action EditAction, ids []string) error {
 			return ErrRemoveActive
 		}
 	}
-	if action == EditReorder && (len(ids) == 0 || len(ids) != len(waiting)) {
-		return ErrQueueReplaced
+	if action == EditReorder {
+		_, err := orderedItems(waiting, ids)
+		return err
 	}
-	for _, id := range ids {
-		if !waiting[strings.TrimSpace(id)] {
-			if action == EditReorder {
-				return ErrQueueReplaced
-			}
-			return ErrNotFound
-		}
-		delete(waiting, strings.TrimSpace(id))
+	if !waiting[strings.TrimSpace(ids[0])] {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -127,27 +113,35 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		case <-time.After(delay):
 		}
 		var row turnqueueschema.ChatQueueEdit
-		err := p.db.WithContext(ctx).Select("taken", "done", "applied", "steer_outcome").Where("id = ?", edit.ID).Take(&row).Error
+		err := p.db.WithContext(ctx).Select("taken", "done", "error_code", "steer_outcome").Where("id = ?", edit.ID).Take(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return SteerOutcomeUnset, ErrQueueReplaced
+			return SteerOutcomeUnset, missingEditReply(edit)
 		}
 		if err != nil {
 			return SteerOutcomeUnset, err
 		}
 		if row.Done {
-			if !row.Applied {
-				if SteerOutcome(row.SteerOutcome) == unconfirmedEdit {
-					return SteerOutcomeUnset, errors.Join(ErrQueueReplaced, ErrSteerUnconfirmed)
-				}
-				return SteerOutcomeUnset, ErrQueueReplaced
+			if row.ErrorCode != "" {
+				return SteerOutcomeUnset, editError(row.ErrorCode)
 			}
 			return SteerOutcome(row.SteerOutcome), nil
 		}
 		if time.Now().UnixMilli() < edit.ExpiresAt {
 			continue
 		}
-		if settled || !row.Taken {
-			return SteerOutcomeUnset, ErrQueueReplaced
+		if settled {
+			return SteerOutcomeUnset, missingEditReply(edit)
+		}
+		// A stale read can race with takeEdit. Only withdraw an edit that
+		// has not been claimed. Otherwise read the owner's result again.
+		if !row.Taken {
+			withdrawn := p.db.WithContext(ctx).Where("id = ? AND taken = ?", edit.ID, false).Delete(&turnqueueschema.ChatQueueEdit{})
+			if withdrawn.Error != nil {
+				return SteerOutcomeUnset, withdrawn.Error
+			}
+			if withdrawn.RowsAffected == 0 {
+				continue
+			}
 		}
 		// A joined steer can retire the head before the reply is published.
 		// Read the reply a final time after observing that transition.
@@ -155,6 +149,80 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		if err != nil {
 			return SteerOutcomeUnset, err
 		}
+		if !row.Taken {
+			if !ok {
+				return SteerOutcomeUnset, ErrQueueReplaced
+			}
+			return SteerOutcomeUnset, errEditExpired
+		}
 		settled = !ok || edit.Action != int(EditSteer)
 	}
+}
+
+var (
+	errEditExpired = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "queue edit expired before delivery", nil)
+	errEditUnknown = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "queue edit could not be confirmed", nil)
+)
+
+// Only a confirmed change of owner is safe to reroute. A lost reply may
+// belong to an operation that already committed.
+func missingEditReply(edit turnqueueschema.ChatQueueEdit) error {
+	if EditAction(edit.Action) == EditSteer {
+		return ErrSteerUnconfirmed
+	}
+	return errEditUnknown
+}
+
+// The peer receives a closed set of failures, never a worker's error text,
+// parameters or cause. Match wrapped sentinels before generic API codes.
+var editFailures = [...]struct {
+	code string
+	err  error
+}{
+	{"steer_unconfirmed", ErrSteerUnconfirmed},
+	{"queue_replaced", ErrQueueReplaced},
+	{"expired", errEditExpired},
+	{"item_active", ErrItemActive},
+	{"item_not_found", ErrNotFound},
+	{"remove_active", ErrRemoveActive},
+	{"item_id_required", ErrItemIDRequired},
+	{"item_count_mismatch", ErrItemCountMismatch},
+	{"pending_save", ErrPendingSave},
+}
+
+var editRejections = [...]*apperr.Error{
+	ErrQueueFull, ErrItemIDsRequired, ErrDuplicateItemID,
+	apperr.New(http.StatusConflict, apperr.RequestConflict, "queue request conflicts with the current session", nil),
+	apperr.New(http.StatusConflict, apperr.SessionBusy, "workspace recovery in progress", nil),
+	apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil),
+}
+
+func editErrorCode(err error) string {
+	for _, failure := range editFailures {
+		if errors.Is(err, failure.err) {
+			return failure.code
+		}
+	}
+	if app, ok := errors.AsType[*apperr.Error](err); ok {
+		for _, rejection := range editRejections {
+			if rejection.Code == app.Code {
+				return string(app.Code)
+			}
+		}
+	}
+	return "unknown"
+}
+
+func editError(code string) error {
+	for _, failure := range editFailures {
+		if failure.code == code {
+			return failure.err
+		}
+	}
+	for _, rejection := range editRejections {
+		if string(rejection.Code) == code {
+			return rejection
+		}
+	}
+	return errEditUnknown
 }

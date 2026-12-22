@@ -87,8 +87,6 @@ const (
 type Config[T any] struct {
 	// Capacity caps pending items; 0 means DefaultCapacity.
 	Capacity int
-	// Full is returned when the queue is at capacity.
-	Full error
 	// Language renders a failed turn's message in the error frame.
 	Language lang.Tag
 	// View exposes the client-visible fields of an item.
@@ -232,9 +230,6 @@ func New[T any](cfg Config[T]) *Session[T] {
 	if cfg.Capacity <= 0 {
 		cfg.Capacity = DefaultCapacity
 	}
-	if cfg.Full == nil {
-		cfg.Full = errQueueFull
-	}
 	return &Session[T]{cfg: cfg, generation: sessionGeneration.Add(1), transitionMu: make(transitionGate, 1)}
 }
 
@@ -266,17 +261,15 @@ type Admit[T any] func(active T, hasActive bool, pending []T) error
 var (
 	ErrNotFound          = errors.New("item not found")
 	ErrItemIDRequired    = errors.New("item id required")
-	ErrItemIDsRequired   = errors.New("item ids required")
+	ErrItemIDsRequired   = apperr.New(http.StatusConflict, apperr.QueueOrderRequired, "item ids required", nil)
 	ErrRemoveActive      = errors.New("cannot remove active item")
 	ErrItemCountMismatch = errors.New("item count mismatch")
-	ErrDuplicateItemID   = errors.New("duplicate item id")
+	ErrDuplicateItemID   = apperr.New(http.StatusConflict, apperr.QueueOrderDuplicate, "duplicate item id", nil)
 	ErrPendingSave       = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not persist the message queue", nil)
+	ErrQueueFull         = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
 )
 
-var (
-	errQueueFull    = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
-	errTurnPanicked = prompts.NewError(prompts.StatusTurnPanicked, nil)
-)
+var errTurnPanicked = prompts.NewError(prompts.StatusTurnPanicked, nil)
 
 // Enqueue appends item, publishes queue_state and starts the pump when idle.
 // It returns the pending count including item.
@@ -290,7 +283,7 @@ func (s *Session[T]) Enqueue(item T, admit Admit[T]) (int, error) {
 	}
 	if len(s.queue) >= s.cfg.Capacity {
 		s.mu.Unlock()
-		return 0, s.cfg.Full
+		return 0, ErrQueueFull
 	}
 	if s.cfg.Accept != nil {
 		if err := s.cfg.Accept(item); err != nil {
@@ -378,7 +371,7 @@ func (s *Session[T]) Remove(id string) error {
 	return s.remove(context.Background(), id, nil)
 }
 
-func (s *Session[T]) remove(ctx context.Context, id string, accepts func(T) bool) error {
+func (s *Session[T]) remove(ctx context.Context, id string, guard editGuard[T]) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return ErrItemIDRequired
@@ -390,9 +383,9 @@ func (s *Session[T]) remove(ctx context.Context, id string, accepts func(T) bool
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
-	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+	if err := guard.check(s.active, s.hasActive); err != nil {
 		s.mu.Unlock()
-		return ErrQueueReplaced
+		return err
 	}
 	if s.steerClaimID == id || (s.hasActive && s.cfg.View(s.active).ID == id) {
 		s.mu.Unlock()
@@ -420,15 +413,38 @@ func (s *Session[T]) remove(ctx context.Context, id string, accepts func(T) bool
 	return nil
 }
 
+// Both the remote preflight and the owning worker validate the same
+// permutation. Only the owner can apply it under the mutation lock.
+func orderedItems[T any](waiting map[string]T, ids []string) ([]T, error) {
+	if len(ids) == 0 {
+		return nil, ErrItemIDsRequired
+	}
+	if len(waiting) != len(ids) {
+		return nil, ErrItemCountMismatch
+	}
+	reordered := make([]T, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		item, ok := waiting[id]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		if _, dup := seen[id]; dup {
+			return nil, ErrDuplicateItemID
+		}
+		seen[id] = struct{}{}
+		reordered = append(reordered, item)
+	}
+	return reordered, nil
+}
+
 // Reorder sets the pending order; ids must name every pending item once.
 func (s *Session[T]) Reorder(ids []string) error {
 	return s.reorder(context.Background(), ids, nil)
 }
 
-func (s *Session[T]) reorder(ctx context.Context, ids []string, accepts func(T) bool) error {
-	if len(ids) == 0 {
-		return ErrItemIDsRequired
-	}
+func (s *Session[T]) reorder(ctx context.Context, ids []string, guard editGuard[T]) error {
 	if s.cfg.Order != nil {
 		if err := s.transitionMu.lockContext(ctx); err != nil {
 			return err
@@ -436,33 +452,18 @@ func (s *Session[T]) reorder(ctx context.Context, ids []string, accepts func(T) 
 		defer s.transitionMu.Unlock()
 	}
 	s.mu.Lock()
-	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+	if err := guard.check(s.active, s.hasActive); err != nil {
 		s.mu.Unlock()
-		return ErrQueueReplaced
-	}
-	if len(s.queue) != len(ids) {
-		s.mu.Unlock()
-		return ErrItemCountMismatch
+		return err
 	}
 	byID := make(map[string]T, len(s.queue))
 	for _, it := range s.queue {
 		byID[s.cfg.View(it).ID] = it
 	}
-	reordered := make([]T, 0, len(ids))
-	seen := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		it, ok := byID[id]
-		if !ok {
-			s.mu.Unlock()
-			return ErrNotFound
-		}
-		if _, dup := seen[id]; dup {
-			s.mu.Unlock()
-			return ErrDuplicateItemID
-		}
-		seen[id] = struct{}{}
-		reordered = append(reordered, it)
+	reordered, err := orderedItems(byID, ids)
+	if err != nil {
+		s.mu.Unlock()
+		return err
 	}
 	if err := s.orderLocked(reordered); err != nil {
 		s.mu.Unlock()
@@ -502,11 +503,11 @@ func (s *Session[T]) CancelActiveChecked(turnID string, clearQueue bool) (bool, 
 	return s.cancel(clearQueue, turnID, nil)
 }
 
-func (s *Session[T]) cancel(clearQueue bool, turnID string, accepts func(T) bool) (bool, error) {
+func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) (bool, error) {
 	s.mu.Lock()
-	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+	if err := guard.check(s.active, s.hasActive); err != nil {
 		s.mu.Unlock()
-		return false, ErrQueueReplaced
+		return false, err
 	}
 	if s.steerStop != nil && (turnID == "" || s.hasActive && s.cfg.View(s.active).ID == turnID) {
 		s.steerStop()
@@ -514,7 +515,12 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, accepts func(T) bool
 	s.mu.Unlock()
 	s.transitionMu.Lock()
 	s.mu.Lock()
-	if turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID || accepts != nil && !accepts(s.active)) {
+	if err := guard.check(s.active, s.hasActive); err != nil {
+		s.mu.Unlock()
+		s.transitionMu.Unlock()
+		return false, err
+	}
+	if turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID) {
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 		return false, nil

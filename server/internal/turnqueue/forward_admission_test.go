@@ -3,6 +3,7 @@ package turnqueue
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -114,10 +115,11 @@ func TestForwardAdmissionRejectsUnreadableInputs(t *testing.T) {
 	if err := queue.applyAdmission(ctx, p, forwardedEdit("unknown"), nil); err == nil || errors.Is(err, badInput) {
 		t.Fatalf("invalid reference reached decoder: %v", err)
 	}
-	ref, err := p.storeAdmission(ctx, func() ([]byte, error) { return []byte("{}"), nil })
+	ref, stop, err := p.Claims().StageTransfer(ctx, []byte("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer stop()
 	if err := queue.applyAdmission(ctx, p, forwardedEdit(ref), nil); !errors.Is(err, badInput) {
 		t.Fatalf("decode failure: %v", err)
 	}
@@ -164,15 +166,11 @@ func forwardQueue(t *testing.T, p *PendingStore, decode func([]byte) (forwardedT
 func TestForwardAdmissionRechecksOwnerAfterDecode(t *testing.T) {
 	ctx := t.Context()
 	p := NewPendingStore(databasetest.TemporarySQLite(t))
-	ref, err := p.storeAdmission(ctx, func() ([]byte, error) { return []byte("{}"), nil })
+	ref, stop, err := p.Claims().StageTransfer(ctx, []byte("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	edit := forwardedEdit(ref)
-	stop, err := p.Claims().HoldPreparation(forwardMarker(edit.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
 	defer stop()
 	var queue *Session[forwardedTurn]
 	var release chan struct{}
@@ -188,7 +186,12 @@ func TestForwardAdmissionRechecksOwnerAfterDecode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	previous := func(item forwardedTurn) bool { return item.ID == "first" }
+	previous := func(item forwardedTurn) error {
+		if item.ID != "first" {
+			return ErrQueueReplaced
+		}
+		return nil
+	}
 	if err := queue.applyAdmission(ctx, p, edit, previous); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatalf("stale append: %v", err)
 	}
@@ -255,7 +258,15 @@ func checkForwardedReceipt(t *testing.T, duringDecode bool) {
 	}()
 	var edit turnqueueschema.ChatQueueEdit
 	waitFor(t, func() bool { return db.Where("session_id = ?", "session").Limit(1).Find(&edit).RowsAffected == 1 })
-	err = queue.applyAdmission(t.Context(), owner, edit, func(q forwardedTurn) bool { return q.Claim == edit.Claim })
+	err = queue.applyAdmission(t.Context(), owner, edit, func(q forwardedTurn) error {
+		if q.Claim != edit.Claim {
+			return ErrQueueReplaced
+		}
+		return nil
+	})
+	if _, err := peer.Claims().ReadTransfer(t.Context(), edit.ItemIDs[0]); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("sender left a transfer after cancellation: %v", err)
+	}
 	receipt, readErr := peer.Receipt(t.Context(), "session", input.Request, "digest")
 	if readErr != nil {
 		t.Fatal(readErr)
@@ -281,5 +292,64 @@ func TestForwardedAdmissionRequiresReceiptKey(t *testing.T) {
 		if _, err := p.acceptForward(forwardedEdit("ref"), item); !errors.Is(err, ErrQueueReplaced) {
 			t.Fatalf("invalid admission: %v", err)
 		}
+	}
+}
+
+func TestForwardedTransferRetiredAfterReply(t *testing.T) {
+	for _, code := range []string{"", "queue_full"} {
+		t.Run("reply_"+code, func(t *testing.T) {
+			db := databasetest.TemporarySQLite(t)
+			peer := NewPendingStore(db)
+			ctx := t.Context()
+			result := make(chan error, 1)
+			go func() {
+				result <- peer.sendAdmission(ctx, "session", "head", "claim", func() ([]byte, error) { return []byte("temporary"), nil })
+			}()
+			var edit turnqueueschema.ChatQueueEdit
+			waitFor(t, func() bool { return db.Where("session_id = ?", "session").Limit(1).Find(&edit).RowsAffected == 1 })
+			ref := edit.ItemIDs[0]
+			if data, err := peer.Claims().ReadTransfer(ctx, ref); err != nil || string(data) != "temporary" {
+				t.Fatalf("read %q %v", data, err)
+			}
+			if err := db.Model(&edit).Updates(map[string]any{"done": true, "error_code": code}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := <-result; (err == nil) != (code == "") {
+				t.Fatal(err)
+			}
+			if _, err := peer.Claims().ReadTransfer(ctx, ref); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("retired: %v", err)
+			}
+		})
+	}
+}
+
+func TestForwardAdmissionNeedsLiveTransferStorage(t *testing.T) {
+	ctx := t.Context()
+	disabled := NewPendingStore(nil)
+	input := admissionKey{"request", "digest"}
+	encode := func() ([]byte, error) { return []byte("{}"), nil }
+	if err := disabled.sendAdmission(ctx, "session", "head", "claim", encode); !errors.Is(err, ErrPendingSave) {
+		t.Fatalf("forward without storage: %v", err)
+	}
+	if _, err := disabled.acceptForward(forwardedEdit("missing"), input); !errors.Is(err, ErrPendingSave) {
+		t.Fatalf("reservation without storage: %v", err)
+	}
+	cfg := newHarness().config()
+	cfg.DecodeAdmission = func([]byte) (*testItem, Admit[*testItem], error) {
+		t.Fatal("missing transfer reached decoder")
+		return nil, nil, nil
+	}
+	if err := New(cfg).applyAdmission(ctx, disabled, forwardedEdit("missing"), nil); !errors.Is(err, ErrPendingSave) {
+		t.Fatalf("apply without storage: %v", err)
+	}
+	peer := NewPendingStore(databasetest.TemporarySQLite(t))
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := peer.sendAdmission(canceled, "session", "head", "claim", encode); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled transfer: %v", err)
+	}
+	if peer.Preparing("session", input.request) {
+		t.Fatal("rejected transfer left a reservation")
 	}
 }

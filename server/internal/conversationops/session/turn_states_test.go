@@ -99,16 +99,18 @@ func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
 	}
 	checkViews(true, 2)
 	order := []string{third, second}
-	checkConflict := func(ids []string) {
+	checkConflict := func(ids []string, code apperr.Code) {
 		t.Helper()
-		var conflict *apperr.Error
-		err := peer.ReorderQueued(row.ID, row.UserID, ids)
-		if !errors.As(err, &conflict) || conflict.Status != http.StatusConflict {
-			t.Errorf("expected conflict from peer, got %v", err)
+		for _, service := range []*Service{owner, peer} {
+			err := service.ReorderQueued(row.ID, row.UserID, ids)
+			conflict, ok := errors.AsType[*apperr.Error](err)
+			if !ok || conflict.Status != http.StatusConflict || conflict.Code != code {
+				t.Errorf("peer=%v expected 409 %s, got %+v", service == peer, code, err)
+			}
 		}
 	}
-	checkConflict(nil)
-	checkConflict([]string{second, second})
+	checkConflict(nil, apperr.QueueOrderRequired)
+	checkConflict([]string{second, second}, apperr.QueueOrderDuplicate)
 	if err := peer.ReorderQueued(row.ID, row.UserID, order); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
 	}
 	defer unsubscribe()
 	checkQueueFrame(t, frames, first, third, second)
-	checkConflict([]string{second})
+	checkConflict([]string{second}, apperr.RequestConflict)
 	if err := peer.ReorderQueued(row.ID, row.UserID, []string{second, third}); err != nil {
 		t.Fatal(err)
 	}

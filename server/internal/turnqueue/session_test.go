@@ -46,7 +46,6 @@ func (h *harness) hold(id string) chan struct{} {
 func (h *harness) config() Config[*testItem] {
 	return Config[*testItem]{
 		Capacity:   2,
-		Full:       errors.New("full"),
 		View:       func(it *testItem) ItemView { return ItemView{ID: it.id, Text: it.text} },
 		FrameExtra: map[string]any{"kind": "test"},
 		Publish: func(event string, payload map[string]any) {
@@ -579,7 +578,7 @@ func TestSessionCapacityAndAdmit(t *testing.T) {
 	waitFor(t, func() bool { _, ok := s.Active(); return ok })
 	_, _ = s.Enqueue(&testItem{"b", ""}, nil)
 	_, _ = s.Enqueue(&testItem{"c", ""}, nil)
-	if _, err := s.Enqueue(&testItem{"d", ""}, nil); err == nil || err.Error() != "full" {
+	if _, err := s.Enqueue(&testItem{"d", ""}, nil); !errors.Is(err, ErrQueueFull) {
 		t.Fatalf("want full, got %v", err)
 	}
 	deny := errors.New("dup")

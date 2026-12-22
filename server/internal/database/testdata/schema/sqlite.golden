@@ -98,9 +98,9 @@ table "chat_pending_turns"
 
 table "chat_queue_edits"
   column "action" type="INTEGER" nullable=true default=none
-  column "applied" type="numeric" nullable=true default=none
   column "claim" type="TEXT" nullable=false default=none
   column "done" type="numeric" nullable=true default=none
+  column "error_code" type="TEXT" nullable=false default="\"\""
   column "expires_at" type="INTEGER" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
   column "item_ids" type="TEXT" nullable=true default=none

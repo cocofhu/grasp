@@ -43,7 +43,7 @@ type ChatQueueEdit struct {
 	ExpiresAt    int64    `gorm:"index"`
 	Taken        bool
 	Done         bool
-	Applied      bool
+	ErrorCode    string `gorm:"size:64;not null;default:''"`
 	SteerOutcome string `gorm:"size:16"`
 }
 

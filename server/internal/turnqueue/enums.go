@@ -15,8 +15,6 @@ const (
 	// the head of the queue for that turn to finish.
 	SteerOutcomeQueued SteerOutcome = "queued"
 	SteerOutcomeUnset  SteerOutcome = ""
-	// Only used on the internal edit reply. It is never a completed receipt.
-	unconfirmedEdit SteerOutcome = "unconfirmed"
 )
 
 // SteerMark describes an item waiting for delivery to the active turn.

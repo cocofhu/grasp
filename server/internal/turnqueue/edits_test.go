@@ -3,12 +3,14 @@ package turnqueue
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -108,7 +110,12 @@ func TestEditCannotFollowWorkerToAnotherTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	active := func(item *testItem) bool { return item.id == "a" }
+	active := func(item *testItem) error {
+		if item.id != "a" {
+			return ErrQueueReplaced
+		}
+		return nil
+	}
 	if !queue.CancelActive("a", false) {
 		t.Fatal("cancel a")
 	}
@@ -184,7 +191,7 @@ func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 		return SteerOutcomeJoined, nil
 	}}, stale)
 	_, err := peer.ForwardEdit(t.Context(), "chat", EditReorder, []string{"waiter"})
-	if !errors.Is(err, ErrQueueReplaced) {
+	if !errors.Is(err, errEditExpired) {
 		t.Fatalf("offline owner: %v", err)
 	}
 	check := func(want int64) bool {
@@ -215,13 +222,13 @@ func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	store := NewPendingStore(db)
 	edit := turnqueueschema.ChatQueueEdit{ID: "edit", SessionID: "chat", Claim: "old", Action: int(EditSteer), ItemIDs: []string{"waiter"}, Taken: true, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
-	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueReplaced) {
+	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrSteerUnconfirmed) {
 		t.Fatal(err)
 	}
 	if err := db.Create(&edit).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueReplaced) {
+	if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrSteerUnconfirmed) {
 		t.Fatal(err)
 	}
 	if err := store.Save("chat", []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"ID":"head","Claim":"old"}`)}}); err != nil {
@@ -311,7 +318,7 @@ func checkShutdownDuringSteer(t *testing.T, result SteerResult) {
 	waitFor(t, func() bool { return editSignalReceived(stopped) })
 	select {
 	case err := <-response:
-		if result == SteerJoined && err != nil || result != SteerJoined && !errors.Is(err, ErrQueueReplaced) {
+		if result == SteerJoined && err != nil || result != SteerJoined && !errors.Is(err, ErrSteerUnconfirmed) {
 			t.Fatalf("reply: %v", err)
 		}
 	case <-time.After(5 * time.Second):
@@ -382,10 +389,167 @@ func TestShutdownWhileWaitingForLocalSteer(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("shutdown blocked on an unrelated local turn")
 	}
-	if err := db.Take(&edit, "id = ?", edit.ID).Error; err != nil || !edit.Done || edit.Applied {
+	if err := db.Take(&edit, "id = ?", edit.ID).Error; err != nil || !edit.Done || edit.ErrorCode == "" {
 		t.Fatalf("blocked edit: %+v %v", edit, err)
 	}
 	if v := queue.View(); len(v.SteerMarks) != 0 || len(v.Pending) != 1 {
 		t.Fatalf("cancelled edit changed queue: %+v", v)
+	}
+}
+
+func TestEditFailuresAreBoundedAndRoundTrip(t *testing.T) {
+	private := errors.New("private worker detail")
+	for _, err := range []error{ErrQueueFull, ErrItemActive, ErrRemoveActive, ErrItemIDRequired, ErrItemIDsRequired,
+		ErrNotFound, ErrItemCountMismatch, ErrDuplicateItemID, ErrPendingSave, ErrQueueReplaced, errEditExpired, ErrSteerUnconfirmed} {
+		code := editErrorCode(errors.Join(private, err))
+		if got := editError(code); !errors.Is(got, err) || errors.Is(got, private) {
+			t.Fatalf("%v round trip as %q: %v", err, code, got)
+		}
+	}
+	for _, code := range []apperr.Code{apperr.SessionBusy, apperr.RequestConflict, apperr.SessionRecovering} {
+		err := apperr.Wrap(private, http.StatusConflict, code, private.Error(), map[string]any{"detail": private})
+		encoded := editErrorCode(err)
+		app, ok := errors.AsType[*apperr.Error](editError(encoded))
+		if !ok || app.Code != code || app.Error() == private.Error() || app.Params != nil || errors.Is(app, private) {
+			t.Fatalf("%v round trip as %q: %v", code, encoded, app)
+		}
+	}
+	for _, err := range []error{private, apperr.New(http.StatusForbidden, apperr.AccessDenied, private.Error(), nil)} {
+		if code := editErrorCode(err); code != "unknown" || !errors.Is(editError(code), errEditUnknown) {
+			t.Fatalf("unexpected public failure: %q", code)
+		}
+	}
+	if !errors.Is(editError("unrecognized"), errEditUnknown) {
+		t.Fatal("unrecognized code must not be retried or treated as success")
+	}
+}
+
+// If a request was never taken, only a changed owner can make a reroute
+// safe. A worker that took the request may already have committed it.
+func TestEditDeadlineAfterOwnershipChange(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	for _, tc := range []struct {
+		id    string
+		taken bool
+		want  error
+	}{
+		{"unclaimed", false, ErrQueueReplaced},
+		{"in-flight", true, errEditUnknown},
+	} {
+		edit := turnqueueschema.ChatQueueEdit{
+			ID: tc.id, SessionID: "session", Claim: "old", Action: int(editAppend),
+			Taken: tc.taken, ExpiresAt: time.Now().Add(-time.Second).UnixMilli(),
+		}
+		if err := db.Create(&edit).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.waitEdit(t.Context(), edit, "head"); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: %v", tc.id, err)
+		}
+	}
+}
+
+func TestForwardedEditPreservesRejectionAndOwner(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	owner, peer := NewPendingStore(db), NewPendingStore(db)
+	defer owner.StopEdits()
+	ctx := t.Context()
+	input := forwardedTurn{ID: "second", Claim: "second", Request: "request"}
+	rejected := apperr.New(http.StatusConflict, apperr.RequestConflict, "private worker detail", nil)
+	queue, _ := forwardQueue(t, owner, func([]byte) (forwardedTurn, Admit[forwardedTurn], error) {
+		return input, func(forwardedTurn, bool, []forwardedTurn) error { return rejected }, nil
+	})
+	stop := queue.ServeEdits(owner, "session", "claim", func(item forwardedTurn) string { return item.Claim })
+	defer stop()
+	owner.edits.mu.Lock()
+	worker := owner.edits.workers["claim"]
+	owner.edits.mu.Unlock()
+	expired := turnqueueschema.ChatQueueEdit{Action: int(editCancel), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
+	if _, err := worker.apply(ctx, expired); !errors.Is(err, errEditExpired) {
+		t.Fatalf("edit expired while awaiting the mutation lock: %v", err)
+	}
+	_, remote, err := peer.ForwardAdmission(ctx, "session", input, func() ([]byte, error) { return []byte("{}"), nil })
+	app, ok := errors.AsType[*apperr.Error](err)
+	if !remote || !ok || app.Code != rejected.Code || app.Status != rejected.Status || app.Msg == rejected.Msg {
+		t.Fatalf("forwarded rejection: %+v, remote=%v", err, remote)
+	}
+	if err := peer.ForwardCancel(ctx, "session", "wrong", "claim"); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("stale cancellation: %v", err)
+	}
+	if queue.CancelRequested() || queue.Snapshot().Waiting != 0 {
+		t.Fatal("rejected edit changed the active turn or FIFO")
+	}
+	if err := peer.ForwardCancel(ctx, "session", "first", "claim"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, queue.Idle)
+}
+
+// A read can start before the deadline and return after the worker has
+// taken the edit. Only a successful conditional withdrawal proves expiry.
+func TestEditExpiryDoesNotDiscardConcurrentReply(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	peer := NewPendingStore(db)
+	edit := turnqueueschema.ChatQueueEdit{ID: "reply", SessionID: "session", Claim: "first", Action: int(editAppend), ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
+	if err := db.Create(&edit).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().After("gorm:query").Register("test:take_after_read", func(tx *gorm.DB) {
+		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit)
+		if !ok || row.Taken {
+			return
+		}
+		if err := db.Model(&edit).Updates(map[string]any{"taken": true, "done": true, "error_code": editErrorCode(ErrQueueFull)}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peer.waitEdit(t.Context(), edit, "head"); !errors.Is(err, ErrQueueFull) {
+		t.Fatalf("lost concurrent rejection: %v", err)
+	}
+}
+
+func TestStaleWorkerRejectsEditsEvenIfTurnIDMatches(t *testing.T) {
+	owner := NewPendingStore(databasetest.TemporarySQLite(t))
+	defer owner.StopEdits()
+	queue, _ := forwardQueue(t, owner, nil)
+	stop := queue.ServeEdits(owner, "session", "old", func(item forwardedTurn) string { return item.Claim })
+	defer stop()
+	owner.edits.mu.Lock()
+	worker := owner.edits.workers["old"]
+	owner.edits.mu.Unlock()
+
+	ctx := t.Context()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	edit := turnqueueschema.ChatQueueEdit{Action: int(editCancel), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(editWindow).UnixMilli()}
+	if _, err := worker.apply(canceled, edit); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := worker.apply(ctx, edit); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatal(err)
+	}
+	malformed := edit
+	malformed.Action = -1
+	if _, err := worker.apply(ctx, malformed); !errors.Is(err, errEditUnknown) {
+		t.Fatal(err)
+	}
+	malformed.Action = int(EditReorder)
+	malformed.ItemIDs = nil
+	if _, err := worker.apply(ctx, malformed); !errors.Is(err, ErrItemIDsRequired) {
+		t.Fatal(err)
+	}
+	if queue.CancelRequested() {
+		t.Fatal("stale worker cancelled a new activation")
+	}
+	queue.Cancel(true)
+	waitFor(t, queue.Idle)
+	if worker.waiting() {
+		t.Fatal("idle worker still accepting edits")
+	}
+	if _, err := worker.apply(ctx, edit); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatal(err)
 	}
 }

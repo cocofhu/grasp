@@ -61,7 +61,7 @@ func (s *Session[T]) Steer(ctx context.Context, id string) (SteerOutcome, error)
 	return s.steer(context.WithoutCancel(ctx), id, nil)
 }
 
-func (s *Session[T]) steer(ctx context.Context, id string, accepts func(T) bool) (SteerOutcome, error) {
+func (s *Session[T]) steer(ctx context.Context, id string, guard editGuard[T]) (SteerOutcome, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return SteerOutcomeUnset, ErrItemIDRequired
@@ -69,7 +69,7 @@ func (s *Session[T]) steer(ctx context.Context, id string, accepts func(T) bool)
 	if frame := s.markSteerPending(id); frame != nil {
 		s.publish(*frame)
 	}
-	outcome, frame, err := s.steerGated(ctx, id, accepts)
+	outcome, frame, err := s.steerGated(ctx, id, guard)
 	if frame == nil && err != nil {
 		frame = s.clearSteerPending(id)
 	}
@@ -113,16 +113,16 @@ func (s *Session[T]) clearSteerPending(id string) *sessionFrame {
 
 // steerGated is Steer under the transition gate. The frame, when set, is
 // published once the gate is released.
-func (s *Session[T]) steerGated(ctx context.Context, id string, accepts func(T) bool) (SteerOutcome, *sessionFrame, error) {
+func (s *Session[T]) steerGated(ctx context.Context, id string, guard editGuard[T]) (SteerOutcome, *sessionFrame, error) {
 	if err := s.transitionMu.lockContext(ctx); err != nil {
 		return SteerOutcomeUnset, nil, err
 	}
 	defer s.transitionMu.Unlock()
 
 	s.mu.Lock()
-	if accepts != nil && (!s.hasActive || !accepts(s.active)) {
+	if err := guard.check(s.active, s.hasActive); err != nil {
 		s.mu.Unlock()
-		return SteerOutcomeUnset, nil, ErrQueueReplaced
+		return SteerOutcomeUnset, nil, err
 	}
 	if s.hasActive && s.cfg.View(s.active).ID == id {
 		s.mu.Unlock()

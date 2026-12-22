@@ -48,7 +48,13 @@ func (s *store) HoldClaim(key string) (func(retire bool), error) {
 // ClaimAbandoned is affirmative only for a marker whose holder exited.
 // A missing marker returns os.ErrNotExist, distinct from a held lock.
 func (s *store) ClaimAbandoned(key string) (bool, error) {
-	f, err := os.Open(s.claimPath(key))
+	return probeClaim(s.claimPath(key), false)
+}
+
+// Keep the probe lock through unlink so a racing creator cannot finish
+// locking and publish a reference between our check and removal.
+func probeClaim(path string, retire bool) (bool, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return false, err
 	}
@@ -56,6 +62,9 @@ func (s *store) ClaimAbandoned(key string) (bool, error) {
 	err = syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return false, nil
+	}
+	if err == nil && retire {
+		err = os.Remove(path)
 	}
 	return err == nil, err
 }
@@ -73,7 +82,7 @@ func (s *store) HoldPreparation(key string) (func(), error) {
 		if err != nil {
 			return nil, err
 		}
-		current, err := lockPreparation(f, path)
+		current, err := lockMarker(f, path, syscall.LOCK_SH)
 		if err != nil || !current {
 			_ = f.Close()
 			if err != nil {
@@ -89,12 +98,11 @@ func (s *store) HoldPreparation(key string) (func(), error) {
 	}
 }
 
-func lockPreparation(f *os.File, path string) (bool, error) {
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+func lockMarker(f *os.File, path string, mode int) (bool, error) {
+	if err := syscall.Flock(int(f.Fd()), mode); err != nil {
 		return false, err
 	}
-	// The last holder could have retired the inode between open and lock.
-	// Once we hold a shared lock no other process can retire this file.
+	// A peer could have retired the inode between open and lock.
 	return currentMarker(f, path)
 }
 

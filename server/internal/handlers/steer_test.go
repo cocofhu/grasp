@@ -115,7 +115,7 @@ func TestInlineSteerAfterPeerDrain(t *testing.T) {
 	pending := turnqueue.NewPendingStore(hn.db)
 	if err := hn.db.Callback().Query().After("gorm:query").Register("test:wait_for_peer_drain", func(tx *gorm.DB) {
 		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit)
-		if !ok || !row.Done || !row.Applied {
+		if !ok || !row.Done || row.ErrorCode != "" {
 			return
 		}
 		release()

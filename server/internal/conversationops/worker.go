@@ -131,7 +131,6 @@ func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hoo
 		ExpectSnapshot:  pending.Expect,
 		DecodeAdmission: hooks.decodeAdmission,
 		Capacity:        queueCapacity,
-		Full:            apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil),
 		Language:        language,
 		View:            turnView,
 		Execute:         hooks.Execute,

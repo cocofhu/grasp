@@ -296,12 +296,18 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	n, err := r.admitPrepared(id, turn)
 	if err != nil && turn.ClientMessageID != "" {
 		// A peer can win the receipt insert after both preflight reads.
-		// Never treat an uncertain write of our own ID as another admission.
 		original, readErr := r.pending.Receipt(context.Background(), id, turn.ClientMessageID, turn.RequestDigest)
+		if app, ok := errors.AsType[*apperr.Error](readErr); ok && app.Code == apperr.RequestConflict {
+			return 0, readErr
+		}
+		// Never treat an uncertain write of our own ID as another admission.
 		if readErr == nil && original != "" && original != turn.ID {
 			turn.ID, turn.ReceiptReplay = original, true
 			return 0, nil
 		}
+	}
+	if errors.Is(err, turnqueue.ErrQueueFull) {
+		return 0, apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil)
 	}
 	return n, err
 }
@@ -328,6 +334,11 @@ func (r *Runtime[C]) RestoreQueuedTurns() {
 }
 
 func (r *Runtime[C]) discoverWaiting() {
+	if claims := r.pending.Claims(); claims != nil {
+		if err := claims.SweepTransfers(); err != nil {
+			log.Warn().Err(err).Msg("conversation: sweep abandoned queue transfers")
+		}
+	}
 	keys, err := r.pending.WaitingSessions()
 	if err != nil {
 		log.Warn().Err(err).Msg("conversation: scan waiting queues")

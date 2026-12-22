@@ -1,11 +1,9 @@
 package turnqueue
 
 import (
-	"bytes"
 	"context"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/filestore"
 	turnqueueschema "github.com/cocofhu/grasp/internal/turnqueue/schema"
 )
 
@@ -23,7 +21,6 @@ func (p *PendingStore) ForwardAdmission(ctx context.Context, key string, input K
 	if requestID == "" || digest == "" {
 		return 0, false, ErrQueueReplaced
 	}
-	var ref string
 	for range 2 {
 		queue, err := p.ReadQueue(ctx, key, false)
 		if err != nil || len(queue) == 0 || !queue[0].Started {
@@ -37,13 +34,7 @@ func (p *PendingStore) ForwardAdmission(ctx context.Context, key string, input K
 		if err != nil {
 			return 0, true, err
 		}
-		if ref == "" {
-			ref, err = p.storeAdmission(ctx, encode)
-			if err != nil {
-				return 0, true, err
-			}
-		}
-		_, err = p.sendEdit(ctx, key, head, claim, editAppend, []string{ref})
+		err = p.sendAdmission(ctx, key, head, claim, encode)
 		if errors.Is(err, ErrQueueReplaced) && p.canReroute(ctx, key, head, claim, requestID, digest) {
 			continue
 		}
@@ -74,22 +65,25 @@ func pendingCount(queue []PendingTurn) int {
 	return len(queue)
 }
 
-func (p *PendingStore) storeAdmission(ctx context.Context, encode func() ([]byte, error)) (string, error) {
-	store, err := filestore.FromDB(p.db)
-	if err != nil {
-		return "", err
+// Use a fresh transfer for each owner. Retrying the same request must not
+// extend the lifetime of an edit left at a previous worker.
+func (p *PendingStore) sendAdmission(ctx context.Context, key, head, claim string, encode func() ([]byte, error)) error {
+	claims := p.Claims()
+	if claims == nil {
+		return ErrPendingSave
 	}
 	payload, err := encode()
 	if err != nil {
-		return "", err
+		return err
 	}
-	ref, _, err := store.Put(ctx, bytes.NewReader(payload), filestore.JSON)
-	return ref, err
+	ref, release, err := claims.StageTransfer(ctx, payload)
+	if err != nil {
+		return errors.Join(ErrPendingSave, err)
+	}
+	defer release()
+	_, err = p.sendEdit(ctx, key, head, claim, editAppend, []string{ref})
+	return err
 }
-
-// Only the original sender can hold this edit-specific marker. A later
-// submission with the same client request ID cannot revive an expired edit.
-func forwardMarker(editID string) string { return "forward:" + editID }
 
 // The caller can time out or exit while the owner is still committing.
 // Join its request reservation first, then verify that both reservations
@@ -108,7 +102,7 @@ func (p *PendingStore) acceptForward(edit turnqueueschema.ChatQueueEdit, item an
 	if err != nil {
 		return nil, err
 	}
-	live, err := p.Claims().Preparing(forwardMarker(edit.ID))
+	live, err := p.Claims().TransferActive(edit.ItemIDs[0])
 	if err != nil || !live {
 		release()
 		if err != nil {
@@ -119,15 +113,15 @@ func (p *PendingStore) acceptForward(edit turnqueueschema.ChatQueueEdit, item an
 	return release, nil
 }
 
-func (s *Session[T]) applyAdmission(ctx context.Context, p *PendingStore, edit turnqueueschema.ChatQueueEdit, accepts func(T) bool) error {
+func (s *Session[T]) applyAdmission(ctx context.Context, p *PendingStore, edit turnqueueschema.ChatQueueEdit, guard editGuard[T]) error {
 	if s.cfg.DecodeAdmission == nil || len(edit.ItemIDs) != 1 {
 		return ErrQueueReplaced
 	}
-	store, err := filestore.FromDB(p.db)
-	if err != nil {
-		return err
+	claims := p.Claims()
+	if claims == nil {
+		return ErrPendingSave
 	}
-	data, err := store.Read(ctx, edit.ItemIDs[0])
+	data, err := claims.ReadTransfer(ctx, edit.ItemIDs[0])
 	if err != nil {
 		return err
 	}
@@ -141,8 +135,8 @@ func (s *Session[T]) applyAdmission(ctx context.Context, p *PendingStore, edit t
 	}
 	defer release()
 	_, err = s.Enqueue(item, func(active T, hasActive bool, waiting []T) error {
-		if !hasActive || !accepts(active) {
-			return ErrQueueReplaced
+		if err := guard.check(active, hasActive); err != nil {
+			return err
 		}
 		return check(active, hasActive, waiting)
 	})
