@@ -44,7 +44,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	if first == "" || first != second {
 		t.Fatalf("expected the same installation ID, got %q and %q", first, second)
 	}
-	db, err := database.OpenExisting(cfg)
+	db, err := testSchema.OpenExisting(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,8 @@ func TestPendingInstallationCanResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
-	identityTables, _ := identityschema.Tables()
-	if err := database.StartBootstrapForTest(db); err != nil {
+	identityTables := identityschema.Tables()
+	if err := testSchema.StartBootstrapForTest(db); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrator().CreateTable(identityTables[0]); err != nil {
@@ -109,7 +109,7 @@ func TestPendingInstallationCanResume(t *testing.T) {
 	if err := database.WithSchemaLockForTest(db, func(tx *gorm.DB) error { return testSchema.InitializeSchemaForTest(tx, nil) }); err != nil {
 		t.Fatal(err)
 	}
-	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
+	if ready, err := database.SchemaReadyForTest(testSchema, db); err != nil || !ready {
 		t.Fatalf("installation did not finish: %v", err)
 	}
 }
@@ -137,7 +137,7 @@ func TestInstalledSchemaRejectsDrift(t *testing.T) {
 			if err := db.Exec("UPDATE installation_profiles SET name = 'saved'").Error; err != nil {
 				t.Fatal(err)
 			}
-			if deployment, err := database.OpenExisting(cfg); err != nil {
+			if deployment, err := testSchema.OpenExisting(cfg); err != nil {
 				t.Fatal(err)
 			} else {
 				_ = database.Close(deployment)
@@ -159,7 +159,7 @@ func assertRefused(t *testing.T, cfg config.DatabaseConfig, files string) {
 	if db, err := testSchema.OpenWithFiles(cfg, files); err == nil || db != nil {
 		t.Fatal("startup adopted a different schema")
 	}
-	if db, err := database.OpenExisting(cfg); err == nil || db != nil {
+	if db, err := testSchema.OpenExisting(cfg); err == nil || db != nil {
 		t.Fatal("deployment opened a different schema")
 	}
 }
@@ -200,7 +200,7 @@ func TestInterruptedInstallationRequiresMatchingTablesAndEmptyStorage(t *testing
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if err := database.StartBootstrapForTest(db); err != nil {
+	if err := testSchema.StartBootstrapForTest(db); err != nil {
 		t.Fatal(err)
 	}
 	files := t.TempDir()
@@ -232,7 +232,7 @@ func TestInterruptedBeforeMetadataInsert(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
-	if ready, err := database.SchemaReadyForTest(db); err != nil || !ready {
+	if ready, err := database.SchemaReadyForTest(testSchema, db); err != nil || !ready {
 		t.Fatalf("incomplete installation: %v", err)
 	}
 }

@@ -12,9 +12,8 @@ import (
 )
 
 // Tables returns the account and SSH key tables for a fresh installation.
-func Tables() (identityTables, sshKeyTables []any) {
-	return []any{&store.Installation{}, &store.Account{}, &store.Session{}},
-		[]any{&store.UserSSHKey{}}
+func Tables() []any {
+	return []any{&store.Installation{}, &store.Account{}, &store.Session{}, &store.UserSSHKey{}}
 }
 
 // SeedInstallation reserves the installation singleton inside schema startup.

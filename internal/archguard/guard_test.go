@@ -18,7 +18,7 @@ import (
 	"golang.org/x/tools/go/packages"
 	"gorm.io/gorm/schema"
 
-	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
 )
 
 type rule string
@@ -101,7 +101,7 @@ func TestTableDeclarationsBelongToTheirModules(t *testing.T) {
 func registeredTables() []tableInfo {
 	names := schema.NamingStrategy{}
 	var tables []tableInfo
-	for _, model := range serverschema.Tables() {
+	for _, model := range databasetest.Tables() {
 		typ := reflect.TypeOf(model).Elem()
 		name := typ.Name()
 		sql := names.TableName(typ.Name())

@@ -26,9 +26,38 @@ type bootstrap struct {
 
 func (bootstrap) TableName() string { return "grasp_bootstrap" }
 
-func expectedSchema(db *gorm.DB) (string, error) {
+func (s *Schema) expectedSchema(db *gorm.DB) (string, error) {
 	data, err := contracts.ReadFile("testdata/schema/" + db.Name() + ".golden")
-	return string(data), err
+	if err != nil {
+		return "", err
+	}
+	want := map[string]bool{bootstrap{}.TableName(): true}
+	for _, model := range s.tables {
+		stmt := &gorm.Statement{DB: db}
+		if err := stmt.Parse(model); err != nil {
+			return "", err
+		}
+		if want[stmt.Table] {
+			return "", fmt.Errorf("duplicate table provider %q", stmt.Table)
+		}
+		want[stmt.Table] = true
+	}
+	selected := snapshot{}
+	for _, block := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n\n") {
+		header, _, _ := strings.Cut(block, "\n")
+		var table string
+		if _, err := fmt.Sscanf(header, "table %q", &table); err != nil {
+			return "", fmt.Errorf("invalid schema header %q: %w", header, err)
+		}
+		if want[table] {
+			selected[table] = block + "\n"
+			delete(want, table)
+		}
+	}
+	if len(want) > 0 {
+		return "", fmt.Errorf("table providers missing from the database contract: %v", want)
+	}
+	return selected.String(), nil
 }
 
 // Inspect every present table before continuing a partial installation.
@@ -68,8 +97,8 @@ func fingerprint(contract string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(contract)))
 }
 
-func schemaReady(db *gorm.DB) (bool, error) {
-	expected, err := expectedSchema(db)
+func (s *Schema) schemaReady(db *gorm.DB) (bool, error) {
+	expected, err := s.expectedSchema(db)
 	if err != nil {
 		return false, err
 	}
@@ -78,7 +107,7 @@ func schemaReady(db *gorm.DB) (bool, error) {
 }
 
 func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
-	expected, err := expectedSchema(db)
+	expected, err := s.expectedSchema(db)
 	if err != nil {
 		return err
 	}

@@ -11,11 +11,11 @@ import (
 // All ownership checks run before emitting files. Independent plugins retain
 // profile order. Services are singletons, whereas extension points can be shared.
 type graph struct {
-	plugins                 map[string]Plugin
-	services, tools, routes map[string]string
-	visiting                []string
-	emitted                 map[string]bool
-	order                   []Plugin
+	plugins                          map[string]Plugin
+	services, schemas, tools, routes map[string]string
+	visiting                         []string
+	emitted                          map[string]bool
+	order                            []Plugin
 }
 
 func resolve(s Selection, plugins []Plugin) ([]Plugin, error) {
@@ -23,7 +23,7 @@ func resolve(s Selection, plugins []Plugin) ([]Plugin, error) {
 	if s.Checks != "" && s.Checks != strict {
 		return nil, fmt.Errorf("unknown build checks %q", s.Checks)
 	}
-	g := graph{plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: map[string]string{}, emitted: map[string]bool{}}
+	g := graph{schemas: map[string]string{}, plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: map[string]string{}, emitted: map[string]bool{}}
 	for _, p := range plugins {
 		if err := g.add(p, s); err != nil {
 			return nil, fmt.Errorf("plugin %s: %w", p.Name, err)
@@ -54,6 +54,14 @@ func (g *graph) add(p Plugin, s Selection) error {
 	}
 	for _, service := range p.Exports {
 		if err := claim(g.services, "service", service, p.Name); err != nil {
+			return err
+		}
+	}
+	if err := checkNames("schema", p.Schemas, pluginName.MatchString); err != nil {
+		return err
+	}
+	for _, schema := range p.Schemas {
+		if err := claim(g.schemas, "schema", schema, p.Name); err != nil {
 			return err
 		}
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
-var migratedSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+var migratedSchema = database.NewSchema(Tables(), serverschema.SeedInstallation)
 
 // OpenSQLiteTest clones the production schema for a test.
 func OpenSQLiteTest(path string) (*gorm.DB, error) {
@@ -23,4 +23,8 @@ func OpenSQLite(path string) (*gorm.DB, error) {
 // OpenWithFiles opens or migrates an installation with explicit data directories.
 func OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
 	return migratedSchema.OpenWithFiles(cfg, root, freshDirs...)
+}
+
+func OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
+	return migratedSchema.OpenExisting(cfg)
 }

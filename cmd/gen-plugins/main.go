@@ -62,7 +62,12 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	schema, err := renderTables(plugins)
+	if err != nil {
+		return err
+	}
 	outputs := []output{
+		{"internal/serverschema/tables_gen.go", schema},
 		{"internal/router/mounts_gen.go", routes},
 		{"internal/agentcapabilities/tools_gen.go", grants},
 		{"web/src/plugins/tools.generated.ts", groups},

@@ -95,7 +95,7 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs 
 
 // OpenExisting is used by deployment commands. It opens a ready installation
 // without creating tables or attaching the file store.
-func OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
+func (s *Schema) OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		path, query, _ := strings.Cut(cfg.Path, "?")
 		info, err := os.Stat(strings.TrimPrefix(path, "file:"))
@@ -111,7 +111,7 @@ func OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	ready, err := schemaReady(db)
+	ready, err := s.schemaReady(db)
 	if err != nil || !ready {
 		_ = Close(db)
 		return nil, fmt.Errorf("start a Grasp installation with the current database schema first")

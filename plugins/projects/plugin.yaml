@@ -6,3 +6,4 @@ exports: [projects]
 requires: [storage]
 tools:
   - {name: workspace_create, group: collaboration}
+schemas: [repositories, projects]

@@ -4,3 +4,4 @@ description: Project sandboxes, allocations and recovery.
 server: true
 exports: [sandbox]
 requires: [storage]
+schemas: [sandbox]

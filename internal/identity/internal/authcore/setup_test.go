@@ -188,7 +188,7 @@ func checkDatabaseSetupAndRestart(t *testing.T, cfg config.DatabaseConfig) {
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
 	s := NewService(db, nil)
-	codeDB, err := database.OpenExisting(cfg)
+	codeDB, err := databasetest.OpenExisting(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

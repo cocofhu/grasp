@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
-var testSchema = database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+var testSchema = database.NewSchema(databasetest.Tables(), serverschema.SeedInstallation)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
@@ -21,7 +22,7 @@ func TestOpenFileInitializesSchema(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	for _, m := range serverschema.Tables() {
+	for _, m := range databasetest.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Errorf("table missing for %T", m)
 		}
@@ -57,7 +58,7 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 		t.Fatalf("open test db: %v", err)
 	}
 	defer func() { _ = database.Close(db) }()
-	for _, m := range serverschema.Tables() {
+	for _, m := range databasetest.Tables() {
 		if !db.Migrator().HasTable(m) {
 			t.Errorf("table missing for %T", m)
 		}

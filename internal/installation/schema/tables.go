@@ -34,5 +34,4 @@ const InstallationID = "default"
 // DefaultInstallationName is the display name of a new installation.
 const DefaultInstallationName = "Grasp"
 
-func ProfileTables() []any  { return []any{&InstallationProfile{}} }
-func SettingsTables() []any { return []any{&Setting{}} }
+func Tables() []any { return []any{&InstallationProfile{}, &Setting{}} }

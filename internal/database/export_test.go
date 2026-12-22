@@ -8,7 +8,7 @@ var (
 	BackupSQLiteForTest   = backupSQLite
 	CloseGormForTest      = closeGorm
 	ConnectForTest        = connect
-	SchemaReadyForTest    = schemaReady
+	SchemaReadyForTest    = (*Schema).schemaReady
 	WithSchemaLockForTest = withSchemaLock
 )
 
@@ -29,8 +29,8 @@ func (s *Schema) FreshSnapshotForTest(db *gorm.DB) (string, error) {
 	return result.String(), err
 }
 
-func StartBootstrapForTest(db *gorm.DB) error {
-	contract, err := expectedSchema(db)
+func (s *Schema) StartBootstrapForTest(db *gorm.DB) error {
+	contract, err := s.expectedSchema(db)
 	if err != nil {
 		return err
 	}

@@ -31,3 +31,4 @@ routes:
   - GET /embed/sessions/:sessionId/artifacts
   - POST /_internal/doctor/artifact-sessions
   - DELETE /_internal/doctor/artifact-sessions/:id
+schemas: [artifact]

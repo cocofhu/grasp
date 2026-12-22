@@ -4,3 +4,4 @@ description: Agent catalog, presets, model configurations and grants.
 server: true
 exports: [agent]
 requires: [storage]
+schemas: [modelconfig]

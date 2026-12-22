@@ -7,3 +7,4 @@ requires: [storage, identity, conversation, agent, projects, sandbox]
 tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
+schemas: [preview]

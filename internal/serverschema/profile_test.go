@@ -1,0 +1,58 @@
+package serverschema_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/database"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/internal/serverschema"
+)
+
+func TestProductBootstrapAndReopen(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+		t.Run(string(driver), func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := config.DatabaseConfig{Driver: driver}
+			switch driver {
+			case config.DatabaseDriverMySQL:
+				cfg.DSN = databasetest.MySQLDSN(t)
+			case config.DatabaseDriverPostgres:
+				cfg.DSN = databasetest.PostgresDSN(t)
+			default:
+				cfg.Path = filepath.Join(dir, "product.sqlite")
+			}
+			catalog := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation)
+			db, err := catalog.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for table, present := range map[string]bool{
+				"conversations": true, "accounts": true,
+				"artifacts":                  plugintest.Selected("artifact"),
+				"workspace_change_snapshots": plugintest.Selected("workspace-changes"),
+			} {
+				if db.Migrator().HasTable(table) != present {
+					t.Errorf("table %s: expected presence %v", table, present)
+				}
+			}
+			if err := database.Close(db); err != nil {
+				t.Fatal(err)
+			}
+			opened, err := catalog.OpenExisting(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := database.Close(opened); err != nil {
+				t.Fatal(err)
+			}
+			incomplete := database.NewSchema(serverschema.Tables()[1:], serverschema.SeedInstallation)
+			if other, err := incomplete.OpenExisting(cfg); err == nil {
+				_ = database.Close(other)
+				t.Fatal("another schema accepted this installation")
+			}
+		})
+	}
+}

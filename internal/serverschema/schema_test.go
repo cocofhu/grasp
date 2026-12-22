@@ -1,6 +1,8 @@
 package serverschema_test
 
 import (
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"slices"
 	"strings"
 	"sync"
@@ -11,9 +13,8 @@ import (
 	"github.com/cocofhu/grasp/internal/serverschema"
 )
 
-func TestTableRegistrationOrder(t *testing.T) {
-	// The schema snapshots compare sorted catalogs. This checks the order that
-	// startup passes to GORM when individual modules register their tables.
+func TestTableRegistration(t *testing.T) {
+	// Check every registration against the expected table set for this build.
 	want := strings.Fields(`
     installation_profiles
     artifacts
@@ -54,6 +55,12 @@ func TestTableRegistrationOrder(t *testing.T) {
 	`)
 	cache := &sync.Map{}
 	models := serverschema.Tables()
+	want = slices.DeleteFunc(want, func(table string) bool {
+		return !plugintest.Selected("artifact") && strings.HasPrefix(table, "artifact") || !plugintest.Selected("workspace-changes") && strings.HasPrefix(table, "workspace_change_")
+	})
+	if len(databasetest.Tables()) < len(models) {
+		t.Fatal("product tables missing from the provider test fixture")
+	}
 	got := make([]string, 0, len(models))
 	for _, model := range models {
 		definition, err := schema.Parse(model, cache, schema.NamingStrategy{})
@@ -62,7 +69,9 @@ func TestTableRegistrationOrder(t *testing.T) {
 		}
 		got = append(got, definition.Table)
 	}
+	slices.Sort(want)
+	slices.Sort(got)
 	if !slices.Equal(got, want) {
-		t.Fatalf("GORM registration order = %v, want %v", got, want)
+		t.Fatalf("GORM registration = %v, want %v", got, want)
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/cocofhu/grasp/internal/serverschema"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/database"
@@ -9,7 +10,7 @@ import (
 )
 
 func printSetupCode(cfg *config.Config) error {
-	db, err := database.OpenExisting(cfg.Database)
+	db, err := database.NewSchema(serverschema.Tables(), serverschema.SeedInstallation).OpenExisting(cfg.Database)
 	if err != nil {
 		return err
 	}
