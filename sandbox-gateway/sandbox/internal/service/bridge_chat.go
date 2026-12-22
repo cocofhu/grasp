@@ -368,8 +368,12 @@ const (
 
 // CancelPromptOp 只取消 opID 对应的回合：正在执行的就取消它（不清空后续队列），排队中的就只移除这一条。
 // opID 为空时等同 CancelPrompt（取消当前回合并清空队列）。每次都会广播 op:cancel_ack 作为回执。
-func (b *Bridge) CancelPromptOp(opID string) string {
-	opID = strings.TrimSpace(opID)
+func (b *Bridge) CancelPromptOp(op Operation) string {
+	op.OpID = strings.TrimSpace(op.OpID)
+	if !b.controls(op) {
+		return CancelAckUnknown
+	}
+	opID := op.OpID
 	if opID == "" {
 		b.CancelPrompt()
 		return CancelAckCancelling
@@ -450,20 +454,30 @@ func (b *Bridge) canQueuePrompt() bool {
 // ObservePrompt closes admission before a recovery snapshot is published.
 // If ChatWithLimits won the race, preserve the accepted operation so the
 // observer can follow its queue entry, running turn or completed events.
-func (b *Bridge) ObservePrompt(opID string) {
+func (b *Bridge) ObservePrompt(op Operation) error {
 	b.enqueueMu.Lock()
 	defer b.enqueueMu.Unlock()
+	if !strings.HasPrefix(op.OpID, "g-") {
+		return ErrStaleExecution
+	}
+	if err := b.advanceExecution(op); err != nil {
+		return err
+	}
+	opID := op.OpID
 	if b.admittedOps == nil {
 		b.admittedOps = make(map[string]bool)
 	}
 	if _, seen := b.admittedOps[opID]; !seen {
 		b.admittedOps[opID] = false
 	}
+	return nil
 }
 
 // ChatWithLimits queues a caller-identified operation. Positive limits
 // override the configured total duration and idle timeout for this turn.
-func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage, maxDuration, idleTimeout time.Duration) error {
+func (b *Bridge) ChatWithLimits(text string, op Operation, action string, images []PromptImage, maxDuration, idleTimeout time.Duration) error {
+	op.OpID = strings.TrimSpace(op.OpID)
+	opID := op.OpID
 	t := strings.TrimSpace(text)
 	if t == "" && len(images) == 0 {
 		return errors.New("empty message")
@@ -472,12 +486,20 @@ func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage,
 		return errors.New("missing chat operation ID")
 	}
 	b.enqueueMu.Lock()
+	if err := b.advanceExecution(op); err != nil {
+		b.enqueueMu.Unlock()
+		return err
+	}
 	if !b.canQueuePrompt() {
 		b.enqueueMu.Unlock()
 		if err := b.retryPendingRebuild(); err != nil {
 			return err
 		}
 		b.enqueueMu.Lock()
+		if err := b.advanceExecution(op); err != nil {
+			b.enqueueMu.Unlock()
+			return err
+		}
 		if !b.canQueuePrompt() {
 			b.enqueueMu.Unlock()
 			return errors.New("not connected; send connect first")

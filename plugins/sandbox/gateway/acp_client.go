@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
 )
 
 // The gateway client uses the bridge package for the ACP data plane. These
@@ -75,9 +75,9 @@ func WithDispatchCheck(ctx context.Context, check func() error) context.Context 
 	return acp.WithDispatchCheck(ctx, check)
 }
 
-// WithTurnID correlates a stored user message with its bridge operation.
-func WithTurnID(ctx context.Context, id string) context.Context {
-	return acp.WithTurnID(ctx, id)
+// WithExecution binds a stable operation ID and a database-issued fence.
+func WithExecution(ctx context.Context, id string, epoch int64) context.Context {
+	return acp.WithExecution(ctx, id, epoch)
 }
 
 // NewACPClient prepares a sandbox bridge client. Connect opens the connection.

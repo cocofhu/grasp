@@ -18,19 +18,19 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces"
-	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/archive"
 )
 
@@ -116,7 +116,7 @@ func TestProjectIntegration(t *testing.T) {
 	svc, _ = open()
 	var replay strings.Builder
 	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
-	_, _, err = svc.ResumeTurn(ctx, fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
+	_, _, err = svc.ResumeTurn(gateway.WithExecution(ctx, "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
 	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
 		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
 	}
@@ -169,7 +169,7 @@ func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b 
 	t.Helper()
 	turn := func(c conversationschema.Conversation, step string) error {
 		var events strings.Builder
-		_, _, err := svc.RunChat(gateway.WithTurnID(ctx, step), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := svc.RunChat(gateway.WithExecution(ctx, step, map[string]int64{"write": 1, "read": 1, "continue": 2}[step]), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
 		if err != nil {
 			return err
 		}

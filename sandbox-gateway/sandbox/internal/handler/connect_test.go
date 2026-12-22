@@ -69,8 +69,8 @@ func TestConnectedFramesNameTheConnectTheyAnswer(t *testing.T) {
 	}
 	// Once the observer sees the connected snapshot, a delayed write from
 	// the first socket must not start that missing operation.
-	connected(dial("?observeOp=g-missing"))
-	if _, err := handleChat(chats.Default(), []byte(`{"op":"chat","opId":"g-missing","text":"late"}`)); err == nil {
+	connected(dial("?observeOp=g-missing&epoch=2"))
+	if _, err := handleChat(chats.Default(), []byte(`{"op":"chat","opId":"g-missing","epoch":2,"text":"late"}`)); err == nil {
 		t.Fatal("recovery snapshot did not close admission for the missing operation")
 	}
 }

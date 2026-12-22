@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,7 +44,8 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			return
 		}
 		observeID := c.Query("observeOp")
-		if observeID != "" && (!strings.HasPrefix(observeID, "g-") || len(observeID) > maxChatClientOpIDLen) {
+		epoch, parseErr := strconv.ParseInt(c.Query("epoch"), 10, 64)
+		if observeID != "" && (!strings.HasPrefix(observeID, "g-") || len(observeID) > maxChatClientOpIDLen || parseErr != nil || epoch <= 0) {
 			c.AbortWithStatus(http.StatusBadRequest)
 			return
 		}
@@ -69,7 +71,9 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 		// Do this before registration, including when there is no active
 		// provider and the first response will be an idle queue snapshot.
 		if observeID != "" {
-			bridge.ObservePrompt(observeID)
+			if err := bridge.ObservePrompt(service.Operation{OpID: observeID, Epoch: epoch}); err != nil {
+				return
+			}
 		}
 		if !bridge.RegisterClient(conn) {
 			log.Printf("ws cid=%s chat=%s: the session was deleted, refusing the connection", cid, bridge.ID())
@@ -120,14 +124,14 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 					writeWSError(bridge, conn, acp.UserFacingAny(err))
 				}
 			case "cancel":
-				var body struct {
-					OpID string `json:"opId"`
+				var body service.Operation
+				if err := json.Unmarshal(payload, &body); err != nil {
+					continue
 				}
-				_ = json.Unmarshal(payload, &body)
-				bridge.CancelPromptOp(body.OpID)
+				bridge.CancelPromptOp(body)
 			case "steer":
 				var body struct {
-					OpID    string                `json:"opId"`
+					service.Operation
 					SteerID string                `json:"steerId"`
 					Text    string                `json:"text"`
 					Images  []service.PromptImage `json:"images"`
@@ -138,7 +142,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 				}
 				// The answer is a steer_ack; a cancel on this socket must not
 				// wait behind the native delivery.
-				go bridge.SteerTurn(body.OpID, body.SteerID, body.Text, body.Images)
+				go bridge.SteerTurn(body.Operation, body.SteerID, body.Text, body.Images)
 			case "restart_agent":
 				var body struct {
 					PreserveHistory bool `json:"preserveHistory"`
@@ -213,9 +217,9 @@ const maxChatClientOpIDLen = 128
 // handleChat submits one explicitly identified operation to the selected conversation.
 func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error) {
 	var body struct {
-		Op     string                `json:"op"`
-		Text   string                `json:"text"`
-		OpID   string                `json:"opId"`
+		Op   string `json:"op"`
+		Text string `json:"text"`
+		service.Operation
 		Images []service.PromptImage `json:"images"`
 		// DeadlineSec overrides the bridge's total-duration limit for this turn.
 		DeadlineSec int `json:"deadlineSec"`
@@ -240,7 +244,7 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	if body.IdleSec > 0 {
 		idle = time.Duration(body.IdleSec) * time.Second
 	}
-	err = bridge.ChatWithLimits(body.Text, opID, act, body.Images, maxDuration, idle)
+	err = bridge.ChatWithLimits(body.Text, body.Operation, act, body.Images, maxDuration, idle)
 	return opID, err
 }
 

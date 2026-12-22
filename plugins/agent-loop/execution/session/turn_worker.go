@@ -136,7 +136,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return true, err
 		}
 	}
-	return conversationops.ExecuteTurn(gateway.WithTurnID(ctx, q.ID), q, conversationops.ExecutionSteps[conversationTurnPrep]{
+	return conversationops.ExecuteTurn(ctx, q, conversationops.ExecutionSteps[conversationTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
 			if q.HandoffContextID != nil {
@@ -178,7 +178,12 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 					return c.sess.CheckpointActive(&dispatch)
 				}
 				in.Err = check()
-				ctx = gateway.WithDispatchCheck(ctx, check)
+				if in.Err == nil {
+					var epoch int64
+					epoch, in.Err = c.svc.runtime.PendingStore().ActiveEpoch(ctx, c.id, q.ID, q.Claim)
+					ctx = gateway.WithExecution(ctx, q.ID, epoch)
+					ctx = gateway.WithDispatchCheck(ctx, check)
+				}
 			}
 			out := c.runAgent(ctx, prep, in)
 			out.NeedsResume = errors.Is(out.Err, gateway.ErrResumePending)
@@ -319,13 +324,14 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		}
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
-	owned, err := s.runtime.PendingStore().StillOwnsTurn(c.id, q.ID, q.Claim)
+	epoch, err := s.runtime.PendingStore().ActiveEpoch(context.WithoutCancel(ctx), c.id, q.ID, q.Claim)
+	if errors.Is(err, turnqueue.ErrQueueReplaced) {
+		return true, err
+	}
 	if err != nil {
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
-	if !owned {
-		return true, turnqueue.ErrQueueReplaced
-	}
+	ctx = gateway.WithExecution(ctx, q.ID, epoch)
 	if row.Status != models.ConversationStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
 		return true, c.settleLostTurn(ctx, q)
 	}

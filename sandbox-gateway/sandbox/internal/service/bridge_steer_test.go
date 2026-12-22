@@ -67,10 +67,10 @@ func readSteerAck(t *testing.T, c *websocket.Conn) steerAck {
 
 func startBlockingTurn(t *testing.T, b *Bridge, opID string) {
 	t.Helper()
-	if err := b.ChatWithLimits("first", opID, "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("first", Operation{OpID: opID}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { b.CancelPromptOp(opID); waitIdle(t, b) })
+	t.Cleanup(func() { b.CancelPromptOp(Operation{OpID: opID}); waitIdle(t, b) })
 }
 
 func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
 	readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_begin" })
 
 	images := []PromptImage{{Data: "aGk=", MimeType: "image/png"}, {Data: "aGk=", MimeType: "text/plain", Name: "notes.txt"}}
-	if got := b.SteerTurn("op-A", "steer-1", "  also check tests  ", images); got != SteerDelivered {
+	if got := b.SteerTurn(Operation{OpID: "op-A"}, "steer-1", "  also check tests  ", images); got != SteerDelivered {
 		t.Fatalf("status = %q", got)
 	}
 	ev := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "user_steer" })
@@ -142,7 +142,7 @@ func TestSteerTurnStatuses(t *testing.T) {
 			if tc.running {
 				startBlockingTurn(t, b, "op-A")
 			}
-			if got := b.SteerTurn(tc.opID, "sid-1", tc.text, tc.images); got != tc.status {
+			if got := b.SteerTurn(Operation{OpID: tc.opID}, "sid-1", tc.text, tc.images); got != tc.status {
 				t.Fatalf("status = %q, want %q", got, tc.status)
 			}
 			ack := readSteerAck(t, c)
@@ -160,7 +160,7 @@ func TestSteerReplyBehindTurnEventsIsDelivered(t *testing.T) {
 	sess.beforeReply = func() { b.touchActiveTurn(json.RawMessage(`{"type":"agent_message_chunk"}`)) }
 	startBlockingTurn(t, b, "op-A")
 	done := make(chan string, 1)
-	go func() { done <- b.SteerTurn("op-A", "steer-1", "also check tests", nil) }()
+	go func() { done <- b.SteerTurn(Operation{OpID: "op-A"}, "steer-1", "also check tests", nil) }()
 	select {
 	case got := <-done:
 		if got != SteerDelivered {
@@ -182,7 +182,7 @@ func TestSteerAnsweredAfterTheTurnEndedPrecedesPromptDone(t *testing.T) {
 		b.emitAgentEvent(json.RawMessage(`{"type":"prompt_done","stopReason":"end_turn"}`))
 	}
 	startBlockingTurn(t, b, "op-A")
-	if got := b.SteerTurn("op-A", "steer-1", "also check tests", nil); got != SteerDelivered {
+	if got := b.SteerTurn(Operation{OpID: "op-A"}, "steer-1", "also check tests", nil); got != SteerDelivered {
 		t.Fatalf("status = %q", got)
 	}
 	var order []string

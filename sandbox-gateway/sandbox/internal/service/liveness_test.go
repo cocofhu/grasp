@@ -304,7 +304,7 @@ func TestWatchdogCPUKeepsQuietTurnAlive(t *testing.T) {
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("build", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("build", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	beat := readUntil(t, c, func(f wsFrame) bool { return f.Op == "liveness" })
 	if d := livenessData(beat); beat.OpID != "op-A" || d["active"] != true || d["limitSec"] != float64(0) {
 		t.Fatalf("heartbeat = %+v %v", beat, d)
@@ -334,7 +334,7 @@ func TestWatchdogToolLoop(t *testing.T) {
 	b.turnIdle, b.turnMax = time.Hour, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("fix", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("fix", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	loop := func() {
 		for i := 0; i < loopRepeatLimit; i++ {
 			b.touchActiveTurn(toolEvent("npm test", `{"cmd":"npm test"}`))

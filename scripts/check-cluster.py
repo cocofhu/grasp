@@ -10,6 +10,7 @@ REQUIRED = {
     "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
     "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
     "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
+    "TestClusterOwnerKilled": ("postgres", "mysql"),
     "TestClusterConnectionLoss": ("postgres", "mysql"),
     "TestForwardEdit": ("sqlite", "postgres", "mysql"),
 }

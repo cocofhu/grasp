@@ -64,7 +64,7 @@ func TestProjectChatNative(t *testing.T) {
 		return c
 	}
 	assertReply := func(c *ACPClient, turn, want string) {
-		reply, err := c.ChatStructured(WithTurnID(ctx, turn), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil)
+		reply, err := c.ChatStructured(WithExecution(ctx, turn, map[string]int64{"write": 1, "read": 1, "continued": 3}[turn]), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil)
 		if err != nil {
 			t.Fatalf("send %s: %v", turn, err)
 		}
@@ -93,7 +93,7 @@ func TestProjectChatNative(t *testing.T) {
 	}
 	observer := NewACPClient(sb.Host, sb.Port).WithPassword(sb.Password).WithChatID("reviewer")
 	var history strings.Builder
-	replayed, err := observer.ResumeTurn(ctx, "read", func(frame json.RawMessage) { history.Write(frame) })
+	replayed, err := observer.ResumeTurn(WithExecution(ctx, "read", 2), "read", func(frame json.RawMessage) { history.Write(frame) })
 	observer.Close()
 	if err != nil {
 		t.Fatal(err)

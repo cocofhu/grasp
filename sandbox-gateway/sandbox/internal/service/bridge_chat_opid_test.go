@@ -162,7 +162,7 @@ func TestPromptBeginCarriesOpID(t *testing.T) {
 	b := newTestBridge(sess)
 	c := dialBridge(t, b)
 
-	if err := b.ChatWithLimits("hello", "op-A", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("hello", Operation{OpID: "op-A"}, "chat", nil, 0, 0); err != nil {
 		t.Fatalf("chat: %v", err)
 	}
 	f := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_begin" })
@@ -172,7 +172,7 @@ func TestPromptBeginCarriesOpID(t *testing.T) {
 	if got := b.activeOpID(); got != "op-A" {
 		t.Fatalf("activeOpID=%q want op-A", got)
 	}
-	b.CancelPromptOp("op-A")
+	b.CancelPromptOp(Operation{OpID: "op-A"})
 	waitIdle(t, b)
 }
 
@@ -183,7 +183,7 @@ func TestRefusalErrorCarriesCompletedTurnOpID(t *testing.T) {
 		b.Broadcast(eventEnvelope(raw, b.touchActiveTurn(raw)))
 	}
 	c := dialBridge(t, b)
-	if err := b.ChatWithLimits("hello", "refused-op", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("hello", Operation{OpID: "refused-op"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	done := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_done" })
@@ -203,11 +203,11 @@ func TestCancelPromptOpRemovesOnlyQueuedItem(t *testing.T) {
 	c := dialBridge(t, b)
 
 	for _, id := range []string{"op-A", "op-B", "op-C"} {
-		if err := b.ChatWithLimits("msg "+id, id, "chat", nil, 0, 0); err != nil {
+		if err := b.ChatWithLimits("msg "+id, Operation{OpID: id}, "chat", nil, 0, 0); err != nil {
 			t.Fatalf("chat %s: %v", id, err)
 		}
 	}
-	if got := b.CancelPromptOp("op-B"); got != CancelAckRemoved {
+	if got := b.CancelPromptOp(Operation{OpID: "op-B"}); got != CancelAckRemoved {
 		t.Fatalf("cancel queued status=%q want %q", got, CancelAckRemoved)
 	}
 	ack := readUntil(t, c, func(f wsFrame) bool { return f.Op == "cancel_ack" })
@@ -220,7 +220,7 @@ func TestCancelPromptOpRemovesOnlyQueuedItem(t *testing.T) {
 	if waiting, _, entries := b.PromptQueueInfo(); waiting != 1 || entries[0].OpID != "op-C" {
 		t.Fatalf("queue after remove: %d %+v", waiting, entries)
 	}
-	if got := b.CancelPromptOp("op-missing"); got != CancelAckUnknown {
+	if got := b.CancelPromptOp(Operation{OpID: "op-missing"}); got != CancelAckUnknown {
 		t.Fatalf("cancel unknown status=%q", got)
 	}
 }
@@ -230,9 +230,9 @@ func TestCancelPromptOpActiveKeepsQueue(t *testing.T) {
 	b := newTestBridge(sess)
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("first", "op-A", "chat", nil, 0, 0)
-	_ = b.ChatWithLimits("second", "op-B", "chat", nil, 0, 0)
-	if got := b.CancelPromptOp("op-A"); got != CancelAckCancelling {
+	_ = b.ChatWithLimits("first", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("second", Operation{OpID: "op-B"}, "chat", nil, 0, 0)
+	if got := b.CancelPromptOp(Operation{OpID: "op-A"}); got != CancelAckCancelling {
 		t.Fatalf("cancel active status=%q", got)
 	}
 	// blockingSess returns no stop reason, so the bridge synthesizes prompt_done for op-A.
@@ -245,6 +245,6 @@ func TestCancelPromptOpActiveKeepsQueue(t *testing.T) {
 	if begin.OpID != "op-B" {
 		t.Fatalf("next begin=%+v", begin)
 	}
-	b.CancelPromptOp("op-B")
+	b.CancelPromptOp(Operation{OpID: "op-B"})
 	waitIdle(t, b)
 }

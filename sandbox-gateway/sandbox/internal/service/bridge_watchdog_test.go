@@ -65,7 +65,7 @@ func TestManagedChatReportsStallWithoutInventingAnotherPrompt(t *testing.T) {
 	b := newTestBridge(sess)
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
-	if err := b.ChatWithLimits("reviewed draft", "op-A", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("reviewed draft", Operation{OpID: "op-A"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	done := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_done" })
@@ -81,8 +81,8 @@ func TestWatchdogIdleEndsTurnAndPumpsNext(t *testing.T) {
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("hangs", "op-A", "chat", nil, 0, 0)
-	_ = b.ChatWithLimits("next", "op-B", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("hangs", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("next", Operation{OpID: "op-B"}, "chat", nil, 0, 0)
 
 	seg := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "turn_segment" })
 	if seg.OpID != "op-A" {
@@ -103,7 +103,7 @@ func TestWatchdogIdleEndsTurnAndPumpsNext(t *testing.T) {
 	if n := sess.prompts.Load(); n < 2 {
 		t.Fatalf("first idle must resume once, prompts=%d", n)
 	}
-	b.CancelPromptOp("op-B")
+	b.CancelPromptOp(Operation{OpID: "op-B"})
 	waitIdle(t, b)
 }
 
@@ -122,7 +122,7 @@ func TestWatchdogContinueDoesNotResetMaxDuration(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}()
-	_ = b.ChatWithLimits("hangs", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("hangs", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
 	if !strings.Contains(errorText(et), "总时长") {
 		t.Fatalf("continuation must still honor the original max, got %q", errorText(et))
@@ -138,7 +138,7 @@ func TestWatchdogActivityKeepsTurnAlive(t *testing.T) {
 	b := newTestBridge(sess)
 	b.turnIdle, b.turnMax = 100*time.Millisecond, 0
 
-	_ = b.ChatWithLimits("busy", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("busy", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	stop := time.After(400 * time.Millisecond)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
@@ -154,7 +154,7 @@ loop:
 	if b.activeOpID() != "op-A" {
 		t.Fatalf("turn with steady output was killed (active=%q)", b.activeOpID())
 	}
-	b.CancelPromptOp("op-A")
+	b.CancelPromptOp(Operation{OpID: "op-A"})
 	waitIdle(t, b)
 }
 
@@ -171,7 +171,7 @@ func TestWatchdogDoesNotErrorAfterEndTurn(t *testing.T) {
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("already done", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("already done", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	waitIdle(t, b)
 
 	_ = c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))

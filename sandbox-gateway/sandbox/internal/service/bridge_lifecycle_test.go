@@ -183,7 +183,7 @@ func awaitPrompt(t *testing.T, s *lifeSess) string {
 // takeTurn runs one chat turn on s and waits until the bridge settled it.
 func takeTurn(t *testing.T, b *Bridge, s *lifeSess) {
 	t.Helper()
-	if err := b.ChatWithLimits("earlier", "turn-"+s.id, "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("earlier", Operation{OpID: "turn-" + s.id}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, s)
@@ -325,7 +325,7 @@ func TestBrowserToolsNeverAddHiddenInstructionsToChat(t *testing.T) {
 	close(first.release)
 	send := func(sess *lifeSess, action, text string, files []PromptImage) string {
 		t.Helper()
-		if err := b.ChatWithLimits(text, text, action, files, 0, 0); err != nil {
+		if err := b.ChatWithLimits(text, Operation{OpID: text}, action, files, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 		prompt := awaitPrompt(t, sess)
@@ -381,11 +381,11 @@ func TestAgentExitRevivesOnTheSameSessionAndKeepsTheQueue(t *testing.T) {
 	agent := &lifeAgent{transport: provider.LongLived}
 	b, first := lifeBridge(t, agent)
 	c := dialBridge(t, b)
-	if err := b.ChatWithLimits("running", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("running", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
-	if err := b.ChatWithLimits("queued", "t2", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("queued", Operation{OpID: "t2"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	first.die()
@@ -410,7 +410,7 @@ func TestRevivalThatLosesTheSessionReportsSessionReset(t *testing.T) {
 	if err := waitConnected(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ChatWithLimits("next", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("next", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, sessions[1])
@@ -449,7 +449,7 @@ func TestPromptDuringRevivalWaitsForTheRevivedAgent(t *testing.T) {
 	b, first := lifeBridge(t, agent)
 	first.die()
 	awaitReviving(t, b)
-	if err := b.ChatWithLimits("while reviving", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("while reviving", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatalf("a prompt during revival was rejected: %v", err)
 	}
 	close(agent.hold)
@@ -473,7 +473,7 @@ func TestFailedRevivalStopsAcceptingPrompts(t *testing.T) {
 	if isReviving(b) {
 		t.Fatal("still reviving after the restart failed")
 	}
-	if err := b.ChatWithLimits("after", "t2", "chat", nil, 0, 0); err == nil {
+	if err := b.ChatWithLimits("after", Operation{OpID: "t2"}, "chat", nil, 0, 0); err == nil {
 		t.Fatal("a prompt was accepted with no agent")
 	}
 }
@@ -577,7 +577,7 @@ func TestFailedRecycleDropsTheQueueAndTellsTheClients(t *testing.T) {
 	b, _ := lifeBridge(t, agent)
 	c := dialBridge(t, b)
 	thaws.Add(1)
-	if err := b.ChatWithLimits("after", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("after", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	readFrame(t, c, func(f map[string]any) bool { return f["agentExited"] == true })
@@ -597,11 +597,11 @@ func TestPromptAfterFailedAgeRecycleResumesNativeChat(t *testing.T) {
 	agent.failOpens = 1
 	agent.mu.Unlock()
 
-	if err := b.ChatWithLimits("during failed rebuild", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("during failed rebuild", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	readFrame(t, client, func(frame map[string]any) bool { return frame["agentExited"] == true })
-	if err := b.ChatWithLimits("after recovery", "t2", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("after recovery", Operation{OpID: "t2"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	opens, sessions := awaitOpens(t, agent, 2)
@@ -624,7 +624,7 @@ func TestUnchangedConfigKeepsTheAgent(t *testing.T) {
 	}
 	agent := &lifeAgent{transport: provider.LongLived, config: []string{login, filepath.Join(t.TempDir(), "missing.toml")}}
 	b, first := lifeBridge(t, agent)
-	if err := b.ChatWithLimits("turn", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("turn", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
@@ -636,7 +636,7 @@ func TestUnchangedConfigKeepsTheAgent(t *testing.T) {
 
 func runOnReplacement(t *testing.T, b *Bridge, agent *lifeAgent, first *lifeSess) {
 	t.Helper()
-	if err := b.ChatWithLimits("after", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("after", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	opens, sessions := awaitOpens(t, agent, 2)
@@ -658,7 +658,7 @@ func TestFreshAgentsAndOneShotAgentsAreNotRecycled(t *testing.T) {
 	for _, agent := range []*lifeAgent{{transport: provider.OneShot}, {transport: provider.LongLived, noResume: true}} {
 		b, first := lifeBridge(t, agent)
 		thaws.Add(1)
-		if err := b.ChatWithLimits("turn", "t1", "chat", nil, 0, 0); err != nil {
+		if err := b.ChatWithLimits("turn", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 		awaitPrompt(t, first)
@@ -708,13 +708,15 @@ func TestBridgeDeduplicatesDurableTurn(t *testing.T) {
 	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
 	dialBridge(t, b)
 	send := func() {
-		if err := b.ChatWithLimits("review", "g-turn", "chat", nil, 0, 0); err != nil {
+		if err := b.ChatWithLimits("review", Operation{OpID: "g-turn", Epoch: 1}, "chat", nil, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
 	send()
 	awaitPrompt(t, first)
-	b.ObservePrompt("g-turn")
+	if err := b.ObservePrompt(Operation{OpID: "g-turn", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
 	send()
 	b.queueMu.Lock()
 	n := len(b.promptQueue)
@@ -729,13 +731,55 @@ func TestObservedMissingOperationRejectsLatePrompt(t *testing.T) {
 	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
 	dialBridge(t, b)
 	defer close(first.release)
-	b.ObservePrompt("g-late")
-	b.ObservePrompt("g-late")
-	if err := b.ChatWithLimits("late", "g-late", "chat", nil, 0, 0); err == nil {
+	if err := b.ObservePrompt(Operation{OpID: "g-late", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ObservePrompt(Operation{OpID: "g-late", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ChatWithLimits("late", Operation{OpID: "g-late", Epoch: 1}, "chat", nil, 0, 0); err == nil {
 		t.Fatal("accepted a prompt after its absence was reported")
 	}
-	if err := b.ChatWithLimits("new", "g-next", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("new", Operation{OpID: "g-next", Epoch: 2}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
+}
+
+func TestHigherEpochFencesBothPromptAndControl(t *testing.T) {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	dialBridge(t, b)
+	defer close(first.release)
+	original := Operation{OpID: "g-active", Epoch: 4}
+	if err := b.ChatWithLimits("review", original, "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	awaitPrompt(t, first)
+	successor := Operation{OpID: original.OpID, Epoch: 5}
+	if err := b.ObservePrompt(successor); err != nil {
+		t.Fatal(err)
+	}
+	if b.controls(original) || !b.controls(successor) || b.controls(Operation{}) {
+		t.Fatal("control rights did not move to observer")
+	}
+	if b.CancelPromptOp(original) != CancelAckUnknown {
+		t.Fatal("old owner cancelled the new operation")
+	}
+	if b.SteerTurn(original, "stale", "stop", nil) != SteerNoTurn {
+		t.Fatal("old owner delivered steer")
+	}
+	if err := b.ObservePrompt(original); err != ErrStaleExecution {
+		t.Fatal("old observation: ", err)
+	}
+	for _, op := range []Operation{original, {OpID: "g-other", Epoch: 5}, {OpID: "g-absent"}, {OpID: "direct"}, {OpID: "local", Epoch: 9}} {
+		if err := b.ChatWithLimits("stale", op, "chat", nil, 0, 0); err != ErrStaleExecution {
+			t.Fatalf("accepted stale prompt %+v: %v", op, err)
+		}
+	}
+	if err := b.ChatWithLimits("duplicate", successor, "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, _ := b.PromptQueueInfo(); n != 0 {
+		t.Fatalf("%d pending operations after reattach", n)
+	}
 }

@@ -7,7 +7,11 @@ import (
 	"time"
 )
 
-type turnIDKey struct{}
+type executionKey struct{}
+type execution struct {
+	id    string
+	epoch int64
+}
 type dispatchCheckKey struct{}
 
 // WithDispatchCheck rechecks the durable queue after potentially slow image
@@ -24,10 +28,14 @@ func WithCancelOnResume(ctx context.Context) context.Context {
 	return context.WithValue(ctx, cancelOnResumeKey{}, true)
 }
 
-// WithTurnID carries the durable message identity on the authenticated bridge,
-// separately from the text and attachments sent to the model.
-func WithTurnID(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, turnIDKey{}, id)
+// WithExecution identifies a claimed operation independently of the model input.
+func WithExecution(ctx context.Context, id string, epoch int64) context.Context {
+	return context.WithValue(ctx, executionKey{}, execution{id, epoch})
+}
+
+func currentExecution(ctx context.Context) execution {
+	e, _ := ctx.Value(executionKey{}).(execution)
+	return e
 }
 
 // ErrResumePending reports loss of the observer, not loss of the operation.
@@ -64,7 +72,8 @@ func (s bridgeSnapshot) active(opID string) bool {
 // sends connect, chat or configuration messages that could launch an agent.
 // The gateway sends a snapshot to each new authenticated observer.
 func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(json.RawMessage)) (*ChatResult, error) {
-	if c.chatID == "" || turnID == "" || c.IsConnected() {
+	e := currentExecution(ctx)
+	if c.chatID == "" || turnID == "" || e.id != turnID || e.epoch <= 0 || c.IsConnected() {
 		return nil, ErrTurnUnavailable
 	}
 	release := c.acquireReader()
@@ -82,7 +91,7 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 		return nil, ErrTurnUnavailable
 	}
 	// Publish the cancellation target only after the snapshot confirms it.
-	defer c.trackOperation(opID)()
+	defer c.trackOperation(opID, e.epoch)()
 	if ctx.Value(cancelOnResumeKey{}) == true {
 		if !c.CancelTurnAndWait(opID, cancelAckWait) {
 			return nil, ErrResumePending

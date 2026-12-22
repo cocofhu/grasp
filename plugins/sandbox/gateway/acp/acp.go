@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,10 +21,10 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // ErrConnClosed marks a chat/connect failure caused by the ACP WebSocket or its
@@ -401,7 +402,7 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 func (c *ACPClient) openBridge(ctx context.Context, observeID string) error {
 	uri := chatURL("/ws", c.chatID)
 	if observeID != "" {
-		uri += "&observeOp=" + url.QueryEscape(observeID)
+		uri += "&observeOp=" + url.QueryEscape(observeID) + "&epoch=" + strconv.FormatInt(currentExecution(ctx).epoch, 10)
 	}
 	url := fmt.Sprintf("ws://%s:%d%s", c.host, c.port, uri)
 	c.lg.Info().Str("url", url).Msg("acp connecting")

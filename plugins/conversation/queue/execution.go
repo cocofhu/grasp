@@ -54,6 +54,18 @@ func execution(tx *gorm.DB, key string) *gorm.DB {
 	return tx.Model(&turnqueueschema.ChatExecution{}).Where("session_id = ?", key)
 }
 
+// ActiveEpoch obtains a fence only for a live activation of this exact
+// operation. The database clock is authoritative even after a local pause.
+func (p *PendingStore) ActiveEpoch(ctx context.Context, key, turn, claim string) (int64, error) {
+	var row turnqueueschema.ChatExecution
+	db := p.db.WithContext(ctx)
+	err := execution(db, key).Select("epoch").Where("turn_id = ? AND claim = ? AND expires_at > "+clockMillis(db), turn, claim).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, ErrQueueReplaced
+	}
+	return row.Epoch, err
+}
+
 // transitionExecution is called after locking the FIFO, even for checkpoints
 // that leave the payload unchanged. Nobody can reanimate an expired lease.
 // Owners close a live epoch. Recovery may only replace a dead one.

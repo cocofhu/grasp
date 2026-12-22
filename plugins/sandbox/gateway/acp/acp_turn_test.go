@@ -55,7 +55,7 @@ func TestRunTurnIgnoresOtherOpFrames(t *testing.T) {
 	if res.Narration != "fresh" || res.Interrupted {
 		t.Fatalf("narration=%q interrupted=%v", res.Narration, res.Interrupted)
 	}
-	if !strings.HasPrefix(res.OpID, "g-") {
+	if !strings.HasPrefix(res.OpID, "local-") {
 		t.Fatalf("opId = %q", res.OpID)
 	}
 }

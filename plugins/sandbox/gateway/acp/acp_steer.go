@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // SteerStatus is the bridge's answer to a steer request (op:steer_ack).
@@ -40,8 +40,9 @@ var steerSettleWait = 15 * time.Second
 
 // turnEnd marks the chat in flight on a client: done closes when it ends.
 type turnEnd struct {
-	opID string
-	done chan struct{}
+	epoch int64
+	opID  string
+	done  chan struct{}
 }
 
 type steerAck struct {
@@ -138,7 +139,7 @@ func (c *ACPClient) Steer(ctx context.Context, text string, images []models.Prom
 		c.steerMu.Unlock()
 	}()
 
-	msg := map[string]any{"op": "steer", "opId": opID, "steerId": steerID, "text": text}
+	msg := map[string]any{"op": "steer", "opId": opID, "epoch": c.operationEpoch(opID), "steerId": steerID, "text": text}
 	attachImages(msg, images)
 	c.mu.Lock()
 	done := c.done

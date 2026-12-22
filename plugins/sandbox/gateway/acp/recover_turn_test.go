@@ -41,7 +41,7 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
 			var frames []json.RawMessage
-			result, err := client.ResumeTurn(ctx, tc.turn, func(raw json.RawMessage) { frames = append(frames, raw) })
+			result, err := client.ResumeTurn(WithExecution(ctx, tc.turn, 3), tc.turn, func(raw json.RawMessage) { frames = append(frames, raw) })
 			if tc.unavailable {
 				if !errors.Is(err, ErrTurnUnavailable) || result != nil || len(frames) != 0 {
 					t.Fatalf("unexpected operation %v, err %v, frames %d", result, err, len(frames))
@@ -60,7 +60,7 @@ func observerFixture(t *testing.T, snapshot map[string]any, live []map[string]an
 	done := make(chan struct{})
 	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
 		defer close(done)
-		if r.URL.Query().Get("chat") != "chat" {
+		if r.URL.Query().Get("chat") != "chat" || r.URL.Query().Get("epoch") != "3" {
 			t.Error("missing conversation binding")
 			http.NotFound(w, r)
 			return
@@ -101,14 +101,14 @@ func TestStoredTurnSetsOperationID(t *testing.T) {
 		case "connect":
 			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
-			if msg["opId"] != "g-input" || msg["text"] != "actual text" {
+			if msg["epoch"] != float64(11) || msg["opId"] != "g-input" || msg["text"] != "actual text" {
 				t.Errorf("unexpected prompt %v", msg)
 			}
 			_ = conn.WriteJSON(tagged(doneFrame(), "g-input"))
 		}
 	})
 	client := connectAndClient(t, host, port)
-	result, err := client.ChatStructured(WithTurnID(t.Context(), "input"), "actual text", nil)
+	result, err := client.ChatStructured(WithExecution(t.Context(), "input", 11), "actual text", nil)
 	if err != nil || result.OpID != "g-input" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -140,7 +140,7 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	result := make(chan error, 1)
-	go func() { _, err := client.ResumeTurn(ctx, "saved", nil); result <- err }()
+	go func() { _, err := client.ResumeTurn(WithExecution(ctx, "saved", 5), "saved", nil); result <- err }()
 	select {
 	case <-connected:
 	case <-ctx.Done():
@@ -162,7 +162,7 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 	cancel()
 	select {
 	case frame := <-received:
-		if frame["op"] != "cancel" || frame["opId"] != "g-saved" {
+		if frame["epoch"] != float64(5) || frame["op"] != "cancel" || frame["opId"] != "g-saved" {
 			t.Fatalf("cancel frame: %v", frame)
 		}
 	case <-time.After(time.Second * 3):
@@ -196,7 +196,7 @@ func TestReplaySavedCancelAfterReconnect(t *testing.T) {
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
-	if _, err := client.ResumeTurn(WithCancelOnResume(ctx), "saved", nil); !errors.Is(err, context.Canceled) {
+	if _, err := client.ResumeTurn(WithCancelOnResume(WithExecution(ctx, "saved", 5)), "saved", nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation: %v", err)
 	}
 	if raw := <-frame; raw["op"] != "cancel" || raw["opId"] != "g-saved" {

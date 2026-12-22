@@ -13,9 +13,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // A reconnect receives a snapshot even if the model finished while the
@@ -69,7 +69,7 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 	execution := &models.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
 	var events strings.Builder
 	observe := func(turn string) error {
-		_, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, turn, 2), fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
 		return err
 	}
 	if err := observe(""); err == nil {
@@ -102,14 +102,14 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	if err := f.db.Model(&row).Update("tool_token", "replacement").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.ResumeTurn(ctx, old, agent, "known", nil, nil); err == nil {
+	if _, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), old, agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted expired grant")
 	}
 	fresh := f.row(t)
 	if err := f.db.Model(&fresh).Update("status", models.ConversationStatusClosed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.ResumeTurn(ctx, fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
+	if _, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted closed chat")
 	}
 	if f.sbx.SessionClient(row.ID) != nil {

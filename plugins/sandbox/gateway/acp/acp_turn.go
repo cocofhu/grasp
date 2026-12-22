@@ -97,7 +97,7 @@ func loadOpID(v *atomic.Value) string {
 // event stream and finishes the turn, so only the cancel is sent.
 func (c *ACPClient) AbortRunning(wait time.Duration) bool {
 	if op := loadOpID(&c.turnOpID); op != "" {
-		return c.send(map[string]any{"op": "cancel", "opId": op}) == nil
+		return c.send(map[string]any{"op": "cancel", "opId": op, "epoch": c.operationEpoch(op)}) == nil
 	}
 	if !c.CancelTurnAndWait(c.BridgeState().RunningOpID, wait) {
 		return false
@@ -175,14 +175,22 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	release := c.acquireReader()
 	defer release()
 	c.drainEvents()
-	turnID, _ := ctx.Value(turnIDKey{}).(string)
-	if turnID == "" {
-		turnID = uuid.NewString()
+	e, managed := ctx.Value(executionKey{}).(execution)
+	var opID string
+	if managed {
+		if e.id == "" || e.epoch <= 0 {
+			return nil, errors.New("missing execution identity or epoch")
+		}
+		opID = "g-" + e.id
+	} else {
+		opID = "local-" + uuid.NewString()
 	}
-	opID := "g-" + turnID
-	defer c.trackOperation(opID)()
+	defer c.trackOperation(opID, e.epoch)()
 	idle := c.agentIdle()
 	msg := chatMessage(text, images, opID)
+	if managed {
+		msg["epoch"] = e.epoch
+	}
 	turnLimitFields(msg, ctx, idle)
 	if check, ok := ctx.Value(dispatchCheckKey{}).(func() error); ok {
 		if err := check(); err != nil {
@@ -197,10 +205,17 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.Pr
 	return c.readTurn(ctx, result, idle, onEvent)
 }
 
-func (c *ACPClient) trackOperation(opID string) func() {
-	c.turnOpID.Store(opID)
-	end := &turnEnd{opID: opID, done: make(chan struct{})}
+func (c *ACPClient) operationEpoch(id string) int64 {
+	if end := c.turnEnd.Load(); end != nil && end.opID == id {
+		return end.epoch
+	}
+	return 0
+}
+
+func (c *ACPClient) trackOperation(opID string, epoch int64) func() {
+	end := &turnEnd{opID: opID, epoch: epoch, done: make(chan struct{})}
 	c.turnEnd.Store(end)
+	c.turnOpID.Store(opID)
 	return func() {
 		close(end.done)
 		c.turnOpID.Store("")
@@ -380,6 +395,7 @@ func (c *ACPClient) cancelTurnAndWait(opID string, wait time.Duration, onFrame f
 	msg := map[string]any{"op": "cancel"}
 	if opID != "" {
 		msg["opId"] = opID
+		msg["epoch"] = c.operationEpoch(opID)
 	}
 	release := c.acquireReader()
 	defer release()

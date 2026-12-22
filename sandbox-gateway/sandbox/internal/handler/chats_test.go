@@ -86,6 +86,7 @@ func do(t *testing.T, r http.Handler, method, path, body string) *httptest.Respo
 }
 
 func TestChatsCRUD(t *testing.T) {
+	t.Setenv("GRASP_CONFIGURED_MODELS", `[{"id":"env-model"},{"id":"m2"}]`)
 	t.Setenv("SANDBOX_MAX_CHATS", "2")
 	chats := service.NewChatManager()
 	chats.SetDefaultModel("env-model")

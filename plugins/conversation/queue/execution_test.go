@@ -23,6 +23,17 @@ func TestExecutionFencing(t *testing.T) {
 		if err := a.Save(key, initial); err != nil {
 			t.Fatal(err)
 		}
+		epoch := func(claim string, want int64) {
+			t.Helper()
+			got, err := a.ActiveEpoch(t.Context(), key, "turn", claim)
+			if got != want || want == 0 && !errors.Is(err, ErrQueueReplaced) || want > 0 && err != nil {
+				t.Fatalf("epoch %q: got %d %v want %d", claim, got, err, want)
+			}
+		}
+		epoch("alpha", 1)
+		if _, err := a.ActiveEpoch(t.Context(), key, "other", "alpha"); !errors.Is(err, ErrQueueReplaced) {
+			t.Fatalf("other turn: %v", err)
+		}
 		b.Expect(initial)
 		if err := b.Save(key, replacement); !errors.Is(err, ErrQueueReplaced) {
 			t.Fatalf("live takeover: %v", err)
@@ -39,6 +50,7 @@ func TestExecutionFencing(t *testing.T) {
 		if err := a.renew(t.Context(), key, "alpha", 1); !errors.Is(err, ErrQueueReplaced) {
 			t.Fatalf("revived: %v", err)
 		}
+		epoch("alpha", 0)
 		if err := a.Save(key, initial); !errors.Is(err, ErrQueueReplaced) {
 			t.Fatalf("expired checkpoint: %v", err)
 		}
@@ -54,6 +66,8 @@ func TestExecutionFencing(t *testing.T) {
 		if err := b.Save(key, replacement); err != nil {
 			t.Fatal(err)
 		}
+		epoch("alpha", 0)
+		epoch("bravo", 2)
 		if err := a.Relinquish(t.Context(), key, "alpha"); err != nil {
 			t.Fatal(err)
 		}

@@ -122,6 +122,7 @@ type Bridge struct {
 	// Guarded by enqueueMu. True means accepted, false means an observer
 	// confirmed absence and closed admission for that durable operation.
 	admittedOps map[string]bool
+	execution   Operation
 
 	// 已完成的用户轮次（新 Agent / Connect 时清空；刷新时与 queue 一并下发 userTimeline）
 	userDoneBuf userDoneBuffer
