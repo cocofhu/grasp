@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
@@ -86,23 +87,25 @@ func TestMCPDispatcher(t *testing.T) {
 		t.Fatalf("expected no tools, got %d", len(tools))
 	}
 
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, "")
-	wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
-	r := wr["result"].(map[string]any)
-	if r["isError"] == true {
-		t.Fatalf("write_artifact reported error: %v", r)
-	}
-	if c, _ := store.Get(sessionID, "design.md"); c != "hello" {
-		t.Fatalf("artifact not stored, got %q", c)
-	}
+	if plugintest.Selected("artifact") {
+		h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}}, "")
+		wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
+		r := wr["result"].(map[string]any)
+		if r["isError"] == true {
+			t.Fatalf("write_artifact reported error: %v", r)
+		}
+		if c, _ := store.Get(sessionID, "design.md"); c != "hello" {
+			t.Fatalf("artifact not stored, got %q", c)
+		}
 
-	// read_artifact returns content
-	rd := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"design.md"}}}`)
-	content := rd["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
-	if content != "hello" {
-		t.Fatalf("read_artifact got %v", content)
-	}
+		// read_artifact returns content
+		rd := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"design.md"}}}`)
+		content := rd["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
+		if content != "hello" {
+			t.Fatalf("read_artifact got %v", content)
+		}
 
+	}
 	// notifications/initialized → 202 no body
 	if status, resp := h.ServeRPC(sessionID, tok, []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)); status != 202 || resp != nil {
 		t.Fatalf("notification should be 202/no-body, got %d %s", status, resp)
@@ -146,6 +149,7 @@ func toolText(t *testing.T, resp map[string]any) (string, bool) {
 }
 
 func TestSetArtifactPreview(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	store := &memStore{}
 	h := NewHost(store)
 	sessionID := "session-preview"

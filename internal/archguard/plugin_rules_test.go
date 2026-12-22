@@ -150,7 +150,9 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 		if external && name == imported {
 			return ""
 		}
-		if !external && child == "" && (filename == "cmd/grasp/plugins_gen.go" || filename == "internal/plugintest/registry_gen.go") {
+		part, isPart := strings.CutPrefix(child, "parts/")
+		entry := child == "" || isPart && slices.Contains(plugins[imported].Parts, part)
+		if !external && entry && (filename == "cmd/grasp/plugins_gen.go" || filename == "internal/plugintest/registry_gen.go") {
 			return ""
 		}
 		return fmt.Sprintf("plugin %s may only be imported inside its own plugin or from a generated registration", imported)

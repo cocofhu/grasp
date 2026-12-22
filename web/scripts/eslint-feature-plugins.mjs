@@ -28,7 +28,7 @@ function boundaryProblem(file, imported) {
   if (provider !== undefined) {
     if (owner === provider) return undefined
     const entry = path.join(plugins, provider, 'web')
-    if (file === registry && (imported === entry || imported === path.join(entry, 'index.ts'))) return undefined
+    if (file === registry && (imported === entry || imported === path.join(entry, 'index.ts') || path.dirname(imported) === path.join(entry, 'parts'))) return undefined
     return 'Import feature plugins through the generated registry.'
   }
   if (owner && inside(web, imported) && !inside(path.join(src, 'plugins/api'), imported) && !inside(path.join(src, 'components/ui'), imported)) {

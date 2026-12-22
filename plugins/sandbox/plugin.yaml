@@ -1,0 +1,6 @@
+name: sandbox
+version: 1.0.0
+description: Project sandboxes, allocations and recovery.
+server: true
+exports: [sandbox]
+requires: [storage]

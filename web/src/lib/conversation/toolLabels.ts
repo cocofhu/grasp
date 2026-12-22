@@ -17,7 +17,7 @@ interface ToolMeta {
 /** Grasp MCP tools whose summary is the artifact name. */
 const NAMED_ARTIFACT = new Set(['write_artifact', 'read_artifact', 'set_artifact_preview', 'upload_image_artifact'])
 
-const GRASP_KIND: Record<GrantableTool, ToolKind> = {
+const GRASP_KIND: Record<string, ToolKind> = {
   write_artifact: 'artifact',
   read_artifact: 'artifact',
   list_artifacts: 'artifact',

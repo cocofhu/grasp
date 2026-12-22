@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const Default = "plugins.yaml"
+const Default = "profiles/full.yaml"
 
 // ServerPluginDirs lists repository-relative Go plugin directories, including
 // plugins omitted from a particular build selection.
@@ -53,11 +53,25 @@ var (
 )
 
 type Selection struct {
-	Plugins     []string `yaml:"plugins"`
-	CodingTools []string `yaml:"codingTools"`
+	Parts       map[string][]string `yaml:"parts"`
+	Checks      string              `yaml:"checks"`
+	Plugins     []string            `yaml:"plugins"`
+	CodingTools []string            `yaml:"codingTools"`
+}
+
+type Tool struct {
+	Name   string `yaml:"name"`
+	Group  string `yaml:"group"`
+	Preset bool   `yaml:"preset"`
 }
 
 type Plugin struct {
+	Extension   bool     `yaml:"extension"`
+	Exports     []string `yaml:"exports"`
+	Requires    []string `yaml:"requires"`
+	Tools       []Tool   `yaml:"tools"`
+	Routes      []string `yaml:"routes"`
+	Parts       []string `yaml:"parts"`
 	Name        string   `yaml:"name"`
 	Version     string   `yaml:"version"`
 	Description string   `yaml:"description"`
@@ -146,7 +160,7 @@ func (s Selection) LoadPlugins(root string) ([]Plugin, error) {
 		}
 		plugins = append(plugins, p)
 	}
-	return plugins, nil
+	return resolve(s, plugins)
 }
 
 func checkNames(kind string, names []string, valid func(string) bool) error {

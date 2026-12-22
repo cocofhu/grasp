@@ -26,7 +26,8 @@ func TestSearchRoutesServeTheResolvedScope(t *testing.T) {
 		}
 		return conversationwire.SearchResult{}, nil
 	}}
-	m := newModule(sourceActions{Conversation: conversation})
+	m := &module{}
+	m.registry.Register(api.ConversationReference, api.Entry{Lane: api.ConversationLane, Source: conversation, Key: api.ScopedKey})
 	host, err := plugin.Load(routeFixture{m})
 	if err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"flag"
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -69,7 +70,7 @@ func withoutDescriptions(v any) any {
 
 func checkToolGolden(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *updateToolGolden {
+	if *updateToolGolden && agentcapabilities.IsGrantable("read_artifact") {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -79,6 +80,21 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 		return
 	}
 	want, err := os.ReadFile(path)
+	if err == nil && !agentcapabilities.IsGrantable("read_artifact") {
+		var entries map[string][]map[string]any
+		if err := json.Unmarshal(want, &entries); err != nil {
+			t.Fatal(err)
+		}
+		for group, decls := range entries {
+			entries[group] = nil
+			for _, decl := range decls {
+				if name, _ := decl["name"].(string); agentcapabilities.IsGrantable(name) {
+					entries[group] = append(entries[group], decl)
+				}
+			}
+		}
+		want, err = json.MarshalIndent(entries, "", "  ")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

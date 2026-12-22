@@ -4,81 +4,43 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"strings"
 	"time"
 
-	artifactapi "github.com/cocofhu/grasp/internal/artifact/api"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/plugin"
 	"github.com/cocofhu/grasp/internal/reference/api"
-	"github.com/cocofhu/grasp/plugins/reference/source/artifact"
-	"github.com/cocofhu/grasp/plugins/reference/source/conversation"
-	"github.com/cocofhu/grasp/plugins/reference/source/githubdiscussion"
-	"github.com/cocofhu/grasp/plugins/reference/source/githubissue"
-	"github.com/cocofhu/grasp/plugins/reference/source/githubpr"
 )
 
 const maxReferences = 5
 
-// Plugin returns the built-in reference feature.
-func Plugin() plugin.Plugin { return feature{} }
+// Install binds one selected source family. The generated constructor supplies
+// only the compiled implementations, with no name lookup at runtime.
+type Install func(*plugin.Host) ([]api.Contribution, error)
 
-type feature struct{}
+func Plugin(parts ...Install) plugin.Plugin { return feature{parts} }
+
+type feature struct{ parts []Install }
 
 func (feature) Name() string { return "reference" }
 
-// Register provides the reference service to the core reference API and
-// serves the @ picker endpoints.
-func (feature) Register(h *plugin.Host) error {
-	artifacts, ok := artifactapi.References.Get(h)
-	if !ok {
-		return errors.New("the core did not provide the artifact references capability")
+func (f feature) Register(h *plugin.Host) error {
+	module := &module{}
+	for _, install := range f.parts {
+		contributions, err := install(h)
+		if err != nil {
+			return err
+		}
+		for _, source := range contributions {
+			module.registry.Register(source.Kind, source.Entry)
+		}
 	}
-	github, ok := hostingapi.GitHubReferenceCapability.Get(h)
-	if !ok {
-		return errors.New("the core did not provide the GitHub references capability")
-	}
-	sessions, ok := conversationapi.References.Get(h)
-	if !ok {
-		return errors.New("the core did not provide the Conversation references capability")
-	}
-	history, ok := conversationapi.ReferenceHistory.Get(h)
-	if !ok {
-		return errors.New("the core did not provide the conversation history references capability")
-	}
-	module := newModule(sourceActions{
-		Conversation: conversationActions(sessions, history),
-		Issue:        githubActions(github, api.IssueReference),
-		Pull:         githubActions(github, api.PullReference),
-		Discussion:   githubActions(github, api.DiscussionReference),
-		Artifact:     artifactActions(artifacts),
-	})
 	if err := module.handleSearch(h); err != nil {
 		return err
 	}
 	return api.Implementation.Provide(h, module)
 }
 
-// sourceActions binds each registered source to its data.
-type sourceActions struct {
-	Conversation, Issue, Pull, Discussion, Artifact api.Actions
-}
-
-type module struct {
-	registry api.Registry
-}
-
-func newModule(actions sourceActions) *module {
-	m := &module{}
-	m.registry.Register(api.ConversationReference, conversation.New(actions.Conversation))
-	m.registry.Register(api.IssueReference, githubissue.New(actions.Issue))
-	m.registry.Register(api.PullReference, githubpr.New(actions.Pull))
-	m.registry.Register(api.DiscussionReference, githubdiscussion.New(actions.Discussion))
-	m.registry.Register(api.ArtifactReference, artifact.New(actions.Artifact))
-	return m
-}
+type module struct{ registry api.Registry }
 
 func (m *module) Search(ctx context.Context, scope api.Scope, q api.SearchQuery) (api.SearchResult, error) {
 	source, ok := m.registry.Lane(q.Lane)
@@ -142,18 +104,17 @@ func (m *module) Pin(ctx context.Context, scope api.Scope, refs []api.Reference)
 }
 
 func (m *module) Read(ctx context.Context, req api.ReadRequest) (api.HistoryPage, error) {
-	return m.existingReferenceSource(req.Reference.Kind).Read(ctx, req)
+	entry, ok := m.registry.Lookup(req.Reference.Kind)
+	if !ok {
+		return api.HistoryPage{}, api.UnsupportedKind(req.Reference.Kind)
+	}
+	return entry.Source.Read(ctx, req)
 }
 
 func (m *module) Describe(ctx context.Context, req api.DisplayRequest) api.Display {
-	return m.existingReferenceSource(req.Reference.Kind).Describe(ctx, req)
-}
-
-func (m *module) existingReferenceSource(kind api.ReferenceKind) api.Source {
-	if entry, ok := m.registry.Lookup(kind); ok {
-		return entry.Source
+	entry, ok := m.registry.Lookup(req.Reference.Kind)
+	if !ok {
+		return api.Display{}
 	}
-	// Older attached references with an unrecognized kind use the issue hint.
-	fallback, _ := m.registry.Lookup(api.IssueReference)
-	return fallback.Source
+	return entry.Source.Describe(ctx, req)
 }

@@ -15,7 +15,7 @@ ENV GOPROXY="https://goproxy.cn|https://proxy.golang.org|direct" \
 FROM go-base AS feature-selection
 WORKDIR /src
 COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
-ARG GRASP_PLUGINS=plugins.yaml
+ARG GRASP_PLUGINS=profiles/full.yaml
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
@@ -55,7 +55,7 @@ RUN npm ci --no-audit --no-fund --registry=https://registry.npmjs.org \
       --fetch-retries=2 --fetch-retry-maxtimeout=30000 --fetch-timeout=120000
 COPY web/ ./
 COPY plugins/ /src/plugins/
-COPY --from=feature-selection /src/web/src/plugins/registry.generated.ts ./src/plugins/registry.generated.ts
+COPY --from=feature-selection /src/web/src/plugins/ ./src/plugins/
 COPY --from=feature-selection /src/web/src/data/codingtools.generated.json ./src/data/codingtools.generated.json
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 # Sibling of /src/web, matching the frontend import of the Go effort catalog.
@@ -88,6 +88,7 @@ RUN go mod download
 COPY kernel/ ./kernel/
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+COPY --from=feature-selection /src/internal/agentcapabilities/tools_gen.go ./internal/agentcapabilities/tools_gen.go
 COPY --from=feature-selection /src/cmd/grasp/plugins_gen.go ./cmd/grasp/plugins_gen.go
 COPY --from=feature-selection /src/internal/plugintest/registry_gen.go ./internal/plugintest/registry_gen.go
 COPY --from=feature-selection /src/internal/modelconfig/api/toolpolicy/codingtools_gen.go ./internal/modelconfig/api/toolpolicy/codingtools_gen.go

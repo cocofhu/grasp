@@ -10,3 +10,13 @@ provides:
   - reference-sources
 server: true
 web: true
+extension: true
+exports: [reference]
+requires: [conversation, artifact]
+parts: [conversation, github, artifact]
+routes:
+  - GET /api/conversations/:id/references/search
+  - GET /api/conversations/references/search
+  - GET /embed-api/conversations/:sessionId/references/search
+tools:
+  - {name: read_reference, group: conversation, preset: true}

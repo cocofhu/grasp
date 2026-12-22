@@ -5,11 +5,12 @@
   "paths": [
     "internal/reference/api",
     "plugins/reference",
-    "plugins/reference/source/artifact",
-    "plugins/reference/source/githubdiscussion",
-    "plugins/reference/source/githubissue",
-    "plugins/reference/source/githubpr",
-    "plugins/reference/source/conversation"
+    "plugins/reference/parts/artifact",
+    "plugins/reference/parts/artifact/source",
+    "plugins/reference/parts/github",
+    "plugins/reference/parts/github/source",
+    "plugins/reference/parts/conversation",
+    "plugins/reference/parts/conversation/source"
   ],
   "routes": [
     "/api/conversations/references/search",

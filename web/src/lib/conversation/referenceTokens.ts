@@ -1,5 +1,5 @@
 import type { MessageReference, ReferenceInput } from '@/lib/api/apiTypes'
-import { defaultGitHubReference, githubReferenceSource, referenceSource } from './referenceSources'
+import { githubReferenceSource, referenceSource } from './referenceSources'
 
 /** A reference and the `@label` span [start, end) it owns in the text. */
 export type ReferenceToken = { ref: MessageReference; start: number; end: number }
@@ -45,7 +45,7 @@ export function parseGitHubReferences(text: string): { ref: ReferenceInput; raw:
 
 /** Chip text: a title or a GitHub target. */
 export function referenceLabel(ref: Pick<MessageReference, 'kind' | 'target' | 'title'>, defaultRepo = ''): string {
-  return (referenceSource(ref.kind) ?? defaultGitHubReference())?.label(ref, defaultRepo) ?? (ref.title || ref.target)
+  return referenceSource(ref.kind)?.label(ref, defaultRepo) ?? (ref.title || ref.target)
 }
 
 /**

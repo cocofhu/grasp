@@ -1,0 +1,6 @@
+name: http
+version: 1.0.0
+description: HTTP routes, websocket streams and middleware.
+server: true
+exports: [http]
+requires: [identity]

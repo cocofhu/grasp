@@ -1,7 +1,7 @@
 import { featurePlugins } from '@/plugins/registry.generated'
 
 /**
- * True when the build leaves out the @ reference plugin, as plugins.minimal.yaml
+ * True when the build leaves out the @ reference plugin, as profiles/minimal.yaml
  * does. Cases that exercise reference pickers, chips or sources run with
  * `it.skipIf(withoutReference)`, so the minimal build still runs every core case.
  */

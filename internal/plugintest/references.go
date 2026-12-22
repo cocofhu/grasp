@@ -128,14 +128,7 @@ func Requires(t testing.TB, name string) {
 }
 
 // Selected reports whether the named plugin is in this build's selection.
-func Selected(name string) bool {
-	for _, p := range Plugins() {
-		if p.Name() == name {
-			return true
-		}
-	}
-	return false
-}
+func Selected(name string) bool { return selectedPlugins[name] }
 
 // anonymousGitHub reads public GitHub without credentials.
 type anonymousGitHub struct{}

@@ -26,5 +26,5 @@ export type ReferenceFeature = {
   chip: Component
   composerChips: Component
   sources: readonly ReferenceSource[]
-  defaultGitHubReference: ReferenceSource
+  defaultGitHubReference?: ReferenceSource
 }

@@ -1,0 +1,9 @@
+name: agent-loop
+version: 1.0.0
+description: Runner dispatch, handoff and reconciliation.
+server: true
+exports: [agent-loop]
+requires: [storage, identity, conversation, agent, projects, sandbox]
+tools:
+  - {name: agent_handoff, group: collaboration}
+  - {name: set_preview, group: collaboration, preset: true}

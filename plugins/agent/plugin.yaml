@@ -1,0 +1,6 @@
+name: agent
+version: 1.0.0
+description: Agent catalog, presets, model configurations and grants.
+server: true
+exports: [agent]
+requires: [storage]

@@ -3,7 +3,7 @@ import { api } from '@/lib/api/api'
 import { apiErrorText } from '@/lib/api/apiErrors'
 import type { ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, ConversationReferenceCandidate } from '@/lib/api/apiTypes'
 import type { ReferenceSearchParams } from '@/lib/api/clients/conversationClient'
-import { referenceSource, referenceSourceByTab, type ReferenceTab } from './referenceSources'
+import { visibleReferenceSources, referenceSource, referenceSourceByTab, type ReferenceTab } from './referenceSources'
 import { parseGitHubReference } from './referenceTokens'
 
 export type ScopedReferenceSearch = typeof api.searchConversationReferences
@@ -90,6 +90,10 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   }
 
   function run(name: LaneName, params: LaneParams, page = 1) {
+    if (!visibleReferenceSources(allowWorkspace).some(source => source.lane === name)) {
+      skip(name)
+      return
+    }
     const lane = lanes[name] as LaneState<any>
     const c = control[name]
     const key = `${scopeKey(scope.value)}|${name}|${params.kind || ''}|${params.state || ''}|${params.q.toLowerCase()}`

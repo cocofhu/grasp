@@ -1,6 +1,6 @@
 // Package plugin defines how compiled-in feature plugins contribute to the core.
 //
-// gen-plugins lists the plugins selected by plugins.yaml. The composition root
+// gen-plugins lists the plugins selected by profiles/full.yaml. The composition root
 // loads them into one Host, then reads each contribution through the typed
 // Slot declared by the extension point that owns it. A Slot is identified by
 // its Go value rather than a string key, so the plugin, the extension point and
@@ -17,7 +17,7 @@ import (
 
 // Plugin is one compiled-in feature.
 type Plugin interface {
-	// Name matches the plugin's directory and plugins.yaml entry.
+	// Name matches the plugin's directory and profiles/full.yaml entry.
 	Name() string
 	// Register adds the plugin's contributions to the host.
 	Register(*Host) error

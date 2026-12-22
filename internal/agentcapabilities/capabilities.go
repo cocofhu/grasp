@@ -16,20 +16,18 @@ const (
 	ToolSetPreview         = "set_preview"
 )
 
-var GrantableTools = []string{ToolAskQuestion, ToolAskForm, ToolSetArtifactPreview, ToolSetPreview, ToolAgentHandoff, ToolWorkspaceCreate,
-	"read_artifact", "write_artifact", "list_artifacts", "upload_image_artifact", "get_history", "read_reference", "send_file", "upload_file_artifact", "send_artifact",
-}
-
 type AgentCapabilities struct {
 	Tools []string `json:"tools"`
 }
+
+func IsGrantable(name string) bool { return slices.Contains(GrantableTools(), name) }
 
 func Validate(agent string, caps *AgentCapabilities) error {
 	if caps == nil {
 		return nil
 	}
 	for _, name := range caps.Tools {
-		if !slices.Contains(GrantableTools, name) {
+		if !IsGrantable(name) {
 			return prompts.NewError(prompts.AgentToolUngrantable, prompts.Args{"Tool": name})
 		}
 	}
@@ -37,7 +35,7 @@ func Validate(agent string, caps *AgentCapabilities) error {
 }
 
 func (c *AgentCapabilities) HasTool(name string) bool {
-	return c != nil && slices.Contains(c.Tools, name)
+	return c != nil && IsGrantable(name) && slices.Contains(c.Tools, name)
 }
 
 // CanPreview reports whether the Agent may register a running app preview.

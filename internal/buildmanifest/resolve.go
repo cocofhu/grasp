@@ -1,0 +1,155 @@
+package buildmanifest
+
+import (
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+)
+
+// All ownership checks run before emitting files. Independent plugins retain
+// profile order. Services are singletons, whereas extension points can be shared.
+type graph struct {
+	plugins                 map[string]Plugin
+	services, tools, routes map[string]string
+	visiting                []string
+	emitted                 map[string]bool
+	order                   []Plugin
+}
+
+func resolve(s Selection, plugins []Plugin) ([]Plugin, error) {
+	const strict = "strict"
+	if s.Checks != "" && s.Checks != strict {
+		return nil, fmt.Errorf("unknown build checks %q", s.Checks)
+	}
+	g := graph{plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: map[string]string{}, emitted: map[string]bool{}}
+	for _, p := range plugins {
+		if err := g.add(p, s); err != nil {
+			return nil, fmt.Errorf("plugin %s: %w", p.Name, err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Parts)) {
+		if _, ok := g.plugins[name]; !ok {
+			return nil, fmt.Errorf("parts selected for missing plugin %q", name)
+		}
+	}
+	for _, p := range plugins {
+		if err := g.visit(p.Name); err != nil {
+			return nil, err
+		}
+	}
+	return g.order, nil
+}
+
+func (g *graph) add(p Plugin, s Selection) error {
+	if _, exists := g.plugins[p.Name]; exists {
+		return fmt.Errorf("duplicate plugin %q", p.Name)
+	}
+	if err := checkNames("export", p.Exports, pluginName.MatchString); err != nil {
+		return err
+	}
+	if err := checkNames("dependency", p.Requires, pluginName.MatchString); err != nil {
+		return err
+	}
+	for _, service := range p.Exports {
+		if err := claim(g.services, "service", service, p.Name); err != nil {
+			return err
+		}
+	}
+	for _, tool := range p.Tools {
+		if !toolID.MatchString(tool.Name) || !slices.Contains([]string{"artifacts", "files", "collaboration", "conversation"}, tool.Group) {
+			return fmt.Errorf("invalid tool %q or group %q", tool.Name, tool.Group)
+		}
+		if err := claim(g.tools, "tool", tool.Name, p.Name); err != nil {
+			return err
+		}
+	}
+	for _, route := range p.Routes {
+		key, err := routeKey(route)
+		if err != nil {
+			return err
+		}
+		if err := claim(g.routes, "route", key, p.Name); err != nil {
+			return err
+		}
+	}
+	selected, err := selectParts(p, s)
+	if err != nil {
+		return err
+	}
+	p.Parts = selected
+	g.plugins[p.Name] = p
+	return nil
+}
+
+func selectParts(p Plugin, s Selection) ([]string, error) {
+	if err := checkNames("part", p.Parts, pluginName.MatchString); err != nil {
+		return nil, err
+	}
+	selected, ok := s.Parts[p.Name]
+	if !ok {
+		return p.Parts, nil
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("empty part selection")
+	}
+	if err := checkNames("selected part", selected, pluginName.MatchString); err != nil {
+		return nil, err
+	}
+	for _, name := range selected {
+		if !slices.Contains(p.Parts, name) {
+			return nil, fmt.Errorf("unknown part %q", name)
+		}
+	}
+	return selected, nil
+}
+
+func claim(owners map[string]string, kind, key, name string) error {
+	if other, exists := owners[key]; exists {
+		return fmt.Errorf("duplicate %s %q owned by %s and %s", kind, key, other, name)
+	}
+	owners[key] = name
+	return nil
+}
+
+func routeKey(route string) (string, error) {
+	method, raw, _ := strings.Cut(route, " ")
+	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}, method) || !strings.HasPrefix(raw, "/") || path.Clean(raw) != raw || strings.ContainsAny(raw, " ?#\r\n\t") {
+		return "", fmt.Errorf("invalid route %q", route)
+	}
+	segments := strings.Split(raw, "/")
+	for i, seg := range segments {
+		if strings.HasPrefix(seg, ":") || strings.HasPrefix(seg, "*") {
+			if len(seg) == 1 || (seg[0] == '*' && i != len(segments)-1) {
+				return "", fmt.Errorf("invalid wildcard in route %q", route)
+			}
+			segments[i] = seg[:1]
+		}
+	}
+	return method + " " + strings.Join(segments, "/"), nil
+}
+
+func (g *graph) visit(name string) error {
+	if g.emitted[name] {
+		return nil
+	}
+	if i := slices.Index(g.visiting, name); i >= 0 {
+		return fmt.Errorf("dependency cycle: %s -> %s", strings.Join(g.visiting[i:], " -> "), name)
+	}
+	g.visiting = append(g.visiting, name)
+	p := g.plugins[name]
+	for _, service := range p.Requires {
+		owner, exists := g.services[service]
+		if !exists {
+			return fmt.Errorf("%s -> missing service %q", strings.Join(g.visiting, " -> "), service)
+		}
+		if err := g.visit(owner); err != nil {
+			return err
+		}
+	}
+	g.visiting = g.visiting[:len(g.visiting)-1]
+	g.emitted[name] = true
+	g.order = append(g.order, p)
+	return nil
+}

@@ -1,0 +1,6 @@
+name: web
+version: 1.0.0
+description: Browser application and static assets.
+web: true
+exports: [web]
+requires: [http]

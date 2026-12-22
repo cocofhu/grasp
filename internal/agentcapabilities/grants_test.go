@@ -11,7 +11,7 @@ func TestExplicitGrants(t *testing.T) {
 			t.Fatal("empty permissions must remain empty")
 		}
 	}
-	for _, tool := range GrantableTools {
+	for _, tool := range GrantableTools() {
 		grant := &AgentCapabilities{Tools: []string{tool}}
 		if err := Validate("helper", grant); err != nil {
 			t.Fatal(err)

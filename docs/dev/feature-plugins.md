@@ -1,6 +1,6 @@
 # 功能级插件
 
-构建选择由仓库根的 `plugins.yaml` 决定。默认清单启用全部内置插件。`plugins.minimal.yaml` 保留核心构建和全部编码工具，关闭 `@ 引用` 和工作区改动。自定义清单的 `plugins` 按登记顺序填写，`codingTools` 可选。省略 `codingTools` 选全部；填写时使用 `codingtools/` 中的描述符 ID。已知工具的旧记录仍能显示，所有既有凭据键继续参与脱敏。
+构建选择由仓库根的 `profiles/full.yaml` 决定。默认清单启用全部内置插件。`profiles/minimal.yaml` 保留核心构建和全部编码工具，关闭 `@ 引用` 和工作区改动。自定义清单的 `plugins` 按登记顺序填写，`codingTools` 可选。省略 `codingTools` 选全部；填写时使用 `codingtools/` 中的描述符 ID。已知工具的旧记录仍能显示，所有既有凭据键继续参与脱敏。
 
 ## 目录模板
 
@@ -75,7 +75,7 @@ web: true
 
 ## 稳定性承诺
 
-上表中可以导入的包，以及 `plugin.yaml` 和 `plugins.yaml` 的格式，构成插件的公开接口。第一阶段只承诺两点：
+上表中可以导入的包，以及 `plugin.yaml` 和 `profiles/full.yaml` 的格式，构成插件的公开接口。第一阶段只承诺两点：
 
 1. 修改公开接口时，在 `CHANGELOG.md` 的 `Unreleased` 中单列一条 “Plugin API” 说明，写明受影响的包和迁移方式，并在同一个 PR 中更新所有内置插件。
 2. 删除或改变公开接口中的导出标识符之前，先用 `// Deprecated:` 注释标记，并至少保留一个小版本。
@@ -121,10 +121,10 @@ web: true
 定制构建可用独立检出目录。设定 `GRASP_PLUGINS` 后重新生成两端的登记与工具清单，再从该目录构建。Docker 使用同名构建参数。
 
 ```bash
-export GRASP_PLUGINS=plugins.minimal.yaml
+export GRASP_PLUGINS=profiles/minimal.yaml
 (go run ./cmd/gen-plugins && go run ./cmd/gen-codingtools && go build ./cmd/grasp)
 (cd web && npm run build)
-docker build -f server/Dockerfile --build-arg GRASP_PLUGINS=plugins.minimal.yaml .
+docker build -f server/Dockerfile --build-arg GRASP_PLUGINS=profiles/minimal.yaml .
 ```
 
 CI 的最小构建运行全部服务端测试，检查 Go 服务端依赖和前端产物的源码来源。依赖某个插件的服务端测试在开头调用 `plugintest.Requires(t, "<插件名>")`，在未选中该插件的构建中跳过并说明原因。前端在最小构建下运行类型检查、构建和全部单测；依赖插件的用例用 `web/src/test/plugins.ts` 中的 `withoutReference`、`withoutWorkspaceChanges` 写成 `it.skipIf(...)`，在未选中对应插件的构建中跳过。最小构建另跑 `npm run test:e2e:minimal`：登录、项目、会话与产物的 Playwright 冒烟用例；需要插件的端到端用例用 `e2e/helpers/plugins.ts` 的 `withoutReference` 写成 `test.skip(...)`。默认构建保留功能契约、已有端到端用例和界面测试。 [引用插件示例](../../plugins/reference/README.md) · [工作区改动插件示例](../../plugins/workspace-changes/README.md)

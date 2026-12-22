@@ -138,7 +138,7 @@ organization-only URLs to public examples.
 grasp/
 ├── server/                 Go backend (FSM + sandbox client + artifact MCP)
 ├── web/                    Vue3 + Vue Flow UI
-├── plugins/                Built-in feature plugins (server + web), selected by plugins.yaml
+├── plugins/                Built-in feature plugins (server + web), selected by profiles/full.yaml
 ├── codingtools/            One description per coding tool; generated into server, web and sandbox manifests
 ├── sandbox-gateway/        Vendored gateway + universal sandbox image
 ├── docs/                   Project site (static HTML) + help (Markdown)

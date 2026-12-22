@@ -1,0 +1,91 @@
+package buildmanifest
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestGraphPreservesOrderAfterResolvingServices(t *testing.T) {
+	app := Plugin{Name: "app", Requires: []string{"db", "log"}, Parts: []string{"one", "two"}}
+	db := Plugin{Name: "sql", Exports: []string{"db"}, Requires: []string{"log"}}
+	log := Plugin{Name: "logger", Exports: []string{"log"}}
+	selection := Selection{Parts: map[string][]string{"app": {"two"}}}
+	for range 10 {
+		got, err := resolve(selection, []Plugin{app, db, log})
+		want := app
+		want.Parts = []string{"two"}
+		if err != nil || !reflect.DeepEqual(got, []Plugin{log, db, want}) {
+			t.Fatalf("resolution: %v, %v", got, err)
+		}
+	}
+}
+func TestInvalidGraphs(t *testing.T) {
+	a := Plugin{Name: "a", Exports: []string{"a"}, Requires: []string{"b"}, Tools: []Tool{{Name: "write", Group: "files"}}, Routes: []string{"GET /items/:id"}}
+	b := Plugin{Name: "b", Exports: []string{"b"}}
+	pair := []Plugin{a, b}
+	for _, tc := range []struct {
+		reason    string
+		selection Selection
+		plugins   []Plugin
+	}{
+		{"duplicate plugin", Selection{}, []Plugin{a, a}},
+		{"a -> missing service", Selection{}, []Plugin{a}},
+		{"a -> b -> missing service", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Requires: []string{"c"}}}},
+		{"a -> b -> a", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Requires: []string{"a"}}}},
+		{"duplicate service", Selection{}, []Plugin{a, {Name: "b", Exports: a.Exports}}},
+		{"duplicate tool", Selection{}, []Plugin{a, {Name: "b", Tools: a.Tools}}},
+		{"duplicate route", Selection{}, []Plugin{a, {Name: "b", Routes: []string{"GET /items/:other"}}}},
+		{"invalid route", Selection{}, []Plugin{{Name: "bad", Routes: []string{"GET /foo/../bar"}}}},
+		{"invalid wildcard", Selection{}, []Plugin{{Name: "bad", Routes: []string{"GET /*rest/foo"}}}},
+		{"invalid tool", Selection{}, []Plugin{{Name: "bad", Tools: []Tool{{Name: "?", Group: "other"}}}}},
+		{"duplicate dependency", Selection{}, []Plugin{{Name: "bad", Requires: []string{"sql", "sql"}}}},
+		{"duplicate export", Selection{}, []Plugin{{Name: "bad", Exports: []string{"sql", "sql"}}}},
+		{"duplicate part", Selection{}, []Plugin{{Name: "bad", Parts: []string{"a", "a"}}}},
+		{"unknown part", Selection{Parts: map[string][]string{"a": {"no"}}}, pair},
+		{"missing plugin", Selection{Parts: map[string][]string{"c": {"one"}}}, pair},
+		{"empty part", Selection{Parts: map[string][]string{"a": {}}}, pair},
+		{"duplicate selected part", Selection{Parts: map[string][]string{"a": {"one", "one"}}}, pair},
+		{"unknown build checks", Selection{Checks: "off"}, pair},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			if _, err := resolve(tc.selection, tc.plugins); err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("got %v, want %q", err, tc.reason)
+			}
+		})
+	}
+}
+
+func TestRepositoryProfiles(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		count, tools       int
+		web, github, redis bool
+	}{
+		{"full", 14, 15, true, true, true}, {"minimal", 9, 6, false, false, false}, {"headless", 13, 15, false, true, true}, {"development", 13, 15, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			plugins, err := profile.LoadPlugins("../..")
+			if err != nil {
+				t.Fatal(err)
+			}
+			tools := 0
+			for _, p := range plugins {
+				tools += len(p.Tools)
+				for _, tool := range p.Tools {
+					if tool.Preset && (tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
+						t.Fatalf("unsafe default grant %s", tool.Name)
+					}
+				}
+			}
+			if len(plugins) != tc.count || tools != tc.tools || slices.Contains(profile.Plugins, "web") != tc.web || slices.Contains(profile.Plugins, "redis") != tc.redis || slices.Contains(profile.Parts["reference"], "github") != tc.github {
+				t.Fatalf("invalid profile %+v, tools=%d", profile, tools)
+			}
+		})
+	}
+}

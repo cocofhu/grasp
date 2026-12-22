@@ -1,0 +1,6 @@
+name: mcp
+version: 1.0.0
+description: Authenticated agent tool transport.
+server: true
+exports: [mcp]
+requires: [http]

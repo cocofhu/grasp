@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"slices"
 	"testing"
 
@@ -34,6 +36,9 @@ func TestProductionToolRegistry(t *testing.T) {
 		toolapi.Workspaces, toolapi.Artifacts, toolapi.History, toolapi.Interaction,
 		toolapi.Preview, toolapi.File,
 	}
+	if !plugintest.Selected("artifact") {
+		providers = slices.DeleteFunc(providers, func(name toolapi.ProviderName) bool { return name == toolapi.Artifacts || name == toolapi.File })
+	}
 	if got := registry.Providers(); !slices.Equal(got, providers) {
 		t.Fatalf("registered providers = %v, want %v", got, providers)
 	}
@@ -54,7 +59,46 @@ func TestProductionToolRegistry(t *testing.T) {
 			}
 		})
 	}
-	if listable != 14 || callable != 15 {
+	want := agentcapabilities.GrantableTools()
+	for _, name := range want {
+		if _, ok := registry.Lookup(toolapi.ToolName(name)); !ok {
+			t.Errorf("grant %q has no registered handler", name)
+		}
+	}
+	listed := len(want)
+	if plugintest.Selected("artifact") {
+		listed--
+	}
+	if listable != listed || callable != len(want) {
 		t.Fatalf("registry contains %d listable and %d callable tools", listable, callable)
+	}
+}
+
+func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
+	h := NewHost(&memStore{})
+	id := "profile"
+	token := grantScope(h, id)
+	h.SetConversationHistoryProvider(&referenceFake{})
+	for owner, names := range map[string][]string{
+		"reference": {"read_reference"},
+		"artifact":  {"read_artifact", "list_artifacts", "write_artifact", "set_artifact_preview", "send_artifact", "upload_file_artifact", "upload_image_artifact", "send_file"},
+	} {
+		for _, name := range names {
+			grant := &agentcapabilities.AgentCapabilities{Tools: []string{name}}
+			_, bound := h.tools.Lookup(toolapi.ToolName(name))
+			if enabled := plugintest.Selected(owner); bound != enabled || (agentcapabilities.Validate("profile", grant) == nil) != enabled {
+				t.Fatalf("tool %s bound=%v selected=%v", name, bound, enabled)
+			}
+			if bound {
+				continue
+			}
+			h.SetActiveSession(id, grant, lang.EN)
+			if got := h.listedTools(id); len(got) != 0 {
+				t.Fatalf("disabled %s visible in %v", name, got)
+			}
+			if msg, failed := h.runTool(id, token, name, nil); !failed || msg != "unknown tool: "+name {
+				t.Fatalf("disabled %s dispatched: %q", name, msg)
+			}
+		}
 	}
 }

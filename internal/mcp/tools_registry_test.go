@@ -12,6 +12,9 @@ import (
 func toolNames(defs []map[string]any) []string {
 	out := make([]string, 0, len(defs))
 	for _, d := range defs {
+		if d == nil {
+			continue
+		}
 		name, _ := d["name"].(string)
 		out = append(out, name)
 	}

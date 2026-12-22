@@ -69,11 +69,9 @@
     "reference-sources": {
       "definition": "internal/reference/api",
       "providers": [
-        "plugins/reference/source/artifact",
-        "plugins/reference/source/githubdiscussion",
-        "plugins/reference/source/githubissue",
-        "plugins/reference/source/githubpr",
-        "plugins/reference/source/conversation"
+        "plugins/reference/parts/artifact/source",
+        "plugins/reference/parts/github/source",
+        "plugins/reference/parts/conversation/source"
       ],
       "config": ""
     }

@@ -8,7 +8,6 @@ import {
   type MessageReference, type ReferenceScope, type ReferenceSearchLane, type ReferenceSource, type ReferenceTab,
   type ScopedReferenceSearch, type ConversationReferenceCandidate,
 } from '@/plugins/api/reference-ui'
-import { referenceSources } from './source'
 import { visibleReferenceSources } from '@/plugins/api/reference-ui'
 
 const props = withDefaults(defineProps<{
@@ -129,7 +128,7 @@ const sections = computed<Section[]>(() => {
     out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: !!lane.error })
   }
   const showGitHub = tab.value !== 'all' || search.github.errorCode !== 'not_found' || !search.discussion.items.length
-  for (const source of referenceSources) {
+  for (const source of visibleReferenceSources(props.allowWorkspace)) {
     if (source.lane === 'github' && !showGitHub) continue
     const more = !!search[source.lane].nextPage && (source.lane !== 'github' || tab.value === source.tab)
     add(source.tab, source.lane, optionsFor[source.lane](source, taken), more)
@@ -288,7 +287,7 @@ function tabCount(key: ReferenceTab): TabCount | null {
 }
 
 const tabCounts = computed(() => Object.fromEntries(TABS.map((key) => [key, tabCount(key)])) as Record<ReferenceTab, TabCount | null>)
-const showsGitHubState = computed(() => tab.value !== 'conversation' && tab.value !== 'artifact')
+const showsGitHubState = computed(() => visibleReferenceSources(props.allowWorkspace).some(source => source.githubSegment && (tab.value === 'all' || tab.value === source.tab)))
 const summaryCount = computed(() => {
   if (tab.value === 'all') {
     const shown = options.value.filter(option => option.type === 'item').length

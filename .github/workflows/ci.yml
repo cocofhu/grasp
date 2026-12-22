@@ -71,7 +71,9 @@ jobs:
         run: go run ./cmd/gen-codingtools -check
       - name: Feature plugin registry drift
         working-directory: .
-        run: go run ./cmd/gen-plugins -check
+        run: |
+          go run ./cmd/gen-plugins -check
+          go test ./cmd/gen-plugins ./internal/buildmanifest
       - name: Architecture documentation and comment language
         working-directory: .
         run: go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1
@@ -289,7 +291,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      GRASP_PLUGINS: plugins.minimal.yaml
+      GRASP_PLUGINS: profiles/minimal.yaml
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

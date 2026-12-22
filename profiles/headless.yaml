@@ -1,0 +1,3 @@
+plugins: [storage, identity, redis, conversation, agent, agent-loop, sandbox, projects, artifact, reference, workspace-changes, mcp, http]
+parts:
+  reference: [conversation, github, artifact]

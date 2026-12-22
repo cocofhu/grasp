@@ -2,9 +2,12 @@
 
 import { createFeatureRegistry } from './api'
 import { register as feature_reference } from '../../../plugins/reference/web'
+import { sources as feature_reference_conversation } from '../../../plugins/reference/web/parts/conversation'
+import { sources as feature_reference_github } from '../../../plugins/reference/web/parts/github'
+import { sources as feature_reference_artifact } from '../../../plugins/reference/web/parts/artifact'
 import { register as feature_workspace_changes } from '../../../plugins/workspace-changes/web'
 
 const registry = createFeatureRegistry()
-feature_reference(registry)
+feature_reference(registry, ...feature_reference_conversation, ...feature_reference_github, ...feature_reference_artifact)
 feature_workspace_changes(registry)
 export const featurePlugins = registry.features()

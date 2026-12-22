@@ -11,10 +11,10 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	root := t.TempDir()
 	fixture(t, root, "modules/reference.json", `{}`)
 	fixture(t, root, "architecture.json", `{"seams":{"reference-sources":{}}}`)
-	fixture(t, root, "plugins.yaml", "plugins: [second, first]\ncodingTools: [codex]\n")
-	fixture(t, root, "plugins.minimal.yaml", "plugins: []\n")
+	fixture(t, root, "profiles/full.yaml", "plugins: [second, first]\ncodingTools: [codex]\n")
+	fixture(t, root, "profiles/minimal.yaml", "plugins: []\n")
 	for _, name := range []string{"first", "second"} {
-		fixture(t, root, "plugins/"+name+"/plugin.yaml", "name: "+name+"\nversion: 1.0.0\ndescription: A test plugin.\ncoreModules: [reference]\nprovides: [reference-sources]\nserver: true\nweb: true\n")
+		fixture(t, root, "plugins/"+name+"/plugin.yaml", "name: "+name+"\nversion: 1.0.0\ndescription: A test plugin.\ncoreModules: [reference]\nprovides: [reference-sources]\nserver: true\nweb: true\nextension: true\n")
 	}
 	if err := run(root, "", false); err != nil {
 		t.Fatal(err)
@@ -37,10 +37,10 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 			t.Errorf("%s did not preserve plugin order:\n%s", path, got)
 		}
 	}
-	if err := run(root, "plugins.minimal.yaml", true); err == nil {
+	if err := run(root, "profiles/minimal.yaml", true); err == nil {
 		t.Fatal("expected drift when switching manifests")
 	}
-	if err := run(root, filepath.Join(root, "plugins.minimal.yaml"), false); err != nil {
+	if err := run(root, filepath.Join(root, "profiles/minimal.yaml"), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"cmd/grasp/plugins_gen.go", "internal/plugintest/registry_gen.go", "web/src/plugins/registry.generated.ts"} {
@@ -61,7 +61,7 @@ func TestRejectsUnrecognizedAndRepeatedPlugin(t *testing.T) {
 		{"plugins: [missing]\n", "plugin.yaml"},
 		{"plugins: []\nunknown: true\n", "field unknown"},
 	} {
-		fixture(t, root, "plugins.yaml", tt.document)
+		fixture(t, root, "profiles/full.yaml", tt.document)
 		if err := run(root, "", false); err == nil || !strings.Contains(err.Error(), tt.diagnostic) {
 			t.Errorf("run with %q: %v", tt.document, err)
 		}

@@ -2,9 +2,11 @@ package onboarding_test
 
 import (
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -276,7 +278,14 @@ func requireDefaultAgentGrants(t *testing.T, assistant agentapi.Agent) {
 	t.Helper()
 	wantTools := []string{models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
 		"read_artifact", "write_artifact", "list_artifacts", "upload_image_artifact", "get_history", "read_reference", "send_file", "upload_file_artifact", "send_artifact"}
-	if assistant.Capabilities == nil || !reflect.DeepEqual(assistant.Capabilities.Tools, wantTools) {
+	wantTools = slices.DeleteFunc(wantTools, func(name string) bool { return !agentcapabilities.IsGrantable(name) })
+	slices.Sort(wantTools)
+	if assistant.Capabilities == nil {
+		t.Fatal("missing grants")
+	}
+	gotTools := slices.Clone(assistant.Capabilities.Tools)
+	slices.Sort(gotTools)
+	if !slices.Equal(gotTools, wantTools) {
 		t.Fatalf("DefaultAgent capabilities = %+v, want tools %v", assistant.Capabilities, wantTools)
 	}
 	if len(assistant.Env) != 0 || len(assistant.CredentialBindings) != 0 {

@@ -1,0 +1,8 @@
+name: projects
+version: 1.0.0
+description: Repositories, projects and workspace preparation.
+server: true
+exports: [projects]
+requires: [storage]
+tools:
+  - {name: workspace_create, group: collaboration}

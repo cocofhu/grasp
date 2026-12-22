@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/base64"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
@@ -84,6 +85,7 @@ func TestResolveWriteArtifactKind(t *testing.T) {
 }
 
 func TestWriteArtifactKindValidation(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	store := &memStore{}
 	h := NewHost(store)
 	sessionID := "kind-session"
@@ -167,6 +169,7 @@ func TestValidateImageArtifactUpload(t *testing.T) {
 
 // Image uploads are available to the CLI and hidden from tool discovery.
 func TestUploadImageArtifactChannel(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	store := &memStore{}
 	h := NewHost(store)
 	sessionID := "upload-session"

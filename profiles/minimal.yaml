@@ -1,0 +1,1 @@
+plugins: [storage, identity, conversation, agent, agent-loop, sandbox, projects, mcp, http]

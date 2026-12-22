@@ -2,14 +2,14 @@ import type { FeatureRegistry } from '@/plugins/api'
 import ComposerReferenceChips from './ComposerReferenceChips.vue'
 import ReferenceChip from './ReferenceChip.vue'
 import ReferencePicker from './ReferencePicker.vue'
-import { defaultGitHubReference, referenceSources } from './source'
+import type { ReferenceSource } from '@/plugins/api/reference'
 
-export function register(registry: FeatureRegistry) {
+export function register(registry: FeatureRegistry, ...sources: ReferenceSource[]) {
   registry.registerReference({
     picker: ReferencePicker,
     chip: ReferenceChip,
     composerChips: ComposerReferenceChips,
-    sources: referenceSources,
-    defaultGitHubReference,
+    sources,
+    defaultGitHubReference: sources.find(source => source.githubSegment === 'issues'),
   })
 }

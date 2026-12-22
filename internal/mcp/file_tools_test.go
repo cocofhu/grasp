@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
@@ -44,6 +45,7 @@ func (s *fileMetadataStore) LookupArtifact(session, name string) (artifactapi.Ar
 }
 
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	store := &fileMetadataStore{row: artifactapi.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
 	h := NewHost(store)
 	token := grantScope(h, "conversation-files")

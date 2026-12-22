@@ -7,6 +7,11 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 )
 
+type Contribution struct {
+	Kind  conversationwire.ReferenceKind
+	Entry Entry
+}
+
 type Entry struct {
 	Lane   conversationwire.SearchLane
 	Source Source

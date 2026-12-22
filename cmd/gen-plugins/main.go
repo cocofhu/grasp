@@ -23,7 +23,7 @@ type output struct {
 
 func main() {
 	root := flag.String("root", ".", "repository root")
-	manifest := flag.String("manifest", os.Getenv("GRASP_PLUGINS"), "selection in the repository (default plugins.yaml)")
+	manifest := flag.String("manifest", os.Getenv("GRASP_PLUGINS"), "selection in the repository (default profiles/full.yaml)")
 	check := flag.Bool("check", false, "fail if the registries differ from the selection")
 	flag.Parse()
 	if err := run(*root, *manifest, *check); err != nil {
@@ -49,7 +49,13 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	grants, groups, err := renderTools(plugins)
+	if err != nil {
+		return err
+	}
 	outputs := []output{
+		{"internal/agentcapabilities/tools_gen.go", grants},
+		{"web/src/plugins/tools.generated.ts", groups},
 		{"cmd/grasp/plugins_gen.go", server},
 		{"internal/plugintest/registry_gen.go", tests},
 		{"web/src/plugins/registry.generated.ts", renderWeb(plugins)},
@@ -64,20 +70,37 @@ func run(root, manifest string, check bool) error {
 func renderGo(packageName, list string, plugins []buildmanifest.Plugin) ([]byte, error) {
 	var imports, body strings.Builder
 	for _, plugin := range plugins {
-		if plugin.Server {
+		if plugin.Server && plugin.Extension {
 			alias := "feature_" + strings.ReplaceAll(plugin.Name, "-", "_")
 			fmt.Fprintf(&imports, "\t%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+plugin.Name)
-			fmt.Fprintf(&body, "\t\t%s.Plugin(),\n", alias)
+			args := []string{}
+			for _, part := range plugin.Parts {
+				sub := alias + "_" + strings.ReplaceAll(part, "-", "_")
+				fmt.Fprintf(&imports, "\t%s %q\n", sub, "github.com/cocofhu/grasp/plugins/"+plugin.Name+"/parts/"+part)
+				args = append(args, sub+".Install")
+			}
+			fmt.Fprintf(&body, "\t\t%s.Plugin(%s),\n", alias, strings.Join(args, ", "))
 		}
 	}
 	var source strings.Builder
 	fmt.Fprintf(&source, "%spackage %s\n\n", generated, packageName)
 	fmt.Fprintf(&source, "import (\n\t%q\n%s)\n\n", "github.com/cocofhu/grasp/internal/plugin", imports.String())
-	fmt.Fprintf(&source, "// %s lists the server plugins selected by the build manifest, in manifest order.\n", list)
+	fmt.Fprintf(&source, "// %s lists the server plugins selected by the build manifest, in dependency order.\n", list)
 	if body.Len() == 0 {
 		fmt.Fprintf(&source, "func %s() []plugin.Plugin { return nil }\n", list)
 	} else {
 		fmt.Fprintf(&source, "func %s() []plugin.Plugin {\n\treturn []plugin.Plugin{\n%s\t}\n}\n", list, body.String())
+	}
+	const fixturePackage = "plugintest"
+	if packageName == fixturePackage {
+		source.WriteString("\nvar selectedPlugins = map[string]bool{\n")
+		for _, p := range plugins {
+			fmt.Fprintf(&source, "%q:true,\n", p.Name)
+			for _, part := range p.Parts {
+				fmt.Fprintf(&source, "%q:true,\n", p.Name+"/"+part)
+			}
+		}
+		source.WriteString("}\n")
 	}
 	return format.Source([]byte(source.String()))
 }
@@ -87,10 +110,16 @@ func renderWeb(plugins []buildmanifest.Plugin) []byte {
 	source.WriteString(generated)
 	source.WriteString("import { createFeatureRegistry } from './api'\n")
 	for _, plugin := range plugins {
-		if plugin.Web {
+		if plugin.Extension && plugin.Web {
 			alias := "feature_" + strings.ReplaceAll(plugin.Name, "-", "_")
 			fmt.Fprintf(&source, "import { register as %s } from '../../../plugins/%s/web'\n", alias, plugin.Name)
-			fmt.Fprintf(&body, "%s(registry)\n", alias)
+			args := []string{"registry"}
+			for _, part := range plugin.Parts {
+				sub := alias + "_" + strings.ReplaceAll(part, "-", "_")
+				fmt.Fprintf(&source, "import { sources as %s } from '../../../plugins/%s/web/parts/%s'\n", sub, plugin.Name, part)
+				args = append(args, "..."+sub)
+			}
+			fmt.Fprintf(&body, "%s(%s)\n", alias, strings.Join(args, ", "))
 		}
 	}
 	fmt.Fprintf(&source, "\nconst registry = createFeatureRegistry()\n%sexport const featurePlugins = registry.features()\n", body.String())

@@ -1,0 +1,5 @@
+name: storage
+version: 1.0.0
+description: Database connections, schema and blob storage.
+server: true
+exports: [storage]

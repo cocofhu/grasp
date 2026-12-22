@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"net/http"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 )
 
 func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
 	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)

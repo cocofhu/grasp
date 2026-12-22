@@ -164,7 +164,7 @@ if touched '.github/*'; then
 fi
 
 # Server (ci-server, ci.yml go-hygiene and gate).
-if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'modules/*' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' 'codingtools/*' 'plugins.yaml' 'plugins.minimal.yaml' '.golangci*.yml'; then
+if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'modules/*' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' 'codingtools/*' '.golangci*.yml'; then
   go_module . server
   if have go; then
     if have golangci-lint && [[ -n "$base" ]]; then

@@ -6,3 +6,6 @@ coreModules:
 provides: []
 server: true
 web: true
+extension: true
+exports: [workspace-changes]
+requires: [storage, projects, sandbox]

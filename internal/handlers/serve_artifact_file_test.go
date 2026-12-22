@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,7 @@ import (
 )
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	caps := &models.AgentCapabilities{Tools: []string{"send_file", "send_artifact"}}
 	if err := h.h.Agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {

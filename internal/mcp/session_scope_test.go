@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 )
 
 func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	h := NewHost(&memStore{})
 	first, second := grantScope(h, "one"), grantScope(h, "two")
 	grants := &models.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"slices"
 
 	"github.com/cocofhu/grasp/internal/agentcapabilities"
 	toolapi "github.com/cocofhu/grasp/internal/mcp/toolreg/api"
@@ -15,26 +16,32 @@ import (
 
 func newToolRegistry(host *Host) *toolapi.Registry {
 	registry := &toolapi.Registry{}
-	registry.Register(toolapi.Workspaces, workspace.Tools(host.workspaceHandler(agentcapabilities.ToolWorkspaceCreate), host.workspaceHandler(agentcapabilities.ToolAgentHandoff)))
-	registry.Register(toolapi.Artifacts, artifact.Tools(artifact.Actions{
+	register := func(provider toolapi.ProviderName, tools []toolapi.Tool) {
+		selected := slices.DeleteFunc(tools, func(t toolapi.Tool) bool { return !agentcapabilities.IsGrantable(string(t.Name)) })
+		if len(selected) > 0 {
+			registry.Register(provider, selected)
+		}
+	}
+	register(toolapi.Workspaces, workspace.Tools(host.workspaceHandler(agentcapabilities.ToolWorkspaceCreate), host.workspaceHandler(agentcapabilities.ToolAgentHandoff)))
+	register(toolapi.Artifacts, artifact.Tools(artifact.Actions{
 		WriteArtifact:       bindTool(host.toolWriteArtifact),
 		ReadArtifact:        bindTool(host.toolReadArtifact),
 		ListArtifacts:       bindTool(host.toolListArtifacts),
 		UploadImageArtifact: bindTool(host.toolUploadImageArtifact),
 	}))
-	registry.Register(toolapi.History, history.Tools(history.Actions{
+	register(toolapi.History, history.Tools(history.Actions{
 		GetHistory:    bindTool(host.getConversationHistory),
 		ReadReference: bindTool(host.readReference),
 	}))
-	registry.Register(toolapi.Interaction, interaction.Tools(interaction.Actions{
+	register(toolapi.Interaction, interaction.Tools(interaction.Actions{
 		AskQuestion: bindTool(host.toolAskQuestion),
 		AskForm:     bindTool(host.toolAskForm),
 	}))
-	registry.Register(toolapi.Preview, preview.Tools(preview.Actions{
+	register(toolapi.Preview, preview.Tools(preview.Actions{
 		SetPreview:         bindTool(host.toolSetPreview),
 		SetArtifactPreview: bindTool(host.toolSetArtifactPreview),
 	}))
-	registry.Register(toolapi.File, file.Tools(file.Actions{
+	register(toolapi.File, file.Tools(file.Actions{
 		SendFile:           bindNamedTool(host.runFileTool, "send_file"),
 		UploadFileArtifact: bindNamedTool(host.runFileTool, "upload_file_artifact"),
 		SendArtifact:       bindNamedTool(host.runFileTool, "send_artifact"),

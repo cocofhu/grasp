@@ -1,0 +1,10 @@
+name: conversation
+version: 1.0.0
+description: Conversations, messages, history and turn receipts.
+server: true
+exports: [conversation]
+requires: [storage]
+tools:
+  - {name: ask_question, group: conversation, preset: true}
+  - {name: ask_form, group: conversation, preset: true}
+  - {name: get_history, group: conversation, preset: true}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func (f *referenceFake) ReadReference(sessionID, refID string, req ConversationH
 }
 
 func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	h := NewHost(&memStore{})
 	token := grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory, "")
@@ -71,6 +73,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 }
 
 func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
+	plugintest.Requires(t, "reference")
 	h := NewHost(&memStore{})
 	grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory, "")
@@ -115,9 +118,11 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 	if _, failed := h.runTool(sessionID, token, "get_history", nil); failed || f.req.Language != lang.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
-	f.req = ConversationHistoryRequest{}
-	if _, failed := h.runTool(sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != lang.EN {
-		t.Fatalf("read_reference language = %q", f.req.Language)
+	if plugintest.Selected("reference") {
+		f.req = ConversationHistoryRequest{}
+		if _, failed := h.runTool(sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != lang.EN {
+			t.Fatalf("read_reference language = %q", f.req.Language)
+		}
 	}
 	described := map[string]string{}
 	for _, tool := range h.listedTools(sessionID) {
@@ -125,7 +130,7 @@ func TestHistoryToolsFollowTheReadingAgentLanguage(t *testing.T) {
 		described[name], _ = tool["description"].(string)
 	}
 	if described["get_history"] != prompts.Text(lang.EN, prompts.ToolGetHistoryDescription, nil) ||
-		described["read_reference"] != prompts.Text(lang.EN, prompts.ToolReadReferenceDescription, nil) {
+		plugintest.Selected("reference") && described["read_reference"] != prompts.Text(lang.EN, prompts.ToolReadReferenceDescription, nil) {
 		t.Fatalf("tools/list descriptions = %v", described)
 	}
 }

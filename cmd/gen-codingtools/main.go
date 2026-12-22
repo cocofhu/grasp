@@ -15,7 +15,7 @@ import (
 func main() {
 	check := flag.Bool("check", false, "fail if any generated file is missing or differs")
 	root := flag.String("root", ".", "repository root")
-	manifest := flag.String("manifest", os.Getenv("GRASP_PLUGINS"), "selection in the repository (default plugins.yaml)")
+	manifest := flag.String("manifest", os.Getenv("GRASP_PLUGINS"), "selection in the repository (default profiles/full.yaml)")
 	flag.Parse()
 	if err := run(*root, *manifest, *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)

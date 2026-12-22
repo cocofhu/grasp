@@ -11,7 +11,7 @@ type feature struct{}
 // Plugin returns the workspace changes plugin for the generated registry.
 func Plugin() plugin.Plugin { return feature{} }
 
-// Name matches the plugin directory and plugins.yaml entry.
+// Name matches the plugin directory and profiles/full.yaml entry.
 func (feature) Name() string { return "workspace-changes" }
 
 // Register turns on turn snapshots and the change views of the core
