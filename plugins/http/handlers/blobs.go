@@ -49,6 +49,10 @@ func (h *Handlers) serveBlob(c *gin.Context, id string) {
 		return
 	}
 	defer func() { _ = rc.Close() }()
+	// Generic downloads may contain active documents; opening their URL must not run scripts.
+	c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
+	c.Header("X-Content-Type-Options", "nosniff")
+
 	// Serve ranges directly. If-Range can downgrade to a complete response.
 	if seeker, ok := rc.(io.ReadSeeker); ok && (c.Request.Method == http.MethodHead || c.GetHeader("Range") != "" && c.GetHeader("If-Range") == "") {
 		writeAttachmentContent(c, seeker, meta)
@@ -102,10 +106,6 @@ func verifiedAttachment(src io.Reader, size int64) (io.ReadSeeker, func(), error
 // Called only after the route has checked its existing workspace/share scope.
 // Seekable stores stream byte ranges directly so media controls can seek.
 func writeAttachmentContent(c *gin.Context, rc io.ReadSeeker, meta blob.Meta) {
-	// Generic downloads may contain active documents; opening their URL must not run scripts.
-	c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
-	c.Header("X-Content-Type-Options", "nosniff")
-
 	header := make([]byte, 512)
 	n, readErr := io.ReadFull(rc, header)
 	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {

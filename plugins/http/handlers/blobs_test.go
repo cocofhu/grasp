@@ -155,20 +155,31 @@ func TestFullDownloadRejectsCorruptBlob(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			get := func() *httptest.ResponseRecorder {
+			get := func(fallback bool) *httptest.ResponseRecorder {
 				w := httptest.NewRecorder()
-				r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/blobs/"+ref.ID(), nil))
+				req := httptest.NewRequest(http.MethodGet, "/blobs/"+ref.ID(), nil)
+				if fallback {
+					req.Header.Set("Range", "bytes=1-4")
+					req.Header.Set("If-Range", `"different"`)
+				}
+				r.ServeHTTP(w, req)
 				return w
 			}
-			if w := get(); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), data) {
+			if w := get(false); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), data) {
 				t.Fatal("valid object rejected")
 			}
 			data[size-1] = 'x'
 			if err := os.WriteFile(filepath.Join(root, ref.ID()[:2], ref.ID(), "blob"), data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			if w := get(); w.Code != http.StatusInternalServerError || bytes.Contains(w.Body.Bytes(), data[:256]) {
-				t.Fatalf("corrupt response: %d %d bytes", w.Code, w.Body.Len())
+			for _, fallback := range []bool{false, true} {
+				w := get(fallback)
+				if w.Code != http.StatusInternalServerError || bytes.Contains(w.Body.Bytes(), data[:256]) {
+					t.Fatalf("corrupt response: %d %d bytes", w.Code, w.Body.Len())
+				}
+				if w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Content-Security-Policy") == "" {
+					t.Fatal("missing attachment headers on read failure")
+				}
 			}
 		})
 	}
