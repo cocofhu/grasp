@@ -8,8 +8,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	conversationopsapi "github.com/cocofhu/grasp/internal/conversationops/api"
 	"github.com/cocofhu/grasp/internal/gateway"
@@ -17,6 +15,8 @@ import (
 	refapi "github.com/cocofhu/grasp/internal/reference/api"
 	sandboxapi "github.com/cocofhu/grasp/internal/sandbox/api"
 	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -53,7 +53,7 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 			return row.Status, nil
 		}
 	}
-	pending := turnqueue.NewPendingStore(s.db).WithDiscard(s.StopDiscardedInputs)
+	pending := s.queueStore.WithDiscard(s.StopDiscardedInputs)
 	return conversationops.NewRuntime(&s.mu, pending, ports)
 }
 

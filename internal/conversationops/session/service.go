@@ -13,8 +13,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	"github.com/cocofhu/grasp/internal/conversationops"
 	"github.com/cocofhu/grasp/internal/conversationops/references"
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
@@ -26,9 +24,11 @@ import (
 	"github.com/cocofhu/grasp/internal/repositories/api/reporef"
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandboxops"
-	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -54,8 +54,9 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
-	projects projectapi.Service
-	env      sandboxops.ProjectRuntime
+	queueStore *turnqueue.PendingStore
+	projects   projectapi.Service
+	env        sandboxops.ProjectRuntime
 	conversationRows
 	blobs blob.Store
 
@@ -98,9 +99,16 @@ type conversationChat struct {
 
 type conversationTurn = conversationops.Turn
 
+// Option supplies optional assembly inputs before any worker is started.
+type Option func(*Service)
+
+func WithQueueStore(store *turnqueue.PendingStore) Option {
+	return func(s *Service) { s.queueStore = store }
+}
+
 // New builds the service. sbx may be nil in tests that only touch
 // persistence.
-func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories) *Service {
+func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
 	s := &Service{
 		conversationRows: newConversationRows(db), sbx: sbx, agents: agents, repositories: repositories,
 		pausedSandboxes: map[uint]bool{},
@@ -121,6 +129,12 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 		}
 	}
 	s.References = references.New(s.Records, repositories, token, history.ReferenceInstructions)
+	for _, apply := range opts {
+		apply(s)
+	}
+	if s.queueStore == nil {
+		s.queueStore = turnqueue.NewPendingStore(db)
+	}
 	s.runtime = s.newConversationRuntime()
 	if sbx != nil {
 		sbx.SetConversationSandboxDestroyHook(s.onSandboxGone)

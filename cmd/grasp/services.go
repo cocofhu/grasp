@@ -167,7 +167,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	// missing sandbox and retire its chats.
 	project.service = projects.New(db, core.repositories, project.sandboxes.AcquireProject, project.sandboxes.GitCredentialResolver())
 	project.sandboxes.SetProjectValidator(project.service.Validate)
-	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.repositories)
+	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.repositories, sessionapp.WithQueueStore(core.Conversation.Queues))
 	project.service.SetWorkspaceSessions(project.sessions)
 	project.sessions.SetProjects(project.service, project.sandboxes)
 	core.host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)

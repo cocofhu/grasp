@@ -88,6 +88,9 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 	})
 	if err == nil {
 		j.last = token
+		if j.store.wake != nil {
+			j.store.wake.Notify(j.key)
+		}
 	}
 	return err
 }

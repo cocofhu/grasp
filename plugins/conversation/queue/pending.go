@@ -33,6 +33,7 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
+	wake      Wakeups
 	owner     atomic.Pointer[executionToken]
 	edits     *editRouter
 	expected  []PendingTurn
@@ -56,7 +57,7 @@ func (p *PendingStore) Fenced() *PendingStore {
 	if !p.enabled() {
 		return nil
 	}
-	return &PendingStore{db: p.db, edits: p.edits, onDiscard: p.onDiscard, fenced: true}
+	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, onDiscard: p.onDiscard, fenced: true}
 }
 
 func (p *PendingStore) Expect(items []PendingTurn) {
@@ -69,7 +70,7 @@ func (p *PendingStore) Expect(items []PendingTurn) {
 // WithDiscard returns a store that settles removed waiters in the same
 // transaction as the FIFO edit. Active turns settle through their worker.
 func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) error) *PendingStore {
-	return &PendingStore{db: p.db, edits: p.edits, onDiscard: fn}
+	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, onDiscard: fn}
 }
 
 // ClearPolicy decides which removed turns need settlement. Returning an
@@ -198,6 +199,9 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		} else if err == nil {
 			p.owner.Store(nil)
 		}
+	}
+	if err == nil && staged && p.wake != nil {
+		p.wake.Notify(key)
 	}
 	if err == nil && p.fenced {
 		p.Expect(turns)

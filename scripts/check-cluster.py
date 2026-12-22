@@ -15,12 +15,13 @@ REQUIRED = {
 
 
 def main():
-    missing = [key for key in ("TEST_MYSQL_DSN", "TEST_POSTGRES_DSN") if not os.getenv(key)]
+    missing = [key for key in ("TEST_MYSQL_DSN", "TEST_POSTGRES_DSN", "TEST_REDIS_ADDR") if not os.getenv(key)]
     if missing:
-        sys.exit("Set dedicated test databases for " + ", ".join(missing))
+        sys.exit("Set dedicated test services for " + ", ".join(missing))
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
-    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue",
-           "-run", "^(" + "|".join(REQUIRED) + ")$"]
+    pending.add("TestRedisRecovery")
+    cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis",
+           "-run", "^(" + "|".join([*REQUIRED, "TestRedisRecovery"]) + ")$"]
     with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},
                           text=True, stdout=subprocess.PIPE) as runner:
         for line in runner.stdout:

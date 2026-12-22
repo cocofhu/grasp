@@ -13,6 +13,7 @@
     "plugins/agent",
     "plugins/identity",
     "plugins/conversation",
+    "plugins/redis",
     "internal/serverschema"
   ],
   "routes": [

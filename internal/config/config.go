@@ -33,6 +33,8 @@ import (
 
 // Config is the resolved server configuration.
 type Config struct {
+	// RedisURL enables optional tenant-scoped wakeups. Supplied only via the environment.
+	RedisURL string         `yaml:"-" json:"-"`
 	Server   ServerConfig   `yaml:"server"`
 	Preview  PreviewConfig  `yaml:"preview"`
 	Database DatabaseConfig `yaml:"database"`
@@ -619,6 +621,7 @@ func rejectSandboxSecretEnv(c *Config) error {
 // applyEnvOverrides lets explicit env vars win over the file. Secrets such as
 // gateway credentials are injected here from K8s Secret-backed env.
 func applyEnvOverrides(c *Config) {
+	c.RedisURL = env("GRASP_REDIS_URL")
 	if v := env("GRASP_LINK_TLS_ADDR"); v != "" {
 		c.Server.LinkTLSAddr = v
 	}

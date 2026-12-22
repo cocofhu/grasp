@@ -3,25 +3,31 @@ package conversation
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
+	"github.com/cocofhu/grasp/plugins/conversation/queue"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 type Storage interface{ Database() *gorm.DB }
 type Service struct {
+	Queues        *turnqueue.PendingStore
 	Records       records.Records
 	Notifications *notification.Service
 }
 
-func New(ctx context.Context, _ *config.Config, storage Storage) (*Service, error) {
+func New(ctx context.Context, cfg *config.Config, storage Storage, wake turnqueue.Wakeups) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if wake == nil && cfg.RedisURL != "" {
+		return nil, errors.New("GRASP_REDIS_URL requires the redis plugin in this profile")
+	}
 	db := storage.Database()
 	rows := records.NewRecords(db)
-	return &Service{Records: rows, Notifications: notification.New(db, rows)}, nil
+	return &Service{Queues: turnqueue.NewPendingStore(db).WithWakeups(wake), Records: rows, Notifications: notification.New(db, rows)}, nil
 }

@@ -71,6 +71,13 @@ jobs:
     env:
       GOPROXY: https://proxy.golang.org|direct
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=2s --health-timeout=3s --health-retries=20
       mysql:
         image: mysql:8.4
         env:
@@ -115,6 +122,7 @@ jobs:
       - run: go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
       - name: Go tests with SQLite, MySQL and PostgreSQL
         env:
+          TEST_REDIS_ADDR: 127.0.0.1:${{ job.services.redis.ports['6379'] }}
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: |
