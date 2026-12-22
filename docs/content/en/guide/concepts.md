@@ -13,11 +13,11 @@ An Agent specifies its coding tool, model choices, explicit instructions and too
 
 ## Projects and workspaces {#projects}
 
-Each **project** belongs to an account and includes a primary workspace. You can add more workspaces as needed. Repositories are optional. New accounts start with an empty project list.
+Each **project** belongs to an account. New accounts start with an empty project list. The project base directory holds the repositories used to prepare task workspaces. Repositories are optional.
 
 A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
 
-A **workspace** sets the agent’s starting directory. Each additional workspace creates a separate Git worktree for every selected repository. All workspaces appear directly under the project and list only their own chats.
+A **task** starts with the first message in **New request**. The sidebar groups chats by task. Each task has a default **workspace**, the directory where its agents start. New chats share that directory by default. Choose **Isolated workspace** for a copy of the current files. Chats using a copy stay under the same task.
 
 ## Conversations and sandboxes {#sandboxes}
 

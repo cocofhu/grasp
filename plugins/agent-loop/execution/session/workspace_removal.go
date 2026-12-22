@@ -64,7 +64,7 @@ func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID
 }
 
 // PreviewWorkspaceSessions projects only the fields needed for confirmation.
-// Include every status regardless of the sidebar's search and pagination.
+// Include every session status, even if the sidebar omits the session.
 func (s *Service) PreviewWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]projectapi.RemovalSession, error) {
 	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
 	if err != nil {

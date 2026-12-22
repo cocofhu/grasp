@@ -13,7 +13,7 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 
 | Goal | Where to start |
 | --- | --- |
-| Review uncommitted changes without editing the original | Start a chat in the same task and choose **Isolated**. |
+| Review uncommitted changes without editing the original | Start a chat in the same task and choose **Isolated workspace**. |
 | Work together on the same files | Start a shared chat in the task. Both agents can write concurrently and may overwrite each other’s edits. |
 | Try a different API implementation and decide later whether to merge it | Create a workspace with just the API repository. It gets a separate branch and worktree. |
 
@@ -25,7 +25,7 @@ Creating a project with repositories checks them out individually. The form sugg
 
 ## Prepare a workspace {#create}
 
-The first message in **New request** creates a task with its own directory. Select an existing task to start a shared chat or choose **Isolated** to copy the task’s default workspace.
+The first message in **New request** creates a task with its own directory. Select an existing task to start a shared chat or choose **Isolated workspace** to copy the task’s default workspace.
 
 You can also create a workspace manually to choose repositories and branches.
 

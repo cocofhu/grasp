@@ -13,7 +13,7 @@ import (
 )
 
 // CheckRepositoryRemoval runs while the caller holds the catalog lock. Project.Repos
-// is the union of the initial and all descendant selections, including partial
+// is the union of the project baseline and all task selections, including partial
 // checkouts. Workspace names are private even though repositories are shared.
 func (s *Store) CheckRepositoryRemoval(ctx context.Context, repositoryID, user string) error {
 	var matches []string

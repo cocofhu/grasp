@@ -357,8 +357,8 @@ readiness. Measure layout after the assertion succeeds.
 7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
    error carries an `apperr` code the browser translates, or is a catalog error
    (`prompts.NewError`) the server renders in the request's `Accept-Language`.
-   Text the server stores or sends to Agents lives in `internal/prompts` and
-   renders in the session's saved language. After changing Chinese in
+   Built-in Agent instructions and MCP descriptions use `lang.EN` regardless
+   of the browser locale. Preserve user-supplied text. After changing Chinese in
    `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.

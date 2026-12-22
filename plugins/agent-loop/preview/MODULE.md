@@ -29,7 +29,7 @@ The Preview contracts live in `api`. [Binding resolution](bindings.go) combines 
 
 ## Invariants
 
-Only the current session binding can set a preview. Agent permissions and language come from the selected chat. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
+Only the current session binding can set a preview. The selected chat determines Agent permissions. The browser controls the preview interface language. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
 
 ## In-process state
 

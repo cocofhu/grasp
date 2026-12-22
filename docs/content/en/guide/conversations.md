@@ -9,11 +9,11 @@ keywords: [Conversation, chat, terminal, IDE, preview, switch model, restore, at
 
 ## Create a conversation {#create}
 
-Create or choose a project on the home page and send a message, with or without repositories. The composer shows the selected project. Clicking a project name in the sidebar only expands or collapses it. Draft text, attachments and references stay with their conversation.
+Select a project at the bottom of the sidebar and choose **New request**. Sending the first message creates a task and its default workspace. Repositories are optional. Draft text, attachments and references stay with each conversation.
 
 ## Select a model or hand off a task {#switch-model}
 
-Choose a model independently for each chat. Select a workspace to start a new chat there. Chats in the same workspace share files. For independent edits, [create a workspace](/en/guide/workspaces/).
+Select a task name to start a chat in that task. Use the arrow to expand or collapse its chats. Each chat can use a different model. Chats share the task’s default workspace unless you choose [Isolated workspace](/en/guide/workspaces/) before sending the first message.
 
 An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Closing the original chat leaves the recipient running.
 

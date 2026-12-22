@@ -32,7 +32,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   The first checkout of a new repository validates the requested starting
   commit and branch in a private clone before publishing it in the project.
   A retry can correct failed branches or
-  drop failed repositories, including the last one. Only a non-default workspace can specify a
+  drop failed repositories, including the last one. Only a new task checkout can specify a
   starting ref. Reallocation uses the confirmed root checkouts. A failed
   checkout must never prevent allocation of a guest to repair the selection.
 - Resolve requires a project ID. It returns relative directories and separates
@@ -41,10 +41,9 @@ The sandbox owner supplies a temporary lease for Git operations.
 - CreateSpace validates inputs before reserving a workspace. LockSession
   rechecks the selection and locks the workspace in the same transaction
   that admits a new or resumed chat.
-- SetVisibility changes only the sidebar preference. RemovalPreview reads
-  all chat IDs, workspace IDs and titles in the selected subtree, including
-  hidden descendants, without waking a sandbox. DeleteSpace asks the
-  conversation owner to check active sessions and handle retained history.
+- RemovalPreview lists affected workspaces and chats for a task or one
+  isolated copy without waking a sandbox. DeleteSpace asks the conversation
+  owner to check active sessions and handle retained history.
 - Validate checks directories and Git metadata before release and again before
   resuming agents. The live check is read-only. Recovery can repair worktree
   links and refresh credentials. The first checkout receipt verifies the base
@@ -65,10 +64,12 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 - The project owner is derived from the authenticated identity. A selected
   workspace belongs to the same project as the source and target.
-- CreateSpace places every new workspace directly in the project. An Agent
-  can reuse its current repository selection. That source never determines
-  the new directory or the position of the workspace in the sidebar.
-  A nonempty selection needs all required checkouts and at least one
+- Each new task has a default workspace. An isolated copy keeps the task
+  ID and receives its own workspace ID. Chat grouping uses the task ID.
+  A snapshot copies the source workspace, including ordinary files, staged
+  and unstaged edits, deletions and untracked files that Git does not ignore.
+  All repositories must pass validation before the copy is published.
+- A new task with repositories needs all required checkouts and at least one
   successful checkout. Sessions see only successful members. An explicitly
   empty selection still needs a prepared directory.
 - A missing retry base preserves its resolved commit. Explicitly clearing the
@@ -93,7 +94,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   before moving originals. A failed publication leaves new files in place
   because other writers may already hold open descriptors.
   Only a completed merge containing the reviewed source counts as success.
-- The project's clone catalog includes descendant repositories. A repository
+- The project's clone catalog includes repositories selected by tasks. A repository
   cannot be deleted while any project still references it. Catalog
   publication takes a project lease and rereads ready members and live
   bindings. A checkout publishes its binding only after validation.
@@ -115,10 +116,11 @@ The sandbox owner supplies a temporary lease for Git operations.
   into a workspace creation request. Setup and removal use the same 512 KiB
   limit on the encoded list of ignored paths, including one NUL per path.
 - Removal requires a non-root workspace with no active setup or open chat.
-  By default direct children move to the project root and session history
-  remains read-only. Removing descendants or chats requires separate choices.
+  An isolated copy can be removed on its own. Removing a task with copies
+  requires confirmation of every affected workspace. Session history stays
+  read-only unless the owner explicitly requests permanent deletion.
   Git branches remain available, including any unmerged commits.
-- DeleteSpace requires the full workspace ID list for cascading removal
+- DeleteSpace requires the full workspace ID list for task removal
   and the full chat ID list for permanent chat deletion. An empty chat
   list is an explicit confirmation. The service rechecks chats inside
   the reservation transaction. A conflict rolls back all reservations

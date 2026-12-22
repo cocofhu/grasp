@@ -52,7 +52,7 @@ func requireChanged(result *gorm.DB, count int) error {
 }
 
 // pruneCatalog keeps the original clone descriptors and ordering for every
-// repository still selected anywhere, including unfinished or hidden spaces.
+// repository still selected anywhere, including unfinished checkouts.
 func pruneCatalog(tx *gorm.DB, project Project) (Project, error) {
 	var spaces []TaskSpace
 	if err := tx.Select("repos").Where("project_id = ?", project.ID).Find(&spaces).Error; err != nil {
@@ -101,7 +101,7 @@ func (s *Store) SaveSelection(ctx context.Context, project *Project, t *TaskSpac
 	return err
 }
 
-// BeginRemoval fences checkout changes and the creation of new descendants
+// BeginRemoval fences checkout changes and the creation of isolated copies
 // before any destructive I/O. Recheck sessions after locking every space so
 // a concurrent admission rolls back the entire reservation, including revisions.
 func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []TaskSpace, plan string, recheck func(context.Context) error) error {
@@ -128,7 +128,7 @@ func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []Tas
 }
 
 // FinishRemoval atomically removes the selected rows from normal queries,
-// reparents only their surviving direct children, and releases repository claims.
+// preserves the task membership of surviving copies and releases unused repositories.
 func (s *Store) FinishRemoval(ctx context.Context, project *Project, ids []string, plan string) error {
 	var updated Project
 	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {

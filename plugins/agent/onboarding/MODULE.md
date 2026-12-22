@@ -27,7 +27,7 @@ The [module factory](module.go) wires the [onboarding contract](api/onboarding.g
 
 ## Invariants
 
-Validate all selected model references before writing settings. Setup only provisions Assistant. A retry preserves an existing Assistant’s model and custom files. The response reports when a customized Assistant kept its saved language.
+Validate all selected model references before writing settings. Setup seeds the default Assistant with English instructions on first use. A retry preserves the existing profile, model and files regardless of the browser locale.
 
 ## In-process state
 

@@ -16,29 +16,12 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
-
-// Group fixtures into a single task to test confirmed multi-workspace deletion.
-func (f *fixture) linkedRecord(parent string, in api.SpaceInput) api.Space {
-	f.t.Helper()
-	sp := f.create(in)
-	var source store.TaskSpace
-	if err := f.db.Where("id = ?", parent).Take(&source).Error; err != nil {
-		f.t.Fatal(err)
-	}
-	sp.TaskID, sp.SourceSpaceID, sp.Kind = source.TaskID, parent, models.WorkspaceIsolated
-	if err := f.db.Model(&store.TaskSpace{}).Where("id = ?", sp.ID).Updates(&store.TaskSpace{TaskID: sp.TaskID, SourceSpaceID: parent, Kind: sp.Kind}).Error; err != nil {
-		f.t.Fatal(err)
-	}
-	return sp
-}
 
 type sessionRemoval struct {
 	user, project    string
@@ -81,19 +64,19 @@ func (r *sessionRemoval) RetireWorkspaceSessions(_ context.Context, user, projec
 
 func TestWorkspaceRemovalPreviewIncludesIsolatedWorkspacesWithoutSandbox(t *testing.T) {
 	f := newFixture(t)
-	parent := f.create(api.SpaceInput{Name: "Parent"})
-	child := f.linkedRecord(parent.ID, api.SpaceInput{Name: "Independent"})
-	grand := f.linkedRecord(child.ID, api.SpaceInput{Name: "Descendant"})
-	sibling := f.create(api.SpaceInput{Name: "Outside"})
+	task := f.create(api.SpaceInput{Name: "Task"})
+	review := f.create(api.SpaceInput{Name: "Independent", SourceSpaceID: task.ID, Isolated: true})
+	qa := f.create(api.SpaceInput{Name: "QA", SourceSpaceID: review.ID, Isolated: true})
+	other := f.create(api.SpaceInput{Name: "Outside"})
 	svc := projects.New(f.db, nil, nil, nil)
 	router := httpHandler(svc)
-	route := f.spaces() + "/" + parent.ID + "/removal-preview"
+	route := f.spaces() + "/" + task.ID + "/removal-preview"
 	request(t, router, "alice", "GET", route, nil, 503, nil)
-	sessions := &sessionRemoval{busy: child.ID, chats: []api.RemovalSession{
-		{ID: "parent", SpaceID: parent.ID, Title: "Parent chat"},
-		{ID: "child", SpaceID: child.ID, Title: "Independent chat"},
-		{ID: "grand", SpaceID: grand.ID, Title: "Nested chat"},
-		{ID: "sibling", SpaceID: sibling.ID, Title: "Unrelated"},
+	sessions := &sessionRemoval{busy: review.ID, chats: []api.RemovalSession{
+		{ID: "task", SpaceID: task.ID, Title: "Task chat"},
+		{ID: "review", SpaceID: review.ID, Title: "Independent chat"},
+		{ID: "qa", SpaceID: qa.ID, Title: "QA chat"},
+		{ID: "other", SpaceID: other.ID, Title: "Unrelated"},
 	}}
 	svc.SetWorkspaceSessions(sessions)
 	request(t, router, "", "GET", route, nil, 401, nil)
@@ -115,12 +98,12 @@ func TestWorkspaceRemovalPreviewIncludesIsolatedWorkspacesWithoutSandbox(t *test
 
 func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	f := newFixture(t)
-	parent := f.create(api.SpaceInput{Name: "Parent"})
-	child := f.create(api.SpaceInput{Name: "Child"})
-	path := f.path(parent.ID)
-	route := f.spaces() + "/" + parent.ID + "/delete"
+	task := f.create(api.SpaceInput{Name: "Task"})
+	other := f.create(api.SpaceInput{Name: "Other"})
+	path := f.path(task.ID)
+	route := f.spaces() + "/" + task.ID + "/delete"
 	sessions := &sessionRemoval{chats: []api.RemovalSession{
-		{ID: "one", SpaceID: parent.ID}, {ID: "two", SpaceID: parent.ID}, {ID: "three", SpaceID: child.ID},
+		{ID: "one", SpaceID: task.ID}, {ID: "two", SpaceID: task.ID}, {ID: "three", SpaceID: other.ID},
 	}}
 	f.service.SetWorkspaceSessions(sessions)
 	for _, expected := range [][]string{{}, {"one"}, {"one", "one"}, {"one", "three"}, {"one", "two", "three"}} {
@@ -134,20 +117,20 @@ func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	sessions.afterCheck = func() {
 		checks++
 		if checks == 2 {
-			sessions.chats = append(sessions.chats, api.RemovalSession{ID: "new", SpaceID: parent.ID})
+			sessions.chats = append(sessions.chats, api.RemovalSession{ID: "new", SpaceID: task.ID})
 		}
 	}
 	request(t, f.router, "alice", "POST", route, body, 409, nil)
 	if _, err := os.Stat(path); err != nil || sessions.retired != nil || checks != 2 {
 		t.Fatal("stale confirmation caused removal")
 	}
-	if loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, parent.ID); err != nil || !loc.Ready {
+	if loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, task.ID); err != nil || !loc.Ready {
 		t.Fatalf("stale confirmation left a removal pending: %+v %v", loc, err)
 	}
 	// No stale nonempty set can start a new removal.
 	request(t, f.router, "alice", "POST", route, body, 409, nil)
 	var preview api.RemovalPreview
-	request(t, f.router, "alice", "GET", f.spaces()+"/"+parent.ID+"/removal-preview", nil, 200, &preview)
+	request(t, f.router, "alice", "GET", f.spaces()+"/"+task.ID+"/removal-preview", nil, 200, &preview)
 	if !slices.Equal(preview.Sessions, append(slices.Clone(sessions.chats[:2]), sessions.chats[3])) {
 		t.Fatalf("pending preview: %+v", preview)
 	}
@@ -158,13 +141,13 @@ func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 	sessions.chats = sessions.chats[2:3]
 	sessions.fail = false
 	request(t, f.router, "alice", "POST", route, body, 200, nil)
-	if !sessions.remove || !slices.Equal(sessions.retired, []string{parent.ID}) {
+	if !sessions.remove || !slices.Equal(sessions.retired, []string{task.ID}) {
 		t.Fatalf("incorrect retirement scope: %+v", sessions)
 	}
 	// An expected list is irrelevant when retaining conversation history.
 	keep := api.DeleteInput{ExpectedSessionIDs: []string{}}
-	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/delete", keep, 200, nil)
-	if sessions.remove || !slices.Equal(sessions.retired, []string{child.ID}) {
+	request(t, f.router, "alice", "POST", f.spaces()+"/"+other.ID+"/delete", keep, 200, nil)
+	if sessions.remove || !slices.Equal(sessions.retired, []string{other.ID}) {
 		t.Fatalf("unexpected chat deletion: %+v", sessions)
 	}
 }
@@ -172,41 +155,41 @@ func TestWorkspaceRemovalRequiresConfirmedChatIDs(t *testing.T) {
 func TestWorkspaceRemovalPreservesOtherTasksAndBranches(t *testing.T) {
 	f := newFixture(t, "web")
 	in := api.SpaceInput{RequestID: uuid.NewString(), Name: "Feature"}
-	parent := f.create(in)
-	unmerged := f.commit(parent.ID, "web", "123")
-	child := f.create(api.SpaceInput{Name: "Kept"})
-	grand := f.linkedRecord(child.ID, api.SpaceInput{Name: "Deeper"})
-	childPath := f.path(child.ID, "web", "price.txt")
-	write(t, childPath, "unsaved child edit")
-	parentPath := f.path(parent.ID)
-	loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, parent.ID)
+	task := f.create(in)
+	unmerged := f.commit(task.ID, "web", "123")
+	other := f.create(api.SpaceInput{Name: "Kept"})
+	review := f.create(api.SpaceInput{Name: "Review", SourceSpaceID: other.ID, Isolated: true})
+	otherPath := f.path(other.ID, "web", "price.txt")
+	write(t, otherPath, "unsaved edit in another task")
+	taskPath := f.path(task.ID)
+	loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, task.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	remove := f.spaces() + "/" + parent.ID + "/delete"
+	remove := f.spaces() + "/" + task.ID + "/delete"
 	request(t, f.router, "alice", "POST", remove, "{}", 503, nil)
-	sessions := &sessionRemoval{busy: child.ID}
+	sessions := &sessionRemoval{busy: other.ID}
 	f.service.SetWorkspaceSessions(sessions)
 	request(t, f.router, "bob", "POST", remove, "{}", 404, nil)
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+f.root.DefaultSpaceID+"/delete", "{}", 400, nil)
 	request(t, f.router, "alice", "POST", remove, `{"force":true}`, 400, nil)
-	request(t, f.router, "alice", "POST", remove, api.DeleteInput{DeleteTask: true, ExpectedSpaceIDs: []string{parent.ID, child.ID, grand.ID}}, 409, nil)
-	if _, err := os.Stat(parentPath); err != nil || sessions.retired != nil {
-		t.Fatal("active descendant did not prevent cascade")
+	request(t, f.router, "alice", "POST", remove, api.DeleteInput{DeleteTask: true, ExpectedSpaceIDs: []string{task.ID, other.ID, review.ID}}, 409, nil)
+	if _, err := os.Stat(taskPath); err != nil || sessions.retired != nil {
+		t.Fatal("accepted a removal containing a different task")
 	}
 	var got api.Project
 	request(t, f.router, "alice", "POST", remove, "{}", 200, &got)
-	if len(got.Spaces) != 3 || got.Spaces[1].ID != child.ID || got.Spaces[1].TaskID != child.TaskID ||
-		got.Spaces[2].ID != grand.ID || got.Spaces[2].TaskID != child.TaskID {
+	if len(got.Spaces) != 3 || got.Spaces[1].ID != other.ID || got.Spaces[1].TaskID != other.TaskID ||
+		got.Spaces[2].ID != review.ID || got.Spaces[2].TaskID != other.TaskID {
 		t.Fatalf("wrong task assignment %+v", got)
 	}
-	if sessions.user != "alice" || sessions.project != f.root.ID || !slices.Equal(sessions.retired, []string{parent.ID}) || sessions.remove {
+	if sessions.user != "alice" || sessions.project != f.root.ID || !slices.Equal(sessions.retired, []string{task.ID}) || sessions.remove {
 		t.Fatalf("wrong session scope: %+v", sessions)
 	}
-	if _, err := os.Stat(parentPath); !os.IsNotExist(err) || read(t, childPath) != "unsaved child edit" {
+	if _, err := os.Stat(taskPath); !os.IsNotExist(err) || read(t, otherPath) != "unsaved edit in another task" {
 		t.Fatalf("wrong directory removed: %v", err)
 	}
-	if sha := f.git(f.path("", "web"), "rev-parse", "refs/heads/"+parent.Repos[0].Branch); sha != unmerged {
+	if sha := f.git(f.path("", "web"), "rev-parse", "refs/heads/"+task.Repos[0].Branch); sha != unmerged {
 		t.Fatal("unmerged commit lost", sha)
 	}
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
@@ -215,8 +198,8 @@ func TestWorkspaceRemovalPreservesOtherTasksAndBranches(t *testing.T) {
 	// A late retry on a fresh service cannot resurrect a deleted checkout.
 	restarted := httpHandler(projects.New(f.db, f.repositories, f.acquire, nil))
 	request(t, restarted, "alice", "POST", f.spaces(), in, 409, nil)
-	request(t, restarted, "alice", "POST", f.spaces()+"/"+parent.ID+"/retry", "{}", 404, nil)
-	if _, err := os.Stat(parentPath); !os.IsNotExist(err) {
+	request(t, restarted, "alice", "POST", f.spaces()+"/"+task.ID+"/retry", "{}", 404, nil)
+	if _, err := os.Stat(taskPath); !os.IsNotExist(err) {
 		t.Fatal("retry recreated deleted worktree")
 	}
 	request(t, f.router, "alice", "POST", remove, "{}", 404, nil)
@@ -366,33 +349,33 @@ func checkWorkspaceRemovalAcrossControllers(t *testing.T, db *gorm.DB) {
 	status(t, admit(), 404)
 }
 
-func TestWorkspaceRemovalPreflightsEntireCascade(t *testing.T) {
+func TestWorkspaceRemovalPreflightsEntireTask(t *testing.T) {
 	f := newFixture(t, "web", "api")
 	sessions := new(sessionRemoval)
 	f.service.SetWorkspaceSessions(sessions)
-	parent := f.create(api.SpaceInput{Name: "First"})
-	child := f.linkedRecord(parent.ID, api.SpaceInput{Name: "Second"})
-	grand := f.linkedRecord(child.ID, api.SpaceInput{Name: "Third", Repos: []api.Pick{{RepositoryID: "extra"}}})
-	peer := f.create(api.SpaceInput{Name: "Sibling"})
-	dirs := []string{f.path(parent.ID), f.path(child.ID), f.path(grand.ID)}
+	task := f.create(api.SpaceInput{Name: "First", Repos: []api.Pick{{RepositoryID: "web"}, {RepositoryID: "extra"}}})
+	review := f.create(api.SpaceInput{Name: "Second", SourceSpaceID: task.ID, Isolated: true})
+	qa := f.create(api.SpaceInput{Name: "Third", SourceSpaceID: review.ID, Isolated: true})
+	peer := f.create(api.SpaceInput{Name: "Other task"})
+	dirs := []string{f.path(task.ID), f.path(review.ID), f.path(qa.ID)}
 	for _, repository := range []string{"web", "extra"} {
 		if _, err := f.service.ConfigureSetup(t.Context(), "alice", f.root.ID, api.SetupConfig{RepositoryID: repository, Script: new("echo setup")}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	route := f.spaces() + "/" + parent.ID + "/delete"
-	for _, ids := range [][]string{{parent.ID, child.ID}, {parent.ID, child.ID, child.ID}, {parent.ID, child.ID, peer.ID}} {
+	route := f.spaces() + "/" + task.ID + "/delete"
+	for _, ids := range [][]string{{task.ID, review.ID}, {task.ID, review.ID, review.ID}, {task.ID, review.ID, peer.ID}} {
 		request(t, f.router, "alice", "POST", route, api.DeleteInput{DeleteTask: true, ExpectedSpaceIDs: ids}, 409, nil)
 	}
 	request(t, f.router, "alice", "POST", route, `{"expectedSpaceIds":[]}`, 409, nil)
 	if sessions.checked != nil {
 		t.Fatal("acted on stale selection")
 	}
-	sessions.chats = []api.RemovalSession{{ID: "nested", SpaceID: grand.ID}, {ID: "unrelated", SpaceID: peer.ID}}
-	body := api.DeleteInput{DeleteTask: true, DeleteSessions: true, ExpectedSpaceIDs: []string{grand.ID, child.ID, parent.ID},
+	sessions.chats = []api.RemovalSession{{ID: "qa", SpaceID: qa.ID}, {ID: "unrelated", SpaceID: peer.ID}}
+	body := api.DeleteInput{DeleteTask: true, DeleteSessions: true, ExpectedSpaceIDs: []string{qa.ID, review.ID, task.ID},
 		ExpectedSessionIDs: []string{}}
 	request(t, f.router, "alice", "POST", route, body, 409, nil)
-	body.ExpectedSessionIDs = []string{"nested"}
+	body.ExpectedSessionIDs = []string{"qa"}
 	blocked := func() {
 		t.Helper()
 		request(t, f.router, "alice", "POST", route, body, 409, nil)
@@ -400,7 +383,7 @@ func TestWorkspaceRemovalPreflightsEntireCascade(t *testing.T) {
 			t.Fatal("partial removal before preflight completed")
 		}
 	}
-	last := f.path(grand.ID, "extra")
+	last := f.path(qa.ID, "extra")
 	for _, name := range []string{filepath.Join(dirs[2], "loose"), filepath.Join(last, ".env"), filepath.Join(last, "untracked")} {
 		write(t, name, "important")
 		blocked()
@@ -430,8 +413,8 @@ func TestWorkspaceRemovalPreflightsEntireCascade(t *testing.T) {
 	write(t, filepath.Join(last, "node_modules", "cache"), "regenerable")
 	var got api.Project
 	request(t, f.router, "alice", "POST", route, body, 200, &got)
-	if !sessions.remove || !slices.Equal(sessions.retired, []string{parent.ID, child.ID, grand.ID}) || len(got.Spaces) != 2 || got.Spaces[1].ID != peer.ID {
-		t.Fatalf("cascade targeted wrong set: %+v %+v", got, sessions)
+	if !sessions.remove || !slices.Equal(sessions.retired, []string{task.ID, review.ID, qa.ID}) || len(got.Spaces) != 2 || got.Spaces[1].ID != peer.ID {
+		t.Fatalf("task removal targeted wrong set: %+v %+v", got, sessions)
 	}
 	for _, dir := range dirs {
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -509,9 +492,9 @@ func TestWorkspaceRemovalChecksIgnoredSetupCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(base, "config", "settings"), "defaults")
-	child := f.create(api.SpaceInput{Name: "Config"})
-	route := f.spaces() + "/" + child.ID + "/delete"
-	tree := f.path(child.ID, "web")
+	task := f.create(api.SpaceInput{Name: "Config"})
+	route := f.spaces() + "/" + task.ID + "/delete"
+	tree := f.path(task.ID, "web")
 	if read(t, filepath.Join(tree, ".env")) != "original" || read(t, filepath.Join(tree, "config", "settings")) != "defaults" {
 		t.Fatal("expected setup copies")
 	}
@@ -534,10 +517,10 @@ func TestWorkspaceRemovalChecksIgnoredSetupCopies(t *testing.T) {
 
 func TestWorkspaceRemovalRequiresExplicitScopeForDestructiveOptions(t *testing.T) {
 	f := newFixture(t)
-	parent := f.create(api.SpaceInput{Name: "Parent"})
-	child := f.linkedRecord(parent.ID, api.SpaceInput{Name: "Child"})
-	route := f.spaces() + "/" + parent.ID + "/delete"
-	sessions := &sessionRemoval{chats: []api.RemovalSession{{ID: "one", SpaceID: parent.ID}}}
+	task := f.create(api.SpaceInput{Name: "Task"})
+	review := f.create(api.SpaceInput{Name: "Review", SourceSpaceID: task.ID, Isolated: true})
+	route := f.spaces() + "/" + task.ID + "/delete"
+	sessions := &sessionRemoval{chats: []api.RemovalSession{{ID: "one", SpaceID: task.ID}}}
 	f.service.SetWorkspaceSessions(sessions)
 	for _, body := range []string{
 		`{"deleteTask":true}`, `{"deleteTask":true,"expectedSpaceIds":null}`,
@@ -551,9 +534,41 @@ func TestWorkspaceRemovalRequiresExplicitScopeForDestructiveOptions(t *testing.T
 	}
 	sessions.chats = nil
 	request(t, f.router, "alice", "POST", route, api.DeleteInput{
-		DeleteTask: true, DeleteSessions: true, ExpectedSpaceIDs: []string{parent.ID, child.ID}, ExpectedSessionIDs: []string{},
+		DeleteTask: true, DeleteSessions: true, ExpectedSpaceIDs: []string{task.ID, review.ID}, ExpectedSessionIDs: []string{},
 	}, 200, nil)
-	if !sessions.remove || !slices.Equal(sessions.retired, []string{parent.ID, child.ID}) {
+	if !sessions.remove || !slices.Equal(sessions.retired, []string{task.ID, review.ID}) {
 		t.Fatalf("wrong scope after explicit confirmation: %+v", sessions)
+	}
+}
+
+func TestDeletingIntermediateCopyPreservesTaskAndNextCopy(t *testing.T) {
+	f := newFixture(t, "web")
+	task := f.create(api.SpaceInput{Name: "Implementation"})
+	review := f.create(api.SpaceInput{Name: "Review", Isolated: true, SourceSpaceID: task.ID})
+	qa := f.create(api.SpaceInput{Name: "QA", Isolated: true, SourceSpaceID: review.ID})
+	if !review.Ready || !qa.Ready || task.TaskID != qa.TaskID {
+		t.Fatal("could not prepare the handoff chain")
+	}
+	write(t, f.path(qa.ID, "web", "notes"), "local")
+	sessions := &sessionRemoval{busy: qa.ID}
+	f.service.SetWorkspaceSessions(sessions)
+	remove := f.spaces() + "/" + review.ID + "/delete"
+	var got api.Project
+	request(t, f.router, "alice", "POST", remove, "{}", 200, &got)
+	if len(got.Spaces) != 3 || !slices.Equal(sessions.retired, []string{review.ID}) {
+		t.Fatal("removed a workspace outside the selection", sessions.retired)
+	}
+	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{task.ID, qa.ID} {
+		loc, err := f.service.Resolve(t.Context(), "alice", f.root.ID, id)
+		if err != nil || !loc.Ready || loc.TaskID != task.TaskID {
+			t.Fatalf("lost task membership of %s: %+v %v", id, loc, err)
+		}
+	}
+	next := f.create(api.SpaceInput{Name: "Retest", Isolated: true, SourceSpaceID: qa.ID})
+	if !next.Ready || next.TaskID != task.TaskID || read(t, f.path(next.ID, "web", "notes")) != "local" {
+		t.Fatal("could not hand off from the surviving copy")
 	}
 }

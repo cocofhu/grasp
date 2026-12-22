@@ -38,7 +38,7 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 添加 `grasp-tool` 后，再为该助手勾选本职工作所需的工具。空的工具授权列表不会自动开放任何平台工具。
 
 - 例如，只负责审阅产物的助手可以使用 `list_artifacts` 和 `read_artifact`。要发送已经保存的产物，还需 `send_artifact`。
-- 允许 [`agent_handoff`](/help/grasp-tool/#handoff) 后，助手可以直接在当前或已有工作区启动另一位助手，无需逐次确认。另行允许 `workspace_create` 可创建工作区。一次调用中创建工作区并派发任务需要同时授予两项权限。
+- 授予 [`agent_handoff`](/help/grasp-tool/#handoff) 后，助手可以启动另一位助手，无需逐次确认。默认的 `inherit` 沿用发起会话的当前目录。选择 `isolated` 会复制这个目录，还需授予 `workspace_create`。交接时无法指定任意已有工作区。
 - 授权时同时检查其他 MCP 服务和编码工具的权限。共享沙箱中的终端仍可读写文件，平台工具授权不提供文件系统隔离。
 
 ## 导入与导出 {#import-export}
