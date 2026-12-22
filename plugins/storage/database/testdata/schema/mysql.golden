@@ -88,6 +88,7 @@ table "audit_events"
 
 table "chat_executions"
   column "claim" type="varchar(64)" nullable=true default=none
+  column "cursor" type="bigint" nullable=false default=none
   column "epoch" type="bigint" nullable=false default=none
   column "expires_at" type="bigint" nullable=false default=none
   column "session_id" type="varchar(191)" nullable=false default=none
@@ -134,6 +135,14 @@ table "chat_receipts"
   column "turn_id" type="varchar(191)" nullable=false default=none
   primary key ("session_id", "request_id")
   index "PRIMARY" ("session_id", "request_id") unique=true
+
+table "chat_stream_frames"
+  column "body" type="longblob" nullable=false default=none
+  column "cursor" type="bigint" nullable=false default=none
+  column "kind" type="bigint" nullable=false default=none
+  column "session_id" type="varchar(191)" nullable=false default=none
+  primary key ("session_id", "cursor")
+  index "PRIMARY" ("session_id", "cursor") unique=true
 
 table "conversation_creation_keys"
   column "digest" type="varchar(64)" nullable=false default=none

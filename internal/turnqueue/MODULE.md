@@ -40,6 +40,7 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 - `ChatPendingTurn`
 - `ChatQueueEdit`
 - `ChatReceipt`
+- `ChatStreamFrame`
 <!-- END GENERATED: owned tables -->
 
 ## Public API

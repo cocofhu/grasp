@@ -2,8 +2,8 @@ package session
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
@@ -108,7 +108,7 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 }
 
 func (s *Service) newChat(id string) *conversationChat {
-	c := &conversationChat{svc: s, id: id, streamID: rand.Text()}
+	c := &conversationChat{svc: s, id: id}
 	hooks := conversationops.QueueHooks{
 		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding) error {
 			return s.checkAdmission(ctx, id, binding)
@@ -320,9 +320,10 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 		return nil, nil, err
 	}
 	c := s.runtime.Acquire(id)
-	// The sequence and session generation both restart with the process.
-	// Match the cursor against the acquired stream before filtering its replay.
-	if streamID != c.streamID {
+	// The session version is shared across nodes. Restarting the session
+	// invalidates earlier cursors even when the database survives.
+	generation := fmt.Sprintf("%s-%d", row.ID, row.ChatVersion)
+	if streamID != generation {
 		afterSeq = -1
 	}
 	return c.observer.Subscribe(afterSeq, row, func(qs map[string]any, busy bool) {
@@ -340,7 +341,7 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 		if s.sbx != nil && row.SandboxID != 0 {
 			qs["steerable"] = s.steerable(row.ID)
 		}
-		qs["streamId"] = c.streamID
+		qs["streamId"] = generation
 	})
 }
 

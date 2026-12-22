@@ -2,14 +2,13 @@ name: workspace-changes
 version: 1.0.0
 description: Show shared Git changes for the active workspace.
 coreModules:
-  - http
   - changes
 provides: []
 server: true
 web: true
 extension: true
 exports: [workspace-changes]
-requires: [storage, projects, sandbox]
+requires: [storage, projects, sandbox, http]
 mount: true
 routes:
   - GET /api/conversations/:id/changes

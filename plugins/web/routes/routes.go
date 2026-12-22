@@ -7,13 +7,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/http/api"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/gin-gonic/gin"
 )
 
 type Handlers interface{ WorkspaceFrameAncestors() []string }
 
-func Mount(g api.Groups, h Handlers) {
+func Mount(g mount.Groups, h Handlers) {
 	r := g.Public
 	// Vite-built SPA assets and self-hosted fonts, baked into the image at
 	// ./web/dist (see server/Dockerfile). Served from the filesystem, not

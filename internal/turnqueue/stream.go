@@ -19,7 +19,7 @@ const (
 // replaying the active turn, and sizes each subscriber's live buffer.
 const DefaultStreamBuffer = 2048
 
-// subscriberGrace 是慢订阅阻塞单帧发送的最长等待时间。
+// subscriberGrace bounds a slow subscriber’s delay per delivery.
 const subscriberGrace = 3 * time.Second
 
 // Event is one frame of a chat stream.
@@ -68,6 +68,7 @@ const (
 // to subscribers. A subscriber gets a queue_state snapshot, the active turn
 // and then live frames, so a reconnecting viewer catches up without gaps.
 type Stream struct {
+	journal *journal
 	// Keep sequence assignment and delivery in the same order. Queue changes,
 	// ACP callbacks and terminal events can publish from different goroutines.
 	// Keep mu separate so bounded subscriber delivery holds no stream state lock.
@@ -133,13 +134,33 @@ func (s *Stream) Acp(raw json.RawMessage) {
 func (s *Stream) Emit(ev Event, keep Keep) {
 	s.emitMu.Lock()
 	defer s.emitMu.Unlock()
+	if s.journal != nil {
+		s.publishDurable(ev, keep)
+		return
+	}
+	s.deliver(ev, keep, false)
+}
+
+// deliver runs under emitMu. Only ordered durable events advance a shared
+// cursor. Read-side snapshots carry no cursor of their own.
+func (s *Stream) deliver(ev Event, keep Keep, durable bool) {
 	s.mu.Lock()
 	if s.final != nil {
 		s.mu.Unlock()
 		return
 	}
-	ev.Seq = s.nextSeq
-	s.nextSeq++
+	if durable {
+		if ev.Seq >= 0 {
+			if ev.Seq < s.nextSeq {
+				s.mu.Unlock()
+				return
+			}
+			s.nextSeq = ev.Seq + 1
+		}
+	} else {
+		ev.Seq = s.nextSeq
+		s.nextSeq++
+	}
 	switch keep {
 	case KeepBegin:
 		s.turn = []turnFrame{{ev: ev}}

@@ -132,6 +132,7 @@ func turnView(q *Turn) turnqueue.ItemView {
 func NewQueue(id string, language lang.Tag, pending *turnqueue.PendingStore, hooks QueueHooks) (*turnqueue.Session[*Turn], *turnqueue.Stream) {
 	stream := turnqueue.NewFoldingStream(streamBuffer, acpchunk.Folder{})
 	pending = pending.Fenced()
+	stream.Bind(pending, id)
 	cfg := turnqueue.Config[*Turn]{
 		ExpectSnapshot:  pending.Expect,
 		DecodeAdmission: hooks.decodeAdmission,

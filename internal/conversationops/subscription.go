@@ -49,6 +49,9 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 			return nil, nil, err
 		}
 	}
+	if err := o.stream.CatchUp(context.Background()); err != nil {
+		return nil, nil, err
+	}
 	ch, unsub := o.stream.Subscribe(func() (map[string]any, bool) {
 		local := o.queue.Snapshot()
 		state := local.QueueState()
@@ -57,7 +60,7 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 		}
 		live(state, local.Busy)
 		session(state)
-		return state, local.Busy
+		return state, local.Busy || len(saved) > 0 && peer.Busy
 	}, after)
 	stop := o.observe(before, saved, initial)
 	return ch, sync.OnceFunc(func() {
@@ -146,6 +149,9 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		}
 		before := o.queue.Snapshot()
 		if before.Busy || before.Waiting != 0 || !o.queue.Idle() {
+			continue
+		}
+		if err := o.stream.CatchUp(ctx); err != nil {
 			continue
 		}
 		var version *conversationapi.Session

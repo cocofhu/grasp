@@ -2,7 +2,6 @@ name: reference
 version: 1.0.0
 description: Mention sessions, code hosting items, and artifacts in conversations.
 coreModules:
-  - http
   - reference
   - artifact
   - platform
@@ -13,7 +12,7 @@ server: true
 web: true
 extension: true
 exports: [reference]
-requires: [conversation, artifact]
+requires: [conversation, artifact, http]
 parts: [conversation, github, artifact]
 routes:
   - GET /mcp/sessions/:sessionId/references/:refId

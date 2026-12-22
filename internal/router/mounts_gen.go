@@ -4,14 +4,14 @@ package router
 
 import (
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/http/api"
 	routes_artifact "github.com/cocofhu/grasp/plugins/artifact/routes"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	routes_reference "github.com/cocofhu/grasp/plugins/reference/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
 )
 
-func mountRoutes(groups api.Groups, h *handlers.Handlers) {
+func mountRoutes(groups mount.Groups, h *handlers.Handlers) {
 	routes_artifact.Mount(groups, h)
 	routes_reference.Mount(groups, h)
 	routes_workspace_changes.Mount(groups, h)

@@ -16,7 +16,7 @@
     "internal/notification/httpapi",
     "internal/reporting/httpapi",
     "internal/router",
-    "internal/http/api",
+    "plugins/http/mount",
     "plugins/artifact/routes",
     "plugins/reference/routes",
     "plugins/workspace-changes/routes",

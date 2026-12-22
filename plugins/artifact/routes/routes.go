@@ -2,7 +2,7 @@
 package routes
 
 import (
-	"github.com/cocofhu/grasp/internal/http/api"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/gin-gonic/gin"
 )
 
@@ -14,7 +14,7 @@ type Handlers interface {
 	DoctorArtifactSession(*gin.Context)
 }
 
-func Mount(g api.Groups, h Handlers) {
+func Mount(g mount.Groups, h Handlers) {
 	h.RegisterSessionArtifacts(g.Conversation)
 	h.RegisterArtifactCatalog(g.API)
 	g.Public.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)

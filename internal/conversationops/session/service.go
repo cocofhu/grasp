@@ -12,9 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/acpchunk"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/plugins/storage/blob"
 	conversationapi "github.com/cocofhu/grasp/internal/conversation/api"
 	"github.com/cocofhu/grasp/internal/conversation/api/workspaceowner"
 	"github.com/cocofhu/grasp/internal/conversationops"
@@ -22,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationops/selection"
 	"github.com/cocofhu/grasp/internal/gateway"
 	"github.com/cocofhu/grasp/internal/history"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/internal/models"
 	projectapi "github.com/cocofhu/grasp/internal/projects/api"
 	repositoryapi "github.com/cocofhu/grasp/internal/repositories/api"
@@ -30,6 +27,9 @@ import (
 	"github.com/cocofhu/grasp/internal/runtime"
 	"github.com/cocofhu/grasp/internal/sandboxops"
 	"github.com/cocofhu/grasp/internal/turnqueue"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 const (
@@ -79,7 +79,6 @@ type conversationChat struct {
 	id       string
 	sess     *turnqueue.Session[*conversationTurn]
 	stream   *turnqueue.Stream
-	streamID string
 	observer *conversationops.QueueObserver
 	// Serialize reading and publishing saved settings so concurrent viewers
 	// cannot receive an older selection after a newer one.

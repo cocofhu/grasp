@@ -11,7 +11,7 @@ import (
 // fail during compilation of every profile selecting that adapter.
 func renderRoutes(plugins []buildmanifest.Plugin) ([]byte, error) {
 	var source, mounts strings.Builder
-	fmt.Fprintf(&source, "%spackage router\nimport (\n%q\n%q\n", generated, "github.com/cocofhu/grasp/internal/http/api", "github.com/cocofhu/grasp/internal/handlers")
+	fmt.Fprintf(&source, "%spackage router\nimport (\n%q\n%q\n", generated, "github.com/cocofhu/grasp/plugins/http/mount", "github.com/cocofhu/grasp/internal/handlers")
 	for _, p := range plugins {
 		if !p.Mount {
 			continue
@@ -20,6 +20,6 @@ func renderRoutes(plugins []buildmanifest.Plugin) ([]byte, error) {
 		fmt.Fprintf(&source, "%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+p.Name+"/routes")
 		fmt.Fprintf(&mounts, "%s.Mount(groups,h)\n", alias)
 	}
-	fmt.Fprintf(&source, ")\nfunc mountRoutes(groups api.Groups,h *handlers.Handlers){\n%s}\n", mounts.String())
+	fmt.Fprintf(&source, ")\nfunc mountRoutes(groups mount.Groups,h *handlers.Handlers){\n%s}\n", mounts.String())
 	return format.Source([]byte(source.String()))
 }

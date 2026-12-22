@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/config"
 	credentialhttp "github.com/cocofhu/grasp/internal/credential/httpapi"
 	"github.com/cocofhu/grasp/internal/handlers"
-	"github.com/cocofhu/grasp/internal/http/api"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/internal/lang"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 	notificationhttp "github.com/cocofhu/grasp/internal/notification/httpapi"
@@ -44,7 +44,7 @@ func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Eng
 	}
 
 	plugins := newPluginRoutes(h.Plugins)
-	groups := api.Groups{Public: r, Claim: plugins.claim}
+	groups := mount.Groups{Public: r, Claim: plugins.claim}
 	groups.API, groups.Conversation = registerSessionAPI(r, h, plugins)
 	groups.Embed = registerMCPAndEmbedRoutes(r, h)
 	registerInfrastructureRoutes(r, h)

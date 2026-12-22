@@ -3,7 +3,7 @@ version: 1.0.0
 description: Artifact versions and file delivery.
 server: true
 exports: [artifact]
-requires: [storage]
+requires: [storage, http]
 tools:
   - {name: set_artifact_preview, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}
@@ -13,7 +13,6 @@ tools:
   - {name: upload_file_artifact, group: files, preset: true}
   - {name: upload_image_artifact, group: files, preset: true}
   - {name: send_file, group: files, preset: true}
-coreModules: [http]
 mount: true
 routes:
   - GET /api/artifacts

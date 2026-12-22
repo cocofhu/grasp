@@ -144,22 +144,35 @@ func checkQueueFrame(t *testing.T, frames <-chan turnqueue.Event, active string,
 
 func checkPeerFrame(t *testing.T, frames <-chan turnqueue.Event, active, clientID string, waiting ...string) {
 	t.Helper()
-	select {
-	case e := <-frames:
-		items, ok := e.Payload["items"].([]map[string]any)
-		head, _ := e.Payload["activeItem"].(map[string]any)
-		if e.Event != turnqueue.EventQueueState || !ok || len(items) != len(waiting) ||
-			e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
-			(active != "" && (head["id"] != active || head["clientMessageId"] != clientID)) {
-			t.Fatalf("unexpected peer snapshot: %v", e.Payload)
-		}
-		for i, id := range waiting {
-			if items[i]["id"] != id || items[i]["text"] == "" {
-				t.Fatalf("waiter %d = %v", i, items[i])
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case e, open := <-frames:
+			if !open {
+				t.Fatal("peer stream closed before snapshot")
 			}
+			if e.Event != turnqueue.EventQueueState {
+				if e.Seq < 0 {
+					t.Fatalf("unordered peer event %v", e)
+				}
+				continue
+			}
+			items, ok := e.Payload["items"].([]map[string]any)
+			head, _ := e.Payload["activeItem"].(map[string]any)
+			if e.Event != turnqueue.EventQueueState || !ok || len(items) != len(waiting) ||
+				e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
+				(active != "" && (head["id"] != active || head["clientMessageId"] != clientID)) {
+				t.Fatalf("unexpected peer snapshot: %v", e.Payload)
+			}
+			for i, id := range waiting {
+				if items[i]["id"] != id || items[i]["text"] == "" {
+					t.Fatalf("waiter %d = %v", i, items[i])
+				}
+			}
+			return
+		case <-deadline:
+			t.Fatal("timed out waiting for peer snapshot")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for peer snapshot")
 	}
 }
 
@@ -170,7 +183,16 @@ func checkPeerDrain(t *testing.T, frames <-chan turnqueue.Event, remaining ...st
 	deadline := time.After(5 * time.Second)
 	for len(remaining) > 0 {
 		select {
-		case e := <-frames:
+		case e, open := <-frames:
+			if !open {
+				t.Fatal("peer stream closed during drain")
+			}
+			if e.Event != turnqueue.EventQueueState {
+				if e.Seq < 0 {
+					t.Fatalf("unordered peer drain event %v", e)
+				}
+				continue
+			}
 			items, ok := e.Payload["items"].([]map[string]any)
 			head, active := e.Payload["activeItem"].(map[string]any)
 			if e.Event != turnqueue.EventQueueState || !ok || e.Payload["busy"] != active || e.Payload["waiting"] != len(items) {
@@ -303,5 +325,49 @@ func TestPeerSubscriptionEndsAfterPermanentDeletion(t *testing.T) {
 	}
 	if peer.ActiveCount() != 0 {
 		t.Fatal("subscription started a worker")
+	}
+}
+
+func TestPeerResumesOnlyUnseenFrames(t *testing.T) {
+	owner, row := readySource(t)
+	agent := newRestoreChat(true)
+	owner.SetChatterForTest(agent)
+	if _, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "cursor-replay", Text: "resume"}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { close(agent.release); waitFor(t, "drained chat", owner.findQueue(row.ID).Idle) }()
+	waitFor(t, "owner running", func() bool { return len(agent.seen()) == 1 })
+	stream := owner.lookup(row.ID).stream
+	stream.Acp([]byte(`{"text":"seen"}`))
+	frames, stop, err := owner.Subscribe(row.ID, row.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := <-frames
+	stop()
+	streamID, ok := head.Payload["streamId"].(string)
+	if !ok || streamID == "" || head.Seq < 1 {
+		t.Fatalf("missing cursor: %v", head)
+	}
+	stream.Acp([]byte(`{"text":"unseen"}`))
+	peer, _ := newSiblingController(t, owner)
+	remote, release, err := peer.Subscribe(row.ID, row.UserID, head.Seq, streamID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if first := <-remote; first.Payload["streamId"] != streamID || first.Seq != head.Seq+1 {
+		t.Fatalf("discontinuous snapshot: %v", first)
+	}
+	select {
+	case next := <-remote:
+		if next.Seq != head.Seq+1 || string(next.Data) != `{"text":"unseen"}` {
+			t.Fatalf("duplicate or missing frame: %v", next)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing peer replay")
+	}
+	if peer.ActiveCount() != 0 {
+		t.Fatal("cursor replay took the execution lease")
 	}
 }

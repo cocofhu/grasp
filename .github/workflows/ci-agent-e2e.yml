@@ -17,7 +17,8 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'plugins/**/*.go'
-      - 'plugins*.yaml'
+      - "scripts/build-profile.py"
+      - "scripts/check-cluster.py"
       - 'sandbox-gateway/gateway/**'
       - 'sandbox-gateway/link/**'
       - 'sandbox-gateway/sandbox/**'
@@ -42,7 +43,8 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'plugins/**/*.go'
-      - 'plugins*.yaml'
+      - "scripts/build-profile.py"
+      - "scripts/check-cluster.py"
       - 'sandbox-gateway/gateway/**'
       - 'sandbox-gateway/link/**'
       - 'sandbox-gateway/sandbox/**'

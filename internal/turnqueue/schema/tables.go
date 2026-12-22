@@ -50,6 +50,7 @@ type ChatQueueEdit struct {
 // ChatExecution keeps the last issued epoch even while a session is idle.
 // A null claim retires the owner without allowing an old epoch to recur.
 type ChatExecution struct {
+	Cursor    int64   `gorm:"not null"`
 	SessionID string  `gorm:"primaryKey;size:191"`
 	Epoch     int64   `gorm:"not null"`
 	Claim     *string `gorm:"size:64;uniqueIndex"`
@@ -57,6 +58,15 @@ type ChatExecution struct {
 	ExpiresAt int64   `gorm:"not null;index"`
 }
 
+// ChatStreamFrame stores one transient, ordered event. Completion compacts
+// the active replay into a terminal notification. History lives in messages.
+type ChatStreamFrame struct {
+	SessionID string `gorm:"primaryKey;size:191"`
+	Cursor    int64  `gorm:"primaryKey;autoIncrement:false"`
+	Kind      int    `gorm:"not null"`
+	Body      []byte `gorm:"not null"`
+}
+
 func Tables() []any {
-	return []any{&ChatExecution{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
+	return []any{&ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
 }

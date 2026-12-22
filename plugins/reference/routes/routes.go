@@ -2,7 +2,7 @@
 package routes
 
 import (
-	"github.com/cocofhu/grasp/internal/http/api"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/gin-gonic/gin"
 	"net/http"
 )
@@ -13,7 +13,7 @@ type Handlers interface {
 	MCPReferenceArtifact(*gin.Context)
 }
 
-func Mount(g api.Groups, h Handlers) {
+func Mount(g mount.Groups, h Handlers) {
 	g.Claim(g.API, http.MethodGet, "/conversations/references/search", h.LaunchReferenceScope)
 	g.Claim(g.Conversation, http.MethodGet, "/references/search", h.ConversationReferenceScope)
 	g.Claim(g.Embed, http.MethodGet, "/references/search", h.ConversationReferenceScope)

@@ -1,5 +1,5 @@
-// Package api describes the HTTP mounting points after scope middleware is installed.
-package api
+// Package mount describes the HTTP mounting points after scope middleware is installed.
+package mount
 
 import "github.com/gin-gonic/gin"
 
