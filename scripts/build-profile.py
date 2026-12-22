@@ -94,6 +94,9 @@ def compile_product(source, output, profile, verify):
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
         run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./internal/conversationwire", "./internal/serverschema", "./kernel/...")
+        run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
+            "-run", "^Test(ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
+            "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts)$")
     if "web" in product["Plugins"]:
         web = source / "web"
         run(web, "npm", "ci", "--no-audit", "--no-fund")
@@ -118,6 +121,7 @@ def main():
     parser.add_argument("profile", choices=["full", "headless", "minimal", "development"])
     parser.add_argument("--output", required=True, type=Path, help="New directory for the build")
     parser.add_argument("--verify", action="store_true", help="Check generated sources and product contracts")
+    parser.add_argument("--smoke", action="store_true", help="Start a Runner and exercise this product after building")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists():
@@ -127,7 +131,14 @@ def main():
         source = Path(workspace) / "src"
         stage = Path(workspace) / "release"
         copy_project(source)
-        compile_product(source, stage, args.profile, args.verify)
+        compile_product(source, stage, args.profile, args.verify or args.smoke)
+        if args.smoke:
+            runner = Path(workspace) / "runner"
+            run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(runner), "./cmd/server")
+            if (stage / "web/dist").exists():
+                run(source / "web", "npx", "playwright", "install", "chromium")
+            run(source, "python3", "scripts/real-backend-smoke.py", "--runner", str(runner),
+                "--product", str(stage), "--web", "web", "--output", str(output.parent / (args.profile + "-smoke")))
         stage.rename(output)
 
 

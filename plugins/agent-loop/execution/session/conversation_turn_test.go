@@ -9,16 +9,17 @@ import (
 
 	"gorm.io/gorm"
 
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 // deliveringChat delivers a file during the turn, as send_file does, and
 // records the prompt it was given.
 type deliveringChat struct {
+	first     string
 	db        *gorm.DB
 	sessionID string
 	mu        sync.Mutex
@@ -35,12 +36,20 @@ func (c *deliveringChat) ChatWithTimeout(_ context.Context, _ uint, text string,
 		return nil, nil, err
 	}
 	if n == 1 {
-		c.db.Create(&artifactschema.ArtifactDelivery{
-			ID: "d-" + msg.ID, SessionID: c.sessionID, TurnID: msg.ID,
-			ArtifactAttachment: models.ArtifactAttachment{ArtifactID: "a1", Revision: 1, Name: "report.md", Kind: "markdown", SizeBytes: 3},
-		})
+		c.mu.Lock()
+		c.first = msg.ID
+		c.mu.Unlock()
 	}
 	return &models.TokenUsage{}, nil, nil
+}
+
+func (c *deliveringChat) ConversationDeliveries(_ context.Context, session, turn string) ([]artifactapi.Attachment, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if session != c.sessionID || turn == "" || c.first != turn {
+		return nil, nil
+	}
+	return []artifactapi.Attachment{{ArtifactID: "a1", Revision: 1, Name: "report.md", Kind: "markdown", SizeBytes: 3}}, nil
 }
 
 func (c *deliveringChat) Cancel(uint) {}
@@ -77,6 +86,7 @@ func TestConversationTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	})
 	chat := &deliveringChat{db: db, sessionID: v.ID}
 	conversation.SetChatterForTest(chat)
+	conversation.SetDeliveries(chat)
 	if _, err := conversation.SendWithReferences(v.ID, "alice", "send me the report", nil, nil); err != nil {
 		t.Fatal(err)
 	}

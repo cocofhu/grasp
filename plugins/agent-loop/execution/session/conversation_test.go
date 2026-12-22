@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/conversationwire"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
@@ -27,7 +28,6 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
@@ -130,7 +130,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
+	host := mcp.NewHost(nil)
 	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxConversation,
@@ -148,12 +148,16 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	fixture.SandboxService = sbx
 	repositories := repositories.New(db, nil, lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db)))
 	conversation := New(db, fixture, skills, repositories)
-	conversation.SetDeliveries(artifact.ConversationReads(db))
+
 	projectSvc := projects.New(db, repositories, sbx.AcquireProject, sbx.GitCredentialResolver())
 	sbx.SetProjectValidator(projectSvc.Validate)
 	conversation.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
-	plugintest.UseReferences(t, db, conversation.References)
+	plugins := plugintest.UseReferences(t, db, conversation.References)
+	if caps, enabled := artifactapi.Provider.Get(plugins); enabled {
+		host.BindArtifactStore(mcp.NewArtifactStore(caps.Service))
+		conversation.SetDeliveries(caps.Reads)
+	}
 	return conversation, sbx, fg, db, host
 }
 

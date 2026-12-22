@@ -24,7 +24,6 @@ import (
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/plugins/reference/parts/github"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")
@@ -145,8 +144,6 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	out["reference_block"] = conversation.References.RenderBlock(l, block)
 	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindConversation, Target: "other", Title: strings.Repeat(say("长", "x"), references.BlockBudget), Anchor: "o1"}}
 	out["reference_block_full"] = conversation.References.RenderBlock(l, full)
-	out["reference_hints"] = github.GitHubHint(l, block[7]) + "\n---\n" + github.GitHubHint(l, models.MessageReference{Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9"})
-
 	out["turn_texts"] = strings.Join(conversationTurnTexts(l), "\n---\n")
 	out["tool_errors"] = strings.Join(historyToolErrors(t, l, svc, db), "\n")
 	return out

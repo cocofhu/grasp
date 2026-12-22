@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/artifact"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -149,10 +150,13 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	arts := artifact.New(s.db, 0).Store
-	artifactID, err := arts.Save(opened.ID, "report", "text", "private")
-	if err != nil || !arts.Owned(ctx, artifactID, source.UserID) {
-		t.Fatalf("missing initial artifact: %v", err)
+	hasArtifact := func() bool { return false }
+	if caps, enabled := artifactapi.Provider.Get(plugintest.Host(t, s.db)); enabled {
+		artifactID, err := caps.Service.Save(ctx, opened.ID, "report", "text", "private")
+		hasArtifact = func() bool { return caps.Service.Owned(ctx, artifactID, source.UserID) }
+		if err != nil || !hasArtifact() {
+			t.Fatalf("missing initial artifact: %v", err)
+		}
 	}
 	if _, err := s.Close(ctx, opened.ID, source.UserID); err != nil {
 		t.Fatal(err)
@@ -170,7 +174,7 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 	}
 	in.RequestID = "second"
 	fresh, err := s.Create(ctx, source.UserID, in)
-	if err != nil || fresh.ID == opened.ID || arts.Owned(ctx, artifactID, source.UserID) {
+	if err != nil || fresh.ID == opened.ID || hasArtifact() {
 		t.Fatalf("old artifact was reauthorized: %v", err)
 	}
 }
