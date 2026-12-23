@@ -27,6 +27,9 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 			e.render(&body, p)
 		}
 	}
+	if packageName != pluginTestPackage {
+		plan.renderAdapters(&body)
+	}
 	fmt.Fprintln(&body, "return nil\n})\n}")
 	if strings.Contains(body.String(), "fmt.Errorf(") {
 		fmt.Fprintln(&src, `"fmt"`)
@@ -37,6 +40,9 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
  "github.com/cocofhu/grasp/cmd/grasp/config"`)
 
 	for _, p := range plan.order {
+		if e := plan.services[p.Name]; e != nil && e.connect != nil && packageName != pluginTestPackage {
+			fmt.Fprintf(&src, "%s %q\n", e.alias, e.path)
+		}
 		if e := plan.runtime[p.Name]; e != nil && packageName != pluginTestPackage {
 			fmt.Fprintf(&src, "%s %q\n", e.alias, e.path)
 		}

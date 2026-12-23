@@ -43,6 +43,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err != nil {
 			return err
 		}
+		if feature_artifactOut.Service == nil {
+			return fmt.Errorf("artifact.Outputs.Service is nil")
+		}
 		if feature_artifactOut.References == nil {
 			return fmt.Errorf("artifact.Outputs.References is nil")
 		}

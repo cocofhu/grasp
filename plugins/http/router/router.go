@@ -6,28 +6,31 @@ import (
 	"strings"
 	"time"
 
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
-	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
-	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
-	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
-	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
+
 	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
-	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
 )
 
 // New builds the platform gin engine with all routes registered, behind the
 // preview host split: preview hosts are a separate trust boundary.
 func New(h *handlers.Handlers, trustedProxies []string) http.Handler {
-	return h.PreviewExposeRouter(newPlatform(h, trustedProxies))
+	return RouteInputs{}.Router(h, trustedProxies)
 }
 
-func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
+// Router uses the typed services from this installation for all requests.
+func (inputs RouteInputs) Router(h *handlers.Handlers, trustedProxies []string) http.Handler {
+	return h.PreviewExposeRouter(inputs.platform(h, trustedProxies))
+}
+
+func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(errorLogger())
@@ -43,7 +46,7 @@ func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
 	groups.Embed = registerMCPAndEmbedRoutes(r, h)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
-	mountRoutes(groups, h)
+	mountRoutes(groups, h, inputs)
 	return r
 }
 
@@ -53,145 +56,14 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) (*gin.RouterGroup, 
 	if h.Auth != nil {
 		api.Use(h.Auth.APIMiddleware())
 	}
-	registerAccountAndPlatformRoutes(api, h)
-	registerWorkspaceRoutes(api, h)
-	registerRepositoryRoutes(api, h)
-	session := registerConversationRoutes(api, h)
-	registerCatalogRoutes(api, h)
-	registerSandboxRoutes(api, h)
-	return api, session
-}
-
-func registerAccountAndPlatformRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	if h.Auth != nil {
-		api.POST("/auth/login", h.Auth.LoginHandler)
-		api.POST("/auth/logout", h.Auth.LogoutHandler)
-		api.GET("/auth/me", h.Auth.MeHandler)
-		api.GET("/auth/setup", h.Auth.SetupStatusHandler)
-		api.POST("/auth/setup", h.Auth.SetupHandler)
-		api.PUT("/auth/password", h.Auth.ChangePasswordHandler)
-
-		accounts := api.Group("/admin/accounts")
-		accounts.GET("", h.Auth.ListAccountsHandler)
-		accounts.POST("", h.Auth.CreateAccountHandler)
-		accounts.PATCH("/:username", h.Auth.UpdateAccountHandler)
-		accounts.PUT("/:username/password", h.Auth.ResetPasswordHandler)
-	}
-
+	auth.RegisterAccounts(api, h.Auth)
 	api.GET("/health", h.Health)
 	api.GET("/live", h.Live)
-	reportinghttp.Register(api, h.ReportingRouteConfig())
-
-	api.GET("/settings", h.GetSettings)
-	api.PUT("/settings", h.UpdateSettings)
-
-	notificationhttp.Register(api, h.NotificationRouteConfig())
-
-	api.GET("/ssh-gateway", h.GetSSHGateway)
-	api.GET("/me/ssh-keys", h.ListSSHKeys)
-	api.POST("/me/ssh-keys", h.AddSSHKey)
-	api.DELETE("/me/ssh-keys/:id", h.DeleteSSHKey)
-
-	api.GET("/opencode/providers", h.ListOpenCodeProviders)
-	api.GET("/opencode/providers/:provider/models", h.ListOpenCodeProviderModels)
-	api.GET("/acp-backends/:backend/models", h.ListCliBackendModels)
-}
-
-func registerWorkspaceRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/installation/maintenance", h.InstallationMaintenance)
 	api.POST("/installation/maintenance", h.InstallationMaintenance)
-	api.GET("/installation", h.GetInstallation)
-	audithttp.Register(api, h.AuditRouteConfig())
-	api.PUT("/installation", h.UpdateInstallation)
-	api.PATCH("/installation", h.UpdateInstallation)
-	api.POST("/installation/bootstrap-onboarding", h.BootstrapOnboarding)
-	api.GET("/installation/credentials", h.ListCredentials)
-	api.POST("/installation/credentials", h.CreateCredential)
-	credentialhttp.RegisterDeviceRoutes(api, h.CredentialDeviceRouteConfig())
-	api.PUT("/installation/credentials/:credentialId", h.UpdateCredential)
-	api.PATCH("/installation/credentials/:credentialId", h.UpdateCredential)
-	api.DELETE("/installation/credentials/:credentialId", h.ClearCredential)
-	api.DELETE("/installation/credentials/:credentialId/account", h.RemoveCredential)
-	api.POST("/installation/credentials/:credentialId/revoke", h.RevokeCredential)
-	modelconfighttp.Register(api, h.ModelConfigRouteConfig())
-	api.GET("/installation/agents/export", h.ExportInstallationAgents)
-	api.POST("/installation/agents/import", h.ImportInstallationAgents)
-	api.GET("/mcp-presets", h.ListMCPPresets)
-	api.GET("/installation/shared-agent-config", h.GetSharedAgent)
-	api.PUT("/installation/shared-agent-config", h.PutSharedAgent)
-
-}
-
-func registerRepositoryRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	api.GET("/repositories", h.ListRepositories)
-	api.POST("/repositories", h.CreateRepository)
-	api.GET("/repositories/:id", h.GetRepository)
-	api.PUT("/repositories/:id", h.UpdateRepository)
-	api.DELETE("/repositories/:id", h.DeleteRepository)
-}
-
-func registerConversationRoutes(api *gin.RouterGroup, h *handlers.Handlers) *gin.RouterGroup {
-	h.RegisterProjects(api)
-	api.GET("/conversations", h.ListConversations)
-	api.POST("/conversations", h.CreateConversation)
-	session := api.Group("/conversations/:id")
-	session.GET("", h.GetConversation)
-	session.PATCH("", h.PatchConversation)
-	session.DELETE("", h.DeleteConversation)
-	session.POST("/close", h.CloseConversation)
-	session.POST("/restart", h.RestartConversation)
-	session.GET("/messages", h.ListConversationMessages)
-	session.GET("/resources", h.GetConversationResources)
-	session.GET("/preview", h.GetSessionPreview)
-	session.GET("/preview-issues", h.ListPreviewIssues)
-	session.POST("/preview-issues", h.CreatePreviewIssue)
-	session.DELETE("/preview-issues/:issueId", h.DeletePreviewIssue)
-	session.GET("/task-info", h.GetConversationTaskInfo)
-	session.POST("/embed-ticket", h.CreateConversationEmbedTicket)
-	session.GET("/env", h.GetConversationEnv)
-	session.POST("/model", h.SetConversationModel)
-	session.GET("/receipts/:clientMessageId", h.ConversationReceipt)
-	session.POST("/turns", h.StartConversationTurn)
-	session.POST("/turns/cancel", h.CancelConversationTurn)
-	session.PUT("/queue", h.ReorderConversationQueue)
-	session.DELETE("/queue/:turnId", h.RemoveConversationQueued)
-	session.POST("/queue/:turnId/steer", h.SteerConversationQueued)
-	session.GET("/chat", h.ConversationChat)
-	return session
-}
-
-func registerCatalogRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
 	api.GET("/blobs/:id", h.GetBlob)
 	api.HEAD("/blobs/:id", h.GetBlob)
-
-	api.GET("/agents", h.ListAgents)
-	api.POST("/agents", h.CreateAgent)
-	api.GET("/agents/:name/export", h.ExportAgent)
-	api.POST("/agents/import", h.ImportAgent)
-	api.GET("/agents/:name/workspace/revisions", h.ListAgentWorkspaceRevisions)
-	api.GET("/agents/:name/workspace/revisions/:sha/diff", h.GetAgentWorkspaceRevisionDiff)
-	api.POST("/agents/:name/workspace/revisions/:sha/restore", h.RestoreAgentWorkspaceRevision)
-	api.GET("/agents/:name", h.GetAgent)
-	api.PUT("/agents/:name", h.SaveAgent)
-	api.POST("/agents/:name/rename", h.RenameAgent)
-	api.DELETE("/agents/:name", h.DeleteAgent)
-}
-
-func registerSandboxRoutes(api *gin.RouterGroup, h *handlers.Handlers) {
-	api.GET("/sandboxes", h.ListSandboxes)
-	api.GET("/sandboxes/capacity", h.SandboxCapacity)
-	api.POST("/sandboxes/cleanup", h.CleanupSandboxes)
-	sandbox := api.Group("/sandboxes/:id", h.ProjectSandboxAccess)
-	sandbox.GET("", h.GetSandbox)
-	sandbox.POST("/stop", h.StopSandbox)
-	sandbox.POST("/wake", h.WakeSandbox)
-	sandbox.PUT("/keep-alive", h.SetSandboxKeepAlive)
-	sandbox.GET("/terminal", h.SandboxTerminal)
-	sandbox.GET("/log", h.SandboxLog)
-	sandbox.GET("/desktop", h.SandboxDesktopStatus)
-	sandbox.PUT("/desktop/control", h.SandboxDesktopControl)
-	sandbox.GET("/desktop/clipboard", h.SandboxDesktopClipboard)
-	sandbox.PUT("/desktop/clipboard", h.SandboxDesktopClipboard)
+	return api, api.Group("/conversations/:id")
 }
 
 func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterGroup {
@@ -213,16 +85,7 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterG
 	r.GET("/embed-api/origin/:sessionId", h.EmbedTicketOrigin)
 	r.GET("/embed-api/conversations/:sessionId/chat", h.ConversationEmbedChat)
 	conversationEmbed := r.Group("/embed-api/conversations/:sessionId", h.AuthorizeConversationEmbed)
-	conversationEmbed.GET("", h.GetConversation)
-	conversationEmbed.GET("/messages", h.ListConversationMessages)
-	conversationEmbed.GET("/messages/:messageId/blobs/:blobId", h.ConversationEmbedAttachment)
-	conversationEmbed.GET("/model-catalog", h.ConversationEmbedModelCatalog)
-	conversationEmbed.POST("/model", h.SetConversationModel)
-	conversationEmbed.PUT("/queue", h.ReorderConversationQueue)
-	conversationEmbed.DELETE("/queue/:turnId", h.RemoveConversationQueued)
-	conversationEmbed.POST("/queue/:turnId/steer", h.SteerConversationQueued)
-	conversationEmbed.POST("/turns", h.StartConversationTurn)
-	conversationEmbed.POST("/turns/cancel", h.CancelConversationTurn)
+
 	return conversationEmbed
 }
 

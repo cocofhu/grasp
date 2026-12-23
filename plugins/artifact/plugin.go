@@ -19,6 +19,7 @@ type Inputs struct {
 }
 
 type Outputs struct {
+	Service    attachments.Service `cap:"artifact.service"`
 	References attachments.ReferenceAccess
 	Provider   *attachments.Capabilities
 }
@@ -31,6 +32,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	m.Store.LockSession = in.LockSession
 	service := m.API()
 	out := Outputs{
+		Service:    service,
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
 		Provider:   &attachments.Capabilities{Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
 	}

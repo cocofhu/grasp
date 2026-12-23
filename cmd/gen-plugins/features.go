@@ -26,6 +26,12 @@ const (
 func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*packages.Package, error) {
 	paths := []string{hostConfigPath, "kernel/registry"}
 	for _, p := range plugins {
+		if p.Mount {
+			paths = append(paths, "plugins/"+p.Name+"/routes")
+		}
+		if len(p.Tools) > 0 {
+			paths = append(paths, "plugins/"+p.Name+"/tools")
+		}
 		if !p.Server {
 			continue
 		}
@@ -98,15 +104,17 @@ type entry struct {
 	path, alias     string
 	inputs, outputs []field
 	parts           []*entry
+	connect         *entry
 	options         []field
 }
 
 type featurePlan struct {
-	bootstrap []field
-	runtime   map[string]*entry
-	selected  map[string]*entry
-	services  map[string]*entry
-	order     []buildmanifest.Plugin
+	routes, tools map[string]*adapter
+	bootstrap     []field
+	runtime       map[string]*entry
+	selected      map[string]*entry
+	services      map[string]*entry
+	order         []buildmanifest.Plugin
 }
 
 func readFields(pkg *packages.Package, name string) ([]field, error) {
@@ -140,7 +148,7 @@ func readFields(pkg *packages.Package, name string) ([]field, error) {
 		}
 		optional, opt := tag.Lookup("optional")
 		parts, group := tag.Lookup("parts")
-		if opt && (name != "Inputs" || optional != enabledTag || !optionalType(f.Type())) {
+		if opt && ((name != "Inputs" && name != "Bindings") || optional != enabledTag || !optionalType(f.Type())) {
 			return nil, fmt.Errorf("%s: optional input must be an interface or pointer", path)
 		}
 		if group && (name != "Inputs" || parts != enabledTag || opt || named) {
@@ -227,6 +235,7 @@ func hasRegister(pkg *packages.Package) bool {
 
 func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, error) {
 	plan := &featurePlan{
+		routes: make(map[string]*adapter), tools: make(map[string]*adapter),
 		runtime: make(map[string]*entry), selected: make(map[string]*entry),
 		services: make(map[string]*entry), order: plugins,
 	}
@@ -244,6 +253,9 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 	}
 	for _, p := range plugins {
 		path := "plugins/" + p.Name
+		if err := plan.addAdapters(p, pkgs); err != nil {
+			return nil, err
+		}
 		if !p.Server {
 			continue
 		}
@@ -270,6 +282,9 @@ func (plan *featurePlan) addPlugin(p buildmanifest.Plugin, pkg *packages.Package
 	}
 	e, err := readEntry(pkg, alias, env, nil)
 	if err != nil {
+		return err
+	}
+	if err := e.readConnect(pkg); err != nil {
 		return err
 	}
 	switch {

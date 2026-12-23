@@ -86,6 +86,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Settings == nil {
 				return stop, fmt.Errorf("identity.Outputs.Settings is nil")
 			}
+			if value.BindSandbox == nil {
+				return stop, fmt.Errorf("identity.Outputs.BindSandbox is nil")
+			}
 			if value.Usage == nil {
 				return stop, fmt.Errorf("identity.Outputs.Usage is nil")
 			}

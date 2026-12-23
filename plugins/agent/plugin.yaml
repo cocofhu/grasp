@@ -2,12 +2,68 @@ name: agent
 version: 1.0.0
 description: Agent catalog, presets, model configurations and grants.
 server: true
+mount: true
+routes:
+  - GET /api/agents
+  - POST /api/agents
+  - GET /api/agents/:name
+  - PUT /api/agents/:name
+  - DELETE /api/agents/:name
+  - POST /api/agents/:name/rename
+  - GET /api/agents/:name/workspace/revisions
+  - GET /api/agents/:name/workspace/revisions/:sha/diff
+  - POST /api/agents/:name/workspace/revisions/:sha/restore
+  - GET /api/mcp-presets
+  - GET /api/installation/shared-agent-config
+  - PUT /api/installation/shared-agent-config
+  - GET /api/installation/agents/export
+  - POST /api/installation/agents/import
+  - GET /api/agents/:name/export
+  - POST /api/agents/import
+  - GET /api/installation/credentials
+  - POST /api/installation/credentials
+  - PUT /api/installation/credentials/:credentialId
+  - PATCH /api/installation/credentials/:credentialId
+  - DELETE /api/installation/credentials/:credentialId
+  - GET /api/installation/credentials/github/device
+  - POST /api/installation/credentials/github/device
+  - POST /api/installation/credentials/github/device/:sessionId/poll
+  - DELETE /api/installation/credentials/github/device/:sessionId
+  - GET /api/installation/credentials/codex/device
+  - POST /api/installation/credentials/codex/device
+  - POST /api/installation/credentials/codex/device/:sessionId/poll
+  - DELETE /api/installation/credentials/codex/device/:sessionId
+  - DELETE /api/installation/credentials/:credentialId/account
+  - POST /api/installation/credentials/:credentialId/revoke
+  - GET /api/installation/model-connections
+  - POST /api/installation/model-connections
+  - GET /api/installation/model-connections/:connectionId
+  - PUT /api/installation/model-connections/:connectionId
+  - PATCH /api/installation/model-connections/:connectionId
+  - DELETE /api/installation/model-connections/:connectionId
+  - GET /api/installation/model-connections/:connectionId/models
+  - GET /api/installation/model-configurations
+  - POST /api/installation/model-configurations
+  - GET /api/installation/model-configurations/:configurationId
+  - PUT /api/installation/model-configurations/:configurationId
+  - DELETE /api/installation/model-configurations/:configurationId
+  - GET /api/installation/tool-capabilities
+  - GET /api/acp-backends/:backend/models
+  - GET /api/opencode/providers
+  - GET /api/opencode/providers/:provider/models
+  - GET /embed-api/conversations/:sessionId/model-catalog
+  - POST /api/installation/bootstrap-onboarding
 web: true
 exports: [agent]
 imports: [code-hosting, identity]
 requires: [storage]
 schemas: [plugins/agent/credentials, plugins/agent/modelconfig]
+tables:
+  - credential_keys
+  - credentials
+  - model_configurations
+  - model_connections
 service: true
-public: [api/errcodes, credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog, api/tool, api/agenterr, catalog/api/clicatalog, credentials/api/codexoauth, credentials/api/crypto, credentials/api/envauth, settings]
+public: [catalog/httpapi, api/errcodes, credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog, api/tool, api/agenterr, catalog/api/clicatalog, credentials/api/codexoauth, credentials/api/crypto, credentials/api/envauth, settings]
 shared:
   - kernel/config

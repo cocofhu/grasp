@@ -51,6 +51,9 @@ type rpcError struct {
 
 // ServeRPC dispatches one session-scoped message. Notifications return HTTP 202.
 func (h *Host) ServeRPC(sessionID, token string, body []byte) (status int, resp []byte) {
+	if h.catalog() == nil {
+		return 503, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32002, Message: "tools not ready"}})
+	}
 	var req rpcRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp rpc parse error")

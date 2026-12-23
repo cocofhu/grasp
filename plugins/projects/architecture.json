@@ -23,6 +23,8 @@
     }
   },
   "packages": {
+    "routes": "http",
+    "repositories/httpapi": "http",
     ".": "root",
     "lifecycle": "lifecycle",
     "repositories/api/reporef": "platform",

@@ -2,6 +2,28 @@ name: conversation
 version: 1.0.0
 description: Conversations, messages, history and turn receipts.
 server: true
+mount: true
+routes:
+  - GET /api/conversations/:id/task-info
+  - GET /api/conversations
+  - POST /api/conversations
+  - GET /api/conversations/:id
+  - PATCH /api/conversations/:id
+  - DELETE /api/conversations/:id
+  - GET /api/conversations/:id/env
+  - GET /api/conversations/:id/messages
+  - GET /api/conversations/:id/resources
+  - GET /embed-api/conversations/:sessionId
+  - GET /embed-api/conversations/:sessionId/messages
+  - GET /embed-api/conversations/:sessionId/messages/:messageId/blobs/:blobId
+  - GET /api/notifications
+  - POST /api/notifications/read
+  - POST /api/notifications/read-all
+  - GET /api/stats/token
+  - GET /api/stats/token/events
+  - GET /api/stats/token/pricing
+  - PUT /api/stats/token/pricing
+  - GET /api/stats/platform-status
 web: true
 exports: [conversation]
 imports: [agent, code-hosting, identity, projects]
@@ -13,3 +35,16 @@ tools:
   - {name: ask_form, group: conversation, preset: true}
   - {name: get_history, group: conversation, preset: true}
 schemas: [plugins/conversation/records, plugins/conversation/queue, plugins/conversation/notification]
+tables:
+  - chat_capacities
+  - chat_executions
+  - chat_pending_turns
+  - chat_queue_edits
+  - chat_receipts
+  - chat_stream_frames
+  - conversation_attachments
+  - conversation_creation_keys
+  - conversation_messages
+  - conversations
+  - notification_baselines
+  - notification_reads

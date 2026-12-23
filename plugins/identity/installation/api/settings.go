@@ -73,3 +73,8 @@ type Settings interface {
 	Brand() BrandSettings
 	UpdateWithBrand(map[string]int, BrandPatch) ([]SettingItem, error)
 }
+
+// SandboxTuner is the slice of the sandbox service the settings layer drives.
+type SandboxTuner interface {
+	ApplySandboxLimits(SandboxLimits)
+}

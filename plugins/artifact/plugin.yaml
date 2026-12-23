@@ -34,3 +34,7 @@ routes:
   - POST /_internal/doctor/artifact-sessions
   - DELETE /_internal/doctor/artifact-sessions/:id
 schemas: [plugins/artifact]
+tables:
+  - artifact_deliveries
+  - artifact_versions
+  - artifacts

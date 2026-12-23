@@ -2,6 +2,24 @@ name: projects
 version: 1.0.0
 description: Repositories, projects and workspace preparation.
 server: true
+mount: true
+routes:
+  - GET /api/projects
+  - POST /api/projects
+  - POST /api/projects/:projectId/spaces
+  - POST /api/projects/:projectId/spaces/:spaceId/retry
+  - POST /api/projects/:projectId/spaces/:spaceId/review
+  - POST /api/projects/:projectId/spaces/:spaceId/merge
+  - PATCH /api/projects/:projectId/setup
+  - POST /api/projects/:projectId/spaces/:spaceId/setup
+  - PATCH /api/projects/:projectId/icon
+  - POST /api/projects/:projectId/spaces/:spaceId/delete
+  - GET /api/projects/:projectId/spaces/:spaceId/removal-preview
+  - GET /api/repositories
+  - POST /api/repositories
+  - GET /api/repositories/:id
+  - PUT /api/repositories/:id
+  - DELETE /api/repositories/:id
 web: true
 exports: [projects]
 imports: [code-hosting]
@@ -10,4 +28,8 @@ service: true
 tools:
   - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
-public: [api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]
+tables:
+  - projects
+  - repositories
+  - task_spaces
+public: [repositories/httpapi, api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]

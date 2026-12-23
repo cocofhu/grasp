@@ -47,3 +47,25 @@ func TestRepositoryArchitecture(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAssemblyOwnership(t *testing.T) {
+	repo := fstest.MapFS{
+		"architecture.json": {Data: []byte(`{"modules":{"root":{"layer":"root","dir":"cmd/app"},"other":{"dir":"other"}}}`)},
+	}
+	for _, tc := range []struct {
+		names string
+		valid bool
+	}{{`"demo"`, true}, {`"unknown"`, false}, {`"other"`, false}, {`"demo","demo"`, false}} {
+		repo["plugins/demo/architecture.json"] = &fstest.MapFile{Data: []byte(`{"modules":{"demo":{"dir":"."}},"assembly":[` + tc.names + `]}`)}
+		a, err := ReadArchitecture(repo)
+		if (err == nil) != tc.valid {
+			t.Fatalf("%s: %v", tc.names, err)
+		}
+		if tc.valid {
+			got := a.Modules["root"].Deps
+			if len(got) != 1 || got[0] != "demo" || len(a.Modules["other"].Deps) != 0 {
+				t.Fatalf("assembly changed unrelated dependencies: %v", a.Modules)
+			}
+		}
+	}
+}

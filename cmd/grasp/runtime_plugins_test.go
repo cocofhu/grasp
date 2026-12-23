@@ -58,6 +58,30 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	residents := components.Sandbox.OpenResidents(nil, "compiled")
+	workspaces := services.Projects.Service.Open(residents.AcquireProject)
+	t.Cleanup(workspaces.Stop)
+	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
+		t.Fatal("opened sessions before feature binding")
+	}
+	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
+		t.Fatal("started preview before sessions opened")
+	}
+	features := registry.NewConfiguredHost(cfg.DecodePlugin)
+	if err := loadFeatures(features, config.NewBootstrap(t.Context(), cfg), services, components); err != nil {
+		t.Fatal(err)
+	}
+	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") || (components.Http.Handlers.Changes != nil) != plugintest.Selected("workspace-changes") {
+		t.Fatal("optional routes do not match selected features")
+	}
+	sessions, err := components.AgentLoop.Project.Open(workspaces, residents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sessions.StopQueueEdits)
+	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
+		t.Fatal("opened project sessions twice")
+	}
 	components.AgentLoop.StartLogins(t.Context())
 	checkPreviewBindings(t, components)
 	h := components.Http.Handlers
@@ -87,11 +111,17 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 
 func checkPreviewBindings(t *testing.T, components runtimePlugins) {
 	t.Helper()
-	desktop, previews := components.AgentLoop.StartPreview(&gateway.Manager{})
+	desktop, previews, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if desktop == nil || previews == nil {
 		t.Fatal("no preview runtime")
 	}
 	t.Cleanup(desktop.Stop)
+	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
+		t.Fatal("started preview twice")
+	}
 	port := mcp.PreviewPort{SessionID: "compiled-preview", URL: "https://app.example.test"}
 	if err := previews.ReplacePreview(port); err != nil {
 		t.Fatal(err)

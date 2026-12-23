@@ -2,6 +2,36 @@ name: identity
 version: 1.0.0
 description: Tenant, membership, policy and audit.
 server: true
+mount: true
+routes:
+  - GET /api/installation/audit
+  - GET /api/installation/audit/facets
+  - GET /api/installation/audit/export
+  - GET /api/auth/setup
+  - POST /api/auth/setup
+  - POST /api/auth/login
+  - POST /api/auth/logout
+  - GET /api/auth/me
+  - PUT /api/auth/password
+  - GET /api/admin/accounts
+  - POST /api/admin/accounts
+  - PATCH /api/admin/accounts/:username
+  - PUT /api/admin/accounts/:username/password
+  - GET /api/me/ssh-keys
+  - POST /api/me/ssh-keys
+  - DELETE /api/me/ssh-keys/:id
+  - GET /api/settings
+  - PUT /api/settings
+  - GET /api/installation
+  - PUT /api/installation
+  - PATCH /api/installation
+  - POST /api/conversations/:id/embed-ticket
+  - GET /embed/sessions/:sessionId/chat
+  - GET /embed/sessions/:sessionId/image
+  - GET /embed/sessions/:sessionId/demo
+  - POST /embed-api/session
+  - GET /embed-api/origin/:sessionId
+  - GET /mcp/sessions/:sessionId/embed-origin
 web: true
 exports: [identity]
 requires: [storage]
@@ -14,3 +44,15 @@ shared:
 tenantProvider: plugins/identity/accounts
 seeds: [plugins/identity/installation, plugins/identity/accounts]
 schemas: [plugins/identity/usage, plugins/identity/installation, plugins/identity/accounts, plugins/identity/audit, plugins/identity/share]
+tables:
+  - accounts
+  - audit_events
+  - embed_sessions
+  - embed_tickets
+  - installation_profiles
+  - installations
+  - sessions
+  - settings
+  - token_usage_events
+  - token_usage_reports
+  - user_ssh_keys

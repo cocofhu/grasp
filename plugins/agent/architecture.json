@@ -71,6 +71,8 @@
     }
   },
   "packages": {
+    "routes": "http",
+    "catalog/httpapi": "http",
     "settings": "platform",
     ".": "root",
     "api/grants": "platform",

@@ -17,10 +17,7 @@ import (
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
-// SandboxTuner is the slice of the sandbox service the settings layer drives.
-type SandboxTuner interface {
-	ApplySandboxLimits(api.SandboxLimits)
-}
+type SandboxTuner = api.SandboxTuner
 
 // SettingsService is the DB override layer for platform scheduling params. It
 // resolves effective values (env > DB > config-file > default), persists UI

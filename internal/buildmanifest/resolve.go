@@ -132,7 +132,7 @@ func claim(owners map[string]string, kind, key, name string) error {
 
 func routeKey(route string) (string, error) {
 	method, raw, _ := strings.Cut(route, " ")
-	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}, method) || !strings.HasPrefix(raw, "/") || path.Clean(raw) != raw || strings.ContainsAny(raw, " ?#\r\n\t") {
+	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"}, method) || !strings.HasPrefix(raw, "/") || path.Clean(raw) != raw || strings.ContainsAny(raw, " ?#\r\n\t") {
 		return "", fmt.Errorf("invalid route %q", route)
 	}
 	segments := strings.Split(raw, "/")

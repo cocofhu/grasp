@@ -33,6 +33,15 @@ func TestRegisteredMCPAuditsToolCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if code, _ := out.Host.ServeRPC("active", "test", nil); code != 503 {
+		t.Fatalf("incomplete catalog HTTP %d", code)
+	}
+	if err := out.Host.InstallTools(out.Host.ToolInputs()); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Host.InstallTools(out.Host.ToolInputs()); err == nil {
+		t.Fatal("installed tools twice")
+	}
 	if err := h.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}

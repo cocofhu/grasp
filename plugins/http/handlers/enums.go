@@ -44,8 +44,3 @@ const (
 	desktopHolderUser  desktopHolder = "user"
 	desktopHolderAgent desktopHolder = "agent"
 )
-
-const (
-	// deletionResult is the acknowledgment returned by a resource deletion endpoint.
-	deletionResultDeleted = "deleted"
-)

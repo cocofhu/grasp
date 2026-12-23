@@ -86,7 +86,10 @@ func (plan *featurePlan) bind() error {
 	if err != nil {
 		return err
 	}
-	return checkRegistrationOrder(plan.order)
+	if err := checkRegistrationOrder(plan.order); err != nil {
+		return err
+	}
+	return plan.bindAdapters(&bindings{late: b.late})
 }
 
 // Requires and selected optional capabilities are construction edges even
@@ -158,7 +161,7 @@ func (b *bindings) connect(id string, e *entry, available, later providers, allo
 		if !types.AssignableTo(src.output.typ, in.typ) {
 			return fmt.Errorf("%s needs %s, but %s supplies %s", in.path, in.typ, src.output.path, src.output.typ)
 		}
-		if id != "" && src.owner != "" {
+		if b.deps != nil && id != "" && src.owner != "" {
 			b.deps[id] = append(b.deps[id], src.owner)
 		}
 		e.inputs[i].expr = src.expr

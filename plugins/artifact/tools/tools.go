@@ -2,6 +2,8 @@
 package tools
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	artifactmsg "github.com/cocofhu/grasp/plugins/artifact/messages"
@@ -9,11 +11,12 @@ import (
 
 type Host interface {
 	ToolSetArtifactPreview(string, string, map[string]any) (string, bool)
-	ToolListArtifacts(string, string, map[string]any) (string, bool)
-	ToolReadArtifact(string, string, map[string]any) (string, bool)
-	ToolWriteArtifact(string, string, map[string]any) (string, bool)
+	ArtifactListJSON(string, string) (string, error)
+	ReadArtifact(string, string, string) (string, error)
+	WriteArtifact(string, string, string, string, string) (string, error)
+	ResolveArtifactKind(string, string) (string, error)
 	RunFileTool(string, string, string, map[string]any) (string, bool)
-	ToolUploadImageArtifact(string, string, map[string]any) (string, bool)
+	UploadImageArtifact(string, string, string, string) (string, error)
 }
 type actions struct {
 	SetArtifactPreview  toolapi.Handler
@@ -26,15 +29,23 @@ type actions struct {
 	SendFile            toolapi.Handler
 }
 
-func Bind(host Host) []toolapi.Tool {
+// Inputs uses the owner's writer, scoped by the verified MCP invocation.
+type Inputs struct {
+	Service interface {
+		Save(context.Context, string, string, string, string) (string, error)
+	} `cap:"artifact.service"`
+}
+
+func Bind(host Host, in Inputs) []toolapi.Tool {
+	a := artifactActions{Host: host, Inputs: in}
 	return declarations(actions{
 		SetArtifactPreview:  toolapi.Bind(host.ToolSetArtifactPreview),
-		ListArtifacts:       toolapi.Bind(host.ToolListArtifacts),
-		ReadArtifact:        toolapi.Bind(host.ToolReadArtifact),
-		WriteArtifact:       toolapi.Bind(host.ToolWriteArtifact),
+		ListArtifacts:       a.listArtifacts,
+		ReadArtifact:        a.readArtifact,
+		WriteArtifact:       a.writeArtifact,
 		SendArtifact:        toolapi.BindNamed(host.RunFileTool, "send_artifact"),
 		UploadFileArtifact:  toolapi.BindNamed(host.RunFileTool, "upload_file_artifact"),
-		UploadImageArtifact: toolapi.Bind(host.ToolUploadImageArtifact),
+		UploadImageArtifact: a.uploadImageArtifact,
 		SendFile:            toolapi.BindNamed(host.RunFileTool, "send_file"),
 	})
 }

@@ -65,7 +65,7 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
-	routes, err := renderRoutes(plugins)
+	routes, err := renderRoutes(plugins, plan.routes)
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
-	mcp, err := renderMCP(plugins)
+	mcp, err := renderMCP(plugins, plan.tools)
 	if err != nil {
 		return err
 	}

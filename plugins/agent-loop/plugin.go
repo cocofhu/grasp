@@ -4,14 +4,14 @@ import (
 	"context"
 	"sync/atomic"
 
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
-	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
@@ -22,7 +22,6 @@ import (
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
@@ -55,13 +54,12 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	StartLogins    func(context.Context)
-	GitHub         hostingapi.GitHubReferenceAccess
-	History        conversationapi.ReferenceReader
-	StartPreview   func(PreviewSandbox) (*browser.Service, *preview.Service)
-	BindReferences func(*registry.Host)
-	Issues         *preview.Issues `cap:"agent-loop.issues"`
-	Sessions       func(sessionapp.ConversationResidents) *sessionapp.Service
+	StartLogins   func(context.Context)
+	GitHub        hostingapi.GitHubReferenceAccess
+	History       conversationapi.ReferenceReader
+	Project       *Project
+	SessionSource mcp.SessionSource
+	Issues        *preview.Issues `cap:"agent-loop.issues"`
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -92,22 +90,16 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{
 		GitHub:  refs.GitHubReferences(),
 		History: refs.ReferenceReader(reader),
-		StartPreview: func(manager PreviewSandbox) (*browser.Service, *preview.Service) {
-			desktop, service := openPreview(in, manager)
-			live.Store(service)
-			in.MCP.SetConversationHistoryProvider(reader)
-			return desktop, service
-		},
-		BindReferences: func(host *registry.Host) {
-			sources := chatref.BindReferences(host)
-			refs.UseReferences(sources)
-			reader.UseReferences(sources)
+		Project: &Project{in: in, refs: refs, reader: reader, live: &live},
+		SessionSource: func(id string) (*grants.AgentCapabilities, bool) {
+			service := live.Load()
+			if service == nil {
+				return nil, false
+			}
+			_, caps, ok := service.ConversationMCPBinding(id)
+			return caps, ok
 		},
 		StartLogins: func(ctx context.Context) { manager.Start(ctx) },
 		Issues:      preview.NewIssues(in.DB, in.Blobs),
-		Sessions: func(residents sessionapp.ConversationResidents) *sessionapp.Service {
-			return sessionapp.New(in.DB, residents, in.Catalog, in.Repositories,
-				sessionapp.WithReferences(refs), sessionapp.WithQueueStore(in.Queues), sessionapp.WithMembershipCheck(in.CheckMembership))
-		},
 	}, nil
 }

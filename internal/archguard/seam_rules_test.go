@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/internal/buildmanifest"
+
 	"golang.org/x/tools/go/packages"
 )
 
@@ -25,6 +27,25 @@ type seamRole struct {
 	name       string
 	owner      string
 	definition seamPackage
+}
+
+// Apply the same import restrictions to every declared tool adapter, including
+// new plugins that do not yet appear in the repository's baseline.
+func (m manifest) withToolProviders(plugins map[string]buildmanifest.Plugin) manifest {
+	seam, ok := m.Seams["mcp-tools"]
+	if !ok {
+		return m
+	}
+	m.Seams = maps.Clone(m.Seams)
+	seam.Providers = slices.Clone(seam.Providers)
+	for _, name := range slices.Sorted(maps.Keys(plugins)) {
+		dir := path.Join("plugins", name, "tools")
+		if len(plugins[name].Tools) > 0 && !slices.Contains(seam.Providers, dir) {
+			seam.Providers = append(seam.Providers, dir)
+		}
+	}
+	m.Seams["mcp-tools"] = seam
+	return m
 }
 
 func (m manifest) inspectSeams(root string, pkgs []*packages.Package, files []sourceFile, owners ownership) []finding {

@@ -2,12 +2,48 @@ name: agent-loop
 version: 1.0.0
 description: Runner dispatch, handoff and reconciliation.
 server: true
+mount: true
+routes:
+  - GET /sandbox-vnc/:sandboxId/ws
+  - GET /sandbox-audio/:sandboxId/ws
+  - GET /embed-api/conversations/:sessionId/chat
+  - POST /embed-api/conversations/:sessionId/model
+  - POST /embed-api/conversations/:sessionId/turns
+  - POST /embed-api/conversations/:sessionId/turns/cancel
+  - PUT /embed-api/conversations/:sessionId/queue
+  - DELETE /embed-api/conversations/:sessionId/queue/:turnId
+  - POST /embed-api/conversations/:sessionId/queue/:turnId/steer
+  - GET /api/conversations/:id/chat
+  - POST /api/conversations/:id/close
+  - POST /api/conversations/:id/restart
+  - POST /api/conversations/:id/model
+  - POST /api/conversations/:id/turns
+  - POST /api/conversations/:id/turns/cancel
+  - PUT /api/conversations/:id/queue
+  - DELETE /api/conversations/:id/queue/:turnId
+  - POST /api/conversations/:id/queue/:turnId/steer
+  - GET /api/conversations/:id/receipts/:clientMessageId
+  - GET /api/conversations/:id/preview
+  - GET /api/conversations/:id/preview-issues
+  - POST /api/conversations/:id/preview-issues
+  - DELETE /api/conversations/:id/preview-issues/:issueId
+  - GET /preview/:sessionId/:port/*path
+  - HEAD /preview/:sessionId/:port/*path
+  - POST /preview/:sessionId/:port/*path
+  - PUT /preview/:sessionId/:port/*path
+  - PATCH /preview/:sessionId/:port/*path
+  - DELETE /preview/:sessionId/:port/*path
+  - OPTIONS /preview/:sessionId/:port/*path
+  - TRACE /preview/:sessionId/:port/*path
 exports: [agent-loop]
 requires: [storage, identity, conversation, agent, projects, sandbox, mcp, code-hosting]
 tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [plugins/agent-loop/preview]
+tables:
+  - preview_issues
+  - session_preview_ports
 public: [api/errcodes, browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
 shared:
   - kernel/config

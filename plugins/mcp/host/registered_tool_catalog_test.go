@@ -1,8 +1,11 @@
 package mcp
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -32,10 +35,28 @@ func referenceTool(l i18n.Tag) map[string]any {
 
 func TestProductionToolRegistry(t *testing.T) {
 	registry := NewHost(nil).tools
-	providers := []toolapi.ProviderName{"projects", "conversation", "agent-loop"}
-	for _, id := range []string{"artifact", "reference"} {
-		if plugintest.Selected(id) {
+	const root = "../../.."
+	dirs, err := buildmanifest.ServerPluginDirs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var providers []toolapi.ProviderName
+	for _, dir := range dirs {
+		id := filepath.Base(dir)
+		if !plugintest.Selected(id) {
+			continue
+		}
+		plugin, err := buildmanifest.ReadPlugin(root, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plugin.Tools) > 0 {
 			providers = append(providers, toolapi.ProviderName(id))
+		}
+	}
+	for _, id := range []string{"projects", "conversation", "agent-loop", "artifact", "reference"} {
+		if (plugintest.Selected(id) || id == "projects" || id == "conversation" || id == "agent-loop") && !slices.Contains(providers, toolapi.ProviderName(id)) {
+			t.Errorf("missing built-in provider %s", id)
 		}
 	}
 	// The profile determines registration order. Check exact membership,

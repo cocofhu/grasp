@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
@@ -65,6 +68,7 @@ type Inputs struct {
 }
 
 type Outputs struct {
+	Routes             *router.RouteInputs
 	Handlers           *handlers.Handlers
 	InstallPageHarness func(mount.PageHarness) error `cap:"http.page-harness"`
 	Router             func() http.Handler
@@ -83,6 +87,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Reporting: in.Reporting, Dash: in.Dashboard, MCP: in.MCP, Repositories: in.Repositories,
 		Blobs: in.Blobs, InjectBundles: in.Bundles, PreviewExpose: in.PreviewExpose,
 	}
+
 	env.OnStart(func(context.Context) (lifecycle.Stop, error) {
 		auth.Start()
 		h.Start()
@@ -96,7 +101,9 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	var webEnabled bool
 	var ancestors []string
 	var harness *mount.PageHarness
+	routes := &router.RouteInputs{}
 	return Outputs{
+		Routes:   routes,
 		Handlers: h,
 		InstallPageHarness: func(value mount.PageHarness) error {
 			if harness != nil {
@@ -116,7 +123,24 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 			h.PageHarness = harness
 			h.WebEnabled = webEnabled
 			h.FrameAncestors = ancestors
-			return router.New(h, in.TrustedProxies)
+			return routes.Router(h, in.TrustedProxies)
 		},
 	}, nil
+}
+
+// Bindings supplies the read ports used by shared session and embed endpoints.
+type Bindings struct {
+	MCP           *mcp.Host
+	SessionSource mcp.SessionSource
+	Artifacts     attachments.Service `cap:"artifact.service" optional:"true"`
+	Changes       *capture.Hooks      `optional:"true"`
+}
+
+func (o Outputs) Connect(in Bindings) error {
+	in.MCP.SetSessionSource(o.Handlers.WithDoctorSessions(in.SessionSource))
+	o.Handlers.Arts = in.Artifacts
+	if in.Changes != nil {
+		o.Handlers.Changes = in.Changes.Reader
+	}
+	return nil
 }

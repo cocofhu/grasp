@@ -104,6 +104,7 @@ type Plugin struct {
 	Seeds       []string `yaml:"seeds"`
 	Optional    []string `yaml:"optional"`
 	Schemas     []string `yaml:"schemas"`
+	Tables      []string `yaml:"tables"`
 	Mount       bool     `yaml:"mount"`
 	Extension   bool     `yaml:"extension"`
 	Exports     []string `yaml:"exports"`

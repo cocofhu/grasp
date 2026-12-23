@@ -54,15 +54,15 @@ func quoted(names []string) []string {
 
 // renderMCP directly imports selected contributors. The compiler checks the
 // host against each owner's narrow interface. No registration runs via init.
-func renderMCP(plugins []buildmanifest.Plugin) ([]byte, error) {
-	var imports, calls strings.Builder
+func renderMCP(plugins []buildmanifest.Plugin, adapters map[string]*adapter) ([]byte, error) {
+	var imports, calls, fields strings.Builder
 	for _, p := range plugins {
 		if len(p.Tools) == 0 {
 			continue
 		}
 		alias := "tools" + serviceName(p.Name)
 		fmt.Fprintf(&imports, "%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+p.Name+"/tools")
-		fmt.Fprintf(&calls, "register(%q,%s.Bind(host)", p.Name, alias)
+		fmt.Fprintf(&calls, "register(%q,%s.Bind(%s)", p.Name, alias, adapters[p.Name].args(&fields, p.Name, alias, "host"))
 		for _, tool := range p.Tools {
 			fmt.Fprintf(&calls, ",%q", tool.Name)
 		}
@@ -70,6 +70,6 @@ func renderMCP(plugins []buildmanifest.Plugin) ([]byte, error) {
 	}
 	var source strings.Builder
 	fmt.Fprintf(&source, "%spackage mcp\nimport (\ntoolapi %q\n%s)\n", generated, "github.com/cocofhu/grasp/plugins/agent/api/tool", imports.String())
-	fmt.Fprintf(&source, "func selectedTools(host *Host,register func(toolapi.ProviderName,[]toolapi.Tool,...toolapi.ToolName)){\n%s}\n", calls.String())
+	fmt.Fprintf(&source, "type ToolInputs struct{\n%s}\nfunc selectedTools(host *Host,inputs ToolInputs,register func(toolapi.ProviderName,[]toolapi.Tool,...toolapi.ToolName)){\n%s}\n", fields.String(), calls.String())
 	return format.Source([]byte(source.String()))
 }

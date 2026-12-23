@@ -3,17 +3,35 @@
 package router
 
 import (
+	routes_agent_loop "github.com/cocofhu/grasp/plugins/agent-loop/routes"
+	routes_agent "github.com/cocofhu/grasp/plugins/agent/routes"
 	routes_artifact "github.com/cocofhu/grasp/plugins/artifact/routes"
+	routes_conversation "github.com/cocofhu/grasp/plugins/conversation/routes"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
+	routes_identity "github.com/cocofhu/grasp/plugins/identity/routes"
 	routes_page_harness "github.com/cocofhu/grasp/plugins/page-harness/routes"
+	routes_projects "github.com/cocofhu/grasp/plugins/projects/routes"
 	routes_reference "github.com/cocofhu/grasp/plugins/reference/routes"
+	routes_sandbox "github.com/cocofhu/grasp/plugins/sandbox/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
 )
 
-func mountRoutes(groups mount.Groups, h *handlers.Handlers) {
-	routes_artifact.Mount(groups, h)
+type RouteInputs struct {
+	Agent    routes_agent.Inputs
+	Projects routes_projects.Inputs
+	Artifact routes_artifact.Inputs
+}
+
+func mountRoutes(groups mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
+	routes_identity.Mount(groups, h)
+	routes_agent.Mount(groups, h, inputs.Agent)
+	routes_projects.Mount(groups, h, inputs.Projects)
+	routes_conversation.Mount(groups, h)
+	routes_sandbox.Mount(groups, h)
+	routes_agent_loop.Mount(groups, h)
+	routes_artifact.Mount(groups, h, inputs.Artifact)
 	routes_reference.Mount(groups, h)
 	routes_workspace_changes.Mount(groups, h)
 	routes_page_harness.Mount(groups, h)

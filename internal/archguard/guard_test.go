@@ -144,7 +144,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	findings = append(findings, m.cycles()...)
 	findings = append(findings, packageSizes(files)...)
 	findings = append(findings, moduleAPIWidths(root, pkgs)...)
-	findings = append(findings, m.inspectSeams(root, pkgs, files, owners)...)
+	findings = append(findings, m.withToolProviders(plugins).inspectSeams(root, pkgs, files, owners)...)
 	findings = append(findings, m.inspectPluginImports(root, pkgs, plugins)...)
 	findings = append(findings, inspectGatewayBoundary(pkgs, m.packagesInLayer(root, pkgs, owners, "domain"))...)
 	return findings

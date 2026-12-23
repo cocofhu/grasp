@@ -32,6 +32,7 @@ type Inputs struct {
 	Blobs       blob.Store
 	Backups     objectstore.Store
 	Settings    installationapi.Settings
+	BindSandbox func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
 	Usage       ledgerapi.Writer
 	Catalog     agentapi.RuntimeProfiles `cap:"agent.catalog"`
 	Models      ModelResolver            `cap:"agent"`
@@ -73,6 +74,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		},
 		// Feature callbacks and idle policy must be bound before reconciliation.
 		Reconcile: func(ctx context.Context, service *resident.Service) {
+			in.BindSandbox(service)
 			service.SetBackupStore(in.Backups)
 			service.SetBackupKeep(cfg.BackupKeep)
 			log.Info().Str("store", in.Backups.Kind()).Int("keep", cfg.BackupKeep).Msg("sandbox recovery storage")

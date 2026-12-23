@@ -61,6 +61,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Blobs:       out.Storage.Blobs,
 			Backups:     out.Storage.Backups,
 			Settings:    out.Identity.Settings,
+			BindSandbox: out.Identity.BindSandbox,
 			Usage:       out.Identity.Usage,
 			Catalog:     out.Agent.Catalog,
 			Models:      out.Agent.Service,
@@ -114,17 +115,14 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.History == nil {
 			return fmt.Errorf("agent-loop.Outputs.History is nil")
 		}
-		if result.AgentLoop.StartPreview == nil {
-			return fmt.Errorf("agent-loop.Outputs.StartPreview is nil")
+		if result.AgentLoop.Project == nil {
+			return fmt.Errorf("agent-loop.Outputs.Project is nil")
 		}
-		if result.AgentLoop.BindReferences == nil {
-			return fmt.Errorf("agent-loop.Outputs.BindReferences is nil")
+		if result.AgentLoop.SessionSource == nil {
+			return fmt.Errorf("agent-loop.Outputs.SessionSource is nil")
 		}
 		if result.AgentLoop.Issues == nil {
 			return fmt.Errorf("agent-loop.Outputs.Issues is nil")
-		}
-		if result.AgentLoop.Sessions == nil {
-			return fmt.Errorf("agent-loop.Outputs.Sessions is nil")
 		}
 		result.Http, err = registry.Register(host, "http", pluginHttp.Inputs{
 			Notifications:       out.Conversation.Notifications,
@@ -155,6 +153,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}, pluginHttp.Register)
 		if err != nil {
 			return err
+		}
+		if result.Http.Routes == nil {
+			return fmt.Errorf("http.Outputs.Routes is nil")
 		}
 		if result.Http.Handlers == nil {
 			return fmt.Errorf("http.Outputs.Handlers is nil")
@@ -198,6 +199,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
 		if err != nil {
 			return err
+		}
+		if feature_artifactOut.Service == nil {
+			return fmt.Errorf("artifact.Outputs.Service is nil")
 		}
 		if feature_artifactOut.References == nil {
 			return fmt.Errorf("artifact.Outputs.References is nil")
@@ -248,6 +252,35 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		if err := result.Mcp.Connect(pluginMcp.Bindings{
+			Artifacts: feature_artifactOut.Service,
+		}); err != nil {
+			return fmt.Errorf("connect mcp: %w", err)
+		}
+		if err := result.AgentLoop.Connect(pluginAgentLoop.Bindings{
+			Artifacts:  feature_artifactOut.Provider,
+			Changes:    feature_workspace_changesOut.Observers,
+			References: feature_referenceOut.References,
+		}); err != nil {
+			return fmt.Errorf("connect agent-loop: %w", err)
+		}
+		if err := result.Http.Connect(pluginHttp.Bindings{
+			MCP:           result.Mcp.Host,
+			SessionSource: result.AgentLoop.SessionSource,
+			Artifacts:     feature_artifactOut.Service,
+			Changes:       feature_workspace_changesOut.Observers,
+		}); err != nil {
+			return fmt.Errorf("connect http: %w", err)
+		}
+		tools := result.Mcp.Host.ToolInputs()
+		tools.Artifact.Service = feature_artifactOut.Service
+		if err := result.Mcp.Host.InstallTools(tools); err != nil {
+			return err
+		}
+		routes := result.Http.Routes
+		routes.Agent.Catalog = out.Agent.Catalog
+		routes.Projects.Repositories = out.Projects.Repositories
+		routes.Artifact.Service = feature_artifactOut.Service
 		return nil
 	})
 }

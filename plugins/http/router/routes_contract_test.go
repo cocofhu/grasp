@@ -24,6 +24,10 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
+func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
+	return RouteInputs{}.platform(h, trustedProxies)
+}
+
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "routes.db"))

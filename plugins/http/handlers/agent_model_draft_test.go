@@ -27,8 +27,8 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 	h := &handlers.Handlers{Agents: agents, AgentWorkspace: agents}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.GET("/agents/:name", h.GetAgent)
-	router.PUT("/agents/:name", h.SaveAgent)
+	router.GET("/agents/:name", h.CatalogRoutes().GetAgent)
+	router.PUT("/agents/:name", h.CatalogRoutes().SaveAgent)
 	call := func(method string, body []byte) *httptest.ResponseRecorder {
 		response := httptest.NewRecorder()
 		req := httptest.NewRequest(method, "/agents/draft", bytes.NewReader(body))

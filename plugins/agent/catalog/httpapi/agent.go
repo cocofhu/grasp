@@ -1,4 +1,4 @@
-package handlers
+package httpapi
 
 import (
 	"encoding/json"
@@ -16,17 +16,26 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 )
 
-func (h *Handlers) ListAgents(c *gin.Context) {
-	c.JSON(http.StatusOK, h.Agents.List())
+// Config supplies the catalog and HTTP response policies for this installation.
+type Config struct {
+	Agents                    func() agentapi.Profiles
+	AgentWorkspace            func() agentapi.Workspace
+	Username                  func(*gin.Context) string
+	WriteError                func(*gin.Context, error)
+	WriteErrorStatus          func(*gin.Context, int, error)
+	InvalidBody, FileRequired error
 }
 
-func (h *Handlers) GetAgent(c *gin.Context) {
-	a, ok := h.Agents.Get(c.Param("name"))
+func (h Config) ListAgents(c *gin.Context) {
+	c.JSON(http.StatusOK, h.Agents().List())
+}
+
+func (h Config) GetAgent(c *gin.Context) {
+	a, ok := h.Agents().Get(c.Param("name"))
 	if !ok {
-		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	c.JSON(http.StatusOK, a)
@@ -82,103 +91,103 @@ func agentSaveStatus(err error) int {
 }
 
 // CreateAgent registers a new user-defined Agent.
-func (h *Handlers) CreateAgent(c *gin.Context) {
+func (h Config) CreateAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeError(c, errInvalidRequestBody)
+		h.WriteError(c, h.InvalidBody)
 		return
 	}
 	name, err := profile.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	a, err := h.Agents.Create(b.toAgent(name))
+	a, err := h.Agents().Create(b.toAgent(name))
 	if errors.Is(err, profile.ErrAgentExists) {
-		writeError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
+		h.WriteError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
 		return
 	}
 	if err != nil {
-		writeErrorStatus(c, agentSaveStatus(err), err)
+		h.WriteErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
 	c.JSON(http.StatusCreated, a)
 }
 
-func (h *Handlers) SaveAgent(c *gin.Context) {
+func (h Config) SaveAgent(c *gin.Context) {
 	var b agentBody
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeError(c, errInvalidRequestBody)
+		h.WriteError(c, h.InvalidBody)
 		return
 	}
 	name := c.Param("name")
 	agent := b.toAgent(name)
 	if err := envauth.RejectSecretEnvKeys(agent.Env); err != nil {
-		writeError(c, err)
+		h.WriteError(c, err)
 		return
 	}
-	if _, err := h.AgentWorkspace.SaveAgentWithVcs(agent, sessionUsername(c), strings.TrimSpace(b.Reason), true); err != nil {
-		writeErrorStatus(c, agentSaveStatus(err), err)
+	if _, err := h.AgentWorkspace().SaveAgentWithVcs(agent, h.Username(c), strings.TrimSpace(b.Reason), true); err != nil {
+		h.WriteErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "saved"})
 }
 
-func (h *Handlers) DeleteAgent(c *gin.Context) {
+func (h Config) DeleteAgent(c *gin.Context) {
 	name := c.Param("name")
-	if err := h.Agents.Delete(name); err != nil {
-		writeError(c, err)
+	if err := h.Agents().Delete(name); err != nil {
+		h.WriteError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": deletionResultDeleted})
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
-// renameAgentResp is the RenameAgent success payload: agent fields plus the
+// renameAgentResp is the RenameAgent success payload.
 type renameAgentResp struct {
 	agentapi.Agent
 }
 
 // RenameAgent atomically renames an existing Agent to the name in the body.
-func (h *Handlers) RenameAgent(c *gin.Context) {
+func (h Config) RenameAgent(c *gin.Context) {
 	old := c.Param("name")
 	var b struct {
 		Name string `json:"name"`
 	}
 	if err := c.ShouldBindJSON(&b); err != nil {
-		writeError(c, errInvalidRequestBody)
+		h.WriteError(c, h.InvalidBody)
 		return
 	}
 	name, err := profile.NormalizeAndValidateAgentName(b.Name)
 	if err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	if !h.Agents.Exists(old) {
-		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+	if !h.Agents().Exists(old) {
+		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
-	if name != old && h.Agents.Exists(name) {
-		writeError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
+	if name != old && h.Agents().Exists(name) {
+		h.WriteError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
 		return
 	}
-	if err := h.Agents.Rename(old, name); err != nil {
-		writeError(c, err)
+	if err := h.Agents().Rename(old, name); err != nil {
+		h.WriteError(c, err)
 		return
 	}
-	a, _ := h.Agents.Get(name)
+	a, _ := h.Agents().Get(name)
 	c.JSON(http.StatusOK, renameAgentResp{Agent: a})
 }
 
 // ExportAgent streams a ZIP export of one agent (on-disk state only).
-func (h *Handlers) ExportAgent(c *gin.Context) {
+func (h Config) ExportAgent(c *gin.Context) {
 	name := c.Param("name")
-	raw, err := h.AgentWorkspace.ExportZIP(name)
+	raw, err := h.AgentWorkspace().ExportZIP(name)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
-			writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+			h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 			return
 		}
-		writeError(c, err)
+		h.WriteError(c, err)
 		return
 	}
 	c.Header("Content-Type", "application/zip")
@@ -187,21 +196,21 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 }
 
 // ImportAgent accepts a multipart ZIP and creates or overwrites an agent.
-func (h *Handlers) ImportAgent(c *gin.Context) {
+func (h Config) ImportAgent(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, profile.AgentZIPMaxRequestBytes)
 	file, err := c.FormFile("file")
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(c, profile.ErrAgentZIPBudget)
+			h.WriteError(c, profile.ErrAgentZIPBudget)
 			return
 		}
-		writeError(c, apperr.New(http.StatusBadRequest, httpcodes.UploadFileRequired, "file is required", nil))
+		h.WriteError(c, h.FileRequired)
 		return
 	}
 	targetName := strings.TrimSpace(c.PostForm("targetName"))
 	if targetName == "" {
-		writeError(c, apperr.New(http.StatusBadRequest, agentcodes.AgentTargetNameRequired, "targetName is required", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, agentcodes.AgentTargetNameRequired, "targetName is required", nil))
 		return
 	}
 	mode := agentapi.ImportZIPMode(strings.TrimSpace(c.PostForm("mode")))
@@ -212,7 +221,7 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 	if mode == agentapi.ImportZIPCreate {
 		normalized, err := profile.NormalizeAndValidateAgentName(targetName)
 		if err != nil {
-			writeErrorStatus(c, http.StatusBadRequest, err)
+			h.WriteErrorStatus(c, http.StatusBadRequest, err)
 			return
 		}
 		targetName = normalized
@@ -220,13 +229,13 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 
 	f, err := file.Open()
 	if err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	defer func() { _ = f.Close() }()
-	agent, err := h.AgentWorkspace.ImportZIPReader(f, file.Size, targetName, mode)
+	agent, err := h.AgentWorkspace().ImportZIPReader(f, file.Size, targetName, mode)
 	if err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
 	c.JSON(http.StatusOK, agent)

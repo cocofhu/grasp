@@ -50,6 +50,7 @@
     }
   },
   "packages": {
+    "routes": "http",
     ".": "root",
     "notification/httpapi": "http",
     "notification/notificationtest": "testkit",

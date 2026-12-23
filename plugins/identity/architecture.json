@@ -55,6 +55,7 @@
     }
   },
   "packages": {
+    "routes": "http",
     "settings": "platform",
     ".": "root",
     "accounts/httpapi": "http",

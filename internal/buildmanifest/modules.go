@@ -75,11 +75,23 @@ func ReadArchitecture(repo fs.FS) (Architecture, error) {
 	}
 	for _, file := range files {
 		var local struct {
+			Assembly []string          `json:"assembly"`
 			Modules  map[string]Module `json:"modules"`
 			Packages map[string]string `json:"packages"`
 		}
 		if err := readDeclaration(repo, file, &local); err != nil {
 			return Architecture{}, err
+		}
+		// Plugins may declare their own composition entry points. They cannot
+		// add dependencies to other consumers or grant access to another owner.
+		for _, name := range local.Assembly {
+			root, ok := a.Modules["root"]
+			_, owned := local.Modules[name]
+			if !ok || root.Layer != "root" || !owned || slices.Contains(root.Deps, name) {
+				return Architecture{}, fmt.Errorf("%s: invalid or duplicate assembly module %q", file, name)
+			}
+			root.Deps = append(root.Deps, name)
+			a.Modules["root"] = root
 		}
 		if err := a.add(path.Dir(file), local.Modules, local.Packages); err != nil {
 			return Architecture{}, err

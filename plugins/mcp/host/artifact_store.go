@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
@@ -42,4 +43,17 @@ func (s mcpStore) LookupArtifact(sessionID, name string) (attachments.Artifact, 
 
 func (s mcpStore) LookupArtifactByID(id string) (attachments.Artifact, bool) {
 	return s.service.GetByID(context.Background(), id)
+}
+
+func (h *Host) ArtifactListJSON(id, token string) (string, error) {
+	items, err := h.ListArtifacts(id, token)
+	if err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(items)
+	return string(body), err
+}
+
+func (*Host) ResolveArtifactKind(name, kind string) (string, error) {
+	return ResolveWriteArtifactKind(name, kind)
 }

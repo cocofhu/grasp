@@ -10,8 +10,8 @@ import (
 
 // Each adapter names only the handler methods it consumes. Signature changes
 // fail during compilation of every profile selecting that adapter.
-func renderRoutes(plugins []buildmanifest.Plugin) ([]byte, error) {
-	var source, mounts strings.Builder
+func renderRoutes(plugins []buildmanifest.Plugin, adapters map[string]*adapter) ([]byte, error) {
+	var source, mounts, fields strings.Builder
 	fmt.Fprintf(&source, "%spackage router\nimport (\n%q\n%q\n", generated, "github.com/cocofhu/grasp/plugins/http/mount", "github.com/cocofhu/grasp/plugins/http/handlers")
 	for _, p := range plugins {
 		if !p.Mount {
@@ -19,8 +19,8 @@ func renderRoutes(plugins []buildmanifest.Plugin) ([]byte, error) {
 		}
 		alias := "routes_" + strings.ReplaceAll(p.Name, "-", "_")
 		fmt.Fprintf(&source, "%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+p.Name+"/routes")
-		fmt.Fprintf(&mounts, "%s.Mount(groups,h)\n", alias)
+		fmt.Fprintf(&mounts, "%s.Mount(groups,%s)\n", alias, adapters[p.Name].args(&fields, p.Name, alias, "h"))
 	}
-	fmt.Fprintf(&source, ")\nfunc mountRoutes(groups mount.Groups,h *handlers.Handlers){\n%s}\n", mounts.String())
+	fmt.Fprintf(&source, ")\ntype RouteInputs struct{\n%s}\nfunc mountRoutes(groups mount.Groups,h *handlers.Handlers,inputs RouteInputs){\n%s}\n", fields.String(), mounts.String())
 	return format.Source([]byte(source.String()))
 }

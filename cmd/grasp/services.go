@@ -11,14 +11,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 )
 
@@ -46,7 +40,6 @@ type projectServices struct {
 	service   *projects.Service
 	sessions  *sessionapp.Service
 	plugins   *registry.Host
-	changes   changesapi.Reader
 	sweeper   *resident.Sweeper
 	browser   *browser.Service
 	preview   *preview.Service
@@ -62,35 +55,22 @@ func startProjectServices(ctx, workers context.Context, cfg *config.Config, core
 	// missing sandbox and retire its chats.
 	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
 	project.sandboxes.SetProjectValidator(project.service.Validate)
-	project.sessions = core.AgentLoop.Sessions(project.sandboxes)
+
 	defer func() {
 		if result != nil {
 			project.close()
 		}
 	}()
-	project.service.SetWorkspaceSessions(project.sessions)
-	project.sessions.SetProjects(project.service, project.sandboxes)
-	core.Mcp.Host.StoreInteraction = project.sessions.StoreInteraction
-	core.Mcp.Host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)
-
-	// Feature plugins load once the services behind their core capabilities
-	// exist. Bind turn capture before restoring the session queues.
+	// Complete every typed binding before reconciliation can resume a turn.
 	project.plugins = registry.NewConfiguredHost(cfg.DecodePlugin)
 	if err := loadFeatures(project.plugins, config.NewBootstrap(ctx, cfg), core.services, core.runtimePlugins); err != nil {
 		return nil, fmt.Errorf("feature plugins: %w", err)
 	}
-	if provider, ok := attachments.Provider.Get(project.plugins); ok {
-		project.sessions.SetDeliveries(provider.Reads)
-		core.Mcp.Host.BindArtifactStore(mcp.NewArtifactStore(provider.Service))
+	var err error
+	project.sessions, err = core.AgentLoop.Project.Open(project.service, project.sandboxes)
+	if err != nil {
+		return nil, fmt.Errorf("connect project services: %w", err)
 	}
-	if observers, ok := capture.Observers.Get(project.plugins); ok {
-		project.sandboxes.SetWorkspaceChanges(observers.Bind)
-		project.sessions.SetWorkspaceRetirement(observers.Retire)
-		project.changes = observers.Reader
-	}
-	core.AgentLoop.BindReferences(project.plugins)
-	core.Identity.Service.Settings.Bind(project.sandboxes)
-	project.sessions.SetBlobStore(core.Storage.Blobs)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -106,21 +86,18 @@ func startProjectServices(ctx, workers context.Context, cfg *config.Config, core
 	project.sweeper = resident.NewSweeper(project.sandboxes)
 	core.AgentLoop.StartLogins(workers)
 
-	project.browser, project.preview = core.AgentLoop.StartPreview(project.sandboxes.Manager())
+	project.browser, project.preview, err = core.AgentLoop.Project.StartPreview(project.sandboxes.Manager())
+	if err != nil {
+		return nil, fmt.Errorf("start preview: %w", err)
+	}
 	return project, nil
 }
 
 func bindProjectHandlers(cfg *config.Config, core *installationServices, project *projectServices, coord *lifecycle.Coordinator) {
-	provider, active := attachments.Provider.Get(project.plugins)
-	if active {
-		files := provider.Delivery(attachments.DeliveryOptions{Open: project.preview.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(core.Storage.DB), CurrentTurn: project.sessions.CurrentArtifactTurn, Published: project.sessions.ArtifactDelivered})
-		core.Mcp.Host.SetArtifactFiles(mcp.NewArtifactFiles(files, conversation.MessageAttachment))
-	}
-
 	h := core.Http.Handlers
-	h.Arts = provider.Service
+
 	h.Sbx = project.sandboxes
-	h.Changes = project.changes
+
 	h.Preview = project.preview
 	h.Projects = project.service
 	h.Conversation = project.sessions
@@ -128,12 +105,14 @@ func bindProjectHandlers(cfg *config.Config, core *installationServices, project
 	h.Shutdown = coord
 	h.Browser = project.browser
 	h.PublicAdvertise = cfg.Server.PublicAdvertise
-	wireArtifactMCPPersistence(core.Mcp.Host, h, project.preview)
+
 	h.Maintenance = maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance)
 }
 
 func (project *projectServices) close() {
-	project.sessions.StopQueueEdits()
+	if project.sessions != nil {
+		project.sessions.StopQueueEdits()
+	}
 	if project.browser != nil {
 		project.browser.Stop()
 	}

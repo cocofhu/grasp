@@ -95,6 +95,7 @@
     }
   },
   "packages": {
+    "routes": "http",
     "settings": "platform",
     ".": "root",
     "codexlogin/codexlogintest": "testkit",

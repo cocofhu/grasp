@@ -23,6 +23,7 @@ type Inputs struct {
 type Outputs struct {
 	Auth            identityapi.Auth
 	Settings        installationapi.Settings
+	BindSandbox     func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
 	Usage           ledgerapi.Writer
 	Installation    installationapi.Service
 	Embedding       shareapi.Embedding
@@ -42,7 +43,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	}
 	return Outputs{
 		Service: s, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
-		Auth: s.Auth.Ports, Settings: s.Settings, Usage: s.Usage.Writer(),
+		Auth: s.Auth.Ports, Settings: s.Settings, BindSandbox: s.Settings.Bind, Usage: s.Usage.Writer(),
 		Installation: s.Installation, Embedding: share.EmbeddingFor(in.Storage.Database()),
 	}, nil
 }

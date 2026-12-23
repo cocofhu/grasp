@@ -14,3 +14,8 @@ routes:
   - POST /api/conversations/:id/changes/refresh
   - GET /api/conversations/:id/changes/:snapshotId/files/:fileId
 schemas: [plugins/workspace-changes]
+tables:
+  - workspace_change_baselines
+  - workspace_change_contents
+  - workspace_change_garbages
+  - workspace_change_snapshots

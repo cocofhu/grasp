@@ -99,15 +99,21 @@ type SessionSource func(sessionID string) (*grantsapi.AgentCapabilities, bool)
 
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
-	host := &Host{
+	host := NewTransport()
+	host.store = store
+	host.tools = newToolRegistry(host, ToolInputs{})
+	return host
+}
+
+// NewTransport creates the session transport before project providers exist.
+// The installation binds its catalog once, before dispatching any requests.
+func NewTransport() *Host {
+	return &Host{
 		activeCaps:   map[string]*grantsapi.AgentCapabilities{},
 		previewMem:   map[string]PreviewPort{},
 		toolsListGen: map[string]int{},
 		toolSessions: map[string]map[string]*toolSession{},
-		store:        store,
 	}
-	host.tools = newToolRegistry(host)
-	return host
 }
 
 // AddScopeSource registers a namespace owner's authorization rule. Call

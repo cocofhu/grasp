@@ -1,0 +1,47 @@
+// Package routes owns the identity HTTP endpoints.
+package routes
+
+import (
+	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
+	"github.com/gin-gonic/gin"
+)
+
+type Groups interface {
+	Authenticated() *gin.RouterGroup
+}
+
+type KeyHandlers interface {
+	AddSSHKey(*gin.Context)
+	DeleteSSHKey(*gin.Context)
+	GetSSHGateway(*gin.Context)
+	ListSSHKeys(*gin.Context)
+}
+
+type InstallationHandlers interface {
+	GetInstallation(*gin.Context)
+	GetSettings(*gin.Context)
+	UpdateInstallation(*gin.Context)
+	UpdateSettings(*gin.Context)
+	AuditRouteConfig() audithttp.Config
+}
+
+type Handlers interface {
+	KeyHandlers
+	InstallationHandlers
+}
+
+func Mount(g Groups, h Handlers) {
+	api := g.Authenticated()
+	api.GET("/settings", h.GetSettings)
+	api.PUT("/settings", h.UpdateSettings)
+
+	api.GET("/ssh-gateway", h.GetSSHGateway)
+	api.GET("/me/ssh-keys", h.ListSSHKeys)
+	api.POST("/me/ssh-keys", h.AddSSHKey)
+	api.DELETE("/me/ssh-keys/:id", h.DeleteSSHKey)
+
+	api.GET("/installation", h.GetInstallation)
+	audithttp.Register(api, h.AuditRouteConfig())
+	api.PUT("/installation", h.UpdateInstallation)
+	api.PATCH("/installation", h.UpdateInstallation)
+}

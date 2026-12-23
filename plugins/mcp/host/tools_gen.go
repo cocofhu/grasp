@@ -11,10 +11,14 @@ import (
 	toolsReference "github.com/cocofhu/grasp/plugins/reference/tools"
 )
 
-func selectedTools(host *Host, register func(toolapi.ProviderName, []toolapi.Tool, ...toolapi.ToolName)) {
+type ToolInputs struct {
+	Artifact toolsArtifact.Inputs
+}
+
+func selectedTools(host *Host, inputs ToolInputs, register func(toolapi.ProviderName, []toolapi.Tool, ...toolapi.ToolName)) {
 	register("projects", toolsProjects.Bind(host), "workspace_create")
 	register("conversation", toolsConversation.Bind(host), "ask_question", "ask_form", "get_history")
 	register("agent-loop", toolsAgentLoop.Bind(host), "agent_handoff", "set_preview")
-	register("artifact", toolsArtifact.Bind(host), "set_artifact_preview", "list_artifacts", "read_artifact", "write_artifact", "send_artifact", "upload_file_artifact", "upload_image_artifact", "send_file")
+	register("artifact", toolsArtifact.Bind(host, inputs.Artifact), "set_artifact_preview", "list_artifacts", "read_artifact", "write_artifact", "send_artifact", "upload_file_artifact", "upload_image_artifact", "send_file")
 	register("reference", toolsReference.Bind(host), "read_reference")
 }

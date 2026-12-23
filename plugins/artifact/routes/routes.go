@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 )
@@ -16,8 +17,15 @@ type Handlers interface {
 	DoctorArtifactSession(*gin.Context)
 }
 
-func Mount(g mount.Groups, h Handlers) {
+type Inputs struct {
+	Service attachments.Service `cap:"artifact.service"`
+}
+
+func Mount(g mount.Groups, h Handlers, in Inputs) {
 	cfg := h.ArtifactRouteConfig()
+	if in.Service != nil {
+		cfg.Artifacts = func() attachments.Service { return in.Service }
+	}
 	httpapi.RegisterSessionArtifacts(g.Conversation, cfg)
 	httpapi.RegisterArtifactCatalog(g.API, cfg)
 	g.Public.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)
