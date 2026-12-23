@@ -53,7 +53,6 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []c
 		}
 		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, i18n.Text(l, header, nil), row.ContextID, true)
 		if err != nil {
-			s.RecordConversationPromptFailure(q.ID, agentloopmsg.StoredFailureText(l, err))
 			in.Err = err
 			return in
 		}

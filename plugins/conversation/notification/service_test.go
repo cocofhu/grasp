@@ -166,6 +166,45 @@ func TestNotificationMarkReadIdempotentAndIsolation(t *testing.T) {
 	}
 }
 
+func TestNotificationFollowsEachCompletion(t *testing.T) {
+	db := setupNotificationDB(t)
+	svc := notification.New(db, conversation.NewRecords(db))
+	before := time.Now().Add(-time.Hour)
+	row := conversationschema.Conversation{ID: "again", UserID: "alice", Status: sessionstate.Closed, ClosedAt: &before}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	check := func(unread, historical bool) {
+		t.Helper()
+		items, err := listNotifications(svc, "alice")
+		if err != nil || len(items) != 1 || items[0].Unread != unread || items[0].BeforeBaseline != historical {
+			t.Fatalf("notifications %+v %v", items, err)
+		}
+	}
+	check(false, true)
+	if err := db.Model(&row).Update("title", "edited").Error; err != nil {
+		t.Fatal(err)
+	}
+	check(false, true)
+	if err := svc.MarkRead("alice", row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&row).Updates(map[string]any{"status": sessionstate.Running, "closed_at": nil}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if items, err := listNotifications(svc, "alice"); err != nil || len(items) != 0 {
+		t.Fatalf("running %+v %v", items, err)
+	}
+	if err := db.Model(&row).Updates(map[string]any{"status": sessionstate.Closed, "closed_at": time.Now()}).Error; err != nil {
+		t.Fatal(err)
+	}
+	check(true, false)
+	if err := svc.MarkAllRead("alice"); err != nil {
+		t.Fatal(err)
+	}
+	check(false, false)
+}
+
 func TestNotificationMarkAllReadScansPool(t *testing.T) {
 	db := setupNotificationDB(t)
 	svc := notification.New(db, conversation.NewRecords(db))

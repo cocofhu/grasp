@@ -349,11 +349,20 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 			discard()
 			return 0, readErr
 		}
-		// Never treat an uncertain write of our own ID as another admission.
-		if readErr == nil && original != "" && original != turn.ID {
-			discard()
-			turn.ID, turn.ReceiptReplay = original, true
-			return 0, nil
+		if readErr == nil && original != "" {
+			if original != turn.ID {
+				discard()
+				turn.ID, turn.ReceiptReplay = original, true
+				return 0, nil
+			}
+			// The owner committed this append and owns its attachments.
+			// A receipt alone cannot confirm delivery of an inline steer.
+			if turn.AdmissionClaim != "" && !turn.InlineSteer {
+				return n, nil
+			}
+		}
+		if turn.AdmissionClaim != "" && !turn.InlineSteer && !admissionRejected(err) && !errors.Is(err, turnqueue.ErrQueueFull) {
+			return 0, recoveringTurn()
 		}
 	}
 	// A rejected precondition rolls the transaction back. An uncertain

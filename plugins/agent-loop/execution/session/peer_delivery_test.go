@@ -96,6 +96,36 @@ func TestPeerCancelCannotFollowNextActivation(t *testing.T) {
 	}
 }
 
+func TestPeerAdmissionRecoversLostAcknowledgement(t *testing.T) {
+	chat := &steerChat{gateChat: newGateChat(true)}
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	if _, err := owner.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first prompt", chat.started)
+	var lost atomic.Bool
+	if err := owner.db.Callback().Query().After("gorm:query").Register("test:lost-admission-ack", func(tx *gorm.DB) {
+		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit)
+		if ok && row.Taken && row.Done && row.ErrorCode == "" && lost.CompareAndSwap(false, true) {
+			tx.AddError(errors.New("lost acknowledgement"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	input := conversationopsapi.TurnInput{Text: "two", ClientMessageID: "same"}
+	ack, err := peer.QueueTurn(id, "alice", input)
+	if err != nil || !lost.Load() || ack.UserMsgID == "" || ack.Waiting != 1 {
+		t.Fatalf("lost=%v ack=%+v err=%v", lost.Load(), ack, err)
+	}
+	again, err := owner.QueueTurn(id, "alice", input)
+	if err != nil || again.UserMsgID != ack.UserMsgID {
+		t.Fatalf("retry %+v %v", again, err)
+	}
+}
+
 func TestPeerSteerAfterLateAdmission(t *testing.T) {
 	t.Run("already executed", func(t *testing.T) { checkPeerSteerAfterAdmission(t, false) })
 	t.Run("withdrawn", func(t *testing.T) { checkPeerSteerAfterAdmission(t, true) })

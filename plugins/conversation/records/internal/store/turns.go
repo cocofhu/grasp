@@ -167,10 +167,6 @@ func (s *Records) ClaimRestoredContext(sessionID, contextID, turnID, claim strin
 	})
 }
 
-func (s *Records) RecordConversationPromptFailure(turnID, message string) {
-	s.connection().Model(&conversationschema.ConversationMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": messageapi.ConversationMessageStatusFailed, "error": message})
-}
-
 // settleReply runs under the session and claim locks. The boolean reports
 // a previously settled turn so retries also skip session and usage updates.
 func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, failed bool) (bool, error) {

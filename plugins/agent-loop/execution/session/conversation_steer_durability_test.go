@@ -19,6 +19,67 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
+func TestPeerSeesSteerProgress(t *testing.T) {
+	chat := &heldSteerChat{gateChat: newGateChat(true), offered: make(chan string, 1), reply: make(chan gateway.SteerStatus, 1)}
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	two := queueBehindRunningTurn(t, owner, id, chat.gateChat)
+	subscribe := func() (<-chan turnqueue.Event, func()) {
+		t.Helper()
+		frames, stop, err := peer.Subscribe(id, "alice", -1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return frames, stop
+	}
+	waitMark := func(frames <-chan turnqueue.Event, want turnqueue.SteerMark, first bool) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			e := nextPeerSnapshot(t, frames, deadline)
+			items := queueSnapshotItems(t, e)
+			if len(items) != 2 || items[1]["id"] != two {
+				t.Fatalf("unexpected snapshot %v", e.Payload)
+			}
+			if items[1]["steer"] == string(want) {
+				return
+			}
+			if first {
+				t.Fatalf("want %q on subscribe, got %v", want, items[1])
+			}
+		}
+	}
+	live, stop := subscribe()
+	defer stop()
+	nextPeerSnapshot(t, live, time.After(5*time.Second))
+	done := make(chan error, 1)
+	go func() {
+		out, err := owner.SteerQueued(t.Context(), id, "alice", two)
+		if err == nil && out != turnqueue.SteerOutcomeQueued {
+			err = errors.New("steer was not queued")
+		}
+		done <- err
+	}()
+	select {
+	case <-chat.offered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no offer")
+	}
+	for _, mark := range []turnqueue.SteerMark{turnqueue.SteerMarkPending, turnqueue.SteerMarkQueued} {
+		waitMark(live, mark, false)
+		frames, cancel := subscribe()
+		waitMark(frames, mark, true)
+		cancel()
+		if mark == turnqueue.SteerMarkPending {
+			chat.reply <- gateway.SteerDeclined
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestConversationSteerRequiresDurableIntent(t *testing.T) {
 	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDeclined}
 	var fail atomic.Bool

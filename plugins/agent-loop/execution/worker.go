@@ -60,6 +60,9 @@ type Turn struct {
 	// SteerTargetID marks delivery to an active turn whose outcome might
 	// be unknown after a crash. Only the pending payload carries this copy.
 	SteerTargetID string `json:",omitempty"`
+	// QueuedFor identifies a declined steer that should run normally.
+	// Its progress badge expires as soon as that active turn changes.
+	QueuedFor string `json:",omitempty"`
 	// A handoff commits the user row with its queue entry, before dispatch.
 	// A non-nil pointer also identifies the initial empty context on restore.
 	HandoffContextID *string `json:",omitempty"`
@@ -173,6 +176,14 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 		TurnBeginExtra: func(q *Turn) map[string]any {
 			return map[string]any{"userMsgId": q.ID}
 		},
+		SteerHandback: func(active, q *Turn, queued bool) *Turn {
+			next := *q
+			next.QueuedFor = ""
+			if queued {
+				next.QueuedFor = active.ID
+			}
+			return &next
+		},
 		RecordJoined: func(q *Turn) {
 			if q.InlineSteer {
 				pending.RecordJoined(q.ClientMessageID, q.ID)
@@ -191,7 +202,7 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 			}
 			return hooks.Steer(ctx, sid, active.ID, q, func() bool {
 				marked := *q
-				marked.SteerTargetID = active.ID
+				marked.SteerTargetID, marked.QueuedFor = active.ID, ""
 				return claim(&marked)
 			})
 		},

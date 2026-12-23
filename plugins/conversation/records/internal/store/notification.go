@@ -16,15 +16,13 @@ func (s *Records) terminalSessions(user string) *gorm.DB {
 }
 
 // TerminalSessions returns only inbox fields in a deterministic order.
-func (s *Records) TerminalSessions(user string) ([]api.TerminalSession, error) {
+func (s *Records) TerminalSessions(user, sessionID string) ([]api.TerminalSession, error) {
 	var rows []api.TerminalSession
-	err := s.terminalSessions(user).Select("id, title, status, created_at, updated_at").
-		Order("updated_at DESC, id DESC").Find(&rows).Error
+	query := s.terminalSessions(user)
+	if sessionID != "" {
+		query = query.Where("id = ?", sessionID)
+	}
+	err := query.Select("id, title, status, created_at, updated_at, closed_at").
+		Order("COALESCE(closed_at, updated_at) DESC, id DESC").Find(&rows).Error
 	return rows, err
-}
-
-func (s *Records) HasTerminalSession(user, id string) (bool, error) {
-	var count int64
-	err := s.terminalSessions(user).Where("id = ?", id).Count(&count).Error
-	return count == 1, err
 }

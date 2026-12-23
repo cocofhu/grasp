@@ -15,10 +15,13 @@ type ChatPendingTurn struct {
 	Position  int
 	// Started marks the active turn. Its payload determines whether recovery
 	// can resume preparation or must observe an existing operation.
-	Started   bool
-	Payload   []byte `gorm:"serializer:filebytes;type:text"`
-	CreatedAt time.Time
-	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	Started bool
+	// PayloadRef is the content reference projected by ReadQueue. It lets
+	// peer observers see delivery changes without loading the file.
+	PayloadRef string `gorm:"->;-:migration;column:payload_ref" json:"-"`
+	Payload    []byte `gorm:"serializer:filebytes;type:text"`
+	CreatedAt  time.Time
+	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatReceipt survives changes to the FIFO, including completion and cancellation.

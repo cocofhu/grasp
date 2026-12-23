@@ -16,6 +16,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -50,6 +51,53 @@ func (s *pausedCommandStore) WriteContextChange(ctx context.Context, id string, 
 	close(s.entered)
 	<-s.resume
 	return s.Records.WriteContextChange(ctx, id, change, started)
+}
+
+type pausedPreamble struct {
+	conversationrecords.Records
+	entered, resume chan struct{}
+}
+
+func (p *pausedPreamble) HistoryPreamble(context.Context, string, string, string, int) (transcript.Preamble, error) {
+	close(p.entered)
+	<-p.resume
+	return transcript.Preamble{}, context.DeadlineExceeded
+}
+
+func TestExpiredWorkerCannotFailUndispatchedInput(t *testing.T) {
+	owner, row := readySource(t)
+	owner.SetChatterForTest(newRestoreChat(false))
+	send := func(text string) {
+		t.Helper()
+		if _, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{Text: text, ClientMessageID: uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, text := range []string{"first", "/compact"} {
+		send(text)
+		waitFor(t, "queue drained", owner.findQueue(row.ID).Idle)
+	}
+	peer, _ := newSiblingController(t, owner)
+	chat := newRestoreChat(false)
+	peer.SetChatterForTest(chat)
+	gate := &pausedPreamble{owner.Records, make(chan struct{}), make(chan struct{})}
+	owner.Records = gate
+	release := sync.OnceFunc(func() { close(gate.resume) })
+	defer release()
+	send("pending")
+	select {
+	case <-gate.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("preamble was never requested")
+	}
+	leaveAbandonedHead(t, owner, row.ID)
+	release()
+	waitFor(t, "expired worker exits", owner.findQueue(row.ID).Idle)
+	peer.RestoreQueuedTurns()
+	waitFor(t, "peer dispatches input", func() bool { return len(chat.seen()) > 0 && peer.findQueue(row.ID).Idle() })
+	if got := chat.seen(); len(got) != 1 || !strings.Contains(got[0], "pending") {
+		t.Fatalf("dispatched prompts %q", got)
+	}
 }
 
 func TestContextCommandCannotFollowSessionRestart(t *testing.T) {

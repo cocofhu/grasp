@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -23,16 +24,21 @@ func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
 // CompleteStartup applies one terminal launch result to exactly the chat
 // incarnation that was waiting when the result was observed.
 func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status sessionstate.Status, message string) (bool, error) {
+	var closedAt *time.Time
+	if status == sessionstate.Error {
+		closedAt = new(time.Now())
+	}
 	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
 		Where("status = ?", sessionstate.Starting).
-		Updates(map[string]any{"status": status, "error": message})
+		Updates(map[string]any{"status": status, "error": message, "closed_at": closedAt})
 	return result.RowsAffected == 1, result.Error
 }
 
 // BindOpeningResident records the initial model and sandbox in one update before launch.
 func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error {
 	updates := appliedRoute(configuration, model, effort, tier)
+	updates["closed_at"] = nil
 	updates["sandbox_id"], updates["status"], updates["error"] = sandboxID, sessionstate.Starting, ""
 	result := s.connection().Model(&conversationschema.Conversation{}).Where("id = ?", id).Updates(updates)
 	if result.Error == nil && result.RowsAffected == 0 {
@@ -63,7 +69,7 @@ func (s *Records) MarkResidentGone(row *api.Session, message string) bool {
 	result := s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
 		Where("status IN ?", []sessionstate.Status{sessionstate.Starting, sessionstate.Running}).
-		Updates(map[string]any{"status": sessionstate.Error, "sandbox_id": 0, "error": message})
+		Updates(map[string]any{"status": sessionstate.Error, "sandbox_id": 0, "error": message, "closed_at": time.Now()})
 	return result.Error == nil && result.RowsAffected != 0
 }
 

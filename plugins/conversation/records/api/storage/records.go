@@ -122,7 +122,6 @@ type Turns interface {
 	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 		pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 	) (conversationturn.SavedUser, error)
-	RecordConversationPromptFailure(turnID, message string)
 	SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
 		readFiles func(context.Context, string, string) ([]attachments.ArtifactAttachment, error),
 	) error
@@ -151,8 +150,7 @@ type WorkspaceLifecycle interface {
 }
 
 type TranscriptQueries interface {
-	TerminalSessions(user string) ([]api.TerminalSession, error)
-	HasTerminalSession(user, id string) (bool, error)
+	TerminalSessions(user, sessionID string) ([]api.TerminalSession, error)
 	ReadPinnedReferenceAnchor(sessionID string) (string, int, error)
 	ReadReferenceInstructions(targetID, anchorID string) ([]conversationturn.Instruction, bool)
 	ReadReferenceCandidatePage(userID, skipID, term string, page int) ([]api.Session, error)

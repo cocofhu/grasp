@@ -6,9 +6,9 @@ import "time"
 type TerminalSession struct {
 	ID, Title, Status    string
 	CreatedAt, UpdatedAt time.Time
+	ClosedAt             *time.Time
 }
 
 type NotificationSource interface {
-	TerminalSessions(user string) ([]TerminalSession, error)
-	HasTerminalSession(user, id string) (bool, error)
+	TerminalSessions(user, sessionID string) ([]TerminalSession, error)
 }

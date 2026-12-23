@@ -17,16 +17,23 @@ type Store struct{ db database.Handle }
 
 func New(db *gorm.DB) Store { return Store{db: database.NewHandle(db)} }
 
-func (s Store) InsertRead(username, sessionID string) error {
+func (s Store) MarkRead(username, sessionID string, at time.Time) error {
 	row := notificationschema.NotificationRead{
 		Username:  username,
 		SessionID: sessionID,
-		ReadAt:    time.Now().UTC(),
+		ReadAt:    at,
 	}
-	return s.db.For(context.Background()).Clauses(clause.OnConflict{
+	db := s.db.For(context.Background())
+	if err := db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "username"}, {Name: "session_id"}},
 		DoNothing: true,
-	}).Create(&row).Error
+	}).Create(&row).Error; err != nil {
+		return err
+	}
+	// An older mark-all operation may finish after a newer individual read.
+	return db.Model(&notificationschema.NotificationRead{}).
+		Where("username = ? AND session_id = ? AND read_at < ?", username, sessionID, at).
+		Update("read_at", at).Error
 }
 
 func (s Store) EnsureBaseline(username string) (time.Time, error) {
@@ -54,8 +61,8 @@ func (s Store) EnsureBaseline(username string) (time.Time, error) {
 	return row.EnabledAt, nil
 }
 
-func (s Store) ReadSet(username string, sessionIDs []string) (map[string]struct{}, error) {
-	out := make(map[string]struct{}, len(sessionIDs))
+func (s Store) ReadTimes(username string, sessionIDs []string) (map[string]time.Time, error) {
+	out := make(map[string]time.Time, len(sessionIDs))
 	if len(sessionIDs) == 0 {
 		return out, nil
 	}
@@ -64,7 +71,7 @@ func (s Store) ReadSet(username string, sessionIDs []string) (map[string]struct{
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.SessionID] = struct{}{}
+		out[r.SessionID] = r.ReadAt
 	}
 	return out, nil
 }

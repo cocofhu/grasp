@@ -110,7 +110,7 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 	}, nil
 }
 
-// MarkRead inserts an ignore row for (username, sessionID). Idempotent.
+// MarkRead acknowledges the current completion of an owned session.
 func (s *Service) MarkRead(username, sessionID string) error {
 	username, err := requireUsername(username)
 	if err != nil {
@@ -120,65 +120,73 @@ func (s *Service) MarkRead(username, sessionID string) error {
 	if sessionID == "" {
 		return api.ErrSessionIDRequired
 	}
-	if _, err := s.store.EnsureBaseline(username); err != nil {
-		return err
-	}
-	owned, err := s.source.HasTerminalSession(username, sessionID)
-	if err != nil || !owned {
-		return err
-	}
-	return s.store.InsertRead(username, sessionID)
+	return s.markCompletions(username, sessionID)
 }
 
-// MarkAllRead inserts a read row for every unread session for the user.
-// The client does not send an id list. Existing rows are left in place.
 func (s *Service) MarkAllRead(username string) error {
 	username, err := requireUsername(username)
 	if err != nil {
 		return err
 	}
+	return s.markCompletions(username, "")
+}
+
+// Store the completion observed by this reader. A delayed mark-all must
+// never acknowledge a later run of the same session.
+func (s *Service) markCompletions(username, sessionID string) error {
 	enabledAt, err := s.store.EnsureBaseline(username)
 	if err != nil {
 		return err
 	}
-	enriched, err := s.buildEnrichedList(username, enabledAt)
+	rows, read, err := s.completions(username, sessionID)
 	if err != nil {
 		return err
 	}
-	for _, e := range enriched {
-		if !e.Unread {
-			continue
-		}
-		if err := s.store.InsertRead(username, e.SessionID); err != nil {
-			return err
+	for _, row := range rows {
+		done := completedAt(row)
+		if done.After(read[row.ID]) && (sessionID != "" || done.After(enabledAt)) {
+			if err := s.store.MarkRead(username, row.ID, done); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-func (s *Service) buildEnrichedList(username string, enabledAt time.Time) ([]api.Item, error) {
-	rows, err := s.source.TerminalSessions(username)
+func completedAt(row conversationapi.TerminalSession) time.Time {
+	if row.ClosedAt != nil {
+		return *row.ClosedAt
+	}
+	if !row.UpdatedAt.IsZero() {
+		return row.UpdatedAt
+	}
+	return row.CreatedAt
+}
+
+func (s *Service) completions(username, sessionID string) ([]conversationapi.TerminalSession, map[string]time.Time, error) {
+	rows, err := s.source.TerminalSessions(username, sessionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ids := make([]string, len(rows))
 	for i, row := range rows {
 		ids[i] = row.ID
 	}
-	read, err := s.store.ReadSet(username, ids)
+	read, err := s.store.ReadTimes(username, ids)
+	return rows, read, err
+}
+
+func (s *Service) buildEnrichedList(username string, enabledAt time.Time) ([]api.Item, error) {
+	rows, read, err := s.completions(username, "")
 	if err != nil {
 		return nil, err
 	}
 	items := make([]api.Item, 0, len(rows))
 	for _, row := range rows {
-		_, marked := read[row.ID]
-		done := row.UpdatedAt
-		if done.IsZero() {
-			done = row.CreatedAt
-		}
+		done := completedAt(row)
 		items = append(items, api.Item{SessionID: row.ID, Title: row.Title, Status: row.Status,
 			StartedAt: formatTimeUTC(row.CreatedAt), FinishedApprox: formatTimeUTC(done),
-			Unread: !marked && done.After(enabledAt), BeforeBaseline: !done.IsZero() && !done.After(enabledAt)})
+			Unread: done.After(read[row.ID]) && done.After(enabledAt), BeforeBaseline: !done.IsZero() && !done.After(enabledAt)})
 	}
 	return items, nil
 }

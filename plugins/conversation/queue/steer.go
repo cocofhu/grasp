@@ -279,6 +279,9 @@ func (s *Session[T]) applySteerLocked(id string, idx int, item T, result SteerRe
 		s.queue = remaining
 		return SteerOutcomeJoined, nil
 	}
+	if s.hasActive && s.cfg.SteerHandback != nil {
+		item = s.cfg.SteerHandback(s.active, item, result == SteerDeclined)
+	}
 	if err := s.orderLocked(append([]T{item}, remaining...)); err != nil {
 		return SteerOutcomeUnset, err
 	}

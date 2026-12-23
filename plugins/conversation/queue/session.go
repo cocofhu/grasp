@@ -142,6 +142,8 @@ type Config[T any] struct {
 	// once with a marked copy of item immediately before delivery. If it
 	// returns false, do not offer the item. The session reports the error.
 	SteerTurn func(ctx context.Context, active, item T, claim func(T) bool) SteerResult
+	// SteerHandback returns a copy carrying the outcome for peer observers.
+	SteerHandback func(active, item T, queued bool) T
 	// RecordJoined stages an acknowledged delivery for the next queue write.
 	// It runs under the persistence lock and must not perform I/O.
 	RecordJoined func(T)

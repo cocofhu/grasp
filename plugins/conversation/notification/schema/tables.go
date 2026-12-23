@@ -6,7 +6,7 @@ import (
 )
 
 // NotificationRead records that a user has marked one completed session as read.
-// Table: notification_reads. One row per (username, session_id); insert-ignore.
+// ReadAt stores the latest acknowledged completion per user and session.
 type NotificationRead struct {
 	ID        uint      `gorm:"primaryKey" json:"-"`
 	Username  string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_session" json:"username"`

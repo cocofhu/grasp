@@ -24,6 +24,7 @@ type PendingTurn struct {
 	RequestID, Digest string
 	ID                string
 	Started           bool
+	PayloadRef        string
 	standaloneSteer   bool
 	Payload           []byte
 	// EnqueuedAt is when the turn was first stored; rewrites keep it.
@@ -336,14 +337,16 @@ func pendingTurn(row turnqueueschema.ChatPendingTurn) PendingTurn {
 }
 
 // ReadQueue reads a single FIFO in delivery order without claiming it.
-// A watcher can omit the payload until the order or active turn changes.
+// A watcher can omit external payloads until order, activity or a waiter’s content reference changes.
 func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bool) ([]PendingTurn, error) {
 	if !p.enabled() {
 		return nil, nil
 	}
 	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
 	if !withPayload {
-		db = db.Select("id", "position", "started")
+		db = db.Select("id, position, started, payload AS payload_ref")
+	} else {
+		db = db.Select("*, payload AS payload_ref")
 	}
 	var rows []turnqueueschema.ChatPendingTurn
 	if err := db.Where("session_id = ?", key).Order("position asc").Find(&rows).Error; err != nil {
@@ -355,6 +358,7 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 			return nil, errors.New("invalid stored queue order")
 		}
 		turns[i] = pendingTurn(row)
+		turns[i].PayloadRef = row.PayloadRef
 	}
 	return turns, nil
 }

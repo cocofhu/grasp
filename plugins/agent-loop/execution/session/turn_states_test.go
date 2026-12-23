@@ -215,6 +215,21 @@ func checkPeerDrain(t *testing.T, frames <-chan turnqueue.Event, remaining ...st
 	}
 }
 
+func checkActiveDrain(t *testing.T, frames <-chan turnqueue.Event, id, clientID string) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		e := nextPeerSnapshot(t, frames, deadline)
+		items := queueSnapshotItems(t, e)
+		if len(items) == 0 {
+			return
+		}
+		if e.Payload["waiting"] != 0 || len(items) != 1 || items[0]["id"] != id || items[0]["clientMessageId"] != clientID {
+			t.Fatalf("active turn changed before drain: %v", e.Payload)
+		}
+	}
+}
+
 func TestPeerSubscriptionSurvivesIdleAndDrain(t *testing.T) {
 	owner, row := readySource(t)
 	peer, _ := newSiblingController(t, owner)
@@ -245,7 +260,7 @@ func TestPeerSubscriptionSurvivesIdleAndDrain(t *testing.T) {
 		drain()
 		// The peer may observe the persisted reply before the worker releases
 		// its active turn. Only the same turn followed by an empty queue is valid.
-		checkPeerDrain(t, frames, ack.UserMsgID)
+		checkActiveDrain(t, frames, ack.UserMsgID, key)
 	}
 }
 

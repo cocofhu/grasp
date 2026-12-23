@@ -103,7 +103,16 @@ func (o *QueueObserver) readSnapshot(ctx context.Context, snapshot turnqueue.Sna
 			snapshot.Busy, snapshot.ActiveItem = true, turnView(q).Frame()
 		} else {
 			rows[i].Payload = nil
-			snapshot.Items = append(snapshot.Items, turnView(q).Frame())
+			item := turnView(q).Frame()
+			if rows[0].Started {
+				switch rows[0].ID {
+				case q.SteerTargetID:
+					item["steer"] = string(turnqueue.SteerMarkPending)
+				case q.QueuedFor:
+					item["steer"] = string(turnqueue.SteerMarkQueued)
+				}
+			}
+			snapshot.Items = append(snapshot.Items, item)
 		}
 	}
 	snapshot.Waiting = len(snapshot.Items)
@@ -137,7 +146,9 @@ func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.Pen
 }
 
 func sameQueue(a, b []turnqueue.PendingTurn) bool {
-	return slices.EqualFunc(a, b, func(a, b turnqueue.PendingTurn) bool { return a.ID == b.ID && a.Started == b.Started })
+	return slices.EqualFunc(a, b, func(a, b turnqueue.PendingTurn) bool {
+		return a.ID == b.ID && a.Started == b.Started && (a.Started || a.PayloadRef == b.PayloadRef)
+	})
 }
 
 func historyChanged(a, b *conversationapi.Session) bool {
