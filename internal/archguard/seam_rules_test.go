@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/buildmanifest"
-
 	"golang.org/x/tools/go/packages"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 type seamPackage struct {

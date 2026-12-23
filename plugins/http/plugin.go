@@ -5,9 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
-
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
@@ -18,6 +15,7 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -30,6 +28,7 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )

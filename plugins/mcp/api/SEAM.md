@@ -20,4 +20,4 @@ Each package runs the [shared contract](../toolregtest/contract.go) for metadata
 
 ## Add a provider
 
-Declare its tools in plugin.yaml, implement Bind in its tools package and list the package in the mcp-tools seam in architecture.json. Run the generator and verify the product profiles.
+Declare the tools in plugin.yaml and implement Bind in the plugin's tools package. New providers inherit the mcp-tools import checks. Bind can receive a local Inputs value as its final argument. Installation happens after feature construction. Run the generator and verify discovery, explicit grants, direct dispatch and removal in the product profiles.

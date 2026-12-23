@@ -4,8 +4,6 @@ import (
 	"context"
 	"sync/atomic"
 
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
@@ -15,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"

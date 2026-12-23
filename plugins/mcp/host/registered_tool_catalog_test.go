@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
-
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"

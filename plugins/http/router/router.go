@@ -6,17 +6,15 @@ import (
 	"strings"
 	"time"
 
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
-
 	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 // New builds the platform gin engine with all routes registered, behind the

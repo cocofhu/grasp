@@ -4,6 +4,8 @@
 
 [Register](plugin.go) 在基础服务阶段接收上下文、[目录及登录配置](settings/settings.go)和 `storage` 能力。`Outputs` 对外提供 `agent` 服务、凭据和 `agent.catalog` 目录。设备登录由本插件创建。GitHub 登录通过 `Inputs.Config.GitHubOAuthClientID()` 读取当前客户端 ID，Codex 登录使用启动配置。Projects 只声明自己需要的 Git 凭据接口，Agent Loop 通过目录查询和解析模型。
 
+[路由入口](routes/routes.go) 通过 `agent.catalog` 取得目录服务。[目录请求](catalog/httpapi/) 在本插件内处理 Agent 创建、导入、保存和工作区版本操作。
+
 ## 服务如何装配
 
 [New](service.go) 从 Storage 取得共享数据库，创建模型配置与凭据服务，并检查凭据所需的密钥。接着用 `cfg.ProfilesRoot` 和 `cfg.SharedAgentRoot` 打开 Agent 目录及共享定义。OpenCode 的目录地址来自 `cfg.OpenCodeCatalogURL`。

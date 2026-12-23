@@ -7,7 +7,7 @@
 ## 一个工具如何进入列表
 
 1. 提供方在自己的 `plugin.yaml` 中声明工具名、分组与预设，在 `tools.Bind` 返回对应实现。可参考[会话工具](../conversation/tools/tools.go)。
-2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。[注册逻辑](host/module.go) 检查数量、名称与顺序，登记完成后冻结列表。
+2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。节点先构造传输对象，项目插件注册后再调用 `InstallTools`。[注册逻辑](host/module.go) 核对数量、名称和顺序，整批成功才发布。就绪前返回 503，重复安装返回错误。工具包可用独立的 `Inputs` 请求本插件的能力，参见 [Artifact](../artifact/tools/tools.go)。
 3. [宿主](host/host.go) 根据会话绑定和授权判断工具是否可用。[HTTP 传输](host/http.go) 的计时任务由插件在节点启动和关闭时管理。
 
 ## 排查工具不可见

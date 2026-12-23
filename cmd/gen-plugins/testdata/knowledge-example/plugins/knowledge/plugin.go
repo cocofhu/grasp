@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/knowledge/schema"
-	"gorm.io/gorm"
 )
 
 type Inputs struct{ DB *gorm.DB }

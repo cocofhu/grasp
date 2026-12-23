@@ -6,9 +6,9 @@
 
 ## 从请求找到实现
 
-[router.New](router/router.go) 接收插件创建的处理器和可信代理范围 `Inputs.TrustedProxies`。省略配置时只信任本机回环地址，显式传入空列表会关闭代理头信任。宿主在项目就绪后绑定会话、沙箱和预览服务。路由器区分预览域名与平台请求。平台路由安装中间件后，把不同访问范围的[路由组](mount/groups.go)交给所选插件。
+服务端通过 [RouteInputs.Router](router/router.go) 创建路由。生成器从各插件的 `Outputs` 填充路由各自的 `Inputs`。独立测试可以用 `router.New` 传入已有处理器。可信代理范围由 `Inputs.TrustedProxies` 提供。
 
-- 核心 API 的路由从 [router.go](router/router.go) 进入，具体处理在 [handlers](handlers/)。会话订阅见 [chat_subscription.go](handlers/chat_subscription.go)。
+- [router.go](router/router.go) 建立公共、已登录、会话和嵌入分组，统一应用中间件。Agent、Projects、Identity、Conversation、Sandbox 和 Agent Loop 在各自的 `routes` 目录登记端点。跨服务的请求上下文和流式传输仍由 [handlers](handlers/) 提供。
 - 可裁剪功能通过[生成的挂载表](router/mounts_gen.go) 调用各自的 `routes.Mount`。例如[工作区改动](../workspace-changes/routes/routes.go)自己定义授权分组和路径。
 - [Page Harness](../page-harness/README.md) 通过 `http.page-harness` 安装页面工具栏。两种预览共用一份脚本，域名路由、票据校验和内容安全策略由 HTTP 处理。
 - 浏览器首页和静态资源由 [Web](../web/README.md) 挂载。排查首页访问与 API 访问时分别检查对应入口。

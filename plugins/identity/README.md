@@ -4,6 +4,8 @@
 
 [Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，从 `Inputs.BlobsRoot` 取得账本根目录。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。MCP 通过 `identity.audit` 接收记录接口。HTTP 还接收账户、设置、审计查询和嵌入票据接口，Sandbox 接收容量设置和用量写入接口。令牌账本的关闭动作通过 `env.OnStop` 登记。
 
+[账户路由](accounts/httpapi/accounts_routes.go) 和[安装设置路由](routes/routes.go) 在本插件登记。SSH 网关状态由[同一个缓存](web/contracts/useSSHGateway.ts)为密钥页面和沙箱信息面板提供。
+
 ## 从启动到关闭
 
 [New](service.go) 接收数据库连接、账本根目录和 `Inputs.CurrentConfig`。该函数每次从同一份最新快照中提取[会话时长、SSH 管理员限制和安装容量默认值](settings/settings.go)，不传递数据库口令或 Runner 连接信息。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。

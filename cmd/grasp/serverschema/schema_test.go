@@ -5,11 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/buildmanifest"
-
 	"gorm.io/gorm/schema"
 
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 )

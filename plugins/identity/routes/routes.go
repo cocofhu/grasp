@@ -2,8 +2,9 @@
 package routes
 
 import (
-	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
 	"github.com/gin-gonic/gin"
+
+	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
 )
 
 type Groups interface {

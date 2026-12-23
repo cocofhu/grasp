@@ -2,11 +2,12 @@
 package routes
 
 import (
+	"github.com/gin-gonic/gin"
+
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	cataloghttp "github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
 	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
-	"github.com/gin-gonic/gin"
 )
 
 type Groups interface {

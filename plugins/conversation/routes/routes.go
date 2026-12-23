@@ -2,9 +2,10 @@
 package routes
 
 import (
+	"github.com/gin-gonic/gin"
+
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
-	"github.com/gin-gonic/gin"
 )
 
 type Groups interface {

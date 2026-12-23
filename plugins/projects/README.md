@@ -4,6 +4,8 @@
 
 [Register](plugin.go) 只接收上下文、Storage 的数据库访问接口和 Agent 的凭据接口。`Outputs` 提供项目服务和仓库目录。`projects.lock-space` 提供事务内的工作区锁，`projects.members` 通过 [ReadyMembers](workspaces/lock.go) 只返回已就绪的仓库，`projects.lookup` 供执行时解析仓库凭据。此时可以查询仓库，工作区执行还要等宿主接好沙箱。
 
+[路由入口](routes/routes.go) 通过 `projects.repositories` 获得仓库服务。[仓库请求](repositories/httpapi/) 负责校验请求、查询占用并调用审计接口。
+
 ## 启动分两步
 
 - [New](service.go) 先从 Storage 获取数据库，从 Agent 获取 Git 凭据解析函数。它创建[仓库目录](repositories/MODULE.md)，并在仓库变更时协调工作区对仓库的引用。

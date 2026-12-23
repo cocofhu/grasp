@@ -84,14 +84,15 @@ func ReadArchitecture(repo fs.FS) (Architecture, error) {
 		}
 		// Plugins may declare their own composition entry points. They cannot
 		// add dependencies to other consumers or grant access to another owner.
+		const compositionRoot = "root"
 		for _, name := range local.Assembly {
-			root, ok := a.Modules["root"]
+			root, ok := a.Modules[compositionRoot]
 			_, owned := local.Modules[name]
-			if !ok || root.Layer != "root" || !owned || slices.Contains(root.Deps, name) {
+			if !ok || root.Layer != compositionRoot || !owned || slices.Contains(root.Deps, name) {
 				return Architecture{}, fmt.Errorf("%s: invalid or duplicate assembly module %q", file, name)
 			}
 			root.Deps = append(root.Deps, name)
-			a.Modules["root"] = root
+			a.Modules[compositionRoot] = root
 		}
 		if err := a.add(path.Dir(file), local.Modules, local.Packages); err != nil {
 			return Architecture{}, err

@@ -2,6 +2,8 @@
 
 [Artifact](plugin.yaml) 把会话生成的文件保存为可查阅和下载的版本，支持通过 MCP 把指定版本发送到回复中。`full`、`headless` 和 `development` 包含该插件，`minimal` 移除它的路由、工具和表注册。
 
+[路由](routes/routes.go) 和 [工具](tools/tools.go) 都通过 `artifact.service` 获得本次安装的产物服务。写入参数处理在 [actions.go](tools/actions.go)，调用前由 MCP 验证会话及授权。
+
 ## 注册时有哪些输入和输出
 
 [生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁。[plugin.go](plugin.go) 在 `Inputs` 中声明这些依赖。数据库按类型匹配，大小和锁分别通过 `storage.max-file-bytes` 和 `conversation.lock-session` 匹配。`Register` 检查数据库和锁，构造一次服务，返回以下两个 `Outputs` 字段。

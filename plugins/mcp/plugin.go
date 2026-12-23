@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	host "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"

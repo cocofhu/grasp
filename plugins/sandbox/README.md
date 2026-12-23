@@ -4,6 +4,8 @@
 
 [Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置 SSH 密钥路径和工作目录。
 
+[路由入口](routes/routes.go) 负责沙箱和桌面端点。[容量组件](web/components/sandbox/CapacityUsage.vue) 挂到 Identity 提供的资源设置位置，离开页面时撤销轮询。
+
 ## 从分配到恢复
 
 1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。新建沙箱、恢复沙箱或生成会话 MCP 地址时，网关和会话服务都通过 `Inputs.Config.MCPAdvertise` 读取当前地址。

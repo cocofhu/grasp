@@ -2,9 +2,10 @@
 package routes
 
 import (
+	"github.com/gin-gonic/gin"
+
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	repositoryhttp "github.com/cocofhu/grasp/plugins/projects/repositories/httpapi"
-	"github.com/gin-gonic/gin"
 )
 
 type Groups interface {

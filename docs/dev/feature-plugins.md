@@ -155,7 +155,7 @@ type Outputs struct {
 
 [生成器](../../cmd/gen-plugins/bindings.go) 从 [Storage](../../plugins/storage/plugin.go) 的 `DB`、`MaxFileBytes` 和 [Projects](../../plugins/projects/plugin.go) 的 `LockSpace`、`Members` 直接填充这四个字段。`Members` 只返回已就绪的仓库。
 
-插件之间用 `Inputs` 和 `Outputs` 传参。宿主若需要按产品选择接入功能，插件可在注册时调用 [`capture.Observers.Publish(env, hooks)`](../../plugins/projects/workspaces/api/changes/capture/capture.go) 发布到类型化插槽。[宿主](../../cmd/grasp/services.go) 在整批注册成功后用 `capture.Observers.Get` 检查该功能是否存在，再接入沙箱和会话。
+插件之间用 `Inputs` 和 `Outputs` 传参。项目启动时，[生成代码](../../cmd/grasp/plugins_gen.go) 把 Workspace Changes 的 `Observers` 直接交给 Agent Loop 与 HTTP。未选中时两个插件都得到 `nil`。业务调用方无需查询全局注册表。
 
 ### 同一个入口在什么时候执行
 
@@ -163,11 +163,44 @@ type Outputs struct {
 | --- | --- | --- |
 | 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。`grasp init` 到此为止，随后释放资源。 |
 | 节点 | `server: true` 且未标记 `service` 或 `extension`。Preview Expose、MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。例如 Preview Expose 向 MCP 和 HTTP 提供同一地址选择器。 |
-| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 项目和会话就绪后，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能插件及所选来源。例如会话来源使用 Conversation 的索引和 Agent Loop 的历史读取接口。 |
+| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 项目和沙箱创建后，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
 
 每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
 
 [Redis](../../plugins/redis/plugin.go) 通过 `queue.wakeups` 提供通知接口。[Conversation](../../plugins/conversation/plugin.go) 声明同名的可选 `turnqueue.Wakeups`。完整产品在 Redis 构造成功后取一次输出，精简产品传 `nil`，不导入 Redis。队列始终以数据库为准。未编入 Redis 却设置 `GRASP_REDIS_URL` 会使服务启动报错。
+
+### 路由、工具和项目连接
+
+[Knowledge 示例](../../cmd/gen-plugins/testdata/knowledge-example/README.md) 把一个使用数据库的查询函数同时交给 HTTP、MCP 和网页。配套测试验证两个入口共享同一个序号计数器。示例只参与隔离验证。
+
+1. 插件根目录的 `Register` 取得 `*gorm.DB`，返回带有 `cap:"knowledge.search"` 的函数。每次创建产品实例时都会生成独立闭包。
+2. 路由包和工具包分别定义自己的 `Inputs`。名称可按用途选择，带标签的字段按能力名和 Go 可赋值规则配对，无标签字段按相同类型配对。接口和指针可用 `optional:"true"` 声明可选依赖。
+3. 路由使用 `Mount(g mount.Groups, in Inputs)`，需要请求上下文接口时用 `Mount(g Groups, h Handlers, in Inputs)`。工具返回 `[]toolapi.Tool`，使用 `Bind(in Inputs)` 或 `Bind(host Host, in Inputs)`。只用宿主功能的已有入口仍可使用 `Mount(g, h)` 和 `Bind(host)`。
+4. 生成器先创建所有实例，再把已检查的输出交给适配器。适配器可以读取自己所属插件的输出。工具注册阶段只创建处理函数。所有涉及会话的读取和修改都在实际授权通过后执行。
+
+```go
+// plugins/knowledge/routes/routes.go
+type Inputs struct {
+    Find func(context.Context, string) (string, error) `cap:"knowledge.search"`
+}
+
+func Mount(g mount.Groups, in Inputs) {
+    g.API.GET("/knowledge", func(c *gin.Context) {
+        text, err := in.Find(c.Request.Context(), c.Query("q"))
+        if err != nil {
+            c.Status(http.StatusServiceUnavailable)
+            return
+        }
+        c.JSON(http.StatusOK, gin.H{"result": text})
+    })
+}
+```
+
+需要在节点启动后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。只有完整服务器会执行这一阶段。`grasp init` 只打开基础服务。连接阶段不能新增提供者，也不应发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
+
+[Agent Loop](../../plugins/agent-loop/project.go) 在 `Connect` 校验引用、交付与工作区观察器，再由 `Project.Open` 连接工作区、沙箱与会话。宿主依次恢复沙箱和会话索引，然后打开预览，最后对外提供服务。连接失败会中止启动，避免以部分装配的状态处理请求。
+
+在插件目录新增独立架构模块时，可在该目录的 `architecture.json` 顶层使用 `"assembly": ["knowledge"]` 显式声明组合根要调用的本地模块。只能列出同文件声明的模块。重复、跨插件、缺失或未使用的依赖均会被检查。沿用已有架构模块时仍按现有归属填写 `packages`。
 
 ### 配置从哪里来
 
@@ -221,7 +254,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 - 新增文案或 API 错误码时，更新插件自己的 `messages/`、`errors.yaml` 和 `locales/`。参见[错误分层与国际化](agent-i18n.md)。运行 `go run ./cmd/gen-errcodes` 后，核对插件 `api/errcodes`、根包导入和 Web 清单。
 - 新增 HTTP 接口时，由插件的 `routes.Mount` 选择经过鉴权的分组。通过窄接口获取授权主体和作用域，服务层再次检查会话或项目所有者。声明方法和路径，补齐 `plugins/<name>/openapi/paths/<module>.yaml` 和归属清单。生成的 `plugins/http/router/mounts_gen.go` 只导入被选择的路由。
 - 新增 MCP 工具时，在 `tools.Bind` 返回声明和实现。工具绑定、授权候选和前端分组分别生成在 `plugins/mcp/host`、`plugins/agent/api/grants` 与 `web/src/plugins`。覆盖列表和直接调用两个入口，特别检查无权限与会话成员撤销。创建工作区与交接须显式授权。
-- 新增数据表时，更新所属插件的 `schema.Tables`、模块清单、三种数据库的结构快照及 `cmd/grasp/serverschema` 测试。在同一个事务中传递 `database.WithTx` 上下文。新建第二个数据库池会破坏租户和事务边界。
+- 新增数据表时，在所属插件的 `schema.Tables()` 返回 GORM 模型，在 `plugin.yaml` 的 `schemas` 声明目录，在 `tables` 列出实际 SQL 表名。运行 `go run ./cmd/gen-plugins` 后，使用独立测试库、配置 MySQL 和 PostgreSQL 测试连接，运行 `go test ./plugins/storage/database -run '^TestSchemaSnapshot$' -count=1 -args -update`。复核三份快照，确保没有跳过驱动。表名和所有权检查独立于模型生成。
 
 ### 验证一个新引用来源
 
@@ -283,6 +316,12 @@ export default defineWebPlugin({
 | `ComposerReferenceChipsHost.vue` | `ComposerReferenceChips.vue` | 保留默认插槽中的输入框 |
 
 插件使用 `web/package.json` 和同一份锁文件。共享的第三方依赖由 Web 工程解析。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
+
+### 宿主和插件提供的界面位置
+
+插件用 `widgets` 声明组件。宿主提供 `shell.overlay`、`shell.sidebar`、`shell.status`、`shell.leading` 和 `shell.trailing`。登录和嵌入的独立页面不挂载主界面组件。退出登录后，宿主调用各插件的 `onSignOut` 清理本地会话内容。
+
+插件也可以在 `provides` 声明自己的位置。例如 Identity 提供 `identity.resources`，设置页读取 `getFeatures().widgets('identity.resources')`。Sandbox 在该位置提供容量用量组件。该组件随页面启动和停止轮询。未选中位置的提供者时，注册器会报告缺失依赖。位置名称、组件 ID、依赖环和排序由注册表统一校验。
 
 ### 接口与产品裁剪
 

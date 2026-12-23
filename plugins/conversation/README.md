@@ -4,6 +4,8 @@
 
 [Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、报表和引用索引。Artifact 通过 `conversation.lock-session` 获取会话锁。数据库连接的生命周期由 Storage 管理。
 
+[会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
+
 ## 从请求到恢复
 
 1. [New](service.go) 从 Storage 取得数据库，按 `cfg.Engine.MaxConcurrentTurns` 打开待处理队列，创建记录和通知服务。
