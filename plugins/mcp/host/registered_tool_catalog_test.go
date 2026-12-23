@@ -32,8 +32,8 @@ func referenceTool(l i18n.Tag) map[string]any {
 	return NewHost(nil).tools.Describe(toolapi.ToolName(toolNameReadReference), l)
 }
 
-func TestProductionToolRegistry(t *testing.T) {
-	registry := NewHost(nil).tools
+func selectedToolProviders(t *testing.T) []toolapi.ProviderName {
+	t.Helper()
 	const root = "../../.."
 	dirs, err := buildmanifest.ServerPluginDirs(root)
 	if err != nil {
@@ -53,6 +53,12 @@ func TestProductionToolRegistry(t *testing.T) {
 			providers = append(providers, toolapi.ProviderName(id))
 		}
 	}
+	return providers
+}
+
+func TestProductionToolRegistry(t *testing.T) {
+	registry := NewHost(nil).tools
+	providers := selectedToolProviders(t)
 	for _, id := range []string{"projects", "conversation", "agent-loop", "artifact", "reference"} {
 		if (plugintest.Selected(id) || id == "projects" || id == "conversation" || id == "agent-loop") && !slices.Contains(providers, toolapi.ProviderName(id)) {
 			t.Errorf("missing built-in provider %s", id)

@@ -18,7 +18,9 @@ func TestSeparateRepositorySearch(t *testing.T) {
 				list = append(list, fmt.Sprintf(`{"number":1,"repository_url":"https://api.github.com/repos/org/%s","title":"ok"}`, name))
 			}
 		}
-		fmt.Fprintf(w, `{"total_count":%d,"items":[%s]}`, len(list), strings.Join(list, ","))
+		if _, err := fmt.Fprintf(w, `{"total_count":%d,"items":[%s]}`, len(list), strings.Join(list, ",")); err != nil {
+			t.Errorf("write search response: %v", err)
+		}
 	}))
 	defer server.Close()
 	client := NewReferenceClient(server.URL, server.Client())
