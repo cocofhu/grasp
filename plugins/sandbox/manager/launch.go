@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
@@ -65,6 +66,9 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 	backend, err := runtime.ParseBackend(string(agent.Backend))
 	if err != nil {
 		return nil, err
+	}
+	if _, selected := toolpolicy.CapabilityFor(string(backend)); !selected {
+		return nil, fmt.Errorf("coding tool %q is not installed", backend)
 	}
 	env, err := p.routeEnv(agent, backend, track)
 	if err != nil {

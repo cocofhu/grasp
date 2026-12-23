@@ -136,16 +136,16 @@ test('only live busy states loop, events are explicit, and reduced motion stops 
   expect(Number.parseFloat(await check.locator('path').evaluate(element => getComputedStyle(element).strokeDashoffset))).toBe(0)
 })
 
-test('canvas dragging stops decorative feedback and reentry can play again', async ({ page }) => {
+test('dragging stops decorative feedback and reentry can play again', async ({ page }) => {
   await page.goto('/icon-motion.html')
   const host = page.getByTestId('keyboard-host')
   const wrapper = page.getByTestId('dynamic-wrapper')
   await host.hover()
   await expect(host.locator('svg')).toHaveAttribute('data-icon-motion', 'once')
-  await wrapper.evaluate(element => { element.className = 'vue-flow__node dragging' })
+  await wrapper.evaluate(element => { element.dataset.iconDragging = 'true' })
   await expect(host.locator('svg')).toHaveAttribute('data-icon-motion', 'idle')
   expect(await animationCount(host.locator('svg'))).toBe(0)
-  await wrapper.evaluate(element => { element.className = 'vue-flow__node' })
+  await wrapper.evaluate(element => { delete element.dataset.iconDragging })
   await page.getByRole('heading', { level: 1 }).hover()
   await host.hover()
   await expect(host.locator('svg')).toHaveAttribute('data-icon-motion', 'once')

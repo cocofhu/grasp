@@ -280,19 +280,18 @@ describe('Icon motion policy', () => {
     }
   })
 
-  it('stops decorative motion during canvas dragging while preserving a real loader', async () => {
+  it('stops decorative motion during dragging while preserving a real loader', async () => {
     const node = document.createElement('div')
-    node.className = 'vue-flow__node'
     document.body.appendChild(node)
     const host = button(node)
     const icon = render('copy', {}, host)
     const spinner = render('spinner', {}, host)
     await enter(host)
     expect(icon.attributes('data-icon-motion')).toBe('once')
-    node.classList.add('dragging')
+    node.dataset.iconDragging = 'true'
     await vi.waitFor(() => expect(icon.attributes('data-icon-motion')).toBe('idle'))
     expect(spinner.attributes('data-icon-motion')).toBe('busy')
-    node.classList.remove('dragging')
+    delete node.dataset.iconDragging
     host.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
     await enter(host)
     expect(icon.attributes('data-icon-motion')).toBe('once')

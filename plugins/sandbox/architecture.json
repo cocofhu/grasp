@@ -71,7 +71,6 @@
     "settings": "platform",
     ".": "root",
     "gateway/sandboxtest": "testkit",
-    "runtime/adaptertest": "testkit",
     "messages": "platform",
     "api/errcodes": "platform"
   }

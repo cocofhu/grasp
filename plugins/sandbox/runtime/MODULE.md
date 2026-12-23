@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The [Agent backend seam](api/SEAM.md) defines adapter contracts. Session services use the launch helpers to prepare the selected backend and its configuration.
+The [session launcher](../manager/launch.go) checks the generated coding tool capabilities before preparing the selected backend and its configuration.
 
 ## Allowed dependencies
 

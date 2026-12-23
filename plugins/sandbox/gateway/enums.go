@@ -22,31 +22,3 @@ const (
 	manifestArch     runtimeManifestField = "arch"
 	manifestMinImage runtimeManifestField = "min_image"
 )
-
-// ChangeVCS indicates how repositories are represented in a sandbox change report.
-//
-//grasp:enum
-type ChangeVCS string
-
-const (
-	ChangeVCSUnset ChangeVCS = ""
-	ChangeVCSGit   ChangeVCS = "git"
-	ChangeVCSNone  ChangeVCS = "none"
-	ChangeVCSMulti ChangeVCS = "multi"
-)
-
-// ChangedFileStatus describes a path change in a sandbox change report.
-//
-//grasp:enum
-type ChangedFileStatus string
-
-const (
-	ChangedFileUnset      ChangedFileStatus = ""
-	ChangedFileModified   ChangedFileStatus = "modified"
-	ChangedFileUntracked  ChangedFileStatus = "untracked"
-	ChangedFileAdded      ChangedFileStatus = "added"
-	ChangedFileDeleted    ChangedFileStatus = "deleted"
-	ChangedFileRenamed    ChangedFileStatus = "renamed"
-	ChangedFileCopied     ChangedFileStatus = "copied"
-	ChangedFileTypeChange ChangedFileStatus = "typechange"
-)

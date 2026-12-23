@@ -28,7 +28,7 @@ const historyTitleHostSelector = '[data-icon-motion-span="history-title"]'
 
 const disabledSelector = '[disabled], [aria-disabled="true"], [inert]'
 const busySelector = '[aria-busy="true"], [data-busy="true"]'
-const draggingSelector = '.vue-flow__node.dragging, [data-icon-dragging="true"]'
+const draggingSelector = '[data-icon-dragging="true"]'
 
 /**
  * Finite SVG feedback shared by glyphs and outer brand containers.
@@ -140,7 +140,7 @@ export function useIconMotion(
       for (let ancestor: Element | null = element.value; ancestor; ancestor = ancestor.parentElement) {
         observer.observe(ancestor, {
           attributes: true,
-        attributeFilter: ['disabled', 'aria-disabled', 'aria-busy', 'data-busy', 'inert', 'class', 'data-icon-dragging'],
+          attributeFilter: ['disabled', 'aria-disabled', 'aria-busy', 'data-busy', 'inert', 'data-icon-dragging'],
         })
       }
     }

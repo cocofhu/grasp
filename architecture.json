@@ -19,20 +19,6 @@
     "plugins/agent-loop/execution/session/records.go#Service.publishSession"
   ],
   "seams": {
-    "agent-backends": {
-      "definition": "plugins/sandbox/runtime/api",
-      "providers": [
-        "plugins/sandbox/runtime/adapter/claudecode",
-        "plugins/sandbox/runtime/adapter/codebuddy",
-        "plugins/sandbox/runtime/adapter/codex",
-        "plugins/sandbox/runtime/adapter/cursor",
-        "plugins/sandbox/runtime/adapter/deepseekharness",
-        "plugins/sandbox/runtime/adapter/kimicode",
-        "plugins/sandbox/runtime/adapter/opencode",
-        "plugins/sandbox/runtime/adapter/trae"
-      ],
-      "config": "acpBackend"
-    },
     "code-hosting": {
       "definition": "plugins/code-hosting/api",
       "providers": [
