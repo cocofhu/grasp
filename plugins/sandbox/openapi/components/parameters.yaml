@@ -1,0 +1,6 @@
+SandboxReadID:
+  name: id
+  in: path
+  required: true
+  description: Sandbox record ID.
+  schema: {type: integer}

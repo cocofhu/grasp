@@ -6,23 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/conversations/{id}/references/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search references from a Conversation */
-        get: operations["searchConversationReferences"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/conversations/references/search": {
         parameters: {
             query?: never;
@@ -32,6 +15,23 @@ export interface paths {
         };
         /** Search references from the Conversation launch composer */
         get: operations["searchLaunchReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{id}/references/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search references from a Conversation */
+        get: operations["searchConversationReferences"];
         put?: never;
         post?: never;
         delete?: never;
@@ -59,36 +59,6 @@ export interface paths {
     };
 }
 export interface operations {
-    searchConversationReferences: {
-        parameters: {
-            query: {
-                lane: components["parameters"]["ReferenceLaneQuery"];
-                /** @description Search text or an exact reference accepted by the selected lane. */
-                q?: components["parameters"]["ReferenceQuery"];
-                /** @description Optional candidate kind filter for the GitHub lane. */
-                kind?: components["parameters"]["ReferenceKindQuery"];
-                /** @description GitHub state filter, normally open or all. */
-                state?: components["parameters"]["ReferenceStateQuery"];
-                /** @description Result page; omitted or unrecognized values start at the first page. */
-                page?: components["parameters"]["ReferencePageQuery"];
-            };
-            header?: never;
-            path: {
-                /** @description Conversation ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ReferenceSearchResult"];
-            400: components["responses"]["ReferenceSearchFailure"];
-            401: components["responses"]["ReferenceSearchFailure"];
-            404: components["responses"]["ReferenceSearchFailure"];
-            500: components["responses"]["ReferenceSearchFailure"];
-            503: components["responses"]["ReferenceSearchFailure"];
-        };
-    };
     searchLaunchReferences: {
         parameters: {
             query: {
@@ -108,6 +78,36 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceSearchResult"];
+            400: components["responses"]["ReferenceSearchFailure"];
+            401: components["responses"]["ReferenceSearchFailure"];
+            404: components["responses"]["ReferenceSearchFailure"];
+            500: components["responses"]["ReferenceSearchFailure"];
+            503: components["responses"]["ReferenceSearchFailure"];
+        };
+    };
+    searchConversationReferences: {
+        parameters: {
+            query: {
+                lane: components["parameters"]["ReferenceLaneQuery"];
+                /** @description Search text or an exact reference accepted by the selected lane. */
+                q?: components["parameters"]["ReferenceQuery"];
+                /** @description Optional candidate kind filter for the GitHub lane. */
+                kind?: components["parameters"]["ReferenceKindQuery"];
+                /** @description GitHub state filter, normally open or all. */
+                state?: components["parameters"]["ReferenceStateQuery"];
+                /** @description Result page; omitted or unrecognized values start at the first page. */
+                page?: components["parameters"]["ReferencePageQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Conversation ID */
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

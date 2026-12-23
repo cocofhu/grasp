@@ -1,0 +1,82 @@
+PreviewFeedbackInvalid:
+  description: Malformed request JSON or missing feedback text and images (invalid_request_body, feedback_content_required).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+PreviewFeedbackSessionMissing:
+  description: The requested session was not found.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+PreviewFeedbackWriteFailed:
+  description: Could not read attachments or persist the requested feedback change.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+PreviewFeedbackUnavailable:
+  description: The feedback service is unavailable (preview_feedback_unavailable).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+PreviewMountedBadPort:
+  description: The port was missing or invalid (bad port).
+  content:
+    text/plain:
+      schema: {type: string}
+PreviewMountedUnregistered:
+  description: The preview is not registered for the requested port (preview not registered).
+  content:
+    text/plain:
+      schema: {type: string}
+PreviewMountedRecoveryUnavailable:
+  description: The sandbox could not be restored for the preview.
+  content:
+    text/plain:
+      schema: {type: string}
+PreviewMountedGone:
+  description: The bound preview is stale or its sandbox was recycled.
+  content:
+    text/plain:
+      schema: {type: string}
+PreviewMountedBadGateway:
+  description: The upstream address is invalid or the preview transport failed.
+  content:
+    text/plain:
+      schema: {type: string}
+PreviewMountedUnavailable:
+  description: The preview service is unavailable or its upstream failed the health probe.
+  content:
+    text/plain:
+      schema: {type: string}
+PreviewMountedUpstream:
+  description: The upstream preview determines the HTTP status, content type, and payload. Grasp rewrites mounted HTML and removes platform session cookies.
+  content:
+    '*/*':
+      schema: {type: string, format: binary}
+ConversationSubmitUnavailable:
+  description: The session is recovering, the queue could not be saved, Conversation is unavailable, or the server is draining.
+  content:
+    application/json:
+      schema:
+        allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}
+ConversationChatInvalidUpgrade:
+  description: The request did not negotiate a WebSocket upgrade.
+  content:
+    text/plain:
+      schema: {type: string}
+ConversationQueueUnavailable:
+  description: The queue could not be saved, the Conversation service is unavailable or the server is draining.
+  content:
+    application/json:
+      schema:
+        allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}

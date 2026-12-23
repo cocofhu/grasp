@@ -6,25 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/conversations/{id}/task-info": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** Read usage for an owned Conversation */
-        get: operations["getConversationTaskInfo"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -121,6 +102,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{id}/task-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read usage for an owned Conversation */
+        get: operations["getConversationTaskInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/conversations/{sessionId}": {
         parameters: {
             query?: never;
@@ -182,65 +182,6 @@ export interface paths {
     };
 }
 export interface operations {
-    getConversationTaskInfo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Usage across the session's sandboxes, including completeness and known costs. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationTaskInfo"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The Conversation is missing or belongs to a different user. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "code": "session_not_found",
-                     *       "id": "Conversation.SessionNotFound",
-                     *       "kind": "NotFound",
-                     *       "message": "conversation not found"
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["ArtifactRequestFailed"];
-            /** @description Conversation is unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "code": "conversation_unavailable",
-                     *       "id": "Conversation.ConversationUnavailable",
-                     *       "kind": "Unavailable",
-                     *       "message": "conversation unavailable"
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     listConversations: {
         parameters: {
             query?: {
@@ -260,8 +201,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        sessions: components["schemas"]["ConversationView"][];
                         maxSandboxes: number;
+                        sessions: components["schemas"]["ConversationView"][];
                         usedSandboxes: number;
                     };
                 };
@@ -298,22 +239,22 @@ export interface operations {
             content: {
                 "application/json": {
                     agentName: string;
-                    title?: string;
+                    initialConfigurationId?: string;
+                    initialModelId?: string;
                     projectId: string;
+                    reasoningEffort?: string;
+                    /** @description An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request. */
+                    requestId?: string;
+                    serviceTier?: string;
                     /** @description The default workspace of the task. */
                     spaceId?: string;
+                    title?: string;
                     /**
                      * @description An isolated copy requires a requestId.
                      * @default inherit
                      * @enum {string}
                      */
                     workspaceMode?: "inherit" | "isolated";
-                    /** @description An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request. */
-                    requestId?: string;
-                    initialModelId?: string;
-                    initialConfigurationId?: string;
-                    reasoningEffort?: string;
-                    serviceTier?: string;
                 };
             };
         };
@@ -501,8 +442,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    title?: string;
                     avatar?: components["schemas"]["SessionAvatar"];
+                    title?: string;
                 };
             };
         };
@@ -687,10 +628,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        sessionId: string;
                         artifacts: components["schemas"]["ArtifactListItem"][] | null;
-                        previewArtifact: string;
                         preview: components["schemas"]["SessionPreview"];
+                        previewArtifact: string;
+                        sessionId: string;
                     };
                 };
             };
@@ -719,6 +660,65 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getConversationTaskInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage across the session's sandboxes, including completeness and known costs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationTaskInfo"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The Conversation is missing or belongs to a different user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "session_not_found",
+                     *       "id": "Conversation.SessionNotFound",
+                     *       "kind": "NotFound",
+                     *       "message": "conversation not found"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["ArtifactRequestFailed"];
+            /** @description Conversation is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "conversation_unavailable",
+                     *       "id": "Conversation.ConversationUnavailable",
+                     *       "kind": "Unavailable",
+                     *       "message": "conversation unavailable"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Error"];
                 };
             };
@@ -871,9 +871,9 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
+                    "Content-Disposition"?: string;
                     "Content-Security-Policy"?: string;
                     "X-Content-Type-Options"?: "nosniff";
-                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -884,10 +884,10 @@ export interface operations {
             206: {
                 headers: {
                     "Cache-Control"?: "no-store";
-                    "Content-Security-Policy"?: string;
-                    "X-Content-Type-Options"?: "nosniff";
                     "Content-Disposition"?: string;
                     "Content-Range"?: string;
+                    "Content-Security-Policy"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content: {

@@ -6,6 +6,86 @@
 import type { components } from './components';
 
 export interface paths {
+    "/acp-backends/{backend}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Coding tool identifier. */
+                backend: string;
+            };
+            cookie?: never;
+        };
+        /** List a coding tool’s platform models */
+        get: operations["listCliBackendModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/conversations/{sessionId}/model-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session bound to the drawer. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the model catalog scoped to this preview */
+        get: operations["getConversationEmbedModelCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/model-configurations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved model configurations */
+        get: operations["listModelConfigurations"];
+        put?: never;
+        /** Save a model configuration */
+        post: operations["createModelConfiguration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/model-configurations/{configurationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved configuration identifier. */
+                configurationId: string;
+            };
+            cookie?: never;
+        };
+        /** Read a saved model configuration */
+        get: operations["getModelConfiguration"];
+        /** Replace a saved model configuration */
+        put: operations["updateModelConfiguration"];
+        post?: never;
+        /** Remove a saved model configuration */
+        delete: operations["deleteModelConfiguration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/installation/model-connections": {
         parameters: {
             query?: never;
@@ -67,46 +147,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/installation/model-configurations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List saved model configurations */
-        get: operations["listModelConfigurations"];
-        put?: never;
-        /** Save a model configuration */
-        post: operations["createModelConfiguration"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/installation/model-configurations/{configurationId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved configuration identifier. */
-                configurationId: string;
-            };
-            cookie?: never;
-        };
-        /** Read a saved model configuration */
-        get: operations["getModelConfiguration"];
-        /** Replace a saved model configuration */
-        put: operations["updateModelConfiguration"];
-        post?: never;
-        /** Remove a saved model configuration */
-        delete: operations["deleteModelConfiguration"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/installation/tool-capabilities": {
         parameters: {
             query?: never;
@@ -116,26 +156,6 @@ export interface paths {
         };
         /** List model routing support by coding tool */
         get: operations["listToolCapabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/acp-backends/{backend}/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Coding tool identifier. */
-                backend: string;
-            };
-            cookie?: never;
-        };
-        /** List a coding tool’s platform models */
-        get: operations["listCliBackendModels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -181,7 +201,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/conversations/{sessionId}/model-catalog": {
+}
+export interface operations {
+    listCliBackendModels: {
+        parameters: {
+            query?: {
+                /** @description Optional vendor site for tools with separate site catalogs. */
+                site?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Coding tool identifier. */
+                backend: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site list or its platform fallback. An unknown tool yields an empty list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        models: components["schemas"]["ModelconfigCLIModel"][];
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The upstream model catalog could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getConversationEmbedModelCatalog: {
         parameters: {
             query?: never;
             header?: never;
@@ -191,18 +268,362 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read the model catalog scoped to this preview */
-        get: operations["getConversationEmbedModelCatalog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+        requestBody?: never;
+        responses: {
+            /** @description Allowed model metadata and availability, with connection and credential details redacted. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigScopedCatalog"];
+                };
+            };
+            /** @description The drawer token is missing, expired or outside this resource. */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The owned session could not be found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The owned session could not be read. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model catalog for the bound Agent is unavailable. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
     };
-}
-export interface operations {
+    listModelConfigurations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved configurations and their binding references. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ModelconfigConfiguration"][];
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createModelConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelconfigConfigurationCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Created configuration with its assigned identifier and revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConfiguration"];
+                };
+            };
+            /** @description The body is malformed or the requested model routing information is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getModelConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved configuration identifier. */
+                configurationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved model selection and binding references. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConfiguration"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested model configuration was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateModelConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved configuration identifier. */
+                configurationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelconfigConfigurationInput"];
+            };
+        };
+        responses: {
+            /** @description Revised configuration with the same coding tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConfiguration"];
+                };
+            };
+            /** @description The body is malformed or the requested model routing information is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested model configuration was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteModelConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved configuration identifier. */
+                configurationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration was removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok";
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested model configuration was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listModelConnections: {
         parameters: {
             query?: never;
@@ -656,308 +1077,6 @@ export interface operations {
             };
         };
     };
-    listModelConfigurations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Saved configurations and their binding references. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["ModelconfigConfiguration"][];
-                    };
-                };
-            };
-            /** @description Authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The server rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    createModelConfiguration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelconfigConfigurationCreateInput"];
-            };
-        };
-        responses: {
-            /** @description Created configuration with its assigned identifier and revision. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigConfiguration"];
-                };
-            };
-            /** @description The body is malformed or the requested model routing information is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The server rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    getModelConfiguration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved configuration identifier. */
-                configurationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The saved model selection and binding references. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigConfiguration"];
-                };
-            };
-            /** @description Authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The server rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The requested model configuration was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    updateModelConfiguration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved configuration identifier. */
-                configurationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelconfigConfigurationInput"];
-            };
-        };
-        responses: {
-            /** @description Revised configuration with the same coding tool. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigConfiguration"];
-                };
-            };
-            /** @description The body is malformed or the requested model routing information is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The server rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The requested model configuration was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    deleteModelConfiguration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved configuration identifier. */
-                configurationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The configuration was removed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "ok";
-                    };
-                };
-            };
-            /** @description Authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The server rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The requested model configuration was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     listToolCapabilities: {
         parameters: {
             query?: never;
@@ -998,61 +1117,6 @@ export interface operations {
             };
         };
     };
-    listCliBackendModels: {
-        parameters: {
-            query?: {
-                /** @description Optional vendor site for tools with separate site catalogs. */
-                site?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Coding tool identifier. */
-                backend: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The site list or its platform fallback. An unknown tool yields an empty list. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        models: components["schemas"]["ModelconfigCLIModel"][];
-                    };
-                };
-            };
-            /** @description Authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The server rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The upstream model catalog could not be read. */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     listOpenCodeProviders: {
         parameters: {
             query?: never;
@@ -1069,9 +1133,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        providers: components["schemas"]["ModelconfigOpenCodeProvider"][];
                         /** Format: date-time */
                         fetchedAt?: string;
+                        providers: components["schemas"]["ModelconfigOpenCodeProvider"][];
                     };
                 };
             };
@@ -1178,70 +1242,6 @@ export interface operations {
             /** @description The OpenCode catalog service is not configured. */
             503: {
                 headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    getConversationEmbedModelCatalog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Session bound to the drawer. */
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Allowed model metadata and availability, with connection and credential details redacted. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigScopedCatalog"];
-                };
-            };
-            /** @description The drawer token is missing, expired or outside this resource. */
-            401: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The owned session could not be found. */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The owned session could not be read. */
-            500: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The model catalog for the bound Agent is unavailable. */
-            503: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {

@@ -68,66 +68,6 @@
     tags: [root]
     security: [{InstallationSession: []}]
     responses: *rootInstallationMaintenanceResponses
-/_internal/doctor/artifact-sessions:
-  servers: [{url: /}]
-  post:
-    operationId: createDoctorArtifactSession
-    summary: Open an artifact session for the local doctor command
-    description: Accepts the configured diagnostic bearer from loopback clients. The session is short-lived.
-    tags: [root]
-    security: [{DoctorBearer: []}]
-    responses:
-      '201':
-        description: The two diagnostic session identities and the session cleanup credential.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RootDoctorArtifactSession'}
-      '401':
-        description: Diagnostic authorization from a loopback client is required.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
-      '503':
-        description: The artifact service is unavailable.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
-/_internal/doctor/artifact-sessions/{id}:
-  servers: [{url: /}]
-  parameters:
-    - name: id
-      in: path
-      required: true
-      schema: {type: string}
-  delete:
-    operationId: deleteDoctorArtifactSession
-    summary: Clean up a local doctor artifact session
-    tags: [root]
-    security: [{DoctorBearer: []}]
-    parameters:
-      - name: X-Grasp-Doctor-Cleanup
-        in: header
-        required: true
-        description: The cleanup credential returned when the session was created.
-        schema: {type: string}
-    responses:
-      '204':
-        description: The diagnostic session was removed.
-      '401':
-        description: Diagnostic authorization from a loopback client is required.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
-      '404':
-        description: The session was not found or its cleanup credential was invalid.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
-      '503':
-        description: The artifact service is unavailable.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
 /_internal/doctor/sandboxes:
   servers: [{url: /}]
   post:

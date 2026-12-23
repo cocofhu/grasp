@@ -1,0 +1,45 @@
+WorkspaceChangesViewResponse:
+  description: Workspace change availability, refresh eligibility, and snapshot information when available.
+  headers:
+    Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/WorkspaceChangesView'}
+WorkspaceChangesFileResponse:
+  description: Recorded text for the requested file. Files without text payloads return an empty object.
+  headers:
+    Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/WorkspaceChangeFile'}
+WorkspaceChangesBlocked:
+  description: The workspace cannot be refreshed or a retired scope or turnId filter was supplied. Changes belong to the shared directory (workspace_unavailable).
+  headers:
+    Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+      example: {code: workspace_unavailable, id: Projects.WorkspaceUnavailable, kind: Unavailable, message: workspace is unavailable}
+WorkspaceChangesOwnerConversationMissing:
+  description: The session does not exist or belongs to another account (session_not_found).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+      example: {code: session_not_found, id: Conversation.SessionNotFound, kind: NotFound, message: conversation not found}
+WorkspaceChangesServiceUnavailable:
+  description: Workspace changes could not be read (workspace_changes_unavailable), or the Conversation service is unavailable (conversation_unavailable).
+  headers:
+    Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+      example: {code: workspace_changes_unavailable, id: WorkspaceChanges.WorkspaceChangesUnavailable, kind: Unavailable, message: workspace changes unavailable}
+WorkspaceChangesRefreshUnavailable:
+  description: Workspace changes could not be read (workspace_changes_unavailable), the Conversation service is unavailable (conversation_unavailable),
+    or the server is draining (server_halting).
+  headers:
+    Cache-Control: {$ref: '#/components/headers/WorkspaceChangesCacheControl'}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/WorkspaceChangesRefreshError'}
+      example: {code: workspace_changes_unavailable, id: WorkspaceChanges.WorkspaceChangesUnavailable, kind: Unavailable, message: workspace changes unavailable}

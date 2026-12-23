@@ -23,7 +23,6 @@ COPY internal/ ./internal/
 COPY cmd/ ./cmd/
 ARG GRASP_PLUGINS=profiles/full.yaml
 COPY profiles/ ./profiles/
-COPY server/openapi/ ./server/openapi/
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
@@ -49,7 +48,7 @@ FROM node:24-bookworm-slim AS web-builder
 WORKDIR /src/web
 # 构建优先从官方源按 lockfile / integrity 安装，网络不通时使用 .npmrc
 # 的镜像源。两条路径均限制超时与重试间隔，避免持续故障阻塞发布。
-COPY --from=feature-selection /product/profile.json /product/profile.json
+COPY --from=feature-selection /product/ /product/
 RUN node -p "require('/product/profile.json').Plugins.includes('web')" > /tmp/build-web
 COPY web/package*.json web/.npmrc ./
 RUN if [ "$(cat /tmp/build-web)" = true ]; then \
@@ -67,6 +66,7 @@ COPY --from=feature-selection /src/web/src/plugins/ ./src/plugins/
 COPY --from=feature-selection /src/web/src/data/ ./src/data/
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
 RUN if [ "$(cat /tmp/build-web)" = true ]; then \
+      npm run gen:openapi -- --spec /product/openapi.json && \
       NODE_OPTIONS=--max-old-space-size=4096 npm run build; \
     else mkdir -p dist; fi
 

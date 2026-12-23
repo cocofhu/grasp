@@ -221,6 +221,50 @@ class TestOasdiff(unittest.TestCase):
             "openapi: 3.0.3\npaths:\n  /a: 1\n  /b:\n    x: 4\ncomponents:\n  c: 3\n\n",
         )
 
+    def write_plugin_sources(self):
+        self.spec.unlink(missing_ok=True)
+        http = self.repo / "plugins" / "http" / "openapi"
+        (http / "components").mkdir(parents=True)
+        (http / "document.yaml").write_text("openapi: 3.0.3\n")
+        (http / "components" / "schemas.yaml").write_text("Error: {type: string}\n")
+        feature = self.repo / "plugins" / "feature" / "openapi"
+        (feature / "paths").mkdir(parents=True)
+        (feature / "components").mkdir()
+        (feature / "paths" / "feature.yaml").write_text("/test:\n  get: {}")
+        (feature / "components" / "schemas.yaml").write_text("Item: {type: object}")
+        return feature
+
+    def test_plugin_sources_and_changed_component(self):
+        scripts = self.install_workflow_scripts()
+        adapter = scripts / "oasdiff-plugins.py"
+        adapter.write_bytes(SCRIPT.with_name(adapter.name).read_bytes())
+        feature = self.write_plugin_sources()
+        base = self.commit("Plugin inputs")
+        (feature / "components" / "schemas.yaml").write_text("Item: {type: string}")
+        adapter.write_text("raise SystemExit(89)")
+        candidate = self.commit("Change a plugin component")
+        result = self.run_workflow_step(base, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("  /test:\n    get: {}", self.comparisons.read_text())
+        self.assertIn("  schemas:\n    Item: {type: string}\n    Error:", self.comparisons.read_text())
+
+    def test_migration_preserves_base_checker(self):
+        scripts = self.install_workflow_scripts()
+        self.spec.unlink()
+        self.write_split("openapi: 3.0.3\n", {"a.yaml": "/a: 1"}, "schemas: {}")
+        base = self.commit("Original split checker and spec")
+        self.write_plugin_sources()
+        adapter = scripts / "oasdiff-plugins.py"
+        adapter.write_bytes(SCRIPT.with_name(adapter.name).read_bytes())
+        (scripts / "oasdiff.sh").write_text("exit 89")
+        candidate = self.commit("Move contract to plugins")
+        before = self.git("count-objects", "-v")
+        result = self.run_workflow_step(base, candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git("count-objects", "-v"), before)
+        self.assertIn("  /a: 1", self.comparisons.read_text())
+        self.assertIn("  /test:", self.comparisons.read_text())
+
     def test_unchanged_blob_skips_before_cache_and_download(self):
         (self.repo / "README.md").write_text("Unrelated edit")
         unchanged = self.commit("Unrelated edit")

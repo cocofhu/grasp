@@ -93,7 +93,11 @@ def compile_product(source, output, profile, verify):
     # generated production graph must still match the original declaration.
     if verify:
         run(source, "go", "run", "./cmd/gen-errcodes", "-check")
-        run(source, "go", "run", "./cmd/gen-plugins", *select)
+        with tempfile.TemporaryDirectory() as trimmed:
+            run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", trimmed)
+            for name in ("profile.json", "openapi.json"):
+                if (Path(trimmed) / name).read_bytes() != (output / name).read_bytes():
+                    raise ValueError(f"{name} changed after source pruning")
     deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
     verify_packages(product, deps)
     (output / "packages.txt").write_text(deps)
@@ -106,6 +110,7 @@ def compile_product(source, output, profile, verify):
     if "web" in product["Plugins"]:
         web = source / "web"
         run(web, "npm", "ci", "--no-audit", "--no-fund")
+        run(web, "npm", "run", "gen:openapi", "--", "--spec", str(output / "openapi.json"))
         if verify:
             run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts",
                 "src/components/agent/AgentCapabilitiesPanel.test.ts", "src/components/conversation/AppPreviewPanel.test.ts")

@@ -24,7 +24,7 @@ cmd/grasp/services_gen.go linguist-generated=true
 internal/plugintest/registry_gen.go linguist-generated=true
 web/src/plugins/registry.generated.ts linguist-generated=true
 
-# Types generated from server/openapi/ (npm run gen:openapi), one file per module
+# Types generated from plugins/*/openapi/ (npm run gen:openapi), one file per module
 web/src/lib/api/generated/** linguist-generated=true
 
 # HTTP and launch characterization fixtures, compared byte for byte; a failing

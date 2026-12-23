@@ -7,7 +7,7 @@ order: 25
 keywords: [API, OpenAPI, projects, chats, message receipts, workspaces, handoff]
 ---
 
-These endpoints serve the signed-in Grasp client. Requests use the current account's login session and the `/api` prefix. Keep session cookies, sandbox tokens and credentials private. See the [server OpenAPI definitions](https://github.com/cocofhu/grasp/tree/main/server/openapi) for request and response formats.
+These endpoints serve the signed-in Grasp client. Requests use the current account's login session and the `/api` prefix. Keep session cookies, sandbox tokens and credentials private. See the [server OpenAPI definitions](https://github.com/cocofhu/grasp/tree/main/plugins/http/openapi) for request and response formats.
 
 ## Choose a workspace {#projects}
 

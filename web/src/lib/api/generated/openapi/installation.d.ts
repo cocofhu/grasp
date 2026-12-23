@@ -6,6 +6,25 @@
 import type { components } from './components';
 
 export interface paths {
+    "/installation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read installation settings and token totals */
+        get: operations["getInstallationDetails"];
+        /** Update the supplied installation settings */
+        put: operations["putInstallationDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the supplied installation settings */
+        patch: operations["patchInstallationDetails"];
+        trace?: never;
+    };
     "/settings": {
         parameters: {
             query?: never;
@@ -27,93 +46,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/installation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read installation settings and token totals */
-        get: operations["getInstallationDetails"];
-        /** Update the supplied installation settings */
-        put: operations["putInstallationDetails"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update the supplied installation settings */
-        patch: operations["patchInstallationDetails"];
-        trace?: never;
-    };
 }
 export interface operations {
-    getInstallationSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Effective settings in display order and the configured brand overrides. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstallationSettingsResponse"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-        };
-    };
-    putInstallationSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstallationSettingsPatch"];
-            };
-        };
-        responses: {
-            /** @description Effective settings and brand overrides after saving. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstallationSettingsResponse"];
-                };
-            };
-            /** @description Invalid JSON or unknown fields, an invalid value, or a settings write failure. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            /** @description A cross-origin request or a brand change by a user without administrator rights. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
     getInstallationDetails: {
         parameters: {
             query?: never;
@@ -227,6 +161,72 @@ export interface operations {
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["InstallationDetailsMissing"];
             500: components["responses"]["InstallationDetailsUnavailable"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    getInstallationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective settings in display order and the configured brand overrides. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationSettingsResponse"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    putInstallationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallationSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Effective settings and brand overrides after saving. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationSettingsResponse"];
+                };
+            };
+            /** @description Invalid JSON or unknown fields, an invalid value, or a settings write failure. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            /** @description A cross-origin request or a brand change by a user without administrator rights. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             503: components["responses"]["ArtifactServerHalting"];
         };
     };

@@ -6,6 +6,23 @@
 import type { components } from './components';
 
 export interface paths {
+    "/stats/platform-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read installation-wide execution counts and token totals */
+        get: operations["getPlatformStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats/token": {
         parameters: {
             query?: never;
@@ -61,25 +78,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/stats/platform-status": {
+}
+export interface operations {
+    getPlatformStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
+                /** @description Timezone fallback in minutes east of UTC. */
+                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Read installation-wide execution counts and token totals */
-        get: operations["getPlatformStatus"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+        requestBody?: never;
+        responses: {
+            /** @description As-of timestamp, timezone, execution counts, cumulative and current-day totals, and receipt completeness. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformStatusMetrics"];
+                };
+            };
+            /** @description Invalid UTC offset (utc_offset_invalid) or timezone (stats_timezone_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "utc_offset_invalid",
+                     *       "id": "Conversation.UTCOffsetInvalid",
+                     *       "kind": "InvalidArgument",
+                     *       "message": "invalid utcOffsetMinutes"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The dashboard is unavailable (dashboard_unavailable), or a storage query failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
     };
-}
-export interface operations {
     getGlobalTokenStats: {
         parameters: {
             query?: {
@@ -248,59 +301,6 @@ export interface operations {
             };
             500: components["responses"]["InstallationDetailsUnavailable"];
             503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
-    getPlatformStatus: {
-        parameters: {
-            query?: {
-                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
-                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
-                /** @description Timezone fallback in minutes east of UTC. */
-                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description As-of timestamp, timezone, execution counts, cumulative and current-day totals, and receipt completeness. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlatformStatusMetrics"];
-                };
-            };
-            /** @description Invalid UTC offset (utc_offset_invalid) or timezone (stats_timezone_invalid). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "code": "utc_offset_invalid",
-                     *       "id": "Conversation.UTCOffsetInvalid",
-                     *       "kind": "InvalidArgument",
-                     *       "message": "invalid utcOffsetMinutes"
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The dashboard is unavailable (dashboard_unavailable), or a storage query failed. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
         };
     };
 }

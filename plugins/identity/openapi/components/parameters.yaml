@@ -1,0 +1,93 @@
+AuditTime:
+  name: time
+  in: query
+  description: Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h.
+  schema:
+    type: string
+    default: 24h
+AuditFrom:
+  name: from
+  in: query
+  description: Inclusive start time that overrides the window start.
+  schema:
+    type: string
+    format: date-time
+AuditTo:
+  name: to
+  in: query
+  description: Inclusive end time.
+  schema:
+    type: string
+    format: date-time
+AuditSessionID:
+  name: sessionId
+  in: query
+  description: Match the associated session ID. In facets this scopes resource options.
+  schema:
+    type: string
+AuditActor:
+  name: actor
+  in: query
+  description: Match the exact actor username.
+  schema:
+    type: string
+AuditCallerKind:
+  name: callerKind
+  in: query
+  description: Match the exact attribution class.
+  schema:
+    type: string
+AuditAction:
+  name: action
+  in: query
+  description: Match an action exactly or match a namespace and its descendants.
+  schema:
+    type: string
+AuditResource:
+  name: resource
+  in: query
+  description: Match a resource type and ID or search resource fields and summary.
+  schema:
+    type: string
+AuditSearch:
+  name: search
+  in: query
+  description: Search summary, resource type, resource ID and action.
+  schema:
+    type: string
+AuditPageNumber:
+  name: page
+  in: query
+  description: Page number, starting at one. Export validates the value and returns every match up to its cap.
+  schema:
+    type: integer
+    default: 1
+    minimum: 1
+AuditPageSize:
+  name: pageSize
+  in: query
+  description: Maximum events on a list page. Export validates the value and returns every match up to its cap.
+  schema:
+    type: integer
+    default: 20
+    minimum: 1
+    maximum: 100
+IdentityFetchSite:
+  name: Sec-Fetch-Site
+  in: header
+  required: false
+  description: same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header
+    is checked when present.
+  schema: {type: string}
+IdentityOrigin:
+  name: Origin
+  in: header
+  required: false
+  description: When applicable, the HTTP(S) origin must match the request host and effective port.
+  schema: {type: string}
+IdentityForwardedProto:
+  name: X-Forwarded-Proto
+  in: header
+  required: false
+  description: The value https also marks newly set or expired session cookies Secure.
+  schema: {type: string}

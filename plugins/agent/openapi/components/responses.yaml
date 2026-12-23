@@ -1,0 +1,44 @@
+OnboardingFailure:
+  description: The error code identifies the request, access, configuration or provisioning failure.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+OnboardingDraining:
+  description: The service is unavailable or the server is draining.
+  content:
+    application/json:
+      schema:
+        allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            properties:
+              grace_remaining_seconds: {type: integer}
+AgentCatalogFailure:
+  description: The error code identifies the request, access or storage failure.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+AgentCatalogDraining:
+  description: The server is draining and cannot accept an Agent catalog write.
+  content:
+    application/json:
+      schema:
+        allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            required: [status, grace_remaining_seconds]
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}
+CredentialError:
+  description: Request could not be completed
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/Error'
+InstallationCredentialView:
+  description: The resulting credential metadata and masked value
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/InstallationCredentialView'

@@ -6,6 +6,34 @@
 import type { components } from './components';
 
 export interface paths {
+    "/": {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the application shell
+         * @description The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its framing marker, including on requests with conditional or range headers.
+         */
+        get: operations["getApplicationRootPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Read response headers for the application shell */
+        head: operations["headApplicationRootPage"];
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{filepath}": {
         parameters: {
             query?: never;
@@ -34,59 +62,6 @@ export interface paths {
         options?: never;
         /** Read headers for a built application asset */
         head: operations["headApplicationStaticAsset"];
-        patch?: never;
-        trace?: never;
-    };
-    "/fonts/{filepath}": {
-        parameters: {
-            query?: never;
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path: {
-                /** @description Asset path relative to the mount, including nested path segments. */
-                filepath: string;
-            };
-            cookie?: never;
-        };
-        /** Read a self-hosted application font */
-        get: operations["getApplicationStaticFont"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        /** Read headers for a self-hosted application font */
-        head: operations["headApplicationStaticFont"];
-        patch?: never;
-        trace?: never;
-    };
-    "/favicon.ico": {
-        parameters: {
-            query?: never;
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the application favicon */
-        get: operations["getApplicationFavicon"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        /** Read headers for the application favicon */
-        head: operations["headApplicationFavicon"];
         patch?: never;
         trace?: never;
     };
@@ -122,7 +97,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/": {
+    "/favicon.ico": {
         parameters: {
             query?: never;
             header?: {
@@ -136,22 +111,264 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Read the application shell
-         * @description The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its framing marker, including on requests with conditional or range headers.
-         */
-        get: operations["getApplicationRootPage"];
+        /** Read the application favicon */
+        get: operations["getApplicationFavicon"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        /** Read response headers for the application shell */
-        head: operations["headApplicationRootPage"];
+        /** Read headers for the application favicon */
+        head: operations["headApplicationFavicon"];
+        patch?: never;
+        trace?: never;
+    };
+    "/fonts/{filepath}": {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path: {
+                /** @description Asset path relative to the mount, including nested path segments. */
+                filepath: string;
+            };
+            cookie?: never;
+        };
+        /** Read a self-hosted application font */
+        get: operations["getApplicationStaticFont"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Read headers for a self-hosted application font */
+        head: operations["headApplicationStaticFont"];
         patch?: never;
         trace?: never;
     };
 }
 export interface operations {
+    getApplicationRootPage: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application shell. */
+            200: {
+                headers: {
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Selected HTML byte range or multipart byte ranges from the file. */
+            206: {
+                headers: {
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description Range selected in a single-range response. */
+                    "Content-Range"?: string;
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "multipart/byteranges": string;
+                    "text/html": string;
+                };
+            };
+            /** @description The file met an HTTP cache precondition. The body is empty. */
+            304: {
+                headers: {
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built application HTML file could not be found. */
+            404: {
+                headers: {
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A file precondition failed. The body is empty. */
+            412: {
+                headers: {
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range is invalid or unsatisfiable. */
+            416: {
+                headers: {
+                    /** @description File size when the requested range does not overlap the file. */
+                    "Content-Range"?: string;
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    headApplicationRootPage: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Headers for the application shell. */
+            200: {
+                headers: {
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Headers for a single or multipart byte range. */
+            206: {
+                headers: {
+                    /** @description Set for a response backed by the file. */
+                    "Accept-Ranges"?: "bytes";
+                    "Content-Length"?: number;
+                    /** @description Range selected in a single-range response. */
+                    "Content-Range"?: string;
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file met an HTTP cache precondition. The body is empty. */
+            304: {
+                headers: {
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The built application HTML file could not be found. */
+            404: {
+                headers: {
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A file precondition failed. The body is empty. */
+            412: {
+                headers: {
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    /** @description Build file modification time in the file-backed response. */
+                    "Last-Modified"?: string;
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range is invalid or unsatisfiable. */
+            416: {
+                headers: {
+                    /** @description File size when the requested range does not overlap the file. */
+                    "Content-Range"?: string;
+                    /** @description Frame ancestor policy from installation settings. */
+                    "Content-Security-Policy"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Set when the default frame policy denies framing. */
+                    "X-Frame-Options"?: "DENY";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getApplicationStaticAsset: {
         parameters: {
             query?: never;
@@ -174,13 +391,13 @@ export interface operations {
             /** @description Bytes of the requested file. The media type is selected from the file extension or the file content. */
             200: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Accept-Ranges"?: "bytes";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     "Content-Length"?: number;
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
                     [name: string]: unknown;
                 };
                 content: {
@@ -190,15 +407,15 @@ export interface operations {
             /** @description The selected range of bytes, or multipart bytes with each part's own range. */
             206: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
                     "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
                     /** @description Byte range of a single-range response. */
                     "Content-Range"?: string;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -209,9 +426,9 @@ export interface operations {
             /** @description Redirect to the canonical directory path with the trailing slash. */
             301: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     /** @description Relative URL of the canonical directory. */
                     Location?: string;
                     [name: string]: unknown;
@@ -221,9 +438,9 @@ export interface operations {
             /** @description The file meets the cache precondition. The body is empty. */
             304: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
@@ -233,25 +450,25 @@ export interface operations {
             /** @description The file is missing or the directory has no index. */
             404: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
-                    "Content-Length"?: number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": string;
                     "text/html": string;
+                    "text/plain": string;
                 };
             };
             /** @description A file precondition failed. The body is empty. */
             412: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
@@ -261,9 +478,9 @@ export interface operations {
             /** @description The byte range is invalid or does not overlap the file. */
             416: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     "Content-Length"?: number;
                     /** @description File length when the requested range does not overlap it. */
                     "Content-Range"?: string;
@@ -298,13 +515,13 @@ export interface operations {
             /** @description Headers for the full file. */
             200: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Accept-Ranges"?: "bytes";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     "Content-Length"?: number;
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -312,15 +529,15 @@ export interface operations {
             /** @description Headers for a single or multipart byte range. */
             206: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
                     "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
                     /** @description Byte range of a single-range response. */
                     "Content-Range"?: string;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -328,9 +545,9 @@ export interface operations {
             /** @description Redirect to the canonical directory path with the trailing slash. */
             301: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     /** @description Relative URL of the canonical directory. */
                     Location?: string;
                     [name: string]: unknown;
@@ -340,9 +557,9 @@ export interface operations {
             /** @description The file meets the cache precondition. The body is empty. */
             304: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
@@ -352,12 +569,12 @@ export interface operations {
             /** @description The file is missing or the directory has no index. */
             404: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
-                    "Content-Length"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -365,9 +582,9 @@ export interface operations {
             /** @description A file precondition failed. The body is empty. */
             412: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
                     /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
@@ -377,454 +594,9 @@ export interface operations {
             /** @description The byte range is invalid or does not overlap the file. */
             416: {
                 headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
                     "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File length when the requested range does not overlap it. */
-                    "Content-Range"?: string;
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    getApplicationStaticFont: {
-        parameters: {
-            query?: never;
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path: {
-                /** @description Asset path relative to the mount, including nested path segments. */
-                filepath: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Bytes of the requested file. The media type is selected from the file extension or the file content. */
-            200: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
                     "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string;
-                };
-            };
-            /** @description The selected range of bytes, or multipart bytes with each part's own range. */
-            206: {
-                headers: {
                     "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    /** @description Byte range of a single-range response. */
-                    "Content-Range"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string;
-                    "multipart/byteranges": string;
-                };
-            };
-            /** @description Redirect to the canonical directory path with the trailing slash. */
-            301: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description Relative URL of the canonical directory. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The file meets the cache precondition. The body is empty. */
-            304: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The file is missing or the directory has no index. */
-            404: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Content-Length"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                    "text/html": string;
-                };
-            };
-            /** @description A file precondition failed. The body is empty. */
-            412: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The byte range is invalid or does not overlap the file. */
-            416: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File length when the requested range does not overlap it. */
-                    "Content-Range"?: string;
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-        };
-    };
-    headApplicationStaticFont: {
-        parameters: {
-            query?: never;
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path: {
-                /** @description Asset path relative to the mount, including nested path segments. */
-                filepath: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Headers for the full file. */
-            200: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Headers for a single or multipart byte range. */
-            206: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    /** @description Byte range of a single-range response. */
-                    "Content-Range"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Redirect to the canonical directory path with the trailing slash. */
-            301: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description Relative URL of the canonical directory. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The file meets the cache precondition. The body is empty. */
-            304: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The file is missing or the directory has no index. */
-            404: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Content-Length"?: number;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A file precondition failed. The body is empty. */
-            412: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The byte range is invalid or does not overlap the file. */
-            416: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File length when the requested range does not overlap it. */
-                    "Content-Range"?: string;
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    getApplicationFavicon: {
-        parameters: {
-            query?: never;
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Bytes of the application icon. */
-            200: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/vnd.microsoft.icon": string;
-                    "image/x-icon": string;
-                };
-            };
-            /** @description The selected icon range or multipart byte ranges. */
-            206: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    /** @description Byte range of a single-range response. */
-                    "Content-Range"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/vnd.microsoft.icon": string;
-                    "image/x-icon": string;
-                    "multipart/byteranges": string;
-                };
-            };
-            /** @description The file meets the cache precondition. The body is empty. */
-            304: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The built favicon file is missing. */
-            404: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description A file precondition failed. The body is empty. */
-            412: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The byte range is invalid or does not overlap the file. */
-            416: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File length when the requested range does not overlap it. */
-                    "Content-Range"?: string;
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-        };
-    };
-    headApplicationFavicon: {
-        parameters: {
-            query?: never;
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Headers for the full icon. */
-            200: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Headers for a single or multipart byte range. */
-            206: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges"?: "bytes";
-                    /** @description Byte range of a single-range response. */
-                    "Content-Range"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The file meets the cache precondition. The body is empty. */
-            304: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The built favicon file is missing. */
-            404: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    "Content-Length"?: number;
-                    "X-Content-Type-Options"?: "nosniff";
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A file precondition failed. The body is empty. */
-            412: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
-                    /** @description File modification time in HTTP-date format. */
-                    "Last-Modified"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The byte range is invalid or does not overlap the file. */
-            416: {
-                headers: {
-                    "Access-Control-Allow-Origin"?: "*";
-                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
-                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
                     "Content-Length"?: number;
                     /** @description File length when the requested range does not overlap it. */
                     "Content-Range"?: string;
@@ -855,11 +627,11 @@ export interface operations {
             /** @description Bytes of the current attachment. */
             200: {
                 headers: {
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
                     /** @description Inline filename, when the attachment has a name. */
                     "Content-Disposition"?: string;
                     "Content-Length"?: number;
-                    /** @description Set by seekable storage. */
-                    "Accept-Ranges"?: "bytes";
                     "Content-Security-Policy"?: "sandbox; default-src 'none'";
                     "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
@@ -871,15 +643,15 @@ export interface operations {
             /** @description One byte range, or a multipart body whose parts carry their own Content-Range. */
             206: {
                 headers: {
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
                     /** @description Inline filename, when the attachment has a name. */
                     "Content-Disposition"?: string;
                     "Content-Length"?: number;
-                    /** @description Set by seekable storage. */
-                    "Accept-Ranges"?: "bytes";
-                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
-                    "X-Content-Type-Options"?: "nosniff";
                     /** @description Range of the body for a single-range response. */
                     "Content-Range"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content: {
@@ -934,10 +706,10 @@ export interface operations {
                 headers: {
                     /** @description Inline filename, when the attachment has a name. */
                     "Content-Disposition"?: string;
-                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
-                    "X-Content-Type-Options"?: "nosniff";
                     /** @description Representation length when the requested bytes do not overlap it. */
                     "Content-Range"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content: {
@@ -986,11 +758,11 @@ export interface operations {
             /** @description Headers for the full attachment. */
             200: {
                 headers: {
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
                     /** @description Inline filename, when the attachment has a name. */
                     "Content-Disposition"?: string;
                     "Content-Length"?: number;
-                    /** @description Set by seekable storage. */
-                    "Accept-Ranges"?: "bytes";
                     "Content-Security-Policy"?: "sandbox; default-src 'none'";
                     "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
@@ -1000,15 +772,15 @@ export interface operations {
             /** @description Headers for a single or multipart byte range. */
             206: {
                 headers: {
+                    /** @description Set by seekable storage. */
+                    "Accept-Ranges"?: "bytes";
                     /** @description Inline filename, when the attachment has a name. */
                     "Content-Disposition"?: string;
                     "Content-Length"?: number;
-                    /** @description Set by seekable storage. */
-                    "Accept-Ranges"?: "bytes";
-                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
-                    "X-Content-Type-Options"?: "nosniff";
                     /** @description Range of the body for a single-range response. */
                     "Content-Range"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1068,10 +840,10 @@ export interface operations {
                 headers: {
                     /** @description Inline filename, when the attachment has a name. */
                     "Content-Disposition"?: string;
-                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
-                    "X-Content-Type-Options"?: "nosniff";
                     /** @description Representation length when the requested bytes do not overlap it. */
                     "Content-Range"?: string;
+                    "Content-Security-Policy"?: "sandbox; default-src 'none'";
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1094,7 +866,7 @@ export interface operations {
             };
         };
     };
-    getApplicationRootPage: {
+    getApplicationFavicon: {
         parameters: {
             query?: never;
             header?: {
@@ -1110,65 +882,62 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Application shell. */
+            /** @description Bytes of the application icon. */
             200: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
-                    "Last-Modified"?: string;
-                    "Content-Length"?: number;
-                    /** @description Set for a response backed by the file. */
                     "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "image/vnd.microsoft.icon": string;
+                    "image/x-icon": string;
                 };
             };
-            /** @description Selected HTML byte range or multipart byte ranges from the file. */
+            /** @description The selected icon range or multipart byte ranges. */
             206: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
-                    "Last-Modified"?: string;
-                    "Content-Length"?: number;
-                    /** @description Set for a response backed by the file. */
                     "Accept-Ranges"?: "bytes";
-                    /** @description Range selected in a single-range response. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description Byte range of a single-range response. */
                     "Content-Range"?: string;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/html": string;
+                    "image/vnd.microsoft.icon": string;
+                    "image/x-icon": string;
                     "multipart/byteranges": string;
                 };
             };
-            /** @description The file met an HTTP cache precondition. The body is empty. */
+            /** @description The file meets the cache precondition. The body is empty. */
             304: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The built application HTML file could not be found. */
+            /** @description The built favicon file is missing. */
             404: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
                     "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
@@ -1179,26 +948,25 @@ export interface operations {
             /** @description A file precondition failed. The body is empty. */
             412: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The requested byte range is invalid or unsatisfiable. */
+            /** @description The byte range is invalid or does not overlap the file. */
             416: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    "X-Content-Type-Options"?: "nosniff";
-                    /** @description File size when the requested range does not overlap the file. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File length when the requested range does not overlap it. */
                     "Content-Range"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1207,7 +975,7 @@ export interface operations {
             };
         };
     };
-    headApplicationRootPage: {
+    headApplicationFavicon: {
         parameters: {
             query?: never;
             header?: {
@@ -1223,18 +991,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Headers for the application shell. */
+            /** @description Headers for the full icon. */
             200: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
-                    "Last-Modified"?: string;
-                    "Content-Length"?: number;
-                    /** @description Set for a response backed by the file. */
                     "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1242,41 +1008,38 @@ export interface operations {
             /** @description Headers for a single or multipart byte range. */
             206: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
-                    "Last-Modified"?: string;
-                    "Content-Length"?: number;
-                    /** @description Set for a response backed by the file. */
                     "Accept-Ranges"?: "bytes";
-                    /** @description Range selected in a single-range response. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description Byte range of a single-range response. */
                     "Content-Range"?: string;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The file met an HTTP cache precondition. The body is empty. */
+            /** @description The file meets the cache precondition. The body is empty. */
             304: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The built application HTML file could not be found. */
+            /** @description The built favicon file is missing. */
             404: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
                     "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
@@ -1285,26 +1048,263 @@ export interface operations {
             /** @description A file precondition failed. The body is empty. */
             412: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    /** @description Build file modification time in the file-backed response. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
                     "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The requested byte range is invalid or unsatisfiable. */
+            /** @description The byte range is invalid or does not overlap the file. */
             416: {
                 headers: {
-                    /** @description Frame ancestor policy from installation settings. */
-                    "Content-Security-Policy"?: string;
-                    /** @description Set when the default frame policy denies framing. */
-                    "X-Frame-Options"?: "DENY";
-                    "X-Content-Type-Options"?: "nosniff";
-                    /** @description File size when the requested range does not overlap the file. */
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File length when the requested range does not overlap it. */
                     "Content-Range"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getApplicationStaticFont: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path: {
+                /** @description Asset path relative to the mount, including nested path segments. */
+                filepath: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bytes of the requested file. The media type is selected from the file extension or the file content. */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description The selected range of bytes, or multipart bytes with each part's own range. */
+            206: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description Byte range of a single-range response. */
+                    "Content-Range"?: string;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                    "multipart/byteranges": string;
+                };
+            };
+            /** @description Redirect to the canonical directory path with the trailing slash. */
+            301: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description Relative URL of the canonical directory. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file meets the cache precondition. The body is empty. */
+            304: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is missing or the directory has no index. */
+            404: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "text/plain": string;
+                };
+            };
+            /** @description A file precondition failed. The body is empty. */
+            412: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The byte range is invalid or does not overlap the file. */
+            416: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File length when the requested range does not overlap it. */
+                    "Content-Range"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    headApplicationStaticFont: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
+            path: {
+                /** @description Asset path relative to the mount, including nested path segments. */
+                filepath: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Headers for the full file. */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Headers for a single or multipart byte range. */
+            206: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description Byte range of a single-range response. */
+                    "Content-Range"?: string;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Redirect to the canonical directory path with the trailing slash. */
+            301: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description Relative URL of the canonical directory. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file meets the cache precondition. The body is empty. */
+            304: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is missing or the directory has no index. */
+            404: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A file precondition failed. The body is empty. */
+            412: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    /** @description File modification time in HTTP-date format. */
+                    "Last-Modified"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The byte range is invalid or does not overlap the file. */
+            416: {
+                headers: {
+                    "Access-Control-Allow-Headers"?: "Content-Type, Authorization";
+                    "Access-Control-Allow-Methods"?: "GET,POST,PUT,DELETE,OPTIONS";
+                    "Access-Control-Allow-Origin"?: "*";
+                    "Content-Length"?: number;
+                    /** @description File length when the requested range does not overlap it. */
+                    "Content-Range"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
                     [name: string]: unknown;
                 };
                 content?: never;

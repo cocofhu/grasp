@@ -30,7 +30,7 @@ None.
 
 - Conversation stores the session and messages that contain references. Reading a bound reference starts by checking the receiving context, then calls the selected source. Artifact provides the original record, version, and file readers. Conversation references read `conversationapi.ReferenceIndex` for candidates, targets, and pinned anchors, and `conversationapi.ReferenceReader` for summaries and reads; see [`parts/conversation/actions.go`](parts/conversation/actions.go).
 - GitHub issues, pull requests, and discussions use the same REST and GraphQL clients and credential selection, provided through the `hostingapi.GitHubReferenceAccess` input and implemented in [`parts/github/actions.go`](parts/github/actions.go). When reading a code-hosting reference, the plugin returns the existing instructions so the Agent reads the corresponding repository with its authorization.
-- Search returns `chatref.SearchResult`. The specification and frontend types come from `server/openapi/paths/reference.yaml`. The picker renders labels from its frontend source registry.
+- Search returns `chatref.SearchResult`. The specification and frontend types come from `plugins/reference/openapi/paths/reference.yaml`. The picker renders labels from its frontend source registry.
 
 ## In-process state
 

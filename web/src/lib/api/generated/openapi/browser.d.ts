@@ -6,26 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/sandbox-vnc/{sandboxId}/ws": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Open a WebSocket for sandbox desktop video and control
-         * @description Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
-         */
-        get: operations["connectSandboxVNC"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/sandbox-audio/{sandboxId}/ws": {
         parameters: {
             query?: never;
@@ -46,8 +26,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandbox-vnc/{sandboxId}/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a WebSocket for sandbox desktop video and control
+         * @description Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
+         */
+        get: operations["connectSandboxVNC"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface operations {
+    connectSandboxAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandboxId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The desktop WebSocket was negotiated. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SandboxTransportTextFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxTransportTextFailure"];
+            410: components["responses"]["SandboxTransportTextFailure"];
+            502: components["responses"]["SandboxTransportTextFailure"];
+            503: components["responses"]["SandboxTransportTextFailure"];
+        };
+    };
     connectSandboxVNC: {
         parameters: {
             query?: never;
@@ -71,33 +98,6 @@ export interface operations {
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["SandboxTransportTextFailure"];
             409: components["responses"]["SandboxTransportTextFailure"];
-            410: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxTransportTextFailure"];
-            503: components["responses"]["SandboxTransportTextFailure"];
-        };
-    };
-    connectSandboxAudio: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sandboxId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The desktop WebSocket was negotiated. */
-            101: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
             410: components["responses"]["SandboxTransportTextFailure"];
             502: components["responses"]["SandboxTransportTextFailure"];
             503: components["responses"]["SandboxTransportTextFailure"];

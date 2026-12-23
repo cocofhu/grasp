@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a single-agent ZIP */
+        post: operations["importAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{name}": {
         parameters: {
             query?: never;
@@ -40,6 +57,23 @@ export interface paths {
         post?: never;
         /** Delete an Agent and its workspace */
         delete: operations["deleteAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{name}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export one Agent as a ZIP */
+        get: operations["exportAgent"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -123,41 +157,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp-presets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the built-in MCP presets */
-        get: operations["listMCPPresets"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/installation/shared-agent-config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the shared Agent defaults for the installation */
-        get: operations["getSharedAgent"];
-        /** Replace the shared Agent defaults for the installation */
-        put: operations["putSharedAgent"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/installation/agents/export": {
         parameters: {
             query?: never;
@@ -202,16 +201,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agents/{name}/export": {
+    "/installation/shared-agent-config": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Export one Agent as a ZIP */
-        get: operations["exportAgent"];
-        put?: never;
+        /** Read the shared Agent defaults for the installation */
+        get: operations["getSharedAgent"];
+        /** Replace the shared Agent defaults for the installation */
+        put: operations["putSharedAgent"];
         post?: never;
         delete?: never;
         options?: never;
@@ -219,17 +219,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agents/import": {
+    "/mcp-presets": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List the built-in MCP presets */
+        get: operations["listMCPPresets"];
         put?: never;
-        /** Import a single-agent ZIP */
-        post: operations["importAgent"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -288,6 +288,57 @@ export interface operations {
             409: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
             503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    importAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    mode?: "create" | "overwrite";
+                    targetName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid ZIP, name, or agent.json without a valid acpBackend */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The ZIP exceeds the upload, extraction, metadata, or entry budget (agent_zip_budget_exceeded). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getAgent: {
@@ -376,6 +427,42 @@ export interface operations {
             503: components["responses"]["AgentCatalogDraining"];
         };
     };
+    exportAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     renameAgent: {
         parameters: {
             query?: never;
@@ -458,8 +545,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        sha: string;
                         diff: string;
+                        sha: string;
                     };
                 };
             };
@@ -494,10 +581,10 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        agent: components["schemas"]["AgentCatalogAgent"];
+                        sha: string;
                         /** @enum {string} */
                         status: "restored";
-                        sha: string;
-                        agent: components["schemas"]["AgentCatalogAgent"];
                     };
                 };
             };
@@ -505,82 +592,6 @@ export interface operations {
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
             404: components["responses"]["AgentCatalogFailure"];
-            500: components["responses"]["AgentCatalogFailure"];
-            503: components["responses"]["AgentCatalogDraining"];
-        };
-    };
-    listMCPPresets: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description MCP presets with their desktop requirements. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        presets: components["schemas"]["AgentCatalogMCPPreset"][];
-                    };
-                };
-            };
-            401: components["responses"]["AgentCatalogFailure"];
-            403: components["responses"]["AgentCatalogFailure"];
-        };
-    };
-    getSharedAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Shared defaults, including empty defaults before the first save. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
-                };
-            };
-            401: components["responses"]["AgentCatalogFailure"];
-            403: components["responses"]["AgentCatalogFailure"];
-            404: components["responses"]["AgentCatalogFailure"];
-        };
-    };
-    putSharedAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentCatalogSharedInput"];
-            };
-        };
-        responses: {
-            /** @description The saved shared defaults. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
-                };
-            };
-            400: components["responses"]["AgentCatalogFailure"];
-            401: components["responses"]["AgentCatalogFailure"];
-            403: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
             503: components["responses"]["AgentCatalogDraining"];
         };
@@ -668,43 +679,30 @@ export interface operations {
             };
         };
     };
-    exportAgent: {
+    getSharedAgent: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                name: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description ZIP attachment */
+            /** @description Shared defaults, including empty defaults before the first save. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/zip": string;
+                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
                 };
             };
-            /** @description Unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Agent not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            404: components["responses"]["AgentCatalogFailure"];
         };
     };
-    importAgent: {
+    putSharedAgent: {
         parameters: {
             query?: never;
             header?: never;
@@ -713,46 +711,48 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                    targetName: string;
-                    /** @enum {string} */
-                    mode?: "create" | "overwrite";
-                };
+                "application/json": components["schemas"]["AgentCatalogSharedInput"];
             };
         };
         responses: {
-            /** @description Imported agent */
+            /** @description The saved shared defaults. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Invalid ZIP, name, or agent.json without a valid acpBackend */
-            400: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
                 };
-                content?: never;
             };
-            /** @description Unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The ZIP exceeds the upload, extraction, metadata, or entry budget (agent_zip_budget_exceeded). */
-            413: {
+            400: components["responses"]["AgentCatalogFailure"];
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
+            500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogDraining"];
+        };
+    };
+    listMCPPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MCP presets with their desktop requirements. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": {
+                        presets: components["schemas"]["AgentCatalogMCPPreset"][];
+                    };
                 };
             };
+            401: components["responses"]["AgentCatalogFailure"];
+            403: components["responses"]["AgentCatalogFailure"];
         };
     };
 }

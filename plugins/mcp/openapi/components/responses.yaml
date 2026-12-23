@@ -1,0 +1,17 @@
+McpSessionUnauthorized:
+  description: Missing, invalid or out-of-scope session credential. The optional MCP host returns an application error when unavailable.
+  content:
+    text/plain:
+      schema: {type: string}
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+McpSessionInvalidOrigin:
+  description: The supplied Origin is invalid for this endpoint.
+  content:
+    text/plain:
+      schema: {type: string}
+McpSessionSessionNotFound:
+  description: The requested session could not be found.
+  content:
+    text/plain:
+      schema: {type: string}

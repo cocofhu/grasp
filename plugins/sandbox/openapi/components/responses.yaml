@@ -1,0 +1,24 @@
+SandboxProxyLogin:
+  description: A browser without a session is directed to sign in. The upstream may also redirect.
+  headers:
+    Location:
+      schema: {type: string}
+SandboxProxyUnavailable:
+  description: A local proxy failure returns the browser error page.
+  content:
+    text/html:
+      schema: {type: string}
+SandboxProxyPreflight:
+  description: The platform answered the preflight without contacting the sandbox.
+  headers:
+    Access-Control-Allow-Origin:
+      schema: {type: string}
+    Access-Control-Allow-Methods:
+      schema: {type: string}
+    Access-Control-Allow-Headers:
+      schema: {type: string}
+SandboxReadFailure:
+  description: Coded error for a sandbox read request.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}

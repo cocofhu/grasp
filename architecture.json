@@ -148,6 +148,7 @@
     "cmd/gen-codingtools": "root",
     "cmd/gen-configdoc": "root",
     "cmd/gen-errcodes": "root",
+    "cmd/gen-openapi": "root",
     "cmd/gen-plugins": "root",
     "internal/plugintest": "testkit"
   }

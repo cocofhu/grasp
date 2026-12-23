@@ -1,0 +1,119 @@
+ProjectFailure:
+  description: Request refused. A missing or unauthorized project or workspace is reported identically.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+ConversationQueueEmbedUnauthorized:
+  description: The drawer credential is absent or outside the currently owned Conversation sandbox scope.
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/ConversationQueueEmbedInvalid'}
+SandboxTransportTextFailure:
+  description: Sandbox transport or request could not be established.
+  content:
+    text/plain:
+      schema: {type: string}
+IdentitySessionUnauthorized:
+  description: The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can
+    clear cookie copies.
+  headers: {Set-Cookie: {$ref: '#/components/headers/IdentityClearSessionCookies'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+ShareEmbedPage:
+  description: Embed shell, with an HTML source text fallback when the compiled web distribution is absent.
+  headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'},
+    X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
+  content:
+    text/html:
+      schema: {type: string}
+    text/plain:
+      schema: {type: string}
+InstallationDetailsUnavailable:
+  description: Installation unavailable (installation_unavailable), or a storage error.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+ArtifactUnauthorized:
+  description: Missing, invalid or out-of-scope session credential
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example: { code: authentication_required, id: Kernel.Unauthorized, kind: Unauthorized, message: unauthorized}
+ArtifactCrossOrigin:
+  description: Cross-origin login session request rejected (cross_origin_session_request)
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+ArtifactRequestFailed:
+  description: Operation failed (request_failed)
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+ArtifactServerHalting:
+  description: The server is shutting down and accepts no new writes (server_halting)
+  content:
+    application/json:
+      schema:
+        allOf:
+          - $ref: '#/components/schemas/Error'
+          - type: object
+            properties:
+              status: { type: string }
+              grace_remaining_seconds: { type: integer }
+ArtifactFileNotFound:
+  description: File or requested revision was not found after resolving the artifact
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example: { code: artifact_record_not_found, id: Conversation.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
+ArtifactFileUnavailable:
+  description: The requested bytes could not be opened (artifact_file_unavailable)
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example: { code: artifact_file_unavailable, id: Http.ArtifactFileUnavailable, kind: Unavailable, message: The artifact file is unavailable}
+ArtifactNotModified:
+  description: Cached representation is current
+  headers:
+    ETag: { $ref: '#/components/headers/V1ArtifactETag' }
+    Last-Modified: { $ref: '#/components/headers/V1ArtifactLastModified' }
+    Cache-Control: { $ref: '#/components/headers/V1ArtifactCacheControl' }
+ArtifactInvalidRange:
+  description: Requested byte range is invalid or unsatisfiable
+  headers:
+    Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+  content:
+    text/plain:
+      schema: { type: string }
+ArtifactDownloadBytes:
+  description: Complete attachment using the stored type when valid, with application/octet-stream as the usual fallback
+  headers: &artifactFileHeaders
+    Content-Disposition:
+      description: Inline or attachment disposition with the artifact filename, as determined by the route and media type
+      schema: { type: string }
+    Content-Length: { $ref: '#/components/headers/ArtifactFileLength' }
+    ETag: { $ref: '#/components/headers/V1ArtifactETag' }
+    Last-Modified: { $ref: '#/components/headers/V1ArtifactLastModified' }
+    Accept-Ranges: { $ref: '#/components/headers/V1ArtifactAcceptRanges' }
+    Cache-Control: { $ref: '#/components/headers/V1ArtifactCacheControl' }
+    Content-Security-Policy:
+      description: The raw PDF viewer policy or the sandbox policy for other file responses
+      schema: { type: string }
+    X-Content-Type-Options: { $ref: '#/components/headers/V1ArtifactContentTypeOptions' }
+  content:
+    application/octet-stream:
+      schema: { type: string, format: binary }
+    '*/*':
+      schema: { type: string, format: binary }
+ArtifactDownloadRange:
+  description: Requested byte range or multipart byte ranges
+  headers:
+    <<: *artifactFileHeaders
+    Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+  content:
+    '*/*':
+      schema: { type: string, format: binary }
+    multipart/byteranges:
+      schema: { type: string, format: binary }

@@ -1,0 +1,28 @@
+ConversationChatStreamID:
+  name: streamId
+  in: query
+  schema: {type: string}
+  description: Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn.
+ConversationChatAfter:
+  name: after
+  in: query
+  schema: {type: integer}
+  description: Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available.
+ConversationQueueSessionID:
+  name: id
+  in: path
+  required: true
+  description: The owned Conversation.
+  schema: {type: string}
+ConversationQueueEmbedSessionID:
+  name: sessionId
+  in: path
+  required: true
+  description: Session bound to the drawer.
+  schema: {type: string}
+ConversationQueueTurnID:
+  name: turnId
+  in: path
+  required: true
+  description: The original queued turn identifier.
+  schema: {type: string}

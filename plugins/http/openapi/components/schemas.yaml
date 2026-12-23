@@ -1,0 +1,74 @@
+RootReadinessReady:
+  type: object
+  required: [status, ready, vnc_preview]
+  properties:
+    status: {type: string, enum: [ok]}
+    ready: {type: boolean, enum: [true]}
+    vnc_preview: {type: boolean}
+    commit:
+      type: string
+      description: The abbreviated build commit when available.
+RootReadinessUnavailable:
+  oneOf:
+    - type: object
+      required: [status, ready, message]
+      properties:
+        status: {type: string, enum: [db_error]}
+        ready: {type: boolean, enum: [false]}
+        message: {type: string}
+    - type: object
+      required: [status, ready, message, grace_remaining_seconds]
+      properties:
+        status: {type: string, enum: [shutting_down]}
+        ready: {type: boolean, enum: [false]}
+        message: {type: string}
+        grace_remaining_seconds: {type: integer, minimum: 0}
+RootLiveness:
+  type: object
+  required: [status]
+  properties:
+    status: {type: string, enum: [alive]}
+RootInstallationMaintenanceStatus:
+  type: object
+  nullable: true
+  description: The assembled server supplies the listed fields. The handler preserves additional fields and null values returned by the registered callback.
+  additionalProperties: true
+  properties:
+    draining: {type: boolean}
+    conversationTurns: {type: integer, minimum: 0}
+    safeToStop: {type: boolean}
+RootInstallationMaintenanceConflict:
+  allOf:
+    - $ref: '#/components/schemas/Error'
+    - type: object
+      required: [status]
+      properties:
+        status: {$ref: '#/components/schemas/RootInstallationMaintenanceStatus'}
+Error:
+  type: object
+  required: [code, message]
+  properties:
+    code: {type: string, description: Stable error code or a forwarded upstream code.}
+    id: {type: string, description: Owner-qualified identifier for registered codes.}
+    kind: {type: string, description: General error category for registered codes.}
+    message: {type: string}
+    params: {type: object, additionalProperties: true}
+PaginatedResponseBase:
+  type: object
+  description: |
+    Shared pagination envelope used by GET /api/artifacts and
+    GET /api/installation/audit (see pagination.go).
+  properties:
+    total:
+      type: integer
+      description: Total matching rows before paging
+    page:
+      type: integer
+      description: Current 1-based page
+    pageSize:
+      type: integer
+      description: Requested page size (default 20, max 100)
+    hasMore:
+      type: boolean
+      description: True when `page × pageSize < total`
+  required: [total, page, pageSize, hasMore]

@@ -215,7 +215,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 
 - 新增引用来源时，在 `plugins/reference/parts/<名称>` 导出 `Install`，在 `plugins/reference/web/parts/<名称>.ts` 导出 `sources`。把名称加入插件声明和目标 Profile。共享搜索通道需要约定唯一的搜索实现。细节见[来源契约](../../plugins/reference/api/SEAM.md)。
 - 新增文案或 API 错误码时，更新插件自己的 `messages/`、`errors.yaml` 和 `locales/`。参见[错误分层与国际化](agent-i18n.md)。运行 `go run ./cmd/gen-errcodes` 后，核对插件 `api/errcodes`、根包导入和 Web 清单。
-- 新增 HTTP 接口时，由插件的 `routes.Mount` 选择经过鉴权的分组。通过窄接口获取授权主体和作用域，服务层再次检查会话或项目所有者。声明方法和路径，补齐 `server/openapi` 和归属清单。生成的 `plugins/http/router/mounts_gen.go` 只导入被选择的路由。
+- 新增 HTTP 接口时，由插件的 `routes.Mount` 选择经过鉴权的分组。通过窄接口获取授权主体和作用域，服务层再次检查会话或项目所有者。声明方法和路径，补齐 `plugins/<name>/openapi/paths/<module>.yaml` 和归属清单。生成的 `plugins/http/router/mounts_gen.go` 只导入被选择的路由。
 - 新增 MCP 工具时，在 `tools.Bind` 返回声明和实现。工具绑定、授权候选和前端分组分别生成在 `plugins/mcp/host`、`plugins/agent/api/grants` 与 `web/src/plugins`。覆盖列表和直接调用两个入口，特别检查无权限与会话成员撤销。创建工作区与交接须显式授权。
 - 新增数据表时，更新所属插件的 `schema.Tables`、模块清单、三种数据库的结构快照及 `cmd/grasp/serverschema` 测试。在同一个事务中传递 `database.WithTx` 上下文。新建第二个数据库池会破坏租户和事务边界。
 
@@ -234,7 +234,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 | `ConversationWidgetContext` | 宿主通过 `surface` 指定会话界面，通过 `workspace.target` 传入会话 ID 和可选的轮次 ID |
 | `featureHttp.request` | 带核心凭据与错误处理的 API 请求 |
 | `renderMarkdown`、`codeHighlighter` | 核心的 Markdown 渲染和代码高亮，插件共用同一份依赖 |
-| `ApiSchemas` | `server/openapi/components.yaml` 生成的数据结构类型 |
+| `ApiSchemas` | 各插件 `openapi/components/` 汇总生成的结构类型，发布构建使用入选产品的契约 |
 
 引用组件的宿主在 `web/src/components/conversation/`，交互实现在 `plugins/reference/web/`。宿主通过插件注册表选择组件。
 

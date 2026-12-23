@@ -1,0 +1,269 @@
+RepositoryInput:
+  type: object
+  additionalProperties: false
+  required: [name, repoUrl]
+  properties:
+    name: {type: string, description: "Repository name, at most 80 characters after trimming."}
+    description: {type: string}
+    repoUrl:
+      type: string
+      description: Clone URL, including SSH and scp-style Git URLs.
+    defaultBranch: {type: string}
+    repoDirName:
+      type: string
+      description: The flat workspace directory. An empty value derives the name from the URL.
+    credentialId:
+      type: string
+      description: Optional installation credential scoped to this clone URL.
+    commitName: {type: string}
+    commitEmail: {type: string}
+RepositoryView:
+  type: object
+  required: [id, name, repoUrl, createdAt, updatedAt]
+  properties:
+    id: {type: string}
+    name: {type: string}
+    description: {type: string}
+    repoUrl: {type: string}
+    defaultBranch: {type: string}
+    repoDirName: {type: string}
+    credentialId: {type: string}
+    commitName: {type: string}
+    commitEmail: {type: string}
+    createdBy: {type: string}
+    lastUsedAt: {type: string, format: date-time}
+    createdAt: {type: string, format: date-time}
+    updatedAt: {type: string, format: date-time}
+RepositoryDetail:
+  type: object
+  required: [repository, activeSessions]
+  properties:
+    repository: {$ref: '#/components/schemas/RepositoryView'}
+    activeSessions: {type: integer, minimum: 0}
+ProjectIcon:
+  type: object
+  additionalProperties: false
+  required: [type, name, color]
+  properties:
+    type: {type: string, enum: [preset, icon, image]}
+    name: {type: string, description: A preset or glyph name or a PNG data URL up to 128 by 128 pixels.}
+    color: {type: integer, minimum: 0, maximum: 7}
+Project:
+  type: object
+  required: [id, name, defaultSpaceId, spaces, revision]
+  properties:
+    icon: {$ref: '#/components/schemas/ProjectIcon'}
+    revision: {type: integer, format: int64}
+    id: {type: string, format: uuid}
+    name: {type: string}
+    defaultSpaceId: {type: string, format: uuid}
+    setupScripts: {type: object, additionalProperties: {type: string}}
+    spaces:
+      type: array
+      items: {$ref: '#/components/schemas/TaskSpace'}
+ProjectInput:
+  type: object
+  additionalProperties: false
+  required: [requestId, name]
+  properties:
+    icon: {$ref: '#/components/schemas/ProjectIcon'}
+    requestId: {type: string, format: uuid}
+    name: {type: string, minLength: 1, maxLength: 160}
+    repos:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [repositoryId]
+        properties:
+          repositoryId: {type: string}
+          branch:
+            type: string
+            description: Omit or leave blank to follow the remote HEAD at initial checkout.
+TaskSpace:
+  type: object
+  required: [id, name, projectId, taskId, kind, revision, ready, repos]
+  properties:
+    id: {type: string, format: uuid}
+    projectId: {type: string, format: uuid}
+    taskId: {type: string, format: uuid}
+    kind: {type: string, enum: [default, isolated]}
+    revision: {type: integer, format: int64}
+    sourceSpaceId: {type: string, format: uuid}
+    name: {type: string}
+    removalPending: {type: boolean}
+    ready:
+      type: boolean
+      description: All required checkouts are ready and at least one checkout succeeded, or the workspace is intentionally empty.
+    repos:
+      type: array
+      items: {$ref: '#/components/schemas/SpaceRepository'}
+SpaceRepository:
+  type: object
+  required: [repositoryId, name, repoDirName, branch, ready]
+  properties:
+    repositoryId: {type: string}
+    name: {type: string}
+    repoDirName: {type: string}
+    branch: {type: string}
+    baseRef: {type: string}
+    baseSha: {type: string}
+    required: {type: boolean, description: Defaults to true.}
+    autoBranch: {type: boolean}
+    setup: {$ref: '#/components/schemas/WorktreeSetup'}
+    ready: {type: boolean}
+    error:
+      type: string
+      enum: [branchConflict, invalidBranch, ambiguousBase, missingBase, unsafeDirectory, nestedRepository, cloneFailed, unavailable, gitFailed]
+    errorPath: {type: string, description: Workspace-relative path that prevented snapshot creation.}
+    skippedChanges: {type: boolean}
+    skippedFiles:
+      type: array
+      items: {type: string}
+    skippedTruncated: {type: boolean}
+SpaceRepositoryInput:
+  type: object
+  additionalProperties: false
+  required: [repositoryId]
+  properties:
+    repositoryId: {type: string}
+    required: {type: boolean, description: Defaults to true.}
+    branch: {type: string, description: Overrides the common new branch name.}
+    baseRef: {type: string, description: "A branch, tag or commit. Defaults to main or the configured repository default."}
+TaskSpaceInput:
+  type: object
+  additionalProperties: false
+  required: [name, requestId]
+  properties:
+    requestId: {type: string, format: uuid}
+    name: {type: string, minLength: 1, maxLength: 160}
+    branch: {type: string, description: New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name.}
+    repos:
+      type: array
+      description: Omit to use the project's default repository selection. An explicit empty list prepares an empty directory.
+      items: {$ref: '#/components/schemas/SpaceRepositoryInput'}
+TaskSpaceRetryInput:
+  type: object
+  additionalProperties: false
+  properties:
+    exclude:
+      type: array
+      description: Remove failed repository IDs from the workspace. Only the default workspace can be left with no repositories.
+      items: {type: string}
+    repos:
+      type: array
+      description: Optional corrections for failed members. Successful checkouts are never recreated.
+      items:
+        type: object
+        additionalProperties: false
+        required: [repositoryId]
+        properties:
+          repositoryId: {type: string}
+          baseRef: {type: string, description: Non-default workspaces only. Omit to keep the saved starting point.}
+          branch: {type: string, description: Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for other workspaces.}
+SpaceReviewInput:
+  type: object
+  additionalProperties: false
+  required: [repositoryId, targetId]
+  properties:
+    repositoryId: {type: string}
+    targetId: {type: string, format: uuid, description: Target workspace in the same project.}
+    summaryOnly: {type: boolean, description: Check merge readiness without computing the diff.}
+SpaceReview:
+  type: object
+  required: [repositoryId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, conflict, mergeable, truncated]
+  properties:
+    repositoryId: {type: string}
+    targetId: {type: string, format: uuid}
+    headSha: {type: string}
+    targetSha: {type: string}
+    branch: {type: string}
+    targetBranch: {type: string}
+    diff: {type: string, description: Committed changes since the merge base.}
+    dirty: {type: boolean}
+    targetDirty: {type: boolean}
+    targetSparse: {type: boolean, description: The target uses sparse checkout and cannot accept a workspace merge.}
+    pathBlocked: {type: boolean, description: A local path prevents installing the merged files.}
+    summaryOnly: {type: boolean}
+    conflict: {type: boolean}
+    mergeable: {type: boolean}
+    truncated: {type: boolean}
+SpaceMergeInput:
+  type: object
+  additionalProperties: false
+  required: [repositoryId, targetId, headSha, targetSha, branch, targetBranch]
+  properties:
+    repositoryId: {type: string}
+    targetId: {type: string, format: uuid}
+    headSha: {type: string}
+    targetSha: {type: string}
+    branch: {type: string}
+    targetBranch: {type: string}
+SpaceMergeResult:
+  type: object
+  required: [merged, conflict, sha]
+  properties:
+    merged: {type: boolean}
+    conflict: {type: boolean, description: The target retains a conflicted merge for manual resolution.}
+    sha: {type: string, description: Target HEAD after the attempt.}
+WorktreeSetup:
+  type: object
+  required: [state, startedAt]
+  properties:
+    state: {type: string, enum: [queued, running, succeeded, failed]}
+    startedAt: {type: string, format: date-time}
+    log: {type: string}
+    copied: {type: integer}
+ProjectSetupInput:
+  type: object
+  additionalProperties: false
+  required: [repositoryId, script]
+  properties:
+    repositoryId: {type: string}
+    script: {type: string, maxLength: 8192, description: Bash command for future worktrees. An empty string clears it.}
+WorktreeSetupInput:
+  type: object
+  additionalProperties: false
+  required: [repositoryId]
+  properties:
+    repositoryId: {type: string}
+SpaceDeleteInput:
+  type: object
+  additionalProperties: false
+  properties:
+    expectedSessionIds: &expectedSessionIds
+      type: array
+      description: Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none.
+      items: {type: string}
+    expectedSpaceIds: &expectedSpaceIds
+      type: array
+      description: Required when deleteTask is true. Include the default workspace and all its isolated copies.
+      items: {type: string, format: uuid}
+    deleteTask: {type: boolean, description: Confirm removal of the task and its isolated copies.}
+    deleteSessions: {type: boolean, description: Delete chats of removed workspaces. By default retain read-only history.}
+  allOf:
+    - anyOf:
+        - properties:
+            deleteTask: {type: boolean, enum: [false]}
+        - required: [expectedSpaceIds]
+          properties:
+            expectedSpaceIds: *expectedSpaceIds
+    - anyOf:
+        - properties:
+            deleteSessions: {type: boolean, enum: [false]}
+        - required: [expectedSessionIds]
+          properties:
+            expectedSessionIds: *expectedSessionIds
+SpaceRemovalPreview:
+  type: object
+  required: [sessions]
+  properties:
+    sessions:
+      type: array
+      items:
+        type: object
+        required: [id, spaceId, title]
+        properties:
+          id: {type: string}
+          spaceId: {type: string}
+          title: {type: string}

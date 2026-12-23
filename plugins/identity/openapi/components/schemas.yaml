@@ -1,0 +1,359 @@
+AuditEvent:
+  type: object
+  required:
+  - id
+  - occurredAt
+  - actor
+  - unattributable
+  - callerKind
+  - action
+  - resourceType
+  - resourceId
+  - resource
+  - sessionId
+  - outcome
+  - summary
+  - payload
+  properties:
+    id:
+      type: string
+    occurredAt:
+      type: string
+      format: date-time
+    actor:
+      type: string
+    unattributable:
+      type: boolean
+    callerKind:
+      type: string
+      enum: [member, apikey, system, external]
+      description: Attribution class resolved when the event is recorded.
+    action:
+      type: string
+    resourceType:
+      type: string
+    resourceId:
+      type: string
+    resource:
+      type: string
+      description: Resource type and ID joined by a slash when both are present.
+    sessionId:
+      type: string
+      description: Empty when there is no associated session.
+    outcome:
+      type: string
+    summary:
+      type: string
+    payload:
+      type: object
+      additionalProperties: true
+      nullable: true
+AuditStats:
+  type: object
+  required:
+  - total
+  - mcp
+  - fail
+  properties:
+    total:
+      type: integer
+      format: int64
+    mcp:
+      type: integer
+      format: int64
+    fail:
+      type: integer
+      format: int64
+AuditPage:
+  type: object
+  required:
+  - items
+  - total
+  - page
+  - pageSize
+  - hasMore
+  - stats
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/components/schemas/AuditEvent'
+    total:
+      type: integer
+      format: int64
+    page:
+      type: integer
+    pageSize:
+      type: integer
+    hasMore:
+      type: boolean
+    stats:
+      $ref: '#/components/schemas/AuditStats'
+AuditFacetSession:
+  type: object
+  required: [sessionId, label, failed, mcp]
+  properties:
+    sessionId: {type: string}
+    label: {type: string}
+    failed: {type: boolean}
+    mcp: {type: boolean}
+AuditFacetResource:
+  type: object
+  required:
+  - resourceType
+  - resourceId
+  - resource
+  properties:
+    resourceType:
+      type: string
+    resourceId:
+      type: string
+    resource:
+      type: string
+AuditFacets:
+  type: object
+  required:
+  - sessions
+  - resources
+  properties:
+    sessions:
+      type: array
+      items:
+        $ref: '#/components/schemas/AuditFacetSession'
+    resources:
+      type: array
+      items:
+        $ref: '#/components/schemas/AuditFacetResource'
+IdentityLoginRequest:
+  type: object
+  required: [username, password]
+  properties:
+    username:
+      type: string
+      description: The server trims surrounding whitespace and lowercases the username.
+    password: {type: string, format: password, writeOnly: true}
+    redirect:
+      type: string
+      description: Optional platform path. Unsafe or missing values are replaced by / in the response.
+IdentitySetupRequest:
+  type: object
+  required: [username, password, setupCode]
+  properties:
+    username:
+      type: string
+      description: The server trims surrounding whitespace and lowercases the username.
+    password:
+      type: string
+      format: password
+      writeOnly: true
+      description: At least 12 characters and at most 72 bytes.
+    setupCode:
+      type: string
+      writeOnly: true
+      description: Single-use installation code issued by the server command.
+    redirect:
+      type: string
+      description: Optional platform path. Unsafe or missing values are replaced by / in the response.
+IdentitySetupStatus:
+  type: object
+  required: [required]
+  properties:
+    required: {type: boolean}
+IdentitySession:
+  type: object
+  required: [username, expires_at, is_admin]
+  properties:
+    username: {type: string}
+    expires_at:
+      type: string
+      format: date-time
+      description: Session expiry in UTC at whole-second precision.
+    is_admin: {type: boolean}
+IdentityLoginResponse:
+  allOf:
+  - {$ref: '#/components/schemas/IdentitySession'}
+  - type: object
+    required: [redirect]
+    properties:
+      redirect:
+        type: string
+        description: Validated platform path for the browser to visit.
+IdentityAccount:
+  type: object
+  required: [username, is_admin, disabled, created_at, updated_at]
+  properties:
+    username: {type: string}
+    is_admin: {type: boolean}
+    disabled: {type: boolean}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+IdentityAccountCreate:
+  type: object
+  required: [username, password]
+  properties:
+    username:
+      type: string
+      description: The server trims surrounding whitespace and lowercases the username.
+    password:
+      type: string
+      format: password
+      writeOnly: true
+      description: At least 12 characters and at most 72 bytes.
+    is_admin: {type: boolean, default: false}
+IdentityAccountPatch:
+  type: object
+  properties:
+    is_admin: {type: boolean, nullable: true}
+    disabled: {type: boolean, nullable: true}
+IdentityPasswordChange:
+  type: object
+  required: [current_password, new_password]
+  properties:
+    current_password: {type: string, format: password, writeOnly: true}
+    new_password:
+      type: string
+      format: password
+      writeOnly: true
+      description: At least 12 characters and at most 72 bytes.
+IdentityPasswordReset:
+  type: object
+  required: [new_password]
+  properties:
+    new_password:
+      type: string
+      format: password
+      writeOnly: true
+      description: At least 12 characters and at most 72 bytes.
+IdentitySSHKey:
+  type: object
+  required: [id, name, publicKey, fingerprint, createdAt]
+  properties:
+    id: {type: integer, format: int64, minimum: 0}
+    name: {type: string}
+    publicKey:
+      type: string
+      description: Canonical single-line authorized key without a comment.
+    fingerprint: {type: string}
+    createdAt: {type: string, format: date-time}
+    lastUsedAt:
+      type: string
+      format: date-time
+      description: Omitted until the key has been used.
+IdentitySSHKeyList:
+  type: object
+  required: [keys]
+  properties:
+    keys:
+      type: array
+      items: {$ref: '#/components/schemas/IdentitySSHKey'}
+IdentitySSHKeyCreate:
+  type: object
+  required: [publicKey]
+  properties:
+    name:
+      type: string
+      description: Blank names use the key comment, then the algorithm name.
+    publicKey:
+      type: string
+      description: One authorized-keys public key line.
+EmbedTicket:
+  type: object
+  required: [ticket, sessionId, expiresAt]
+  properties:
+    ticket: {type: string}
+    sessionId: {type: string}
+    expiresAt: {type: string, format: date-time}
+ShareEmbedOrigin:
+  type: object
+  required: [origin, sessionId, kind]
+  properties:
+    origin: {type: string}
+    sessionId: {type: string}
+    kind: {type: string, enum: [conversation]}
+ShareEmbedSession:
+  type: object
+  required: [token, kind, sessionId, expiresAt]
+  properties:
+    token: {type: string}
+    sessionId: {type: string}
+    kind: {type: string, enum: [conversation]}
+    expiresAt: {type: string, format: date-time}
+InstallationDetails:
+  type: object
+  required: [name, description, totalTokens, unknownModelDisplayName, createdAt, updatedAt]
+  properties:
+    name: {type: string}
+    description: {type: string}
+    totalTokens:
+      type: integer
+      format: int64
+      nullable: true
+      description: Token total for all sources. Null if nothing was reported.
+    unknownModelDisplayName: {type: string}
+    createdAt: {type: string, format: date-time}
+    updatedAt: {type: string, format: date-time}
+InstallationDetailsUpdate:
+  type: object
+  properties:
+    name:
+      type: string
+      nullable: true
+      description: Trimmed on write. Null or omitted leaves the name unchanged.
+    description:
+      type: string
+      nullable: true
+      description: Null or omitted leaves the description unchanged.
+    unknownModelDisplayName:
+      type: string
+      nullable: true
+      description: Optional display alias of up to 64 characters after trimming. Empty resets to the default.
+InstallationSettingsResponse:
+  type: object
+  required: [items, brand]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/components/schemas/InstallationSettingItem'}
+    brand: {$ref: '#/components/schemas/InstallationBrandSettings'}
+InstallationSettingItem:
+  type: object
+  required: [key, value, min, source, locked]
+  properties:
+    key:
+      type: string
+      enum: [sandbox_idle_ttl_minutes, max_sandboxes, sandbox_memory_mb, agent_idle_timeout_minutes]
+    value: {type: integer}
+    min: {type: integer}
+    max:
+      type: integer
+      description: Omitted for settings without a maximum.
+    source: {type: string, enum: [env, db, config]}
+    locked:
+      type: boolean
+      description: True when an environment value controls this setting.
+InstallationBrandSettings:
+  type: object
+  required: [product_name, home_subtitle]
+  properties:
+    product_name: {type: string}
+    home_subtitle: {type: string}
+InstallationSettingsPatch:
+  type: object
+  nullable: true
+  additionalProperties: false
+  properties:
+    sandbox_idle_ttl_minutes: {type: integer, nullable: true, minimum: 1}
+    max_sandboxes: {type: integer, nullable: true, minimum: 1}
+    sandbox_memory_mb:
+      type: integer
+      nullable: true
+      description: Zero follows the gateway, or specify at least 1024 MiB.
+    agent_idle_timeout_minutes: {type: integer, nullable: true, minimum: 2, maximum: 120}
+    brand_product_name:
+      type: string
+      nullable: true
+      description: Up to 40 characters after trimming. An empty value restores the default.
+    brand_home_subtitle:
+      type: string
+      nullable: true
+      description: Up to 80 characters after trimming. An empty value restores the default.

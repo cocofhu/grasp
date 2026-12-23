@@ -1,0 +1,79 @@
+RootDoctorArtifactSession:
+  type: object
+  required: [id, session_a, token_a, session_b, token_b, cleanup_token]
+  properties:
+    id: {type: string, format: uuid}
+    session_a: {type: string}
+    token_a: {type: string}
+    session_b: {type: string}
+    token_b: {type: string}
+    cleanup_token: {type: string, format: uuid}
+ArtifactMetadata:
+  type: object
+  required: [id, sessionId, name, kind, sizeBytes, createdAt, updatedAt, revision]
+  properties:
+    id: { type: string }
+    sessionId: { type: string }
+    name: { type: string }
+    kind: { type: string }
+    sizeBytes: { type: integer }
+    mimeType: { type: string }
+    sha256: { type: string }
+    sessionTitle: { type: string }
+    createdAt: { type: string, format: date-time }
+    updatedAt: { type: string, format: date-time }
+    revision: { type: integer }
+ArtifactContent:
+  type: object
+  required: [id, sessionId, name, kind, sizeBytes, mimeType, sha256, createdAt, content, etag, revision]
+  properties:
+    id: { type: string }
+    sessionId: { type: string }
+    name: { type: string }
+    kind: { type: string }
+    sizeBytes: { type: integer }
+    mimeType: { type: string }
+    sha256: { type: string }
+    createdAt: { type: string, format: date-time }
+    updatedAt: { type: string, format: date-time }
+    content: { type: string }
+    etag: { type: string }
+    revision:
+      type: integer
+      minimum: 1
+ArtifactVersion:
+  type: object
+  required: [artifactId, sessionId, revision, kind, sizeBytes, createdAt]
+  properties:
+    artifactId: { type: string }
+    sessionId: { type: string }
+    revision: { type: integer }
+    kind: { type: string }
+    sizeBytes: { type: integer }
+    createdAt: { type: string, format: date-time }
+    mimeType: { type: string }
+    sha256: { type: string }
+ArtifactVersionContent:
+  type: object
+  required: [artifactId, sessionId, revision, kind, mimeType, sha256, sizeBytes, createdAt, content]
+  properties:
+    artifactId: { type: string }
+    sessionId: { type: string }
+    revision: { type: integer }
+    kind: { type: string }
+    mimeType: { type: string }
+    sha256: { type: string }
+    sizeBytes: { type: integer }
+    createdAt: { type: string, format: date-time }
+    content: { type: string }
+ArtifactPaginatedResponse:
+  allOf:
+    - $ref: '#/components/schemas/PaginatedResponseBase'
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactListItem'
+          description: Always an array; empty results are `[]` not `null`
+      required: [items]

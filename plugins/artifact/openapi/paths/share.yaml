@@ -1,0 +1,16 @@
+/embed/sessions/{sessionId}/artifacts:
+  servers:
+  - {url: /}
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  get:
+    operationId: openShareEmbedArtifacts
+    tags: [share]
+    summary: Open the embedded artifact list shell
+    description: The shell is public; protected content requires a separately redeemed drawer credential.
+    responses:
+      '200': {$ref: '#/components/responses/ShareEmbedPage'}

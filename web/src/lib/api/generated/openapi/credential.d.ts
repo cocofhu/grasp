@@ -24,25 +24,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/installation/credentials/{credentialId}": {
+    "/installation/credentials/codex/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Codex device sign-in availability */
+        get: operations["getCodexDeviceLogin"];
+        put?: never;
+        /** Start Codex device sign-in */
+        post: operations["startCodexDeviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/credentials/codex/device/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                credentialId: string;
+                sessionId: string;
             };
             cookie?: never;
         };
         get?: never;
-        /** Update a current installation credential */
-        put: operations["updateInstallationCredential"];
+        put?: never;
         post?: never;
-        /** Clear the saved secret and keep the credential */
-        delete: operations["clearInstallationCredential"];
+        /** Cancel the caller’s Codex device session */
+        delete: operations["cancelCodexDeviceLogin"];
         options?: never;
         head?: never;
-        /** Apply the same credential update through PATCH */
-        patch: operations["patchInstallationCredential"];
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/credentials/codex/device/{sessionId}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll the existing Codex device session */
+        post: operations["pollCodexDeviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/installation/credentials/github/device": {
@@ -57,25 +92,6 @@ export interface paths {
         put?: never;
         /** Start GitHub device sign-in */
         post: operations["startGitHubDeviceLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/installation/credentials/github/device/{sessionId}/poll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Poll the existing GitHub device session */
-        post: operations["pollGitHubDeviceLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -101,25 +117,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/installation/credentials/codex/device": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Codex device sign-in availability */
-        get: operations["getCodexDeviceLogin"];
-        put?: never;
-        /** Start Codex device sign-in */
-        post: operations["startCodexDeviceLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/installation/credentials/codex/device/{sessionId}/poll": {
+    "/installation/credentials/github/device/{sessionId}/poll": {
         parameters: {
             query?: never;
             header?: never;
@@ -130,31 +128,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Poll the existing Codex device session */
-        post: operations["pollCodexDeviceLogin"];
+        /** Poll the existing GitHub device session */
+        post: operations["pollGitHubDeviceLogin"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/installation/credentials/codex/device/{sessionId}": {
+    "/installation/credentials/{credentialId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sessionId: string;
+                credentialId: string;
             };
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Update a current installation credential */
+        put: operations["updateInstallationCredential"];
         post?: never;
-        /** Cancel the caller’s Codex device session */
-        delete: operations["cancelCodexDeviceLogin"];
+        /** Clear the saved secret and keep the credential */
+        delete: operations["clearInstallationCredential"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Apply the same credential update through PATCH */
+        patch: operations["patchInstallationCredential"];
         trace?: never;
     };
     "/installation/credentials/{credentialId}/account": {
@@ -233,8 +233,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InstallationCredentialInput"] & {
-                    purpose: string;
                     name: string;
+                    purpose: string;
                     value: string;
                 };
             };
@@ -247,6 +247,224 @@ export interface operations {
             409: components["responses"]["CredentialError"];
             412: components["responses"]["CredentialError"];
             500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    getCodexDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device sign-in configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodexDeviceLoginStatus"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+        };
+    };
+    startCodexDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Caller-owned session with a user code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
+                };
+            };
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            502: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    cancelCodexDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation acknowledged, including an already completed session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "cancelled";
+                    };
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    pollCodexDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current poll state, and the masked credential if sign-in completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodexDeviceLoginPoll"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    getGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device sign-in configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubDeviceLoginStatus"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+        };
+    };
+    startGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Caller-owned session with a user code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
+                };
+            };
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            502: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    cancelGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation acknowledged, including an already completed session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "cancelled";
+                    };
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    pollGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current poll state, and the masked credential if sign-in completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubDeviceLoginPoll"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
             503: components["responses"]["CredentialError"];
         };
     };
@@ -329,224 +547,6 @@ export interface operations {
             409: components["responses"]["CredentialError"];
             412: components["responses"]["CredentialError"];
             500: components["responses"]["CredentialError"];
-            503: components["responses"]["CredentialError"];
-        };
-    };
-    getGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Device sign-in configuration */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GitHubDeviceLoginStatus"];
-                };
-            };
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-        };
-    };
-    startGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
-            };
-        };
-        responses: {
-            /** @description Caller-owned session with a user code */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
-                };
-            };
-            400: components["responses"]["CredentialError"];
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-            404: components["responses"]["CredentialError"];
-            409: components["responses"]["CredentialError"];
-            500: components["responses"]["CredentialError"];
-            502: components["responses"]["CredentialError"];
-            503: components["responses"]["CredentialError"];
-        };
-    };
-    pollGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current poll state, and the masked credential if sign-in completed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GitHubDeviceLoginPoll"];
-                };
-            };
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-            404: components["responses"]["CredentialError"];
-            503: components["responses"]["CredentialError"];
-        };
-    };
-    cancelGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cancellation acknowledged, including an already completed session */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "cancelled";
-                    };
-                };
-            };
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-            404: components["responses"]["CredentialError"];
-            503: components["responses"]["CredentialError"];
-        };
-    };
-    getCodexDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Device sign-in configuration */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodexDeviceLoginStatus"];
-                };
-            };
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-        };
-    };
-    startCodexDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
-            };
-        };
-        responses: {
-            /** @description Caller-owned session with a user code */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
-                };
-            };
-            400: components["responses"]["CredentialError"];
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-            404: components["responses"]["CredentialError"];
-            409: components["responses"]["CredentialError"];
-            500: components["responses"]["CredentialError"];
-            502: components["responses"]["CredentialError"];
-            503: components["responses"]["CredentialError"];
-        };
-    };
-    pollCodexDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current poll state, and the masked credential if sign-in completed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodexDeviceLoginPoll"];
-                };
-            };
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-            404: components["responses"]["CredentialError"];
-            503: components["responses"]["CredentialError"];
-        };
-    };
-    cancelCodexDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cancellation acknowledged, including an already completed session */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "cancelled";
-                    };
-                };
-            };
-            401: components["responses"]["CredentialError"];
-            403: components["responses"]["CredentialError"];
-            404: components["responses"]["CredentialError"];
             503: components["responses"]["CredentialError"];
         };
     };

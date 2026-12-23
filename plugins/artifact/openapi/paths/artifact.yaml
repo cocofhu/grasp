@@ -343,31 +343,3 @@
               id: Identity.EmbedSessionInvalid
               kind: Unauthorized
               message: The embedded session has expired or is invalid. Reopen the preview
-/mcp/sessions/{sessionId}/references/{refId}:
-  servers:
-    - url: /
-  parameters:
-    - {name: sessionId, in: path, required: true, schema: {type: string}}
-    - name: refId
-      in: path
-      required: true
-      description: Reference ID assigned in the authorized session
-      schema: { type: string }
-  get:
-    operationId: downloadMcpArtifactReference
-    tags: [artifact]
-    summary: Download an attached artifact reference
-    description: Returns the revision attached to the reference, scoped to its destination session.
-    security:
-      - McpSessionBearer: []
-    parameters: *artifactFileConditions
-    responses:
-      '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
-      '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
-      '304': { $ref: '#/components/responses/ArtifactNotModified' }
-      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
-      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
-      '412':
-        description: A request precondition failed
-      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
-      '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }

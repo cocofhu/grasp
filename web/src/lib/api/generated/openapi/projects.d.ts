@@ -24,6 +24,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the project icon */
+        patch: operations["setProjectIcon"];
+        trace?: never;
+    };
+    "/projects/{projectId}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Configure a setup script for one repository in this project */
+        patch: operations["configureSetup"];
+        trace?: never;
+    };
     "/projects/{projectId}/spaces": {
         parameters: {
             query?: never;
@@ -37,6 +75,66 @@ export interface paths {
         put?: never;
         /** Prepare a workspace in the project without sending an Agent task */
         post: operations["createSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/spaces/{spaceId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the selected worktrees and keep their Git branches */
+        post: operations["deleteSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/spaces/{spaceId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge exactly one reviewed repository into its chosen target */
+        post: operations["mergeSpace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/spaces/{spaceId}/removal-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        /** List all conversations of this workspace and its descendants before removal */
+        get: operations["previewSpaceRemoval"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -83,45 +181,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{projectId}/spaces/{spaceId}/merge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Merge exactly one reviewed repository into its chosen target */
-        post: operations["mergeSpace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/setup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Configure a setup script for one repository in this project */
-        patch: operations["configureSetup"];
-        trace?: never;
-    };
     "/projects/{projectId}/spaces/{spaceId}/setup": {
         parameters: {
             query?: never;
@@ -136,65 +195,6 @@ export interface paths {
         put?: never;
         /** Retry failed initialization without recreating the checkout */
         post: operations["retrySetup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/icon": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update the project icon */
-        patch: operations["setProjectIcon"];
-        trace?: never;
-    };
-    "/projects/{projectId}/spaces/{spaceId}/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Remove the selected worktrees and keep their Git branches */
-        post: operations["deleteSpace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/spaces/{spaceId}/removal-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        /** List all conversations of this workspace and its descendants before removal */
-        get: operations["previewSpaceRemoval"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -259,6 +259,72 @@ export interface operations {
             503: components["responses"]["ProjectFailure"];
         };
     };
+    setProjectIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectIcon"];
+            };
+        };
+        responses: {
+            /** @description Updated Project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    configureSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectSetupInput"];
+            };
+        };
+        responses: {
+            /** @description Updated Project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
     createSpace: {
         parameters: {
             query?: never;
@@ -281,6 +347,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskSpace"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    deleteSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceDeleteInput"];
+            };
+        };
+        responses: {
+            /** @description Updated Project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    mergeSpace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceMergeInput"];
+            };
+        };
+        responses: {
+            /** @description The result of a clean merge or a conflict preserved for manual resolution. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMergeResult"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    previewSpaceRemoval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-scoped list including isolated workspaces and closed conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceRemovalPreview"];
                 };
             };
             400: components["responses"]["ProjectFailure"];
@@ -360,73 +524,6 @@ export interface operations {
             503: components["responses"]["ProjectFailure"];
         };
     };
-    mergeSpace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SpaceMergeInput"];
-            };
-        };
-        responses: {
-            /** @description The result of a clean merge or a conflict preserved for manual resolution. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpaceMergeResult"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
-    configureSetup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectSetupInput"];
-            };
-        };
-        responses: {
-            /** @description Updated Project. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
     retrySetup: {
         parameters: {
             query?: never;
@@ -450,103 +547,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskSpace"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
-    setProjectIcon: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectIcon"];
-            };
-        };
-        responses: {
-            /** @description Updated Project. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
-    deleteSpace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SpaceDeleteInput"];
-            };
-        };
-        responses: {
-            /** @description Updated Project. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Project"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
-    previewSpaceRemoval: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Owner-scoped list including isolated workspaces and closed conversations. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpaceRemovalPreview"];
                 };
             };
             400: components["responses"]["ProjectFailure"];

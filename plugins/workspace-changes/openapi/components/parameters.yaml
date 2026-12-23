@@ -1,0 +1,23 @@
+WorkspaceChangesOwnerID:
+  name: id
+  in: path
+  required: true
+  description: Session ID for the requested workspace.
+  schema: {type: string}
+WorkspaceChangesSnapshotID:
+  name: snapshotId
+  in: path
+  required: true
+  description: ID of a snapshot belonging to the owner in the path.
+  schema: {type: string}
+WorkspaceChangesFileID:
+  name: fileId
+  in: path
+  required: true
+  description: ID of a file in the specified snapshot.
+  schema: {type: string}
+WorkspaceChangesWorkspaceQuery:
+  name: workspace
+  in: query
+  description: Workspace name. Omit it to let the server choose the current workspace or a recorded one.
+  schema: {type: string}

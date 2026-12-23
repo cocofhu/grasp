@@ -1,28 +1,25 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { parseYaml } from '@redocly/openapi-core';
+import { execFileSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import openapiTS, { astToString, COMMENT_HEADER } from 'openapi-typescript';
 import ts from 'typescript';
 
 const extension = 'x-oai-additionalOperations';
 const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
-const sources = new URL('../../server/openapi/', import.meta.url);
+const root = new URL('../../', import.meta.url);
 const generated = new URL('../src/lib/api/generated/', import.meta.url);
 const modulesDir = new URL('openapi/', generated);
-const [flag, ...rest] = process.argv.slice(2);
-if (rest.length || (flag !== undefined && flag !== '--check')) {
-  throw new Error('Usage: node scripts/gen-openapi.mjs [--check]');
-}
+const { values: { check, spec: input } } = parseArgs({
+  options: { check: { type: 'boolean' }, spec: { type: 'string' } },
+});
 
-const indent = (text) => text.replace(/\n+$/, '').split('\n').map((line) => (line ? `  ${line}` : line)).join('\n') + '\n';
-
-/** The bundled document: server/openapi/document.yaml, every paths/<module>.yaml and components.yaml. */
-export async function bundle(dir = sources) {
-  const pathFiles = (await readdir(new URL('paths/', dir))).filter((name) => name.endsWith('.yaml')).sort();
-  let text = await readFile(new URL('document.yaml', dir), 'utf8');
-  text += 'paths:\n';
-  for (const name of pathFiles) text += indent(await readFile(new URL(`paths/${name}`, dir), 'utf8'));
-  text += 'components:\n' + indent(await readFile(new URL('components.yaml', dir), 'utf8'));
-  return text;
+// Release builds supply the selected product contract. IDEs and drift checks
+// use the complete source contract, including optional reference types.
+function sourceContract(...schemas) {
+  return JSON.parse(execFileSync('go', ['run', './cmd/gen-openapi', ...schemas], {
+    cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+  }));
 }
 
 function owner(item, path) {
@@ -80,7 +77,7 @@ async function connectDeclarations(spec) {
 }
 
 async function generate() {
-  const spec = parseYaml(await bundle());
+  const spec = input ? JSON.parse(await readFile(input, 'utf8')) : sourceContract();
   const byModule = new Map();
   for (const [path, item] of Object.entries(spec.paths)) {
     const name = owner(item, path);
@@ -90,6 +87,12 @@ async function generate() {
   const modules = [...byModule.keys()].sort();
   const header = COMMENT_HEADER;
   const files = new Map();
+  // Pasted references, saved messages and drafts can come from a different
+  // product. Keep their read model independent of the selected wire contract.
+  if (!input) {
+    const records = sourceContract('ConversationSubmitReference', 'ReferenceSearchResult');
+    files.set('reference.d.ts', header + astToString(declarations(await openapiTS(records), ['components'])));
+  }
   files.set('openapi/components.d.ts', header + astToString(declarations(await openapiTS({ ...spec, paths: {} }), ['webhooks', 'components', '$defs'])));
   for (const name of modules) {
     const ast = await openapiTS({ ...spec, paths: byModule.get(name) });
@@ -113,7 +116,7 @@ async function generate() {
 
 const files = await generate();
 const stale = (await readdir(modulesDir).catch(() => [])).map((name) => `openapi/${name}`).filter((name) => !files.has(name));
-if (flag === '--check') {
+if (check) {
   const problems = [...stale.map((name) => `${name} is no longer generated`)];
   for (const [name, content] of files) {
     if ((await readFile(new URL(name, generated), 'utf8').catch(() => null)) !== content) problems.push(`${name} is stale`);
@@ -123,4 +126,19 @@ if (flag === '--check') {
   await mkdir(modulesDir, { recursive: true });
   for (const name of stale) await rm(new URL(name, generated));
   for (const [name, content] of files) await writeFile(new URL(name, generated), content);
+}
+
+// The app skips third-party declaration checks. Validate our generated files
+// directly so a dangling operation or component fails the product build.
+const entryPoints = ['openapi.d.ts', 'reference.d.ts'].map((name) => fileURLToPath(new URL(name, generated)));
+const program = ts.createProgram(entryPoints, {
+  noEmit: true, strict: true, skipDefaultLibCheck: true, types: [],
+  module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+  target: ts.ScriptTarget.ES2022,
+});
+const diagnostics = ts.getPreEmitDiagnostics(program);
+if (diagnostics.length) {
+  throw new Error(ts.formatDiagnostics(diagnostics, {
+    getCanonicalFileName: (name) => name, getCurrentDirectory: ts.sys.getCurrentDirectory, getNewLine: () => '\n',
+  }));
 }

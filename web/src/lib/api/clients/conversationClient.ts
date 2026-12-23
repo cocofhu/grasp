@@ -21,7 +21,11 @@ const enc = encodeURIComponent
 type ConversationQueueAcknowledged = components['schemas']['ConversationQueueAcknowledged']
 type ConversationQueueOrder = components['schemas']['ConversationQueueOrder']
 type ConversationQueueSteered = components['schemas']['ConversationQueueSteered']
-type ConversationSubmitInput = components['schemas']['ConversationSubmitInput']
+// The composer validates reference kinds against the selected source registry.
+// Its input model also supports extension IDs and drafts from other profiles.
+type ConversationSubmitInput = Omit<components['schemas']['ConversationSubmitInput'], 'references'> & {
+  references?: ReferenceInput[]
+}
 type ConversationSubmitWaiting = components['schemas']['ConversationSubmitWaiting']
 type ConversationModelInput = components['schemas']['ConversationModelInput']
 type ConversationCreateInput = operations['createConversation']['requestBody']['content']['application/json']

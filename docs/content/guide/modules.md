@@ -151,7 +151,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | 想做的事 | 放在哪里 |
 | --- | --- |
 | 加一张表或一个字段 | 在所属插件的模块中修改，新增的表通过清单中 `schemas` 声明的提供者注册。同步更新模式快照，由维护者加 `schema-change` 标签。 |
-| 加一个 HTTP 接口 | 所属模块的 handler。同时更新 `server/openapi/paths/<模块>.yaml`。 |
+| 加一个 HTTP 接口 | 所属模块的 handler。同时更新 `plugins/<插件>/openapi/paths/<模块>.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `architecture.json` 的 `unitsOfWork`。 |
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
 | 加一个内置工具 | 在所属插件的 `plugin.yaml` 声明，在 `tools/` 实现 `Bind`，登记 `mcp-tools` 提供者并重新生成装配代码。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |

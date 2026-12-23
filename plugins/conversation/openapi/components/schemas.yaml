@@ -1,0 +1,892 @@
+TokenPricingTable:
+  type: object
+  required: [currency, models]
+  properties:
+    currency:
+      type: string
+      description: Currency for all model prices, typically USD or CNY.
+    models:
+      type: object
+      description: Prices keyed by model ID.
+      additionalProperties: {$ref: '#/components/schemas/TokenPricingModel'}
+    updatedAt:
+      type: string
+      format: date-time
+      description: Time the table was last saved.
+TokenPricingModel:
+  type: object
+  description: Prices per million tokens for the four usage components.
+  required: [input, output, cacheRead, cacheWrite]
+  properties:
+    input: {type: number, format: double}
+    output: {type: number, format: double}
+    cacheRead: {type: number, format: double}
+    cacheWrite: {type: number, format: double}
+TokenPricingTableInput:
+  type: object
+  nullable: true
+  properties:
+    currency:
+      type: string
+      nullable: true
+      description: USD or CNY after trimming whitespace and converting to uppercase. An omitted, null or empty value uses USD.
+    models:
+      type: object
+      nullable: true
+      description: Replacement model prices. Keys are trimmed and blank keys are discarded. An omitted or null map clears the table.
+      additionalProperties: {$ref: '#/components/schemas/TokenPricingModelInput'}
+    updatedAt:
+      type: string
+      format: date-time
+      nullable: true
+      description: A supplied timestamp is replaced by the server's saved timestamp.
+TokenPricingModelInput:
+  type: object
+  nullable: true
+  description: Nonnegative finite prices per million tokens. An omitted or null entry or usage component uses zero.
+  properties:
+    input: &priceInputNumber {type: number, format: double, nullable: true}
+    output: *priceInputNumber
+    cacheRead: *priceInputNumber
+    cacheWrite: *priceInputNumber
+NotificationItem:
+  type: object
+  required: [sessionId, status, title, titleNeutral, startedAt, finishedApprox, unread, beforeBaseline]
+  properties:
+    sessionId: {type: string}
+    status: {type: string, enum: [completed, failed]}
+    title: {type: string}
+    titleNeutral:
+      type: boolean
+      description: The display title substitutes the session identifier for progress wording.
+    startedAt:
+      type: string
+      description: RFC 3339 timestamp, or an empty string when unavailable.
+    finishedApprox:
+      type: string
+      description: RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable.
+    unread: {type: boolean}
+    beforeBaseline:
+      type: boolean
+      description: The session finished at or before the account baseline, so it is read without an explicit marker.
+NotificationPage:
+  type: object
+  required: [items, page, pageSize, total, allCount, unreadCount, readCount]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/components/schemas/NotificationItem'}
+    page: {type: integer}
+    pageSize: {type: integer}
+    total:
+      type: integer
+      format: int64
+      description: Count matching the selected read filter.
+    allCount: {type: integer, format: int64}
+    unreadCount: {type: integer, format: int64}
+    readCount: {type: integer, format: int64}
+MarkNotificationReadInput:
+  type: object
+  required: [sessionId]
+  properties:
+    sessionId:
+      type: string
+      description: Session identifier with surrounding whitespace removed. A nonempty identifier is required.
+NotificationMarkResult:
+  type: object
+  required: [status]
+  properties:
+    status: {type: string, enum: [ok]}
+SessionAvatar:
+  type: object
+  required: [shape, color]
+  properties:
+    shape:
+      type: string
+      enum: [circle, cloud, diamond, spark, clover, heart, bloom, drop, capsule, triangle, house, burst, hexagon]
+    color:
+      type: string
+      enum: [ink, clay, red, orange, amber, green, teal, blue, violet, pink, slate]
+ConversationRecord:
+  type: object
+  required:
+  - projectId
+  - spaceId
+  - workDir
+  - id
+  - userId
+  - title
+  - avatar
+  - agentName
+  - taskId
+  - workspaceKind
+  - reasoningEffort
+  - serviceTier
+  - status
+  - restarts
+  - createdAt
+  - updatedAt
+  properties:
+    projectId: {type: string}
+    spaceId: {type: string}
+    taskId: {type: string}
+    workspaceKind: {type: string, enum: [default, isolated]}
+    workDir: {type: string}
+    sourceSessionId: {type: string}
+    workspaceDeleted: {type: boolean}
+    id:
+      type: string
+    userId:
+      type: string
+    title:
+      type: string
+    avatar: {$ref: '#/components/schemas/SessionAvatar'}
+    agentName:
+      type: string
+    initialModelId:
+      type: string
+    initialConfigurationId:
+      type: string
+    currentModelId:
+      type: string
+      description: An empty or omitted ID selects the primary model.
+    currentConfigurationId:
+      type: string
+    reasoningEffort:
+      type: string
+    serviceTier:
+      type: string
+    modelNotice:
+      type: string
+    repos:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationRepository'
+    sandboxId:
+      type: integer
+    status:
+      type: string
+      enum:
+      - starting
+      - running
+      - closing
+      - closed
+      - error
+    error:
+      type: string
+    restarts:
+      type: integer
+    lastActiveAt:
+      type: string
+      format: date-time
+    closedAt:
+      type: string
+      format: date-time
+    createdAt:
+      type: string
+      format: date-time
+    updatedAt:
+      type: string
+      format: date-time
+ConversationSavedMessage:
+  type: object
+  required:
+  - id
+  - sessionId
+  - role
+  - content
+  - createdAt
+  properties:
+    id:
+      type: string
+    sessionId:
+      type: string
+    turnId:
+      type: string
+    createdAt:
+      type: string
+      format: date-time
+    role:
+      type: string
+      enum:
+      - user
+      - assistant
+      - system
+    content:
+      type: string
+    status:
+      type: string
+      enum:
+      - ok
+      - failed
+      - stopped
+      - context_new
+      - context_compact
+    error:
+      type: string
+    durationMs:
+      type: integer
+      format: int64
+    images:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationSubmitImage'
+    annotations:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationSubmitAnnotation'
+    events:
+      type: array
+      items: {}
+      description: Original ACP event JSON in saved order. Payloads are provider-specific.
+    files:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationDeliveredAttachment'
+    references:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationSavedReference'
+    questions:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationSavedQuestion'
+    forms:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationSavedForm'
+    usage:
+      $ref: '#/components/schemas/ConversationSavedTokenUsage'
+    usageByModel:
+      type: object
+      additionalProperties:
+        $ref: '#/components/schemas/ConversationSavedModelUsage'
+    execution:
+      $ref: '#/components/schemas/ConversationSavedExecution'
+ConversationSavedMessagesPage:
+  type: object
+  required:
+  - messages
+  - hasMore
+  properties:
+    messages:
+      type: array
+      items:
+        $ref: '#/components/schemas/ConversationSavedMessage'
+    hasMore:
+      type: boolean
+ConversationDeliveredAttachment:
+  type: object
+  required:
+  - artifactId
+  - revision
+  - name
+  - kind
+  - sizeBytes
+  properties:
+    artifactId:
+      type: string
+    revision:
+      type: integer
+    name:
+      type: string
+    kind:
+      type: string
+    mimeType:
+      type: string
+    sizeBytes:
+      type: integer
+    caption:
+      type: string
+ConversationSavedReference:
+  type: object
+  required:
+  - id
+  - kind
+  - target
+  - title
+  - createdAt
+  properties:
+    id:
+      type: string
+    kind:
+      type: string
+    target:
+      type: string
+    title:
+      type: string
+    url:
+      type: string
+    anchor:
+      type: string
+    messages:
+      type: integer
+    createdAt:
+      type: string
+      format: date-time
+    state:
+      type: string
+      enum:
+      - open
+      - closed
+      - merged
+    access:
+      type: string
+      enum:
+      - ok
+      - denied
+      - unchecked
+    error:
+      type: string
+ConversationSavedQuestion:
+  type: object
+  required:
+  - id
+  - prompt
+  - options
+  properties:
+    id:
+      type: string
+    prompt:
+      type: string
+    allowMultiple:
+      type: boolean
+    options:
+      type: array
+      nullable: true
+      items:
+        type: object
+        required:
+        - id
+        - label
+        properties:
+          id:
+            type: string
+          label:
+            type: string
+          recommended:
+            type: boolean
+          demoHtml:
+            type: string
+ConversationSavedForm:
+  type: object
+  required:
+  - fields
+  properties:
+    title:
+      type: string
+    fields:
+      type: array
+      nullable: true
+      items:
+        type: object
+        required:
+        - name
+        - label
+        properties:
+          name:
+            type: string
+          label:
+            type: string
+          type:
+            type: string
+            enum:
+            - text
+            - url
+          placeholder:
+            type: string
+          value:
+            type: string
+          required:
+            type: boolean
+          why:
+            type: string
+ConversationSavedTokenUsage:
+  type: object
+  required:
+  - inputTokens
+  - outputTokens
+  - cacheReadTokens
+  - cacheWriteTokens
+  properties:
+    inputTokens:
+      type: integer
+      format: int64
+    outputTokens:
+      type: integer
+      format: int64
+    cacheReadTokens:
+      type: integer
+      format: int64
+    cacheWriteTokens:
+      type: integer
+      format: int64
+ConversationSavedModelUsage:
+  type: object
+  required:
+  - inputTokens
+  - outputTokens
+  - cacheReadTokens
+  - cacheWriteTokens
+  properties:
+    inputTokens:
+      type: integer
+      format: int64
+    outputTokens:
+      type: integer
+      format: int64
+    cacheReadTokens:
+      type: integer
+      format: int64
+    cacheWriteTokens:
+      type: integer
+      format: int64
+    source:
+      type: string
+      enum:
+      - upstream
+      - via ACP_BRIDGE_MODEL
+      - unknown
+    filled:
+      type: boolean
+ConversationSavedExecution:
+  type: object
+  required:
+  - agentName
+  - backend
+  - startedAt
+  properties:
+    agentName:
+      type: string
+    backend:
+      type: string
+    configurationId:
+      type: string
+    modelId:
+      type: string
+    reasoningEffort:
+      type: string
+    serviceTier:
+      type: string
+    startedAt:
+      type: string
+      format: date-time
+ConversationEnvironmentKey:
+  type: object
+  required:
+  - key
+  - source
+  properties:
+    key:
+      type: string
+    source:
+      type: string
+      description: Typically credential, repository, agent, platform or system.
+ConversationTurnState:
+  type: string
+  description: A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
+  enum: [unknown, pending, queued, active, recorded, succeeded, failed, stopped, joined, absent]
+ConversationView:
+  type: object
+  required: [projectId, spaceId, workDir, id, userId, title, avatar, agentName, taskId, workspaceKind, reasoningEffort, serviceTier, status, restarts, createdAt, updatedAt, busy, waiting, reasoningEfforts, serviceTiers]
+  properties:
+    projectId: {type: string}
+    spaceId: {type: string}
+    taskId: {type: string}
+    workspaceKind: {type: string, enum: [default, isolated]}
+    workDir: {type: string}
+    sourceSessionId: {type: string}
+    workspaceDeleted: {type: boolean}
+    id: {type: string}
+    userId: {type: string}
+    title: {type: string}
+    avatar: {$ref: '#/components/schemas/SessionAvatar'}
+    agentName: {type: string}
+    initialModelId: {type: string}
+    initialConfigurationId: {type: string}
+    currentModelId: {type: string, description: An empty or omitted ID selects the primary model.}
+    currentConfigurationId: {type: string}
+    reasoningEffort: {type: string}
+    serviceTier: {type: string}
+    modelNotice: {type: string}
+    repos: {type: array, items: {$ref: '#/components/schemas/ConversationRepository'}}
+    sandboxId: {type: integer}
+    status: {type: string, enum: [starting, running, closing, closed, error]}
+    error: {type: string}
+    restarts: {type: integer}
+    lastActiveAt: {type: string, format: date-time}
+    closedAt: {type: string, format: date-time}
+    createdAt: {type: string, format: date-time}
+    updatedAt: {type: string, format: date-time}
+    busy: {type: boolean}
+    waiting: {type: integer}
+    turnStates:
+      description: Present only when turnId is supplied. Keys are server user message IDs.
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/ConversationTurnState'}
+    sandbox: {$ref: '#/components/schemas/ConversationResidentView'}
+    capabilities: {$ref: '#/components/schemas/ConversationAgentCapabilities'}
+    reasoningEfforts: {type: array, items: {type: string}}
+    defaultReasoningEffort: {type: string}
+    serviceTiers: {type: array, items: {type: string}}
+    steerable: {type: boolean}
+    idleReclaimExempt: {type: boolean}
+    backend: {type: string}
+    model: {type: string}
+    skills: {type: array, items: {type: string}}
+    backupSize: {type: integer, format: int64}
+    backupAt: {type: string, format: date-time}
+ConversationRepository:
+  type: object
+  required: [position, repositoryId, name, repoUrl, repoDirName]
+  properties:
+    position: {type: integer}
+    repositoryId: {type: string}
+    name: {type: string}
+    repoUrl: {type: string}
+    repoDirName: {type: string}
+    branch: {type: string}
+ConversationResidentView:
+  type: object
+  required: [id, name, status, keepAlive, connected, hasCodeServer]
+  properties:
+    id: {type: integer}
+    name: {type: string}
+    status: {type: string}
+    containerStatus: {type: string}
+    connected: {type: boolean}
+    keepAlive: {type: boolean}
+    hasCodeServer: {type: boolean}
+    paused: {type: boolean}
+    error: {type: string}
+    createdAt: {type: string, format: date-time}
+    recoveryKind: {type: string}
+    modelActiveAt: {type: string, format: date-time}
+    destroyAt: {type: string, format: date-time}
+    externalSessions: {type: integer}
+ConversationAgentCapabilities:
+  type: object
+  properties:
+    tools: {type: array, items: {type: string}}
+ConversationSubmitImage:
+  type: object
+  description: An attachment with inline base64 data or a stored blob reference.
+  properties:
+    mimeType: {type: string}
+    data: {type: string}
+    ref: {type: string}
+    name: {type: string}
+    sizeBytes: {type: integer, format: int64}
+    history: {type: boolean}
+ConversationSubmitAnnotation:
+  type: object
+  properties:
+    jsonPath: {type: string}
+    selector: {type: string}
+    url: {type: string}
+    label: {type: string}
+    note: {type: string}
+    quote: {type: string}
+    truncated: {type: boolean}
+    tagName: {type: string}
+    text: {type: string}
+    outerHTML: {type: string}
+ConversationQueueEmbedInvalid:
+  type: object
+  required: [code, message]
+  properties:
+    code: {type: string, enum: [embed_session_invalid]}
+    id: {type: string, enum: [Identity.EmbedSessionInvalid]}
+    kind: {type: string, enum: [Unauthorized]}
+    message: {type: string}
+GlobalTokenStatsKPI:
+  type: object
+  required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, conversationTotal, failedTotal,
+    threadCount, modelCount, eventCount, cacheHitRate, cost, unpricedTotal]
+  properties:
+    total: {type: integer, format: int64}
+    prevTotal: {type: integer, format: int64}
+    deltaPct: {type: number, format: double}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    conversationTotal: {type: integer, format: int64}
+    failedTotal: {type: integer, format: int64}
+    threadCount: {type: integer}
+    modelCount: {type: integer}
+    eventCount: {type: integer}
+    cacheHitRate: {type: number, format: double}
+    cost: {type: number, format: double}
+    prevCost: {type: number, format: double}
+    costDeltaPct: {type: number, format: double}
+    unpricedTotal: {type: integer, format: int64}
+GlobalTokenStatsNamedBucket:
+  type: object
+  required: [name, total]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    cost: {type: number, format: double}
+    count: {type: integer}
+    other: {type: boolean}
+GlobalTokenStatsTreeNode:
+  type: object
+  required: [key, name, kind, value]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    kind: {type: string}
+    value: {type: integer, format: int64}
+    cost: {type: number, format: double}
+    children: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
+GlobalTokenStatsSeries:
+  type: object
+  required: [key, name, trend]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    trend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+GlobalTokenStatsFilterOption:
+  type: object
+  required: [key, name]
+  properties:
+    key: {type: string}
+    name: {type: string}
+GlobalTokenStatsFilterOptions:
+  type: object
+  required: [models]
+  properties:
+    models: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
+GlobalTokenStatsRange:
+  type: object
+  required: [end]
+  properties:
+    start: {type: string, format: date-time}
+    end:
+      type: string
+      format: date-time
+      description: Inclusive end of the selected range.
+GlobalTokenStats:
+  type: object
+  required: [accounting, window, bucketWidth, timezone, range, currency, empty, kpi, trend, prevTrend, composition, modelRanking,
+    sources, statuses, phases, weekHour, tree, modelTrends, unpricedModels, filterOptions]
+  properties:
+    accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
+    window: {type: string}
+    bucketWidth: {type: string}
+    timezone: {type: string}
+    range: {$ref: '#/components/schemas/GlobalTokenStatsRange'}
+    currency: {type: string}
+    empty: {type: boolean}
+    kpi: {$ref: '#/components/schemas/GlobalTokenStatsKPI'}
+    trend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+    prevTrend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+    composition: {$ref: '#/components/schemas/TokenStatsComposition'}
+    modelRanking: {type: array, items: {$ref: '#/components/schemas/TokenStatsModel'}}
+    sources: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+    statuses: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+    phases: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+    weekHour:
+      type: array
+      items: {type: array, items: {type: integer, format: int64}}
+      description: Seven weekdays, starting Monday, each containing 24 local-hour totals.
+    tree: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
+    modelTrends: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsSeries'}}
+    unpricedModels: {type: array, items: {type: string}}
+    filterOptions: {$ref: '#/components/schemas/GlobalTokenStatsFilterOptions'}
+TokenStatsTrendBucket:
+  type: object
+  required: [bucket, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+  properties:
+    bucket: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    conversationTotal: {type: integer, format: int64}
+    failedTotal: {type: integer, format: int64}
+    cost: {type: number, format: double}
+TokenStatsComposition:
+  type: object
+  required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total]
+  properties:
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    total: {type: integer, format: int64}
+TokenStatsModel:
+  type: object
+  required: [modelKey, name, total]
+  properties:
+    modelKey: {type: string}
+    name: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    unknown: {type: boolean}
+    other: {type: boolean}
+    filled: {type: boolean}
+    source: {type: string}
+    cost: {type: number, format: double}
+TokenAccountingStatus:
+  type: object
+  required: [incomplete, incompleteTurns, pendingReports]
+  properties:
+    incomplete:
+      type: boolean
+      description: Some receipts are incomplete or reports are pending.
+    incompleteTurns:
+      type: integer
+      format: int64
+      description: Receipts with unreported or partial usage.
+    pendingReports:
+      type: integer
+      description: Reports waiting for the ledger writer.
+TokenUsageEventRow:
+  type: object
+  required: [id, at, source, status, modelKey, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cost, priced]
+  properties:
+    id: {type: integer}
+    at:
+      type: string
+      format: date-time
+      description: Recorded time in the requested timezone.
+    source: {type: string}
+    phase: {type: string}
+    status: {type: string}
+    sessionId: {type: string}
+    modelKey: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    cost:
+      type: number
+      format: double
+      description: Estimated cost in the response currency.
+    priced:
+      type: boolean
+      description: Whether the model has configured pricing.
+TokenUsageEventsPage:
+  type: object
+  required: [total, page, pageSize, currency, items]
+  properties:
+    total: {type: integer}
+    page: {type: integer}
+    pageSize: {type: integer}
+    currency: {type: string}
+    items: {type: array, items: {$ref: '#/components/schemas/TokenUsageEventRow'}}
+PlatformStatusMetrics:
+  type: object
+  required: [cumulativeTokens, todayTokens, runningCount, asOf, timezone, accounting]
+  properties:
+    cumulativeTokens:
+      type: integer
+      format: int64
+      nullable: true
+      description: Null until usage is reported. A reported total of zero remains zero.
+    todayTokens:
+      type: integer
+      format: int64
+      nullable: true
+      description: Token total for the current calendar day in the selected timezone. Null until any usage is reported.
+    runningCount: {type: integer, format: int64}
+    asOf: {type: string, format: date-time}
+    timezone: {type: string}
+    accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
+ConversationTaskInfo:
+  type: object
+  required: [usage]
+  properties:
+    usage: {$ref: '#/components/schemas/ConversationTaskUsage'}
+ConversationTaskUsage:
+  type: object
+  required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total, reported, incomplete, currency]
+  properties:
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    total: {type: integer, format: int64}
+    reported: {type: boolean}
+    incomplete: {type: boolean}
+    byModel:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/ModelTokenUsage'}
+    cost:
+      type: number
+      format: double
+      description: Present for a priced share of usage or a complete reported zero.
+    currency: {type: string}
+    unpricedTotal:
+      type: integer
+      format: int64
+      description: Omitted when all tokens are priced, including reported zero.
+ModelTokenUsage:
+  type: object
+  required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+  properties:
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    source: {type: string}
+    filled: {type: boolean}
+TokenStatsRetryableError:
+  allOf:
+    - {$ref: '#/components/schemas/Error'}
+    - type: object
+      required: [retryable]
+      properties:
+        retryable: {type: boolean, enum: [true]}
+ArtifactListItem:
+  type: object
+  description: |
+    Lightweight artifact metadata for list endpoints. Does **not** include
+    `content` (use GET /artifacts/{id}/content for full body).
+  properties:
+    id:
+      type: string
+    sessionId:
+      type: string
+    name:
+      type: string
+    kind:
+      type: string
+    sizeBytes:
+      type: integer
+    createdAt:
+      type: string
+      format: date-time
+    sessionTitle:
+      type: string
+      description: Title of the owning session, omitted when empty
+  required: [id, sessionId, name, kind, sizeBytes, createdAt]
+
+SessionPreview:
+  type: object
+  nullable: true
+  required: [sessionId, port, proxyUrl, healthy, registeredAt]
+  properties:
+    sessionId: {type: string}
+    kind: {type: string}
+    port: {type: integer}
+    url: {type: string}
+    label: {type: string}
+    proxyUrl: {type: string}
+    mode: {type: string}
+    directUrl: {type: string}
+    healthy: {type: boolean}
+    keepalivePid: {type: integer}
+    registeredAt: {type: string, format: date-time}

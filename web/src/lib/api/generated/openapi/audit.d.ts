@@ -23,23 +23,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/installation/audit/facets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List session and resource filter options */
-        get: operations["listInstallationAuditFacets"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/installation/audit/export": {
         parameters: {
             query?: never;
@@ -49,6 +32,23 @@ export interface paths {
         };
         /** Export up to 5000 matching audit events */
         get: operations["exportInstallationAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/audit/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List session and resource filter options */
+        get: operations["listInstallationAuditFacets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -147,7 +147,7 @@ export interface operations {
             };
         };
     };
-    listInstallationAuditFacets: {
+    exportInstallationAudit: {
         parameters: {
             query?: {
                 /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
@@ -158,6 +158,22 @@ export interface operations {
                 to?: components["parameters"]["AuditTo"];
                 /** @description Match the associated session ID. In facets this scopes resource options. */
                 sessionId?: components["parameters"]["AuditSessionID"];
+                /** @description Match the exact actor username. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Match the exact attribution class. */
+                callerKind?: components["parameters"]["AuditCallerKind"];
+                /** @description Match an action exactly or match a namespace and its descendants. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description Match a resource type and ID or search resource fields and summary. */
+                resource?: components["parameters"]["AuditResource"];
+                /** @description Search summary, resource type, resource ID and action. */
+                search?: components["parameters"]["AuditSearch"];
+                /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
+                page?: components["parameters"]["AuditPageNumber"];
+                /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
+                pageSize?: components["parameters"]["AuditPageSize"];
+                /** @description JSON by default. Accepts json, text and txt, ignoring case and surrounding spaces. */
+                format?: string;
             };
             header?: never;
             path?: never;
@@ -165,13 +181,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Options available within the selected time window. */
+            /** @description Audit attachment. The server records a separate export event after generating the attachment. */
             200: {
                 headers: {
+                    /** @description Attachment filename for the selected format. */
+                    "Content-Disposition"?: "attachment; filename=\"installation-audit.json\"" | "attachment; filename=\"installation-audit.txt\"";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuditFacets"];
+                    "application/json": components["schemas"]["AuditEvent"][];
+                    "text/plain": string;
                 };
             };
             /** @description Invalid filter, page or export format. */
@@ -221,7 +240,7 @@ export interface operations {
             };
         };
     };
-    exportInstallationAudit: {
+    listInstallationAuditFacets: {
         parameters: {
             query?: {
                 /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
@@ -232,22 +251,6 @@ export interface operations {
                 to?: components["parameters"]["AuditTo"];
                 /** @description Match the associated session ID. In facets this scopes resource options. */
                 sessionId?: components["parameters"]["AuditSessionID"];
-                /** @description Match the exact actor username. */
-                actor?: components["parameters"]["AuditActor"];
-                /** @description Match the exact attribution class. */
-                callerKind?: components["parameters"]["AuditCallerKind"];
-                /** @description Match an action exactly or match a namespace and its descendants. */
-                action?: components["parameters"]["AuditAction"];
-                /** @description Match a resource type and ID or search resource fields and summary. */
-                resource?: components["parameters"]["AuditResource"];
-                /** @description Search summary, resource type, resource ID and action. */
-                search?: components["parameters"]["AuditSearch"];
-                /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
-                page?: components["parameters"]["AuditPageNumber"];
-                /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
-                pageSize?: components["parameters"]["AuditPageSize"];
-                /** @description JSON by default. Accepts json, text and txt, ignoring case and surrounding spaces. */
-                format?: string;
             };
             header?: never;
             path?: never;
@@ -255,16 +258,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Audit attachment. The server records a separate export event after generating the attachment. */
+            /** @description Options available within the selected time window. */
             200: {
                 headers: {
-                    /** @description Attachment filename for the selected format. */
-                    "Content-Disposition"?: "attachment; filename=\"installation-audit.json\"" | "attachment; filename=\"installation-audit.txt\"";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuditEvent"][];
-                    "text/plain": string;
+                    "application/json": components["schemas"]["AuditFacets"];
                 };
             };
             /** @description Invalid filter, page or export format. */

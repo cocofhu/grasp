@@ -15,7 +15,7 @@
 
 ## 新增路由
 
-在所属插件声明方法与路径，选择合适的鉴权分组，并同步维护 [OpenAPI](../../server/openapi/) 和相关契约测试。重新运行 [gen-plugins](../../cmd/gen-plugins/) 后检查挂载结果。路由分工与边界见 [MODULE.md](MODULE.md)。
+在所属插件声明方法与路径，选择合适的鉴权分组，并同步维护 [OpenAPI](openapi/) 和相关契约测试。重新运行 [gen-plugins](../../cmd/gen-plugins/) 后检查挂载结果。路由分工与边界见 [MODULE.md](MODULE.md)。
 
 ## 验证
 

@@ -1,0 +1,10 @@
+ReferenceSearchResult:
+  description: Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/ReferenceSearchResult'}
+ReferenceSearchFailure:
+  description: The request, caller or scope could not be accepted. The error code identifies the reason.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}

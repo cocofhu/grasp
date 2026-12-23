@@ -1,0 +1,10 @@
+AgentCatalogName:
+  name: name
+  in: path
+  required: true
+  schema: {type: string}
+AgentCatalogRevisionSHA:
+  name: sha
+  in: path
+  required: true
+  schema: {type: string}

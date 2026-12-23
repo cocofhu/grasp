@@ -26,7 +26,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed/sessions/{sessionId}/chat": {
+    "/embed-api/origin/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -36,13 +36,30 @@ export interface paths {
             };
             cookie?: never;
         };
-        /**
-         * Open the embedded chat shell
-         * @description The shell is public; protected content requires a separately redeemed drawer credential.
-         */
-        get: operations["openShareEmbedChat"];
+        /** Check the embed origin without redeeming a ticket */
+        get: operations["getShareEmbedOrigin"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem an authenticated preview drawer ticket
+         * @description Consumes a one-time ticket for a Conversation. Public approval and preview credentials are invalid.
+         */
+        post: operations["redeemShareEmbedTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -72,7 +89,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed/sessions/{sessionId}/image": {
+    "/embed/sessions/{sessionId}/chat": {
         parameters: {
             query?: never;
             header?: never;
@@ -83,10 +100,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Open the embedded image shell
+         * Open the embedded chat shell
          * @description The shell is public; protected content requires a separately redeemed drawer credential.
          */
-        get: operations["openShareEmbedImage"];
+        get: operations["openShareEmbedChat"];
         put?: never;
         post?: never;
         delete?: never;
@@ -118,27 +135,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redeem an authenticated preview drawer ticket
-         * @description Consumes a one-time ticket for a Conversation. Public approval and preview credentials are invalid.
-         */
-        post: operations["redeemShareEmbedTicket"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/embed-api/origin/{sessionId}": {
+    "/embed/sessions/{sessionId}/image": {
         parameters: {
             query?: never;
             header?: never;
@@ -148,8 +145,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Check the embed origin without redeeming a ticket */
-        get: operations["getShareEmbedOrigin"];
+        /**
+         * Open the embedded image shell
+         * @description The shell is public; protected content requires a separately redeemed drawer credential.
+         */
+        get: operations["openShareEmbedImage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -237,17 +237,20 @@ export interface operations {
                 };
                 content: {
                     "application/json": (components["schemas"]["Error"] & {
+                        grace_remaining_seconds: number;
                         /** @enum {string} */
                         status: "shutting_down";
-                        grace_remaining_seconds: number;
                     }) | components["schemas"]["Error"];
                 };
             };
         };
     };
-    openShareEmbedChat: {
+    getShareEmbedOrigin: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Unredeemed short-lived embed ticket. */
+                ticket: string;
+            };
             header?: never;
             path: {
                 /** @description Session ID. */
@@ -257,52 +260,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["ShareEmbedPage"];
-        };
-    };
-    openShareEmbedArtifacts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Session ID. */
-                sessionId: string;
+            /** @description Grasp origin and ticket target. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareEmbedOrigin"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ShareEmbedPage"];
-        };
-    };
-    openShareEmbedImage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Session ID. */
-                sessionId: string;
+            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ShareEmbedPage"];
-        };
-    };
-    openShareEmbedDemo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Session ID. */
-                sessionId: string;
+            /** @description The embed service is unavailable (embed_unavailable). */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ShareEmbedPage"];
         };
     };
     redeemShareEmbedTicket: {
@@ -387,12 +374,9 @@ export interface operations {
             };
         };
     };
-    getShareEmbedOrigin: {
+    openShareEmbedArtifacts: {
         parameters: {
-            query: {
-                /** @description Unredeemed short-lived embed ticket. */
-                ticket: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 /** @description Session ID. */
@@ -402,36 +386,52 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Grasp origin and ticket target. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareEmbedOrigin"];
-                };
+            200: components["responses"]["ShareEmbedPage"];
+        };
+    };
+    openShareEmbedChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
             };
-            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid). */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ShareEmbedPage"];
+        };
+    };
+    openShareEmbedDemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
             };
-            /** @description The embed service is unavailable (embed_unavailable). */
-            503: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ShareEmbedPage"];
+        };
+    };
+    openShareEmbedImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ShareEmbedPage"];
         };
     };
     getMcpShareEmbedOrigin: {

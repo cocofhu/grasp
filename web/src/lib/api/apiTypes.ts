@@ -11,6 +11,7 @@ import type {
 } from '../shared/types'
 import type { BackendId } from '../shared/regionPolicy'
 import type { components } from './generated/openapi'
+import type { components as ReferenceModel } from '@/lib/api/generated/reference'
 
 export type TokenAccountingStatus = components['schemas']['TokenAccountingStatus']
 export type TokenUsageEventRow = components['schemas']['TokenUsageEventRow']
@@ -460,16 +461,15 @@ export interface ConversationCreateBody {
   title?: string
 }
 
+// Stored messages and clipboard data may describe sources outside this
+// product. The selected source registry decides what can be submitted.
 export type ReferenceExtensionId = `x_${string}`
-export type ExtensionReferenceCandidate = Omit<components['schemas']['ExtensionReferenceCandidate'], 'kind'> & { kind: ReferenceExtensionId }
+export type ExtensionReferenceCandidate = Omit<ReferenceModel['schemas']['ExtensionReferenceCandidate'], 'kind'> & { kind: ReferenceExtensionId }
 export type ReferenceKind = ReferenceExtensionId | 'conversation' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
 
 /** What the composer submits; the server resolves everything else. */
-export interface ReferenceInput {
+export type ReferenceInput = ReferenceModel['schemas']['ConversationSubmitReference'] & {
   kind: ReferenceKind
-  target: string
-  /** Artifact only: pins one stored version; omitted means the current one. */
-  revision?: number
 }
 
 /** A reference as stored on a user message (or shown on a queued/local one). */
@@ -484,11 +484,11 @@ export interface MessageReference extends ReferenceInput {
   error?: string
 }
 
-export type ConversationReferenceCandidate = components['schemas']['ConversationReferenceCandidate']
-export type GitHubReferenceCandidate = components['schemas']['GitHubReferenceCandidate']
-export type ArtifactReferenceCandidate = components['schemas']['ArtifactReferenceCandidate']
-export type ReferenceSearchLane = components['schemas']['BuiltinReferenceSearchLane'] | ReferenceExtensionId
-export type ReferenceSearchResult<T> = Omit<components['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
+export type ConversationReferenceCandidate = ReferenceModel['schemas']['ConversationReferenceCandidate']
+export type GitHubReferenceCandidate = ReferenceModel['schemas']['GitHubReferenceCandidate']
+export type ArtifactReferenceCandidate = ReferenceModel['schemas']['ArtifactReferenceCandidate']
+export type ReferenceSearchLane = ReferenceModel['schemas']['BuiltinReferenceSearchLane'] | ReferenceExtensionId
+export type ReferenceSearchResult<T> = Omit<ReferenceModel['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
 
 /**
  * A queue item's steer state from the server: being offered to the running

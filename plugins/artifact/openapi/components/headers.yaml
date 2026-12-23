@@ -1,0 +1,8 @@
+ArtifactContentETag:
+  description: Weak ETag returned with the JSON content or edit response
+  schema: { type: string }
+ArtifactNoStore:
+  schema: { type: string, enum: [no-store] }
+V1ArtifactDisposition:
+  description: Attachment disposition with the artifact filename
+  schema: { type: string }

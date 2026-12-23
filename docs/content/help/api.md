@@ -7,7 +7,7 @@ order: 25
 keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 交接]
 ---
 
-以下接口供已登录的 Grasp 客户端调用。请求使用当前账号的登录会话，接口前缀为 `/api`。不要把登录 Cookie、沙箱令牌或凭据发给其他人。请求字段与响应结构见[服务端 OpenAPI 定义](https://github.com/cocofhu/grasp/tree/main/server/openapi)。
+以下接口供已登录的 Grasp 客户端调用。请求使用当前账号的登录会话，接口前缀为 `/api`。不要把登录 Cookie、沙箱令牌或凭据发给其他人。请求字段与响应结构见[服务端 OpenAPI 定义](https://github.com/cocofhu/grasp/tree/main/plugins/http/openapi)。
 
 ## 选择工作位置 {#projects}
 

@@ -1,0 +1,74 @@
+WorkspaceChangesView:
+  type: object
+  required: [status, canRefresh]
+  properties:
+    status: {type: string, enum: [ready, unavailable, pending, no_repositories]}
+    canRefresh: {type: boolean}
+    snapshot: {$ref: '#/components/schemas/WorkspaceChangeSnapshot'}
+    workspaces:
+      type: array
+      items: {$ref: '#/components/schemas/WorkspaceChangesWorkspace'}
+WorkspaceChangesWorkspace:
+  type: object
+  required: [id, capturedAt]
+  properties:
+    id: {type: string}
+    capturedAt: {type: string, format: date-time}
+WorkspaceChangeSnapshot:
+  type: object
+  required: [id, workspace, capturedAt, repos]
+  properties:
+    id: {type: string}
+    workspace: {type: string}
+    iteration: {type: integer}
+    turnId: {type: string}
+    interrupted: {type: boolean}
+    capturedAt: {type: string, format: date-time}
+    repos:
+      type: array
+      items: {$ref: '#/components/schemas/WorkspaceChangedRepository'}
+WorkspaceChangedRepository:
+  type: object
+  required: [name, directory, branch, baseBranch, baseSha, headSha, from, to, added, deleted, fileCount, files]
+  properties:
+    name: {type: string}
+    directory: {type: string}
+    branch: {type: string}
+    baseBranch: {type: string}
+    baseSha: {type: string}
+    headSha: {type: string}
+    from: {type: string}
+    to: {type: string}
+    unavailable: {type: boolean}
+    added: {type: integer}
+    deleted: {type: integer}
+    fileCount: {type: integer}
+    files:
+      type: array
+      items: {$ref: '#/components/schemas/WorkspaceChangedPath'}
+WorkspaceChangedPath:
+  type: object
+  required: [id, path, status, added, deleted, hasPatch, hasBefore, hasAfter]
+  properties:
+    id: {type: string}
+    path: {type: string}
+    previousPath: {type: string}
+    status: {type: string, description: Git change status letter.}
+    added: {type: integer, nullable: true}
+    deleted: {type: integer, nullable: true}
+    hasPatch: {type: boolean}
+    hasBefore: {type: boolean}
+    hasAfter: {type: boolean}
+WorkspaceChangeFile:
+  type: object
+  properties:
+    patch: {type: string, description: Recorded unified diff when present.}
+    before: {type: string, description: Recorded previous content when present. A recorded empty file is an empty string.}
+    after: {type: string, description: Recorded new content when present. A recorded empty file is an empty string.}
+WorkspaceChangesRefreshError:
+  allOf:
+    - {$ref: '#/components/schemas/Error'}
+    - type: object
+      properties:
+        status: {type: string}
+        grace_remaining_seconds: {type: integer}

@@ -1,0 +1,42 @@
+ArtifactRecordNotFound:
+  description: Artifact record not found (artifact_record_not_found)
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example: { code: artifact_record_not_found, id: Conversation.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
+ArtifactBadFileRevision:
+  description: Invalid artifact revision (artifact_revision_invalid)
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example:
+        code: artifact_revision_invalid
+        id: Http.ArtifactRevisionInvalid
+        kind: InvalidArgument
+        message: The artifact revision must be a positive integer
+ArtifactRawBytes:
+  description: Complete artifact with the detected or stored media type
+  headers: &artifactRawHeaders
+    Content-Disposition:
+      description: Inline or attachment disposition with the artifact filename, as determined by the route and media type
+      schema: { type: string }
+    Content-Length: { $ref: '#/components/headers/ArtifactFileLength' }
+    ETag: { $ref: '#/components/headers/V1ArtifactETag' }
+    Last-Modified: { $ref: '#/components/headers/V1ArtifactLastModified' }
+    Accept-Ranges: { $ref: '#/components/headers/V1ArtifactAcceptRanges' }
+    Cache-Control: { $ref: '#/components/headers/V1ArtifactCacheControl' }
+    Content-Security-Policy:
+      description: The raw PDF viewer policy or the sandbox policy for other file responses
+      schema: { type: string }
+    X-Content-Type-Options: { $ref: '#/components/headers/V1ArtifactContentTypeOptions' }
+  content:
+    '*/*':
+      schema: { type: string, format: binary }
+ArtifactHead:
+  description: Headers that would be returned for the complete file
+  headers: *artifactRawHeaders
+ArtifactHeadRange:
+  description: Headers that would be returned for the requested byte range
+  headers:
+    <<: *artifactRawHeaders
+    Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }

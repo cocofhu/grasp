@@ -23,16 +23,11 @@ func (p *product) projectReferences(doc object) error {
 	}
 	if !slices.Contains(p.Plugins, "reference") {
 		delete(submit, "references")
-		delete(at(components, "parameters"), "ReferenceLaneQuery")
-		delete(at(components, "responses"), "ReferenceSearchResult")
-		for _, key := range []string{"ConversationSubmitReference", "ReferenceSearchResult", "ReferenceSearchLane", "BuiltinReferenceSearchLane", "ReferenceExtensionId", "ConversationReferenceCandidate", "GitHubReferenceCandidate", "ArtifactReferenceCandidate", "ExtensionReferenceCandidate"} {
-			delete(schemas, key)
-		}
 		return nil
 	}
 	parts := p.Parts["reference"]
 	var lanes, kinds []any
-	var candidates []object
+	var candidates []any
 	builtin := make(map[string]bool)
 	for _, source := range []struct {
 		part, schema string
@@ -44,7 +39,6 @@ func (p *product) projectReferences(doc object) error {
 	} {
 		builtin[source.part] = true
 		if !slices.Contains(parts, source.part) {
-			delete(schemas, source.schema)
 			continue
 		}
 		values, _ := at(schemas, source.schema, "properties", "kind")["enum"].([]any)
@@ -61,22 +55,17 @@ func (p *product) projectReferences(doc object) error {
 			extensions = append(extensions, "x_"+strings.ReplaceAll(part, "-", "_"))
 		}
 	}
-	var laneOptions, kindOptions []object
+	var laneOptions, kindOptions []any
 	if len(lanes) > 0 {
 		schemas["BuiltinReferenceSearchLane"] = object{"type": "string", "enum": lanes}
 		laneOptions = append(laneOptions, refSchema("BuiltinReferenceSearchLane"))
 		kindOptions = append(kindOptions, object{"type": "string", "enum": kinds})
-	} else {
-		delete(schemas, "BuiltinReferenceSearchLane")
 	}
 	if len(extensions) > 0 {
 		schemas["ReferenceExtensionId"] = object{"type": "string", "enum": extensions}
 		laneOptions = append(laneOptions, refSchema("ReferenceExtensionId"))
 		kindOptions = append(kindOptions, refSchema("ReferenceExtensionId"))
 		candidates = append(candidates, refSchema("ExtensionReferenceCandidate"))
-	} else {
-		delete(schemas, "ReferenceExtensionId")
-		delete(schemas, "ExtensionReferenceCandidate")
 	}
 	input := at(schemas, "ConversationSubmitReference", "properties")
 	result := at(schemas, "ReferenceSearchResult", "properties", "items", "items")

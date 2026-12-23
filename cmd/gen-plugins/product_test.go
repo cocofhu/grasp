@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
+	"github.com/cocofhu/grasp/internal/openapi"
 )
 
 func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
@@ -45,6 +47,9 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkReferenceContract(t, name, at(api.Components, "schemas"))
+			if name == "minimal" {
+				checkMinimalComponents(t, api.Components)
+			}
 			for owner, path := range map[string]string{"web": "/", "page-harness": "/preview-pick.js", "reference": "/conversations/{id}/references/search", "artifact": "/artifacts", "workspace-changes": "/conversations/{id}/changes", "conversation": "/conversations/{id}/messages"} {
 				if _, ok := api.Paths[path]; ok != slices.Contains(profile.Plugins, owner) {
 					t.Fatalf("unexpected %s availability %t", path, ok)
@@ -53,10 +58,10 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 		})
 	}
 }
+
 func TestRejectStaleRoute(t *testing.T) {
-	p := product{}
-	if err := p.project(object{"paths": object{}}, []buildmanifest.Plugin{{Name: "absent", Routes: []string{"GET /unowned"}}}); err == nil {
-		t.Fatal("stale route was ignored")
+	if _, err := openapi.Read("../..", []buildmanifest.Plugin{{Name: "absent", Routes: []string{"GET /unowned"}}}); err == nil || !strings.Contains(err.Error(), "unmatched plugin routes") {
+		t.Fatalf("expected stale route failure, got %v", err)
 	}
 }
 
@@ -126,5 +131,20 @@ func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
 	}
 	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil || api.Paths["/preview/{sessionId}/{port}/{path}"] == nil {
 		t.Fatal("Web or mounted preview lost when excluding the picker")
+	}
+}
+
+func checkMinimalComponents(t *testing.T, components object) {
+	t.Helper()
+	for _, key := range []string{"ArtifactMetadata", "WorkspaceChangesView", "RootDoctorArtifactSession"} {
+		if at(components, "schemas", key) != nil {
+			t.Errorf("disabled schema %s remains", key)
+		}
+	}
+	if at(components, "responses", "ArtifactDownloadBytes") != nil || at(components, "parameters", "PageSizeQuery") != nil {
+		t.Fatal("unused shared definitions remain")
+	}
+	if at(components, "responses", "ArtifactUnauthorized") == nil || at(components, "schemas", "ArtifactListItem") == nil {
+		t.Fatal("shared attachment or authorization contract was removed")
 	}
 }

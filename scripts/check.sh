@@ -209,7 +209,7 @@ if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*
 fi
 
 # Web (ci-web).
-if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*' 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
+if touched 'web/*' 'plugins/*/web/*' 'plugins/*/openapi/*' 'cmd/gen-openapi/*' 'internal/openapi/*' 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
   if ! have npm; then
     skip "web: checks" "install Node 24"
   elif [[ ! -d web/node_modules ]]; then

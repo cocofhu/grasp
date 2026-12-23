@@ -1,0 +1,16 @@
+DoctorBearer:
+  type: http
+  scheme: bearer
+  description: Configured diagnostic authorization, accepted only from a loopback client.
+InstallationSession:
+  type: apiKey
+  in: cookie
+  name: cf_session
+ConversationEmbedBearer:
+  type: http
+  scheme: bearer
+  description: A redeemed Conversation drawer session for the requested session
+McpSessionBearer:
+  type: http
+  scheme: bearer
+  description: MCP credential scoped to the requesting session

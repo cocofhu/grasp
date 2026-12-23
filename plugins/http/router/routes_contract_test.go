@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/openapi"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -48,10 +48,11 @@ func TestRoutesContract(t *testing.T) {
 		}
 	}
 
-	operations, err := openAPIOperations(bundleOpenAPI(t, "../../../server/openapi"))
+	contract, err := openapi.Repository("../../..")
 	if err != nil {
 		t.Fatalf("openapi: %v", err)
 	}
+	operations := contract.Operations
 	// Check the complete contract before filtering routes for optional plugins.
 	for _, prefix := range unusedRoutePrefixes(operations, prefixes) {
 		t.Errorf("module %s declares an unused route prefix %q", prefixes[prefix], prefix)
@@ -102,68 +103,6 @@ func TestRoutesContract(t *testing.T) {
 }
 
 var openAPIPathParameter = regexp.MustCompile(`\{[^{}/]+\}`)
-
-// bundleOpenAPI joins the OpenAPI sources as web/scripts/gen-openapi.mjs and
-// .github/scripts/oasdiff.sh do: document.yaml, then every paths/<module>.yaml
-// under paths, then components.yaml under components.
-func bundleOpenAPI(t *testing.T, dir string) []byte {
-	t.Helper()
-	if _, err := os.Stat(filepath.Join(dir, "..", "openapi.yaml")); err == nil {
-		t.Fatal("server/openapi.yaml is no longer used; edit server/openapi/")
-	}
-	indent := func(data []byte) string {
-		var b strings.Builder
-		for line := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n") {
-			if line != "" {
-				b.WriteString("  ")
-			}
-			b.WriteString(line + "\n")
-		}
-		return b.String()
-	}
-	var out strings.Builder
-	out.Write(readContractFile(t, filepath.Join(dir, "document.yaml")))
-	out.WriteString("paths:\n")
-	files, err := filepath.Glob(filepath.Join(dir, "paths", "*.yaml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("OpenAPI path files: %v", err)
-	}
-	slices.Sort(files)
-	for _, file := range files {
-		data := readContractFile(t, file)
-		checkOpenAPIPathFile(t, file, data)
-		out.WriteString(indent(data))
-	}
-	out.WriteString("components:\n")
-	out.WriteString(indent(readContractFile(t, filepath.Join(dir, "components.yaml"))))
-	return []byte(out.String())
-}
-
-// checkOpenAPIPathFile requires every operation in paths/<module>.yaml to be
-// tagged with that module, so each file holds one module's paths.
-func checkOpenAPIPathFile(t *testing.T, file string, data []byte) {
-	t.Helper()
-	module := strings.TrimSuffix(filepath.Base(file), ".yaml")
-	var items map[string]map[string]yaml.Node
-	if err := yaml.Unmarshal(data, &items); err != nil {
-		t.Fatalf("%s: %v", file, err)
-	}
-	for path, item := range items {
-		nodes, err := pathOperationNodes(item, []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
-			http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace})
-		if err != nil || len(nodes) == 0 {
-			t.Fatalf("%s: %s: no operations (%v)", file, path, err)
-		}
-		for method, node := range nodes {
-			var operation struct {
-				Tags []string `yaml:"tags"`
-			}
-			if err := node.Decode(&operation); err != nil || !slices.Equal(operation.Tags, []string{module}) {
-				t.Errorf("%s: %s %s: tag the operation %q or move it to the file of its module", file, method, path, module)
-			}
-		}
-	}
-}
 
 func readContractFile(t *testing.T, path string) []byte {
 	t.Helper()
@@ -221,149 +160,12 @@ func matchingPrefix(shape string, prefixes map[string]string) string {
 	return ""
 }
 
-type openAPIServer struct {
-	URL       string `yaml:"url"`
-	Variables map[string]struct {
-		Default *string `yaml:"default"`
-	} `yaml:"variables"`
-}
-
-var serverVariable = regexp.MustCompile(`\{[^{}]+\}`)
-
-func (server openAPIServer) pathPrefix() (string, error) {
-	var missing []string
-	address := serverVariable.ReplaceAllStringFunc(server.URL, func(placeholder string) string {
-		name := placeholder[1 : len(placeholder)-1]
-		value := server.Variables[name].Default
-		if value == nil {
-			missing = append(missing, name)
-			return placeholder
-		}
-		return *value
-	})
-	if len(missing) != 0 {
-		return "", fmt.Errorf("server URL %q is missing defaults for %v", server.URL, missing)
-	}
-	parsed, err := url.Parse(address)
-	if err != nil {
-		return "", fmt.Errorf("invalid server URL %q: %w", server.URL, err)
-	}
-	if address == "" || parsed.Opaque != "" || parsed.ForceQuery || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", fmt.Errorf("invalid server base URL %q", server.URL)
-	}
-	path := parsed.EscapedPath()
-	if path != "" && !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	return strings.TrimSuffix(path, "/"), nil
-}
-
-const additionalOperationsExtension = "x-oai-additionalOperations"
-
 func openAPIOperations(data []byte) (map[string][]string, error) {
-	var spec struct {
-		Servers []openAPIServer `yaml:"servers"`
-		Paths   map[string]struct {
-			Servers []openAPIServer      `yaml:"servers"`
-			Fields  map[string]yaml.Node `yaml:",inline"`
-		} `yaml:"paths"`
-	}
-	if err := yaml.Unmarshal(data, &spec); err != nil {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, err
 	}
-	operations := make(map[string][]string)
-	methods := []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
-		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace}
-	for _, path := range slices.Sorted(maps.Keys(spec.Paths)) {
-		if !strings.HasPrefix(path, "/") {
-			return nil, fmt.Errorf("invalid OpenAPI path %q", path)
-		}
-		item := spec.Paths[path]
-		nodes, err := pathOperationNodes(item.Fields, methods)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		for _, method := range slices.Sorted(maps.Keys(nodes)) {
-			if err := recordOpenAPIOperation(operations, path, method, nodes[method], item.Servers, spec.Servers); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return operations, nil
-}
-
-func recordOpenAPIOperation(operations map[string][]string, path, method string, node yaml.Node, pathServers, defaultServers []openAPIServer) error {
-	var operation struct {
-		Servers []openAPIServer `yaml:"servers"`
-		Tags    []string        `yaml:"tags"`
-	}
-	if err := node.Decode(&operation); err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
-	}
-	servers := operation.Servers
-	if len(servers) == 0 {
-		servers = pathServers
-	}
-	if len(servers) == 0 {
-		servers = defaultServers
-	}
-	if len(servers) == 0 {
-		servers = []openAPIServer{{URL: "/"}}
-	}
-
-	paths := make(map[string]bool)
-	for _, server := range servers {
-		prefix, err := server.pathPrefix()
-		if err != nil {
-			return fmt.Errorf("%s %s: %w", method, path, err)
-		}
-		key := method + " " + prefix + path
-		if paths[key] {
-			continue
-		}
-		if _, exists := operations[key]; exists {
-			return fmt.Errorf("duplicate effective OpenAPI operation %s", key)
-		}
-		operations[key] = operation.Tags
-		paths[key] = true
-	}
-	return nil
-}
-
-func pathOperationNodes(fields map[string]yaml.Node, methods []string) (map[string]yaml.Node, error) {
-	for key := range fields {
-		if strings.EqualFold(key, http.MethodConnect) {
-			return nil, fmt.Errorf("register CONNECT in %s", additionalOperationsExtension)
-		}
-	}
-	nodes := make(map[string]yaml.Node)
-	for _, method := range methods {
-		if node, ok := fields[strings.ToLower(method)]; ok {
-			nodes[method] = node
-		}
-	}
-	extra, present := fields[additionalOperationsExtension]
-	if !present {
-		return nodes, nil
-	}
-	if extra.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("%s must map methods to operations", additionalOperationsExtension)
-	}
-	var additional map[string]yaml.Node
-	if err := extra.Decode(&additional); err != nil {
-		return nil, err
-	}
-	for _, method := range slices.Sorted(maps.Keys(additional)) {
-		if method != http.MethodConnect {
-			return nil, fmt.Errorf("unsupported additional OpenAPI method %q", method)
-		}
-		node := additional[method]
-		if node.Kind != yaml.MappingNode {
-			return nil, fmt.Errorf("%s operation must be an object", method)
-		}
-		nodes[method] = node
-	}
-	return nodes, nil
+	return openapi.Operations(doc)
 }
 
 func routeContractProblems(routes gin.RoutesInfo, prefixes map[string]string, operations map[string][]string, allowlist map[string]string) []string {
@@ -387,7 +189,7 @@ func routeContractProblems(routes gin.RoutesInfo, prefixes map[string]string, op
 				problems = append(problems, fmt.Sprintf("%s: OpenAPI tags %q must be [%q] for its module", key, tags, owner))
 			}
 		} else if _, allowed := allowlist[key]; !allowed {
-			problems = append(problems, fmt.Sprintf("%s: add an operation to openapi.yaml", key))
+			problems = append(problems, fmt.Sprintf("%s: add an operation to the plugin OpenAPI paths", key))
 		}
 	}
 
@@ -483,7 +285,7 @@ func TestRouteContractReportsDrift(t *testing.T) {
 		"GET /missing: remove stale route_allowlist.json entry",
 		"GET /orphan: OpenAPI operation has no Gin route",
 		"HEAD /assets/{filepath}: route_allowlist.json entry needs a reason",
-		"POST /api/sessions/{id}/artifacts: add an operation to openapi.yaml",
+		"POST /api/sessions/{id}/artifacts: add an operation to the plugin OpenAPI paths",
 	}
 	got := routeContractProblems(routes, prefixes, operations, allowlist)
 	if !slices.Equal(got, want) {

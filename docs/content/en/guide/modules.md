@@ -134,7 +134,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Change | Where to put it |
 | --- | --- |
 | Add a table or field | Update the owning plugin's module. Register tables through the schema provider declared in `schemas`, update snapshots and ask a maintainer for the `schema-change` label. |
-| Add an HTTP operation | Update the owning handler and `server/openapi/paths/<module>.yaml`. |
+| Add an HTTP operation | Update the owning handler and `plugins/<name>/openapi/paths/<module>.yaml`. |
 | Add a cross-module atomic operation | Register the app-layer unit of work under `unitsOfWork` in the root `architecture.json`. |
 | Add a coding tool | Add one description in `codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
 | Add a built-in tool | Declare the tool in the owning plugin’s `plugin.yaml`, implement `Bind` in `tools/`, register the `mcp-tools` provider and regenerate the wiring. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |

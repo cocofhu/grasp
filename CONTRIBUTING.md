@@ -359,8 +359,8 @@ Before you open a server pull request:
 - **Register what you add.** Register tables with the owning plugin's schema
   provider and add route prefixes to its `architecture.json`. A package
   under a module's `dir` inherits its owner automatically. A new or changed HTTP route
-  also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
-  live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
+  also updates the module's `plugins/<name>/openapi/paths/<module>.yaml` (shared schemas
+  live in `plugins/http/openapi/components/`). Then run `npm run gen:openapi` in `web/`
   to refresh the generated types.
 - **When a guard fails, fix the dependency.** Do not add an allowlist entry,
   raise a cap or weaken a rule. If you think an exception is needed, explain
@@ -377,7 +377,7 @@ Before you open a server pull request:
   [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
   `CHANGELOG.md` only for user-visible changes.
 - **Resolving conflicts in shared files.** Each plugin has its own manifest.
-  The OpenAPI sources are split the same way (`server/openapi/paths/<module>.yaml`),
+  The OpenAPI sources are split the same way (`plugins/<name>/openapi/paths/<module>.yaml`),
   and the generated types in `web/src/lib/api/generated/` have one file per
   module. When a rebase conflicts in a module manifest or an OpenAPI source,
   keep both sides' entries, then run the architecture guards. Never resolve

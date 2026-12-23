@@ -6,7 +6,7 @@
 import type { components } from './components';
 
 export interface paths {
-    "/auth/setup": {
+    "/admin/accounts": {
         parameters: {
             query?: never;
             header?: {
@@ -18,14 +18,73 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read first-run setup status */
-        get: operations["getIdentitySetupStatus"];
+        /**
+         * List local accounts
+         * @description Requires an administrator session.
+         */
+        get: operations["listIdentityAccounts"];
         put?: never;
         /**
-         * Complete first-run setup and sign in
-         * @description Initializes the installation, creates its first administrator and starts that account’s browser session.
+         * Create a local account
+         * @description Requires an administrator session.
          */
-        post: operations["completeIdentitySetup"];
+        post: operations["createIdentityAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/accounts/{username}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+            };
+            path: {
+                /** @description Username, trimmed and lowercased before lookup. */
+                username: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update account administrator or disabled status
+         * @description Requires an administrator session. Omitted or null fields keep their current value. A changed account version revokes existing sessions for that account.
+         */
+        patch: operations["updateIdentityAccount"];
+        trace?: never;
+    };
+    "/admin/accounts/{username}/password": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+            };
+            path: {
+                /** @description Username, trimmed and lowercased before lookup. */
+                username: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reset another account’s password
+         * @description Requires an administrator session.
+         */
+        put: operations["resetIdentityAccountPassword"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -126,7 +185,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/accounts": {
+    "/auth/setup": {
         parameters: {
             query?: never;
             header?: {
@@ -138,73 +197,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List local accounts
-         * @description Requires an administrator session.
-         */
-        get: operations["listIdentityAccounts"];
+        /** Read first-run setup status */
+        get: operations["getIdentitySetupStatus"];
         put?: never;
         /**
-         * Create a local account
-         * @description Requires an administrator session.
+         * Complete first-run setup and sign in
+         * @description Initializes the installation, creates its first administrator and starts that account’s browser session.
          */
-        post: operations["createIdentityAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/accounts/{username}": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Username, trimmed and lowercased before lookup. */
-                username: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Update account administrator or disabled status
-         * @description Requires an administrator session. Omitted or null fields keep their current value. A changed account version revokes existing sessions for that account.
-         */
-        patch: operations["updateIdentityAccount"];
-        trace?: never;
-    };
-    "/admin/accounts/{username}/password": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path: {
-                /** @description Username, trimmed and lowercased before lookup. */
-                username: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Reset another account’s password
-         * @description Requires an administrator session.
-         */
-        put: operations["resetIdentityAccountPassword"];
-        post?: never;
+        post: operations["completeIdentitySetup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -261,264 +261,6 @@ export interface paths {
     };
 }
 export interface operations {
-    getIdentitySetupStatus: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Whether this installation still needs initial setup. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdentitySetupStatus"];
-                };
-            };
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Installation state was not found (account_not_found). */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            503: components["responses"]["IdentityAuthUnavailable"];
-        };
-    };
-    completeIdentitySetup: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-                /** @description The value https also marks newly set or expired session cookies Secure. */
-                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdentitySetupRequest"];
-            };
-        };
-        responses: {
-            201: components["responses"]["IdentityLoginResult"];
-            /** @description The body, username or password is invalid (request_invalid, invalid_username or invalid_password). */
-            400: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The setup code is invalid or expired (invalid_setup_code). */
-            401: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Installation state was not found (account_not_found). */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Setup is already complete (setup_complete). */
-            409: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            413: components["responses"]["IdentityAuthBodyTooLarge"];
-            429: components["responses"]["IdentityAuthRateLimited"];
-            503: components["responses"]["IdentityAuthWriteUnavailable"];
-        };
-    };
-    loginIdentity: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-                /** @description The value https also marks newly set or expired session cookies Secure. */
-                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdentityLoginRequest"];
-            };
-        };
-        responses: {
-            200: components["responses"]["IdentityLoginResult"];
-            400: components["responses"]["IdentityInvalidAuthJSON"];
-            /** @description The credentials do not identify an active account (invalid_credentials). */
-            401: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            403: components["responses"]["ArtifactCrossOrigin"];
-            413: components["responses"]["IdentityAuthBodyTooLarge"];
-            429: components["responses"]["IdentityAuthRateLimited"];
-            503: components["responses"]["IdentityAuthWriteUnavailable"];
-        };
-    };
-    logoutIdentity: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-                /** @description The value https also marks newly set or expired session cookies Secure. */
-                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Logout is idempotent, including without a valid browser session. */
-            200: {
-                headers: {
-                    "Set-Cookie": components["headers"]["IdentityClearSessionCookies"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "ok";
-                    };
-                };
-            };
-            403: components["responses"]["ArtifactCrossOrigin"];
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
-    getIdentitySession: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current account, current administrator status and session expiry. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdentitySession"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-        };
-    };
-    changeIdentityPassword: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
-                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
-                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-                Origin?: components["parameters"]["IdentityOrigin"];
-                /** @description The value https also marks newly set or expired session cookies Secure. */
-                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IdentityPasswordChange"];
-            };
-        };
-        responses: {
-            /** @description Password changed and existing sessions revoked. No response body. */
-            204: {
-                headers: {
-                    "Set-Cookie": components["headers"]["IdentityClearSessionCookie"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The body is invalid, the current password is incorrect, or the new password is invalid (request_invalid, current_password_incorrect or invalid_password). */
-            400: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            /** @description The browser origin check failed or the actor is no longer authorized (cross_origin_session_request or access_denied). */
-            403: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            404: components["responses"]["IdentityAccountNotFound"];
-            413: components["responses"]["IdentityAuthBodyTooLarge"];
-            429: components["responses"]["IdentityAuthRateLimited"];
-            503: components["responses"]["IdentityAuthWriteUnavailable"];
-        };
-    };
     listIdentityAccounts: {
         parameters: {
             query?: never;
@@ -705,6 +447,264 @@ export interface operations {
             };
             404: components["responses"]["IdentityAccountNotFound"];
             413: components["responses"]["IdentityAuthBodyTooLarge"];
+            503: components["responses"]["IdentityAuthWriteUnavailable"];
+        };
+    };
+    loginIdentity: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+                /** @description The value https also marks newly set or expired session cookies Secure. */
+                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityLoginRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["IdentityLoginResult"];
+            400: components["responses"]["IdentityInvalidAuthJSON"];
+            /** @description The credentials do not identify an active account (invalid_credentials). */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["ArtifactCrossOrigin"];
+            413: components["responses"]["IdentityAuthBodyTooLarge"];
+            429: components["responses"]["IdentityAuthRateLimited"];
+            503: components["responses"]["IdentityAuthWriteUnavailable"];
+        };
+    };
+    logoutIdentity: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+                /** @description The value https also marks newly set or expired session cookies Secure. */
+                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Logout is idempotent, including without a valid browser session. */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["IdentityClearSessionCookies"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok";
+                    };
+                };
+            };
+            403: components["responses"]["ArtifactCrossOrigin"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    getIdentitySession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current account, current administrator status and session expiry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitySession"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+        };
+    };
+    changeIdentityPassword: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+                /** @description The value https also marks newly set or expired session cookies Secure. */
+                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityPasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Password changed and existing sessions revoked. No response body. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["IdentityClearSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is invalid, the current password is incorrect, or the new password is invalid (request_invalid, current_password_incorrect or invalid_password). */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            /** @description The browser origin check failed or the actor is no longer authorized (cross_origin_session_request or access_denied). */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["IdentityAccountNotFound"];
+            413: components["responses"]["IdentityAuthBodyTooLarge"];
+            429: components["responses"]["IdentityAuthRateLimited"];
+            503: components["responses"]["IdentityAuthWriteUnavailable"];
+        };
+    };
+    getIdentitySetupStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether this installation still needs initial setup. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentitySetupStatus"];
+                };
+            };
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Installation state was not found (account_not_found). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["IdentityAuthUnavailable"];
+        };
+    };
+    completeIdentitySetup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
+                "Sec-Fetch-Site"?: components["parameters"]["IdentityFetchSite"];
+                /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+                Origin?: components["parameters"]["IdentityOrigin"];
+                /** @description The value https also marks newly set or expired session cookies Secure. */
+                "X-Forwarded-Proto"?: components["parameters"]["IdentityForwardedProto"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentitySetupRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["IdentityLoginResult"];
+            /** @description The body, username or password is invalid (request_invalid, invalid_username or invalid_password). */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The setup code is invalid or expired (invalid_setup_code). */
+            401: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Installation state was not found (account_not_found). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Setup is already complete (setup_complete). */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["IdentityAuthBodyTooLarge"];
+            429: components["responses"]["IdentityAuthRateLimited"];
             503: components["responses"]["IdentityAuthWriteUnavailable"];
         };
     };

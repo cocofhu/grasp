@@ -239,11 +239,3 @@
       '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
       '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
       default: {$ref: '#/components/responses/PreviewMountedUpstream'}
-/preview-pick.js:
-  servers: [{url: /}]
-  get:
-    operationId: getPreviewPickScript
-    tags: [preview]
-    summary: Read the cooperative script for preview page picking
-    responses:
-      '200': {$ref: '#/components/responses/PageBridgeScript'}

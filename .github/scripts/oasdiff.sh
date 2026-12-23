@@ -19,10 +19,14 @@ indent() {
   awk '{ if (length($0)) print "  " $0; else print "" }'
 }
 
-# Join the OpenAPI sources at a commit as web/scripts/gen-openapi.mjs does.
-# Commits before the split keep a single server/openapi.yaml.
+# Read both historical layouts and the current per-plugin contract.
+# Always prefer the plugin layout so a stale legacy file cannot mask changes.
 bundle_at() {
   local commit="$1" out="$2" file
+  if git cat-file -e "${commit}:plugins/http/openapi/document.yaml" 2>/dev/null; then
+    python3 -I "${script_dir}/oasdiff-plugins.py" "$commit" > "$out"
+    return
+  fi
   if git cat-file -e "${commit}:${legacy_spec}" 2>/dev/null; then
     git cat-file blob "${commit}:${legacy_spec}" > "$out"
     return
