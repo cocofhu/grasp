@@ -10,7 +10,7 @@ import (
 type Reader interface {
 	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool)
 	Get(ctx context.Context, sessionID, name string) (string, bool)
-	BySession(ctx context.Context, id string) []Artifact
+	BySession(ctx context.Context, id string) ([]Artifact, error)
 	GetByID(ctx context.Context, id string) (Artifact, bool)
 	ListVersions(ctx context.Context, artifactID string) []Version
 	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool)

@@ -38,10 +38,11 @@ func TestArtifactService(t *testing.T) {
 	if len(s.List("r1")) != 2 {
 		t.Fatal("list scoped to session")
 	}
-	if len(s.BySession("r1")) != 2 {
+	bySession, err := s.BySession(t.Context(), "r1")
+	if err != nil || len(bySession) != 2 {
 		t.Fatal("by session")
 	}
-	for _, a := range s.BySession("r1") {
+	for _, a := range bySession {
 		if a.Content != "" {
 			t.Fatalf("BySession should omit Content, got %q for %s", a.Content, a.Name)
 		}

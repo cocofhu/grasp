@@ -129,7 +129,11 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 	}
 	artifacts := []attachments.Artifact{}
 	if h.Arts != nil {
-		artifacts = h.Arts.BySession(c.Request.Context(), sessionID)
+		artifacts, err = h.Arts.BySession(c.Request.Context(), sessionID)
+		if err != nil {
+			writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
+			return
+		}
 	}
 	var preview *mcp.PreviewPort
 	if sb.Running && sb.SessionID == sessionID {

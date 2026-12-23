@@ -44,8 +44,10 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	arts := h.Artifacts().BySession(c.Request.Context(), sessionID)
-	err = h.writeArtifactsZIP(c, archive, dirName, arts)
+	arts, err := h.Artifacts().BySession(c.Request.Context(), sessionID)
+	if err == nil {
+		err = h.writeArtifactsZIP(c, archive, dirName, arts)
+	}
 	if err != nil {
 		_ = c.Error(err)
 		h.WriteError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))

@@ -33,8 +33,12 @@ func (s serviceAdapter) Get(_ context.Context, sessionID, name string) (string, 
 	return s.store.Get(sessionID, name)
 }
 
-func (s serviceAdapter) BySession(_ context.Context, id string) []attachments.Artifact {
-	return artifacts(s.store.BySession(id))
+func (s serviceAdapter) BySession(ctx context.Context, id string) ([]attachments.Artifact, error) {
+	rows, err := s.store.BySession(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return artifacts(rows), nil
 }
 
 func (s serviceAdapter) GetByID(_ context.Context, id string) (attachments.Artifact, bool) {

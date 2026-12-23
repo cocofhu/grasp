@@ -22,7 +22,7 @@ type readStore interface {
 	GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool)
 	Get(ctx context.Context, sessionID, name string) (string, bool)
 	GetByID(ctx context.Context, id string) (attachments.Artifact, bool)
-	BySession(ctx context.Context, sessionID string) []attachments.Artifact
+	BySession(ctx context.Context, sessionID string) ([]attachments.Artifact, error)
 	List(ctx context.Context, sessionID string) []attachments.Info
 	ListVersions(ctx context.Context, id string) []attachments.Version
 	GetVersion(ctx context.Context, id string, revision int) (attachments.Version, bool)
@@ -121,7 +121,7 @@ func checkRevisions(t *testing.T, store Store) {
 	if got, ok := store.Get(ctx, activeSession, name); !ok || got != updated {
 		t.Errorf("Get = %q, found=%v", got, ok)
 	}
-	if rows := store.BySession(ctx, activeSession); len(rows) != 1 || rows[0].ID != id || rows[0].Content != "" {
+	if rows, err := store.BySession(ctx, activeSession); err != nil || len(rows) != 1 || rows[0].ID != id || rows[0].Content != "" {
 		t.Errorf("BySession = %+v", rows)
 	}
 }
@@ -147,7 +147,7 @@ func checkMissing(t *testing.T, store Store) {
 	if list := store.List(ctx, activeSession); list == nil || len(list) != 0 {
 		t.Errorf("empty List = %#v", list)
 	}
-	if list := store.BySession(ctx, activeSession); list == nil || len(list) != 0 {
+	if list, err := store.BySession(ctx, activeSession); err != nil || list == nil || len(list) != 0 {
 		t.Errorf("empty BySession = %#v", list)
 	}
 	if versions := store.ListVersions(ctx, unknown); versions == nil || len(versions) != 0 {
@@ -179,7 +179,8 @@ func checkOrdinaryNames(t *testing.T, store Store) {
 			t.Fatalf("missing id %q", id)
 		}
 	}
-	if len(store.List(ctx, activeSession)) != len(names) || len(store.BySession(ctx, activeSession)) != len(names) {
+	rows, err := store.BySession(ctx, activeSession)
+	if err != nil || len(store.List(ctx, activeSession)) != len(names) || len(rows) != len(names) {
 		t.Fatal("missing session artifacts")
 	}
 }

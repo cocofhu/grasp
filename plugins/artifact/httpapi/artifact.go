@@ -145,7 +145,12 @@ func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
 	if _, _, ok := h.Session(c, id); !ok {
 		return
 	}
-	c.JSON(http.StatusOK, h.Artifacts().BySession(c.Request.Context(), id))
+	arts, err := h.Artifacts().BySession(c.Request.Context(), id)
+	if err != nil {
+		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
+		return
+	}
+	c.JSON(http.StatusOK, arts)
 }
 
 func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {

@@ -262,7 +262,10 @@ func (f *Fake) GetByID(_ context.Context, id string) (attachments.Artifact, bool
 	return visible(f.byID[id])
 }
 
-func (f *Fake) BySession(_ context.Context, sessionID string) []attachments.Artifact {
+func (f *Fake) BySession(ctx context.Context, sessionID string) ([]attachments.Artifact, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	rows := make([]attachments.Artifact, 0)
@@ -280,11 +283,11 @@ func (f *Fake) BySession(_ context.Context, sessionID string) []attachments.Arti
 		}
 		return strings.Compare(left.ID, right.ID)
 	})
-	return rows
+	return rows, nil
 }
 
 func (f *Fake) List(ctx context.Context, sessionID string) []attachments.Info {
-	rows := f.BySession(ctx, sessionID)
+	rows, _ := f.BySession(ctx, sessionID)
 	result := make([]attachments.Info, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, attachments.Info{Name: row.Name, Size: row.SizeBytes})

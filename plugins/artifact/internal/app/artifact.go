@@ -217,11 +217,11 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 }
 
 // BySession returns products for a session already authorized by the caller.
-func (s *ArtifactService) BySession(id string) []artifactschema.Artifact {
+func (s *ArtifactService) BySession(ctx context.Context, id string) ([]artifactschema.Artifact, error) {
 	var rows []artifactschema.Artifact
-	s.db.For(context.Background()).Where("session_id = ?", id).
-		Omit("Content", "SessionTitle").Order("created_at, id").Find(&rows)
-	return rows
+	err := s.db.For(ctx).WithContext(ctx).Where("session_id = ?", id).
+		Omit("Content", "SessionTitle").Order("created_at, id").Find(&rows).Error
+	return rows, err
 }
 
 // Owned authorizes a revision without reading the payload.

@@ -54,7 +54,10 @@ func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
 	if total != 1 || len(page) != 1 || page[0].Name != "research.json" {
 		t.Fatalf("formal search: total=%d page=%+v", total, page)
 	}
-	bySession := svc.BySession(sessionID)
+	bySession, err := svc.BySession(t.Context(), sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(bySession) != 4 {
 		t.Fatalf("BySession len=%d, want 4 products", len(bySession))
 	}
