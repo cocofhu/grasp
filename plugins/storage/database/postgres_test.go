@@ -145,7 +145,10 @@ func checkArtifactSearch(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	svc := artifact.New(db, 0).Store
-	items, total := svc.AllPage(attachments.Filter{UserID: "alice"}, 1, 10)
+	items, total, pageErr := svc.AllPage(t.Context(), attachments.Filter{UserID: "alice"}, 1, 10)
+	if pageErr != nil {
+		t.Fatal(pageErr)
+	}
 	if total != 1 || len(items) != 1 || items[0].ID != "report" {
 		t.Errorf("artifact list: total=%d items=%+v", total, items)
 	}
@@ -156,7 +159,10 @@ func checkArtifactSearch(t *testing.T, db *gorm.DB) {
 	if err := db.Create(&localized).Error; err != nil {
 		t.Fatal(err)
 	}
-	items, total = svc.AllPage(attachments.Filter{UserID: "alice", Q: "Ébauche"}, 1, 10)
+	items, total, pageErr = svc.AllPage(t.Context(), attachments.Filter{UserID: "alice", Q: "Ébauche"}, 1, 10)
+	if pageErr != nil {
+		t.Fatal(pageErr)
+	}
 	if total != 1 || len(items) != 1 || items[0].ID != "lower" {
 		t.Errorf("localized artifact search: total=%d items=%+v", total, items)
 	}

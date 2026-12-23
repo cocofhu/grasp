@@ -270,8 +270,16 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&body); err != nil {
 		return &githubError{Code: githubErrUpstream, TextCode: codehostingcodes.GitHubResponseInvalid, Msg: "GitHub response could not be parsed"}
 	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return err
+	}
+	// GraphQL reports failures inside an HTTP 200 envelope. Never replay
+	// them from the response cache after the upstream has recovered.
+	if result, ok := out.(*discussionResponse); ok && len(result.Errors) > 0 {
+		return nil
+	}
 	c.store(githubCacheEntry{key: key, body: body, etag: res.Header.Get("ETag"), at: c.now()})
-	return json.Unmarshal(body, out)
+	return nil
 }
 
 // Exact looks up one issue or pull request. It is not limited to the

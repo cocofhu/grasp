@@ -48,7 +48,7 @@ const DEBOUNCE: Partial<Record<LaneName, number>> = { discussion: 250, github: 2
 const GITHUB_EXACT = /^(?:https?:\/\/github\.com\/|[\w.-]+\/[\w.-]+#\d+$|#\d+$)/i
 
 function emptyLane<T>(): LaneState<T> {
-  return { items: [], loading: false, paging: false, skipped: false, settled: false, error: '', errorCode: '', hint: '' }
+  return { items: [], loading: false, paging: false, skipped: false, settled: false, error: '', errorCode: '', hint: '', nextPage: undefined, counts: undefined, total: undefined }
 }
 
 /**
@@ -127,8 +127,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
       } catch (e: any) {
         if (abort.signal.aborted || my !== c.seq) return
         if (page === 1) {
-          lane.items = []
-          lane.counts = undefined
+          Object.assign(lane, emptyLane())
         }
         lane.error = String(e?.message || e)
         lane.errorCode = 'upstream'

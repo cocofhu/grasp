@@ -229,7 +229,13 @@ def compare(repo, first, last):
             before = read_blob(metadata, blobs, old_object, limit)
             after = read_blob(metadata, blobs, new_object, limit)
             paths = [os.fsdecode(p) for p in (previous, path) if p]
-            patch = git(repo, "diff", *DIFF_FLAGS, first, last, "--", *paths, limit=limit)
+            # A literal file path also matches descendants when the other
+            # tree contains a directory there. Keep only this side of a
+            # file/directory replacement and avoid re-pairing its children.
+            flags = DIFF_FLAGS
+            if status in ("A", "D"):
+                flags = (*flags, "--no-renames", "--diff-filter=" + status)
+            patch = git(repo, "diff", *flags, first, last, "--", *paths, limit=limit)
             for key, value in (("patch", patch), ("before", before), ("after", after)):
                 if value is not None and len(value) <= remaining:
                     row[key] = encode(value)

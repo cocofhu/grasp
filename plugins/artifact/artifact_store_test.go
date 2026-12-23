@@ -49,7 +49,10 @@ func TestArtifactService(t *testing.T) {
 			t.Fatalf("BySession meta incomplete: %+v", a)
 		}
 	}
-	all, total := s.AllPage(attachments.Filter{UserID: "alice"}, 1, 10)
+	all, total, pageErr := s.AllPage(t.Context(), attachments.Filter{UserID: "alice"}, 1, 10)
+	if pageErr != nil {
+		t.Fatal(pageErr)
+	}
 	if total != 2 || len(all) != 2 {
 		t.Fatal("all")
 	}

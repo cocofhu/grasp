@@ -24,6 +24,12 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
+      '503':
+        description: Artifact storage is temporarily unavailable
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
 
 /artifacts/{id}:
   parameters:

@@ -50,15 +50,17 @@ func (d githubDiscussion) item(target githubTarget) githubItem {
 		Repo: target.Owner + "/" + target.Repo, Number: target.Number}
 }
 
+type discussionResponse struct {
+	Data   any
+	Errors []struct{ Type string }
+}
+
 func (c *githubRefClient) discussionGraphQL(ctx context.Context, token, query string, variables map[string]any, data any) error {
 	payload, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return err
 	}
-	response := struct {
-		Data   any
-		Errors []struct{ Type string }
-	}{Data: data}
+	response := discussionResponse{Data: data}
 	if err := c.request(ctx, http.MethodPost, "/graphql", token, payload, &response); err != nil {
 		return err
 	}

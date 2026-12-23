@@ -32,12 +32,15 @@ func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
+	list := h.Artifacts().AllPage
 	if c.Query("groupBy") == artifactGroupingSession {
-		arts, total := h.Artifacts().AllPageBySession(c.Request.Context(), f, page, size)
-		c.JSON(http.StatusOK, h.Envelope(arts, int(total), page, size))
+		list = h.Artifacts().AllPageBySession
+	}
+	arts, total, err := list(c.Request.Context(), f, page, size)
+	if err != nil {
+		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
 		return
 	}
-	arts, total := h.Artifacts().AllPage(c.Request.Context(), f, page, size)
 	c.JSON(http.StatusOK, h.Envelope(arts, int(total), page, size))
 }
 

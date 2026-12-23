@@ -188,7 +188,7 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 type ArtifactFilter = attachments.Filter
 
 func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.DB {
-	db := s.db.For(ctx)
+	db := s.db.For(ctx).WithContext(ctx)
 	query := db.Table("artifacts").
 		Select(`artifacts.id,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
@@ -235,23 +235,29 @@ func (s *ArtifactService) Owned(ctx context.Context, id, userID string) bool {
 }
 
 // AllPage returns a page of artifacts plus total count.
-func (s *ArtifactService) AllPage(f ArtifactFilter, page, pageSize int) ([]artifactschema.Artifact, int64) {
-	base := s.allQuery(context.Background(), f)
+func (s *ArtifactService) AllPage(ctx context.Context, f ArtifactFilter, page, pageSize int) ([]artifactschema.Artifact, int64, error) {
+	base := s.allQuery(ctx, f)
 	var total int64
-	base.Count(&total)
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	var arts []artifactschema.Artifact
 	offset := (page - 1) * pageSize
-	base.Order("artifacts.created_at desc").Limit(pageSize).Offset(offset).Scan(&arts)
-	return arts, total
+	if err := base.Order("artifacts.created_at DESC, artifacts.id").Limit(pageSize).Offset(offset).Scan(&arts).Error; err != nil {
+		return nil, 0, err
+	}
+	return arts, total, nil
 }
 
 // AllPageBySession pages by the most recent matching artifact, then loads
 // all products of each selected session, including non-matching siblings.
-func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int) ([]artifactschema.Artifact, int64) {
+func (s *ArtifactService) AllPageBySession(ctx context.Context, f ArtifactFilter, page, pageSize int) ([]artifactschema.Artifact, int64, error) {
 	var total int64
-	s.allQuery(context.Background(), f).Distinct("artifacts.session_id").Count(&total)
+	if err := s.allQuery(ctx, f).Distinct("artifacts.session_id").Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	if total == 0 || pageSize <= 0 {
-		return []artifactschema.Artifact{}, total
+		return []artifactschema.Artifact{}, total, nil
 	}
 	offset := (page - 1) * pageSize
 	if offset < 0 {
@@ -262,15 +268,17 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 		SessionID string `gorm:"column:session_id"`
 	}
 	var rows []sessionIDRow
-	s.allQuery(context.Background(), f).
+	if err := s.allQuery(ctx, f).
 		Select("artifacts.session_id as session_id, MAX(artifacts.created_at) as latest_at").
 		Group("artifacts.session_id").
 		Order("latest_at DESC, artifacts.session_id").
 		Limit(pageSize).
 		Offset(offset).
-		Scan(&rows)
+		Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
 	if len(rows) == 0 {
-		return []artifactschema.Artifact{}, total
+		return []artifactschema.Artifact{}, total, nil
 	}
 
 	sessionIDs := make([]string, len(rows))
@@ -281,11 +289,13 @@ func (s *ArtifactService) AllPageBySession(f ArtifactFilter, page, pageSize int)
 	expand := f
 	expand.Q = ""
 	var arts []artifactschema.Artifact
-	s.allQuery(context.Background(), expand).
+	if err := s.allQuery(ctx, expand).
 		Where("artifacts.session_id IN ?", sessionIDs).
 		Order("artifacts.created_at DESC, artifacts.id").
-		Scan(&arts)
-	return arts, total
+		Scan(&arts).Error; err != nil {
+		return nil, 0, err
+	}
+	return arts, total, nil
 }
 
 // Get loads one artifact by id (for download).

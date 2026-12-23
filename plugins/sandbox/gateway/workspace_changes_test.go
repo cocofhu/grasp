@@ -120,6 +120,33 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 		t.Fatalf("incorrect cumulative and turn counts: %+v", reports)
 	}
 	checkTurnFileDiffs(t, reports[1].Files)
+	write("node", "file contents")
+	file := capture()
+	if err := os.Remove(filepath.Join(repo, "node")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(repo, "node"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write("node/child.txt", "child contents")
+	dir := capture()
+	swaps, err := sb.CompareWorkspaceTrees(ctx, []worktree.Query{
+		{Directory: "review", From: file.Ref, To: dir.Ref},
+		{Directory: "review", From: dir.Ref, To: file.Ref},
+	})
+	if err != nil || len(swaps) != 2 {
+		t.Fatalf("compare swaps: %v %v", swaps, err)
+	}
+	for _, swap := range swaps {
+		if len(swap.Files) != 2 {
+			t.Fatalf("missing swapped files: %+v", swap)
+		}
+		for _, f := range swap.Files {
+			if f.Patch == nil || bytes.Count(*f.Patch, []byte("diff --git ")) != 1 || (f.Path == "node" && bytes.Contains(*f.Patch, []byte("child.txt"))) {
+				t.Fatalf("incorrect single-file patch: %+v", f)
+			}
+		}
+	}
 }
 
 func seedWorkspaceHistory(git func(...string) string, write func(string, string), setMtime func(string)) {

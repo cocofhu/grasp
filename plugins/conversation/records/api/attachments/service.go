@@ -18,8 +18,8 @@ type Reader interface {
 
 // Catalog lists artifacts across sessions and summarizes the catalog.
 type Catalog interface {
-	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64)
-	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64)
+	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
+	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	Owned(ctx context.Context, id, userID string) bool
 }
 

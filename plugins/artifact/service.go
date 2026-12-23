@@ -59,14 +59,14 @@ func (s serviceAdapter) GetVersion(_ context.Context, artifactID string, revisio
 	return version(row), ok
 }
 
-func (s serviceAdapter) AllPage(_ context.Context, filter attachments.Filter, page, pageSize int) ([]attachments.Artifact, int64) {
-	rows, total := s.store.AllPage(filter, page, pageSize)
-	return artifacts(rows), total
+func (s serviceAdapter) AllPage(ctx context.Context, filter attachments.Filter, page, pageSize int) ([]attachments.Artifact, int64, error) {
+	rows, total, err := s.store.AllPage(ctx, filter, page, pageSize)
+	return artifacts(rows), total, err
 }
 
-func (s serviceAdapter) AllPageBySession(_ context.Context, filter attachments.Filter, page, pageSize int) ([]attachments.Artifact, int64) {
-	rows, total := s.store.AllPageBySession(filter, page, pageSize)
-	return artifacts(rows), total
+func (s serviceAdapter) AllPageBySession(ctx context.Context, filter attachments.Filter, page, pageSize int) ([]attachments.Artifact, int64, error) {
+	rows, total, err := s.store.AllPageBySession(ctx, filter, page, pageSize)
+	return artifacts(rows), total, err
 }
 
 func (s serviceAdapter) Owned(ctx context.Context, id, userID string) bool {
