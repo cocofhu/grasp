@@ -15,6 +15,7 @@ type Profiles interface {
 	List() []Agent
 	Effective(Agent) Agent
 	Exists(name string) bool
+	Create(Agent) (Agent, error)
 	Save(Agent) error
 	Delete(name string) error
 	Rename(old, name string) error

@@ -41,7 +41,8 @@ func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVc
 	defer unlock()
 	// Validate before EnsureBaseline, which commits a baseline revision: a
 	// rejected save must not leave anything behind.
-	if _, err := s.prepareSave(a); err != nil {
+	w, err := s.prepareSave(a)
+	if err != nil {
 		return nil, err
 	}
 	var before []AgentFile
@@ -51,13 +52,16 @@ func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVc
 		}
 		before = s.readFiles(a.Name)
 	}
-	if err := s.saveUnlocked(a); err != nil {
-		return nil, err
-	}
 	if !recordVcs || s.vcs == nil {
-		return nil, nil
+		return nil, w.publish(nil)
 	}
-	return s.vcs.CommitStudioSave(a.Name, before, a.Files, author, reason)
+	var revisions []string
+	err = w.publish(func() error {
+		var commitErr error
+		revisions, commitErr = s.vcs.CommitStudioSave(a.Name, before, a.Files, author, reason)
+		return commitErr
+	})
+	return revisions, err
 }
 
 // isWorkspacePlaceholder reports internal git tracking files hidden from listings.

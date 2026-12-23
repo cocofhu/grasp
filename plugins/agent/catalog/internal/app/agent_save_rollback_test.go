@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,8 +12,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
-// conflictingFiles passes validation but fails on write: "a" is written as a
-// file, then "a/b" needs "a" to be a directory.
+// A file and one of its descendants cannot coexist in a workspace.
 var conflictingFiles = []AgentFile{{Path: "a", Content: "x"}, {Path: "a/b", Content: "y"}}
 
 func TestSave_validationFailureTouchesNoDisk(t *testing.T) {
@@ -38,17 +39,49 @@ func TestSave_writeFailureRollsBackNewAgent(t *testing.T) {
 	}
 }
 
-func TestSave_writeFailureKeepsExistingAgent(t *testing.T) {
+func TestFailedSavePreservesWorkspaceAndConfig(t *testing.T) {
 	s := NewAgentService(t.TempDir())
-	if err := s.Save(Agent{Name: "keep", AcpBackend: clicatalog.BackendCursor}); err != nil {
+	original := Agent{Name: "keep", AcpBackend: clicatalog.BackendCursor,
+		Files: []AgentFile{{Path: "keep.md", Content: "intact"}}, Env: map[string]string{"MARK": "old"}}
+	if err := s.Save(original); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save(Agent{Name: "keep", AcpBackend: clicatalog.BackendCursor, Files: conflictingFiles}); err == nil {
-		t.Fatal("want a write error")
+	before, ok := s.Get(original.Name)
+	if !ok {
+		t.Fatal("missing original")
 	}
-	if !s.Exists("keep") {
-		t.Fatal("failed update deleted an existing agent")
+	assertUnchanged := func(t *testing.T) {
+		t.Helper()
+		if got, ok := s.Get(original.Name); !ok || !reflect.DeepEqual(got, before) {
+			t.Fatalf("failed save changed profile: %+v", got)
+		}
 	}
+	update := original
+	update.Env = map[string]string{"MARK": "new"}
+	for name, files := range map[string][]AgentFile{
+		"file then directory": conflictingFiles,
+		"directory then file": {conflictingFiles[1], conflictingFiles[0]},
+		"duplicate":           {{Path: "same"}, {Path: "./same"}},
+		"staging write":       {{Path: "ok"}, {Path: strings.Repeat("x", 300)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			update.Files = files
+			if err := s.Save(update); err == nil {
+				t.Fatal("expected save failure")
+			}
+			assertUnchanged(t)
+		})
+	}
+	update.Files = []AgentFile{{Path: "changed", Content: "partial"}}
+	staged, err := s.prepareSave(update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("revision failed")
+	if err := staged.publish(func() error { return failure }); !errors.Is(err, failure) {
+		t.Fatalf("expected revision failure: %v", err)
+	}
+	assertUnchanged(t)
 }
 
 // SaveAgentWithVcs must validate before EnsureBaseline, which would otherwise

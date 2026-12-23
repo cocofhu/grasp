@@ -23,6 +23,7 @@ const (
 )
 
 var (
+	ErrAgentExists                = errors.New("agent already exists")
 	ErrInvalidAgent               = errors.New("invalid agent")
 	ErrInvalidAcpBackend          = errors.New("invalid acpBackend")
 	ErrInstallationImportMode     = errors.New("invalid import mode")

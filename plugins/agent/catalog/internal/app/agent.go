@@ -12,8 +12,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/rs/zerolog/log"
-
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -98,7 +96,7 @@ func (s *AgentService) listUnlocked() []Agent {
 		return out
 	}
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".agent-save-") {
 			continue
 		}
 		if a, ok := s.getUnlocked(e.Name()); ok {
@@ -252,6 +250,27 @@ func (s *AgentService) readConfig(name string) (agentConfig, bool) {
 	return cfg, true
 }
 
+// Create holds the catalog lock from name arbitration through publication
+// and returns the exact version that won the name.
+func (s *AgentService) Create(a Agent) (Agent, error) {
+	unlock, err := s.lockCatalog()
+	if err != nil {
+		return Agent{}, err
+	}
+	defer unlock()
+	if s.Exists(a.Name) {
+		return Agent{}, profile.ErrAgentExists
+	}
+	if err := s.saveUnlocked(a); err != nil {
+		return Agent{}, err
+	}
+	saved, ok := s.getUnlocked(a.Name)
+	if !ok {
+		return Agent{}, errors.New("cannot read created agent")
+	}
+	return saved, nil
+}
+
 // Save writes an agent's working-dir tree + config, creating it if needed. The
 // workspace/ tree is fully rewritten so removed files disappear from disk.
 func (s *AgentService) Save(a Agent) error {
@@ -268,24 +287,12 @@ func (s *AgentService) saveUnlocked(a Agent) error {
 	if err != nil {
 		return err
 	}
-	_, statErr := os.Stat(w.dir)
-	created := errors.Is(statErr, fs.ErrNotExist)
-	if err := w.write(); err != nil {
-		if created {
-			// A failed create must not leave a half-written agent behind:
-			// List() would show it as if the request had succeeded.
-			if rmErr := os.RemoveAll(w.dir); rmErr != nil {
-				log.Warn().Err(rmErr).Str("dir", w.dir).Msg("roll back failed agent create")
-			}
-		}
-		return err
-	}
-	return nil
+	return w.publish(nil)
 }
 
-// agentWriteFile is one validated workspace file with its absolute target.
+// agentWriteFile stores a validated path relative to the staged workspace.
 type agentWriteFile struct {
-	full    string
+	rel     string
 	content []byte
 }
 
@@ -352,17 +359,29 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	}
 	dir := filepath.Join(s.root, name)
 	work := filepath.Join(dir, profile.WorkDirName)
+	paths := make(map[string]bool, len(a.Files))
 	files := make([]agentWriteFile, 0, len(a.Files))
 	for _, f := range a.Files {
 		rel := safeRel(f.Path)
 		if rel == "" {
 			continue
 		}
-		full, err := underRoot(work, rel)
+		_, err := underRoot(work, rel)
 		if err != nil {
 			return agentWrite{}, fmt.Errorf("%w: file %q: %w", profile.ErrInvalidAgent, f.Path, err)
 		}
-		files = append(files, agentWriteFile{full: full, content: []byte(f.Content)})
+		if paths[rel] {
+			return agentWrite{}, fmt.Errorf("%w: duplicate file %q", profile.ErrInvalidAgent, rel)
+		}
+		paths[rel] = true
+		files = append(files, agentWriteFile{rel: rel, content: []byte(f.Content)})
+	}
+	for _, f := range files {
+		for parent := path.Dir(f.rel); parent != "."; parent = path.Dir(parent) {
+			if paths[parent] {
+				return agentWrite{}, fmt.Errorf("%w: %q is both a file and directory", profile.ErrInvalidAgent, parent)
+			}
+		}
 	}
 	return agentWrite{dir: dir, cfg: b, files: files}, nil
 }
@@ -390,33 +409,6 @@ func (s *AgentService) prepareAgentBindings(a *Agent) error {
 		a.AcpBackend = clicatalog.Backend(resolvedBackend)
 		if a.AcpBackend != previousBackend && a.Layout.ConfigRoot == profile.DefaultConfigRootForBackend(previousBackend) {
 			a.Layout.ConfigRoot = profile.DefaultConfigRootForBackend(a.AcpBackend)
-		}
-	}
-	return nil
-}
-
-// write puts a prepared save on disk. The workspace/ tree is fully rewritten
-// so removed files disappear.
-func (w agentWrite) write() error {
-	if err := os.MkdirAll(w.dir, 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(w.dir, "agent.json"), w.cfg, 0o644); err != nil {
-		return err
-	}
-	work := filepath.Join(w.dir, profile.WorkDirName)
-	if err := os.RemoveAll(work); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(work, 0o755); err != nil {
-		return err
-	}
-	for _, f := range w.files {
-		if err := os.MkdirAll(filepath.Dir(f.full), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(f.full, f.content, 0o644); err != nil {
-			return err
 		}
 	}
 	return nil

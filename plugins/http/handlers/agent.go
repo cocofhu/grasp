@@ -93,16 +93,15 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		writeErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	if h.Agents.Exists(name) {
+	a, err := h.Agents.Create(b.toAgent(name))
+	if errors.Is(err, profile.ErrAgentExists) {
 		writeError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
 		return
 	}
-	agent := b.toAgent(name)
-	if err := h.Agents.Save(agent); err != nil {
+	if err != nil {
 		writeErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
-	a, _ := h.Agents.Get(name)
 	c.JSON(http.StatusCreated, a)
 }
 
