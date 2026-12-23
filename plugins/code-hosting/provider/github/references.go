@@ -403,15 +403,9 @@ func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSe
 	if err := c.get(ctx, path, token, &body); err != nil {
 		return githubSearchResult{}, err
 	}
-	res := githubSearchResult{Items: []githubItem{}, Total: &body.TotalCount, Incomplete: body.IncompleteResults, Source: string(referenceSearchSourceSearch)}
-	for _, it := range body.Items {
-		t, ok := targetFromRepositoryURL(it.RepoURL, it.Number)
-		if !ok {
-			continue
-		}
-		if item := it.item(t); want[item.Kind] {
-			res.Items = append(res.Items, item)
-		}
+	res := githubSearchResult{
+		Items: searchItems(body.Items, want), Total: &body.TotalCount,
+		Incomplete: body.IncompleteResults, Source: string(referenceSearchSourceSearch),
 	}
 	if page*githubPageSize < min(body.TotalCount, githubMaxDepth) {
 		res.NextPage = page + 1
@@ -427,6 +421,20 @@ func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSe
 		res.RateLimit = &r
 	}
 	return res, nil
+}
+
+func searchItems(issues []githubIssue, want map[gitref.ReferenceKind]bool) []githubItem {
+	items := make([]githubItem, 0, len(issues))
+	for _, it := range issues {
+		t, ok := targetFromRepositoryURL(it.RepoURL, it.Number)
+		if !ok {
+			continue
+		}
+		if item := it.item(t); want[item.Kind] {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 // githubSearchParts builds the search query; kind "" matches both issues and

@@ -49,11 +49,31 @@ type repositoryBatch struct {
 	err  error
 }
 
+// Counts are optional per repository group. A partial sum is useful for
+// pagination, but only a complete sum can be displayed as a total.
+type searchCount struct {
+	sum, groups int
+}
+
+func (c *searchCount) add(value *int) {
+	if value != nil {
+		c.sum += *value
+		c.groups++
+	}
+}
+
+func (c searchCount) complete(groups int) *int {
+	if c.groups != groups {
+		return nil
+	}
+	return &c.sum
+}
+
 func mergeRepositoryPages(batches []repositoryBatch, page int) (githubSearchResult, error) {
 	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceSearch)}
 	var firstErr error
-	var total, issues, prs int
-	var successful, counted, issueCounts, prCounts int
+	var total, issues, prs searchCount
+	var successful int
 	more := false
 	for _, batch := range batches {
 		if batch.err != nil {
@@ -74,19 +94,10 @@ func mergeRepositoryPages(batches []repositoryBatch, page int) (githubSearchResu
 		res.Incomplete = res.Incomplete || found.Incomplete
 		res.Items = append(res.Items, found.Items...)
 		more = more || found.NextPage != 0
-		if found.Total != nil {
-			counted++
-			total += *found.Total
-		}
+		total.add(found.Total)
 		if found.Counts != nil {
-			if found.Counts.Issue != nil {
-				issueCounts++
-				issues += *found.Counts.Issue
-			}
-			if found.Counts.PR != nil {
-				prCounts++
-				prs += *found.Counts.PR
-			}
+			issues.add(found.Counts.Issue)
+			prs.add(found.Counts.PR)
 		}
 		if found.RateLimit != nil && (res.RateLimit == nil || found.RateLimit.Remaining < res.RateLimit.Remaining) {
 			res.RateLimit = found.RateLimit
@@ -95,18 +106,10 @@ func mergeRepositoryPages(batches []repositoryBatch, page int) (githubSearchResu
 	if successful == 0 {
 		return githubSearchResult{}, firstErr
 	}
-	if counted == len(batches) {
-		res.Total = &total
-	}
-	// Never present a partial count as the total for all repositories.
-	if issueCounts == len(batches) || prCounts == len(batches) {
-		res.Counts = &githubCounts{}
-		if issueCounts == len(batches) {
-			res.Counts.Issue = &issues
-		}
-		if prCounts == len(batches) {
-			res.Counts.PR = &prs
-		}
+	res.Total = total.complete(len(batches))
+	counts := githubCounts{Issue: issues.complete(len(batches)), PR: prs.complete(len(batches))}
+	if counts.Issue != nil || counts.PR != nil {
+		res.Counts = &counts
 	}
 	sort.Slice(res.Items, func(i, j int) bool {
 		a, b := res.Items[i], res.Items[j]
@@ -116,7 +119,7 @@ func mergeRepositoryPages(batches []repositoryBatch, page int) (githubSearchResu
 		return a.Target < b.Target
 	})
 	end := page * githubPageSize
-	if end < githubMaxDepth && (more || end < total || end < len(res.Items)) {
+	if end < githubMaxDepth && (more || end < total.sum || end < len(res.Items)) {
 		res.NextPage = page + 1
 	}
 	res.Items = res.Items[min(end-githubPageSize, len(res.Items)):min(end, len(res.Items))]

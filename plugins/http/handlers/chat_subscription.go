@@ -26,9 +26,6 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 	// behind, the upstream stream applies its usual reconnect/replay policy.
 	const maxPending = 64
 	var pending []turnqueue.Event
-	heartbeat := func() error {
-		return conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait))
-	}
 	var writing chan error
 	var drainDeadline <-chan time.Time
 	enqueue := func(ev turnqueue.Event) {
@@ -42,16 +39,8 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 	}
 	for {
 		if writing == nil && len(pending) > 0 {
-			// Service a due heartbeat between bounded writes, even during
-			// a long replay. The peer needs a ping to extend its read deadline.
-			select {
-			case <-stop:
+			if !chatWriteReady(conn, ping, stop) {
 				return
-			case <-ping:
-				if heartbeat() != nil {
-					return
-				}
-			default:
 			}
 			ev := pending[0]
 			pending[0] = turnqueue.Event{}
@@ -65,45 +54,56 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			}()
 			continue
 		}
-		if writing != nil {
-			next := ch
-			if len(pending) >= maxPending {
-				next = nil
-			}
-			select {
-			case <-stop:
-				return
-			case <-drainDeadline:
-				return
-			case err := <-writing:
-				writing = nil
-				_ = conn.SetWriteDeadline(time.Time{})
-				if err != nil {
-					return
-				}
-			case ev, ok := <-next:
-				if !ok {
-					return
-				}
-				enqueue(ev)
-			}
-			continue
-		}
-		if drainDeadline != nil {
+		if writing == nil && drainDeadline != nil {
 			return
+		}
+
+		// A data write owns the socket until it completes. Keep reading
+		// ahead only while there is room in the bounded queue.
+		next, heartbeat := ch, ping
+		if writing != nil {
+			heartbeat = nil
+		}
+		if len(pending) >= maxPending {
+			next = nil
 		}
 		select {
 		case <-stop:
 			return
-		case ev, ok := <-ch:
+		case <-drainDeadline:
+			return
+		case err := <-writing:
+			writing = nil
+			_ = conn.SetWriteDeadline(time.Time{})
+			if err != nil {
+				return
+			}
+		case ev, ok := <-next:
 			if !ok {
 				return
 			}
 			enqueue(ev)
-		case <-ping:
-			if heartbeat() != nil {
+		case <-heartbeat:
+			if writeChatPing(conn) != nil {
 				return
 			}
 		}
 	}
+}
+
+// Check the heartbeat between data frames even during a long replay.
+// Otherwise the peer may hit its read deadline while the backlog drains.
+func chatWriteReady(conn *websocket.Conn, ping <-chan time.Time, stop <-chan struct{}) bool {
+	select {
+	case <-stop:
+		return false
+	case <-ping:
+		return writeChatPing(conn) == nil
+	default:
+		return true
+	}
+}
+
+func writeChatPing(conn *websocket.Conn) error {
+	return conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait))
 }
