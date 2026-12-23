@@ -52,9 +52,11 @@ Attachments, artifact bodies, file revisions, and conversation payloads are stor
 | `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | Root storage directory; artifact and message payloads live under `payloads/sha256/` |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728` (128 MiB) | Maximum size for a single agent file import; read at startup |
 
-Mount this entire directory on a persistent volume. Multiple Grasp replicas sharing one database must mount the **same** shared directory backed by a filesystem supporting atomic rename and `fsync`; ephemeral container storage or per-instance disks will corrupt references. Attachment storage does not yet support object storage—S3 applies only to workspace archives below.
+Mount this entire directory on a persistent volume. Multiple Grasp replicas sharing one database must mount the **same** shared directory backed by a filesystem supporting atomic rename and `fsync`; ephemeral container storage or per-instance disks will corrupt references.
 
-An S3 bucket holds attachment bytes and workspace restore points under separate installation prefixes. Message payloads, profiles and journals still require a shared persistent volume.
+With S3 enabled, attachment bodies and `meta.json` live under `<prefix>/<tenant>/attachments/`. Workspace archives live under `<prefix>/<tenant>/backups/`. The tenant is the installation ID. Omit `<prefix>/` when no prefix is configured. Artifact versions, message payloads, profiles and journals still require a shared persistent volume.
+
+**Migrate existing data before switching storage.** Changing the storage backend, bucket or prefix changes where Grasp reads files immediately. Grasp does not move existing objects or fall back to the old location. Pause writes and take a backup. Copy attachment bodies, metadata and any archives you need to keep, preserving the installation ID and relative paths. Verify object counts and contents before switching all nodes. Keep the original data until you have opened historical attachment links and verified an existing restore point.
 
 ## Workspace archives: local directory or S3 {#workspace-archives}
 
@@ -113,8 +115,9 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 | Back up | Location |
 | --- | --- |
 | Grasp database | SQLite file, or MySQL / PostgreSQL database |
-| Attachment and artifact files | Entire `storage.blobs_root` directory |
-| Workspace archives | `sandbox_backup.local_dir`, or the S3 bucket |
+| Local files | Always back up the complete `storage.blobs_root` directory, including message and artifact payloads and, in local mode, `attachments/<tenant>/` |
+| S3 attachments | When S3 is enabled, back up bodies and metadata under `<prefix>/<tenant>/attachments/` |
+| Workspace archives | Local `sandbox_backup.local_dir` or `<prefix>/<tenant>/backups/` in S3 |
 | Credential encryption master key | `GRASP_SECRETS_KEY`, plus the auto-generated `secrets.key` in non-`production` mode |
 | Agent profiles | `engine.profiles_root` (default `data/profiles`) |
 | Gateway database | `gateway.db` in the Docker example |

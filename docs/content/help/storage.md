@@ -52,9 +52,11 @@ head -c 32 /dev/urandom | base64
 | `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | 文件存储根目录，产物与消息负载存放于 `payloads/sha256/` 下 |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | Agent 单次导入文件大小上限，启动时生效 |
 
-整个目录须挂载在持久卷上。多个 Grasp 实例共用同一数据库时，必须挂载**同一个**共享目录，且底层文件系统须支持原子重命名与 `fsync`，不能使用容器临时存储或各实例独立磁盘。附件目录目前不支持对象存储，S3 仅用于下文的工作区归档。
+整个目录须挂载在持久卷上。多个 Grasp 实例共用同一数据库时，必须挂载**同一个**共享目录，且底层文件系统须支持原子重命名与 `fsync`，不能使用容器临时存储或各实例独立磁盘。
 
-设置 S3 后，附件与工作区恢复点按安装标识和对象种类分开存放。消息文件、配置目录和日志仍需共享持久卷。
+启用 S3 后，附件正文和 `meta.json` 位于 `<prefix>/<tenant>/attachments/`，工作区归档位于 `<prefix>/<tenant>/backups/`。`<tenant>` 是安装标识，未设置前缀时省略 `<prefix>/`。产物版本、消息负载、配置目录和日志仍需共享持久卷。
+
+**切换存储前请迁移已有数据。** 更改存储方式、存储桶或前缀会立即改变读取位置，Grasp 不会自动迁移，也不会回退到原位置。暂停写入并备份，在新位置按原安装标识和相对路径迁移附件正文、元数据及需要保留的归档。核对对象数量和内容后再切换所有节点，使用历史会话中的附件引用和已有恢复点验证恢复，确认前保留旧副本。
 
 ## 工作区归档：本地目录或 S3 {#workspace-archives}
 
@@ -113,8 +115,9 @@ GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 | 备份对象 | 位置 |
 | --- | --- |
 | Grasp 数据库 | SQLite 文件，或 MySQL / PostgreSQL 库 |
-| 附件与产物文件 | 完整的 `storage.blobs_root` 目录 |
-| 工作区归档 | `sandbox_backup.local_dir` 目录，或 S3 存储桶 |
+| 本地文件 | 始终备份完整的 `storage.blobs_root`，包括消息和产物负载，以及本地模式下的 `attachments/<tenant>/` |
+| S3 附件 | 启用 S3 时备份 `<prefix>/<tenant>/attachments/` 下的正文和元数据 |
+| 工作区归档 | 本地 `sandbox_backup.local_dir` 目录或 S3 的 `<prefix>/<tenant>/backups/` |
 | 凭据加密主密钥 | `GRASP_SECRETS_KEY`，以及非 `production` 模式自动生成的 `secrets.key` |
 | 智能体配置 | `engine.profiles_root`（默认 `data/profiles`） |
 | 网关数据库 | 如 Docker 示例中的 `gateway.db` |
