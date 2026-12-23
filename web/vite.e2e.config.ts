@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { pageHarness } from './vite-plugins/pageHarness'
+import { pluginLocales } from './vite-plugins/pluginLocales'
 import { fileURLToPath, URL } from 'node:url'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
@@ -202,6 +203,7 @@ export default defineConfig({
   root: fileURLToPath(new URL('./e2e', import.meta.url)),
   plugins: [
     vue(),
+    pluginLocales(),
     pageHarness(),
     {
       name: 'e2e-preview-mocks',
