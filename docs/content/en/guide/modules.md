@@ -115,7 +115,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
 | `workspace_archive.go` | Streams workspace archives and restores as gzip tar, excluding regenerable dependency and cache directories |
 | `idle_activity.go`, `memory_trim.go` | Tells whether a model turn is still running in the sandbox, for idle reclaim; returns idle memory on E2B |
-| `worktree.go`, `workspace_changes.go` | Run checkout operations and compare Git snapshots for a leased project directory |
+| `worktree.go`, `script_stream.go` | Manage project checkouts and script streams. Workspace Changes captures and compares Git snapshots |
 
 ### Commands {#server-commands}
 

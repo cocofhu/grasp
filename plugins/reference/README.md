@@ -6,7 +6,7 @@
 
 ## 来源如何装配
 
-[插件清单](plugin.yaml) 声明可用来源。[生成代码](../../cmd/grasp/plugins_gen.go) 按产品中的 `parts.reference` 顺序给每个来源的 `Install` 传入各自的 `Inputs`，把结果汇总为 `Inputs.Sources`。[Register](plugin.go) 通过 `Outputs.References` 返回查询和读取服务。会话按需通过 [chatref.ReferenceProvider](../conversation/records/api/chatref/reference_service.go) 取得该服务。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
+[插件清单](plugin.yaml) 声明可用来源。[生成代码](../../cmd/grasp/plugins_gen.go) 按产品中的 `parts.reference` 顺序给每个来源的 `Install` 传入各自的 `Inputs`，把结果汇总为 `Inputs.Sources`。[Register](plugin.go) 通过 `Outputs.References` 返回查询和读取服务。生成器把该服务传给 Agent Loop 的 [Bindings.References](../agent-loop/execution/api/bindings.go)，没有启用引用插件时使用[缺省实现](../conversation/records/api/chatref/reference_service.go)。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
 
 `full` 和 `headless` 包含会话、GitHub 和产物来源，其中 `headless` 不提供浏览器页面。`development` 只保留会话和产物来源。`minimal` 移除整个引用插件。
 

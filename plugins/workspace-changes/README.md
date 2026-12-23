@@ -7,7 +7,7 @@
 ## 从工作区到工具栏
 
 1. [Storage](../storage/plugin.go) 提供数据库和大小上限，[Projects](../projects/plugin.go) 提供工作区锁和仓库成员查询。生成器从两个插件的 `Outputs` 直接填入本插件的 `Inputs`。成员查询只返回已就绪的仓库。
-2. [Register](plugin.go) 返回 `Outputs.Observers`，宿主通过 `capture.Observers` 接入读取、绑定和回收能力。沙箱绑定快照捕获，会话服务提供授权后的工作区信息，删除时在原事务内通知插件。
+2. [Register](plugin.go) 返回 `Outputs.Observers`，生成器把 [capture.Hooks](../projects/workspaces/api/changes/capture/capture.go) 传给 Agent Loop 和 HTTP。沙箱提供脚本传输，插件负责[捕获和比较快照](internal/app/workspace_changes.go)。会话服务提供授权后的工作区信息，删除时在原事务内通知插件。
 3. [前端入口](web/plugin.ts) 通过 `FeatureRegistry.registerConversationWidget` 注册工具栏按钮。[路由](routes/routes.go)负责查询、刷新和读取单个快照中的文件。
 
 ## 配置和启停

@@ -132,7 +132,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
 | `workspace_archive.go` | 以 gzip tar 流式归档和恢复工作区，排除可重建的依赖和缓存目录 |
 | `idle_activity.go`、`memory_trim.go` | 判断沙箱内是否仍有模型回合在执行，用于空闲回收；E2B 空闲内存归还 |
-| `worktree.go`、`workspace_changes.go` | 管理项目工作树，创建和比较 Git 快照 |
+| `worktree.go`、`script_stream.go` | 管理项目工作树和脚本输入输出。Workspace Changes 插件负责创建和比较 Git 快照 |
 
 ### 组合根和命令 {#server-commands}
 
