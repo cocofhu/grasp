@@ -5,14 +5,11 @@ server: true
 exports: [identity]
 requires: [storage]
 service: true
-inputs: true
 ownsResources: true
-public: [share, share/api, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit, audit/api, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, usage/api, usage/api/queries, usage/api/usageinput, usage/api/tokens, accounts/api/sshkey, settings]
+public: [api/errcodes, share, share/api, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit, audit/api, audit/api/redact, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, usage/api, usage/api/queries, usage/api/usageinput, usage/api/tokens, accounts/api/sshkey, settings]
 shared:
-  - internal/config
-  - internal/config/source
-  - internal/shutdown
-  - internal/textutil
+  - kernel/config
+  - kernel/lifecycle
 tenantProvider: plugins/identity/accounts
 seeds: [plugins/identity/installation, plugins/identity/accounts]
 schemas: [plugins/identity/usage, plugins/identity/installation, plugins/identity/accounts, plugins/identity/audit, plugins/identity/share]

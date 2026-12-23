@@ -8,8 +8,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -107,7 +106,7 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
-		reason := prompts.Text(lang.EN, conversationmsg.StatusTurnFailed, nil)
+		reason := i18n.Text(i18n.EN, conversationmsg.StatusTurnFailed, nil)
 		if err := advanceHistory(tx, sessionID); err != nil {
 			return err
 		}
@@ -146,7 +145,7 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 	if user.Role == messageapi.ConversationMessageRoleSystem || user.Status != messageapi.ConversationMessageStatusUnset {
 		return true, nil
 	}
-	reason := prompts.Text(lang.EN, conversationmsg.StatusRestartStopped, nil)
+	reason := i18n.Text(i18n.EN, conversationmsg.StatusRestartStopped, nil)
 	return true, db.Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err

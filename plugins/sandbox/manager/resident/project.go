@@ -11,8 +11,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -53,7 +54,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return row, nil
 	}
 	if s.mgr != nil && s.mgr.Gateway() != nil && !s.mgr.Gateway().CanCreate() {
-		return nil, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "default Runner is offline", nil)
+		return nil, apperr.New(http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "default Runner is offline", nil)
 	}
 	if row == nil {
 		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}

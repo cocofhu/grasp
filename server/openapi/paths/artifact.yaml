@@ -302,6 +302,8 @@
             schema: { $ref: '#/components/schemas/Error' }
             example:
               code: artifact_pack_unavailable
+              id: Artifact.ArtifactPackUnavailable
+              kind: Unavailable
               message: The artifact archive could not be prepared
 /embed-api/conversations/{sessionId}/artifacts:
   servers:
@@ -338,6 +340,8 @@
             schema: { $ref: '#/components/schemas/Error' }
             example:
               code: embed_session_invalid
+              id: Identity.EmbedSessionInvalid
+              kind: Unauthorized
               message: The embedded session has expired or is invalid. Reopen the preview
 /mcp/sessions/{sessionId}/references/{refId}:
   servers:

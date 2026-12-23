@@ -6,7 +6,8 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
@@ -79,6 +80,6 @@ func agentZIPEntryBudgetError(name string, budget *agentZIPBudget) error {
 	if budget != nil {
 		return profile.ErrAgentZIPBudget
 	}
-	return apperr.New(http.StatusBadRequest, apperr.WorkspaceFileTooLarge,
+	return apperr.New(http.StatusBadRequest, agentcodes.WorkspaceFileTooLarge,
 		"workspace file "+name+" exceeds the 1 MiB limit", map[string]any{"file": name})
 }

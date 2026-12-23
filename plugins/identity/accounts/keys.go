@@ -3,9 +3,9 @@ package identity
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/keys"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 type SSHKeys struct {

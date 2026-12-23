@@ -10,12 +10,12 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/app"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestRecorderSurvivesFailureRestartAndUncertainCommit(t *testing.T) {

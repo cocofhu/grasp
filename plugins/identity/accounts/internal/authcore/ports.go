@@ -7,10 +7,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/accountname"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 type authPorts struct {
@@ -99,7 +100,7 @@ func (p authPorts) ChangePassword(ctx context.Context, actor *api.Session, curre
 	}
 	err := p.service.changePassword(ctx, sessionRow(actor), current, next)
 	if errors.Is(err, errInvalidCredentials) {
-		return apperr.New(http.StatusBadRequest, apperr.CurrentPasswordIncorrect, "current password is incorrect", nil)
+		return apperr.New(http.StatusBadRequest, identitycodes.CurrentPasswordIncorrect, "current password is incorrect", nil)
 	}
 	return portAuthError(err)
 }
@@ -160,15 +161,15 @@ var authenticationErrors = [...]struct {
 	status int
 	code   apperr.Code
 }{
-	{errInvalidCredentials, http.StatusUnauthorized, apperr.InvalidCredentials},
-	{errSetupCode, http.StatusUnauthorized, apperr.InvalidSetupCode},
-	{errInvalidUsername, http.StatusBadRequest, apperr.InvalidUsername},
-	{errInvalidPassword, http.StatusBadRequest, apperr.InvalidPassword},
-	{errSetupComplete, http.StatusConflict, apperr.SetupComplete},
-	{errAccountExists, http.StatusConflict, apperr.AccountExists},
-	{errLastAdmin, http.StatusConflict, apperr.LastAdmin},
+	{errInvalidCredentials, http.StatusUnauthorized, identitycodes.InvalidCredentials},
+	{errSetupCode, http.StatusUnauthorized, identitycodes.InvalidSetupCode},
+	{errInvalidUsername, http.StatusBadRequest, identitycodes.InvalidUsername},
+	{errInvalidPassword, http.StatusBadRequest, identitycodes.InvalidPassword},
+	{errSetupComplete, http.StatusConflict, identitycodes.SetupComplete},
+	{errAccountExists, http.StatusConflict, identitycodes.AccountExists},
+	{errLastAdmin, http.StatusConflict, identitycodes.LastAdmin},
 	{errForbidden, http.StatusForbidden, apperr.AccessDenied},
-	{gorm.ErrRecordNotFound, http.StatusNotFound, apperr.AccountNotFound},
+	{gorm.ErrRecordNotFound, http.StatusNotFound, identitycodes.AccountNotFound},
 }
 
 func portAuthError(err error) error {
@@ -178,7 +179,7 @@ func portAuthError(err error) error {
 	for _, entry := range authenticationErrors {
 		if errors.Is(err, entry.cause) {
 			message := entry.cause.Error()
-			if entry.code == apperr.AccountNotFound {
+			if entry.code == identitycodes.AccountNotFound {
 				message = "account not found"
 			}
 			return apperr.Wrap(err, entry.status, entry.code, message, nil)

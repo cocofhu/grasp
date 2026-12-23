@@ -62,7 +62,8 @@ func TestSandboxLogDistinguishesEmptyAndUnavailable(t *testing.T) {
 	checkFailure := func() {
 		t.Helper()
 		got := fetch(http.StatusBadGateway)
-		if got["code"] != "sandbox_log_unavailable" || got["message"] != "sandbox log read failed" || len(got) != 2 {
+		if got["code"] != "sandbox_log_unavailable" || got["message"] != "sandbox log read failed" ||
+			got["id"] != "Sandbox.SandboxLogUnavailable" || got["kind"] != "Unavailable" || len(got) != 4 {
 			t.Fatalf("log failure = %v", got)
 		}
 	}

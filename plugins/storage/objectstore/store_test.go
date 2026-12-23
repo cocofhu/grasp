@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func sum(b []byte) string {

@@ -302,6 +302,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   }

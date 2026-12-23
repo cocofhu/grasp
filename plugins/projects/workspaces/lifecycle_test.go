@@ -13,14 +13,14 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 type sessionRemoval struct {
@@ -46,7 +46,7 @@ func (r *sessionRemoval) PreviewWorkspaceSessions(_ context.Context, user, proje
 func (r *sessionRemoval) CheckWorkspaceSessions(_ context.Context, user, project string, ids []string) error {
 	r.user, r.project, r.checked = user, project, ids
 	if slices.Contains(ids, r.busy) {
-		return apperr.New(http.StatusConflict, apperr.SessionCloseRequired, "active conversation", nil)
+		return apperr.New(http.StatusConflict, apperr.RequestConflict, "active conversation", nil)
 	}
 	if r.afterCheck != nil {
 		r.afterCheck()

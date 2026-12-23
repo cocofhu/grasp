@@ -2,6 +2,7 @@ import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { pluginLocales } from './vite-plugins/pluginLocales'
 import { pageHarness } from './vite-plugins/pageHarness'
 import { pluginCoverageGlobs } from './vite-plugins/pluginCoverage'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
@@ -20,7 +21,7 @@ export default defineConfig(({ command }) => {
   const port = Number(process.env.GRASP_PREVIEW_PORT) || (command === 'serve' ? 5173 : 4173)
   return {
     base: '/',
-    plugins: [vue(), pageHarness(), stripNovncSecureContext()],
+    plugins: [vue(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
     resolve: {
       dedupe: ['vue', 'vue-i18n', 'vue-router'],
       alias: {

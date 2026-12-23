@@ -62,6 +62,7 @@ RUN if [ "$(cat /tmp/build-web)" = true ]; then \
     fi
 COPY web/ ./
 COPY plugins/ /src/plugins/
+COPY kernel/errors/locales/ /src/kernel/errors/locales/
 COPY --from=feature-selection /src/web/src/plugins/ ./src/plugins/
 COPY --from=feature-selection /src/web/src/data/ ./src/data/
 COPY scripts/assert-no-approving-brand.mjs /src/scripts/assert-no-approving-brand.mjs
@@ -99,7 +100,7 @@ ARG GIT_COMMIT=""
 ARG GITHUB_SHA=""
 RUN COMMIT_SHA="${GIT_COMMIT:-$GITHUB_SHA}" && \
     CGO_ENABLED=1 go build -trimpath \
-      -ldflags="-s -w -X github.com/cocofhu/grasp/internal/version.commit=${COMMIT_SHA}" \
+      -ldflags="-s -w -X github.com/cocofhu/grasp/plugins/http/internal/version.commit=${COMMIT_SHA}" \
       -o /out/grasp-server ./cmd/grasp
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
 

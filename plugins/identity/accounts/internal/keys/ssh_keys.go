@@ -13,20 +13,21 @@ import (
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const maxSSHKeysPerUser = 20
 
 var (
-	ErrSSHKeyLimit    = apperr.New(http.StatusBadRequest, apperr.SSHKeyLimit, fmt.Sprintf("an account can register at most %d public keys", maxSSHKeysPerUser), map[string]any{"max": maxSSHKeysPerUser})
-	ErrSSHKeyExists   = apperr.New(http.StatusConflict, apperr.SSHKeyExists, "this public key is already registered", nil)
-	ErrSSHKeyNotFound = apperr.New(http.StatusNotFound, apperr.SSHKeyNotFound, "the public key does not exist", nil)
+	ErrSSHKeyLimit    = apperr.New(http.StatusBadRequest, identitycodes.SSHKeyLimit, fmt.Sprintf("an account can register at most %d public keys", maxSSHKeysPerUser), map[string]any{"max": maxSSHKeysPerUser})
+	ErrSSHKeyExists   = apperr.New(http.StatusConflict, identitycodes.SSHKeyExists, "this public key is already registered", nil)
+	ErrSSHKeyNotFound = apperr.New(http.StatusNotFound, identitycodes.SSHKeyNotFound, "the public key does not exist", nil)
 )
 
 const (
@@ -164,7 +165,7 @@ func (s *SSHKeyService) AuthorizeSSHKey(ctx context.Context, fingerprint, canoni
 	if cfg == nil {
 		return api.SSHIdentity{}, errors.New("SSH gateway is unconfigured")
 	}
-	if cfg.SSHGateway.AdminsOnly && !user.IsAdmin {
+	if cfg.AdminsOnly && !user.IsAdmin {
 		return api.SSHIdentity{}, errors.New("the SSH gateway is limited to admins")
 	}
 	now := s.now()

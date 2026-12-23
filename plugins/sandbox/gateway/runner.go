@@ -14,7 +14,6 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -148,18 +147,18 @@ func (g *GatewayClient) Application(_ context.Context, sb *GWSandbox, port int) 
 
 // ServeMachineTLS is for installations without a TLS ingress. The browser
 // application is deliberately absent from this listener.
-func (g *GatewayClient) ServeMachineTLS(parent *http.Server, cfg config.ServerConfig) error {
-	if cfg.LinkTLSAddr == "" && cfg.LinkTLSDir == "" {
+func (g *GatewayClient) ServeMachineTLS(parent *http.Server, addr, dir string) error {
+	if addr == "" && dir == "" {
 		return nil
 	}
-	if cfg.LinkTLSAddr == "" || cfg.LinkTLSDir == "" {
+	if addr == "" || dir == "" {
 		return errors.New("server.link_tls_addr and link_tls_dir must be configured together")
 	}
-	cert, err := tls.LoadX509KeyPair(filepath.Join(cfg.LinkTLSDir, "tls.crt"), filepath.Join(cfg.LinkTLSDir, "tls.key"))
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key"))
 	if err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", cfg.LinkTLSAddr)
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}

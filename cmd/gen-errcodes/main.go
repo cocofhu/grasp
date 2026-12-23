@@ -1,4 +1,4 @@
-// Command gen-errcodes builds the transport vocabulary from plugin declarations.
+// Command gen-errcodes builds error constants for their owners and manifests for the browser.
 package main
 
 import (
@@ -6,22 +6,23 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"go/ast"
-	"go/format"
+	"go/parser"
 	"go/token"
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 func main() {
-	out := flag.String("out", "web/src/data/errorCodes.generated.json", "path to the error code manifest")
-	check := flag.Bool("check", false, "verify both generated error catalogs")
+	out := flag.String("out", "web/src/data/errorCodes.generated.json", "code manifest (the ID manifest is written beside it)")
+	check := flag.Bool("check", false, "verify generated error catalogs")
 	flag.Parse()
 	if err := generate(".", *out, *check); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -29,91 +30,202 @@ func main() {
 	}
 }
 
-var wireCode = regexp.MustCompile("^[a-z][a-z0-9_]*$")
+var (
+	wireCode   = regexp.MustCompile("^[a-z][a-z0-9_]*$")
+	exported   = regexp.MustCompile("^[A-Z][a-zA-Z0-9]*$")
+	pluginName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+)
 
-// Both clients use a stable vocabulary even when a product omits a feature.
-func declarations(repo fs.FS) (map[string]string, error) {
+type entry struct {
+	Code string `yaml:"code"`
+	Kind string `yaml:"kind"`
+	ID   string `yaml:"id"`
+}
+
+type catalog struct {
+	dir, owner, pkg, rootPkg string
+	entries                  map[string]entry
+}
+
+const kernelName = "kernel"
+const kernelDir = kernelName + "/errors"
+
+func readCatalog(repo fs.FS, file string) (catalog, error) {
+	c := catalog{dir: path.Dir(file), owner: "Kernel", pkg: "apperr"}
+	raw, err := fs.ReadFile(repo, file)
+	if err != nil {
+		return catalog{}, err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&c.entries); err != nil {
+		return catalog{}, err
+	}
+	if len(c.entries) == 0 {
+		return catalog{}, fmt.Errorf("no errors declared")
+	}
+	if c.dir != kernelDir {
+		name := path.Base(c.dir)
+		if !pluginName.MatchString(name) || name == kernelName {
+			return catalog{}, fmt.Errorf("invalid plugin name %q", name)
+		}
+		c.owner = ""
+		for part := range strings.SplitSeq(name, "-") {
+			c.owner += strings.ToUpper(part[:1]) + part[1:]
+		}
+		c.pkg = strings.ReplaceAll(name, "-", "") + "codes"
+		entrypoint := path.Join(c.dir, "plugin.go")
+		source, err := fs.ReadFile(repo, entrypoint)
+		if err != nil {
+			return catalog{}, err
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), entrypoint, source, parser.PackageClauseOnly)
+		if err != nil {
+			return catalog{}, err
+		}
+		c.rootPkg = f.Name.Name
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.entries)) {
+		e := c.entries[name]
+		if !exported.MatchString(name) || (e.Code != "" && !wireCode.MatchString(e.Code)) || !exported.MatchString(e.Kind) {
+			return catalog{}, fmt.Errorf("invalid declaration %q = %+v", name, e)
+		}
+		if e.ID == "" {
+			e.ID = name
+		} else if c.dir != kernelDir || !exported.MatchString(e.ID) {
+			return catalog{}, fmt.Errorf("invalid ID override for %s", name)
+		}
+		e.ID = c.owner + "." + e.ID
+		// Existing endpoints may keep a stable legacy code. New declarations
+		// use the qualified identifier both in Go and on the wire.
+		if e.Code == "" {
+			e.Code = e.ID
+		}
+		c.entries[name] = e
+	}
+	return c, nil
+}
+
+func declarations(repo fs.FS) ([]catalog, error) {
 	paths, err := fs.Glob(repo, "plugins/*/errors.yaml")
 	if err != nil {
 		return nil, err
 	}
-	codes := make(map[string]string)
+	var catalogs []catalog
 	sources := make(map[string]string)
-	for _, path := range paths {
-		raw, err := fs.ReadFile(repo, path)
+	for _, file := range append([]string{kernelDir + "/errors.yaml"}, paths...) {
+		c, err := readCatalog(repo, file)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		var entries map[string]string
-		if err := yaml.Unmarshal(raw, &entries); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+		for _, name := range slices.Sorted(maps.Keys(c.entries)) {
+			e := c.entries[name]
+			for _, value := range slices.Compact([]string{e.ID, e.Code}) {
+				if prev, found := sources[value]; found {
+					return nil, fmt.Errorf("%s: duplicate error %s in %s", file, value, prev)
+				}
+				sources[value] = file
+			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(entries)) {
-			code := entries[name]
-			if !token.IsIdentifier(name) || !ast.IsExported(name) || !wireCode.MatchString(code) {
-				return nil, fmt.Errorf("%s: invalid error %q = %q", path, name, code)
+		catalogs = append(catalogs, c)
+	}
+	// Every category has a concrete kernel fallback. The kernel owns this
+	// vocabulary and adding a plugin cannot introduce a new category.
+	kinds := catalogs[0].kinds()
+	for _, c := range catalogs {
+		for _, e := range c.entries {
+			if !slices.Contains(kinds, e.Kind) {
+				return nil, fmt.Errorf("%s: unknown kind %s for %s (missing Kernel.%s)", c.dir, e.Kind, e.ID, e.Kind)
 			}
-			if previous, found := codes[name]; found {
-				return nil, fmt.Errorf("%s: duplicate error name %s in %s", path, name, sources[previous])
-			}
-			if prev, found := sources[code]; found {
-				return nil, fmt.Errorf("%s: duplicate error code %s in %s", path, code, prev)
-			}
-			codes[name] = code
-			sources[code] = path
 		}
 	}
-	if len(codes) == 0 {
-		return nil, fmt.Errorf("no plugin error codes")
-	}
-	return codes, nil
+	return catalogs, nil
 }
 
-func serverCodes(codes map[string]string) ([]byte, error) {
-	var src bytes.Buffer
-	src.WriteString(`// Code generated by gen-errcodes from plugins/*/errors.yaml. DO NOT EDIT.
-package apperr
-
-// Code is a stable API identifier declared by a plugin.
-//
-//grasp:enum
-type Code string
-
-const (
-`)
-	names := slices.Sorted(maps.Keys(codes))
-	for _, name := range names {
-		fmt.Fprintf(&src, "%s Code = %q\n", name, codes[name])
+func (c catalog) kinds() []string {
+	var kinds []string
+	for _, e := range c.entries {
+		if e.ID == "Kernel."+e.Kind {
+			kinds = append(kinds, e.Kind)
+		}
 	}
-	src.WriteString(")\n\nvar codes = []Code{\n")
-	for _, name := range names {
-		fmt.Fprintf(&src, "%s,\n", name)
-	}
-	src.WriteString("}\n")
-	return format.Source(src.Bytes())
+	slices.Sort(kinds)
+	return kinds
 }
 
-func generate(root, path string, check bool) error {
-	codes, err := declarations(os.DirFS(root))
+func generate(root, codesPath string, check bool) error {
+	repo := os.DirFS(root)
+	catalogs, err := declarations(repo)
 	if err != nil {
 		return err
 	}
-	server, err := serverCodes(codes)
+	ids := make(map[string]string)
+	files := make(map[string][]byte)
+	for _, c := range catalogs {
+		if err := c.render(files); err != nil {
+			return err
+		}
+		for _, e := range c.entries {
+			ids[e.Code] = e.ID
+		}
+	}
+	if err := removeObsolete(root, files, check); err != nil {
+		return err
+	}
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		if err := write(filepath.Join(root, file), files[file], check); err != nil {
+			return err
+		}
+	}
+	codes, err := json.MarshalIndent(slices.Sorted(maps.Keys(ids)), "", "  ")
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(slices.Sorted(maps.Values(codes)), "", "  ")
+	data, err := json.MarshalIndent(ids, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := write(filepath.Join(root, "internal/apperr/codes.go"), server, check); err != nil {
+	if err := write(codesPath, append(codes, '\n'), check); err != nil {
 		return err
 	}
-	return write(path, append(data, '\n'), check)
+	return write(filepath.Join(filepath.Dir(codesPath), "errorIds.generated.json"), append(data, '\n'), check)
+}
+
+// Removing errors.yaml must also remove the corresponding registration.
+func removeObsolete(root string, files map[string][]byte, check bool) error {
+	for _, pattern := range []string{"plugins/*/api/errcodes/codes_gen.go", "plugins/*/errors_gen.go"} {
+		found, err := fs.Glob(os.DirFS(root), pattern)
+		if err != nil {
+			return err
+		}
+		for _, name := range found {
+			if files[name] != nil {
+				continue
+			}
+			file := filepath.Join(root, name)
+			old, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			if !bytes.HasPrefix(old, []byte(header)) {
+				continue
+			}
+			if check {
+				return fmt.Errorf("%s is obsolete, run go run ./cmd/gen-errcodes", file)
+			}
+			if err := os.Remove(file); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func write(path string, data []byte, check bool) error {
 	if !check {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
 		return os.WriteFile(path, data, 0o644)
 	}
 	old, err := os.ReadFile(path)

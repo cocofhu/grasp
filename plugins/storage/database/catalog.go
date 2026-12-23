@@ -10,7 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 type schemaColumn struct {

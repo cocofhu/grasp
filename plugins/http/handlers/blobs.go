@@ -13,7 +13,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
+	storagecodes "github.com/cocofhu/grasp/plugins/storage/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -34,18 +36,18 @@ var attachmentMediaTypes = map[string]string{
 
 func (h *Handlers) serveBlob(c *gin.Context, id string) {
 	if h.Blobs == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.BlobStoreUnavailable, "blob store unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, storagecodes.BlobStoreUnavailable, "blob store unavailable", nil))
 		return
 	}
 	id = strings.TrimSpace(id)
 	ref, err := blob.ParseRef("blob:" + id)
 	if err != nil {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.BlobIDInvalid, "invalid blob id", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, storagecodes.BlobIDInvalid, "invalid blob id", nil))
 		return
 	}
 	rc, meta, err := h.Blobs.Open(c.Request.Context(), ref)
 	if err != nil {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AttachmentNotFound, "blob not found", nil))
+		writeError(c, apperr.New(http.StatusNotFound, conversationcodes.AttachmentNotFound, "blob not found", nil))
 		return
 	}
 	defer func() { _ = rc.Close() }()
@@ -60,7 +62,7 @@ func (h *Handlers) serveBlob(c *gin.Context, id string) {
 	}
 	snapshot, cleanup, err := verifiedAttachment(rc, meta.Size)
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.BlobReadFailed, "blob read failed", nil))
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, storagecodes.BlobReadFailed, "blob read failed", nil))
 		return
 	}
 	defer cleanup()
@@ -109,7 +111,7 @@ func writeAttachmentContent(c *gin.Context, rc io.ReadSeeker, meta blob.Meta) {
 	header := make([]byte, 512)
 	n, readErr := io.ReadFull(rc, header)
 	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
-		writeError(c, apperr.New(http.StatusInternalServerError, apperr.BlobReadFailed, "blob read failed", nil))
+		writeError(c, apperr.New(http.StatusInternalServerError, storagecodes.BlobReadFailed, "blob read failed", nil))
 		return
 	}
 	header = header[:n]
@@ -131,7 +133,7 @@ func writeAttachmentContent(c *gin.Context, rc io.ReadSeeker, meta blob.Meta) {
 		c.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": filepath.Base(name)}))
 	}
 	if _, err := rc.Seek(0, io.SeekStart); err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.BlobReadFailed, "blob seek failed", nil))
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, storagecodes.BlobReadFailed, "blob seek failed", nil))
 		return
 	}
 	http.ServeContent(c.Writer, c.Request, meta.Name, time.Time{}, rc)

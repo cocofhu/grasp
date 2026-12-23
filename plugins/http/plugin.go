@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
@@ -61,7 +60,7 @@ type Inputs struct {
 	Repositories        repositoryapi.Repositories `cap:"projects.repositories"`
 	Blobs               blob.Store
 	Bundles             *gateway.BundleStore
-	CurrentConfig       func() *config.Config
+	TrustedProxies      []string          `cap:"server.trusted-proxies"`
 	PreviewExpose       exposure.Selector `cap:"preview-expose.selector"`
 }
 
@@ -112,7 +111,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Router: func() http.Handler {
 			h.PageHarness = harness
 			h.FrameAncestors = ancestors
-			return router.New(h, in.CurrentConfig)
+			return router.New(h, in.TrustedProxies)
 		},
 	}, nil
 }

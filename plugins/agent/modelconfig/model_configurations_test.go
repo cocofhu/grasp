@@ -9,7 +9,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
@@ -18,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestModelConfigurationLifecycleAndMetadata(t *testing.T) {

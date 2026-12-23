@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 const crashKey = "interrupted"

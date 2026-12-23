@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
@@ -43,7 +43,7 @@ func (r Remover) Remove(ctx context.Context, id uint) error {
 		return err
 	}
 	if target.Busy() {
-		return prompts.APIError(http.StatusConflict, sandboxmsg.ErrorsSandboxDestroyBusy, nil)
+		return apperr.APIError(http.StatusConflict, sandboxmsg.ErrorsSandboxDestroyBusy, nil)
 	}
 	target.ArchiveWorkspace(ctx)
 	if err := target.BeginCleanup(); err != nil {

@@ -23,7 +23,7 @@ func renderServices(plan *featurePlan) ([]byte, error) {
 		}
 		fmt.Fprintf(&fields, "%s %s.Outputs\n", name, e.alias)
 		fmt.Fprintf(&steps, "lifecycle.Step{Name:%q,Start:func(ctx context.Context)(lifecycle.Stop,error){\n", p.Name)
-		fmt.Fprintf(&steps, "value,stop,err:=registry.Open(ctx,boot.Config.DecodePlugin,%q,%t,%s.Inputs{%s},%s.Register)\n", p.Name, p.OwnsResources, e.alias, e.arguments(), e.alias)
+		fmt.Fprintf(&steps, "value,stop,err:=registry.Open(ctx,cfg.DecodePlugin,%q,%t,%s.Inputs{%s},%s.Register)\n", p.Name, p.OwnsResources, e.alias, e.arguments(), e.alias)
 		steps.WriteString("if err!=nil{return stop,err}\n")
 		if e.renderChecks(&steps, p.Name, "value", "stop,") {
 			checks = true
@@ -36,7 +36,7 @@ func renderServices(plan *featurePlan) ([]byte, error) {
 		src.WriteString("\"fmt\"\n")
 	}
 	src.WriteString(`
- "github.com/cocofhu/grasp/internal/config"
+ "github.com/cocofhu/grasp/cmd/grasp/config"
  "github.com/cocofhu/grasp/kernel/lifecycle"
  `)
 	if steps.Len() > 0 {

@@ -26,6 +26,14 @@ func Open[I, O any](ctx context.Context, decode func(string, any) error, name st
 	}
 	h := NewConfiguredHost(decode)
 	var release lifecycle.Stop
+	// Until Open returns a stop function, no enclosing step can release the
+	// resource registered during construction. Unwind it if a hook panics.
+	returned := false
+	defer func() {
+		if !returned && release != nil {
+			_ = release(context.WithoutCancel(ctx))
+		}
+	}()
 	out, err := Register(h, name, in, func(env Env, in I) (O, error) {
 		env.release = &release
 		return build(env, in)
@@ -36,6 +44,7 @@ func Open[I, O any](ctx context.Context, decode func(string, any) error, name st
 	if err == nil {
 		err = h.Start(ctx)
 	}
+	returned = true
 	if err != nil {
 		var zero O
 		return zero, release, err

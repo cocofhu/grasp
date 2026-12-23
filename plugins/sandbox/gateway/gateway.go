@@ -16,7 +16,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/link"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -52,7 +52,7 @@ type GatewayHTTPError struct {
 
 const PausePendingCode = "pause_pending"
 
-var ErrPausePending = prompts.NewError(sandboxmsg.TurnPausePending, nil)
+var ErrPausePending = i18n.NewError(sandboxmsg.TurnPausePending, nil)
 
 func (e *GatewayHTTPError) Error() string { return e.message }
 

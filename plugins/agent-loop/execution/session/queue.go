@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -92,7 +93,7 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 		}
 		client := s.env.SessionClient(id)
 		if client == nil || !client.IsConnected() || client.InFlightOpID() != "g-"+q.ID {
-			return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
+			return apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "waiting to reconnect to the active turn", nil)
 		}
 		return nil
 	}
@@ -198,7 +199,7 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
 	}
 	if input.ClientMessageID == "" {
-		return ack, false, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId is required", nil)
+		return ack, false, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId is required", nil)
 	}
 	turn.RequestDigest, err = conversationops.ContentDigest(input)
 	if err != nil {
@@ -229,7 +230,7 @@ func (s *Service) LockWorkspaceAdmission(ctx context.Context, sandboxID uint) er
 	}
 	err := s.residentRecords.LockWorkspaceAdmission(ctx, sandboxID)
 	if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
-		return conversationErr(http.StatusConflict, apperr.SessionBusy, "workspace recovery in progress")
+		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "workspace recovery in progress")
 	}
 	return err
 }

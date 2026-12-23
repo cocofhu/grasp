@@ -56,5 +56,5 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
-            example: {code: workspace_change_not_found, message: workspace change not found}
+            example: {code: workspace_change_not_found, id: WorkspaceChanges.WorkspaceChangeNotFound, kind: NotFound, message: workspace change not found}
       '503': {$ref: '#/components/responses/WorkspaceChangesServiceUnavailable'}

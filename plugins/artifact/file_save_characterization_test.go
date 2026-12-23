@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
@@ -20,6 +19,7 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 type fileSaveTrace struct {

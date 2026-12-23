@@ -10,9 +10,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/internal/store"
@@ -62,28 +64,28 @@ func normalizeInput(in api.Input) (api.Input, error) {
 	in.CommitEmail = strings.TrimSpace(in.CommitEmail)
 
 	if in.Name == "" {
-		return in, inputError(http.StatusBadRequest, apperr.NameRequired, "repository name is required")
+		return in, inputError(http.StatusBadRequest, projectscodes.NameRequired, "repository name is required")
 	}
 	if len([]rune(in.Name)) > 80 {
-		return in, inputError(http.StatusBadRequest, apperr.NameTooLong, "repository name exceeds 80 characters")
+		return in, inputError(http.StatusBadRequest, projectscodes.NameTooLong, "repository name exceeds 80 characters")
 	}
 	if !validRepoURL(in.RepoURL) {
-		return in, inputError(http.StatusBadRequest, apperr.RepoURLInvalid, "repository URL must start with https://, ssh:// or git@")
+		return in, inputError(http.StatusBadRequest, projectscodes.RepoURLInvalid, "repository URL must start with https://, ssh:// or git@")
 	}
 	if strings.ContainsAny(in.DefaultBranch, " |,") {
-		return in, inputError(http.StatusBadRequest, apperr.BranchInvalid, "branch name must not contain spaces, | or ,")
+		return in, inputError(http.StatusBadRequest, projectscodes.BranchInvalid, "branch name must not contain spaces, | or ,")
 	}
 	if in.RepoDirName == "" {
 		in.RepoDirName = reporef.RepoNameFromURL(in.RepoURL)
 	}
 	if in.RepoDirName != "" && (!repoDirPattern.MatchString(in.RepoDirName) || in.RepoDirName == "." || in.RepoDirName == "..") {
-		return in, inputError(http.StatusBadRequest, apperr.RepoDirInvalid, "directory name may contain only letters, digits, '.', '_' and '-'")
+		return in, inputError(http.StatusBadRequest, projectscodes.RepoDirInvalid, "directory name may contain only letters, digits, '.', '_' and '-'")
 	}
 	if len([]rune(in.CommitName)) > 120 || strings.ContainsAny(in.CommitName, "<>\r\n\x00") {
-		return in, inputError(http.StatusBadRequest, apperr.CommitNameInvalid, "commit author name must be at most 120 characters without <, > or line breaks")
+		return in, inputError(http.StatusBadRequest, projectscodes.CommitNameInvalid, "commit author name must be at most 120 characters without <, > or line breaks")
 	}
 	if in.CommitEmail != "" && !commitEmailPattern.MatchString(in.CommitEmail) {
-		return in, inputError(http.StatusBadRequest, apperr.CommitEmailInvalid, "commit email address is invalid")
+		return in, inputError(http.StatusBadRequest, projectscodes.CommitEmailInvalid, "commit email address is invalid")
 	}
 	return in, nil
 }
@@ -98,7 +100,7 @@ func (s *Service) checkCredential(in api.Input) error {
 		return nil
 	}
 	if s.gitCredential == nil {
-		return inputError(http.StatusServiceUnavailable, apperr.CredentialUnavailable, "credential service is unavailable")
+		return inputError(http.StatusServiceUnavailable, agentcodes.CredentialUnavailable, "credential service is unavailable")
 	}
 	if err := codehosting.CheckRepoCredential(in.RepoURL, in.CredentialID, s.gitCredential); err != nil {
 		return apperr.Wrap(err, http.StatusBadRequest, repoCredentialCode(err), "repository credential cannot be used", nil)
@@ -109,15 +111,15 @@ func (s *Service) checkCredential(in api.Input) error {
 func repoCredentialCode(err error) apperr.Code {
 	switch {
 	case errors.Is(err, codehosting.ErrRepoCredentialMissing):
-		return apperr.CredentialMissing
+		return agentcodes.CredentialMissing
 	case errors.Is(err, codehosting.ErrRepoCredentialToken):
-		return apperr.CredentialTokenInvalid
+		return agentcodes.CredentialTokenInvalid
 	case errors.Is(err, codehosting.ErrRepoCredentialProtocol):
-		return apperr.CredentialProtocolMismatch
+		return agentcodes.CredentialProtocolMismatch
 	case errors.Is(err, codehosting.ErrRepoCredentialHost):
-		return apperr.CredentialHostMismatch
+		return agentcodes.CredentialHostMismatch
 	default:
-		return apperr.CredentialInvalid
+		return agentcodes.CredentialInvalid
 	}
 }
 
@@ -176,7 +178,7 @@ func (s *Service) get(id string) (store.Repository, error) {
 		return store.Repository{}, err
 	}
 	if !found {
-		return store.Repository{}, inputError(http.StatusNotFound, apperr.RepositoryNotFound, "repository not found")
+		return store.Repository{}, inputError(http.StatusNotFound, projectscodes.RepositoryNotFound, "repository not found")
 	}
 	return row, nil
 }
@@ -197,7 +199,7 @@ func (s *Service) Create(in api.Input, user string) (*api.Repository, error) {
 		return nil, err
 	}
 	if s.NameTaken(in.Name, "") {
-		return nil, inputError(http.StatusConflict, apperr.NameTaken, "a repository with this name already exists")
+		return nil, inputError(http.StatusConflict, projectscodes.NameTaken, "a repository with this name already exists")
 	}
 	if err := s.checkCredential(in); err != nil {
 		return nil, err
@@ -222,7 +224,7 @@ func (s *Service) Update(id string, in api.Input) (*api.Repository, error) {
 		return nil, err
 	}
 	if s.NameTaken(in.Name, saved.ID) {
-		return nil, inputError(http.StatusConflict, apperr.NameTaken, "a repository with this name already exists")
+		return nil, inputError(http.StatusConflict, projectscodes.NameTaken, "a repository with this name already exists")
 	}
 	if err := s.checkCredential(in); err != nil {
 		return nil, err

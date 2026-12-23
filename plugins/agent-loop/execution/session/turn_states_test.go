@@ -10,8 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
@@ -109,8 +110,8 @@ func TestPeerReadsQueueWithoutTakingOwnership(t *testing.T) {
 			}
 		}
 	}
-	checkConflict(nil, apperr.QueueOrderRequired)
-	checkConflict([]string{second, second}, apperr.QueueOrderDuplicate)
+	checkConflict(nil, conversationcodes.QueueOrderRequired)
+	checkConflict([]string{second, second}, conversationcodes.QueueOrderDuplicate)
 	if err := peer.ReorderQueued(row.ID, row.UserID, order); err != nil {
 		t.Fatal(err)
 	}

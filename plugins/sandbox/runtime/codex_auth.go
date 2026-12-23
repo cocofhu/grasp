@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
@@ -30,7 +30,7 @@ var (
 	ErrCodexLoginFileNoRefreshToken = codexoauth.ErrCodexLoginFileNoRefreshToken
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the installation
 	// has no Codex login file.
-	ErrCodexLoginFileMissing = prompts.NewError(sandboxmsg.RuntimeCodexLoginMissing, nil)
+	ErrCodexLoginFileMissing = i18n.NewError(sandboxmsg.RuntimeCodexLoginMissing, nil)
 	// ErrCodexLoginRejected marks a turn whose Codex login was refused
 	// and could not be renewed by the platform. Retrying cannot help until the
 	// user signs in again, so callers must not auto-retry it.
@@ -43,7 +43,7 @@ func CodexLoginRejected(detail error) error {
 	if detail == nil {
 		return ErrCodexLoginRejected
 	}
-	return prompts.NewError(sandboxmsg.RuntimeCodexLoginRejectedDetail, prompts.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
+	return i18n.NewError(sandboxmsg.RuntimeCodexLoginRejectedDetail, i18n.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
 }
 
 // ValidateCodexLoginFile validates a platform-managed Codex login.

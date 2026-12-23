@@ -16,4 +16,4 @@ EXPOSE 8080
 
 # Stamp the overview-page service commit when GIT_COMMIT is provided by compose.
 # Empty GIT_COMMIT still starts; the health `commit` field is then omitted.
-CMD ["sh", "-c", "exec go run -ldflags=\"-X github.com/cocofhu/grasp/internal/version.commit=${GIT_COMMIT}\" ./cmd/grasp"]
+CMD ["sh", "-c", "exec go run -ldflags=\"-X github.com/cocofhu/grasp/plugins/http/internal/version.commit=${GIT_COMMIT}\" ./cmd/grasp"]

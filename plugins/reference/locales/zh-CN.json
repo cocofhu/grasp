@@ -1,0 +1,79 @@
+{
+  "errors": {
+    "reference_artifact_not_found": "引用的产物不存在",
+    "reference_github_invalid": "无法识别的 GitHub 引用 \"{target}\"",
+    "reference_kind_invalid": "不支持的引用类型 \"{kind}\"",
+    "reference_lane_invalid": "不支持的引用搜索类型 \"{lane}\"",
+    "reference_limit": "每条消息最多引用 {limit} 个",
+    "reference_revision_invalid": "无效的产物版本 {revision}",
+    "reference_revision_not_found": "引用的产物版本 v{revision} 不存在",
+    "reference_session_not_found": "引用的会话不存在",
+    "self_reference": "不能引用当前会话"
+  },
+  "pages": {
+    "conversation": {
+      "reference": {
+        "pickerLabel": "引用会话、GitHub 内容或产物",
+        "typeLabel": "引用类型",
+        "chatTab": "会话",
+        "shownCount": "已显示 {n} 项",
+        "resultCount": "{n} 个结果",
+        "includeClosed": "包含已关闭",
+        "includeClosedGitHub": "包含已关闭的 GitHub 内容",
+        "tabs": {
+          "all": "全部",
+          "conversation": "会话",
+          "issue": "Issue",
+          "pr": "PR",
+          "discussion": "讨论",
+          "artifact": "产物"
+        },
+        "stateLabel": "GitHub 状态筛选",
+        "state": {
+          "open": "未关闭",
+          "closed": "已关闭",
+          "merged": "已合并",
+          "all": "全部"
+        },
+        "more": "查看更多{kind}",
+        "loadMore": "加载更多",
+        "loading": "加载中…",
+        "countLoading": "数量加载中",
+        "countUnavailable": "暂无法获取数量",
+        "noMatch": "没有匹配的结果",
+        "full": "每条消息最多引用 {n} 个",
+        "githubSubtitle": "{repo} · {state} · {n} 条评论",
+        "artifactRevision": "版本 {n}",
+        "sessionStatus": {
+          "running": "运行中",
+          "starting": "启动中",
+          "closed": "已关闭",
+          "error": "异常"
+        },
+        "remove": "移除引用 {label}",
+        "deleted": "引用的会话已被删除",
+        "artifactDeleted": "引用的产物已被删除",
+        "denied": "无权访问：{reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404：仓库不可见或编号不存在",
+          "unauthorized": "GitHub 凭据无效或已过期",
+          "forbidden": "GitHub 拒绝访问：凭据没有该仓库的读权限"
+        },
+        "unchecked": "发送时未能确认访问权限，Agent 会自行读取",
+        "pinned": "截至发送时 {n} 条消息",
+        "menu": {
+          "session": "引用会话",
+          "github": "引用 Issue / PR",
+          "discussion": "引用 GitHub 讨论",
+          "artifact": "引用产物"
+        },
+        "hint": {
+          "no_repo": "没有选择 GitHub 仓库；可以输入 owner/repo#编号 或粘贴 issue/PR 链接",
+          "query_too_short": "至少输入 2 个字符搜索 GitHub；或输入 #编号、粘贴链接",
+          "discussion_credential": "GitHub Discussion 搜索需要仓库凭据，也可以粘贴 Discussion 链接引用",
+          "discussion_no_repo": "没有选择 GitHub 仓库，可以粘贴 Discussion 链接引用"
+        }
+      }
+    }
+  }
+}

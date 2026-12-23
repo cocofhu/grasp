@@ -136,7 +136,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
-            example: {code: utc_offset_invalid, message: invalid utcOffsetMinutes}
+            example: {code: utc_offset_invalid, id: Conversation.UTCOffsetInvalid, kind: InvalidArgument, message: invalid utcOffsetMinutes}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '500':

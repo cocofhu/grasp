@@ -7,7 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/app"
@@ -17,7 +17,7 @@ type Owners = app.Owners
 
 type Module struct {
 	service         *app.Service
-	cleanup         shutdown.Loop
+	cleanup         lifecycle.Loop
 	cleanupInterval time.Duration
 }
 

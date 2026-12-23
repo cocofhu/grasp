@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -154,6 +158,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -251,6 +257,8 @@
     "cacheControl": "",
     "body": {
       "code": "title_required",
+      "id": "AgentLoop.TitleRequired",
+      "kind": "InvalidArgument",
       "message": "title is required"
     }
   }

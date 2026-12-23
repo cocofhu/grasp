@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"

@@ -7,7 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
@@ -18,7 +19,7 @@ import (
 func (h *Handlers) ListCliBackendModels(c *gin.Context) {
 	models, err := h.cliSiteModels(c.Request.Context(), c.Param("backend"), c.Query("site"))
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.ModelCatalogUnavailable, "The model list is unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, agentcodes.ModelCatalogUnavailable, "The model list is unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"models": models})

@@ -116,7 +116,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `agent/catalog/api/clicatalog`、`agent/opencodecatalog` | 提供编码工具和模型目录 |
 | `agent/credentials/api` | 提供凭据加密、工具环境变量映射和 Codex 登录客户端 |
 
-仓库根目录的 `kernel/` 提供注册、生命周期和作用域。根目录 `internal/` 保留进程配置、日志、停机、版本、错误和本地化协议、表注册汇总以及检查和测试工具。业务中的固定取值、配置类型和消息资源随所属插件维护。插件内部的 `internal/` 目录用于限定实现包的导入范围。
+仓库根目录的 `kernel/` 提供注册、生命周期、作用域、配置读取工具、通用错误和国际化机制。`cmd/grasp/` 负责部署配置、日志和表注册汇总。根目录 `internal/` 只用于构建、检查和测试。插件维护业务类型、配置、自有错误和翻译。插件内部的 `internal/` 限制实现包的导入范围。
 
 #### 沙箱客户端 {#server-sandbox}
 
@@ -162,7 +162,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | 加一种预览暴露方式 | 从 `plugins/preview-expose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
 | 加一种代码托管实现 | 在 `plugins/code-hosting/hosts/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | 加一个对话命令 | `plugins/agent-loop/chatcmd`。 |
-| 加一个错误码 | 在 `plugins/<name>/errors.yaml` 声明，运行 `go run ./cmd/gen-errcodes`，再补齐 Web 两种语言的 `errors.json` 文案。 |
+| 加一个错误码 | 在 `plugins/<name>/errors.yaml` 声明错误码和分类，运行 `go run ./cmd/gen-errcodes`，在该插件的 `locales/{en,zh-CN}.json` 中补齐翻译。 |
 | 定义一组固定取值 | 在所属插件声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |
 | 加会话工具栏按钮、会话面板或产物预览 | 在前端对应的登记表添加一个条目，并为组件补上挂载和卸载测试。 |
 

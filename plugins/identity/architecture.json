@@ -30,7 +30,8 @@
         "/api/installation"
       ],
       "deps": [
-        "tokenledger"
+        "tokenledger",
+        "audit"
       ]
     },
     "share": {
@@ -62,6 +63,8 @@
     "audit/httpapi": "http",
     "share/sharetest": "testkit",
     "usage/ledgertest": "testkit",
-    "accounts/api/sshkey": "platform"
+    "accounts/api/sshkey": "platform",
+    "api/errcodes": "platform",
+    "accounts/authtest": "testkit"
   }
 }

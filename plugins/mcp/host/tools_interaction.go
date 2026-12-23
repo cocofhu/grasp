@@ -1,7 +1,7 @@
 package mcp
 
 import (
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
@@ -24,7 +24,7 @@ func (h *Host) ToolAskQuestion(sessionID, token string, args map[string]any) (st
 	if err := h.StoreInteraction(sessionID, qs, nil); err != nil {
 		return "ask_question failed: " + err.Error(), true
 	}
-	return toolPrompt(mcpmsg.McpAskQuestionOk, prompts.Args{"Count": len(qs)}), false
+	return toolPrompt(mcpmsg.McpAskQuestionOk, i18n.Args{"Count": len(qs)}), false
 }
 
 // toolAskForm records a form for the human to fill.
@@ -49,5 +49,5 @@ func (h *Host) ToolAskForm(sessionID, token string, args map[string]any) (string
 	for _, f := range forms {
 		nFields += len(f.Fields)
 	}
-	return toolPrompt(mcpmsg.McpAskFormOk, prompts.Args{"Fields": nFields}), false
+	return toolPrompt(mcpmsg.McpAskFormOk, i18n.Args{"Fields": nFields}), false
 }

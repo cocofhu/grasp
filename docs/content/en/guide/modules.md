@@ -99,7 +99,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `agent/catalog/api/clicatalog`, `agent/opencodecatalog` | Provide coding tool and model catalogs |
 | `agent/credentials/api` | Expose credential encryption, environment variable mappings and the Codex sign-in client |
 
-At the repository root, `kernel/` supplies the registry, lifecycle and scope. Root `internal/` packages handle process configuration, logging, shutdown, versioning, error and localization protocols, schema assembly, guards and test infrastructure. Plugins own domain enums, configuration types and message catalogs. A plugin's own `internal/` directory limits who can import its implementation packages.
+The root `kernel/` supplies registration, lifecycle, scope, configuration helpers, generic errors and localization. The host in `cmd/grasp/` owns deployment configuration, logging and schema assembly. Root `internal/` contains build tools, checks and test support. Plugins own their domain types, settings, codes and translations. An `internal/` directory inside a plugin limits access to implementation packages.
 
 ### Sandbox and workspace {#server-sandbox}
 
@@ -145,7 +145,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add a preview exposure strategy | Register the provider in `plugins/preview-expose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
 | Add a code hosting provider | Register the provider, credential key and delivery instructions in `plugins/code-hosting/hosts/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | Add a chat command | Use `plugins/agent-loop/chatcmd`. |
-| Add an API error | Declare it in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both Web translations in `errors.json`. |
+| Add an API error | Declare the code and kind in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both translations in the plugin’s `locales/{en,zh-CN}.json`. |
 | Define a fixed set of values | Declare a named type with `//grasp:enum` in the owning plugin. See item 8 in `AGENTS.md`. |
 
 ## sandbox-gateway {#gateway}

@@ -4,7 +4,7 @@ import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import common from '@/locales/zh-CN/common.json'
-import errors from '@/locales/zh-CN/errors.json'
+import errors from 'virtual:grasp/error-messages/zh-CN'
 import pages from '@/locales/zh-CN/pages.json'
 
 const mocks = vi.hoisted(() => {

@@ -7,7 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
@@ -95,11 +96,11 @@ func (h *deviceHandlers) writeGitHubDeviceErr(c *gin.Context, err error) {
 	var apiErr *deviceapi.GitHubAPIError
 	switch {
 	case errors.Is(err, deviceapi.ErrGitHubDeviceFlowDisabled):
-		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, apperr.GitHubDeviceLoginDisabled, err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, agentcodes.GitHubDeviceLoginDisabled, err.Error(), nil))
 	case errors.Is(err, deviceapi.ErrGitHubDeviceSessionNotFound):
-		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, apperr.DeviceLoginSessionNotFound, err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, agentcodes.DeviceLoginSessionNotFound, err.Error(), nil))
 	case errors.Is(err, deviceapi.ErrGitHubDeviceTarget):
-		h.WriteError(c, apperr.Wrap(err, http.StatusBadRequest, apperr.GitHubDeviceInvalidTarget, err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadRequest, agentcodes.GitHubDeviceInvalidTarget, err.Error(), nil))
 	case errors.As(err, &apiErr):
 		// Preserve the upstream GitHub OAuth code in the response.
 		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.Code(apiErr.Code), apiErr.Error(), nil))

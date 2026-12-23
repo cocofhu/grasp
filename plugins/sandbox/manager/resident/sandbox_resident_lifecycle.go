@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -31,7 +30,7 @@ func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result 
 			closed = gateway.ErrConnClosed
 		}
 		if failure := strings.TrimSpace(result.ErrorText); failure == "" {
-			err = prompts.NewError(sandboxmsg.StatusTurnInterrupted, prompts.Args{"Cause": closed})
+			err = i18n.NewError(sandboxmsg.StatusTurnInterrupted, i18n.Args{"Cause": closed})
 		} else if closed != nil {
 			err = fmt.Errorf("%w: %s", closed, failure)
 		} else {
@@ -47,9 +46,9 @@ func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result 
 		case failure != "":
 			err = errors.New(failure)
 		case result.StopReason == gateway.ACPStopRefusal:
-			err = prompts.NewError(sandboxmsg.StatusTurnRefused, nil)
+			err = i18n.NewError(sandboxmsg.StatusTurnRefused, nil)
 		default:
-			err = prompts.NewError(conversationmsg.StatusTurnFailed, nil)
+			err = i18n.NewError(conversationmsg.StatusTurnFailed, nil)
 		}
 	}
 	return tokens.CloneTokenUsage(result.Usage), tokens.CloneTokenUsageByModel(result.UsageByModel), err
@@ -61,7 +60,7 @@ func (s *Service) Stop(ctx context.Context, id uint) error {
 }
 
 func (s *Service) cleanupFailure(id uint, err error, workloadReleased bool) error {
-	message := prompts.StoredFailureText(lang.EN, prompts.NewError(sandboxmsg.StatusCleanupPending, prompts.Args{"Detail": err}))
+	message := sandboxmsg.StoredFailureText(i18n.EN, i18n.NewError(sandboxmsg.StatusCleanupPending, i18n.Args{"Detail": err}))
 	return errors.Join(err, sandboxrecords.NewRecords(s.db).RecordCleanupFailure(id, message, workloadReleased))
 }
 

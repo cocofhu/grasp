@@ -1,0 +1,15 @@
+{
+  "errors": {
+    "artifact_file_unavailable": "产物文件暂不可用。",
+    "artifact_revision_invalid": "产物版本号必须是正整数。",
+    "artifact_service_unavailable": "产物服务暂不可用。",
+    "doctor_session_not_found": "找不到该诊断会话。",
+    "limit_invalid": "返回条数上限必须是正整数。",
+    "limit_too_large": "每次最多可请求 100 条记录。",
+    "page_invalid": "页码必须是正整数。",
+    "page_size_invalid": "每页条数必须是正整数。",
+    "page_size_too_large": "每页最多可包含 100 条记录。",
+    "server_halting": "服务正在关闭，请在服务重启后重试。",
+    "upload_file_required": "请选择要上传的文件。"
+  }
+}

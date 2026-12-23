@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 )
 
 // CodexLoginConfig controls how the platform renews Codex ChatGPT logins. The
@@ -83,4 +83,14 @@ func (s *SecurityConfig) ApplyEnv(env source.Env) {
 	if v := env("GRASP_SECRETS_KEY"); v != "" {
 		s.SecretsKey = v
 	}
+}
+
+// Config holds catalog locations and device-login settings. The client ID
+// is resolved for each login so a config reload applies to new flows.
+type Config struct {
+	ProfilesRoot        string
+	SharedAgentRoot     string
+	OpenCodeCatalogURL  string
+	GitHubOAuthClientID func() string
+	CodexAuthBaseURL    string
 }

@@ -11,7 +11,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
@@ -225,8 +226,8 @@ var editFailures = [...]struct {
 var editRejections = [...]*apperr.Error{
 	ErrQueueFull, ErrItemIDsRequired, ErrDuplicateItemID,
 	apperr.New(http.StatusConflict, apperr.RequestConflict, "queue request conflicts with the current session", nil),
-	apperr.New(http.StatusConflict, apperr.SessionBusy, "workspace recovery in progress", nil),
-	apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil),
+	apperr.New(http.StatusConflict, conversationcodes.SessionBusy, "workspace recovery in progress", nil),
+	apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "waiting to reconnect to the active turn", nil),
 }
 
 func editErrorCode(err error) string {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -113,7 +113,7 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
 	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
 
-	hn.h.Shutdown = shutdown.New(time.Minute)
+	hn.h.Shutdown = lifecycle.NewCoordinator(time.Minute)
 	hn.shutdownCoordinator().BeginDraining()
 	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
 	drain := response.(map[string]any)

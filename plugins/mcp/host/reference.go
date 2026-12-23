@@ -5,8 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
@@ -27,12 +26,12 @@ func (h *Host) ResolveArtifactReference(sessionID, token, refID string) (string,
 	if !h.authorize(sessionID, token) {
 		return "", 0, ErrUnauthorized
 	}
-	l := lang.EN
+	l := i18n.EN
 	reader, ok := h.referenceReader().(interface {
-		ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error)
+		ResolveArtifactReference(l i18n.Tag, sessionID, refID string) (string, int, error)
 	})
 	if !ok {
-		return "", 0, errors.New(prompts.Text(l, mcpmsg.ToolReferenceUnavailable, nil))
+		return "", 0, errors.New(i18n.Text(l, mcpmsg.ToolReferenceUnavailable, nil))
 	}
 	return reader.ResolveArtifactReference(l, sessionID, refID)
 }
@@ -57,7 +56,7 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 	}
 	reader := h.referenceReader()
 	if reader == nil {
-		return "read_reference failed: " + prompts.Text(lang.EN, mcpmsg.ToolReferenceUnavailable, nil), true
+		return "read_reference failed: " + i18n.Text(i18n.EN, mcpmsg.ToolReferenceUnavailable, nil), true
 	}
 	for key := range args {
 		if key != string(historyArgRef) && key != string(historyArgView) && key != string(historyArgCursor) && key != string(historyArgLimit) {
@@ -69,7 +68,7 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 		return "read_reference failed: ref is required", true
 	}
 	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
-		Language: lang.EN}
+		Language: i18n.EN}
 	if req.View == message.ConversationHistoryViewUnset {
 		req.View = message.ConversationHistoryViewSummary
 	}

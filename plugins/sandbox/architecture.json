@@ -9,7 +9,8 @@
         "conversation",
         "tokenledger",
         "sandbox",
-        "projects"
+        "projects",
+        "audit"
       ]
     },
     "sandboxops": {
@@ -28,7 +29,8 @@
         "tokenledger",
         "installation",
         "projects",
-        "gateway"
+        "gateway",
+        "audit"
       ]
     },
     "sandbox": {
@@ -69,6 +71,7 @@
     ".": "root",
     "gateway/sandboxtest": "testkit",
     "runtime/adaptertest": "testkit",
-    "messages": "platform"
+    "messages": "platform",
+    "api/errcodes": "platform"
   }
 }

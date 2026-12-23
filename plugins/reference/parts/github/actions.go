@@ -8,14 +8,15 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 	"github.com/cocofhu/grasp/plugins/reference/parts/github/source"
 )
@@ -38,8 +39,8 @@ func githubActions(github hostingapi.GitHubReferenceAccess, kind chatref.Referen
 		DisplayReference: func(_ context.Context, req chatref.ReferenceDisplayRequest) chatref.ReferenceDisplay {
 			ref, l := req.Reference, req.Language
 			if req.Index {
-				return chatref.ReferenceDisplay{Text: prompts.Text(l, referencemsg.ReferenceIndexGitHub,
-					prompts.Args{"Target": ref.Target, "URL": ref.URL, "Commands": GitHubCommands(l, ref)})}
+				return chatref.ReferenceDisplay{Text: i18n.Text(l, referencemsg.ReferenceIndexGitHub,
+					i18n.Args{"Target": ref.Target, "URL": ref.URL, "Commands": GitHubCommands(l, ref)})}
 			}
 			return chatref.ReferenceDisplay{Text: renderGitHubReference(l, ref)}
 		},
@@ -66,10 +67,13 @@ func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, 
 	}
 	found, err := search(ctx, req, tokenOf)
 	if err != nil {
-		failure := &chatref.SearchError{Code: apperr.GitHubFailed, Message: err.Error(), Reason: gitref.GitHubUpstream}
+		failure := &chatref.SearchError{Reason: gitref.GitHubUpstream}
+		code := codehostingcodes.GitHubFailed
+		var params map[string]any
 		if ge, ok := err.(*hostingapi.GitHubError); ok {
-			failure.Code, failure.Params, failure.Reason, failure.RetryAfterMs = ge.TextCode, ge.Params, ge.Code, ge.RetryAfter.Milliseconds()
+			code, params, failure.Reason, failure.RetryAfterMs = ge.TextCode, ge.Params, ge.Code, ge.RetryAfter.Milliseconds()
 		}
+		failure.Response = apperr.New(http.StatusOK, code, err.Error(), params).Response(i18n.EN)
 		return chatref.SearchResult{Lane: string(q.Lane), Items: []hostingapi.GitHubItem{}, Error: failure}
 	}
 	return chatref.SearchResult{Lane: string(q.Lane), Items: found.Items, Total: found.Total, NextPage: found.NextPage, Incomplete: found.Incomplete,
@@ -80,7 +84,7 @@ func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess,
 	t, ok := hostingapi.ParseGitHubTarget(target, nil)
 	segment := hostingapi.GitHubURLSegment(target)
 	if !ok || (segment != "" && (segment == hostingapi.GitHubDiscussionPath) != discussion) {
-		return chatref.Reference{}, apperr.New(http.StatusBadRequest, apperr.ReferenceGitHubInvalid,
+		return chatref.Reference{}, apperr.New(http.StatusBadRequest, referencecodes.ReferenceGitHubInvalid,
 			fmt.Sprintf("unrecognized GitHub reference %q", target), map[string]any{"target": target})
 	}
 	ref := chatref.Reference{Kind: kind, Target: t.String(), Title: t.String(), URL: t.URL(gitref.ReferenceKind(kind)), Access: chatref.ReferenceAccessUnchecked}
@@ -104,30 +108,30 @@ func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess,
 	return ref, nil
 }
 
-func renderGitHubReference(l lang.Tag, ref chatref.Reference) string {
+func renderGitHubReference(l i18n.Tag, ref chatref.Reference) string {
 	presentation := GitHubPresentationFor(ref.Kind)
 	label := presentation.Label
 	commands := GitHubCommands(l, ref)
 	if ref.Access == chatref.ReferenceAccessDenied {
-		warning := prompts.Text(l, referencemsg.ReferenceGitHubDenied, prompts.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
+		warning := i18n.Text(l, referencemsg.ReferenceGitHubDenied, i18n.Args{"Label": label, "Target": ref.Target, "Error": githubDeniedReason(l, ref.Error)})
 		if presentation.Discussion {
-			return warning + prompts.Text(l, referencemsg.ReferenceGitHubTryPublic, prompts.Args{"Commands": commands})
+			return warning + i18n.Text(l, referencemsg.ReferenceGitHubTryPublic, i18n.Args{"Commands": commands})
 		}
 		return warning
 	}
-	return prompts.Text(l, referencemsg.ReferenceGitHubEntry, prompts.Args{"Label": label, "Target": ref.Target, "Title": ref.Title, "URL": ref.URL, "Commands": commands})
+	return i18n.Text(l, referencemsg.ReferenceGitHubEntry, i18n.Args{"Label": label, "Target": ref.Target, "Title": ref.Title, "URL": ref.URL, "Commands": commands})
 }
 
 // githubDeniedReason renders the denial code a reference stores. References
 // pinned before codes were stored keep their message, which passes through.
-func githubDeniedReason(l lang.Tag, reason string) string {
+func githubDeniedReason(l i18n.Tag, reason string) string {
 	switch reason {
 	case string(gitref.GitHubNotFound):
-		return prompts.Text(l, referencemsg.ReferenceGitHubReasonNotFound, nil)
+		return i18n.Text(l, referencemsg.ReferenceGitHubReasonNotFound, nil)
 	case string(gitref.GitHubUnauthorized):
-		return prompts.Text(l, referencemsg.ReferenceGitHubReasonUnauthorized, nil)
+		return i18n.Text(l, referencemsg.ReferenceGitHubReasonUnauthorized, nil)
 	case string(gitref.GitHubForbidden):
-		return prompts.Text(l, referencemsg.ReferenceGitHubReasonForbidden, nil)
+		return i18n.Text(l, referencemsg.ReferenceGitHubReasonForbidden, nil)
 	default:
 		return reason
 	}

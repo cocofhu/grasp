@@ -7,8 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -61,8 +60,8 @@ func Parse(text string) Command {
 }
 
 var (
-	ErrAttachments   = prompts.NewError(agentloopmsg.CommandAttachments, nil)
-	ErrSkillRequired = prompts.NewError(agentloopmsg.CommandSkillRequired, nil)
+	ErrAttachments   = i18n.NewError(agentloopmsg.CommandAttachments, nil)
+	ErrSkillRequired = i18n.NewError(agentloopmsg.CommandSkillRequired, nil)
 )
 
 func (c Command) Validate(hasAttachments bool) error {
@@ -81,7 +80,7 @@ func (c Command) Validate(hasAttachments bool) error {
 }
 
 func UnknownSkill(name string) error {
-	return prompts.NewError(agentloopmsg.CommandSkillUnknown, prompts.Args{"Skill": name})
+	return i18n.NewError(agentloopmsg.CommandSkillUnknown, i18n.Args{"Skill": name})
 }
 
 func ValidSkillName(name string) bool {
@@ -107,8 +106,8 @@ func SkillNames(paths []string) []string {
 
 // WithSkill prepends the instruction to use skill name, in the Agent's
 // language l.
-func WithSkill(l lang.Tag, configRoot, name, prompt string) string {
+func WithSkill(l i18n.Tag, configRoot, name, prompt string) string {
 	root := path.Join(configRoot, "skills", name)
-	instruction := prompts.Text(l, agentloopmsg.CommandSkill, prompts.Args{"Name": name, "Path": path.Join(root, "SKILL.md"), "Root": root})
+	instruction := i18n.Text(l, agentloopmsg.CommandSkill, i18n.Args{"Name": name, "Path": path.Join(root, "SKILL.md"), "Root": root})
 	return strings.TrimSpace(instruction + "\n\n" + prompt)
 }

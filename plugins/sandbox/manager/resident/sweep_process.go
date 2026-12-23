@@ -3,13 +3,13 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 // Sweeper owns recurring recovery cleanup and idle sandbox reconciliation.
 type Sweeper struct {
 	service *Service
-	loop    shutdown.Loop
+	loop    lifecycle.Loop
 }
 
 func NewSweeper(service *Service) *Sweeper { return &Sweeper{service: service} }

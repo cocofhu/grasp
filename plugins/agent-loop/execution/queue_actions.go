@@ -5,7 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
@@ -70,7 +71,7 @@ func (q QueueActions) edit(ctx context.Context, id, user string, action turnqueu
 	}
 	switch {
 	case errors.Is(err, turnqueue.ErrSteerUnconfirmed):
-		return turnqueue.SteerOutcomeUnset, apperr.Wrap(err, http.StatusConflict, apperr.SteerDeliveryUnknown, "steer delivery could not be confirmed", nil)
+		return turnqueue.SteerOutcomeUnset, apperr.Wrap(err, http.StatusConflict, conversationcodes.SteerDeliveryUnknown, "steer delivery could not be confirmed", nil)
 	case errors.Is(err, turnqueue.ErrItemActive):
 		return turnqueue.SteerOutcomeNext, nil
 	case errors.Is(err, turnqueue.ErrNotFound) && action != turnqueue.EditReorder:
@@ -112,5 +113,5 @@ func steerGuard(claim *turnqueue.SteerAdmission) func(*Turn, bool) error {
 }
 
 func queuedTurnNotFound() error {
-	return apperr.New(http.StatusNotFound, apperr.TurnNotFound, "queued message not found", nil)
+	return apperr.New(http.StatusNotFound, conversationcodes.TurnNotFound, "queued message not found", nil)
 }

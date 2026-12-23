@@ -8,7 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 )
 
@@ -17,7 +18,7 @@ import (
 func (h *handlers) platformStatus(c *gin.Context) {
 	svc := h.Dashboard()
 	if svc == nil {
-		h.WriteError(c, apperr.New(http.StatusInternalServerError, apperr.DashboardUnavailable, "dashboard unavailable", nil))
+		h.WriteError(c, apperr.New(http.StatusInternalServerError, conversationcodes.DashboardUnavailable, "dashboard unavailable", nil))
 		return
 	}
 	q := reporting.PlatformStatusQuery{
@@ -26,7 +27,7 @@ func (h *handlers) platformStatus(c *gin.Context) {
 	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
 		mins, err := strconv.Atoi(raw)
 		if err != nil {
-			h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
+			h.WriteError(c, apperr.New(http.StatusBadRequest, conversationcodes.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
 			return
 		}
 		q.UTCOffsetMinutes = &mins

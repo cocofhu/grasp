@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 type fakeSbxTuner struct {
@@ -25,11 +26,10 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{
-		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1200},
+		IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1200,
 	}
-	config.StoreConfig(cfg)
 	sbx := &fakeSbxTuner{}
-	svc := NewSettingsService(db, sbx, config.GetConfig)
+	svc := NewSettingsService(db, sbx, func() *config.Config { return cfg })
 
 	items := svc.Effective()
 	if len(items) != 4 {
@@ -57,7 +57,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	if got := sbx.AgentIdleTimeout; got != 30*time.Minute {
 		t.Fatalf("agent idle: got %s, want 30m", got)
 	}
-	late := NewSettingsService(db, nil, config.GetConfig)
+	late := NewSettingsService(db, nil, func() *config.Config { return cfg })
 	if got := late.Value(api.KeyMaxSandboxes); got != 8 {
 		t.Fatalf("value before bind: %d", got)
 	}
@@ -67,7 +67,7 @@ func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 		t.Fatalf("bind: sbx=%+v", lateSbx)
 	}
 	svc.apply()
-	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyAgentIdleMin: 121}, api.BrandPatch{}); !hasCode(err, apperr.SettingAboveMax) || err.(*apperr.Error).Params["max"] != 120 {
+	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyAgentIdleMin: 121}, api.BrandPatch{}); !hasCode(err, identitycodes.SettingAboveMax) || err.(*apperr.Error).Params["max"] != 120 {
 		t.Fatalf("expected agent idle max validation error, got %v", err)
 	}
 	if _, err := svc.UpdateWithBrand(map[string]int{api.KeyAgentIdleMin: 1}, api.BrandPatch{}); err == nil {
@@ -94,10 +94,10 @@ func TestSettingsServiceEnvLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MemoryMB: 4096}})
+	cfg := &config.Config{MemoryMB: 4096}
 	t.Setenv("GRASP_SANDBOX_MEMORY_MB", "4096")
 	sbx := &fakeSbxTuner{}
-	svc := NewSettingsService(db, sbx, config.GetConfig)
+	svc := NewSettingsService(db, sbx, func() *config.Config { return cfg })
 	items := svc.Effective()
 	var locked bool
 	for _, it := range items {
@@ -124,10 +124,10 @@ func TestSettingsServiceAgentIdleFromConfigKeepsSeconds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}})
+	cfg := &config.Config{ChatIdleTimeoutSeconds: 90}
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "90")
 	sbx := &fakeSbxTuner{}
-	svc := NewSettingsService(db, sbx, config.GetConfig)
+	svc := NewSettingsService(db, sbx, func() *config.Config { return cfg })
 	for _, it := range svc.Effective() {
 		if it.Key == api.KeyAgentIdleMin && (it.Value != 2 || !it.Locked || it.Max != 120) {
 			t.Fatalf("idle item: %+v", it)
@@ -145,13 +145,13 @@ func TestSettingsServiceReadsLiveConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "")
-	current := &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 90}}
+	current := &config.Config{ChatIdleTimeoutSeconds: 90}
 	sbx := &fakeSbxTuner{}
 	svc := NewSettingsService(db, sbx, func() *config.Config { return current })
 	if got := svc.Value(api.KeyAgentIdleMin); got != 2 {
 		t.Fatalf("initial agent idle: got %d minutes, want 2", got)
 	}
-	current = &config.Config{Sandbox: config.SandboxConfig{ChatIdleTimeoutSeconds: 137}}
+	current = &config.Config{ChatIdleTimeoutSeconds: 137}
 	if got := svc.Value(api.KeyAgentIdleMin); got != 3 {
 		t.Fatalf("reloaded agent idle: got %d minutes, want 3", got)
 	}
@@ -166,8 +166,8 @@ func TestSettingsServiceDBOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.StoreConfig(&config.Config{Sandbox: config.SandboxConfig{MaxSandboxes: 5}})
-	svc := NewSettingsService(db, nil, config.GetConfig)
+	cfg := &config.Config{MaxSandboxes: 5}
+	svc := NewSettingsService(db, nil, func() *config.Config { return cfg })
 	if err := svc.setInt(api.KeyMaxSandboxes, 12); err != nil {
 		t.Fatal(err)
 	}
@@ -191,8 +191,8 @@ func TestSettingsServiceBrandUpdateFallbackAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.StoreConfig(&config.Config{})
-	svc := NewSettingsService(db, nil, config.GetConfig)
+	cfg := &config.Config{}
+	svc := NewSettingsService(db, nil, func() *config.Config { return cfg })
 	name, subtitle := "  Acme Flow  ", "  Clarify before coding  "
 	if _, err := svc.UpdateWithBrand(nil, api.BrandPatch{
 		ProductName: &name, HomeSubtitle: &subtitle,

@@ -13,8 +13,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -117,7 +118,7 @@ func newSiblingController(t *testing.T, owner *Service) (*Service, *SandboxServi
 	t.Helper()
 	original := owner.sbx.(*conversationFixtureResident).SandboxService
 	sb := NewSandboxService(owner.db, original.Manager(), conversationFixtureAgentCatalog(owner), nil, SandboxOptions{
-		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: 1,
+		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: 1,
 		BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: sandboxTestModelResolver,
 	}, ledgertest.Writer(owner.db))
@@ -381,7 +382,7 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 	for range 2 {
 		_, err := s.QueueTurn(row.ID, row.UserID, input)
 		var conflict *apperr.Error
-		if !errors.As(err, &conflict) || conflict.Code != apperr.SessionBusy {
+		if !errors.As(err, &conflict) || conflict.Code != conversationcodes.SessionBusy {
 			t.Fatalf("expected a conflict during save, got %v", err)
 		}
 		assertInlineObjects(t, root, 0)

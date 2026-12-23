@@ -1,8 +1,7 @@
 package github
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -11,8 +10,8 @@ import (
 
 type GitHubPresentation struct {
 	Label      string
-	Commands   prompts.Key
-	Hint       prompts.Key
+	Commands   i18n.Key
+	Hint       i18n.Key
 	Discussion bool
 }
 
@@ -36,7 +35,7 @@ func GitHubPresentationFor(kind chatref.ReferenceKind) GitHubPresentation {
 }
 
 // GitHubCommands renders the existing retrieval commands for a pinned GitHub reference.
-func GitHubCommands(l lang.Tag, ref chatref.Reference) string {
+func GitHubCommands(l i18n.Tag, ref chatref.Reference) string {
 	t, ok := hostingapi.ParseGitHubTarget(ref.Target, nil)
 	if !ok {
 		return ""
@@ -46,14 +45,14 @@ func GitHubCommands(l lang.Tag, ref chatref.Reference) string {
 	if presentation.Discussion {
 		return githubDiscussionCommand(t)
 	}
-	target := prompts.Args{"Number": t.Number, "Repo": repo}
-	return prompts.Text(l, presentation.Commands, target)
+	target := i18n.Args{"Number": t.Number, "Repo": repo}
+	return i18n.Text(l, presentation.Commands, target)
 }
 
 // GitHubHint tells the caller how to read a GitHub reference through its own tools.
-func GitHubHint(l lang.Tag, ref chatref.Reference) string {
-	commands := prompts.Args{"Commands": GitHubCommands(l, ref)}
-	return prompts.Text(l, GitHubPresentationFor(ref.Kind).Hint, commands)
+func GitHubHint(l i18n.Tag, ref chatref.Reference) string {
+	commands := i18n.Args{"Commands": GitHubCommands(l, ref)}
+	return i18n.Text(l, GitHubPresentationFor(ref.Kind).Hint, commands)
 }
 
 func githubDiscussionCommand(t hostingapi.GitHubTarget) string {

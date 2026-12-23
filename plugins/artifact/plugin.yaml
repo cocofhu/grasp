@@ -6,8 +6,6 @@ exports: [artifact]
 imports: [agent]
 requires: [storage, http, conversation]
 extension: true
-shared:
-  - internal/config
 tools:
   - {name: set_artifact_preview, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}

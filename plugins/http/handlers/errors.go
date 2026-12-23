@@ -7,23 +7,26 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
 var (
-	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, apperr.ArtifactRecordNotFound, "artifact not found", nil)
+	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, conversationcodes.ArtifactRecordNotFound, "artifact not found", nil)
 	errAuthenticationRequired = apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	errInvalidRequestBody     = apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil)
 )
@@ -34,37 +37,37 @@ var serviceErrorCodes = []struct {
 	err  error
 	code apperr.Code
 }{
-	{turnqueue.ErrItemIDRequired, apperr.QueueItemIDRequired},
-	{turnqueue.ErrRemoveActive, apperr.QueueItemCannotRemove},
-	{turnqueue.ErrItemCountMismatch, apperr.QueueOrderIncomplete},
-	{turnqueue.ErrNotFound, apperr.TurnNotFound},
-	{turnqueue.ErrItemActive, apperr.QueueItemActive},
-	{attachments.ErrNotFound, apperr.ArtifactRecordNotFound},
-	{profile.ErrInvalidAgentName, apperr.AgentNameInvalid},
-	{profile.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
-	{profile.ErrInvalidAgent, apperr.AgentInvalid},
-	{profile.ErrInstallationImportMode, apperr.ImportModeInvalid},
-	{installationapi.ErrInstallationMissing, apperr.InstallationMissing},
-	{gitref.ErrGitCredentialHost, apperr.CredentialHostInvalid},
-	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
-	{credentialapi.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},
-	{credentialapi.ErrCredentialType, apperr.CredentialTypeRequired},
-	{credentialapi.ErrCredentialName, apperr.CredentialNameRequired},
-	{credentialapi.ErrCredentialTarget, apperr.CredentialTargetRequired},
-	{credentialapi.ErrCredentialEnvKey, apperr.CredentialEnvKeyInvalid},
-	{credentialapi.ErrCredentialNotFound, apperr.CredentialNotFound},
-	{modelconfigapi.ErrModelConfigurationNotFound, apperr.ModelConfigurationNotFound},
-	{modelconfigapi.ErrModelConfigurationInvalid, apperr.ModelConfigRequestInvalid},
-	{modelconfigapi.ErrModelConnectionNotFound, apperr.ModelConnectionNotFound},
-	{modelconfigapi.ErrModelConnectionInvalid, apperr.ModelConnectionRequestInvalid},
-	{modelconfigapi.ErrModelBindingInvalid, apperr.ModelBindingInvalid},
-	{reporting.ErrInvalidTokenStatsWindow, apperr.StatsWindowInvalid},
-	{reporting.ErrInvalidTokenStatsTimezone, apperr.StatsTimezoneInvalid},
-	{reporting.ErrInvalidTokenStatsRange, apperr.StatsRangeInvalid},
-	{reporting.ErrInvalidTokenPricing, apperr.TokenPricingInvalid},
-	{notificationapi.ErrSessionIDRequired, apperr.NotificationSessionRequired},
+	{turnqueue.ErrItemIDRequired, conversationcodes.QueueItemIDRequired},
+	{turnqueue.ErrRemoveActive, conversationcodes.QueueItemCannotRemove},
+	{turnqueue.ErrItemCountMismatch, conversationcodes.QueueOrderIncomplete},
+	{turnqueue.ErrNotFound, conversationcodes.TurnNotFound},
+	{turnqueue.ErrItemActive, conversationcodes.QueueItemActive},
+	{attachments.ErrNotFound, conversationcodes.ArtifactRecordNotFound},
+	{profile.ErrInvalidAgentName, agentcodes.AgentNameInvalid},
+	{profile.ErrInvalidAcpBackend, agentcodes.AgentBackendInvalid},
+	{profile.ErrInvalidAgent, agentcodes.AgentInvalid},
+	{profile.ErrInstallationImportMode, agentcodes.ImportModeInvalid},
+	{installationapi.ErrInstallationMissing, identitycodes.InstallationMissing},
+	{gitref.ErrGitCredentialHost, agentcodes.CredentialHostInvalid},
+	{credentialapi.ErrCredentialPurpose, agentcodes.CredentialPurposeInvalid},
+	{credentialapi.ErrCredentialKnownHosts, agentcodes.CredentialKnownHostsInvalid},
+	{credentialapi.ErrCredentialType, agentcodes.CredentialTypeRequired},
+	{credentialapi.ErrCredentialName, agentcodes.CredentialNameRequired},
+	{credentialapi.ErrCredentialTarget, agentcodes.CredentialTargetRequired},
+	{credentialapi.ErrCredentialEnvKey, agentcodes.CredentialEnvKeyInvalid},
+	{credentialapi.ErrCredentialNotFound, agentcodes.CredentialNotFound},
+	{modelconfigapi.ErrModelConfigurationNotFound, agentcodes.ModelConfigurationNotFound},
+	{modelconfigapi.ErrModelConfigurationInvalid, agentcodes.ModelConfigRequestInvalid},
+	{modelconfigapi.ErrModelConnectionNotFound, agentcodes.ModelConnectionNotFound},
+	{modelconfigapi.ErrModelConnectionInvalid, agentcodes.ModelConnectionRequestInvalid},
+	{modelconfigapi.ErrModelBindingInvalid, agentcodes.ModelBindingInvalid},
+	{reporting.ErrInvalidTokenStatsWindow, conversationcodes.StatsWindowInvalid},
+	{reporting.ErrInvalidTokenStatsTimezone, conversationcodes.StatsTimezoneInvalid},
+	{reporting.ErrInvalidTokenStatsRange, conversationcodes.StatsRangeInvalid},
+	{reporting.ErrInvalidTokenPricing, identitycodes.TokenPricingInvalid},
+	{notificationapi.ErrSessionIDRequired, conversationcodes.NotificationSessionRequired},
 	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
-	{onboardingapi.ErrOnboardingModelRequired, apperr.OnboardingModelRequired},
+	{onboardingapi.ErrOnboardingModelRequired, agentcodes.OnboardingModelRequired},
 }
 
 func knownAPIError(status int, err error) *apperr.Error {
@@ -72,9 +75,9 @@ func knownAPIError(status int, err error) *apperr.Error {
 	if errors.As(err, &failure) {
 		return failure
 	}
-	var prompt *prompts.Error
+	var prompt *i18n.Error
 	if errors.As(err, &prompt) {
-		if failure := prompt.APIError(status); failure != nil {
+		if failure := apperr.FromCatalog(prompt, status); failure != nil {
 			return failure
 		}
 	}
@@ -143,7 +146,7 @@ func safePublicError(failure *apperr.Error) bool {
 	if failure.Status < http.StatusInternalServerError {
 		return true
 	}
-	return failure.Code == apperr.ServerHalting && failure.Unwrap() == nil && len(failure.Params) == 0
+	return failure.Code == httpcodes.ServerHalting && failure.Unwrap() == nil && len(failure.Params) == 0
 }
 
 func writePublicServiceError(c *gin.Context, status int, err error) {
@@ -159,13 +162,13 @@ func writePublicServiceError(c *gin.Context, status int, err error) {
 	c.JSON(status, failure.Response(requestLanguage(c)))
 }
 
-func errorFrame(readerLanguage lang.Tag, err error) map[string]any {
+func errorFrame(readerLanguage i18n.Tag, err error) map[string]any {
 	failure := knownAPIError(http.StatusBadRequest, err)
 	if failure == nil {
 		failure = fallbackError(http.StatusBadRequest, err)
 	}
 	r := failure.Response(readerLanguage)
-	frame := map[string]any{"code": r.Code, "message": r.Message}
+	frame := map[string]any{"code": r.Code, "id": r.ID, "kind": r.Kind, "message": r.Message}
 	if len(r.Params) > 0 {
 		frame["params"] = r.Params
 	}
@@ -178,7 +181,7 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 		_ = c.Error(diagnosticError(err))
 	}
 	r := err.Response(requestLanguage(c))
-	body := gin.H{"code": r.Code, "message": r.Message}
+	body := gin.H{"code": r.Code, "id": r.ID, "kind": r.Kind, "message": r.Message}
 	if len(r.Params) > 0 {
 		body["params"] = r.Params
 	}
@@ -186,4 +189,4 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	c.JSON(err.Status, body)
 }
 
-var errPublicCSRF = apperr.New(http.StatusForbidden, apperr.CSRF, "request failed the security check", nil)
+var errPublicCSRF = apperr.New(http.StatusForbidden, identitycodes.CSRF, "request failed the security check", nil)

@@ -5,10 +5,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 type Inputs struct {
@@ -21,7 +21,8 @@ type Outputs struct {
 	Ping         func(context.Context) error `cap:"storage.ping"`
 	Service      *Service                    `cap:"storage"`
 	DB           *gorm.DB
-	MaxFileBytes int64 `cap:"storage.max-file-bytes"`
+	BlobsRoot    string `cap:"storage.blobs-root"`
+	MaxFileBytes int64  `cap:"storage.max-file-bytes"`
 	Blobs        blob.Store
 	Backups      objectstore.Store
 }
@@ -34,5 +35,5 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups}, nil
+	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, BlobsRoot: in.Config.Storage.BlobsRoot, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups}, nil
 }

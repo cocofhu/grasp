@@ -9,6 +9,4 @@ service: true
 tools:
   - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
-public: [workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]
-shared:
-  - internal/config
+public: [api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]

@@ -10,15 +10,14 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	accounts "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	tokenledger "github.com/cocofhu/grasp/plugins/identity/usage"
 )
 
-type Options struct{ Config func() *config.Config }
 type Storage interface{ Database() *gorm.DB }
 type Service struct {
 	tenant       string
@@ -30,12 +29,8 @@ type Service struct {
 	Settings     *installation.SettingsService
 }
 
-func New(ctx context.Context, cfg *config.Config, options Options, storage Storage) (*Service, error) {
+func New(ctx context.Context, current func() *config.Config, blobsRoot string, storage Storage) (*Service, error) {
 	db := storage.Database()
-	current := options.Config
-	if current == nil {
-		current = func() *config.Config { return cfg }
-	}
 	events := audit.New(db)
 	auth := accounts.NewAuth(db, current, accounts.AuditChanges(func(ctx context.Context, actor, action, target string) error {
 		return events.Append(ctx, auditapi.Record{Actor: auditapi.ActorFromUsername(actor), Action: action, ResourceType: "account", ResourceID: target})
@@ -52,7 +47,7 @@ func New(ctx context.Context, cfg *config.Config, options Options, storage Stora
 		Audit: events, Usage: tokenledger.New(db), Installation: installation.New(db),
 		Settings: installation.NewSettingsService(db, nil, current),
 	}
-	if err := svc.Usage.Start(filepath.Join(cfg.Storage.BlobsRoot, "token-ledger", id)); err != nil {
+	if err := svc.Usage.Start(filepath.Join(blobsRoot, "token-ledger", id)); err != nil {
 		return svc, fmt.Errorf("open token ledger: %w", err)
 	}
 	return svc, nil

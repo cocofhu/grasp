@@ -18,7 +18,7 @@ class ModuleCoverageTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory(prefix="grasp-module-coverage-")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        (self.root / "architecture.json").write_text(json.dumps({"modules": {"platform": {"dir": "internal"}}}))
+        (self.root / "architecture.json").write_text(json.dumps({"modules": {"platform": {"dir": "kernel"}}}))
         self.plugin = self.root / "plugins/artifact"
         self.plugin.mkdir(parents=True)
         (self.plugin / "architecture.json").write_text(json.dumps({"modules": {"artifact": {"dir": "."}}}))
@@ -41,7 +41,7 @@ class ModuleCoverageTests(unittest.TestCase):
         self.write_profile(
             ("plugins/artifact/internal/app/a.go", 3, 1),
             ("plugins/artifact/internal/app/a.go", 1, 0),
-            ("internal/config/c.go", 4, 0),
+            ("kernel/config/c.go", 4, 0),
         )
         self.floors.write_text(json.dumps({"artifact": 75, "platform": 0}))
         result = self.run_coverage()
@@ -50,7 +50,7 @@ class ModuleCoverageTests(unittest.TestCase):
         self.assertIn("| platform | 4 | 0.0% | 0% |", result.stdout)
 
     def test_separate_gateway_module_is_outside_server_coverage(self):
-        self.write_profile(("link/identity.go", 5, 0), ("internal/config/c.go", 1, 1))
+        self.write_profile(("link/identity.go", 5, 0), ("kernel/config/c.go", 1, 1))
         self.floors.write_text(json.dumps({"platform": 100}))
         self.assertEqual(self.run_coverage().returncode, 0)
 

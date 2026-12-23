@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"path"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
@@ -94,7 +95,7 @@ func checkoutError(trees []worktree.Tree, err error) error {
 	if tree.SpaceID == "" || tree.RepoDir == "" || tree.Branch == "" {
 		return err
 	}
-	return apperr.Wrap(err, http.StatusConflict, apperr.SandboxCheckoutMismatch,
+	return apperr.Wrap(err, http.StatusConflict, projectscodes.SandboxCheckoutMismatch,
 		"check the workspace directory and branch before stopping the sandbox",
 		map[string]any{"path": path.Join(memberDir, tree.SpaceID, tree.RepoDir), "branch": tree.Branch})
 }

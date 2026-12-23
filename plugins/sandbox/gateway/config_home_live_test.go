@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cocofhu/grasp/internal/config"
 )
 
 // Live smoke: SANDBOX_INJECT inject before start.
@@ -51,16 +49,12 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	}
 	t.Logf("inject advertise base=%s", advertise)
 
-	prev := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(prev) })
-	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: advertise}})
-
 	m := NewManager(gw, ManagerOptions{
 		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  true,
 		InjectStore:     store,
-		InjectAdvertise: advertise,
+		InjectAdvertise: func() string { return advertise },
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()

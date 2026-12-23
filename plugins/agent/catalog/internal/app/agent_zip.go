@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -206,7 +207,7 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, b
 		}
 		if name == "agent.json" {
 			if foundMeta {
-				return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONDuplicate, "the ZIP contains more than one agent.json", nil)
+				return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, agentcodes.AgentJSONDuplicate, "the ZIP contains more than one agent.json", nil)
 			}
 			export, err = readAgentMetadata(f, budget)
 			if err != nil {
@@ -228,7 +229,7 @@ func parseZipAgent(r io.ReaderAt, size int64, prefix string, maxFileBytes int, b
 	}
 
 	if !foundMeta {
-		return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, apperr.AgentJSONMissing, "the ZIP has no agent.json at its root", nil)
+		return agentExportJSON{}, nil, apperr.New(http.StatusBadRequest, agentcodes.AgentJSONMissing, "the ZIP has no agent.json at its root", nil)
 	}
 	return export, files, nil
 }
@@ -240,7 +241,7 @@ func readAgentMetadata(f *zip.File, budget *agentZIPBudget) (agentExportJSON, er
 		return agentExportJSON{}, err
 	}
 	if err := json.Unmarshal(b, &export); err != nil {
-		return agentExportJSON{}, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
+		return agentExportJSON{}, apperr.Wrap(err, http.StatusBadRequest, agentcodes.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 	}
 	if export.SchemaVersion != AgentExportSchemaVersion {
 		return agentExportJSON{}, agenterr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
@@ -309,13 +310,13 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 }
 
 func errZIPInvalid(cause error) error {
-	return apperr.Wrap(cause, http.StatusBadRequest, apperr.ZIPInvalid, "the ZIP is invalid or damaged", nil)
+	return apperr.Wrap(cause, http.StatusBadRequest, agentcodes.ZIPInvalid, "the ZIP is invalid or damaged", nil)
 }
 
 func errZIPPath(path string) error {
-	return apperr.New(http.StatusBadRequest, apperr.ZIPPathInvalid, "the ZIP contains an invalid path: "+path, map[string]any{"path": path})
+	return apperr.New(http.StatusBadRequest, agentcodes.ZIPPathInvalid, "the ZIP contains an invalid path: "+path, map[string]any{"path": path})
 }
 
 func errZIPRead(file string, cause error) error {
-	return apperr.Wrap(cause, http.StatusBadRequest, apperr.ZIPReadFailed, fmt.Sprintf("cannot read %s: %v", file, cause), map[string]any{"file": file, "detail": cause.Error()})
+	return apperr.Wrap(cause, http.StatusBadRequest, agentcodes.ZIPReadFailed, fmt.Sprintf("cannot read %s: %v", file, cause), map[string]any{"file": file, "detail": cause.Error()})
 }

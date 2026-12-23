@@ -7,7 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -184,7 +185,7 @@ func verifyWorkspaceStamp(ctx context.Context, sb *gateway.Sandbox, before strin
 }
 
 func workspaceWriteConflict() error {
-	return apperr.Wrap(sandboxapi.ErrWorkspaceBusy, http.StatusConflict, apperr.SandboxWorkspaceBusy,
+	return apperr.Wrap(sandboxapi.ErrWorkspaceBusy, http.StatusConflict, sandboxcodes.SandboxWorkspaceBusy,
 		"workspace is in use or changed during backup", nil)
 }
 

@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -210,7 +210,7 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 		t.Fatalf("late cancellation after deletion: %v", err)
 	}
 	if err := r.RecordPreparationFailure(ctx, row.ID, "first", "", time.Now(), errors.New("setup failed"),
-		func(_ lang.Tag, err error) string { return err.Error() }, "claim"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		func(_ i18n.Tag, err error) string { return err.Error() }, "claim"); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("late preparation failure after deletion: %v", err)
 	}
 	if r.HasDialogue(row.ID) {
@@ -286,7 +286,7 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 	ctx, cancel := context.WithCancel(database.WithTx(t.Context(), tx))
 	cancel()
 	if err := r.RecordPreparationFailure(ctx, row.ID, "turn", "", time.Now(), context.Canceled,
-		func(l lang.Tag, _ error) string { return string(l) }, "claim"); err != nil {
+		func(l i18n.Tag, _ error) string { return string(l) }, "claim"); err != nil {
 		t.Fatalf("record cancelled preparation: %v", err)
 	}
 	messages, err := r.Messages(row.ID, row.UserID)
@@ -294,7 +294,7 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 		t.Fatalf("missing terminal reply: got %d messages, err=%v", len(messages), err)
 	}
 	for _, message := range messages {
-		if message.Status != messageapi.ConversationMessageStatusStopped || message.Error != string(lang.EN) {
+		if message.Status != messageapi.ConversationMessageStatusStopped || message.Error != string(i18n.EN) {
 			t.Errorf("unexpected terminal state status=%q language=%q", message.Status, message.Error)
 		}
 	}

@@ -192,6 +192,8 @@
   "request_conflict",
   "request_failed",
   "request_invalid",
+  "request_timeout",
+  "resource_already_exists",
   "resource_not_found",
   "sandbox_backup_too_large",
   "sandbox_bridge_not_ready",

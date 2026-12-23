@@ -20,15 +20,15 @@ import (
 	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func transportFixture(t *testing.T, driver string, targets map[int]string) (*GatewayClient, *httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var channels atomic.Int32
 	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKey: key}}})
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: key}}})
 	if err != nil {
 		t.Fatal(err)
 	}

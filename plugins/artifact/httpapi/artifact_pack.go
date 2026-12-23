@@ -11,7 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/download"
 )
@@ -39,7 +40,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	// member can still return an error before sending a successful response.
 	archive, err := os.CreateTemp("", "grasp-artifacts-*.zip")
 	if err != nil {
-		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
@@ -47,7 +48,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	err = h.writeArtifactsZIP(c, archive, dirName, arts)
 	if err != nil {
 		_ = c.Error(err)
-		h.WriteError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))
+		h.WriteError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactPackUnavailable, "The artifact archive could not be prepared", nil))
 		return
 	}
 

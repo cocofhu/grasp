@@ -22,6 +22,8 @@
     "cacheControl": "",
     "body": {
       "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
       "message": "queued message not found"
     }
   },
@@ -39,6 +41,8 @@
     "cacheControl": "",
     "body": {
       "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
       "message": "queued message not found"
     }
   },
@@ -49,6 +53,8 @@
     "body": {
       "code": "server_halting",
       "grace_remaining_seconds": "\u003ctime remaining\u003e",
+      "id": "Http.ServerHalting",
+      "kind": "Unavailable",
       "message": "the server is shutting down and accepts no new requests",
       "status": "shutting_down"
     }
@@ -59,6 +65,8 @@
     "cacheControl": "",
     "body": {
       "code": "queue_order_duplicate",
+      "id": "Conversation.QueueOrderDuplicate",
+      "kind": "Conflict",
       "message": "duplicate item id"
     }
   },
@@ -68,6 +76,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -77,6 +87,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -95,6 +107,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -120,6 +134,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
       "message": "queued message not found"
     }
   },
@@ -137,6 +153,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
       "message": "queued message not found"
     }
   },
@@ -146,6 +164,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -155,6 +175,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "queue_item_cannot_remove",
+      "id": "Conversation.QueueItemCannotRemove",
+      "kind": "Conflict",
       "message": "cannot remove active item"
     }
   },
@@ -172,6 +194,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
       "message": "item not found"
     }
   },
@@ -214,6 +238,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -223,6 +249,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   }

@@ -4,29 +4,29 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
-func artifactTools(l lang.Tag) []map[string]any {
+func artifactTools(l i18n.Tag) []map[string]any {
 	return NewHost(nil).tools.DescribeGroup(toolapi.Base, l)
 }
 
-func fileTools(l lang.Tag) []map[string]any {
+func fileTools(l i18n.Tag) []map[string]any {
 	return NewHost(nil).tools.DescribeGroup(toolapi.Files, l)
 }
 
 // Conversation's negative capability contract also checks the retired tool name.
 const liveUpdateTool = "live_update"
 
-func conversationHistoryTool(l lang.Tag) map[string]any {
+func conversationHistoryTool(l i18n.Tag) map[string]any {
 	return NewHost(nil).tools.Describe(toolapi.ToolName(toolNameGetHistory), l)
 }
 
-func referenceTool(l lang.Tag) map[string]any {
+func referenceTool(l i18n.Tag) map[string]any {
 	return NewHost(nil).tools.Describe(toolapi.ToolName(toolNameReadReference), l)
 }
 
@@ -51,7 +51,7 @@ func TestProductionToolRegistry(t *testing.T) {
 				if !ok || bound.Call == nil || bound.Group != tool.Group {
 					t.Fatalf("provider %s: no production binding for %q", provider, tool.Name)
 				}
-				if tool.Describe(lang.EN) != nil {
+				if tool.Describe(i18n.EN) != nil {
 					listable++
 				}
 				callable++

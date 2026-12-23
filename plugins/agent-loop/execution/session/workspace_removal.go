@@ -6,10 +6,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -19,7 +20,7 @@ import (
 func (s *Service) requireWritable(id, user string) (*conversationapi.Session, error) {
 	row, err := s.Require(id, user)
 	if err == nil && row.WorkspaceDeleted {
-		return nil, conversationErr(http.StatusConflict, apperr.WorkspaceUnavailable, "workspace was deleted")
+		return nil, conversationErr(http.StatusConflict, projectscodes.WorkspaceUnavailable, "workspace was deleted")
 	}
 	return row, err
 }
@@ -27,10 +28,10 @@ func (s *Service) requireWritable(id, user string) (*conversationapi.Session, er
 func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 	for _, id := range ids {
 		if s.runtime.ConversationRecoveryPending(id) {
-			return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still recovering")
+			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still recovering")
 		}
 		if c := s.lookup(id); c != nil && !c.sess.Ready() {
-			return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
 		}
 	}
 	return checkPendingWriters(database.NewHandle(s.db).For(ctx).WithContext(ctx), ids)
@@ -41,7 +42,7 @@ func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 func checkPendingWriters(db *gorm.DB, ids []string) error {
 	pending, err := turnqueue.NewPendingStore(db).HasAnyPending(ids)
 	if err == nil && pending {
-		return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still stopping")
+		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
 	}
 	return err
 }
@@ -56,7 +57,7 @@ func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID
 		switch row.Status {
 		case sessionstate.Closed, sessionstate.Error:
 		default:
-			return nil, conversationErr(http.StatusConflict, apperr.SessionCloseRequired, "close sessions before workspace removal")
+			return nil, conversationErr(http.StatusConflict, conversationcodes.SessionCloseRequired, "close sessions before workspace removal")
 		}
 		sessionIDs = append(sessionIDs, row.ID)
 	}

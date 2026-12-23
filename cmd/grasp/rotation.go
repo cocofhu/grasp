@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	"github.com/cocofhu/grasp/plugins/storage/database"

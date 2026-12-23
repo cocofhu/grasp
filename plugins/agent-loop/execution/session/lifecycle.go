@@ -10,9 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
@@ -70,7 +71,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 	// Serialize cancellation of the in-memory queue with both manual and
 	// background release. A stale snapshot must never cancel a new turn.
 	if _, busy := s.releasing.LoadOrStore(pending.ID, struct{}{}); busy {
-		return conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still closing")
+		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still closing")
 	}
 	defer s.releasing.Delete(pending.ID)
 	row, err := s.Load(pending.ID)
@@ -100,7 +101,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 			return errors.New("project runtime unavailable")
 		}
 		if err := s.env.CloseChat(ctx, conversationrecords.BindingFor(row)); err != nil {
-			stored := s.SaveConversationCloseError(row, prompts.StoredFailureText(lang.EN, err))
+			stored := s.SaveConversationCloseError(row, agentloopmsg.StoredFailureText(i18n.EN, err))
 			s.publishStatus(row.ID)
 			return errors.Join(err, stored)
 		}
@@ -147,12 +148,12 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 		return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "only closed or failed sessions can restart")
 	}
 	if c := s.lookup(id); c != nil && !c.sess.Ready() {
-		return nil, conversationErr(http.StatusConflict, apperr.SessionBusy, "session is still closing")
+		return nil, conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still closing")
 	}
 	if pending, err := s.runtime.PendingStore().HasPending(row.ID); err != nil {
 		return nil, err
 	} else if pending {
-		return nil, conversationErr(http.StatusConflict, apperr.SessionBusy, "previous session has unfinished work")
+		return nil, conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "previous session has unfinished work")
 	}
 	if _, err := s.selection.Agent(row); err != nil {
 		return nil, err

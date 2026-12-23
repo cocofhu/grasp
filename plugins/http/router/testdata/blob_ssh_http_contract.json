@@ -4,11 +4,13 @@
     "method": "GET",
     "status": 401,
     "headers": {
-      "Content-Length": "59",
+      "Content-Length": "108",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -17,11 +19,13 @@
     "method": "GET",
     "status": 403,
     "headers": {
-      "Content-Length": "80",
+      "Content-Length": "148",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
       "message": "cross_origin_session_request"
     }
   },
@@ -42,11 +46,13 @@
     "method": "GET",
     "status": 401,
     "headers": {
-      "Content-Length": "59",
+      "Content-Length": "108",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -55,11 +61,13 @@
     "method": "GET",
     "status": 403,
     "headers": {
-      "Content-Length": "80",
+      "Content-Length": "148",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
       "message": "cross_origin_session_request"
     }
   },
@@ -68,11 +76,13 @@
     "method": "GET",
     "status": 400,
     "headers": {
-      "Content-Length": "54",
+      "Content-Length": "108",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "blob_id_invalid",
+      "id": "Storage.BlobIDInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid blob id"
     }
   },
@@ -81,11 +91,13 @@
     "method": "GET",
     "status": 404,
     "headers": {
-      "Content-Length": "58",
+      "Content-Length": "115",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "attachment_not_found",
+      "id": "Conversation.AttachmentNotFound",
+      "kind": "NotFound",
       "message": "blob not found"
     }
   },
@@ -213,7 +225,7 @@
     "method": "HEAD",
     "status": 401,
     "headers": {
-      "Content-Length": "59",
+      "Content-Length": "108",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -223,7 +235,7 @@
     "method": "HEAD",
     "status": 403,
     "headers": {
-      "Content-Length": "80",
+      "Content-Length": "148",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -233,7 +245,7 @@
     "method": "HEAD",
     "status": 400,
     "headers": {
-      "Content-Length": "54",
+      "Content-Length": "108",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -243,7 +255,7 @@
     "method": "HEAD",
     "status": 404,
     "headers": {
-      "Content-Length": "58",
+      "Content-Length": "115",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -396,11 +408,13 @@
     "method": "GET",
     "status": 503,
     "headers": {
-      "Content-Length": "68",
+      "Content-Length": "125",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": {
       "code": "blob_store_unavailable",
+      "id": "Storage.BlobStoreUnavailable",
+      "kind": "Unavailable",
       "message": "blob store unavailable"
     }
   },
@@ -409,7 +423,7 @@
     "method": "HEAD",
     "status": 503,
     "headers": {
-      "Content-Length": "68",
+      "Content-Length": "125",
       "Content-Type": "application/json; charset=utf-8"
     },
     "body": ""
@@ -437,13 +451,15 @@
     "method": "GET",
     "status": 500,
     "headers": {
-      "Content-Length": "56",
+      "Content-Length": "109",
       "Content-Security-Policy": "sandbox; default-src 'none'",
       "Content-Type": "application/json; charset=utf-8",
       "X-Content-Type-Options": "nosniff"
     },
     "body": {
       "code": "blob_read_failed",
+      "id": "Storage.BlobReadFailed",
+      "kind": "InternalError",
       "message": "blob read failed"
     }
   },
@@ -452,7 +468,7 @@
     "method": "HEAD",
     "status": 500,
     "headers": {
-      "Content-Length": "56",
+      "Content-Length": "109",
       "Content-Security-Policy": "sandbox; default-src 'none'",
       "Content-Type": "application/json; charset=utf-8",
       "X-Content-Type-Options": "nosniff"

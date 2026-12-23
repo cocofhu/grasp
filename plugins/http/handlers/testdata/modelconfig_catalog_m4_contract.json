@@ -216,6 +216,8 @@
     "cacheControl": "",
     "body": {
       "code": "model_catalog_unavailable",
+      "id": "Agent.ModelCatalogUnavailable",
+      "kind": "Unavailable",
       "message": "The model list is unavailable"
     }
   },
@@ -260,6 +262,8 @@
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
+      "id": "Agent.OpenCodeCatalogUnavailable",
+      "kind": "Unavailable",
       "message": "The OpenCode catalog is unavailable"
     }
   },
@@ -282,6 +286,8 @@
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
+      "id": "Agent.OpenCodeCatalogUnavailable",
+      "kind": "Unavailable",
       "message": "opencode catalog unavailable"
     }
   },
@@ -317,6 +323,8 @@
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
+      "id": "Agent.OpenCodeCatalogUnavailable",
+      "kind": "Unavailable",
       "message": "The OpenCode catalog is unavailable"
     }
   },
@@ -326,6 +334,8 @@
     "cacheControl": "",
     "body": {
       "code": "opencode_catalog_unavailable",
+      "id": "Agent.OpenCodeCatalogUnavailable",
+      "kind": "Unavailable",
       "message": "opencode catalog unavailable"
     }
   }

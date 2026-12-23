@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
@@ -97,7 +97,7 @@ type Handlers struct {
 	doctorMu        sync.Mutex
 	doctorSessions  map[string]doctorArtifactSession
 	doctorScopeOnce sync.Once
-	tickers         shutdown.Tickers
+	tickers         lifecycle.Tickers
 }
 
 // Start opens the lifecycle for HTTP connection and subscription timers.

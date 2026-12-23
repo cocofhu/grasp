@@ -4,12 +4,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 )
 
 func TestUnknownAgentSelection(t *testing.T) {
 	err := NewAgentNotFound("missing")
-	if err.Code != apperr.AgentNotFound || err.Status != http.StatusBadRequest || err.Params["agent"] != "missing" {
+	if err.Code != agentcodes.AgentNotFound || err.Status != http.StatusBadRequest || err.Params["agent"] != "missing" {
 		t.Fatalf("unexpected agent selection error: %+v", err)
 	}
 }
@@ -19,11 +20,11 @@ func TestModelAndImportDiagnostics(t *testing.T) {
 		got  *apperr.Error
 		code apperr.Code
 	}{
-		{NewModelNotInConfiguration(), apperr.ModelNotInConfiguration},
-		{NewModelUnavailable(), apperr.ModelUnavailable},
-		{NewConfigurationUnavailable(), apperr.ConfigurationUnavailable},
-		{NewReasoningEffortUnavailable(), apperr.ReasoningEffortUnavailable},
-		{UnsupportedImportSchema(4, 3), apperr.ImportSchemaUnsupported},
+		{NewModelNotInConfiguration(), agentcodes.ModelNotInConfiguration},
+		{NewModelUnavailable(), agentcodes.ModelUnavailable},
+		{NewConfigurationUnavailable(), agentcodes.ConfigurationUnavailable},
+		{NewReasoningEffortUnavailable(), agentcodes.ReasoningEffortUnavailable},
+		{UnsupportedImportSchema(4, 3), agentcodes.ImportSchemaUnsupported},
 	} {
 		if tt.got.Code != tt.code || tt.got.Status != http.StatusBadRequest || tt.got.Error() == "" {
 			t.Errorf("want %s, got %+v", tt.code, tt.got)

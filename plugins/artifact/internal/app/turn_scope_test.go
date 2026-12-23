@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {

@@ -1,2 +1,2 @@
-WorkspaceChangeNotFound: workspace_change_not_found
-WorkspaceChangesUnavailable: workspace_changes_unavailable
+WorkspaceChangeNotFound: {code: workspace_change_not_found, kind: NotFound}
+WorkspaceChangesUnavailable: {code: workspace_changes_unavailable, kind: Unavailable}

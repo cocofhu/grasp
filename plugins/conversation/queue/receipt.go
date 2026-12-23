@@ -10,7 +10,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
@@ -267,9 +268,9 @@ func (p *PendingStore) checkSteerTimeout(ctx context.Context, sessionID, request
 		return out, err
 	}
 	if pending == 0 {
-		return SteerOutcomeUnset, apperr.New(http.StatusConflict, apperr.SteerDeliveryUnknown, "steer delivery could not be confirmed", nil)
+		return SteerOutcomeUnset, apperr.New(http.StatusConflict, conversationcodes.SteerDeliveryUnknown, "steer delivery could not be confirmed", nil)
 	}
-	return SteerOutcomeUnset, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "steer delivery pending", nil)
+	return SteerOutcomeUnset, apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "steer delivery pending", nil)
 }
 
 // DeleteReceipts participates in the session deletion transaction.

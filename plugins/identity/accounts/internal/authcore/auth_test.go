@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/authtest"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/internal/authcore"
 )

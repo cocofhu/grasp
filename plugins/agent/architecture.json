@@ -86,6 +86,7 @@
     "catalog/api/clicatalog": "platform",
     "credentials/api/crypto": "platform",
     "credentials/api/envauth": "platform",
-    "credentials/api/codexoauth": "platform"
+    "credentials/api/codexoauth": "platform",
+    "api/errcodes": "platform"
   }
 }

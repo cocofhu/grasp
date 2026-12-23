@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	workspacechangescodes "github.com/cocofhu/grasp/plugins/workspace-changes/api/errcodes"
 )
 
 const (
@@ -137,7 +138,7 @@ func checkPayload(t *testing.T, r changesapi.Reader) {
 				return
 			}
 			var failure *apperr.Error
-			if !errors.As(err, &failure) || failure.Status != http.StatusNotFound || failure.Code != apperr.WorkspaceChangeNotFound {
+			if !errors.As(err, &failure) || failure.Status != http.StatusNotFound || failure.Code != workspacechangescodes.WorkspaceChangeNotFound {
 				t.Fatalf("File error = %v, want coded workspace change not found", err)
 			}
 		})

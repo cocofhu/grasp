@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 )
 
 func TestUnselectedModuleKeepsPlainConversationAvailable(t *testing.T) {
@@ -20,7 +21,7 @@ func TestUnselectedModuleKeepsPlainConversationAvailable(t *testing.T) {
 	_, readErr := module.Read(t.Context(), ReferenceReadRequest{SessionID: scope.SessionID, Reference: saved})
 	for op, err := range map[string]error{"prepare": prepareErr, "search": searchErr, "read": readErr} {
 		var coded *apperr.Error
-		if !errors.As(err, &coded) || coded.Code != apperr.ReferenceScopeUnavailable || coded.Status != http.StatusBadRequest {
+		if !errors.As(err, &coded) || coded.Code != conversationcodes.ReferenceScopeUnavailable || coded.Status != http.StatusBadRequest {
 			t.Errorf("%s returned %v", op, err)
 		}
 	}

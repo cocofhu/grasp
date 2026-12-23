@@ -4,14 +4,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // SecretMask is the placeholder returned for secret values on read and accepted
 // on write to mean "keep the previously stored plaintext".
-const SecretMask = textutil.SecretMask
+const SecretMask = redact.SecretMask
 
 // UnknownModelDisplayNameMaxLen is the max rune length for UnknownModelDisplayName.
 const UnknownModelDisplayNameMaxLen = 64

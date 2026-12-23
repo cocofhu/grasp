@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
+      "id": "Identity.AdminRequired",
+      "kind": "PermissionDenied",
       "message": "administrator required"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_unavailable",
+      "id": "Identity.MaintenanceUnavailable",
+      "kind": "Unavailable",
       "message": "maintenance unavailable"
     }
   },
@@ -23,6 +27,8 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
+      "id": "Identity.AdminRequired",
+      "kind": "PermissionDenied",
       "message": "administrator required"
     }
   },
@@ -32,6 +38,8 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_unavailable",
+      "id": "Identity.MaintenanceUnavailable",
+      "kind": "Unavailable",
       "message": "maintenance unavailable"
     }
   },
@@ -41,6 +49,8 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_conflict",
+      "id": "Identity.MaintenanceConflict",
+      "kind": "Conflict",
       "message": "installation maintenance is blocked",
       "status": {
         "chatThreads": 1,

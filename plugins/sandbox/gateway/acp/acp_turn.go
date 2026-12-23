@@ -10,8 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -242,7 +241,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
-				prompts.Text(lang.EN, sandboxmsg.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
+				i18n.Text(i18n.EN, sandboxmsg.TurnSandboxSilent, i18n.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
 			return c.abortContextTurn(ctx, result)
@@ -255,7 +254,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			default:
 				if hasContent(result) {
 					result.Interrupted = true
-					result.appendErrorText(prompts.Text(lang.EN, sandboxmsg.TurnConnectionLost, nil))
+					result.appendErrorText(i18n.Text(i18n.EN, sandboxmsg.TurnConnectionLost, nil))
 					return result, nil
 				}
 				return result, fmt.Errorf("%w during chat", ErrConnClosed)
@@ -283,11 +282,11 @@ func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*
 		c.setDesynced()
 		return result, ErrResumePending
 	}
-	reason := prompts.Text(lang.EN, sandboxmsg.TurnStopped, nil)
+	reason := i18n.Text(i18n.EN, sandboxmsg.TurnStopped, nil)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		reason = prompts.Text(lang.EN, sandboxmsg.TurnDeadline, nil)
+		reason = i18n.Text(i18n.EN, sandboxmsg.TurnDeadline, nil)
 		if cause != ctx.Err() {
-			reason = prompts.Text(lang.EN, sandboxmsg.TurnCutCause, prompts.Args{"Cause": cause})
+			reason = i18n.Text(i18n.EN, sandboxmsg.TurnCutCause, i18n.Args{"Cause": cause})
 		}
 	}
 	return c.abortTurn(result, reason, cause)
@@ -349,13 +348,13 @@ func (c *ACPClient) finishTurn(result *ChatResult) (*ChatResult, error) {
 		Msg("acp chat complete")
 	if result.StopReason == stopReasonStuck {
 		if result.ErrorText == "" {
-			result.appendErrorText(prompts.Text(lang.EN, sandboxmsg.TurnAgentIdle, nil))
+			result.appendErrorText(i18n.Text(i18n.EN, sandboxmsg.TurnAgentIdle, nil))
 		}
 		return result, fmt.Errorf("%w: %s", ErrAgentStuck, result.ErrorText)
 	}
 	if result.StopReason == stopReasonTimeout {
 		if result.ErrorText == "" {
-			result.appendErrorText(prompts.Text(lang.EN, sandboxmsg.TurnSandboxTimeout, nil))
+			result.appendErrorText(i18n.Text(i18n.EN, sandboxmsg.TurnSandboxTimeout, nil))
 		}
 		if !hasContent(result) {
 			return result, fmt.Errorf("%w: %s", ErrSandboxTurnTimeout, result.ErrorText)

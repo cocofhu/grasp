@@ -13,9 +13,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
@@ -34,10 +33,10 @@ var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")
 // context in language l, so a wording change in any of them shows up as a
 // golden diff. User and assistant content follows l too: English output may
 // then contain no Chinese at all, and equal lengths keep every budget branch.
-func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
+func conversationContextSnapshot(t *testing.T, l i18n.Tag) map[string]string {
 	t.Helper()
 	say := func(zh, en string) string {
-		if l == lang.EN {
+		if l == i18n.EN {
 			return en
 		}
 		return zh
@@ -151,7 +150,7 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 	return out
 }
 
-func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
+func emptySummary(t *testing.T, l i18n.Tag, title, contextID string) string {
 	t.Helper()
 	svc, db, sb := conversationHistoryFixture(t)
 	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
@@ -164,15 +163,15 @@ func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 	return page.Summary
 }
 
-func conversationTurnTexts(l lang.Tag) []string {
+func conversationTurnTexts(l i18n.Tag) []string {
 	var out []string
-	for _, key := range []prompts.Key{agentloopmsg.ConversationCompactHeader, agentloopmsg.ConversationTurnLabel} {
-		out = append(out, prompts.Text(l, key, nil))
+	for _, key := range []i18n.Key{agentloopmsg.ConversationCompactHeader, agentloopmsg.ConversationTurnLabel} {
+		out = append(out, i18n.Text(l, key, nil))
 	}
 	return out
 }
 
-func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service, db *gorm.DB) []string {
+func historyToolErrors(t *testing.T, l i18n.Tag, svc *history.Service, db *gorm.DB) []string {
 	t.Helper()
 	var out []string
 	_, err := (&history.Service{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
@@ -193,9 +192,9 @@ func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service, db *gorm.
 // catalog existed. English must contain no Chinese.
 func TestConversationContextTextMatchesGolden(t *testing.T) {
 	plugintest.Requires(t, "reference")
-	for _, l := range lang.Supported {
+	for _, l := range i18n.Supported {
 		for name, got := range conversationContextSnapshot(t, l) {
-			if l == lang.EN && strings.ContainsFunc(got, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+			if l == i18n.EN && strings.ContainsFunc(got, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
 				t.Errorf("en %s contains Chinese:\n%s", name, got)
 			}
 			checkGolden(t, filepath.Join("testdata", "conversation_context", string(l), name+".txt"), got)

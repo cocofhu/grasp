@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
 
@@ -53,16 +52,16 @@ func clipRunes(s string, max int) string {
 	return string(r[:max]) + "…"
 }
 
-func writePickContext(l lang.Tag, b *strings.Builder, a ReactAnnotation) {
+func writePickContext(l i18n.Tag, b *strings.Builder, a ReactAnnotation) {
 	tag := strings.TrimSpace(a.TagName)
 	text := clipRunes(strings.Join(strings.Fields(a.Text), " "), annotationTextMaxRunes)
 	switch {
 	case tag != "" && text != "":
-		b.WriteString(prompts.Text(l, conversationmsg.AnnotationPickTagText, prompts.Args{"Tag": tag, "Text": text}))
+		b.WriteString(i18n.Text(l, conversationmsg.AnnotationPickTagText, i18n.Args{"Tag": tag, "Text": text}))
 	case tag != "":
-		b.WriteString(prompts.Text(l, conversationmsg.AnnotationPickTag, prompts.Args{"Tag": tag}))
+		b.WriteString(i18n.Text(l, conversationmsg.AnnotationPickTag, i18n.Args{"Tag": tag}))
 	case text != "":
-		b.WriteString(prompts.Text(l, conversationmsg.AnnotationPickText, prompts.Args{"Text": text}))
+		b.WriteString(i18n.Text(l, conversationmsg.AnnotationPickText, i18n.Args{"Text": text}))
 	}
 	if html := strings.TrimSpace(a.OuterHTML); html != "" {
 		html = clipRunes(strings.Join(strings.Fields(html), " "), annotationHTMLMaxRunes)
@@ -94,34 +93,34 @@ func NormalizePreviewPicks(picks []ReactAnnotation, limit int) []ReactAnnotation
 }
 
 // RenderAnnotatedPrompt combines the user text with the selected elements.
-func RenderAnnotatedPrompt(l lang.Tag, text string, anns []ReactAnnotation) string {
+func RenderAnnotatedPrompt(l i18n.Tag, text string, anns []ReactAnnotation) string {
 	block := RenderAnnotations(l, anns)
 	if block == "" {
 		return text
 	}
 	if strings.TrimSpace(text) == "" {
-		return block + "\n" + prompts.Text(l, conversationmsg.AnnotationApplyHint, nil)
+		return block + "\n" + i18n.Text(l, conversationmsg.AnnotationApplyHint, nil)
 	}
 	return block + "\n" + text
 }
 
 // RenderAnnotations renders review annotations into a structured prompt block
 // the agent can act on precisely, or "" when there are none.
-func RenderAnnotations(l lang.Tag, anns []ReactAnnotation) string {
+func RenderAnnotations(l i18n.Tag, anns []ReactAnnotation) string {
 	if len(anns) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(prompts.Text(l, conversationmsg.AnnotationHeader, nil))
+	b.WriteString(i18n.Text(l, conversationmsg.AnnotationHeader, nil))
 	for i, a := range anns {
 		n := i + 1
 		quote := strings.TrimSpace(a.Quote)
 		ref := strings.TrimSpace(a.JSONPath)
 		element := ref == ""
-		kind := prompts.Text(l, conversationmsg.AnnotationKindField, nil)
+		kind := i18n.Text(l, conversationmsg.AnnotationKindField, nil)
 		if element {
 			ref = strings.TrimSpace(a.Selector)
-			kind = prompts.Text(l, conversationmsg.AnnotationKindElement, nil)
+			kind = i18n.Text(l, conversationmsg.AnnotationKindElement, nil)
 		}
 		label := strings.TrimSpace(a.Label)
 		if label != "" {
@@ -129,14 +128,14 @@ func RenderAnnotations(l lang.Tag, anns []ReactAnnotation) string {
 		}
 		note := strings.TrimSpace(a.Note)
 		if note == "" {
-			note = prompts.Text(l, conversationmsg.AnnotationNoteBelow, nil)
+			note = i18n.Text(l, conversationmsg.AnnotationNoteBelow, nil)
 		}
 		truncated := ""
 		if a.Truncated {
-			truncated = prompts.Text(l, conversationmsg.AnnotationTruncated, nil)
+			truncated = i18n.Text(l, conversationmsg.AnnotationTruncated, nil)
 		}
 		if quote != "" && ref == "" {
-			b.WriteString(prompts.Text(l, conversationmsg.AnnotationExcerpt, prompts.Args{"N": n, "Quote": quote}) + truncated)
+			b.WriteString(i18n.Text(l, conversationmsg.AnnotationExcerpt, i18n.Args{"N": n, "Quote": quote}) + truncated)
 			if label != "" {
 				fmt.Fprintf(&b, " %s", label)
 			}
@@ -144,18 +143,18 @@ func RenderAnnotations(l lang.Tag, anns []ReactAnnotation) string {
 			continue
 		}
 		if ref == "" {
-			b.WriteString(prompts.Text(l, conversationmsg.AnnotationUnbound, prompts.Args{"N": n, "Label": label, "Note": note}))
+			b.WriteString(i18n.Text(l, conversationmsg.AnnotationUnbound, i18n.Args{"N": n, "Label": label, "Note": note}))
 			continue
 		}
 		if quote != "" {
-			b.WriteString(prompts.Text(l, conversationmsg.AnnotationBound, prompts.Args{"N": n, "Kind": kind, "Ref": ref, "Label": label, "Quote": quote}) + truncated)
+			b.WriteString(i18n.Text(l, conversationmsg.AnnotationBound, i18n.Args{"N": n, "Kind": kind, "Ref": ref, "Label": label, "Quote": quote}) + truncated)
 			fmt.Fprintf(&b, " → %s\n", note)
 		} else {
 			fmt.Fprintf(&b, "%d. [%s] `%s`%s → %s\n", n, kind, ref, label, note)
 		}
 		if element {
 			if pageURL := strings.TrimSpace(a.URL); pageURL != "" {
-				b.WriteString(prompts.Text(l, conversationmsg.AnnotationPageURL, prompts.Args{"URL": pageURL}))
+				b.WriteString(i18n.Text(l, conversationmsg.AnnotationPageURL, i18n.Args{"URL": pageURL}))
 			}
 			writePickContext(l, &b, a)
 		}

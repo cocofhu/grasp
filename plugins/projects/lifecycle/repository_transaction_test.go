@@ -8,15 +8,16 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestRepositoryRemovalRespectsPendingCheckouts(t *testing.T) {
@@ -59,7 +60,7 @@ func TestRepositoryRemovalRespectsPendingCheckouts(t *testing.T) {
 			}
 			err = catalog.Delete(t.Context(), p.ID, "owner")
 			var failure *apperr.Error
-			if !errors.As(err, &failure) || failure.Code != apperr.RepositoryInUse || failure.Params["locations"] != "Shop / API" {
+			if !errors.As(err, &failure) || failure.Code != projectscodes.RepositoryInUse || failure.Params["locations"] != "Shop / API" {
 				t.Fatalf("unexpected conflict: %+v", failure)
 			}
 			if _, err := catalog.Get(p.ID); err != nil {

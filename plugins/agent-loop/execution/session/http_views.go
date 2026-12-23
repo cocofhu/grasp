@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
@@ -46,7 +47,7 @@ func (s *Service) PatchSession(ctx context.Context, id, user string, patch conve
 	if patch.Title != nil {
 		title := strings.TrimSpace(*patch.Title)
 		if title == "" {
-			return conversationapi.SessionRecord{}, conversationErr(http.StatusBadRequest, apperr.TitleRequired, "title is required")
+			return conversationapi.SessionRecord{}, conversationErr(http.StatusBadRequest, agentloopcodes.TitleRequired, "title is required")
 		}
 		title = truncRunes(title, 60)
 		patch.Title = &title

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 )
 

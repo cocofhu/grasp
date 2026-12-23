@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -63,7 +63,7 @@ func TestRecoveryRequiresHistoryRevision(t *testing.T) {
 	_, err := r.SettleOwnedTurn("chat", "first", "claim")
 	check(err)
 	check(r.RecordPreparationFailure(t.Context(), "chat", "first", "", time.Now(), errors.New("setup"),
-		func(lang.Tag, error) string { return "failed" }, "claim"))
+		func(i18n.Tag, error) string { return "failed" }, "claim"))
 	check(db.Transaction(func(tx *gorm.DB) error {
 		return r.StopDiscardedInputs(database.WithTx(t.Context(), tx), "chat", []string{"first"})
 	}))

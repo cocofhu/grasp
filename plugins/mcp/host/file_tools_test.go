@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
@@ -85,7 +85,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	if _, failed := plain.RunFileTool("plain", plainToken, "send_artifact", nil); !failed {
 		t.Fatal("missing metadata accepted")
 	}
-	if len(fileTools(lang.ZH)) != 3 {
+	if len(fileTools(i18n.ZH)) != 3 {
 		t.Fatal("missing file tool schemas")
 	}
 	store.row.SessionID = "conversation-files"

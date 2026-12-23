@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
@@ -82,7 +83,7 @@ type CredentialAliasTakenError struct{ Alias string }
 func (e *CredentialAliasTakenError) Error() string { return ErrCredentialAliasTaken.Error() }
 func (e *CredentialAliasTakenError) Unwrap() error { return ErrCredentialAliasTaken }
 
-var ErrKimiCodeAPIKeyOnly = apperr.New(http.StatusBadRequest, apperr.KimiCodeAPIKeyOnly, "only a Kimi Code subscription API key is accepted here", nil)
+var ErrKimiCodeAPIKeyOnly = apperr.New(http.StatusBadRequest, agentcodes.KimiCodeAPIKeyOnly, "only a Kimi Code subscription API key is accepted here", nil)
 
 // ModelCredential is the credential details used for model routing.
 // Routing validates its connection and choices before calling DecryptSecret.

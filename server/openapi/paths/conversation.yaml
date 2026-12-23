@@ -23,14 +23,14 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
-            example: {code: session_not_found, message: conversation not found}
+            example: {code: session_not_found, id: Conversation.SessionNotFound, kind: NotFound, message: conversation not found}
       '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
       '503':
         description: Conversation is unavailable.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
-            example: {code: conversation_unavailable, message: conversation unavailable}
+            example: {code: conversation_unavailable, id: Conversation.ConversationUnavailable, kind: Unavailable, message: conversation unavailable}
 /conversations:
   get:
     operationId: listConversations

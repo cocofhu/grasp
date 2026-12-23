@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -18,6 +18,7 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
@@ -185,7 +186,7 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *Service, id, user string) {
 	readOnly := func(err error) {
 		t.Helper()
 		var app *apperr.Error
-		if !errors.As(err, &app) || app.Code != apperr.WorkspaceUnavailable {
+		if !errors.As(err, &app) || app.Code != projectscodes.WorkspaceUnavailable {
 			t.Fatalf("expected read-only rejection, got %v", err)
 		}
 	}

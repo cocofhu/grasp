@@ -3,21 +3,21 @@ package identity
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 )
 
 type Inputs struct {
-	Context context.Context
-	Config  *config.Config
-	Options Options
-	Storage Storage `cap:"storage"`
+	Context       context.Context
+	CurrentConfig func() *config.Config
+	BlobsRoot     string  `cap:"storage.blobs-root"`
+	Storage       Storage `cap:"storage"`
 }
 
 type Outputs struct {
@@ -32,7 +32,7 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, in.Config, in.Options, in.Storage)
+	s, err := New(in.Context, in.CurrentConfig, in.BlobsRoot, in.Storage)
 	// The token ledger may have acquired resources even on startup failure.
 	if s != nil {
 		env.OnStop(s.Close)

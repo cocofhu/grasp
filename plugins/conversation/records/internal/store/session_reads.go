@@ -12,10 +12,10 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -59,7 +59,7 @@ func (s *Records) Load(id string) (*api.Session, error) {
 	var row conversationschema.Conversation
 	if err := s.connection().Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperr.New(http.StatusNotFound, apperr.SessionNotFound, "conversation not found", nil)
+			return nil, apperr.New(http.StatusNotFound, conversationcodes.SessionNotFound, "conversation not found", nil)
 		}
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (s *Records) Require(id, user string) (*api.Session, error) {
 		return nil, err
 	}
 	if row.UserID != user {
-		return nil, apperr.New(http.StatusNotFound, apperr.SessionNotFound, "conversation not found", nil)
+		return nil, apperr.New(http.StatusNotFound, conversationcodes.SessionNotFound, "conversation not found", nil)
 	}
 	return row, nil
 }
@@ -174,8 +174,8 @@ func conversationSourceRank(src envauth.EnvSource) int {
 }
 
 // AppendSystem records a platform notice in the conversation.
-func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: messageapi.ConversationMessageRoleSystem, Content: prompts.Text(lang.EN, key, args)}
+func (s *Records) AppendSystem(id string, key i18n.Key, args i18n.Args) {
+	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: messageapi.ConversationMessageRoleSystem, Content: i18n.Text(i18n.EN, key, args)}
 	if err := s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := advanceHistory(tx, id); err != nil {
 			return err

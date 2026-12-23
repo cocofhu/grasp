@@ -20,9 +20,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -264,15 +264,15 @@ type Admit[T any] func(active T, hasActive bool, pending []T) error
 var (
 	ErrNotFound          = errors.New("item not found")
 	ErrItemIDRequired    = errors.New("item id required")
-	ErrItemIDsRequired   = apperr.New(http.StatusConflict, apperr.QueueOrderRequired, "item ids required", nil)
+	ErrItemIDsRequired   = apperr.New(http.StatusConflict, conversationcodes.QueueOrderRequired, "item ids required", nil)
 	ErrRemoveActive      = errors.New("cannot remove active item")
 	ErrItemCountMismatch = errors.New("item count mismatch")
-	ErrDuplicateItemID   = apperr.New(http.StatusConflict, apperr.QueueOrderDuplicate, "duplicate item id", nil)
+	ErrDuplicateItemID   = apperr.New(http.StatusConflict, conversationcodes.QueueOrderDuplicate, "duplicate item id", nil)
 	ErrPendingSave       = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not persist the message queue", nil)
-	ErrQueueFull         = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
+	ErrQueueFull         = apperr.New(http.StatusConflict, conversationcodes.QueueFull, "the message queue is full; wait a moment", nil)
 )
 
-var errTurnPanicked = prompts.NewError(conversationmsg.StatusTurnPanicked, nil)
+var errTurnPanicked = i18n.NewError(conversationmsg.StatusTurnPanicked, nil)
 
 // Enqueue appends item, publishes queue_state and starts the pump when idle.
 // It returns the pending count including item.
@@ -883,7 +883,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	terminalEvent := EventTurnDone
 	if err != nil && !wasCancel {
 		terminalEvent = EventError
-		terminal["message"] = prompts.Message(lang.EN, err)
+		terminal["message"] = i18n.Message(i18n.EN, err)
 	}
 	terminalFrame := s.frameLocked(terminalEvent, terminal)
 	terminalState := s.persistStateLocked()

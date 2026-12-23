@@ -3,7 +3,7 @@ package conversationops
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 type residentRecovery interface {
@@ -15,7 +15,7 @@ type residentRecovery interface {
 type RecoveryProcess struct {
 	residents residentRecovery
 	restore   func()
-	loop      shutdown.Loop
+	loop      lifecycle.Loop
 }
 
 func NewRecoveryProcess(residents residentRecovery, restore func()) *RecoveryProcess {

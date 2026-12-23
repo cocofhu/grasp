@@ -2,8 +2,7 @@
 package tools
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
@@ -34,8 +33,8 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "get_history", OmitBody: "conversation", Group: toolapi.Conversation, Call: actions.GetHistory, Metadata: declareGetHistory},
 	}
 }
-func declareAskQuestion(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareAskQuestion(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(conversationmsg.ToolSpecAskQuestion),
@@ -74,8 +73,8 @@ func declareAskQuestion(l lang.Tag) map[string]any {
 	}
 }
 
-func declareAskForm(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareAskForm(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(conversationmsg.ToolSpecAskForm),
@@ -106,16 +105,16 @@ func declareAskForm(l lang.Tag) map[string]any {
 	}
 }
 
-func declareGetHistory(l lang.Tag) map[string]any {
+func declareGetHistory(l i18n.Tag) map[string]any {
 	return map[string]any{
 
-		"description": prompts.Text(l, conversationmsg.ToolGetHistoryDescription, nil),
+		"description": i18n.Text(l, conversationmsg.ToolGetHistoryDescription, nil),
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		"inputSchema": map[string]any{
 			"type": "object", "additionalProperties": false,
 			"properties": map[string]any{
 				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, conversationmsg.ToolGetHistoryCursor, nil)},
+				"cursor": map[string]any{"type": "string", "description": i18n.Text(l, conversationmsg.ToolGetHistoryCursor, nil)},
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
 			},
 		},

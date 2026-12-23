@@ -2,11 +2,11 @@
 
 [HTTP](plugin.yaml) 在所有产品中提供服务端路由、中间件和会话事件流。即使构建时移除浏览器应用，服务端 API 仍然可用。
 
-[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表、代码仓库和预览策略等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。宿主在项目处理器就绪后调用 `Router`，按当前配置构建 HTTP 入口。
+[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表、代码仓库和预览策略等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。宿主在项目处理器就绪后调用 `Router`，按启动配置构建 HTTP 入口。
 
 ## 从请求找到实现
 
-[router.New](router/router.go) 接收插件创建的处理器和当前配置读取函数 `Inputs.CurrentConfig`。宿主在项目就绪后绑定会话、沙箱和预览服务。路由器区分预览域名与平台请求。平台路由安装中间件后，把不同访问范围的[路由组](mount/groups.go)交给所选插件。
+[router.New](router/router.go) 接收插件创建的处理器和可信代理范围 `Inputs.TrustedProxies`。省略配置时只信任本机回环地址，显式传入空列表会关闭代理头信任。宿主在项目就绪后绑定会话、沙箱和预览服务。路由器区分预览域名与平台请求。平台路由安装中间件后，把不同访问范围的[路由组](mount/groups.go)交给所选插件。
 
 - 核心 API 的路由从 [router.go](router/router.go) 进入，具体处理在 [handlers](handlers/)。会话订阅见 [chat_subscription.go](handlers/chat_subscription.go)。
 - 可裁剪功能通过[生成的挂载表](router/mounts_gen.go) 调用各自的 `routes.Mount`。例如[工作区改动](../workspace-changes/routes/routes.go)自己定义授权分组和路径。

@@ -1,5 +1,5 @@
 // Package i18nguard keeps Chinese text out of server code: UI copy belongs in
-// web/src/locales and text the server renders in internal/prompts.
+// web/src/locales and text the server renders in plugins/<name>/messages.
 package i18nguard
 
 import (
@@ -40,7 +40,7 @@ func TestNoChineseLiterals(t *testing.T) {
 		case allowed[lit.file] != "":
 			used[lit.file] = true
 		default:
-			t.Errorf("%s: Chinese literal in %s. Put UI copy in web/src/locales and server text in internal/prompts", lit.pos, lit.decl)
+			t.Errorf("%s: Chinese literal in %s. Put UI copy in web/src/locales and server text in plugins/<name>/messages", lit.pos, lit.decl)
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(allowed)) {

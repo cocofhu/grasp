@@ -6,7 +6,6 @@ exports: [storage]
 service: true
 inputs: true
 ownsResources: true
-public: [database, blob, filestore, objectstore, settings, sqlutil, tenant]
+public: [api/errcodes, database, blob, filestore, objectstore, settings, sqlutil, tenant]
 shared:
-  - internal/config
-  - internal/config/source
+  - kernel/config

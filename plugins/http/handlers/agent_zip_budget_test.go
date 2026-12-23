@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -26,8 +27,8 @@ func TestAgentZIPUploadBudget(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if res.Code != http.StatusRequestEntityTooLarge || body.Code != apperr.AgentZIPBudgetExceeded {
-		t.Fatalf("import returned %d %q, want %d %q", res.Code, body.Code, http.StatusRequestEntityTooLarge, apperr.AgentZIPBudgetExceeded)
+	if res.Code != http.StatusRequestEntityTooLarge || body.Code != agentcodes.AgentZIPBudgetExceeded {
+		t.Fatalf("import returned %d %q, want %d %q", res.Code, body.Code, http.StatusRequestEntityTooLarge, agentcodes.AgentZIPBudgetExceeded)
 	}
 }
 
@@ -64,7 +65,7 @@ func TestAgentZIPMetadataBudgetHTTP(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if w.Code != http.StatusRequestEntityTooLarge || body.Code != apperr.AgentZIPBudgetExceeded {
+		if w.Code != http.StatusRequestEntityTooLarge || body.Code != agentcodes.AgentZIPBudgetExceeded {
 			t.Errorf("mode %q returned %d %q", tc.mode, w.Code, body.Code)
 		}
 	}

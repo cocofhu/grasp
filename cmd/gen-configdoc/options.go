@@ -52,7 +52,7 @@ func options(root string) ([]descriptor, error) {
 	if err != nil {
 		return nil, err
 	}
-	paths := append([]string{filepath.Join(root, "internal", "config", "options.json")}, plugins...)
+	paths := append([]string{filepath.Join(root, "cmd", "grasp", "config", "options.json")}, plugins...)
 	seen := map[string]string{}
 	var all []descriptor
 	for _, path := range paths {

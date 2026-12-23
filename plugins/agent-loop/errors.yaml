@@ -1,12 +1,12 @@
-CommandHasAttachments: command_has_attachments
-ContentRequired: content_required
-DesktopControlUnavailable: desktop_control_unavailable
-DesktopHolderInvalid: desktop_holder_invalid
-DesktopPreviewUnavailable: desktop_preview_unavailable
-DesktopStatusUnavailable: desktop_status_unavailable
-DirectPreviewUnavailable: direct_preview_unavailable
-FeedbackContentRequired: feedback_content_required
-PreviewFeedbackUnavailable: preview_feedback_unavailable
-SkillNotFound: skill_not_found
-SkillRequired: skill_required
-TitleRequired: title_required
+CommandHasAttachments: {code: command_has_attachments, kind: InvalidArgument}
+ContentRequired: {code: content_required, kind: InvalidArgument}
+DesktopControlUnavailable: {code: desktop_control_unavailable, kind: Unavailable}
+DesktopHolderInvalid: {code: desktop_holder_invalid, kind: InvalidArgument}
+DesktopPreviewUnavailable: {code: desktop_preview_unavailable, kind: Unavailable}
+DesktopStatusUnavailable: {code: desktop_status_unavailable, kind: Unavailable}
+DirectPreviewUnavailable: {code: direct_preview_unavailable, kind: Unavailable}
+FeedbackContentRequired: {code: feedback_content_required, kind: InvalidArgument}
+PreviewFeedbackUnavailable: {code: preview_feedback_unavailable, kind: Unavailable}
+SkillNotFound: {code: skill_not_found, kind: NotFound}
+SkillRequired: {code: skill_required, kind: InvalidArgument}
+TitleRequired: {code: title_required, kind: InvalidArgument}

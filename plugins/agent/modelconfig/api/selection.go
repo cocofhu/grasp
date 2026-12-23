@@ -5,8 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
@@ -22,14 +23,14 @@ type Selection struct {
 // Accept verifies group, model and effort before a turn enters the queue.
 func (v Selection) Accept(binding *modelrouting.AgentBinding, configurationID, modelID, effort string) (storedConfig, storedModel, storedEffort string, backend clicatalog.Backend, err error) {
 	if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
-		return "", "", "", clicatalog.BackendUnset, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentModelConfigurationInvalid, err.Error(), nil)
+		return "", "", "", clicatalog.BackendUnset, apperr.Wrap(err, http.StatusBadRequest, agentcodes.AgentModelConfigurationInvalid, err.Error(), nil)
 	}
 	id := strings.TrimSpace(configurationID)
 	if id == "" {
 		id = binding.ConfigurationID
 	}
 	if !modelrouting.HasConfiguration(binding, id) {
-		return "", "", "", clicatalog.BackendUnset, apperr.New(http.StatusBadRequest, apperr.ConfigurationNotBound, "model group is not bound to the agent", nil)
+		return "", "", "", clicatalog.BackendUnset, apperr.New(http.StatusBadRequest, agentcodes.ConfigurationNotBound, "model group is not bound to the agent", nil)
 	}
 	configuration, err := v.Configuration(id)
 	if err != nil || configuration.State != modelrouting.RoutingActive {
@@ -80,7 +81,7 @@ func (v Selection) acceptEffort(configuration modelrouting.Configuration, modelI
 }
 
 func serviceTierUnavailable() error {
-	return apperr.New(http.StatusBadRequest, apperr.ServiceTierUnavailable, "the selected model does not support this speed tier", nil)
+	return apperr.New(http.StatusBadRequest, agentcodes.ServiceTierUnavailable, "the selected model does not support this speed tier", nil)
 }
 
 // ConfiguredServiceTiers never returns nil so API views always carry a list.

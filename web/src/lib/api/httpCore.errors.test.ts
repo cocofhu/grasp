@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/lib/shared/i18n'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
+import { loadAppMessages } from '@/test/appMessages'
+import { apiErrorText, codedErrorMessage } from './apiErrors'
 import { req } from './httpCore'
 
 afterEach(() => {
@@ -14,6 +16,52 @@ function respond(status: number, body: unknown) {
 }
 
 describe('req error mapping', () => {
+  it.each([
+    ['en', 'The Conversation was not found.'],
+    ['zh-CN', '会话不存在'],
+  ] as const)('uses the plugin ID before the generic kind in %s and preserves the wire code', async (locale, message) => {
+    await loadAppMessages(locale)
+    const body = { id: 'Conversation.SessionNotFound', kind: 'NotFound', code: 'session_not_found' }
+    respond(404, { ...body, message: 'fallback' })
+    await expect(req('/x')).rejects.toMatchObject({ ...body, message })
+    respond(404, { id: body.id, kind: body.kind })
+    await expect(req('/x')).rejects.toMatchObject({ ...body, message })
+    expect(apiErrorText({ code: body.id }, '')).toBe(message)
+  })
+
+  it('keeps the legacy translation when a new ID is not in this product', async () => {
+    await loadAppMessages('en')
+    const body = { id: 'Other.Missing', kind: 'NotFound', code: 'session_not_found', message: 'fallback' }
+    expect(apiErrorText(body, '')).toBe('The Conversation was not found.')
+  })
+
+  it.each([
+    ['en', 'The requested resource was not found.'],
+    ['zh-CN', '找不到请求的资源。'],
+  ] as const)('falls back to the kernel translation for an unknown plugin in %s', async (locale, message) => {
+    await loadAppMessages(locale)
+    const body = { id: 'Other.Missing', kind: 'NotFound', code: 'other_missing' }
+    respond(404, { ...body, message: 'fallback' })
+    const error = await req('/x').catch(e => e)
+    expect(error).toMatchObject({ ...body, message })
+    expect(codedErrorMessage(error)).toBe(message)
+    expect(apiErrorText({ id: 'Kernel.NotFound' }, '')).toBe(message)
+  })
+
+  it('translates nested IDs, preserves parameters, and ignores malformed metadata', async () => {
+    await loadAppMessages('en')
+    const detail = { id: 'Agent.ZIPPathInvalid', params: { path: '../x' } }
+    const body = { id: 'Agent.ImportRolledBack', params: { detail } }
+    expect(apiErrorText(body, '')).toBe('The import failed and was rolled back: The ZIP contains an invalid path: ../x')
+    expect(apiErrorText({ id: 'Unknown.Error', kind: 'Other', message: 'server' }, 'fallback')).toBe('server')
+    expect(apiErrorText({ id: 'Unknown.Error', kind: 'Other', code: 'constructor' }, 'fallback')).toBe('fallback')
+    respond(400, { id: {}, kind: [], message: 'server' })
+    const error = await req('/x').catch(e => e)
+    expect(error.message).toBe('server')
+    expect(error).not.toHaveProperty('id')
+    expect(error).not.toHaveProperty('kind')
+  })
+
   it.each([
     ['en', 'Repositories api, web use directory name src. Change the directory name in repository settings.'],
     ['zh-CN', '目录名 src 被仓库 api、web 同时使用，请到仓库配置里修改目录名。'],

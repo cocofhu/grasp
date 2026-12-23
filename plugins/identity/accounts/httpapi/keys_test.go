@@ -9,8 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 type recordingSSHKeys struct {
@@ -51,8 +52,8 @@ func TestSSHKeyHandlers(t *testing.T) {
 		{"add", http.MethodPost, "/keys", body, 201, `"id":18,"name":"travel","publicKey":"ssh-ed25519 sample"`},
 		{"delete", http.MethodDelete, "/keys/17", "", 200, `"status":"ok"`},
 		{"malformed request", http.MethodPost, "/keys", "{", 400, string(apperr.InvalidRequestBody)},
-		{"negative id", http.MethodDelete, "/keys/-1", "", 400, string(apperr.SSHKeyIDInvalid)},
-		{"overflow id", http.MethodDelete, "/keys/4294967296", "", 400, string(apperr.SSHKeyIDInvalid)},
+		{"negative id", http.MethodDelete, "/keys/-1", "", 400, string(identitycodes.SSHKeyIDInvalid)},
+		{"overflow id", http.MethodDelete, "/keys/4294967296", "", 400, string(identitycodes.SSHKeyIDInvalid)},
 	}
 	for _, tc := range tests {
 		for _, mode := range []string{"online", "unauthenticated", "disabled", "failure"} {
@@ -93,10 +94,10 @@ func (tc keyRequestCase) check(t *testing.T, mode string) {
 		status, response = 401, ""
 	case "disabled":
 		h.SSHKeys = nil
-		status, response = 503, string(apperr.SSHKeysUnavailable)
+		status, response = 503, string(identitycodes.SSHKeysUnavailable)
 	case "failure":
-		svc.err = apperr.New(503, apperr.SSHKeysUnavailable, "store offline", nil)
-		status, response = 503, string(apperr.SSHKeysUnavailable)
+		svc.err = apperr.New(503, identitycodes.SSHKeysUnavailable, "store offline", nil)
+		status, response = 503, string(identitycodes.SSHKeysUnavailable)
 	}
 	router := gin.New()
 	router.GET("/keys", h.ListSSHKeys)

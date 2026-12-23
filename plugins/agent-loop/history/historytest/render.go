@@ -2,7 +2,7 @@
 package historytest
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/internal/app"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
@@ -10,18 +10,18 @@ import (
 
 const MaxAttachmentBytes = app.MaxHistoryAttachmentBytes
 
-func RenderSummary(l lang.Tag, title string, instructions []conversationturn.Instruction) string {
+func RenderSummary(l i18n.Tag, title string, instructions []conversationturn.Instruction) string {
 	return app.RenderContextBrief(l, title, instructions, app.OwnHistoryTool)
 }
 
-func ArtifactRevision(l lang.Tag, ref chatref.Reference) (int, error) {
+func ArtifactRevision(l i18n.Tag, ref chatref.Reference) (int, error) {
 	return app.ArtifactReferenceRevision(l, ref)
 }
 
-func RenderSteers(l lang.Tag, steers []string, budget int) string {
+func RenderSteers(l i18n.Tag, steers []string, budget int) string {
 	return app.RenderSteers(l, steers, budget)
 }
 
-func RenderInstructions(l lang.Tag, rows []conversationturn.Instruction, budget int) string {
+func RenderInstructions(l i18n.Tag, rows []conversationturn.Instruction, budget int) string {
 	return app.RenderUserInstructions(l, rows, budget, app.OwnHistoryTool)
 }

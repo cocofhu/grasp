@@ -213,6 +213,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "session_not_found",
+                     *       "id": "Conversation.SessionNotFound",
+                     *       "kind": "NotFound",
                      *       "message": "conversation not found"
                      *     }
                      */
@@ -229,6 +231,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "conversation_unavailable",
+                     *       "id": "Conversation.ConversationUnavailable",
+                     *       "kind": "Unavailable",
                      *       "message": "conversation unavailable"
                      *     }
                      */

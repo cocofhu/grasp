@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 var updateSchemaSnapshot = flag.Bool("update", false, "update the database schema snapshots")

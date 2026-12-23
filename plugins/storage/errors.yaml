@@ -1,4 +1,4 @@
-BackupUnavailable: backup_unavailable
-BlobIDInvalid: blob_id_invalid
-BlobReadFailed: blob_read_failed
-BlobStoreUnavailable: blob_store_unavailable
+BackupUnavailable: {code: backup_unavailable, kind: Unavailable}
+BlobIDInvalid: {code: blob_id_invalid, kind: InvalidArgument}
+BlobReadFailed: {code: blob_read_failed, kind: InternalError}
+BlobStoreUnavailable: {code: blob_store_unavailable, kind: Unavailable}

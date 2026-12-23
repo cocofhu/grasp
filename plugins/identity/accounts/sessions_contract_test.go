@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/identitytest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 

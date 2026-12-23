@@ -7,8 +7,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	workspacechangescodes "github.com/cocofhu/grasp/plugins/workspace-changes/api/errcodes"
 )
 
 // ReaderFixture describes stored comparisons and baseline claims.
@@ -99,7 +100,7 @@ func (r *reader) List(ctx context.Context, scope changesapi.Scope, workspace str
 	}
 	view := changesapi.View{Status: changesapi.ViewUnavailable}
 	if err := ctx.Err(); err != nil {
-		return view, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
+		return view, apperr.Wrap(err, http.StatusServiceUnavailable, workspacechangescodes.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
 	snapshots := r.snapshots[key(scope)]
 	for _, snapshot := range snapshots {
@@ -118,11 +119,11 @@ func (r *reader) List(ctx context.Context, scope changesapi.Scope, workspace str
 
 func (r *reader) File(ctx context.Context, spaceID, snapshotID, fileID string) (changesapi.File, error) {
 	if err := ctx.Err(); err != nil {
-		return changesapi.File{}, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
+		return changesapi.File{}, apperr.Wrap(err, http.StatusServiceUnavailable, workspacechangescodes.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
 	file, ok := r.files[fileKey{spaceID, snapshotID, fileID}]
 	if !ok {
-		return changesapi.File{}, apperr.New(http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil)
+		return changesapi.File{}, apperr.New(http.StatusNotFound, workspacechangescodes.WorkspaceChangeNotFound, "workspace change not found", nil)
 	}
 	return changesapi.File{Patch: clonePointer(file.Patch), Before: clonePointer(file.Before), After: clonePointer(file.After)}, nil
 }

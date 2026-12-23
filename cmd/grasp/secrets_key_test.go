@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
 )
 
 func secretsCfg(mode, dbPath, key string) *config.Config {

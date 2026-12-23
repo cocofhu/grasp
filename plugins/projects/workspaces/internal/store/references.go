@@ -8,7 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
@@ -55,7 +56,7 @@ func (s *Store) CheckRepositoryRemoval(ctx context.Context, repositoryID, user s
 			}
 		}
 	}
-	return apperr.New(http.StatusConflict, apperr.RepositoryInUse, "repository is used by a workspace",
+	return apperr.New(http.StatusConflict, projectscodes.RepositoryInUse, "repository is used by a workspace",
 		map[string]any{"locations": strings.Join(names, ", ")})
 }
 

@@ -702,6 +702,10 @@ export interface components {
         ConversationQueueEmbedInvalid: {
             /** @enum {string} */
             code: "embed_session_invalid";
+            /** @enum {string} */
+            id?: "Identity.EmbedSessionInvalid";
+            /** @enum {string} */
+            kind?: "Unauthorized";
             message: string;
         };
         SandboxView: {
@@ -808,8 +812,12 @@ export interface components {
             source?: string;
         };
         ReferenceSearchError: {
-            /** @description Registered apperr.Code identifier */
+            /** @description Stable error code. */
             code: string;
+            /** @description Owner-qualified error identifier. */
+            id?: string;
+            /** @description General error category shared across owners. */
+            kind?: string;
             message: string;
             params?: {
                 [key: string]: unknown;
@@ -1406,8 +1414,12 @@ export interface components {
             content: string;
         };
         Error: {
-            /** @description Registered apperr.Code identifier. */
+            /** @description Stable error code or a forwarded upstream code. */
             code: string;
+            /** @description Owner-qualified identifier for registered codes. */
+            id?: string;
+            /** @description General error category for registered codes. */
+            kind?: string;
             message: string;
             params?: {
                 [key: string]: unknown;
@@ -2528,6 +2540,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "stats_range_invalid",
+                 *       "id": "Conversation.StatsRangeInvalid",
+                 *       "kind": "InvalidArgument",
                  *       "message": "invalid token-stats range"
                  *     }
                  */
@@ -2543,6 +2557,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "token_stats_timeout",
+                 *       "id": "Conversation.TokenStatsTimeout",
+                 *       "kind": "Timeout",
                  *       "message": "token-stats aggregation timed out",
                  *       "retryable": true
                  *     }
@@ -2598,6 +2614,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_unavailable",
+                 *       "id": "Projects.WorkspaceUnavailable",
+                 *       "kind": "Unavailable",
                  *       "message": "workspace is unavailable"
                  *     }
                  */
@@ -2613,6 +2631,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "session_not_found",
+                 *       "id": "Conversation.SessionNotFound",
+                 *       "kind": "NotFound",
                  *       "message": "conversation not found"
                  *     }
                  */
@@ -2629,6 +2649,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_changes_unavailable",
+                 *       "id": "WorkspaceChanges.WorkspaceChangesUnavailable",
+                 *       "kind": "Unavailable",
                  *       "message": "workspace changes unavailable"
                  *     }
                  */
@@ -2645,6 +2667,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_changes_unavailable",
+                 *       "id": "WorkspaceChanges.WorkspaceChangesUnavailable",
+                 *       "kind": "Unavailable",
                  *       "message": "workspace changes unavailable"
                  *     }
                  */
@@ -2660,6 +2684,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "authentication_required",
+                 *       "id": "Kernel.Unauthorized",
+                 *       "kind": "Unauthorized",
                  *       "message": "unauthorized"
                  *     }
                  */
@@ -2705,6 +2731,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_record_not_found",
+                 *       "id": "Conversation.ArtifactRecordNotFound",
+                 *       "kind": "NotFound",
                  *       "message": "artifact not found"
                  *     }
                  */
@@ -2720,6 +2748,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_record_not_found",
+                 *       "id": "Conversation.ArtifactRecordNotFound",
+                 *       "kind": "NotFound",
                  *       "message": "artifact not found"
                  *     }
                  */
@@ -2735,6 +2765,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_file_unavailable",
+                 *       "id": "Http.ArtifactFileUnavailable",
+                 *       "kind": "Unavailable",
                  *       "message": "The artifact file is unavailable"
                  *     }
                  */
@@ -2750,6 +2782,8 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_revision_invalid",
+                 *       "id": "Http.ArtifactRevisionInvalid",
+                 *       "kind": "InvalidArgument",
                  *       "message": "The artifact revision must be a positive integer"
                  *     }
                  */

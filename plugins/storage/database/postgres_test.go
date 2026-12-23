@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
@@ -23,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {

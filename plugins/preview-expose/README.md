@@ -4,7 +4,7 @@
 
 ## 注册和配置
 
-[Register](plugin.go) 从 `Inputs.Config` 读取启动时的配置快照。[settings](settings/resolve.go) 将全局设置与每个 Runner 的覆盖值合并，验证域名、端口及站点隔离要求。启动和重新加载配置都会先校验这些值。修改预览策略后重启进程以启用新策略，避免已签发的地址在运行期间改变含义。
+[Register](plugin.go) 从 `Inputs.Config` 读取宿主在启动时提取的 `PolicyOptions`。[settings](settings/resolve.go) 将全局设置与每个 Runner 的覆盖值合并，验证域名、端口及站点隔离要求。启动和重新加载配置都会先校验这些值。修改预览策略后重启进程以启用新策略，避免已签发的地址在运行期间改变含义。
 
 ```yaml
 server:
@@ -40,7 +40,7 @@ sandbox:
 在仓库根目录运行以下命令。
 
 ```bash
-go test ./plugins/preview-expose/... ./internal/config/... -count=1
+go test ./plugins/preview-expose/... ./cmd/grasp/config/... -count=1
 go test ./plugins/mcp/host ./plugins/http/handlers -run 'Preview|Subdomain' -count=1
 go test ./cmd/grasp -run '^TestCompiledRuntimeBindings$' -count=1
 ```

@@ -1,0 +1,15 @@
+{
+  "errors": {
+    "artifact_file_unavailable": "The artifact file is unavailable.",
+    "artifact_revision_invalid": "The artifact revision must be a positive integer.",
+    "artifact_service_unavailable": "The artifact service is unavailable.",
+    "doctor_session_not_found": "The diagnostic session was not found.",
+    "limit_invalid": "The result limit must be a positive integer.",
+    "limit_too_large": "At most 100 items can be requested at a time.",
+    "page_invalid": "The page number must be a positive integer.",
+    "page_size_invalid": "The page size must be a positive integer.",
+    "page_size_too_large": "A page can contain at most 100 items.",
+    "server_halting": "The server is shutting down. Try again after it restarts.",
+    "upload_file_required": "Select a file to upload."
+  }
+}

@@ -9,15 +9,16 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	identityconfig "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	storageconfig "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
@@ -28,7 +29,7 @@ func TestSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
 }
 
 func TestPostgresSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
-	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
+	cfg := storageconfig.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
 	root := filepath.Join(t.TempDir(), "payloads")
 	checkSharedCapacityAcrossIndependentServiceConnections(t, func() (*gorm.DB, error) {
 		return databasetest.OpenWithFiles(cfg, root)
@@ -36,7 +37,7 @@ func TestPostgresSharedCapacityAcrossIndependentServiceConnections(t *testing.T)
 }
 
 func TestMySQLSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
-	cfg := config.DatabaseConfig{Driver: "mysql", DSN: databasetest.MySQLDSN(t)}
+	cfg := storageconfig.DatabaseConfig{Driver: "mysql", DSN: databasetest.MySQLDSN(t)}
 	root := filepath.Join(t.TempDir(), "payloads")
 	checkSharedCapacityAcrossIndependentServiceConnections(t, func() (*gorm.DB, error) {
 		return databasetest.OpenWithFiles(cfg, root)
@@ -82,7 +83,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 
 func checkLivePolicy(t *testing.T, a, b *SandboxService) {
 	t.Helper()
-	settings := installation.NewSettingsService(a.db, a, func() *config.Config { return &config.Config{} })
+	settings := installation.NewSettingsService(a.db, a, func() *identityconfig.Config { return &identityconfig.Config{} })
 	set := func(n int) {
 		if _, err := settings.UpdateWithBrand(map[string]int{installationapi.KeyMaxSandboxes: n}, installationapi.BrandPatch{}); err != nil {
 			t.Fatal(err)

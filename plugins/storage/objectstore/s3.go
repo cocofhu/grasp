@@ -17,7 +17,7 @@ import (
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 
-	"github.com/cocofhu/grasp/internal/config"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 const partSize = 8 << 20

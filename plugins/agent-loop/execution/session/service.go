@@ -11,7 +11,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
@@ -19,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -235,7 +235,7 @@ func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, err
 		return false, err
 	}
 	if !resident.OwnedBy(row.UserID) || resident.ProjectID != row.ProjectID {
-		return false, conversationErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
+		return false, conversationErr(http.StatusNotFound, conversationcodes.SessionNotFound, "session resource unavailable")
 	}
 	return !resident.CleanupPending && resident.Status == sandboxstate.SandboxStatusRunning, nil
 }
@@ -251,7 +251,7 @@ func (s *Service) Delete(ctx context.Context, id, user string) error {
 		return err
 	}
 	if row.Status == sessionstate.Starting || row.Status == sessionstate.Running || row.Status == sessionstate.Closing {
-		return conversationErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
+		return conversationErr(http.StatusConflict, conversationcodes.SessionCloseRequired, "close the session before deleting it")
 	}
 	if err := s.checkSessionsIdle(ctx, []string{id}); err != nil {
 		return err

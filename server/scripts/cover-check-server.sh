@@ -13,11 +13,11 @@ PKGS=(
   ./plugins/identity/accounts/httpapi
   ./plugins/identity/accounts/internal/authcore
   ./plugins/agent/api/grants
-  ./internal/config
+  ./cmd/grasp/config
   ./plugins/agent/credentials/api/crypto
-  ./internal/textutil
-  ./internal/version
-  ./internal/logging
+  ./plugins/identity/audit/api/redact
+  ./plugins/http/internal/version
+  ./cmd/grasp/logging
   ./plugins/agent/api/tool
   ./plugins/agent/api/agenterr
   ./plugins/conversation/records/api/message
@@ -28,8 +28,6 @@ PKGS=(
   ./plugins/storage/sqlutil
   ./plugins/http/download
   ./plugins/{agent,agent-loop,identity,preview-expose,sandbox,storage}/settings
-  ./internal/config/source
-  ./internal/shutdown
   ./plugins/http/router
   ./plugins/mcp/host/...
   ./plugins/mcp/api

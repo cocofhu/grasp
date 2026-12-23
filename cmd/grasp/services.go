@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
@@ -52,7 +52,10 @@ type projectServices struct {
 	preview   *preview.Service
 }
 
-func startProjectServices(ctx context.Context, cfg *config.Config, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (*projectServices, error) {
+func startProjectServices(ctx, workers context.Context, cfg *config.Config, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (_ *projectServices, result error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	project := &projectServices{}
 	project.sandboxes = core.Sandbox.OpenResidents(sbxGateway, installationID)
 	// Register resident teardown before any startup reconciliation can report a
@@ -60,6 +63,11 @@ func startProjectServices(ctx context.Context, cfg *config.Config, core *install
 	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
 	project.sandboxes.SetProjectValidator(project.service.Validate)
 	project.sessions = core.AgentLoop.Sessions(project.sandboxes)
+	defer func() {
+		if result != nil {
+			project.close()
+		}
+	}()
 	project.service.SetWorkspaceSessions(project.sessions)
 	project.sessions.SetProjects(project.service, project.sandboxes)
 	core.Mcp.Host.StoreInteraction = project.sessions.StoreInteraction
@@ -69,7 +77,6 @@ func startProjectServices(ctx context.Context, cfg *config.Config, core *install
 	// exist. Bind turn capture before restoring the session queues.
 	project.plugins = registry.NewConfiguredHost(cfg.DecodePlugin)
 	if err := loadFeatures(project.plugins, config.NewBootstrap(ctx, cfg), core.services, core.runtimePlugins); err != nil {
-		project.service.Stop()
 		return nil, fmt.Errorf("feature plugins: %w", err)
 	}
 	if provider, ok := attachments.Provider.Get(project.plugins); ok {
@@ -84,17 +91,26 @@ func startProjectServices(ctx context.Context, cfg *config.Config, core *install
 	core.AgentLoop.BindReferences(project.plugins)
 	core.Identity.Service.Settings.Bind(project.sandboxes)
 	project.sessions.SetBlobStore(core.Storage.Blobs)
-	core.Sandbox.Reconcile(context.Background(), project.sandboxes)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	core.Sandbox.Reconcile(ctx, project.sandboxes)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	project.sessions.ReconcileSandboxReferences()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
-	core.AgentLoop.StartLogins(ctx)
+	core.AgentLoop.StartLogins(workers)
 
 	project.browser, project.preview = core.AgentLoop.StartPreview(project.sandboxes.Manager())
 	return project, nil
 }
 
-func bindProjectHandlers(cfg *config.Config, core *installationServices, project *projectServices, coord *shutdown.Coordinator) {
+func bindProjectHandlers(cfg *config.Config, core *installationServices, project *projectServices, coord *lifecycle.Coordinator) {
 	provider, active := attachments.Provider.Get(project.plugins)
 	if active {
 		files := provider.Delivery(attachments.DeliveryOptions{Open: project.preview.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(core.Storage.DB), CurrentTurn: project.sessions.CurrentArtifactTurn, Published: project.sessions.ArtifactDelivered})
@@ -118,7 +134,9 @@ func bindProjectHandlers(cfg *config.Config, core *installationServices, project
 
 func (project *projectServices) close() {
 	project.sessions.StopQueueEdits()
-	project.browser.Stop()
+	if project.browser != nil {
+		project.browser.Stop()
+	}
 	project.service.Stop()
 }
 
@@ -126,7 +144,7 @@ func (core *installationServices) close(ctx context.Context) error {
 	return core.plugins.Stop(ctx)
 }
 
-func maintenanceHandler(coord *shutdown.Coordinator, activeCount func() int, prepare func(context.Context) error) func(context.Context, bool) (map[string]any, error) {
+func maintenanceHandler(coord *lifecycle.Coordinator, activeCount func() int, prepare func(context.Context) error) func(context.Context, bool) (map[string]any, error) {
 	var maintenancePrepared bool
 	var maintenanceMu sync.Mutex
 	return func(ctx context.Context, begin bool) (map[string]any, error) {

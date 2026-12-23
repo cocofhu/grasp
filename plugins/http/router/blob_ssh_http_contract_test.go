@@ -14,12 +14,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -68,7 +68,7 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 	audioPath := "/api/blobs/" + ref.ID()
 	h := &handlers.Handlers{Auth: auth.NewHTTP(identity.NewAuth(db, getConfig).Ports), Blobs: store, SSHKeys: keys}
 	start := func() *httptest.Server {
-		srv := httptest.NewServer(New(h, getConfig))
+		srv := httptest.NewServer(New(h, nil))
 		t.Cleanup(srv.Close)
 		return srv
 	}

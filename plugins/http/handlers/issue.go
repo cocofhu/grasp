@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 )
 
@@ -26,7 +27,7 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 	sessionID := c.Param("id")
 
 	if h.Issues == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, agentloopcodes.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
 	}
 	var body createPreviewIssueBody
@@ -38,7 +39,7 @@ func (h *Handlers) CreatePreviewIssue(c *gin.Context) {
 	// The UI lets a reviewer submit a screenshot-only report (no text), so accept
 	// the issue as long as it carries either a body or at least one image.
 	if body.Body == "" && len(body.Images) == 0 {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.FeedbackContentRequired, "body or images required", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, agentloopcodes.FeedbackContentRequired, "body or images required", nil))
 		return
 	}
 	issue, err := h.Issues.Create(sessionID, body.Body, strings.TrimSpace(body.Selector), body.Port, body.Images)
@@ -70,7 +71,7 @@ func (h *Handlers) DeletePreviewIssue(c *gin.Context) {
 		return
 	}
 	if h.Issues == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, agentloopcodes.PreviewFeedbackUnavailable, "preview feedback unavailable", nil))
 		return
 	}
 	if err := h.Issues.Delete(c.Param("id"), c.Param("issueId")); err != nil {

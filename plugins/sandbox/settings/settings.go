@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
@@ -96,7 +96,7 @@ func (c SandboxConfig) SandboxCreateTimeout() time.Duration {
 	return time.Duration(c.CreateTimeoutSeconds) * time.Second
 }
 
-func (c *SandboxConfig) ApplyEnv(env source.Env) error {
+func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error) error {
 	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
 		if env(key) != "" {
 			return fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_RUNNERS", key)
@@ -112,7 +112,7 @@ func (c *SandboxConfig) ApplyEnv(env source.Env) error {
 
 	if value := env("GRASP_SANDBOX_RUNNERS"); value != "" {
 		var runners []RunnerConfig
-		if err := source.Decode([]byte(value), &runners); err != nil || len(runners) == 0 {
+		if err := decode([]byte(value), &runners); err != nil || len(runners) == 0 {
 			return fmt.Errorf("GRASP_SANDBOX_RUNNERS requires a nonempty list of runner pools")
 		}
 		c.Runners = runners
@@ -232,4 +232,22 @@ func (c *SandboxConfig) mergeEnvList(list string) {
 		}
 		c.Env[k] = strings.TrimSpace(v)
 	}
+}
+
+// Config contains startup settings and the live URL for new sandbox launches.
+type Config struct {
+	Sandbox        SandboxConfig
+	BackupKeep     int
+	SecretsKeyFile string
+	MCPAdvertise   Endpoint
+}
+
+// Endpoint supplies the current sandbox-reachable control plane URL.
+type Endpoint func() string
+
+func (source Endpoint) URL() string {
+	if source == nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(source()), "/")
 }

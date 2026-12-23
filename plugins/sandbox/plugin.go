@@ -6,7 +6,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
@@ -18,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	config "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -27,7 +27,7 @@ type ModelResolver interface {
 }
 
 type Inputs struct {
-	Config      *config.Config
+	Config      config.Config
 	DB          *gorm.DB
 	Blobs       blob.Store
 	Backups     objectstore.Store
@@ -51,8 +51,8 @@ type Outputs struct {
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	cfg := in.Config
 	bundles := gateway.NewBundleStore()
-	bundle := gateway.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
-	key := gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
+	bundle := gateway.NewRuntimeBundle(cfg.Sandbox.SandboxRuntimeBundle())
+	key := gateway.DataPlaneKeyPath(cfg.SecretsKeyFile)
 	logins := runtime.NewCodexLoginHub(nil)
 	return Outputs{
 		Bundles: bundles, Logins: logins,
@@ -74,8 +74,8 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		// Feature callbacks and idle policy must be bound before reconciliation.
 		Reconcile: func(ctx context.Context, service *resident.Service) {
 			service.SetBackupStore(in.Backups)
-			service.SetBackupKeep(cfg.SandboxBackup.Keep)
-			log.Info().Str("store", in.Backups.Kind()).Int("keep", cfg.SandboxBackup.Keep).Msg("sandbox recovery storage")
+			service.SetBackupKeep(cfg.BackupKeep)
+			log.Info().Str("store", in.Backups.Kind()).Int("keep", cfg.BackupKeep).Msg("sandbox recovery storage")
 			service.ReconcileOnStartup(ctx)
 		},
 	}, nil

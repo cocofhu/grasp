@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
@@ -17,7 +18,7 @@ var errCodexDeviceUnavailable = errors.New("Codex sign-in is not available")
 func (h *deviceHandlers) codexFlow(c *gin.Context) deviceapi.CodexDeviceFlow {
 	svc := h.Codex()
 	if svc == nil {
-		h.WriteError(c, apperr.Wrap(errCodexDeviceUnavailable, http.StatusNotFound, apperr.CodexDeviceLoginDisabled, errCodexDeviceUnavailable.Error(), nil))
+		h.WriteError(c, apperr.Wrap(errCodexDeviceUnavailable, http.StatusNotFound, agentcodes.CodexDeviceLoginDisabled, errCodexDeviceUnavailable.Error(), nil))
 	}
 	return svc
 }
@@ -89,13 +90,13 @@ func (h *deviceHandlers) cancelCodexDevice(c *gin.Context) {
 func (h *deviceHandlers) writeCodexDeviceErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, deviceapi.ErrCodexDeviceNotEnabled):
-		h.WriteError(c, apperr.Wrap(err, http.StatusConflict, apperr.CodexDeviceNotEnabled, err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusConflict, agentcodes.CodexDeviceNotEnabled, err.Error(), nil))
 	case errors.Is(err, deviceapi.ErrCodexDeviceSessionNotFound):
-		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, apperr.DeviceLoginSessionNotFound, err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusNotFound, agentcodes.DeviceLoginSessionNotFound, err.Error(), nil))
 	case errors.Is(err, deviceapi.ErrCodexDeviceTarget):
-		h.WriteError(c, apperr.Wrap(err, http.StatusBadRequest, apperr.CodexDeviceInvalidTarget, err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadRequest, agentcodes.CodexDeviceInvalidTarget, err.Error(), nil))
 	case isCodexAuthErr(err):
-		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.CodexSignInUpstreamFailed, "OpenAI sign-in service failed: "+err.Error(), nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, agentcodes.CodexSignInUpstreamFailed, "OpenAI sign-in service failed: "+err.Error(), nil))
 	default:
 		h.WriteCredentialError(c, err)
 	}

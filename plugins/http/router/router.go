@@ -9,14 +9,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
@@ -24,21 +23,17 @@ import (
 
 // New builds the platform gin engine with all routes registered, behind the
 // preview host split: preview hosts are a separate trust boundary.
-func New(h *handlers.Handlers, getConfig func() *config.Config) http.Handler {
-	return h.PreviewExposeRouter(newPlatform(h, getConfig))
+func New(h *handlers.Handlers, trustedProxies []string) http.Handler {
+	return h.PreviewExposeRouter(newPlatform(h, trustedProxies))
 }
 
-func newPlatform(h *handlers.Handlers, getConfig func() *config.Config) *gin.Engine {
+func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(errorLogger())
 	r.Use(cors())
 	r.NoRoute(func(c *gin.Context) { c.String(http.StatusNotFound, "not found: %s", c.Request.URL.Path) })
-	var server config.ServerConfig
-	if cfg := getConfig(); cfg != nil {
-		server = cfg.Server
-	}
-	if err := r.SetTrustedProxies(server.TrustedProxyRanges()); err != nil {
+	if err := r.SetTrustedProxies(trustedProxies); err != nil {
 		_ = r.SetTrustedProxies(nil)
 		log.Error().Msg("invalid trusted proxy configuration, forwarded client IP headers disabled")
 	}
@@ -336,11 +331,11 @@ func drainMiddleware(h *handlers.Handlers) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		failure := apperr.New(http.StatusServiceUnavailable, apperr.ServerHalting,
+		failure := apperr.New(http.StatusServiceUnavailable, httpcodes.ServerHalting,
 			"the server is shutting down and accepts no new requests", nil)
 		c.JSON(failure.Status, drainResponse{
-			Response:              failure.Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))),
-			Status:                shutdown.StatusShuttingDown,
+			Response:              failure.Response(i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))),
+			Status:                string(handlers.ServerProbeStatusShuttingDown),
 			GraceRemainingSeconds: h.Shutdown.GraceRemainingSeconds(),
 		})
 		c.Abort()

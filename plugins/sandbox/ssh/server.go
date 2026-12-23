@@ -19,9 +19,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
@@ -148,7 +147,7 @@ type Server struct {
 	closed    bool
 	wg        sync.WaitGroup
 	nextID    atomic.Uint64
-	tickers   shutdown.Tickers
+	tickers   lifecycle.Tickers
 }
 
 type gatewayConn struct {
@@ -488,12 +487,12 @@ func (s *Server) handle(nc net.Conn) {
 		Str("fingerprint", c.identity.Fingerprint).Uint("sandbox", c.sandbox).Str("remote", source).Logger()
 	if !s.reserveTotal() {
 		logger.Warn().Msg("ssh gateway: connection limit reached")
-		s.refuse(sconn, chans, prompts.Text(lang.EN, sandboxmsg.SshGatewayFull, nil))
+		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshGatewayFull, nil))
 		return
 	}
 	defer s.releaseTotal()
 	if !s.register(c) {
-		s.refuse(sconn, chans, prompts.Text(lang.EN, sandboxmsg.SshSandboxFull, prompts.Args{"Sandbox": c.sandbox, "Max": s.opts.MaxConnsPerSandbox}))
+		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshSandboxFull, i18n.Args{"Sandbox": c.sandbox, "Max": s.opts.MaxConnsPerSandbox}))
 		return
 	}
 	defer s.unregister(c)
@@ -503,7 +502,7 @@ func (s *Server) handle(nc net.Conn) {
 		logger.Warn().Err(err).Msg("ssh gateway: access denied")
 		// Unregistered so revalidation does not cut the explanation short.
 		s.unregister(c)
-		s.refuse(sconn, chans, prompts.Message(lang.EN, err))
+		s.refuse(sconn, chans, i18n.Message(i18n.EN, err))
 		return
 	}
 	c.ready.Store(true)
@@ -513,7 +512,7 @@ func (s *Server) handle(nc net.Conn) {
 	cancel()
 	if err != nil {
 		logger.Warn().Err(err).Msg("ssh gateway: sandbox unavailable")
-		s.refuse(sconn, chans, prompts.Text(lang.EN, sandboxmsg.SshDialFailed, prompts.Args{"Sandbox": c.sandbox, "Detail": err}))
+		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshDialFailed, i18n.Args{"Sandbox": c.sandbox, "Detail": err}))
 		return
 	}
 	defer release()

@@ -22,7 +22,7 @@ import (
 const (
 	serverModule        = "github.com/cocofhu/grasp"
 	workspaceToolKindID = serverModule + "/plugins/agent/api/grants.WorkspaceToolKind"
-	errorCodeID         = serverModule + "/internal/apperr.Code"
+	errorCodeID         = serverModule + "/kernel/errors.Code"
 )
 
 type rule int
@@ -92,7 +92,7 @@ func (f finding) canAllow() bool { return f.rule == plainBinding }
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./plugins/conversation/records/api/message", "./plugins/conversation/records/api/sessionstate", "./plugins/agent/api/grants", "./internal/apperr", fixture)
+	pkgs := load(t, root, "./plugins/conversation/records/api/message", "./plugins/conversation/records/api/sessionstate", "./plugins/agent/api/grants", "./kernel/errors", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
@@ -217,6 +217,20 @@ func (g enumGuard) collectTypes(pkg *packages.Package) {
 	}
 }
 
+// Error declarations are split between the kernel and the checked output of
+// gen-errcodes. Only the generator's exact package and filename are eligible.
+func (g enumGuard) declarationFile(id, pkg, file string) bool {
+	if g.enums[id].filename == file {
+		return true
+	}
+	if id != errorCodeID || filepath.Base(file) != "codes_gen.go" {
+		return false
+	}
+	name, ok := strings.CutPrefix(pkg, serverModule+"/plugins/")
+	plugin, rest, _ := strings.Cut(name, "/")
+	return ok && plugin != "" && rest == "api/errcodes"
+}
+
 func (g enumGuard) collectConstants(pkg *packages.Package) {
 	scope := pkg.Types.Scope()
 	for _, name := range scope.Names() {
@@ -226,7 +240,7 @@ func (g enumGuard) collectConstants(pkg *packages.Package) {
 		}
 		typeID := namedTypeID(c.Type())
 		enum, ok := g.enums[typeID]
-		if !ok || pkg.Fset.Position(c.Pos()).Filename != enum.filename {
+		if !ok || !g.declarationFile(typeID, pkg.PkgPath, pkg.Fset.Position(c.Pos()).Filename) {
 			continue
 		}
 		value := constant.StringVal(c.Val())
@@ -293,7 +307,7 @@ func (g enumGuard) inspectNode(info *types.Info, n ast.Node, pkgPath, filename, 
 	}
 	if expr, ok := n.(ast.Expr); ok {
 		enum, value, bad := g.enumExpression(info, expr)
-		if bad && (!constSpec || g.enums[enum].filename != filename) {
+		if bad && (!constSpec || !g.declarationFile(enum, pkgPath, filename)) {
 			report(typedConstant, expr, value, g.typeMessage(pkgPath, enum, value))
 			return false // a folded expression needs only one diagnostic
 		}
@@ -369,7 +383,7 @@ func (g enumGuard) checkConstantAliases(info *types.Info, spec *ast.ValueSpec, f
 		}
 		enum := namedTypeID(obj.Type())
 		definition, ok := g.enums[enum]
-		if !ok || definition.filename == filename {
+		if !ok || g.declarationFile(enum, obj.Pkg().Path(), filename) {
 			continue
 		}
 		if i < len(spec.Values) {

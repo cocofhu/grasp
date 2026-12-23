@@ -186,7 +186,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
 
 - 进程读 `CONFIG_PATH`(默认 `config.yaml`,也可作为首个命令行参数传入)指向的 YAML,
-  解析为类型化结构(`internal/config/config.go`),并经 `internal/config/watcher.go` 监听
+  解析为类型化结构(`cmd/grasp/config/config.go`),并经 `cmd/grasp/config/watcher.go` 监听
   文件目录,文件被替换后防抖 1s 重载(`atomic.Pointer` 原子替换;`server.port` /
   数据库连接设置等需要重启的项变更时打 WARN)。
 - Kubernetes 部署时通常把 YAML 写入 ConfigMap,以只读卷挂到

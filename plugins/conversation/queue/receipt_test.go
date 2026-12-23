@@ -8,8 +8,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
@@ -72,7 +73,7 @@ func TestSteerTimeoutDistinguishesRetiredIntentFromPendingDelivery(t *testing.T)
 			t.Fatalf("outcome=%q error=%v want %s", got, err, code)
 		}
 	}
-	check(apperr.SessionRecovering)
+	check(conversationcodes.SessionRecovering)
 	canceled := cancelledReceiptContext(t.Context())
 	if got, err := store.checkSteerTimeout(canceled, "session", item.RequestID, item.ID); got != SteerOutcomeUnset || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled lookup treated as absent: %q %v", got, err)
@@ -80,7 +81,7 @@ func TestSteerTimeoutDistinguishesRetiredIntentFromPendingDelivery(t *testing.T)
 	if err := store.Save("session", nil); err != nil {
 		t.Fatal(err)
 	}
-	check(apperr.SteerDeliveryUnknown)
+	check(conversationcodes.SteerDeliveryUnknown)
 	if err := store.SaveSteerReceipt(t.Context(), "session", item.RequestID, item.ID, SteerOutcomeJoined); err != nil {
 		t.Fatal(err)
 	}

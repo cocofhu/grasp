@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -26,7 +26,7 @@ func (s *Service) lockRemoval(ctx context.Context, id uint) (context.Context, st
 	if err != nil {
 		unlock()
 		if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
-			return nil, "", nil, prompts.APIError(http.StatusConflict, sandboxmsg.ErrorsSandboxDestroyBusy, nil)
+			return nil, "", nil, apperr.APIError(http.StatusConflict, sandboxmsg.ErrorsSandboxDestroyBusy, nil)
 		}
 		return nil, "", nil, err
 	}

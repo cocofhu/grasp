@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -27,7 +27,7 @@ func TestM4InstallationSettingsHTTPContract(t *testing.T) {
 		gateway.SetAgentIdleTimeout(idleTimeout)
 	})
 	cfg := &config.Config{
-		Sandbox: config.SandboxConfig{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1201},
+		IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 1201,
 	}
 	hn.h.Settings = installation.NewSettingsService(hn.db, hn.sandboxService(), func() *config.Config { return cfg })
 	anonymous := httptest.NewRecorder()

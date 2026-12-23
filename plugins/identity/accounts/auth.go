@@ -5,9 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/internal/authcore"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 type AuthModule struct {

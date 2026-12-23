@@ -6,8 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -21,15 +22,15 @@ func (s *Service) Wake(ctx context.Context, id uint) error {
 	use, err := s.pinRunningProject(ctx, id)
 	if err != nil {
 		if errors.Is(err, gateway.ErrPausePending) {
-			return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot", nil)
+			return apperr.Wrap(err, http.StatusServiceUnavailable, sandboxcodes.PausePending, "sandbox is saving a snapshot", nil)
 		}
-		return prompts.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
+		return apperr.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxRecoveryFailed, i18n.Args{"Detail": err})
 	}
 	defer use.release()
 	// Readiness is per caller. A slow handshake must not hold the project
 	// lock, and a failed or cancelled probe must not overwrite shared state.
 	if err := s.waitProjectBridge(ctx, use.guest); err != nil {
-		return prompts.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxBridgeNotReady, prompts.Args{"Detail": err})
+		return apperr.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxBridgeNotReady, i18n.Args{"Detail": err})
 	}
 	if err := sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, id, use.owner); err != nil {
 		return err

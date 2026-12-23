@@ -16,7 +16,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -241,7 +242,7 @@ func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(co
 	_, unlock := r.lockSession(id)
 	defer unlock()
 	if r.recoveryPendingLocked(id) || !r.ports.ChatReady() {
-		return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "message queue is unavailable", nil)
+		return apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "message queue is unavailable", nil)
 	}
 	turn.ID = uuid.NewString()
 	turn.Claim = uuid.NewString()
@@ -291,7 +292,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 		return 0, err
 	}
 	if r.recoveryPendingLocked(id) {
-		return 0, apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)
+		return 0, apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "workspace and message queue are recovering; retry shortly", nil)
 	}
 	if !r.ports.ChatReady() {
 		return 0, errors.New("conversation unavailable")
@@ -341,7 +342,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	}
 	if errors.Is(err, turnqueue.ErrQueueFull) {
 		discard()
-		return 0, apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil)
+		return 0, apperr.New(http.StatusConflict, conversationcodes.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil)
 	}
 	return n, err
 }
@@ -351,7 +352,7 @@ func admissionRejected(err error) bool {
 		return true
 	}
 	app, ok := errors.AsType[*apperr.Error](err)
-	return ok && (app.Code == apperr.RequestConflict || app.Code == apperr.SessionBusy)
+	return ok && (app.Code == apperr.RequestConflict || app.Code == conversationcodes.SessionBusy)
 }
 
 // RestoreQueuedTurns also finds turns committed after the startup scan by
@@ -505,7 +506,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	target, err := r.ports.LoadSession(id)
 	if err != nil {
 		var failure *apperr.Error
-		if !errors.As(err, &failure) || failure.Code != apperr.SessionNotFound {
+		if !errors.As(err, &failure) || failure.Code != conversationcodes.SessionNotFound {
 			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable session")
 			return
 		}
@@ -648,7 +649,7 @@ func (r *Runtime[C]) RetryDeferredRestores(sandboxID uint) {
 }
 
 func recoveringTurn() error {
-	return apperr.New(http.StatusServiceUnavailable, apperr.SessionRecovering, "waiting to reconnect to the active turn", nil)
+	return apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "waiting to reconnect to the active turn", nil)
 }
 
 // CancelTurns selects a single worker under the admission lock. Do not

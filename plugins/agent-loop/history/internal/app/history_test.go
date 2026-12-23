@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -175,7 +175,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"test","status":"failed","content":[{"content":{"type":"text","text":"2 tests failed"}},{"content":{"type":"image","data":"binary must not appear"}}]}}}`),
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"build","title":"npm run build","status":"completed","content":[{"content":{"type":"text","text":"long build log"}}]}}}`),
 	}}
-	message := conversationMessage(lang.ZH, row)
+	message := conversationMessage(i18n.ZH, row)
 	tools := message.ToolResults
 	if len(tools) != 2 || tools[0].Title != "npm test" || tools[0].Status != "failed" || tools[0].Text != "2 tests failed" {
 		t.Fatalf("failed tool keeps its output: %+v", tools)
@@ -183,7 +183,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 	if tools[1].Title != "npm run build" || tools[1].Status != "completed" || tools[1].Text != "" {
 		t.Fatalf("successful tool keeps title and status only: %+v", tools)
 	}
-	if got := historyExcerpt(lang.ZH, strings.Repeat("大", 4000), 2000, OwnHistoryTool); !strings.Contains(got, "摘录") || !strings.Contains(got, "get_history") {
+	if got := historyExcerpt(i18n.ZH, strings.Repeat("大", 4000), 2000, OwnHistoryTool); !strings.Contains(got, "摘录") || !strings.Contains(got, "get_history") {
 		t.Fatal("large excerpts need an explicit retrieval instruction")
 	}
 }
@@ -191,7 +191,7 @@ func TestConversationHistoryKeepsToolCallsAndFailures(t *testing.T) {
 func TestHistoryKeepsAttachmentOnlySteers(t *testing.T) {
 	steer := json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"","fileNames":["diagram.pdf"]}}`)
 	row := transcript.Message{ID: "reply:u1", Role: "assistant", Content: "看过了", Events: []json.RawMessage{steer}}
-	if got := conversationMessage(lang.ZH, row).Steers; len(got) != 1 || got[0] != "[attachments] diagram.pdf" {
+	if got := conversationMessage(i18n.ZH, row).Steers; len(got) != 1 || got[0] != "[attachments] diagram.pdf" {
 		t.Fatalf("history steers = %v", got)
 	}
 }
@@ -203,7 +203,7 @@ func TestHistoryProvidesSteerImagesWithTheOtherAttachments(t *testing.T) {
 		json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"user_steer","imageURLs":["data:image/png;base64,AA=="],"steerAttachments":[{"name":"diagram.png","mimeType":"image/png","sizeBytes":1,"ref":%q}]}}`, ref)),
 	}
 	row := transcript.Message{ID: "reply", Role: "assistant", Events: events}
-	message := conversationMessage(lang.EN, row)
+	message := conversationMessage(i18n.EN, row)
 	if len(message.Steers) != 2 || len(message.SteerItems) != 2 || len(message.SteerItems[0].Attachments) != 0 ||
 		len(message.SteerItems[1].Attachments) != 1 || message.SteerItems[1].Attachments[0].Ref != ref {
 		t.Fatalf("history output lost ordered first/second steer attachments: %#v", message)
@@ -219,7 +219,7 @@ func TestConversationHistoryKeepsSteersPastTheTimelineCap(t *testing.T) {
 	for i := range gateway.MaxTimelineSteps {
 		events = append(events, json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}}}`, i)))
 	}
-	if steers := conversationMessage(lang.ZH, transcript.Message{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
+	if steers := conversationMessage(i18n.ZH, transcript.Message{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {
 		t.Fatalf("steers = %q", steers)
 	}
 }
@@ -228,7 +228,7 @@ func TestConversationHistoryOmitsHistoryReadThroughARunner(t *testing.T) {
 	page := `{"conversationId":"c","history_version":"v1","messages":[{"content":"` + strings.Repeat("old ", 2000) + `"}]}`
 	row := transcript.Message{Events: []json.RawMessage{json.RawMessage(fmt.Sprintf(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"d","title":"DeferExecuteTool","status":"failed","content":[{"type":"content","content":{"type":"text","text":%q}}]}}}`, page))}}
-	if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
+	if tools := conversationMessage(i18n.ZH, row).ToolResults; len(tools) != 0 {
 		t.Fatalf("truncated history page listed: %+v", tools)
 	}
 }
@@ -239,13 +239,13 @@ func TestConversationHistoryOmitsHistoryReads(t *testing.T) {
 			json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"history","title":%q}}}`, title)),
 			json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"history","status":"completed","content":[{"content":{"type":"text","text":"{\"conversationId\":\"c\",\"history_version\":\"v1\",\"messages\":[{\"content\":\"nested old history must not recur\"}]}"}}]}}}`),
 		}}
-		if tools := conversationMessage(lang.ZH, row).ToolResults; len(tools) != 0 {
+		if tools := conversationMessage(i18n.ZH, row).ToolResults; len(tools) != 0 {
 			t.Fatalf("history read listed as a tool result: %+v", tools)
 		}
 	}
 	grep := transcript.Message{Events: []json.RawMessage{json.RawMessage(
 		`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"g","title":"grep","status":"completed","content":[{"type":"content","content":{"type":"text","text":"mcp/conversation_history.go: \"history_version\" ... \"messages\""}}]}}}`)}}
-	if tools := conversationMessage(lang.ZH, grep).ToolResults; len(tools) != 1 {
+	if tools := conversationMessage(i18n.ZH, grep).ToolResults; len(tools) != 1 {
 		t.Fatalf("a tool result that merely mentions the page keys was dropped: %+v", tools)
 	}
 }
@@ -255,11 +255,11 @@ func TestSteersStayWithinTheirBudget(t *testing.T) {
 	for i := range steers {
 		steers[i] = strings.Repeat("补", 3000)
 	}
-	out := RenderSteers(lang.ZH, steers, 4000)
+	out := RenderSteers(i18n.ZH, steers, 4000)
 	if n := len([]rune(out)); n > 4000+100 || !strings.Contains(out, "另有 49 条回合中补充未附上") {
 		t.Fatalf("%d runes: %q", n, out[len(out)-200:])
 	}
-	if out := RenderSteers(lang.ZH, []string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
+	if out := RenderSteers(i18n.ZH, []string{"短"}, 4000); out != "[用户·回合中补充] 短\n" {
 		t.Fatalf("short steer: %q", out)
 	}
 }

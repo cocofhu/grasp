@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 const totalSQL = "input_tokens + output_tokens + cache_read_tokens + cache_write_tokens"

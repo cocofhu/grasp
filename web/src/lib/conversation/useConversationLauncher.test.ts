@@ -5,7 +5,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadAppMessages } from '@/test/appMessages'
 import pages from '@/locales/zh-CN/pages.json'
-import errors from '@/locales/zh-CN/errors.json'
+import errors from 'virtual:grasp/error-messages/zh-CN'
 import type { ConversationCreateBody } from '@/lib/api/apiTypes'
 
 const mocks = vi.hoisted(() => ({

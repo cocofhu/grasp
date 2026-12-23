@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "skill_required",
+      "id": "AgentLoop.SkillRequired",
+      "kind": "InvalidArgument",
       "message": "/skill requires a skill name"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_closed",
+      "id": "Conversation.SessionClosed",
+      "kind": "Conflict",
       "message": "session is closed; restart it first"
     }
   },
@@ -23,6 +27,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_busy",
+      "id": "Conversation.SessionBusy",
+      "kind": "Conflict",
       "message": "session is closing"
     }
   },
@@ -32,6 +38,8 @@
     "cacheControl": "",
     "body": {
       "code": "content_required",
+      "id": "AgentLoop.ContentRequired",
+      "kind": "InvalidArgument",
       "message": "message is empty"
     }
   },
@@ -50,6 +58,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -59,6 +69,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -68,6 +80,8 @@
     "cacheControl": "",
     "body": {
       "code": "reference_session_not_found",
+      "id": "Reference.ReferenceSessionNotFound",
+      "kind": "NotFound",
       "message": "referenced session not found"
     }
   },
@@ -77,6 +91,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_recovering",
+      "id": "Conversation.SessionRecovering",
+      "kind": "Unavailable",
       "message": "workspace and message queue are recovering; retry shortly"
     }
   },
@@ -95,6 +111,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -104,6 +122,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "conversation_queue_full",
+      "id": "Conversation.ConversationQueueFull",
+      "kind": "ResourceExhausted",
       "message": "the Conversation queue is full; wait a moment"
     }
   },
@@ -113,6 +133,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "client_message_id_invalid",
+      "id": "Conversation.ClientMessageIDInvalid",
+      "kind": "InvalidArgument",
       "message": "clientMessageId must be a UUID"
     }
   },

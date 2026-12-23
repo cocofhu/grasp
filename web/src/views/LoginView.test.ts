@@ -7,7 +7,7 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
-import zhErrors from '@/locales/zh-CN/errors.json'
+import zhErrors from 'virtual:grasp/error-messages/zh-CN'
 import { markAuthReady, useAuth } from '@/lib/composables/useAuth'
 import { loadAppMessages } from '@/test/appMessages'
 

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
@@ -30,10 +29,9 @@ func TestApplicationRootHTTPContract(t *testing.T) {
 	if err := os.Chtimes(index, modified, modified); err != nil {
 		t.Fatal(err)
 	}
-	getConfig := func() *config.Config { return &config.Config{} }
-	unframed := httptest.NewServer(New(&handlers.Handlers{}, getConfig))
+	unframed := httptest.NewServer(New(&handlers.Handlers{}, nil))
 	defer unframed.Close()
-	framed := httptest.NewServer(New(&handlers.Handlers{FrameAncestors: []string{"https://frame.example.test"}}, getConfig))
+	framed := httptest.NewServer(New(&handlers.Handlers{FrameAncestors: []string{"https://frame.example.test"}}, nil))
 	defer framed.Close()
 
 	byteRange := map[string]string{"Range": "bytes=0-8"}

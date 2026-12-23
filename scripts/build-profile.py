@@ -58,10 +58,8 @@ def verify_packages(product, deps):
         if not line.startswith(prefix):
             continue
         path = line[len(prefix):].split("/")
-        if path[0] == "internal" and len(path) > 1 and path[1] in {
-            "reference", "artifact", "changes", "mcp", "plugin", "pluginregistry",
-        }:
-            raise ValueError(f"removed implementation linked by product: {line}")
+        if path[0] == "internal":
+            raise ValueError(f"build or test package linked by product: {line}")
         if path[0] != "plugins" or len(path) < 2:
             continue
         owner = path[1]
@@ -86,18 +84,22 @@ def compile_product(source, output, profile, verify):
         for generator in ("gen-plugins", "gen-codingtools"):
             run(source, "go", "run", "./cmd/" + generator, *select, "-check")
         run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
-            "./plugins/http/router", "./plugins/mcp/host", "./internal/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
+            "./plugins/http/router", "./plugins/mcp/host", "./cmd/grasp/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
     select_sources(source, product)
+    # The release directory must have a matching browser manifest even when
+    # other plugins have been physically removed from the checkout.
+    run(source, "go", "run", "./cmd/gen-errcodes")
     # Rebuild the unit-test schema from the providers left on disk. The
     # generated production graph must still match the original declaration.
     if verify:
+        run(source, "go", "run", "./cmd/gen-errcodes", "-check")
         run(source, "go", "run", "./cmd/gen-plugins", *select)
     deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
     verify_packages(product, deps)
     (output / "packages.txt").write_text(deps)
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
-        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./plugins/conversation/records/api/chatref", "./internal/serverschema", "./internal/plugintest", "./kernel/...")
+        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./plugins/conversation/records/api/chatref", "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
             "-run", "^Test(ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
             "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts)$")

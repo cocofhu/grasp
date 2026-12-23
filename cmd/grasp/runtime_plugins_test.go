@@ -10,9 +10,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -40,7 +40,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		}
 	})
 	host := registry.NewConfiguredHost(cfg.DecodePlugin)
-	components, err := loadRuntime(host, config.Bootstrap{Context: t.Context(), Config: cfg, CurrentConfig: func() *config.Config { return cfg }}, services)
+	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
 	if err != nil {
 		t.Fatal(err)
 	}

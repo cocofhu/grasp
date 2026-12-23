@@ -3,7 +3,7 @@ package session
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 )
 
 // ConversationError is the API error used by the Conversation service.

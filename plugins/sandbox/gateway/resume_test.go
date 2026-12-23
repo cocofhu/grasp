@@ -89,7 +89,7 @@ func checkContainerResume(t *testing.T, fail bool) {
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "rt.tgz")
 	data := writeRuntime(t, path, testVersion('a'), 2)
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, InjectAdvertise: "http://server", CreateTimeout: time.Second})
+	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, InjectAdvertise: func() string { return "http://server" }, CreateTimeout: time.Second})
 	sb, err := mgr.Resume(context.Background(), localID("original-id"))
 	if (err != nil) != fail {
 		t.Fatalf("resume=%+v %v", sb, err)

@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "preview_feedback_unavailable",
+      "id": "AgentLoop.PreviewFeedbackUnavailable",
+      "kind": "Unavailable",
       "message": "preview feedback unavailable"
     }
   },
@@ -45,6 +49,8 @@
     "cacheControl": "",
     "body": {
       "code": "preview_feedback_unavailable",
+      "id": "AgentLoop.PreviewFeedbackUnavailable",
+      "kind": "Unavailable",
       "message": "preview feedback unavailable"
     }
   },
@@ -54,6 +60,8 @@
     "cacheControl": "",
     "body": {
       "code": "feedback_content_required",
+      "id": "AgentLoop.FeedbackContentRequired",
+      "kind": "InvalidArgument",
       "message": "body or images required"
     }
   },
@@ -71,6 +79,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },

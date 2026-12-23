@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
 
@@ -75,7 +75,7 @@ type githubCounts = gitref.GitHubCounts
 
 // githubPageLimit refuses a search page past the depth GitHub serves.
 func githubPageLimit() *githubError {
-	return &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubPageLimit, Params: map[string]any{"max": githubMaxDepth},
+	return &githubError{Code: githubErrInvalid, TextCode: codehostingcodes.GitHubPageLimit, Params: map[string]any{"max": githubMaxDepth},
 		Msg: fmt.Sprintf("results stop at item %d", githubMaxDepth)}
 }
 
@@ -200,7 +200,7 @@ func githubRateLimited(wait time.Duration) *githubError {
 	if seconds < 1 {
 		seconds = 1
 	}
-	return &githubError{Code: githubErrRateLimited, TextCode: apperr.GitHubRateLimited, Params: map[string]any{"seconds": seconds},
+	return &githubError{Code: githubErrRateLimited, TextCode: codehostingcodes.GitHubRateLimited, Params: map[string]any{"seconds": seconds},
 		Msg: fmt.Sprintf("GitHub search is rate limited for %ds", seconds), RetryAfter: time.Duration(seconds) * time.Second}
 }
 
@@ -220,7 +220,7 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.apiBase+path, bytes.NewReader(payload))
 	if err != nil {
-		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubRequestInvalid, Msg: "GitHub request is invalid"}
+		return &githubError{Code: githubErrUpstream, TextCode: codehostingcodes.GitHubRequestInvalid, Msg: "GitHub request is invalid"}
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
@@ -237,10 +237,10 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 	res, err := c.http.Do(req)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return &githubError{Code: githubErrTimeout, TextCode: apperr.GitHubTimeout, Params: map[string]any{"timeout": githubRequestTimeout.String()},
+			return &githubError{Code: githubErrTimeout, TextCode: codehostingcodes.GitHubTimeout, Params: map[string]any{"timeout": githubRequestTimeout.String()},
 				Msg: fmt.Sprintf("GitHub request timed out (%s)", githubRequestTimeout)}
 		}
-		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubFailed, Msg: "GitHub request failed"}
+		return &githubError{Code: githubErrUpstream, TextCode: codehostingcodes.GitHubFailed, Msg: "GitHub request failed"}
 	}
 	defer func() { _ = res.Body.Close() }()
 	c.track(token, res.Header)
@@ -250,9 +250,9 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 		c.store(hit)
 		return json.Unmarshal(hit.body, out)
 	case res.StatusCode == http.StatusNotFound:
-		return &githubError{Code: githubErrNotFound, TextCode: apperr.GitHubNotFound, Msg: "GitHub 404: repository not visible or number not found"}
+		return &githubError{Code: githubErrNotFound, TextCode: codehostingcodes.GitHubNotFound, Msg: "GitHub 404: repository not visible or number not found"}
 	case res.StatusCode == http.StatusUnauthorized:
-		return &githubError{Code: githubErrUnauthorized, TextCode: apperr.GitHubUnauthorized, Msg: "GitHub credential is invalid or expired"}
+		return &githubError{Code: githubErrUnauthorized, TextCode: codehostingcodes.GitHubUnauthorized, Msg: "GitHub credential is invalid or expired"}
 	case res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests:
 		if retry, _ := strconv.Atoi(res.Header.Get("Retry-After")); retry > 0 {
 			return githubRateLimited(time.Duration(retry) * time.Second)
@@ -261,14 +261,14 @@ func (c *githubRefClient) request(ctx context.Context, method, path, token strin
 			reset, _ := strconv.ParseInt(res.Header.Get("X-Ratelimit-Reset"), 10, 64)
 			return githubRateLimited(time.Unix(reset, 0).Sub(c.now()))
 		}
-		return &githubError{Code: githubErrForbidden, TextCode: apperr.GitHubForbidden, Msg: "GitHub denied access to the repository"}
+		return &githubError{Code: githubErrForbidden, TextCode: codehostingcodes.GitHubForbidden, Msg: "GitHub denied access to the repository"}
 	case res.StatusCode < 200 || res.StatusCode > 299:
-		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubStatus, Params: map[string]any{"status": res.StatusCode},
+		return &githubError{Code: githubErrUpstream, TextCode: codehostingcodes.GitHubStatus, Params: map[string]any{"status": res.StatusCode},
 			Msg: fmt.Sprintf("GitHub returned %d", res.StatusCode)}
 	}
 	var body json.RawMessage
 	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&body); err != nil {
-		return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubResponseInvalid, Msg: "GitHub response could not be parsed"}
+		return &githubError{Code: githubErrUpstream, TextCode: codehostingcodes.GitHubResponseInvalid, Msg: "GitHub response could not be parsed"}
 	}
 	c.store(githubCacheEntry{key: key, body: body, etag: res.Header.Get("ETag"), at: c.now()})
 	return json.Unmarshal(body, out)
@@ -545,12 +545,12 @@ func splitGitHubQuery(query string) (string, []string, error) {
 		}
 		key, value := strings.ToLower(q[2]), strings.Trim(q[3], `"`)
 		if key == githubSearchQualifierRepo || key == githubSearchQualifierOrg || key == githubSearchQualifierUser {
-			return "", nil, &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubQualifierScoped, Params: map[string]any{"qualifier": key},
+			return "", nil, &githubError{Code: githubErrInvalid, TextCode: codehostingcodes.GitHubQualifierScoped, Params: map[string]any{"qualifier": key},
 				Msg: "qualifier " + key + ": is not supported; search is scoped to the session's repositories"}
 		}
 		re, ok := githubQualifiers[key]
 		if !ok || !re.MatchString(value) {
-			return "", nil, &githubError{Code: githubErrInvalid, TextCode: apperr.GitHubQualifierUnsupported, Params: map[string]any{"qualifier": tok},
+			return "", nil, &githubError{Code: githubErrInvalid, TextCode: codehostingcodes.GitHubQualifierUnsupported, Params: map[string]any{"qualifier": tok},
 				Msg: "unsupported qualifier: " + tok}
 		}
 		if strings.ContainsAny(value, " \t") {

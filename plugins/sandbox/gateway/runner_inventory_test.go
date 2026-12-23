@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T) {
@@ -76,7 +76,7 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 }
 
 func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
-	cfg := config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "default", APIKey: rand.Text() + rand.Text()}, {ID: "offline", APIKey: rand.Text() + rand.Text()}}, DefaultRunner: "default"}
+	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "default", APIKey: rand.Text() + rand.Text()}, {ID: "offline", APIKey: rand.Text() + rand.Text()}}, DefaultRunner: "default"}
 	g, err := NewConfiguredGatewayClient(cfg)
 	if err != nil {
 		t.Fatal(err)

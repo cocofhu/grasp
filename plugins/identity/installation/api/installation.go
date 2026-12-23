@@ -6,16 +6,17 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 var (
 	// ErrInstallationMissing means that the database has no initialized installation.
 	ErrInstallationMissing            = errors.New("installation not initialized")
-	ErrEmptyInstallationName          = apperr.New(http.StatusBadRequest, apperr.InstallationNameRequired, "enter an installation name", nil)
-	ErrUnknownModelDisplayNameTooLong = apperr.New(http.StatusBadRequest, apperr.ModelDisplayNameTooLong, "the display name can have at most 64 characters", nil)
-	ErrSecretPlaceholderOnNewKey      = apperr.New(http.StatusBadRequest, apperr.SecretPlaceholderNewKey, "a new or renamed key cannot keep the masked value", nil)
-	ErrSecretPlaceholderOnPublicValue = apperr.New(http.StatusBadRequest, apperr.SecretPlaceholderPublicValue, "a value that is no longer secret cannot keep the mask", nil)
+	ErrEmptyInstallationName          = apperr.New(http.StatusBadRequest, identitycodes.InstallationNameRequired, "enter an installation name", nil)
+	ErrUnknownModelDisplayNameTooLong = apperr.New(http.StatusBadRequest, identitycodes.ModelDisplayNameTooLong, "the display name can have at most 64 characters", nil)
+	ErrSecretPlaceholderOnNewKey      = apperr.New(http.StatusBadRequest, identitycodes.SecretPlaceholderNewKey, "a new or renamed key cannot keep the masked value", nil)
+	ErrSecretPlaceholderOnPublicValue = apperr.New(http.StatusBadRequest, identitycodes.SecretPlaceholderPublicValue, "a value that is no longer secret cannot keep the mask", nil)
 )
 
 // Profile is the installation configuration used by other modules.

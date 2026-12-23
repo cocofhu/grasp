@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 )
 
 // DatabaseDriver selects the GORM database dialect.
@@ -224,4 +224,11 @@ func (c DatabaseConfig) LocalSecretsKeyPath() string {
 		return ""
 	}
 	return filepath.Join(filepath.Dir(p), "secrets.key")
+}
+
+// Config contains the startup sections needed to open storage and backups.
+type Config struct {
+	Database      DatabaseConfig
+	Storage       StorageConfig
+	SandboxBackup SandboxBackupConfig
 }

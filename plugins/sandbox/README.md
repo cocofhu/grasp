@@ -6,7 +6,7 @@
 
 ## 从分配到恢复
 
-1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。
+1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。新建沙箱、恢复沙箱或生成会话 MCP 地址时，网关和会话服务都通过 `Inputs.Config.MCPAdvertise` 读取当前地址。
 2. [AcquireProject](manager/resident/project.go) 为项目操作提供有期限的访问权。[会话桥接](manager/resident/session_bridge.go) 负责单个聊天的绑定、运行和关闭。Git 检出与工作区校验由 [Projects](../projects/README.md) 负责。
 3. 宿主绑定工作区变更、会话和安装设置后，`Reconcile` 接入备份存储与保留策略，再通过[启动对账](manager/startup_reconcile.go)核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
 

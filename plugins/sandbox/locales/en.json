@@ -1,0 +1,20 @@
+{
+  "errors": {
+    "keep_alive_required": "Specify true or false for keepAlive.",
+    "pause_pending": "The sandbox is saving a snapshot. Try again shortly.",
+    "sandbox_backup_too_large": "The compressed workspace exceeds the backup limit. The sandbox is still running. Run /opt/grasp-runtime/current/scripts/retained-worktrees.py in its terminal to check disk usage, or ask an administrator to review sandbox_backup.max_bytes.",
+    "sandbox_bridge_not_ready": "The sandbox started but its session service is not ready yet: {detail}",
+    "sandbox_busy": "An Agent turn is still running in the sandbox, so a confirmation would wait behind it. Stop that turn before confirming.",
+    "sandbox_capacity_unavailable": "Sandbox capacity information is unavailable.",
+    "sandbox_destroy_busy": "The sandbox is running a task and cannot be destroyed.",
+    "sandbox_id_invalid": "The sandbox ID is invalid.",
+    "sandbox_id_required": "Specify a sandbox ID.",
+    "sandbox_limit": "The sandbox limit ({max}) is reached. Wait for idle sandboxes to be reclaimed or stop an unused environment.",
+    "sandbox_log_unavailable": "The sandbox log could not be read.",
+    "sandbox_not_found": "Sandbox {sandbox} does not exist or you cannot access it.",
+    "sandbox_not_ready": "The sandbox is not ready yet.",
+    "sandbox_not_running": "The sandbox container is not running (status: {status}).",
+    "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {detail}",
+    "sandbox_workspace_busy": "The sandbox is still running. Disconnect your local IDE from SSH and wait for file changes to finish before trying again."
+  }
+}

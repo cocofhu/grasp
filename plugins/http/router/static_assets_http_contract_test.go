@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
@@ -62,7 +61,7 @@ func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
 		}
 	}
 
-	srv := httptest.NewServer(New(&handlers.Handlers{}, func() *config.Config { return &config.Config{} }))
+	srv := httptest.NewServer(New(&handlers.Handlers{}, nil))
 	defer srv.Close()
 	srv.Client().CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	date := modified.Format(http.TimeFormat)

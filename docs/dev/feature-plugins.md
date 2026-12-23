@@ -7,6 +7,9 @@
 ```text
 go.mod                            Grasp 服务、插件和构建工具
 kernel/
+  i18n/                           语言选择和独立词典渲染
+  errors/                         通用错误、错误分类和响应协议
+  config/                         读取环境变量与解析时长
   registry/                       类型槽、注册表、冲突检查与冻结
   lifecycle/                      顺序启动、失败回滚与逆序释放
   scope/                          取消、等待和停止接收后台工作
@@ -19,15 +22,16 @@ plugins/<name>/                   plugin.go、plugin.yaml、architecture.json、
   api/ 或 <模块>/api/             按需公开的领域接口和数据类型
   settings/                       插件管理的部署配置与说明
   messages/                       自有的中英文模板与键名
-  errors.yaml                     公开的 API 错误码
+  errors.yaml                     公开的 API 错误码和分类
+  locales/                        插件自有的 Web 中英文文案
   internal/                       仅在 Go 允许的父目录范围内使用的实现
-internal/                         进程配置、日志、错误与本地化、构建和测试支持
+internal/                         构建清单、工程检查和测试辅助
 architecture.json                 全局分层、共享包、跨模块事务及扩展点
 web/                              前端应用、公共组件和测试
 sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协议
 ```
 
-业务实现、数据模型、文案和接口放在负责它们的插件中。跨插件复用时，由所有者在 `plugin.yaml` 的 `public` 中列出可导入的子包。例如[工作区快照](../../plugins/projects/workspaces/api/worktree/snapshots.go)归 Projects，[附件契约](../../plugins/conversation/records/api/attachments/service.go)归 Conversation。仓库根目录的 [internal](../../internal/) 保留进程与工程支持代码。
+业务实现、数据模型、文案和接口放在负责它们的插件中。跨插件复用时，由所有者在 `plugin.yaml` 的 `public` 中列出可导入的子包。例如[工作区快照](../../plugins/projects/workspaces/api/worktree/snapshots.go)归 Projects，[附件契约](../../plugins/conversation/records/api/attachments/service.go)归 Conversation。仓库根目录的 [internal](../../internal/) 仅供构建、检查和测试使用。宿主在 [cmd/grasp](../../cmd/grasp/) 读取部署配置、设置日志并汇总表注册。`go list -deps ./cmd/grasp` 的结果不得包含根目录 `internal/`。
 
 `plugin.yaml` 描述可编译的功能和构造依赖。插件目录下的 `architecture.json` 记录模块职责、允许的依赖和 HTTP 路由前缀，供开发检查和覆盖率统计使用。
 
@@ -102,7 +106,7 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 | `extension` / `parts` | 加载功能入口及选定来源。Go 和 Web 由同一选择产生。 |
 | `schemas` / `seeds` | 由数据所有者提供模型与首次初始化函数。Storage 按驱动执行建库并校验快照。 |
 | `tools` / `routes` / `mount` | 生成工具、授权清单和 HTTP 挂载表。对应的路由实现、说明和测试随插件维护。 |
-| `shared` | 按包名列出生产代码额外使用的平台包。`kernel/registry`、`internal/apperr`、`internal/lang`、`internal/prompts` 可直接使用。 |
+| `shared` | 按包名列出生产代码额外使用的平台包。`kernel/registry`、`kernel/errors`、`kernel/i18n` 可直接使用。 |
 | `provides` | 声明插件实现的扩展点，由全局清单核对提供者。 |
 
 若仅为使用具体类型而形成导入环，可由消费方定义窄接口，双方用相同的 `cap` 名称连接。构造时相互依赖仍会被拒绝。需要共享的数据类型放在所属插件的公开包，例如 MCP 的[预览端口](../../plugins/mcp/api/preview/port.go)。生成器汇总各插件的工具绑定。
@@ -157,22 +161,22 @@ type Outputs struct {
 | 节点 | `server: true` 且未标记 `service` 或 `extension`。Preview Expose、MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。例如 Preview Expose 向 MCP 和 HTTP 提供同一地址选择器。 |
 | 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 项目和会话就绪后，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能插件及所选来源。例如会话来源使用 Conversation 的索引和 Agent Loop 的历史读取接口。 |
 
-每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../internal/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
+每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
 
 [Redis](../../plugins/redis/plugin.go) 通过 `queue.wakeups` 提供通知接口。[Conversation](../../plugins/conversation/plugin.go) 声明同名的可选 `turnqueue.Wakeups`。完整产品在 Redis 构造成功后取一次输出，精简产品传 `nil`，不导入 Redis。队列始终以数据库为准。未编入 Redis 却设置 `GRASP_REDIS_URL` 会使服务启动报错。
 
 ### 配置从哪里来
 
-- 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../internal/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap.Config` 提供启动快照，`CurrentConfig` 用于读取最新快照。例如 [Preview Expose](../../plugins/preview-expose/plugin.go) 用启动快照生成策略，修改后重启生效。
+- 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../cmd/grasp/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap` 只共享 `Context`。其他字段用 `plugin:"名称"` 限定接收者，插件只取得所属配置、指定的值或读取本分区的函数。生成器会拒绝跨插件读取和从插件导入宿主配置。例如 [Preview Expose](../../plugins/preview-expose/plugin.go) 用启动快照生成策略，修改后重启生效。
 - 可裁剪插件可以在 `Register` 中设置默认值，再用 [`env.DecodeConfig`](../../kernel/registry/feature.go) 严格读取 `plugins.<插件名>`，最后检查业务约束。插件未入选时无需加载该段。示例见[工作区改动的清理间隔](../../plugins/workspace-changes/README.md)。
-- [配置文档生成器](../../cmd/gen-configdoc/options.go) 汇总 `internal/config/options.json` 和各插件的 `settings/options.json`。修改配置说明后执行 `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md`。
+- [配置文档生成器](../../cmd/gen-configdoc/options.go) 汇总 `cmd/grasp/config/options.json` 和各插件的 `settings/options.json`。修改配置说明后执行 `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md`。
 
 ### 启动和关闭
 
 - 基础服务由 [registry.Open](../../kernel/registry/service.go) 逐个注册和启动。数据库、账本和 Redis 连接需要在后续构造前就绪。取得资源就调用 `env.OnStop`，即使构造同时返回了错误也要登记。生成代码根据 `ownsResources` 核对成功路径。
 - 节点和项目功能分别由 [`Host.Assemble`](../../kernel/registry/plugin.go) 批量注册。构造、部件安装和输出检查全部成功后才发布该批插槽。失败会丢弃待发布的值并禁止该注册表启动。
-- 插件用 `env.OnStart` 登记启动操作。`Host.Start` 冻结注册表，按依赖顺序执行这些操作。启动函数返回本次获取资源对应的释放函数和错误。
-- 部分启动失败时，同时返回释放函数和错误。[生命周期管理](../../kernel/lifecycle/lifecycle.go) 先释放当前步骤，再逆序释放此前的步骤。注册失败时该批后台工作尚未开始。
+- 插件可多次调用 `env.OnStart` 登记启动操作。`Host.Start` 冻结注册表，按依赖顺序执行这些操作。启动函数返回本次获取资源对应的释放函数和错误。
+- 部分启动失败时，同时返回释放函数和错误。[生命周期管理](../../kernel/lifecycle/lifecycle.go) 在异常退出时也会回收已登记的资源。普通启动失败先释放当前步骤，再逆序释放此前的步骤。注册失败时该批后台工作尚未开始。
 - 正常退出依次关闭项目功能、节点插件和基础服务。数据库池和通知连接由创建者关闭。
 
 新增或修改字段后在仓库根目录执行 `go run ./cmd/gen-plugins`，检查生成的赋值和顺序。`go run ./cmd/gen-plugins -check` 检查文件漂移。`go test ./cmd/gen-plugins ./internal/plugintest ./kernel/...` 验证依赖诊断、README、注册和释放。构建时还要检查裁剪后的产品。
@@ -210,10 +214,10 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 在同目录的 `README.md` 链接 `[Register](plugin.go)`，写清输入、输出、生命周期和验证命令。补齐 `architecture.json`，将插件加入目标产品。需要此服务的插件声明 `requires: [example]`，在 `Inputs` 中用 `cap:"example.reader"` 请求 `*Service` 实现的接口。验证完整构建及裁剪后的构建。
 
 - 新增引用来源时，在 `plugins/reference/parts/<名称>` 导出 `Install`，在 `plugins/reference/web/parts/<名称>.ts` 导出 `sources`。把名称加入插件声明和目标 Profile。共享搜索通道需要约定唯一的搜索实现。细节见[来源契约](../../plugins/reference/api/SEAM.md)。
-- 新增文案或 API 错误码时，更新本插件的 `messages/` 或 `errors.yaml`。运行 `go run ./cmd/gen-errcodes` 同步 Go 和 Web 的错误码，详见[文案和错误码指南](agent-i18n.md)。
+- 新增文案或 API 错误码时，更新插件自己的 `messages/`、`errors.yaml` 和 `locales/`。参见[错误分层与国际化](agent-i18n.md)。运行 `go run ./cmd/gen-errcodes` 后，核对插件 `api/errcodes`、根包导入和 Web 清单。
 - 新增 HTTP 接口时，由插件的 `routes.Mount` 选择经过鉴权的分组。通过窄接口获取授权主体和作用域，服务层再次检查会话或项目所有者。声明方法和路径，补齐 `server/openapi` 和归属清单。生成的 `plugins/http/router/mounts_gen.go` 只导入被选择的路由。
 - 新增 MCP 工具时，在 `tools.Bind` 返回声明和实现。工具绑定、授权候选和前端分组分别生成在 `plugins/mcp/host`、`plugins/agent/api/grants` 与 `web/src/plugins`。覆盖列表和直接调用两个入口，特别检查无权限与会话成员撤销。创建工作区与交接须显式授权。
-- 新增数据表时，更新所属插件的 `schema.Tables`、模块清单、三种数据库的结构快照及 `internal/serverschema` 测试。在同一个事务中传递 `database.WithTx` 上下文。新建第二个数据库池会破坏租户和事务边界。
+- 新增数据表时，更新所属插件的 `schema.Tables`、模块清单、三种数据库的结构快照及 `cmd/grasp/serverschema` 测试。在同一个事务中传递 `database.WithTx` 上下文。新建第二个数据库池会破坏租户和事务边界。
 
 ### 验证一个新引用来源
 

@@ -10,7 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
@@ -285,7 +285,7 @@ func mergeAuthEnv(backend clicatalog.Backend, env map[string]string, requireAuth
 				clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendCodex:
 				// These tools use the generic missing-credential message.
 			}
-			return out, prompts.NewError(missing, prompts.Args{"Key": spec.credKey})
+			return out, i18n.NewError(missing, i18n.Args{"Key": spec.credKey})
 		}
 		if err := mergeRegionEnv(backend, out); err != nil {
 			return nil, err
@@ -323,7 +323,7 @@ func mergeKimiCodeRegion(env map[string]string) error {
 	case kimiRegionUnset, kimiRegionIntl, kimiRegionInternational, kimiRegionPublic, kimiRegionGlobal, kimiRegionAI:
 		env[EnvKimiCodeRegion] = string(kimiRegionIntl)
 	default:
-		return prompts.NewError(sandboxmsg.RuntimeKimiRegionUnknown, nil)
+		return i18n.NewError(sandboxmsg.RuntimeKimiRegionUnknown, nil)
 	}
 	return nil
 }

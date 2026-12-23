@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -12,13 +11,13 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
+	config "github.com/cocofhu/grasp/plugins/agent/settings"
 )
 
 type Inputs struct {
-	CurrentConfig func() *config.Config
-	Context       context.Context
-	Config        *config.Config
-	Storage       Storage `cap:"storage"`
+	Context context.Context
+	Config  config.Config
+	Storage Storage `cap:"storage"`
 }
 
 type Outputs struct {
@@ -39,19 +38,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	github := credential.NewGitHubDeviceFlow(s.Credentials, func() string {
-		cfg := in.Config
-		if in.CurrentConfig != nil {
-			if live := in.CurrentConfig(); live != nil {
-				cfg = live
-			}
-		}
-		return cfg.GitHubOAuthClientID()
-	})
+	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID)
 	s.Credentials.SetGitHubLoginLookup(github.LookupLogin)
 	return Outputs{
 		Service: s, Credentials: s.Credentials, Catalog: s.Catalog, Shared: s.Shared,
-		GitHubDevice: github, CodexDevice: credential.NewCodexDeviceFlow(s.Credentials, in.Config.CodexAuthBaseURL()),
+		GitHubDevice: github, CodexDevice: credential.NewCodexDeviceFlow(s.Credentials, in.Config.CodexAuthBaseURL),
 		ModelConnections: s.Models.Connections, ModelConfigurations: s.Models.Configurations,
 		Onboarding: s.Onboarding, OpenCode: s.OpenCode,
 	}, nil

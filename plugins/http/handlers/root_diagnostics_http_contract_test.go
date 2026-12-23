@@ -14,9 +14,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/version"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
+	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
 func TestRootHTTPProbesContract(t *testing.T) {
@@ -43,7 +43,7 @@ func TestRootHTTPProbesContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	wire.record("db_error", request("/api/health"), http.StatusServiceUnavailable)
-	hn.h.Shutdown = shutdown.New(30 * time.Second)
+	hn.h.Shutdown = lifecycle.NewCoordinator(30 * time.Second)
 	hn.shutdownCoordinator().BeginDraining()
 	fields := rootDiagnosticFields(t, wire.record("draining_over_db_error", request("/api/health"), http.StatusServiceUnavailable))
 	seconds, ok := fields["grace_remaining_seconds"].(json.Number)
@@ -162,7 +162,7 @@ func TestRootInstallationMaintenancePassthroughHTTPContract(t *testing.T) {
 	}
 
 	enableAdmin(t, hn.db)
-	hn.h.Shutdown = shutdown.New(30 * time.Second)
+	hn.h.Shutdown = lifecycle.NewCoordinator(30 * time.Second)
 	hn.shutdownCoordinator().BeginDraining()
 	hn.h.Maintenance = func(_ context.Context, begin bool) (map[string]any, error) {
 		if !begin {

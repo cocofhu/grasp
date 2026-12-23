@@ -120,19 +120,26 @@
         "tokenledger",
         "turnqueue",
         "changes",
-        "gateway"
+        "gateway",
+        "tooling"
       ]
     },
     "platform": {
-      "dir": "internal",
+      "dir": "kernel",
       "layer": "platform",
       "context": "平台基础",
-      "summary": "进程配置与日志、错误和本地化协议、插件生命周期支持"
+      "summary": "只依赖标准库的插件注册、生命周期、配置读取、错误和国际化机制"
     },
     "testkit": {
       "dir": "internal/databasetest",
       "layer": "testkit",
-      "summary": "测试专用的数据库、认证及模块辅助代码"
+      "summary": "测试数据库及表结构辅助代码"
+    },
+    "tooling": {
+      "dir": "internal",
+      "layer": "root",
+      "summary": "构建清单检查、架构约束与开发工具",
+      "context": "工程工具"
     }
   },
   "packages": {
@@ -142,11 +149,6 @@
     "cmd/gen-configdoc": "root",
     "cmd/gen-errcodes": "root",
     "cmd/gen-plugins": "root",
-    "internal/authtest": "testkit",
-    "internal/plugintest": "testkit",
-    "internal/serverschema": "root",
-    "kernel/lifecycle": "platform",
-    "kernel/registry": "platform",
-    "kernel/scope": "platform"
+    "internal/plugintest": "testkit"
   }
 }

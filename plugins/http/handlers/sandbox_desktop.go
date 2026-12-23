@@ -7,8 +7,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
@@ -31,7 +34,7 @@ func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, us
 // are visible to their owner only.
 func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord, bool) {
 	if h.Sbx == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox service unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "sandbox service unavailable", nil))
 		return nil, false
 	}
 	id, ok := parseUintParam(c, "id")
@@ -41,15 +44,15 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord,
 	}
 	row, err := h.Sbx.ConnectionRecord(id)
 	if err != nil || row == nil {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
 	if user := sessionUsername(c); row.ProjectOwner == "" || row.ProjectOwner != user {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
 	if !row.Running {
-		writeError(c, apperr.New(http.StatusConflict, apperr.SandboxNotRunning, "sandbox not running", map[string]any{"status": row.Status}))
+		writeError(c, apperr.New(http.StatusConflict, sandboxcodes.SandboxNotRunning, "sandbox not running", map[string]any{"status": row.Status}))
 		return nil, false
 	}
 	return row, true
@@ -63,7 +66,7 @@ func (h *Handlers) SandboxDesktopStatus(c *gin.Context) {
 	}
 	st, err := h.Sbx.DesktopStatus(c.Request.Context(), row.ID)
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopStatusUnavailable, "desktop status unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, agentloopcodes.DesktopStatusUnavailable, "desktop status unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, st)
@@ -88,7 +91,7 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 	}
 	body.Holder = desktopHolder(strings.TrimSpace(string(body.Holder)))
 	if body.Holder != desktopHolderUser && body.Holder != desktopHolderAgent {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.DesktopHolderInvalid, "holder must be user or agent", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, agentloopcodes.DesktopHolderInvalid, "holder must be user or agent", nil))
 		return
 	}
 	row, ok := h.desktopSandbox(c)
@@ -98,7 +101,7 @@ func (h *Handlers) SandboxDesktopControl(c *gin.Context) {
 	client := sessionUsername(c) + ":" + strings.TrimSpace(body.Client)
 	st, err := h.Sbx.SetDesktopControl(c.Request.Context(), row.ID, string(body.Holder), client)
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopControlUnavailable, "desktop control unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, agentloopcodes.DesktopControlUnavailable, "desktop control unavailable", nil))
 		return
 	}
 	h.Sbx.TouchActivity(row.ID)
@@ -118,7 +121,7 @@ func (h *Handlers) SandboxDesktopClipboard(c *gin.Context) {
 		return
 	}
 	if !h.canWriteSandboxClipboard(row, sessionUsername(c)) {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": row.ID}))
+		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": row.ID}))
 		return
 	}
 	var session gateway.BridgeSession
@@ -150,7 +153,7 @@ func (h *Handlers) SandboxDesktopClipboard(c *gin.Context) {
 		state, err = h.Sbx.DesktopClipboardState(ctx, row.ID, &session, after)
 	}
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.DesktopStatusUnavailable, "desktop clipboard unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, agentloopcodes.DesktopStatusUnavailable, "desktop clipboard unavailable", nil))
 		return
 	}
 	h.Sbx.TouchActivity(row.ID)

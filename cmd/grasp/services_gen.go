@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
@@ -19,8 +19,7 @@ import (
 )
 
 type serviceInputs struct {
-	Storage  pluginStorage.Options
-	Identity pluginIdentity.Options
+	Storage pluginStorage.Options
 }
 type services struct {
 	Storage      pluginStorage.Outputs
@@ -37,9 +36,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 	boot := config.NewBootstrap(ctx, cfg)
 	closeAll, err := lifecycle.Start(boot.Context,
 		lifecycle.Step{Name: "storage", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "storage", true, pluginStorage.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "storage", true, pluginStorage.Inputs{
 				Context: boot.Context,
-				Config:  boot.Config,
+				Config:  boot.Storage,
 				Options: in.Storage,
 			}, pluginStorage.Register)
 			if err != nil {
@@ -64,7 +63,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "code-hosting", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "code-hosting", false, pluginCodeHosting.Inputs{}, pluginCodeHosting.Register)
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "code-hosting", false, pluginCodeHosting.Inputs{}, pluginCodeHosting.Register)
 			if err != nil {
 				return stop, err
 			}
@@ -75,11 +74,11 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "identity", true, pluginIdentity.Inputs{
-				Context: boot.Context,
-				Config:  boot.Config,
-				Options: in.Identity,
-				Storage: out.Storage.Service,
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", true, pluginIdentity.Inputs{
+				Context:       boot.Context,
+				CurrentConfig: boot.Identity,
+				BlobsRoot:     out.Storage.BlobsRoot,
+				Storage:       out.Storage.Service,
 			}, pluginIdentity.Register)
 			if err != nil {
 				return stop, err
@@ -109,7 +108,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "redis", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "redis", true, pluginRedis.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "redis", true, pluginRedis.Inputs{
 				Context: boot.Context,
 				Tenant:  out.Identity.Service,
 			}, pluginRedis.Register)
@@ -123,11 +122,10 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "agent", false, pluginAgent.Inputs{
-				CurrentConfig: boot.CurrentConfig,
-				Context:       boot.Context,
-				Config:        boot.Config,
-				Storage:       out.Storage.Service,
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "agent", false, pluginAgent.Inputs{
+				Context: boot.Context,
+				Config:  boot.Agent,
+				Storage: out.Storage.Service,
 			}, pluginAgent.Register)
 			if err != nil {
 				return stop, err
@@ -166,7 +164,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "projects", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "projects", false, pluginProjects.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "projects", false, pluginProjects.Inputs{
 				Context:     boot.Context,
 				Storage:     out.Storage.Service,
 				Credentials: out.Agent.Service,
@@ -193,11 +191,11 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "conversation", false, pluginConversation.Inputs{
-				Context: boot.Context,
-				Config:  boot.Config,
-				Storage: out.Storage.Service,
-				Wakeups: out.Redis.Wakeups,
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "conversation", false, pluginConversation.Inputs{
+				Context:            boot.Context,
+				MaxConcurrentTurns: boot.ConcurrentTurns,
+				Storage:            out.Storage.Service,
+				Wakeups:            out.Redis.Wakeups,
 			}, pluginConversation.Register)
 			if err != nil {
 				return stop, err

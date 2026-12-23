@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -46,7 +46,7 @@ func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = installation.NewSettingsService(h.db, h.sandboxService(), config.GetConfig)
+	h.h.Settings = installation.NewSettingsService(h.db, h.sandboxService(), func() *config.Config { return &config.Config{} })
 	for _, key := range []string{"max_test_sandboxes", "max_conversation_sandboxes", "run_sandbox_ttl_minutes", "run_sandbox_max_retention_hours", "test_sandbox_ttl_minutes"} {
 		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, installationapi.KeyMaxSandboxes: 30})
 		if w.Code != http.StatusBadRequest {

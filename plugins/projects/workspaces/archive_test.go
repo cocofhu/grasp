@@ -10,7 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -29,7 +30,7 @@ func TestPreflightRequiresRecoverableWorktrees(t *testing.T) {
 		t.Helper()
 		var problem *apperr.Error
 		err := preflight()
-		if !errors.As(err, &problem) || problem.Status != http.StatusConflict || problem.Code != apperr.SandboxCheckoutMismatch ||
+		if !errors.As(err, &problem) || problem.Status != http.StatusConflict || problem.Code != projectscodes.SandboxCheckoutMismatch ||
 			problem.Params["path"] != ".grasp-spaces/"+child.ID+"/web" || problem.Params["branch"] != child.Repos[0].Branch {
 			t.Fatalf("missing checkout repair information: %+v", err)
 		}

@@ -8,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
@@ -205,7 +205,7 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 	}
 	missing := "not-bound"
 	var unbound *ConversationError
-	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &missing, &primary, nil, nil); !errors.As(err, &unbound) || unbound.Code != apperr.ConfigurationNotBound {
+	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "alice", &missing, &primary, nil, nil); !errors.As(err, &unbound) || unbound.Code != agentcodes.ConfigurationNotBound {
 		t.Fatalf("unbound group: %v", err)
 	}
 	if _, err := conversation.SetCurrentModelRouteSettings(ctx, row.ID, "bob", &missing, &primary, nil, nil); err == nil {

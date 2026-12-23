@@ -282,6 +282,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "utc_offset_invalid",
+                     *       "id": "Conversation.UTCOffsetInvalid",
+                     *       "kind": "InvalidArgument",
                      *       "message": "invalid utcOffsetMinutes"
                      *     }
                      */

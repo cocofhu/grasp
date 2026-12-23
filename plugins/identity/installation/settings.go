@@ -10,10 +10,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/internal/store"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 // SandboxTuner is the slice of the sandbox service the settings layer drives.
@@ -49,13 +50,13 @@ type knob struct {
 func knobs() []knob {
 	return []knob{
 		{api.KeySandboxIdleTTLMin, 1, 0, "",
-			func(c *config.Config) int { return c.Sandbox.IdleTTLMinutes }},
+			func(c *config.Config) int { return c.IdleTTLMinutes }},
 		{api.KeyMaxSandboxes, 1, 0, "",
-			func(c *config.Config) int { return c.Sandbox.MaxSandboxes }},
+			func(c *config.Config) int { return c.MaxSandboxes }},
 		{api.KeySandboxMemoryMB, 0, 0, "GRASP_SANDBOX_MEMORY_MB",
-			func(c *config.Config) int { return c.Sandbox.MemoryMB }},
+			func(c *config.Config) int { return c.MemoryMB }},
 		{api.KeyAgentIdleMin, 2, 120, "GRASP_CHAT_IDLE_SEC",
-			func(c *config.Config) int { return (c.Sandbox.ChatIdleTimeoutSeconds + 59) / 60 }},
+			func(c *config.Config) int { return (c.ChatIdleTimeoutSeconds + 59) / 60 }},
 	}
 }
 
@@ -160,13 +161,13 @@ func validateSettingsPatch(patch map[string]int) error {
 			continue
 		}
 		if k.key == api.KeySandboxMemoryMB && v > 0 && v < 1024 {
-			return apperr.New(http.StatusBadRequest, apperr.SettingMemoryTooSmall, "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB", nil)
+			return apperr.New(http.StatusBadRequest, identitycodes.SettingMemoryTooSmall, "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB", nil)
 		}
 		if v < k.min {
-			return apperr.New(http.StatusBadRequest, apperr.SettingBelowMin, fmt.Sprintf("%s cannot be less than %d", k.key, k.min), map[string]any{"setting": k.key, "min": k.min})
+			return apperr.New(http.StatusBadRequest, identitycodes.SettingBelowMin, fmt.Sprintf("%s cannot be less than %d", k.key, k.min), map[string]any{"setting": k.key, "min": k.min})
 		}
 		if k.max > 0 && v > k.max {
-			return apperr.New(http.StatusBadRequest, apperr.SettingAboveMax, fmt.Sprintf("%s cannot be greater than %d", k.key, k.max), map[string]any{"setting": k.key, "max": k.max})
+			return apperr.New(http.StatusBadRequest, identitycodes.SettingAboveMax, fmt.Sprintf("%s cannot be greater than %d", k.key, k.max), map[string]any{"setting": k.key, "max": k.max})
 		}
 	}
 	return nil
@@ -174,10 +175,10 @@ func validateSettingsPatch(patch map[string]int) error {
 
 func validateBrandPatch(patch api.BrandPatch) error {
 	if patch.ProductName != nil && len([]rune(strings.TrimSpace(*patch.ProductName))) > api.BrandProductNameMaxLength {
-		return apperr.New(http.StatusBadRequest, apperr.BrandProductNameTooLong, fmt.Sprintf("the product name can have at most %d characters", api.BrandProductNameMaxLength), map[string]any{"max": api.BrandProductNameMaxLength})
+		return apperr.New(http.StatusBadRequest, identitycodes.BrandProductNameTooLong, fmt.Sprintf("the product name can have at most %d characters", api.BrandProductNameMaxLength), map[string]any{"max": api.BrandProductNameMaxLength})
 	}
 	if patch.HomeSubtitle != nil && len([]rune(strings.TrimSpace(*patch.HomeSubtitle))) > api.BrandHomeSubtitleMaxLength {
-		return apperr.New(http.StatusBadRequest, apperr.BrandHomeSubtitleTooLong, fmt.Sprintf("the home subtitle can have at most %d characters", api.BrandHomeSubtitleMaxLength), map[string]any{"max": api.BrandHomeSubtitleMaxLength})
+		return apperr.New(http.StatusBadRequest, identitycodes.BrandHomeSubtitleTooLong, fmt.Sprintf("the home subtitle can have at most %d characters", api.BrandHomeSubtitleMaxLength), map[string]any{"max": api.BrandHomeSubtitleMaxLength})
 	}
 	return nil
 }
@@ -195,7 +196,7 @@ func (s *SettingsService) apply() {
 		return
 	}
 	cfg := s.getConfig()
-	limits := api.SandboxLimits{AgentIdleTimeout: cfg.ChatIdleTimeout()}
+	limits := api.SandboxLimits{AgentIdleTimeout: time.Duration(cfg.ChatIdleTimeoutSeconds) * time.Second}
 	for _, k := range knobs() {
 		val, source, _ := s.resolve(k, cfg)
 		switch k.key {

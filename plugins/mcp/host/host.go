@@ -19,8 +19,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -72,7 +72,7 @@ type Host struct {
 	previewLocks  map[string]*previewLock
 	toolsListGen  map[string]int
 	toolSessions  map[string]map[string]*toolSession // sessionID -> MCP session ID -> subscription
-	streamTickers shutdown.Tickers
+	streamTickers lifecycle.Tickers
 	// artifactPreview pins an artifact to its conversation.
 	artifactPreview ArtifactPreviewFunc
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
@@ -272,14 +272,14 @@ func (h *Host) UploadImageArtifact(sessionID, token, name, content string) (stri
 		return "", err
 	}
 	if content == "" {
-		return "", prompts.NewError(mcpmsg.McpImageUploadEmpty, nil)
+		return "", i18n.NewError(mcpmsg.McpImageUploadEmpty, nil)
 	}
 	raw, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
-		return "", prompts.NewError(mcpmsg.McpImageUploadNotBase64, nil)
+		return "", i18n.NewError(mcpmsg.McpImageUploadNotBase64, nil)
 	}
 	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
-		return "", prompts.NewError(mcpmsg.McpImageUploadNotImage, prompts.Args{"MIME": mime})
+		return "", i18n.NewError(mcpmsg.McpImageUploadNotImage, i18n.Args{"MIME": mime})
 	}
 	return h.store.Save(sessionID, name, "image", content)
 }

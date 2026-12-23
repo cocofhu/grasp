@@ -6,7 +6,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -29,7 +29,7 @@ func (s *Service) archiveLog(ctx context.Context, name string) {
 	// failures usually surface).
 	const maxBytes = 256 * 1024
 	if len(out) > maxBytes {
-		out = textutil.TruncateTailBytes(out, maxBytes, "…(truncated)…\n")
+		out = redact.TruncateTailBytes(out, maxBytes, "…(truncated)…\n")
 	}
 	if err := sandboxrecords.NewRecords(s.db).SaveArchive(name, out); err != nil {
 		log.Warn().Err(err).Str("name", name).Msg("archive sandbox log failed")

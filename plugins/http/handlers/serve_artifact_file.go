@@ -9,8 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
@@ -22,7 +23,7 @@ func artifactRevisionQuery(c *gin.Context) (int, bool) {
 	}
 	rev, err := strconv.Atoi(raw)
 	if err != nil || rev < 1 {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "The artifact revision must be a positive integer", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, httpcodes.ArtifactRevisionInvalid, "The artifact revision must be a positive integer", nil))
 		return 0, false
 	}
 	return rev, true
@@ -39,7 +40,7 @@ func (h *Handlers) serveArtifactFile(c *gin.Context, download bool) {
 // MCPReferenceArtifact streams the same version exposed by read_reference.
 func (h *Handlers) MCPReferenceArtifact(c *gin.Context) {
 	if h.MCP == nil || h.Arts == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, httpcodes.ArtifactFileUnavailable, "The artifact file is unavailable", nil))
 		return
 	}
 	id, rev, err := h.MCP.ResolveArtifactReference(c.Param("sessionId"), bearer(c.GetHeader("Authorization")), c.Param("refId"))
@@ -60,7 +61,7 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeError(c, errArtifactRecordNotFound)
 		} else {
-			writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactFileUnavailable, "The artifact file is unavailable", nil))
+			writeError(c, apperr.New(http.StatusServiceUnavailable, httpcodes.ArtifactFileUnavailable, "The artifact file is unavailable", nil))
 		}
 		return
 	}

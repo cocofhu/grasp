@@ -1,19 +1,11 @@
-APIServiceUnavailable: api_service_unavailable
-BodyTooLarge: body_too_large
-DoctorSessionNotFound: doctor_session_not_found
-InvalidRequestBody: invalid_request_body
-LimitInvalid: limit_invalid
-LimitTooLarge: limit_too_large
-PageInvalid: page_invalid
-PageSizeInvalid: page_size_invalid
-PageSizeTooLarge: page_size_too_large
-RateLimited: rate_limited
-RequestConflict: request_conflict
-RequestFailed: request_failed
-RequestInvalid: request_invalid
-ResourceNotFound: resource_not_found
-ServerHalting: server_halting
-ServiceTierUnavailable: service_tier_unavailable
-UploadFileRequired: upload_file_required
-UpstreamUnavailable: upstream_unavailable
-WorkspaceFileTooLarge: workspace_file_too_large
+ArtifactFileUnavailable: {code: artifact_file_unavailable, kind: Unavailable}
+ArtifactRevisionInvalid: {code: artifact_revision_invalid, kind: InvalidArgument}
+ArtifactServiceUnavailable: {code: artifact_service_unavailable, kind: Unavailable}
+DoctorSessionNotFound: {code: doctor_session_not_found, kind: NotFound}
+LimitInvalid: {code: limit_invalid, kind: InvalidArgument}
+LimitTooLarge: {code: limit_too_large, kind: ResourceExhausted}
+PageInvalid: {code: page_invalid, kind: InvalidArgument}
+PageSizeInvalid: {code: page_size_invalid, kind: InvalidArgument}
+PageSizeTooLarge: {code: page_size_too_large, kind: ResourceExhausted}
+ServerHalting: {code: server_halting, kind: Unavailable}
+UploadFileRequired: {code: upload_file_required, kind: InvalidArgument}

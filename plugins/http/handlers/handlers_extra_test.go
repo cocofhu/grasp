@@ -6,16 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = installation.NewSettingsService(h.db, h.sandboxService(), config.GetConfig)
-	h.h.Shutdown = shutdown.New(600 * time.Second)
+	h.h.Settings = installation.NewSettingsService(h.db, h.sandboxService(), func() *config.Config { return &config.Config{} })
+	h.h.Shutdown = lifecycle.NewCoordinator(600 * time.Second)
 
 	if w := h.do("GET", "/api/live", nil); w.Code != 200 {
 		t.Fatalf("live: %d", w.Code)

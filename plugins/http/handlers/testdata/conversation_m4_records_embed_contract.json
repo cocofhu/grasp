@@ -5,6 +5,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "attachment_not_found",
+      "id": "Conversation.AttachmentNotFound",
+      "kind": "NotFound",
       "message": "attachment not found"
     }
   },
@@ -142,6 +146,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "limit_invalid",
+      "id": "Http.LimitInvalid",
+      "kind": "InvalidArgument",
       "message": "limit must be a positive integer"
     }
   },
@@ -311,6 +317,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   }

@@ -1,10 +1,14 @@
 {
   "change_not_found": {
     "code": "workspace_change_not_found",
+    "id": "WorkspaceChanges.WorkspaceChangeNotFound",
+    "kind": "NotFound",
     "message": "workspace change not found"
   },
   "changes_unavailable": {
     "code": "workspace_changes_unavailable",
+    "id": "WorkspaceChanges.WorkspaceChangesUnavailable",
+    "kind": "Unavailable",
     "message": "workspace changes unavailable"
   },
   "empty_file": {},
@@ -14,14 +18,20 @@
   },
   "refresh_blocked": {
     "code": "workspace_unavailable",
+    "id": "Projects.WorkspaceUnavailable",
+    "kind": "Unavailable",
     "message": "workspace is unavailable"
   },
   "session_not_found": {
     "code": "session_not_found",
+    "id": "Conversation.SessionNotFound",
+    "kind": "NotFound",
     "message": "conversation not found"
   },
   "session_required": {
     "code": "authentication_required",
+    "id": "Kernel.Unauthorized",
+    "kind": "Unauthorized",
     "message": "unauthorized"
   },
   "conversation_file": {

@@ -154,7 +154,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	}
 	var platform []gateway.MCPServerSpec
 	if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
-		platform = sandboxops.PlatformMCP(s.mcpEndpoint, row.ID, row.ToolToken)
+		platform = sandboxops.PlatformMCP(s.mcpEndpoint.URL(), row.ID, row.ToolToken)
 	}
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{

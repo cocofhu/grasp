@@ -11,19 +11,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	key := rand.Text() + rand.Text()
-	g, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{
-		Runners:       []config.RunnerConfig{{ID: "offline", APIKey: rand.Text() + rand.Text()}, {ID: "p", APIKey: key}},
+	g, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{
+		Runners:       []settings.RunnerConfig{{ID: "offline", APIKey: rand.Text() + rand.Text()}, {ID: "p", APIKey: key}},
 		DefaultRunner: "offline",
 	})
 	if err != nil {

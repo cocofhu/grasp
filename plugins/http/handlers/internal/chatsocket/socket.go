@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
@@ -24,7 +24,7 @@ type Socket struct {
 	Upgrader    websocket.Upgrader
 	ExpiresAt   time.Time
 	SandboxID   uint
-	Tickers     *shutdown.Tickers
+	Tickers     *lifecycle.Tickers
 	Events      <-chan turnqueue.Event
 	Unsubscribe func()
 	Pump        func(*websocket.Conn, <-chan turnqueue.Event, func(any) error, <-chan time.Time, <-chan struct{})

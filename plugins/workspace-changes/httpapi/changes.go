@@ -8,8 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	workspacechangescodes "github.com/cocofhu/grasp/plugins/workspace-changes/api/errcodes"
 )
 
 func Serve(c *gin.Context, opts *changesapi.Access, writeError func(*gin.Context, error)) {
@@ -64,13 +65,13 @@ func Serve(c *gin.Context, opts *changesapi.Access, writeError func(*gin.Context
 }
 
 func unavailable() *apperr.Error {
-	return apperr.New(http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
+	return apperr.New(http.StatusServiceUnavailable, workspacechangescodes.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 }
 
 func writeLookupError(c *gin.Context, err error, writeError func(*gin.Context, error)) {
 	var failure *apperr.Error
 	if errors.As(err, &failure) {
-		if failure.Code == apperr.WorkspaceChangesUnavailable {
+		if failure.Code == workspacechangescodes.WorkspaceChangesUnavailable {
 			if cause := failure.Unwrap(); cause != nil {
 				_ = c.Error(cause)
 			}
@@ -81,7 +82,7 @@ func writeLookupError(c *gin.Context, err error, writeError func(*gin.Context, e
 		return
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil))
+		writeError(c, apperr.New(http.StatusNotFound, workspacechangescodes.WorkspaceChangeNotFound, "workspace change not found", nil))
 		return
 	}
 	_ = c.Error(err)

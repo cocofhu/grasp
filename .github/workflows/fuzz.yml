@@ -9,7 +9,7 @@ on:
     paths:
       - "plugins/storage/blob/**"
       - "plugins/storage/filestore/**"
-      - "internal/textutil/**"
+      - "plugins/identity/audit/api/redact/**"
       - "plugins/agent/catalog/**"
       - "go.mod"
       - "go.sum"
@@ -42,7 +42,7 @@ jobs:
             target: FuzzParseFileRef
           - package: plugins/storage/filestore
             target: FuzzValidArchiveID
-          - package: internal/textutil
+          - package: plugins/identity/audit/api/redact
             target: FuzzRedactSecrets
           - package: plugins/agent/catalog/internal/app
             target: FuzzAgentImportZIP

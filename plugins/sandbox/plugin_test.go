@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	config "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 type residentSettings struct{ installationapi.Settings }
@@ -28,8 +28,8 @@ func TestOpenResidentsUsesInstallationSettings(t *testing.T) {
 	before := gateway.HomeBaseDir
 	t.Cleanup(func() { gateway.HomeBaseDir = before })
 	root := t.TempDir()
-	cfg := &config.Config{}
-	cfg.Database.Path = filepath.Join(root, "test.db")
+	cfg := config.Config{}
+	cfg.SecretsKeyFile = filepath.Join(root, "test.key")
 	cfg.Sandbox.WorkDir = root
 	cfg.Sandbox.RuntimeBundle = filepath.Join(root, "missing.tgz")
 	cfg.Sandbox.MaxSandboxes = 23

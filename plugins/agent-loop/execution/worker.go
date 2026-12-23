@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"

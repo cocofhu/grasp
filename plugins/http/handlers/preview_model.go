@@ -5,7 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
@@ -94,4 +95,4 @@ func (h *Handlers) ConversationEmbedModelCatalog(c *gin.Context) {
 	h.writePreviewModelCatalog(c, agent, found)
 }
 
-var errModelCatalogUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.ModelCatalogUnavailable, "model catalog unavailable", nil)
+var errModelCatalogUnavailable = apperr.New(http.StatusServiceUnavailable, agentcodes.ModelCatalogUnavailable, "model catalog unavailable", nil)

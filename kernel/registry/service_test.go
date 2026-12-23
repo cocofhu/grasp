@@ -120,3 +120,61 @@ func TestOnStopOnlyDuringServiceRegistration(t *testing.T) {
 	}()
 	saved.OnStop(func(context.Context) error { return nil })
 }
+
+func TestMultipleStartHooks(t *testing.T) {
+	h := NewHost()
+	var events []int
+	_, err := Register(h, "test", 0, func(env Env, _ int) (int, error) {
+		for i := 1; i <= 2; i++ {
+			env.OnStart(func(context.Context) (lifecycle.Stop, error) {
+				events = append(events, i)
+				return func(context.Context) error { events = append(events, -i); return nil }, nil
+			})
+		}
+		return 0, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(events, []int{1, 2, -2, -1}) {
+		t.Fatal(events)
+	}
+}
+
+func TestPanickingServiceRollsBack(t *testing.T) {
+	for _, when := range []string{"constructor", "hook"} {
+		t.Run(when, func(t *testing.T) {
+			var released []string
+			defer func() {
+				if got := recover(); got != when {
+					t.Errorf("panic = %v", got)
+				}
+				if !slices.Equal(released, []string{"b", "a"}) {
+					t.Errorf("released %v", released)
+				}
+			}()
+			step := func(name string) lifecycle.Step {
+				return lifecycle.Step{Name: name, Start: func(ctx context.Context) (lifecycle.Stop, error) {
+					_, stop, err := Open(ctx, nil, name, true, 0, func(env Env, n int) (int, error) {
+						env.OnStop(func(context.Context) error { released = append(released, name); return nil })
+						if name == "b" {
+							if when == "constructor" {
+								panic(when)
+							}
+							env.OnStart(func(context.Context) (lifecycle.Stop, error) { panic(when) })
+						}
+						return n, nil
+					})
+					return stop, err
+				}}
+			}
+			_, _ = lifecycle.Start(t.Context(), step("a"), step("b"))
+		})
+	}
+}

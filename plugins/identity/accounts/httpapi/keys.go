@@ -6,8 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 const (
@@ -67,7 +68,7 @@ func (h KeyHandlers) DeleteSSHKey(c *gin.Context) {
 	}
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.SSHKeyIDInvalid, "invalid id", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, identitycodes.SSHKeyIDInvalid, "invalid id", nil))
 		return
 	}
 	if err := h.SSHKeys.Delete(c.Request.Context(), username, uint(id)); err != nil {
@@ -79,7 +80,7 @@ func (h KeyHandlers) DeleteSSHKey(c *gin.Context) {
 
 func (h KeyHandlers) sshKeyUser(c *gin.Context) (string, bool) {
 	if h.SSHKeys == nil {
-		h.WriteError(c, apperr.New(http.StatusServiceUnavailable, apperr.SSHKeysUnavailable, "ssh keys unavailable", nil))
+		h.WriteError(c, apperr.New(http.StatusServiceUnavailable, identitycodes.SSHKeysUnavailable, "ssh keys unavailable", nil))
 		return "", false
 	}
 	return h.Username(c)

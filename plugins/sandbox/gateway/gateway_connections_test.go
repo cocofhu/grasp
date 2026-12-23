@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 type routeGateway struct {
@@ -179,7 +179,7 @@ func TestGatewayBindingsFailClosed(t *testing.T) {
 
 func TestGatewayListRejectsUnboundAndIncompleteResults(t *testing.T) {
 	f := newRouteGateway(t, "key")
-	cfg := config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "docker"}}}
+	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "docker"}}}
 	g := fixtureRunnerClient(f.server.URL, "key")
 	g.id = "docker"
 	g.runners = map[string]*GatewayClient{g.id: g}
@@ -200,7 +200,7 @@ func TestGatewayListRejectsUnboundAndIncompleteResults(t *testing.T) {
 	if list, err := g.List(context.Background()); err == nil || list != nil {
 		t.Fatalf("partial list accepted: %v %v", list, err)
 	}
-	if _, err := NewConfiguredGatewayClient(config.SandboxConfig{}); err == nil {
+	if _, err := NewConfiguredGatewayClient(settings.SandboxConfig{}); err == nil {
 		t.Fatal("bad config accepted")
 	}
 	cfg.Runners[0].APIKey = ""

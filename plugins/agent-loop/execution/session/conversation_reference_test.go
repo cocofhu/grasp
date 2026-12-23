@@ -11,12 +11,13 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/code-hosting/codehostingtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -127,7 +128,7 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 		refs[0].Target != "acme/web#42" || refs[0].URL != link || refs[0].Access != chatref.ReferenceAccessUnchecked {
 		t.Fatalf("prepared Discussion: %+v %v", refs, err)
 	}
-	block := conversation.References.RenderBlock(lang.ZH, refs)
+	block := conversation.References.RenderBlock(i18n.ZH, refs)
 	if !strings.Contains(block, `read-github-discussion.py" `+link) || strings.Contains(block, "/issues/") {
 		t.Fatalf("Discussion reference block: %s", block)
 	}
@@ -254,7 +255,7 @@ func assertPinnedReferences(t *testing.T, conversation *Service, id string, gate
 	}
 
 	// An explicitly requested context export includes pinned references.
-	preamble, _, _ := conversation.contextPreambleChecked(lang.EN, id, "none", "", "", false)
+	preamble, _, _ := conversation.contextPreambleChecked(i18n.EN, id, "none", "", "", false)
 	if !strings.Contains(preamble, "Context the user @-referenced earlier") || !strings.Contains(preamble, got[0].ID) || !strings.Contains(preamble, "GitHub acme/web#7") {
 		t.Fatalf("preamble: %s", preamble)
 	}
@@ -278,16 +279,16 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 	if out[0].Error != chatref.ReferenceErrorDeleted || out[1].Anchor != "" || out[1].Messages != 0 || out[1].Title != "新会话" || out[2].Anchor != "" {
 		t.Fatalf("pins: %+v", out)
 	}
-	block := conversation.References.RenderBlock(lang.ZH, append(out, chatref.Reference{ID: "ref-d", Kind: "conversation", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
+	block := conversation.References.RenderBlock(i18n.ZH, append(out, chatref.Reference{ID: "ref-d", Kind: "conversation", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
 	for _, want := range []string{"已被删除", "还没有消息", "暂时无法读取", "gh issue view 3"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("block missing %q:\n%s", want, block)
 		}
 	}
-	if conversation.References.RenderBlock(lang.ZH, nil) != "" {
+	if conversation.References.RenderBlock(i18n.ZH, nil) != "" {
 		t.Fatal("empty block")
 	}
-	if conversation.References.ConversationReferenceSummary(lang.ZH, chatref.Reference{Target: "x", Anchor: "missing"}, 2000) != "" {
+	if conversation.References.ConversationReferenceSummary(i18n.ZH, chatref.Reference{Target: "x", Anchor: "missing"}, 2000) != "" {
 		t.Fatal("missing anchor summary")
 	}
 }
@@ -305,7 +306,7 @@ func TestReferenceBlockStaysWithinBudget(t *testing.T) {
 		seedConversationMessages(t, db, sid, time.Now(), conversationschema.ConversationMessage{ID: sid + "m", Role: "user", Content: strings.Repeat("长", 5000)})
 		refs = append(refs, chatref.Reference{ID: "ref-" + sid, Kind: "conversation", Target: sid})
 	}
-	block := conversation.References.RenderBlock(lang.ZH, conversation.References.Pin(row, refs))
+	block := conversation.References.RenderBlock(i18n.ZH, conversation.References.Pin(row, refs))
 	if n := len([]rune(block)); n > references.BlockBudget+500 {
 		t.Fatalf("block too long: %d", n)
 	}
@@ -366,7 +367,7 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatalf("scoped to session repo: %q", q)
 	}
 	res, _ = conversation.References.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
-	if res.Error == nil || res.Error.Reason != gitref.GitHubInvalid || res.Error.Code != apperr.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
+	if res.Error == nil || res.Error.Reason != gitref.GitHubInvalid || res.Error.Code != codehostingcodes.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
 		t.Fatalf("lane error: %+v", res)
 	}
 	gh.Mu.Lock()
@@ -377,7 +378,8 @@ func TestSearchReferences(t *testing.T) {
 	}
 	gh.Mu.Unlock()
 	res, _ = conversation.References.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
-	if res.Error == nil || res.Error.Reason != gitref.GitHubRateLimited || res.Error.Code != apperr.GitHubRateLimited || res.Error.RetryAfterMs != 3000 {
+	if res.Error == nil || res.Error.Reason != gitref.GitHubRateLimited || res.Error.Code != codehostingcodes.GitHubRateLimited ||
+		res.Error.ID != "CodeHosting.GitHubRateLimited" || res.Error.Kind != apperr.KindResourceExhausted || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
 	}
 }

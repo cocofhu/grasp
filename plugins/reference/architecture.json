@@ -18,6 +18,7 @@
   "packages": {
     "routes": "http",
     "tools": "mcp",
-    "messages": "platform"
+    "messages": "platform",
+    "api/errcodes": "platform"
   }
 }

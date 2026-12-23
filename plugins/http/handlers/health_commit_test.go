@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/version"
+	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
 func TestHealthCommitOptional(t *testing.T) {

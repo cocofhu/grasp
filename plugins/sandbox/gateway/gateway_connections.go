@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 const gatewayIDPrefix = "gw_"
@@ -35,7 +35,7 @@ type GatewayInfo struct {
 
 // NewConfiguredGatewayClient routes creates through one named connection.
 // Stored sandbox IDs retain their connection when the default changes.
-func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error) {
+func NewConfiguredGatewayClient(cfg settings.SandboxConfig) (*GatewayClient, error) {
 	if err := cfg.ValidateRunners(); err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func NewConfiguredGatewayClient(cfg config.SandboxConfig) (*GatewayClient, error
 	return g, nil
 }
 
-func configuredConnection(entry config.RunnerConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
+func configuredConnection(entry settings.RunnerConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
 	key := entry.APIKey
 	if entry.APIKeyEnv != "" {
 		key = os.Getenv(entry.APIKeyEnv)

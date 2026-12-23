@@ -7,19 +7,20 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 )
 
 func RunContractTests(t *testing.T, newProvider func(api.Actions) api.Entry) {
 	t.Helper()
 	ctx := t.Context()
 	scope := chatref.ReferenceScope{SessionID: "current", UserID: "owner"}
-	badInput := apperr.New(http.StatusBadRequest, apperr.ReferenceKindInvalid, "invalid reference", nil)
-	denied := apperr.New(http.StatusNotFound, apperr.ReferenceSessionNotFound, "reference unavailable", nil)
+	badInput := apperr.New(http.StatusBadRequest, referencecodes.ReferenceKindInvalid, "invalid reference", nil)
+	denied := apperr.New(http.StatusNotFound, referencecodes.ReferenceSessionNotFound, "reference unavailable", nil)
 	entry := newProvider(api.Actions{
 		SearchPage: func(got context.Context, s chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 			if got != ctx || s.SessionID != scope.SessionID || s.UserID != scope.UserID || q.Page != 3 {
@@ -71,7 +72,7 @@ func RunContractTests(t *testing.T, newProvider func(api.Actions) api.Entry) {
 	if _, err := entry.Source.Read(ctx, read); !errors.Is(err, denied) {
 		t.Fatalf("source out-of-scope error = %v", err)
 	}
-	for _, l := range lang.Supported {
+	for _, l := range i18n.Supported {
 		for _, index := range []bool{false, true} {
 			display := entry.Source.Describe(ctx, chatref.ReferenceDisplayRequest{Language: l, Reference: ref, Index: index})
 			if display.Text == "" {

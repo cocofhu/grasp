@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
@@ -46,7 +46,7 @@ func CheckDeclarations(t *testing.T, entries []toolapi.Tool) {
 			t.Fatalf("invalid or duplicate tool registration %q", tool.Name)
 		}
 		seen[tool.Name] = true
-		for _, language := range []lang.Tag{lang.ZH, lang.EN} {
+		for _, language := range []i18n.Tag{i18n.ZH, i18n.EN} {
 			declaration := tool.Describe(language)
 			if tool.Name == "upload_image_artifact" {
 				if declaration != nil {

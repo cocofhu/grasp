@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -15,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	storageconfig "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestReclaimDuringRemoteProjectUse(t *testing.T) {
@@ -73,15 +73,15 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 }
 
 func TestWorkspaceLeaseOwnership(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverPostgres, config.DatabaseDriverMySQL} {
+	for _, driver := range []storageconfig.DatabaseDriver{storageconfig.DatabaseDriverSQLite, storageconfig.DatabaseDriverPostgres, storageconfig.DatabaseDriverMySQL} {
 		t.Run(string(driver), func(t *testing.T) {
-			cfg := config.DatabaseConfig{Driver: driver}
+			cfg := storageconfig.DatabaseConfig{Driver: driver}
 			switch driver {
-			case config.DatabaseDriverSQLite:
+			case storageconfig.DatabaseDriverSQLite:
 				cfg.Path = filepath.Join(t.TempDir(), "lease.db")
-			case config.DatabaseDriverMySQL:
+			case storageconfig.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)
-			case config.DatabaseDriverPostgres:
+			case storageconfig.DatabaseDriverPostgres:
 				cfg.DSN = databasetest.PostgresDSN(t)
 			}
 			root := filepath.Join(t.TempDir(), "payloads")

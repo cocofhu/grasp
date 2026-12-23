@@ -31,6 +31,7 @@ The profile and scheduling contracts describe Installation values and patches.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
+- `audit`
 - `tokenledger`
 <!-- END GENERATED: allowed dependencies -->
 

@@ -27,7 +27,7 @@ linters:
       analyze-types: true
       forbid:
         - pattern: '^config\.GetConfig$'
-          pkg: '^github\.com/cocofhu/grasp/internal/config$'
+          pkg: '^github\.com/cocofhu/grasp/cmd/grasp/config$'
           msg: Inject the live configuration getter from cmd/grasp.
     depguard:
       rules:
@@ -36,17 +36,16 @@ linters:
           files:
             - "${config-path}/plugins/agent-loop/internal/acpchunk/*.go"
             - "${config-path}/plugins/agent/api/grants/*.go"
-            - "${config-path}/internal/apperr/*.go"
+            - "${config-path}/kernel/errors/*.go"
             - "${config-path}/plugins/storage/blob/*.go"
             - "${config-path}/plugins/agent/catalog/api/clicatalog/*.go"
             - "${config-path}/plugins/agent/credentials/api/codexoauth/*.go"
-            - "${config-path}/internal/config/*.go"
+            - "${config-path}/cmd/grasp/config/*.go"
             - "${config-path}/plugins/agent/credentials/api/crypto/*.go"
             - "${config-path}/plugins/storage/database/*.go"
             - "${config-path}/plugins/agent/credentials/api/envauth/*.go"
             - "${config-path}/plugins/storage/filestore/*.go"
-            - "${config-path}/internal/lang/*.go"
-            - "${config-path}/internal/logging/*.go"
+            - "${config-path}/cmd/grasp/logging/*.go"
             - "${config-path}/plugins/agent/api/tool/*.go"
             - "${config-path}/plugins/conversation/records/api/message/*.go"
             - "${config-path}/plugins/conversation/records/api/chatref/*.go"
@@ -56,16 +55,16 @@ linters:
             - "${config-path}/plugins/sandbox/records/api/sandboxstate/*.go"
             - "${config-path}/plugins/agent/opencodecatalog/*.go"
             - "${config-path}/plugins/preview-expose/*.go"
-            - "${config-path}/internal/prompts/*.go"
+            - "${config-path}/kernel/i18n/*.go"
             - "${config-path}/plugins/projects/repositories/api/reporef/*.go"
             - "${config-path}/plugins/sandbox/gateway/*.go"
             - "${config-path}/plugins/sandbox/gateway/acp/*.go"
             - "${config-path}/plugins/sandbox/gateway/confighome/*.go"
             - "${config-path}/plugins/agent-loop/execution/session/enums.go"
-            - "${config-path}/internal/shutdown/*.go"
+            - "${config-path}/kernel/lifecycle/*.go"
             - "${config-path}/plugins/storage/objectstore/*.go"
-            - "${config-path}/internal/textutil/*.go"
-            - "${config-path}/internal/version/*.go"
+            - "${config-path}/plugins/identity/audit/api/redact/*.go"
+            - "${config-path}/plugins/http/internal/version/*.go"
             - "${config-path}/plugins/projects/workspaces/api/worktree/*.go"
           allow:
             - github.com/cocofhu/grasp/plugins/identity/usage/api/tokens$

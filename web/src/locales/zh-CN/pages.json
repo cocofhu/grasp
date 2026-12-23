@@ -1938,67 +1938,9 @@
         "remoteDefault": "远端默认分支"
       },
       "reference": {
-        "pickerLabel": "引用会话、GitHub 内容或产物",
-        "typeLabel": "引用类型",
-        "chatTab": "会话",
-        "shownCount": "已显示 {n} 项",
-        "resultCount": "{n} 个结果",
-        "includeClosed": "包含已关闭",
-        "includeClosedGitHub": "包含已关闭的 GitHub 内容",
-        "tabs": {
-          "all": "全部",
-          "conversation": "会话",
-          "issue": "Issue",
-          "pr": "PR",
-          "discussion": "讨论",
-          "artifact": "产物"
-        },
-        "stateLabel": "GitHub 状态筛选",
-        "state": {
-          "open": "未关闭",
-          "closed": "已关闭",
-          "merged": "已合并",
-          "all": "全部"
-        },
-        "more": "查看更多{kind}",
-        "loadMore": "加载更多",
-        "loading": "加载中…",
-        "countLoading": "数量加载中",
-        "countUnavailable": "暂无法获取数量",
-        "noMatch": "没有匹配的结果",
-        "full": "每条消息最多引用 {n} 个",
-        "githubSubtitle": "{repo} · {state} · {n} 条评论",
-        "artifactRevision": "版本 {n}",
-        "sessionStatus": {
-          "running": "运行中",
-          "starting": "启动中",
-          "closed": "已关闭",
-          "error": "异常"
-        },
-        "remove": "移除引用 {label}",
-        "deleted": "引用的会话已被删除",
-        "artifactDeleted": "引用的产物已被删除",
-        "denied": "无权访问：{reason}",
-        "deniedReasons": {
-          "not_found": "GitHub 404：仓库不可见或编号不存在",
-          "unauthorized": "GitHub 凭据无效或已过期",
-          "forbidden": "GitHub 拒绝访问：凭据没有该仓库的读权限"
-        },
-        "unchecked": "发送时未能确认访问权限，Agent 会自行读取",
-        "pinned": "截至发送时 {n} 条消息",
         "menu": {
           "pick": "取点",
-          "upload": "上传文件",
-          "session": "引用会话",
-          "github": "引用 Issue / PR",
-          "discussion": "引用 GitHub 讨论",
-          "artifact": "引用产物"
-        },
-        "hint": {
-          "no_repo": "没有选择 GitHub 仓库；可以输入 owner/repo#编号 或粘贴 issue/PR 链接",
-          "query_too_short": "至少输入 2 个字符搜索 GitHub；或输入 #编号、粘贴链接",
-          "discussion_credential": "GitHub Discussion 搜索需要仓库凭据，也可以粘贴 Discussion 链接引用",
-          "discussion_no_repo": "没有选择 GitHub 仓库，可以粘贴 Discussion 链接引用"
+          "upload": "上传文件"
         }
       },
       "wake": {
@@ -2227,42 +2169,6 @@
       "howTo": "在 会话顶部点击信息图标，可以复制 SSH 命令，或一键用 VS Code / Cursor 打开沙箱。",
       "saved": "公钥已添加",
       "deleted": "公钥已删除"
-    },
-    "workspaceChanges": {
-      "changes": "工作区改动",
-      "turn": "本轮改动",
-      "sessionTitle": "本次会话改动",
-      "files": "文件",
-      "fileCount": "{n} 个文件",
-      "archivedAt": "归档于 {time}",
-      "workspace": "工作区",
-      "chooseWorkspace": "选择…",
-      "workspaceNumber": "工作区 {n}",
-      "openDiff": "查看差异",
-      "detached": "分离状态的工作树",
-      "views": "文件视图",
-      "base": "基准",
-      "diff": "差异",
-      "preview": "预览",
-      "source": "源码",
-      "empty": "暂无改动",
-      "pending": "正在准备代码变更",
-      "unavailable": "暂无可用的变更快照",
-      "partial": "部分仓库的快照暂不可用",
-      "loadError": "无法读取变更。",
-      "fileError": "无法读取文件。",
-      "interrupted": "已中断",
-      "beforeDeletion": "删除前版本",
-      "listLimited": "文件过多，已显示列表的一部分。",
-      "linesLimited": "差异过长，已显示前 {n} 行。",
-      "binary": "二进制文件已更改。",
-      "metadataOnly": "此文件的路径或文件属性发生了变更。",
-      "previewUnavailable": "此文件的可预览内容暂不可用。",
-      "added": "新增",
-      "modified": "已修改",
-      "deleted": "已删除",
-      "renamed": "已重命名",
-      "copied": "已复制"
     },
     "selectionChat": {
       "crossField": "请在同一字段内划选",

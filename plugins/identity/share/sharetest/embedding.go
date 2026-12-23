@@ -8,7 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/identity/share/api"
 )
 
@@ -38,7 +39,7 @@ func (e *memoryEmbedding) IssueTicket(_ context.Context, claims api.EmbedClaims)
 	claims.Username = strings.TrimSpace(claims.Username)
 	claims.GraspOrigin = strings.TrimSpace(claims.GraspOrigin)
 	if claims.SessionID == "" || claims.GraspOrigin == "" || !hasEmbedOwner(claims) {
-		return "", time.Time{}, apperr.New(http.StatusInternalServerError, apperr.EmbedTicketFailed, "invalid embed claims", nil)
+		return "", time.Time{}, apperr.New(http.StatusInternalServerError, identitycodes.EmbedTicketFailed, "invalid embed claims", nil)
 	}
 	claims.GraspOrigin = strings.TrimRight(claims.GraspOrigin, "/")
 
@@ -63,7 +64,7 @@ func (e *memoryEmbedding) ExchangeTicket(_ context.Context, ticket string) (*api
 	now := time.Now()
 	claims, ok := lookupEmbedClaims(e.tickets, ticket, now)
 	if !ok {
-		return nil, "", time.Time{}, apperr.New(http.StatusUnauthorized, apperr.EmbedTicketInvalid, "embed ticket spent", nil)
+		return nil, "", time.Time{}, apperr.New(http.StatusUnauthorized, identitycodes.EmbedTicketInvalid, "embed ticket spent", nil)
 	}
 	delete(e.tickets, strings.TrimSpace(ticket))
 	e.next++

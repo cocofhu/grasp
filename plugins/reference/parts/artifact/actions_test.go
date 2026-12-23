@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 )
 
 type fakeArtifacts struct {
@@ -92,9 +93,9 @@ func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 		status   int
 		code     apperr.Code
 	}{
-		{"a1", -1, http.StatusBadRequest, apperr.ReferenceRevisionInvalid},
-		{"gone", 0, http.StatusNotFound, apperr.ReferenceArtifactNotFound},
-		{"a1", 9, http.StatusNotFound, apperr.ReferenceRevisionNotFound},
+		{"a1", -1, http.StatusBadRequest, referencecodes.ReferenceRevisionInvalid},
+		{"gone", 0, http.StatusNotFound, referencecodes.ReferenceArtifactNotFound},
+		{"a1", 9, http.StatusNotFound, referencecodes.ReferenceRevisionNotFound},
 	} {
 		_, err := prepare(tt.target, tt.revision)
 		var coded *apperr.Error
@@ -129,7 +130,7 @@ func TestReadInlinesTextExcerptsOnly(t *testing.T) {
 	read := func(target, anchor string) (message.ConversationHistoryPage, error) {
 		return actions.Read(t.Context(), chatref.ReferenceReadRequest{
 			Reference: chatref.Reference{ID: "ref-1", Kind: chatref.ReferenceKindArtifact, Target: target, UserID: "alice", Anchor: anchor},
-			Page:      message.ConversationHistoryRequest{Language: lang.EN},
+			Page:      message.ConversationHistoryRequest{Language: i18n.EN},
 		})
 	}
 	page, err := read("a1", "2")

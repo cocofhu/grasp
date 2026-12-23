@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
@@ -35,7 +35,7 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 		}
 	}
 	declared := map[string]bool{}
-	for _, name := range append(toolNames(artifactTools(lang.ZH)), toolNames([]map[string]any{conversationHistoryTool(lang.ZH), referenceTool(lang.ZH)})...) {
+	for _, name := range append(toolNames(artifactTools(i18n.ZH)), toolNames([]map[string]any{conversationHistoryTool(i18n.ZH), referenceTool(i18n.ZH)})...) {
 		if declared[name] {
 			t.Errorf("tool %q declared twice", name)
 		}
@@ -56,7 +56,7 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 	if len(extra) > 0 {
 		t.Errorf("handlers without a declaration: %s", strings.Join(extra, ", "))
 	}
-	for _, name := range toolNames(fileTools(lang.ZH)) {
+	for _, name := range toolNames(fileTools(i18n.ZH)) {
 		if _, ok := builtinToolHandlers[name]; ok {
 			t.Errorf("tool %q has its own dispatcher and must not be registered", name)
 		}

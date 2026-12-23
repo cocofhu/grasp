@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 func TestMaintenanceWaitsForTurnsAndSuccessfulArchive(t *testing.T) {
 	turns, attempts := 1, 0
 	archiveFailure := errors.New("archive failed")
 	var archiveErr error
-	maintenance := maintenanceHandler(shutdown.New(time.Second), func() int { return turns }, func(context.Context) error {
+	maintenance := maintenanceHandler(lifecycle.NewCoordinator(time.Second), func() int { return turns }, func(context.Context) error {
 		attempts++
 		return archiveErr
 	})

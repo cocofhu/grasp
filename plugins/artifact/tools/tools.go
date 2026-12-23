@@ -2,8 +2,7 @@
 package tools
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	artifactmsg "github.com/cocofhu/grasp/plugins/artifact/messages"
 )
@@ -52,8 +51,8 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "send_file", Group: toolapi.Files, Call: actions.SendFile, Metadata: declareSendFile},
 	}
 }
-func declareSetArtifactPreview(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareSetArtifactPreview(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(artifactmsg.ToolSpecSetArtifactPreview),
@@ -67,8 +66,8 @@ func declareSetArtifactPreview(l lang.Tag) map[string]any {
 	}
 }
 
-func declareListArtifacts(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareListArtifacts(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(artifactmsg.ToolSpecListArtifacts),
@@ -76,8 +75,8 @@ func declareListArtifacts(l lang.Tag) map[string]any {
 	}
 }
 
-func declareReadArtifact(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareReadArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(artifactmsg.ToolSpecReadArtifact),
@@ -89,8 +88,8 @@ func declareReadArtifact(l lang.Tag) map[string]any {
 	}
 }
 
-func declareWriteArtifact(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareWriteArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(artifactmsg.ToolSpecWriteArtifact),
@@ -106,18 +105,18 @@ func declareWriteArtifact(l lang.Tag) map[string]any {
 	}
 }
 
-func declareSendArtifact(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareSendArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return description(d(artifactmsg.ToolSpecSendArtifact), map[string]any{"artifact_id": toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactArtifactID)), "revision": map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecSendArtifactRevision)}, "caption": toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactCaption))}, "artifact_id")
 }
 
-func declareUploadFileArtifact(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareUploadFileArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return description(d(artifactmsg.ToolSpecUploadFileArtifact), map[string]any{"path": toolapi.StringProperty(d(artifactmsg.ToolSpecUploadFileArtifactPath)), "name": toolapi.StringProperty(d(artifactmsg.ToolSpecUploadFileArtifactName))}, "path")
 }
 
-func declareSendFile(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareSendFile(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return description(d(artifactmsg.ToolSpecSendFile), map[string]any{"path": toolapi.StringProperty(d(artifactmsg.ToolSpecSendFilePath)), "name": toolapi.StringProperty(d(artifactmsg.ToolSpecSendFileName)), "caption": toolapi.StringProperty(d(artifactmsg.ToolSpecSendFileCaption))}, "path")
 }
 

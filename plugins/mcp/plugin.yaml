@@ -7,6 +7,4 @@ requires: [preview-expose, identity]
 imports: [agent, conversation]
 public: [host, api, api/preview, messages]
 shared:
-  - internal/shutdown
-  - internal/textutil
   - kernel/lifecycle

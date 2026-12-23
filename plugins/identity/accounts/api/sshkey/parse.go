@@ -8,12 +8,13 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 var (
-	ErrSSHKeyInvalid     = apperr.New(http.StatusBadRequest, apperr.SSHKeyInvalid, "this is not a valid SSH public key; paste a whole line from ~/.ssh/*.pub", nil)
-	errSSHKeyRSATooShort = apperr.New(http.StatusBadRequest, apperr.SSHKeyRSATooShort, "an RSA public key needs at least 2048 bits", nil)
+	ErrSSHKeyInvalid     = apperr.New(http.StatusBadRequest, identitycodes.SSHKeyInvalid, "this is not a valid SSH public key; paste a whole line from ~/.ssh/*.pub", nil)
+	errSSHKeyRSATooShort = apperr.New(http.StatusBadRequest, identitycodes.SSHKeyRSATooShort, "an RSA public key needs at least 2048 bits", nil)
 )
 
 // allowedSSHKeyTypes excludes DSA, which OpenSSH itself has dropped.
@@ -39,7 +40,7 @@ func ParseSSHPublicKey(line string) (ssh.PublicKey, string, error) {
 		return nil, "", ErrSSHKeyInvalid
 	}
 	if !allowedSSHKeyTypes[key.Type()] {
-		return nil, "", apperr.New(http.StatusBadRequest, apperr.SSHKeyTypeUnsupported, key.Type()+" keys are not supported; use ed25519, ECDSA or RSA", map[string]any{"type": key.Type()})
+		return nil, "", apperr.New(http.StatusBadRequest, identitycodes.SSHKeyTypeUnsupported, key.Type()+" keys are not supported; use ed25519, ECDSA or RSA", map[string]any{"type": key.Type()})
 	}
 	if crypto, ok := key.(ssh.CryptoPublicKey); ok {
 		if rsaKey, ok := crypto.CryptoPublicKey().(*rsa.PublicKey); ok && rsaKey.N.BitLen() < 2048 {

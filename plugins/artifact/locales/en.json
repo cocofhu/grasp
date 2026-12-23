@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "artifact_not_found": "Artifact \"{name}\" does not exist.",
+    "artifact_pack_unavailable": "The artifact archive could not be prepared.",
+    "artifact_version_not_found": "The requested artifact version was not found."
+  }
+}

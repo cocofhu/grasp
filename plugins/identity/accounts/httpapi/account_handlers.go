@@ -6,8 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 func (s *HTTP) adminSession(c *gin.Context) *api.Session {
@@ -82,7 +83,7 @@ func (s *HTTP) ChangePasswordHandler(c *gin.Context) {
 	}
 	if err := s.ports.Accounts.ChangePassword(c.Request.Context(), session, body.Current, body.Next); err != nil {
 		var failure *apperr.Error
-		if errors.As(err, &failure) && failure.Code == apperr.CurrentPasswordIncorrect {
+		if errors.As(err, &failure) && failure.Code == identitycodes.CurrentPasswordIncorrect {
 			writeAuthError(c, failure)
 			return
 		}

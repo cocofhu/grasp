@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import activeIds from 'virtual:grasp/error-ids'
+import zhErrors from 'virtual:grasp/error-messages/zh-CN'
+import enErrors from 'virtual:grasp/error-messages/en'
+import errorIds from '../data/errorIds.generated.json'
 import errorCodes from '../data/errorCodes.generated.json'
+import { selectedPlugins } from '../plugins/selection.generated'
 
 const zhFiles = import.meta.glob<Record<string, unknown>>('./zh-CN/*.json', { eager: true, import: 'default' })
 const enFiles = import.meta.glob<Record<string, unknown>>('./en/*.json', { eager: true, import: 'default' })
@@ -18,8 +23,8 @@ function merged(files: Record<string, Record<string, unknown>>): [string, string
   return Object.values(files).flatMap((f) => leaves(f))
 }
 
-const en = merged(enFiles)
-const zh = merged(zhFiles)
+const en = merged({ ...enFiles, enErrors })
+const zh = merged({ ...zhFiles, zhErrors })
 
 /** English values that intentionally contain Chinese. */
 const CJK_ALLOWED = new Set([
@@ -28,17 +33,34 @@ const CJK_ALLOWED = new Set([
 ])
 
 describe('locale guard', () => {
-  it('translates every registered API error code', () => {
+  it('maps every registered API error to a unique identifier', () => {
+    expect(Object.keys(errorIds).sort()).toEqual([...errorCodes].sort())
+    expect(new Set(Object.values(errorIds)).size).toBe(errorCodes.length)
+  })
+
+  it('translates every API error in the selected product', () => {
     for (const entries of [zh, en]) {
       const errorKeys = entries.filter(([key]) => key.startsWith('errors.')).map(([key]) => key)
-      expect(errorKeys.sort()).toEqual(errorCodes.map((code) => `errors.${code}`).sort())
+      expect(errorKeys.sort()).toEqual(Object.keys(activeIds).map((code) => `errors.${code}`).sort())
     }
   })
 
-  it('uses the same named parameters in both API error catalogs', () => {
+  it('retains host actions and includes only selected plugin page messages', () => {
+    for (const entries of [zh, en]) {
+      const keys = new Map(entries)
+      expect(keys.has('pages.conversation.reference.menu.pick')).toBe(true)
+      expect(keys.has('pages.conversation.reference.menu.upload')).toBe(true)
+      for (const key of ['pickerLabel', 'menu.session', 'denied', 'tabs.issue']) {
+        expect(keys.has(`pages.conversation.reference.${key}`)).toBe(selectedPlugins.has('reference'))
+      }
+      expect(keys.has('pages.workspaceChanges.changes')).toBe(selectedPlugins.has('workspace-changes'))
+    }
+  })
+
+  it('uses the same named parameters in both error and page catalogs', () => {
     const params = (text: string) => [...new Set(text.match(/\{\w+\}/g))].sort()
     const english = new Map(en)
-    for (const [key, value] of zh.filter(([key]) => key.startsWith('errors.'))) {
+    for (const [key, value] of zh.filter(([key]) => key.startsWith('errors.') || key.startsWith('pages.'))) {
       expect(params(value), key).toEqual(params(english.get(key) || ''))
     }
   })

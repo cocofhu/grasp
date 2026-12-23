@@ -5,7 +5,7 @@ package plugintest
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"

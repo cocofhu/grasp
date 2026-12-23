@@ -3,7 +3,7 @@ package message
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -15,7 +15,7 @@ type ConversationHistoryRequest struct {
 	Cursor string                  `json:"cursor,omitempty"`
 	Limit  int                     `json:"limit,omitempty"`
 	// The internal renderer uses English for MCP output. Callers cannot override it.
-	Language lang.Tag `json:"-"`
+	Language i18n.Tag `json:"-"`
 }
 
 // ConversationHistoryMessage deliberately excludes raw ACP events and inline

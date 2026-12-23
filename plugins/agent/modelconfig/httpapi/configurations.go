@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
@@ -32,7 +33,7 @@ func (h *handlers) getConfiguration(c *gin.Context) {
 func (h *handlers) createConfiguration(c *gin.Context) {
 	var input modelrouting.Configuration
 	if err := c.ShouldBindJSON(&input); err != nil {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, agentcodes.ModelConfigRequestInvalid, "invalid model configuration request", nil))
 		return
 	}
 	item, err := h.Configurations.Create(input)
@@ -46,7 +47,7 @@ func (h *handlers) createConfiguration(c *gin.Context) {
 func (h *handlers) updateConfiguration(c *gin.Context) {
 	var input modelrouting.Configuration
 	if err := c.ShouldBindJSON(&input); err != nil {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConfigRequestInvalid, "invalid model configuration request", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, agentcodes.ModelConfigRequestInvalid, "invalid model configuration request", nil))
 		return
 	}
 	item, err := h.Configurations.Update(c.Param("configurationId"), input)
@@ -72,6 +73,6 @@ func (h *handlers) writeModelConfigurationErr(c *gin.Context, err error) {
 	case errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):
 		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 	default:
-		h.WriteError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConfigurationFailed, "model configuration operation failed", nil))
+		h.WriteError(c, apperr.New(http.StatusInternalServerError, agentcodes.ModelConfigurationFailed, "model configuration operation failed", nil))
 	}
 }

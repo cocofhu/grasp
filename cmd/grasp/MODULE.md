@@ -6,7 +6,7 @@ Server assembly.
 
 ## Responsibilities
 
-Assemble the production server, schema registry, diagnostic tools, and code generation commands.
+Read deployment configuration, project settings into typed plugin inputs, set up logging and assemble the server and schema registry. This module also owns the diagnostic tools and generators.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-`cmd/grasp` wires the application. `internal/serverschema` collects the schema declarations for startup.
+`cmd/grasp` wires the application. `cmd/grasp/serverschema` collects the schema declarations for startup.
 
 ## Allowed dependencies
 
@@ -51,12 +51,13 @@ None.
 - `share`
 - `sshgateway`
 - `tokenledger`
+- `tooling`
 - `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The [schema registry](../../internal/serverschema/schema.go) collects the tables declared by each owning module. A fresh installation creates them and runs the identity and installation seeds. Restart verifies the stored schema and the database catalog.
+The [schema registry](../../cmd/grasp/serverschema/schema.go) collects the tables declared by each owning module. A fresh installation creates them and runs the identity and installation seeds. Restart verifies the stored schema and the database catalog.
 
 ## In-process state
 
@@ -64,4 +65,4 @@ The composition root initializes services and shutdown coordination for the serv
 
 ## Tests
 
-Run `go test ./cmd/... ./internal/serverschema/...` from the repository root.
+Run `go test ./cmd/... ./cmd/grasp/serverschema/...` from the repository root.

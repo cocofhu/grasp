@@ -6,7 +6,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
@@ -15,9 +14,11 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -37,7 +38,8 @@ type Catalog interface {
 }
 
 type Inputs struct {
-	Config          *config.Config
+	CodexLogin      agent.CodexLoginConfig
+	Browser         execution.BrowserConfig
 	DB              *gorm.DB
 	MCP             *mcp.Host
 	Blobs           blob.Store
@@ -63,7 +65,7 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
-	cfg := in.Config
+	cfg := in.CodexLogin
 	// Install credential hooks at server startup. Only begin polling once
 	// the project has reconciled the running sandboxes.
 	var manager *codexlogin.Module

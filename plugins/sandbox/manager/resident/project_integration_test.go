@@ -18,7 +18,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -31,6 +30,7 @@ import (
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
@@ -281,14 +281,14 @@ func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	gw, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = gw.Close() })
 	parent := &http.Server{}
 	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
-	if err := gw.ServeMachineTLS(parent, config.ServerConfig{LinkTLSDir: os.Getenv("GRASP_LINK_TLS_DIR"), LinkTLSAddr: os.Getenv("GRASP_LINK_TLS_ADDR")}); err != nil {
+	if err := gw.ServeMachineTLS(parent, os.Getenv("GRASP_LINK_TLS_ADDR"), os.Getenv("GRASP_LINK_TLS_DIR")); err != nil {
 		t.Fatal(err)
 	}
 	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
@@ -296,7 +296,7 @@ func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 	if err := gw.WaitTransportReady(ctxReady); err != nil {
 		t.Fatal(err)
 	}
-	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: advertise, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
+	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: func() string { return advertise }, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }
 

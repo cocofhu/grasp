@@ -17,7 +17,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -32,7 +31,7 @@ func TestRoutesContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
-	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
+	routes := newPlatform(h, nil).Routes()
 
 	manifest, err := buildmanifest.ReadArchitecture(os.DirFS("../../.."))
 	if err != nil {

@@ -11,7 +11,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -47,7 +46,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	hn.host.SetPreviewExposePolicy(pol)
-	hn.r = router.New(hn.h, config.GetConfig)
+	hn.r = router.New(hn.h, nil)
 
 	project := "project"
 	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: project, ProjectOwner: "admin", Status: "running"}
@@ -316,7 +315,7 @@ func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 		t.Fatalf("NewPolicy: %v", err)
 	}
 	hn.h.PreviewExpose = pol
-	hn.r = router.New(hn.h, config.GetConfig)
+	hn.r = router.New(hn.h, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	req.Host = platformHost

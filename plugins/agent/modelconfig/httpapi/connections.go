@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -34,7 +35,7 @@ func (h *handlers) getConnection(c *gin.Context) {
 func (h *handlers) listConnectionModels(c *gin.Context) {
 	models, err := h.Connections.DiscoverModels(c.Request.Context(), c.Param("connectionId"))
 	if errors.Is(err, modelconfigapi.ErrModelDiscovery) {
-		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil))
+		h.WriteError(c, apperr.Wrap(err, http.StatusBadGateway, agentcodes.ModelDiscoveryFailed, "The models for this connection could not be loaded", nil))
 		return
 	}
 	if err != nil {
@@ -47,7 +48,7 @@ func (h *handlers) listConnectionModels(c *gin.Context) {
 func (h *handlers) createConnection(c *gin.Context) {
 	var input modelrouting.Connection
 	if err := c.ShouldBindJSON(&input); err != nil {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, agentcodes.ModelConnectionRequestInvalid, "invalid model connection request", nil))
 		return
 	}
 	item, err := h.Connections.Create(input)
@@ -61,7 +62,7 @@ func (h *handlers) createConnection(c *gin.Context) {
 func (h *handlers) updateConnection(c *gin.Context) {
 	var input modelrouting.Connection
 	if err := c.ShouldBindJSON(&input); err != nil {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ModelConnectionRequestInvalid, "invalid model connection request", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, agentcodes.ModelConnectionRequestInvalid, "invalid model connection request", nil))
 		return
 	}
 	item, err := h.Connections.Update(c.Param("connectionId"), input)
@@ -91,6 +92,6 @@ func (h *handlers) writeModelConnectionErr(c *gin.Context, err error) {
 	case errors.Is(err, modelconfigapi.ErrModelConnectionInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):
 		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 	default:
-		h.WriteError(c, apperr.New(http.StatusInternalServerError, apperr.ModelConnectionFailed, "model connection operation failed", nil))
+		h.WriteError(c, apperr.New(http.StatusInternalServerError, agentcodes.ModelConnectionFailed, "model connection operation failed", nil))
 	}
 }

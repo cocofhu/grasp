@@ -7,8 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
@@ -24,16 +23,16 @@ type ExitInfo struct {
 }
 
 // Describe renders the exit for turn errors and the timeline, in language l.
-func (e *ExitInfo) Describe(l lang.Tag) string {
+func (e *ExitInfo) Describe(l i18n.Tag) string {
 	switch {
 	case e.OOMKilled && e.MemoryMB > 0:
-		return prompts.Text(l, sandboxmsg.TurnExitOomLimit, prompts.Args{"MB": e.MemoryMB})
+		return i18n.Text(l, sandboxmsg.TurnExitOomLimit, i18n.Args{"MB": e.MemoryMB})
 	case e.OOMKilled:
-		return prompts.Text(l, sandboxmsg.TurnExitOom, nil)
+		return i18n.Text(l, sandboxmsg.TurnExitOom, nil)
 	case e.Reason == "Evicted":
-		return strings.TrimSpace(prompts.Text(l, sandboxmsg.TurnExitEvicted, prompts.Args{"Message": e.Message}))
+		return strings.TrimSpace(i18n.Text(l, sandboxmsg.TurnExitEvicted, i18n.Args{"Message": e.Message}))
 	}
-	return prompts.Text(l, sandboxmsg.TurnExitCode, prompts.Args{"Reason": e.Reason, "Code": e.ExitCode})
+	return i18n.Text(l, sandboxmsg.TurnExitCode, i18n.Args{"Reason": e.Reason, "Code": e.ExitCode})
 }
 
 // LastExit asks the gateway why sandbox id's container last exited; nil when
@@ -54,11 +53,11 @@ type ExitError struct {
 	Exit *ExitInfo
 }
 
-func (e *ExitError) Error() string { return e.Text(lang.Default) }
+func (e *ExitError) Error() string { return e.Text(i18n.Default) }
 
 // Text renders the exit and its cause in language l.
-func (e *ExitError) Text(l lang.Tag) string {
-	return e.Exit.Describe(l) + ": " + prompts.Message(l, e.Err)
+func (e *ExitError) Text(l i18n.Tag) string {
+	return e.Exit.Describe(l) + ": " + i18n.Message(l, e.Err)
 }
 func (e *ExitError) Unwrap() error { return e.Err }
 

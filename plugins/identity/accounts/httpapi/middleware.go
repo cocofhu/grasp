@@ -9,8 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 const fetchDestDocument = "document"
@@ -111,7 +112,7 @@ func rejectCrossOrigin(c *gin.Context) bool {
 	if sessionOriginAllowed(c) {
 		return false
 	}
-	writeAuthError(c, apperr.New(http.StatusForbidden, apperr.CrossOriginSessionRequest, "cross_origin_session_request", nil))
+	writeAuthError(c, apperr.New(http.StatusForbidden, identitycodes.CrossOriginSessionRequest, "cross_origin_session_request", nil))
 	c.Abort()
 	return true
 }

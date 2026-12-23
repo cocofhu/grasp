@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
@@ -21,7 +21,7 @@ func TestStartSSHGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close(db)
-	keys := identity.NewSSHKeys(db, config.GetConfig)
+	keys := identity.NewSSHKeys(db, config.NewBootstrap(t.Context(), config.GetConfig()).Identity)
 	sbx := &resident.Service{}
 
 	srv, info, err := startSSHGateway(config.SSHGatewayConfig{}, keys, sbx)

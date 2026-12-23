@@ -8,9 +8,7 @@ tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [plugins/agent-loop/preview]
-public: [browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
+public: [api/errcodes, browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
 shared:
-  - internal/config
-  - internal/config/source
-  - internal/shutdown
+  - kernel/config
   - kernel/lifecycle

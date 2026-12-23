@@ -8,7 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 )
 
@@ -33,7 +34,7 @@ func (h *handlers) parseGlobalTokenStatsQuery(c *gin.Context) (reporting.GlobalT
 	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
 		mins, err := strconv.Atoi(raw)
 		if err != nil {
-			h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
+			h.WriteError(c, apperr.New(http.StatusBadRequest, conversationcodes.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
 			return q, false
 		}
 		q.UTCOffsetMinutes = &mins
@@ -48,7 +49,7 @@ func (h *handlers) writeTokenStatsError(c *gin.Context, err error) {
 		errors.Is(err, reporting.ErrInvalidTokenStatsRange):
 		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, reporting.ErrTokenStatsTimeout):
-		h.WriteCodedError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.TokenStatsTimeout, err.Error(), nil), gin.H{"retryable": true})
+		h.WriteCodedError(c, apperr.Wrap(err, http.StatusServiceUnavailable, conversationcodes.TokenStatsTimeout, err.Error(), nil), gin.H{"retryable": true})
 	default:
 		h.WriteError(c, err)
 	}

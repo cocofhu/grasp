@@ -9,8 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -212,7 +211,7 @@ func TestSessionPanickingTurnPublishesErrorAndKeepsPumping(t *testing.T) {
 	h.waitIdle(t)
 
 	failed := h.last(EventError)
-	if failed == nil || failed["item"].(map[string]any)["id"] != "a" || failed["message"] != prompts.Message(lang.EN, errTurnPanicked) {
+	if failed == nil || failed["item"].(map[string]any)["id"] != "a" || failed["message"] != i18n.Message(i18n.EN, errTurnPanicked) {
 		t.Fatalf("error frame=%v", failed)
 	}
 	if done := h.last(EventTurnDone); done == nil || done["item"].(map[string]any)["id"] != "b" {
@@ -239,7 +238,7 @@ func TestSessionPanickingBeforeTurnSkipsExecute(t *testing.T) {
 	}
 	h.waitIdle(t)
 
-	if failed := h.last(EventError); failed == nil || failed["message"] != prompts.Message(lang.EN, errTurnPanicked) {
+	if failed := h.last(EventError); failed == nil || failed["message"] != i18n.Message(i18n.EN, errTurnPanicked) {
 		t.Fatalf("error frame=%v", failed)
 	}
 	if len(h.ran) != 0 {

@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 )
 
 func TestNormalizeKindString(t *testing.T) {
@@ -117,10 +117,10 @@ func TestExtractContentText(t *testing.T) {
 }
 
 func TestTruncateTextEvents(t *testing.T) {
-	if textutil.TruncateBytes("abc", 5, "…(truncated)") != "abc" {
+	if redact.TruncateBytes("abc", 5, "…(truncated)") != "abc" {
 		t.Error("short unchanged")
 	}
-	if got := textutil.TruncateBytes("abcdef", 3, "…(truncated)"); got != "abc…(truncated)" {
+	if got := redact.TruncateBytes("abcdef", 3, "…(truncated)"); got != "abc…(truncated)" {
 		t.Errorf("TruncateBytes = %q", got)
 	}
 }

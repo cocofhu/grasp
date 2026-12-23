@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cocofhu/grasp/internal/config"
 )
 
 func TestLiveStartWithPasswordsAndInject(t *testing.T) {
@@ -33,9 +31,6 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 		advertise = liveReachableAdvertise(t, ln.Addr().(*net.TCPAddr).Port)
 	}
 	t.Log("advertise", advertise)
-	prev := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(prev) })
-	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: advertise}})
 
 	home := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(home, "rules"), 0755)
@@ -45,7 +40,7 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
 		WorkspaceDir: "/root/workspace", InstallHelpers: true,
-		InjectStore: store, InjectAdvertise: advertise,
+		InjectStore: store, InjectAdvertise: func() string { return advertise },
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()

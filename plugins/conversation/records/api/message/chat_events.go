@@ -3,8 +3,7 @@ package message
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
@@ -59,7 +58,7 @@ type AcpPart struct {
 
 // SteerText is how a steer reads in the record: its text, then what it
 // attached in language l, so input that is only attachments still shows.
-func SteerText(l lang.Tag, text string, fileNames []string, images int) string {
+func SteerText(l i18n.Tag, text string, fileNames []string, images int) string {
 	var attached []string
 	for _, name := range fileNames {
 		if name = strings.TrimSpace(name); name != "" {
@@ -67,13 +66,13 @@ func SteerText(l lang.Tag, text string, fileNames []string, images int) string {
 		}
 	}
 	if images > 0 {
-		attached = append(attached, prompts.Text(l, conversationmsg.AnnotationImages, prompts.Args{"Count": images}))
+		attached = append(attached, i18n.Text(l, conversationmsg.AnnotationImages, i18n.Args{"Count": images}))
 	}
 	text = strings.TrimSpace(text)
 	if len(attached) == 0 {
 		return text
 	}
-	line := prompts.Text(l, conversationmsg.AnnotationAttachments, prompts.Args{"List": strings.Join(attached, prompts.Text(l, conversationmsg.CommonListSeparator, nil))})
+	line := i18n.Text(l, conversationmsg.AnnotationAttachments, i18n.Args{"List": strings.Join(attached, i18n.Text(l, conversationmsg.CommonListSeparator, nil))})
 	if text == "" {
 		return line
 	}

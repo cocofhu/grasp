@@ -5,7 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 )
 
 // IsGitAuthorizationEnvKey identifies global Git authentication, which is
@@ -34,6 +35,6 @@ func RejectSecretEnvKeys(env map[string]string) error {
 		return nil
 	}
 	sort.Strings(hits)
-	return apperr.New(http.StatusBadRequest, apperr.SecretEnvKey, "configure secrets as installation credentials; environment variables cannot hold "+strings.Join(hits, ", "),
+	return apperr.New(http.StatusBadRequest, agentcodes.SecretEnvKey, "configure secrets as installation credentials; environment variables cannot hold "+strings.Join(hits, ", "),
 		map[string]any{"keys": hits})
 }

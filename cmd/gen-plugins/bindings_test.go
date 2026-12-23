@@ -154,7 +154,7 @@ func TestServiceContracts(t *testing.T) {
 
 func TestFeatureConsumesAllEarlierPhases(t *testing.T) {
 	root := featureFixture(t)
-	fixture(t, root, "internal/config/io.go", "package config\ntype Bootstrap struct{ Debug bool }")
+	fixture(t, root, "cmd/grasp/config/io.go", "package config\ntype Bootstrap struct{ Debug bool }")
 	service := buildmanifest.Plugin{Name: "storage", Server: true, Service: true}
 	server := buildmanifest.Plugin{Name: "backend", Server: true}
 	feature := selectedFeature("consumer")
@@ -232,5 +232,45 @@ func TestRegistrationFieldCollision(t *testing.T) {
 	_, err := planFeatures(root, []buildmanifest.Plugin{first, second})
 	if err == nil || !strings.Contains(err.Error(), "same field Client2") {
 		t.Fatalf("ambiguous generated selector: %v", err)
+	}
+}
+
+func TestBootstrapFieldsArePrivate(t *testing.T) {
+	root := featureFixture(t)
+	fixture(t, root, "cmd/grasp/config/io.go", "package config\ntype Bootstrap struct { Database *string `plugin:\"storage\"`; Name *string `plugin:\"client\"`; Port int `cap:\"listen\" plugin:\"client\"` }")
+	storage := buildmanifest.Plugin{Name: "storage", Server: true, Service: true}
+	client := buildmanifest.Plugin{Name: "client", Server: true}
+	featureSource(t, root, "storage", "DB *string", "")
+	featureSource(t, root, "client", "Name *string; Port int `cap:\"listen\"`", "")
+	featureSource(t, root, "extra", "DB *string `optional:\"true\"`", "")
+	plugins := []buildmanifest.Plugin{storage, client, selectedFeature("extra")}
+	plan, err := planFeatures(root, plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.services["storage"].inputs[0].expr != "boot.Database" || plan.runtime["client"].inputs[0].expr != "boot.Name" || plan.selected["extra"].inputs[0].expr != "nil" {
+		t.Fatal("bootstrap settings leaked between plugins")
+	}
+	for _, field := range []string{"Database *string", "Port int `cap:\"listen\"`"} {
+		featureSource(t, root, "extra", field, "")
+		if _, err := planFeatures(root, plugins); err == nil || !strings.Contains(err.Error(), "missing provider") {
+			t.Fatalf("accepted private field %s: %v", field, err)
+		}
+	}
+}
+
+func TestPluginCannotImportHostConfiguration(t *testing.T) {
+	for _, relay := range []bool{false, true} {
+		root := featureFixture(t)
+		featureSource(t, root, "reader", "", "")
+		path := modulePath + "cmd/grasp/config"
+		if relay {
+			fixture(t, root, "plugins/reader/helper/config.go", "package helper\nimport _ \""+path+"\"\n")
+			path = modulePath + "plugins/reader/helper"
+		}
+		fixture(t, root, "plugins/reader/config.go", "package example\nimport _ \""+path+"\"\n")
+		if _, err := planFeatures(root, []buildmanifest.Plugin{selectedFeature("reader")}); err == nil || !strings.Contains(err.Error(), "cannot import cmd/grasp/config") {
+			t.Fatalf("accepted a host configuration import (relay=%t): %v", relay, err)
+		}
 	}
 }

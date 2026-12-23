@@ -3,14 +3,14 @@ package handlers
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 )
 
 // requestLanguage is the reader's language for text the server generates for
 // a request, such as a suggested name.
-func requestLanguage(c *gin.Context) lang.Tag {
+func requestLanguage(c *gin.Context) i18n.Tag {
 	if c.Request == nil {
-		return lang.Default
+		return i18n.Default
 	}
-	return lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))
+	return i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))
 }

@@ -3,8 +3,7 @@ package previewtypes
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
@@ -54,16 +53,16 @@ type AttachedListenerError struct {
 	Cwd, Cmd string
 }
 
-func (e *AttachedListenerError) Error() string { return e.Text(lang.Default) }
+func (e *AttachedListenerError) Error() string { return e.Text(i18n.Default) }
 
 // Text renders the error in language l.
-func (e *AttachedListenerError) Text(l lang.Tag) string {
+func (e *AttachedListenerError) Text(l i18n.Tag) string {
 	cwd, cmd := e.Cwd, e.Cmd
 	if cwd == "" {
-		cwd = prompts.Text(l, mcpmsg.McpWorkdirPlaceholder, nil)
+		cwd = i18n.Text(l, mcpmsg.McpWorkdirPlaceholder, nil)
 	}
 	if cmd == "" {
-		cmd = prompts.Text(l, mcpmsg.McpCommandPlaceholder, nil)
+		cmd = i18n.Text(l, mcpmsg.McpCommandPlaceholder, nil)
 	}
-	return prompts.Text(l, mcpmsg.McpPreviewAttached, prompts.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
+	return i18n.Text(l, mcpmsg.McpPreviewAttached, i18n.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
 }

@@ -39,6 +39,7 @@
   },
   "packages": {
     "messages": "platform",
-    "download": "platform"
+    "download": "platform",
+    "api/errcodes": "platform"
   }
 }

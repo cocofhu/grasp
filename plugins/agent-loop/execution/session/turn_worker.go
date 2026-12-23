@@ -10,13 +10,13 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -86,15 +86,15 @@ func (c *conversationChat) retrySandboxWake(ctx context.Context, err error, fail
 }
 
 func conversationSandboxSessionError(row *conversationapi.Session) error {
-	l := lang.EN
+	l := i18n.EN
 	switch row.Status {
 	case sessionstate.Closed, sessionstate.Closing:
-		return errors.New(prompts.Text(l, agentloopmsg.ConversationClosed, nil))
+		return errors.New(i18n.Text(l, agentloopmsg.ConversationClosed, nil))
 	case sessionstate.Error:
 		if row.Error != "" {
 			return errors.New(row.Error)
 		}
-		return errors.New(prompts.Text(l, agentloopmsg.ConversationSandboxStartFailed, nil))
+		return errors.New(i18n.Text(l, agentloopmsg.ConversationSandboxStartFailed, nil))
 	case sessionstate.Starting, sessionstate.Running:
 	}
 	return nil
@@ -161,7 +161,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 		},
 		PreparationFailed: func(ctx context.Context, user conversationops.SavedTurn, started time.Time, err error) {
 			_ = c.retryTurnStore(ctx, q, func() error {
-				return c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, prompts.StoredFailureText, q.Claim)
+				return c.svc.RecordPreparationFailure(ctx, c.id, user.ID, user.ContextID, started, err, agentloopmsg.StoredFailureText, q.Claim)
 			})
 		},
 		Prepare: c.prepareTurn,
@@ -266,7 +266,7 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 			failed := c.svc.FailTurnStorage(c.id, q.ID, q.Claim)
 			if failed == nil {
 				log.Error().Err(err).Str("session", c.id).Str("turn", q.ID).Msg("recorded turn storage failure")
-				return prompts.NewError(conversationmsg.StatusTurnFailed, nil)
+				return i18n.NewError(conversationmsg.StatusTurnFailed, nil)
 			}
 			if retiredWorker(failed) {
 				return failed
@@ -286,7 +286,7 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 }
 
 func retiredWorker(err error) bool {
-	if problem, ok := errors.AsType[*apperr.Error](err); ok && problem.Code == apperr.SessionNotFound {
+	if problem, ok := errors.AsType[*apperr.Error](err); ok && problem.Code == conversationcodes.SessionNotFound {
 		return true
 	}
 	return errors.Is(err, turnqueue.ErrQueueReplaced) || errors.Is(err, gorm.ErrRecordNotFound)
@@ -404,7 +404,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
 	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
 		out.Status = messageapi.ConversationMessageStatusStopped
-		out.ErrorText = prompts.Text(lang.EN, agentloopmsg.StatusTurnStopped, nil)
+		out.ErrorText = i18n.Text(i18n.EN, agentloopmsg.StatusTurnStopped, nil)
 	}
 	if err = c.saveResult(ctx, q, q.ResumeStartedAt, prep, in, out); err != nil {
 		return ctx.Err() != nil, err
@@ -513,6 +513,6 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			c.mu.Unlock()
 			return text, frames
 		},
-		FailureText: func(err error) string { return prompts.StoredFailureText(lang.EN, err) },
+		FailureText: func(err error) string { return agentloopmsg.StoredFailureText(i18n.EN, err) },
 	})
 }

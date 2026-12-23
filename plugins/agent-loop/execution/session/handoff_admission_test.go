@@ -9,9 +9,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -28,7 +29,7 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	}
 	args := map[string]any{"requestId": "handoff-save", "prompt": "review", "agentName": source.AgentName}
 	_, err := s.WorkspaceTools().Execute(ctx, source.ID, source.ToolToken, "agent_handoff", args)
-	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != apperr.SessionBusy {
+	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != conversationcodes.SessionBusy {
 		t.Fatalf("expected retryable admission conflict: %v", err)
 	}
 	assertSettledHandoffRows(t, s.db, 0, 0)

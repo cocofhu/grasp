@@ -4,21 +4,21 @@ package messages
 import (
 	"embed"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 )
 
 //go:embed locales
 var files embed.FS
 
-var catalog = prompts.MustLoad(files)
+var catalog = i18n.MustLoad(files)
 
 var (
 	ToolSpecAgentHandoff               = catalog.Key("tool_spec.agent_handoff")
-	CommandAttachments                 = catalog.Key("command.attachments").WithCode(apperr.CommandHasAttachments)
+	CommandAttachments                 = catalog.Key("command.attachments").WithCode(string(agentloopcodes.CommandHasAttachments))
 	CommandSkill                       = catalog.Key("command.skill")
-	CommandSkillRequired               = catalog.Key("command.skill_required").WithCode(apperr.SkillRequired)
-	CommandSkillUnknown                = catalog.Key("command.skill_unknown").WithCode(apperr.SkillNotFound)
+	CommandSkillRequired               = catalog.Key("command.skill_required").WithCode(string(agentloopcodes.SkillRequired))
+	CommandSkillUnknown                = catalog.Key("command.skill_unknown").WithCode(string(agentloopcodes.SkillNotFound))
 	HistoryExcerpt                     = catalog.Key("history.excerpt")
 	HistoryLedgerHeader                = catalog.Key("history.ledger_header")
 	HistoryLedgerItem                  = catalog.Key("history.ledger_item")

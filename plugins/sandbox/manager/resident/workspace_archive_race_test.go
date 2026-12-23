@@ -13,8 +13,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -337,7 +338,7 @@ func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {
 	f.sbx.SetBackupStore(small)
 	err = f.sbx.Stop(t.Context(), id)
 	var coded *apperr.Error
-	if !errors.Is(err, objectstore.ErrTooLarge) || !errors.As(err, &coded) || coded.Code != apperr.SandboxBackupTooLarge {
+	if !errors.Is(err, objectstore.ErrTooLarge) || !errors.As(err, &coded) || coded.Code != sandboxcodes.SandboxBackupTooLarge {
 		t.Fatalf("unexpected stop error: %v", err)
 	}
 	if f.recovery(t).Status != sandboxstate.SandboxStatusRunning {

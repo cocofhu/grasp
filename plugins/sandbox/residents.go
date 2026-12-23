@@ -18,8 +18,8 @@ func (in Inputs) newManager(client *gateway.GatewayClient, installationID string
 		WorkspaceDir:      "/root/workspace",
 		InstallHelpers:    true,
 		InjectStore:       bundles,
-		InjectAdvertise:   cfg.Server.MCPAdvertise,
-		CreateTimeout:     cfg.SandboxCreateTimeout(),
+		InjectAdvertise:   cfg.MCPAdvertise,
+		CreateTimeout:     cfg.Sandbox.SandboxCreateTimeout(),
 		Blobs:             in.Blobs,
 		Runtime:           bundle,
 		SSHKeyFile:        key,
@@ -33,7 +33,7 @@ func (in Inputs) newResidents(manager *gateway.Manager) *resident.Service {
 		Int("runners", len(cfg.Sandbox.Runners)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.Sandbox.SandboxMemoryTrim()
 	return resident.New(in.DB, manager, in.Catalog, in.MCP, resident.Options{
-		MCPEndpoint:          cfg.Server.MCPAdvertise,
+		MCPEndpoint:          cfg.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
 		IdleTTL:              time.Duration(in.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},

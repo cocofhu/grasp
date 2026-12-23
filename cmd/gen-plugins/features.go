@@ -16,6 +16,7 @@ import (
 
 const (
 	modulePath        = "github.com/cocofhu/grasp/"
+	hostConfigPath    = "cmd/grasp/config"
 	enabledTag        = "true"
 	pluginTestPackage = "plugintest"
 )
@@ -23,7 +24,7 @@ const (
 // One Load gives all contracts the same Go type identity, including aliases.
 // Neither generated composition root is needed to bootstrap this pass.
 func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*packages.Package, error) {
-	paths := []string{"internal/config", "kernel/registry"}
+	paths := []string{hostConfigPath, "kernel/registry"}
 	for _, p := range plugins {
 		if !p.Server {
 			continue
@@ -45,9 +46,15 @@ func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*pac
 		return nil, err
 	}
 	loaded := make(map[string]*packages.Package)
+	visited := make(map[*types.Package]bool)
 	for _, pkg := range pkgs {
 		if len(pkg.Errors) > 0 {
 			return nil, fmt.Errorf("%s: %s", pkg.PkgPath, pkg.Errors[0])
+		}
+		if strings.HasPrefix(pkg.PkgPath, modulePath+"plugins/") {
+			if err := checkConfigImports(pkg.Types, visited); err != nil {
+				return nil, err
+			}
 		}
 		loaded[strings.TrimPrefix(pkg.PkgPath, modulePath)] = pkg
 	}
@@ -59,10 +66,30 @@ func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*pac
 	return loaded, nil
 }
 
+// An imported host package could expose the full snapshot outside the
+// plugin's bootstrap scope, even through a helper or a blank import.
+func checkConfigImports(pkg *types.Package, visited map[*types.Package]bool) error {
+	if visited[pkg] {
+		return nil
+	}
+	visited[pkg] = true
+	for _, dep := range pkg.Imports() {
+		if dep.Path() == modulePath+hostConfigPath {
+			return fmt.Errorf("%s cannot import %s (declare plugin settings in Inputs)", pkg.Path(), hostConfigPath)
+		}
+		if strings.HasPrefix(dep.Path(), modulePath) {
+			if err := checkConfigImports(dep, visited); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 type field struct {
-	name, path, capability string
-	typ                    types.Type
-	optional, parts        bool
+	name, path, capability, recipient string
+	typ                               types.Type
+	optional, parts                   bool
 	// Bound expressions refer to a prior result or an explicitly optional nil.
 	expr string
 }
@@ -107,6 +134,10 @@ func readFields(pkg *packages.Package, name string) ([]field, error) {
 		if named && (strings.TrimSpace(capName) == "" || strings.TrimSpace(capName) != capName) {
 			return nil, fmt.Errorf("%s: invalid capability name", path)
 		}
+		recipient, scoped := tag.Lookup("plugin")
+		if scoped && (name != "Bootstrap" || recipient == "" || strings.TrimSpace(recipient) != recipient) {
+			return nil, fmt.Errorf("%s: invalid bootstrap recipient", path)
+		}
 		optional, opt := tag.Lookup("optional")
 		parts, group := tag.Lookup("parts")
 		if opt && (name != "Inputs" || optional != enabledTag || !optionalType(f.Type())) {
@@ -115,7 +146,7 @@ func readFields(pkg *packages.Package, name string) ([]field, error) {
 		if group && (name != "Inputs" || parts != enabledTag || opt || named) {
 			return nil, fmt.Errorf("%s: invalid parts field", path)
 		}
-		result = append(result, field{name: f.Name(), path: path, typ: f.Type(), capability: capName, optional: opt, parts: group})
+		result = append(result, field{name: f.Name(), path: path, typ: f.Type(), capability: capName, recipient: recipient, optional: opt, parts: group})
 	}
 	return result, nil
 }
@@ -207,7 +238,7 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 	if env == nil {
 		return nil, fmt.Errorf("kernel/registry: missing Env")
 	}
-	plan.bootstrap, err = readFields(pkgs["internal/config"], "Bootstrap")
+	plan.bootstrap, err = readFields(pkgs[hostConfigPath], "Bootstrap")
 	if err != nil {
 		return nil, err
 	}

@@ -5,7 +5,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	pluginAgentLoop "github.com/cocofhu/grasp/plugins/agent-loop"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
@@ -37,7 +37,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 	err := host.Assemble(func() error {
 		var err error
 		result.PreviewExpose, err = registry.Register(host, "preview-expose", pluginPreviewExpose.Inputs{
-			Config: boot.Config,
+			Config: boot.Preview,
 		}, pluginPreviewExpose.Register)
 		if err != nil {
 			return err
@@ -56,7 +56,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("mcp.Outputs.Host is nil")
 		}
 		result.Sandbox, err = registry.Register(host, "sandbox", pluginSandbox.Inputs{
-			Config:      boot.Config,
+			Config:      boot.Sandbox,
 			DB:          out.Storage.DB,
 			Blobs:       out.Storage.Blobs,
 			Backups:     out.Storage.Backups,
@@ -87,7 +87,8 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("sandbox.Outputs.Reconcile is nil")
 		}
 		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
-			Config:          boot.Config,
+			CodexLogin:      boot.CodexLogin,
+			Browser:         boot.Browser,
 			DB:              out.Storage.DB,
 			MCP:             result.Mcp.Host,
 			Blobs:           out.Storage.Blobs,
@@ -149,7 +150,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Repositories:        out.Projects.Repositories,
 			Blobs:               out.Storage.Blobs,
 			Bundles:             result.Sandbox.Bundles,
-			CurrentConfig:       boot.CurrentConfig,
+			TrustedProxies:      boot.TrustedProxies,
 			PreviewExpose:       result.PreviewExpose.Selector,
 		}, pluginHttp.Register)
 		if err != nil {
@@ -174,7 +175,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return err
 		}
 		result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
-			Config:            boot.Config,
+			FrameAncestors:    boot.FrameAncestors,
 			SetFrameAncestors: result.Http.SetFrameAncestors,
 		}, pluginWeb.Register)
 		if err != nil {

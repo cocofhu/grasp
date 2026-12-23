@@ -17,7 +17,7 @@ func TestCollectChineseCommentsIncludesTestsAndExcludesProductFixtures(t *testin
 		"server/source.go":                     code,
 		"server/source_test.go":                "package sample\n// \u4e2d\n",
 		"server/testdata/source.go":            code,
-		"server/internal/prompts/source.go":    code,
+		"server/fixtures/prompts/source.go":    code,
 		"server/internal/locales/source.go":    code,
 		"server/internal/vendor/source.go":     code,
 		"server/.hidden/source.go":             code,

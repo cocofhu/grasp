@@ -16,7 +16,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -466,10 +466,10 @@ func TestParseHelpers(t *testing.T) {
 	if m := parseErrorMessage(json.RawMessage(`{"message":"boom"}`)); m != "boom" {
 		t.Errorf("parseErrorMessage = %q", m)
 	}
-	if textutil.TruncateBytes("abcdef", 3, "...") != "abc..." {
-		t.Errorf("truncate = %q", textutil.TruncateBytes("abcdef", 3, "..."))
+	if redact.TruncateBytes("abcdef", 3, "...") != "abc..." {
+		t.Errorf("truncate = %q", redact.TruncateBytes("abcdef", 3, "..."))
 	}
-	if textutil.TruncateBytes("ab", 3, "...") != "ab" {
+	if redact.TruncateBytes("ab", 3, "...") != "ab" {
 		t.Error("truncate should not modify short strings")
 	}
 }

@@ -1938,67 +1938,9 @@
         "remoteDefault": "Remote default branch"
       },
       "reference": {
-        "pickerLabel": "Reference a session, GitHub item, or artifact",
-        "typeLabel": "Reference type",
-        "chatTab": "Chats",
-        "shownCount": "{n} shown",
-        "resultCount": "{n} result | {n} results",
-        "includeClosed": "Include closed",
-        "includeClosedGitHub": "Include closed GitHub items",
-        "tabs": {
-          "all": "All",
-          "conversation": "Sessions",
-          "issue": "Issues",
-          "pr": "PRs",
-          "discussion": "Discussion",
-          "artifact": "Artifacts"
-        },
-        "stateLabel": "GitHub state filter",
-        "state": {
-          "open": "Open",
-          "closed": "Closed",
-          "merged": "Merged",
-          "all": "All"
-        },
-        "more": "More {kind}",
-        "loadMore": "Load more",
-        "loading": "Loading…",
-        "countLoading": "Loading count",
-        "countUnavailable": "Count unavailable",
-        "noMatch": "No matches",
-        "full": "Up to {n} references per message",
-        "githubSubtitle": "{repo} · {state} · {n} comments",
-        "artifactRevision": "Version {n}",
-        "sessionStatus": {
-          "running": "Running",
-          "starting": "Starting",
-          "closed": "Closed",
-          "error": "Error"
-        },
-        "remove": "Remove reference {label}",
-        "deleted": "The referenced session was deleted",
-        "artifactDeleted": "The referenced artifact was deleted",
-        "denied": "No access: {reason}",
-        "deniedReasons": {
-          "not_found": "GitHub 404: the repository is not visible or the number does not exist",
-          "unauthorized": "The GitHub credential is invalid or expired",
-          "forbidden": "GitHub denied access: the credential cannot read this repository"
-        },
-        "unchecked": "Access could not be checked at send time; the agent will read it itself",
-        "pinned": "{n} messages as of sending",
         "menu": {
           "pick": "Pick an element",
-          "upload": "Upload file",
-          "session": "Reference a session",
-          "github": "Reference an issue / PR",
-          "discussion": "Reference a discussion",
-          "artifact": "Reference an artifact"
-        },
-        "hint": {
-          "no_repo": "No GitHub repository is selected. Type owner/repo#number or paste an issue/PR link.",
-          "query_too_short": "Type at least 2 characters to search GitHub, or type #number or paste a link.",
-          "discussion_credential": "Searching GitHub Discussions needs a repository credential. You can also paste a Discussion link.",
-          "discussion_no_repo": "No GitHub repository is selected. You can paste a Discussion link."
+          "upload": "Upload file"
         }
       },
       "wake": {
@@ -2227,42 +2169,6 @@
       "howTo": "In a Conversation, click the info icon at the top to copy the SSH command or open the sandbox in VS Code / Cursor.",
       "saved": "Key added",
       "deleted": "Key deleted"
-    },
-    "workspaceChanges": {
-      "changes": "Workspace changes",
-      "turn": "Turn changes",
-      "sessionTitle": "Session changes",
-      "files": "Files",
-      "fileCount": "{n} files",
-      "archivedAt": "Archived {time}",
-      "workspace": "Workspace",
-      "chooseWorkspace": "Select…",
-      "workspaceNumber": "Workspace {n}",
-      "openDiff": "View diff",
-      "detached": "Detached worktree",
-      "views": "File views",
-      "base": "Base",
-      "diff": "Diff",
-      "preview": "Preview",
-      "source": "Source",
-      "empty": "No changes yet",
-      "pending": "Preparing workspace changes",
-      "unavailable": "No change snapshot available",
-      "partial": "Some repository snapshots are unavailable",
-      "loadError": "Changes could not be loaded.",
-      "fileError": "The file could not be loaded.",
-      "interrupted": "Interrupted",
-      "beforeDeletion": "Before deletion",
-      "listLimited": "Only part of this file list is shown.",
-      "linesLimited": "Showing the first {n} lines of this diff.",
-      "binary": "Binary file changed.",
-      "metadataOnly": "The file path or attributes changed.",
-      "previewUnavailable": "Preview data is unavailable for this file.",
-      "added": "Added",
-      "modified": "Modified",
-      "deleted": "Deleted",
-      "renamed": "Renamed",
-      "copied": "Copied"
     },
     "selectionChat": {
       "crossField": "Select text within one field",

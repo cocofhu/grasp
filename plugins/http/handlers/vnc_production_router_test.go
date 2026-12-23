@@ -12,7 +12,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/config"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -229,7 +228,7 @@ func TestProductionPerPortPreviewVNCRouteRemoved(t *testing.T) {
 func TestProductionVNCAuthNilDoesNotRequireSession(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Auth = nil
-	r := router.New(hn.h, config.GetConfig)
+	r := router.New(hn.h, nil)
 	for _, path := range []string{"/sandbox-vnc/1/ws"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, wsUpgradeRequest(path))

@@ -13,8 +13,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -153,7 +152,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 		}
 	}
 	want := []string{
-		"user:first:stopped", "assistant:stopped:" + prompts.Text(lang.EN, conversationmsg.StatusRestartStopped, nil),
+		"user:first:stopped", "assistant:stopped:" + i18n.Text(i18n.EN, conversationmsg.StatusRestartStopped, nil),
 		"user:second:", "assistant:ok:", "user:third:", "assistant:ok:",
 	}
 	if strings.Join(order, "|") != strings.Join(want, "|") {
@@ -267,7 +266,7 @@ func TestConversationStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range messages {
-		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == prompts.Text(lang.EN, conversationmsg.StatusRestartStopped, nil) {
+		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == i18n.Text(i18n.EN, conversationmsg.StatusRestartStopped, nil) {
 			t.Fatal("startup restore interrupted a turn accepted by the new process")
 		}
 	}

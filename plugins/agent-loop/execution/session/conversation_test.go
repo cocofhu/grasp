@@ -14,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
@@ -119,7 +119,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	fg.ACPPort = acpPort
 	if makeManager == nil {
 		makeManager = func(fg *sandboxtest.FakeGateway) *gateway.Manager {
-			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: "http://mcp.local"})
+			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://mcp.local" }})
 		}
 	}
 	mgr := makeManager(fg)
@@ -135,7 +135,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	host := mcp.NewHost(nil)
 	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
-		MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: maxConversation,
+		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: maxConversation,
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			return fixture.resolve(backend, binding)

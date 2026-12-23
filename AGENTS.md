@@ -42,10 +42,10 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 | Path | Role |
 |------|------|
 | `cmd/` | Service composition in `cmd/grasp`, generators, and diagnostics |
-| `kernel/` | Plugin registry, lifecycle, and scope |
+| `kernel/` | Standard-library plugin registry, lifecycle, scope, settings helpers, error contract and internationalization |
 | `profiles/` | Build selections for full, development, headless, and minimal products |
 | `plugins/<name>/` | Plugin entry point, manifest, architecture, README, server implementation, and optional Web contributions |
-| `internal/` | Process configuration and logging, transport and localization support, generated schema assembly, guards, and test helpers |
+| `internal/` | Build manifests, guards and test helpers. The server dependency graph must exclude the root `internal/` tree |
 | `server/` | Deployment resources, OpenAPI, and restart E2E |
 | `web/` | Vue 3 application and dependencies for `plugins/*/web/` |
 | `sandbox-gateway/gateway/` | Gateway control plane |
@@ -363,13 +363,13 @@ readiness. Measure layout after the assertion succeeds.
    and with `cmd/gen-plugins/testdata/without-page-harness.yaml` selected.
 6. **Queue recovery** — Rebuild chat state from the session's pending turns,
    receipts and messages. A client retry carries the original request ID.
-7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
+7. **Chinese text in server code** — Shell copy belongs in `web/src/locales` and plugin translations in `plugins/<name>/locales`. An API
    error carries an `apperr` code the browser translates, or is a catalog error
-   (`prompts.NewError`) the server renders in the request's `Accept-Language`.
-   Built-in Agent instructions and MCP descriptions use `lang.EN` regardless
+   (`i18n.NewError`) the server renders in the request's `Accept-Language`.
+   Built-in Agent instructions and MCP descriptions use `i18n.EN` regardless
    of the browser locale. Preserve user-supplied text. After changing Chinese in
    `plugins/<name>/messages/locales/zh-CN`, update the matching `en` catalog
-   and run `go test ./internal/prompts -update` from the repository root.
+   and run `go test ./kernel/i18n -update` from the repository root.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.
 8. **Enum literals in server code** — A fixed set of string values is a named
@@ -390,16 +390,17 @@ readiness. Measure layout after the assertion succeeds.
    An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
    A type with a single value that never types a field is a plain constant, not an enum.
 9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
-   typed `apperr.Code` declared in `plugins/<name>/errors.yaml`, written by
+   typed `apperr.Code` from `plugins/<name>/errors.yaml` or `kernel/errors/errors.yaml`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
-   code means one thing and keeps one HTTP status. Its text lives only in
-   `web/src/locales/*/errors.json`; views render `codedErrorMessage(e)` and must
+   code means one thing and keeps one HTTP status. Declare `kind` and supply both languages in
+   the owner’s `locales/{en,zh-CN}.json`; views render `codedErrorMessage(e)` and must
    not keep their own code lists. Never build `gin.H{"error": ...}` /
-   `{"code": ...}` responses or put a code in `errors.New`; `apperr` tests and
+   `{"code": ...}` responses or put a code in `errors.New`; generator tests and
    `enumguard` reject them. Run `go run ./cmd/gen-errcodes` to regenerate
-   `internal/apperr/codes.go` and `web/src/data/errorCodes.generated.json`,
-   then add both `errors.json` entries. Errors the server renders into stored
-   records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
+   `kernel/errors/codes_gen.go`, each owning plugin’s `api/errcodes` package,
+   registration imports and the two Web error manifests. Preserve the wire
+   `code`, namespaced `id` and `kind`. Errors the server renders into stored
+   records use `i18n.NewError` instead (see `docs/dev/agent-i18n.md`).
 10. **Module boundaries in server code** — The root and plugin `architecture.json` files
     assign each package to a module, give each module a layer
     (platform < domain < app < entry < root) and list the modules it may use.

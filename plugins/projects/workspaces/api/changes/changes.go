@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 )
 
 // Scope describes the owner and repositories of a captured workspace.
@@ -45,7 +46,7 @@ type Capture interface {
 }
 
 // ErrUnavailable describes a workspace that cannot currently be refreshed.
-var ErrUnavailable = apperr.New(http.StatusConflict, apperr.WorkspaceUnavailable, "workspace is unavailable", nil)
+var ErrUnavailable = apperr.New(http.StatusConflict, projectscodes.WorkspaceUnavailable, "workspace is unavailable", nil)
 
 // ViewStatus describes the current state of the comparison view.
 //

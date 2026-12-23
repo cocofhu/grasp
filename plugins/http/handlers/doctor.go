@@ -12,9 +12,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
@@ -37,7 +40,7 @@ func (h *Handlers) DoctorArtifactSession(c *gin.Context) {
 		return
 	}
 	if h.MCP == nil || h.Arts == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, httpcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
 		return
 	}
 
@@ -46,7 +49,7 @@ func (h *Handlers) DoctorArtifactSession(c *gin.Context) {
 		h.startDoctorArtifactSession(c)
 	case http.MethodDelete:
 		if err := h.cleanupDoctorArtifactSession(c.Param("id"), c.GetHeader("X-Grasp-Doctor-Cleanup")); err != nil {
-			writeError(c, apperr.New(http.StatusNotFound, apperr.DoctorSessionNotFound, "session not found", nil))
+			writeError(c, apperr.New(http.StatusNotFound, httpcodes.DoctorSessionNotFound, "session not found", nil))
 			return
 		}
 		c.Status(http.StatusNoContent)
@@ -64,7 +67,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 		return
 	}
 	if h.Sbx == nil || h.Sbx.Manager() == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox service unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "sandbox service unavailable", nil))
 		return
 	}
 
@@ -83,7 +86,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 	case http.MethodDelete:
 		id := strings.TrimSpace(c.Param("id"))
 		if id == "" {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.SandboxIDRequired, "sandbox id is required", nil))
+			writeError(c, apperr.New(http.StatusBadRequest, sandboxcodes.SandboxIDRequired, "sandbox id is required", nil))
 			return
 		}
 		cleanupCtx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)

@@ -14,7 +14,7 @@ import (
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
 // Fixed remote desktop. The Xvfb framebuffer is 1920x1080 and the outer
@@ -88,7 +88,7 @@ func dialRod(_ context.Context, httpBase string) (Engine, error) {
 type rodEngine struct {
 	browser *rod.Browser
 	ws      *cdp.WebSocket
-	tickers shutdown.Tickers
+	tickers lifecycle.Tickers
 }
 
 func (e *rodEngine) OpenDesktop(_ context.Context, url string) (Page, error) {

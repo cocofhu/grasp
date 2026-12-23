@@ -102,6 +102,7 @@
     "preview/previewtest": "testkit",
     "tools": "mcp",
     "messages": "platform",
-    "internal/acpchunk": "conversationops"
+    "internal/acpchunk": "conversationops",
+    "api/errcodes": "platform"
   }
 }

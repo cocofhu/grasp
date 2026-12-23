@@ -8,9 +8,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -52,7 +53,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 			got, err := session.New(db, nil, nil, nil).SandboxResources(row.ID, scenario.user)
 			if scenario.wantNotFound {
 				var coded *apperr.Error
-				if !errors.As(err, &coded) || coded.Code != apperr.SessionNotFound || coded.Status != http.StatusNotFound {
+				if !errors.As(err, &coded) || coded.Code != conversationcodes.SessionNotFound || coded.Status != http.StatusNotFound {
 					t.Fatalf("authorization error = %v", err)
 				}
 				return

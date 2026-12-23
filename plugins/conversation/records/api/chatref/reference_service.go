@@ -4,10 +4,11 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -34,7 +35,7 @@ type ReferenceReadRequest struct {
 }
 
 type ReferenceDisplayRequest struct {
-	Language  lang.Tag
+	Language  i18n.Tag
 	Reference Reference
 	Index     bool
 }
@@ -99,5 +100,5 @@ func (unavailableReferences) Describe(context.Context, ReferenceDisplayRequest) 
 }
 
 func unavailableError() error {
-	return apperr.New(http.StatusBadRequest, apperr.ReferenceScopeUnavailable, "reference scope unavailable", nil)
+	return apperr.New(http.StatusBadRequest, conversationcodes.ReferenceScopeUnavailable, "reference scope unavailable", nil)
 }

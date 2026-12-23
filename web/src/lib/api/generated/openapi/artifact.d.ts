@@ -781,6 +781,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "artifact_pack_unavailable",
+                     *       "id": "Artifact.ArtifactPackUnavailable",
+                     *       "kind": "Unavailable",
                      *       "message": "The artifact archive could not be prepared"
                      *     }
                      */
@@ -822,6 +824,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "embed_session_invalid",
+                     *       "id": "Identity.EmbedSessionInvalid",
+                     *       "kind": "Unauthorized",
                      *       "message": "The embedded session has expired or is invalid. Reopen the preview"
                      *     }
                      */

@@ -1,46 +1,47 @@
-AccessDenied: access_denied
-AccountExists: account_exists
-AccountNotFound: account_not_found
-AdminRequired: admin_required
-AuditExportFailed: audit_export_failed
-AuditFormatInvalid: audit_format_invalid
-AuditFromInvalid: audit_from_invalid
-AuditToInvalid: audit_to_invalid
-AuditUnavailable: audit_unavailable
-AuditViewDenied: audit_view_denied
-AuthUnavailable: auth_unavailable
-AuthenticationRequired: authentication_required
-BrandHomeSubtitleTooLong: brand_home_subtitle_too_long
-BrandProductNameTooLong: brand_product_name_too_long
-CSRF: csrf
-CrossOriginSessionRequest: cross_origin_session_request
-CurrentPasswordIncorrect: current_password_incorrect
-EmbedSessionFailed: embed_session_failed
-EmbedSessionInvalid: embed_session_invalid
-EmbedTicketFailed: embed_ticket_failed
-EmbedTicketInvalid: embed_ticket_invalid
-EmbedUnavailable: embed_unavailable
-InstallationMissing: installation_missing
-InstallationNameRequired: installation_name_required
-InstallationUnavailable: installation_unavailable
-InvalidCredentials: invalid_credentials
-InvalidPassword: invalid_password
-InvalidSetupCode: invalid_setup_code
-InvalidUsername: invalid_username
-LastAdmin: last_admin
-MaintenanceConflict: maintenance_conflict
-MaintenanceUnavailable: maintenance_unavailable
-Nonce: nonce
-SSHKeyExists: ssh_key_exists
-SSHKeyIDInvalid: ssh_key_id_invalid
-SSHKeyInvalid: ssh_key_invalid
-SSHKeyLimit: ssh_key_limit
-SSHKeyNotFound: ssh_key_not_found
-SSHKeyRSATooShort: ssh_key_rsa_too_short
-SSHKeyTypeUnsupported: ssh_key_type_unsupported
-SSHKeysUnavailable: ssh_keys_unavailable
-SettingAboveMax: setting_above_max
-SettingBelowMin: setting_below_min
-SettingMemoryTooSmall: setting_memory_too_small
-SetupComplete: setup_complete
-TokenPricingInvalid: token_pricing_invalid
+AccountExists: {code: account_exists, kind: AlreadyExists}
+AccountNotFound: {code: account_not_found, kind: NotFound}
+AdminRequired: {code: admin_required, kind: PermissionDenied}
+AuditExportFailed: {code: audit_export_failed, kind: InternalError}
+AuditFormatInvalid: {code: audit_format_invalid, kind: InvalidArgument}
+AuditFromInvalid: {code: audit_from_invalid, kind: InvalidArgument}
+AuditToInvalid: {code: audit_to_invalid, kind: InvalidArgument}
+AuditUnavailable: {code: audit_unavailable, kind: Unavailable}
+AuditViewDenied: {code: audit_view_denied, kind: PermissionDenied}
+AuthUnavailable: {code: auth_unavailable, kind: Unavailable}
+BrandHomeSubtitleTooLong: {code: brand_home_subtitle_too_long, kind: InvalidArgument}
+BrandProductNameTooLong: {code: brand_product_name_too_long, kind: InvalidArgument}
+CSRF: {code: csrf, kind: PermissionDenied}
+CrossOriginSessionRequest: {code: cross_origin_session_request, kind: PermissionDenied}
+CurrentPasswordIncorrect: {code: current_password_incorrect, kind: InvalidArgument}
+EmbedSessionFailed: {code: embed_session_failed, kind: InternalError}
+EmbedSessionInvalid: {code: embed_session_invalid, kind: Unauthorized}
+EmbedTicketFailed: {code: embed_ticket_failed, kind: InternalError}
+EmbedTicketInvalid: {code: embed_ticket_invalid, kind: Unauthorized}
+EmbedUnavailable: {code: embed_unavailable, kind: Unavailable}
+InstallationMissing: {code: installation_missing, kind: InvalidArgument}
+InstallationNameRequired: {code: installation_name_required, kind: InvalidArgument}
+InstallationUnavailable: {code: installation_unavailable, kind: Unavailable}
+InvalidCredentials: {code: invalid_credentials, kind: Unauthorized}
+InvalidPassword: {code: invalid_password, kind: InvalidArgument}
+InvalidSetupCode: {code: invalid_setup_code, kind: Unauthorized}
+InvalidUsername: {code: invalid_username, kind: InvalidArgument}
+LastAdmin: {code: last_admin, kind: Conflict}
+MaintenanceConflict: {code: maintenance_conflict, kind: Conflict}
+MaintenanceUnavailable: {code: maintenance_unavailable, kind: Unavailable}
+ModelDisplayNameTooLong: {code: model_display_name_too_long, kind: InvalidArgument}
+Nonce: {code: nonce, kind: Unauthorized}
+SSHKeyExists: {code: ssh_key_exists, kind: AlreadyExists}
+SSHKeyIDInvalid: {code: ssh_key_id_invalid, kind: InvalidArgument}
+SSHKeyInvalid: {code: ssh_key_invalid, kind: InvalidArgument}
+SSHKeyLimit: {code: ssh_key_limit, kind: ResourceExhausted}
+SSHKeyNotFound: {code: ssh_key_not_found, kind: NotFound}
+SSHKeyRSATooShort: {code: ssh_key_rsa_too_short, kind: InvalidArgument}
+SSHKeyTypeUnsupported: {code: ssh_key_type_unsupported, kind: InvalidArgument}
+SSHKeysUnavailable: {code: ssh_keys_unavailable, kind: Unavailable}
+SecretPlaceholderNewKey: {code: secret_placeholder_new_key, kind: InvalidArgument}
+SecretPlaceholderPublicValue: {code: secret_placeholder_public_value, kind: InvalidArgument}
+SettingAboveMax: {code: setting_above_max, kind: InvalidArgument}
+SettingBelowMin: {code: setting_below_min, kind: InvalidArgument}
+SettingMemoryTooSmall: {code: setting_memory_too_small, kind: InvalidArgument}
+SetupComplete: {code: setup_complete, kind: Conflict}
+TokenPricingInvalid: {code: token_pricing_invalid, kind: InvalidArgument}

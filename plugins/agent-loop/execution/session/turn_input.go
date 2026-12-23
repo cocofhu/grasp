@@ -6,8 +6,7 @@ import (
 	"path"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
@@ -25,7 +24,7 @@ import (
 // native conversation, so the first successful turn restores its own context.
 func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []chatref.Reference, prep conversationTurnPrep) conversationops.TurnInput {
 	row := prep.row
-	l := lang.EN
+	l := i18n.EN
 	text := q.Text
 	if q.Command.Name == chatcmd.Skill {
 		text = q.Command.Prompt
@@ -52,14 +51,14 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []c
 		if row.ContextResetPending == messageapi.ContextRestore {
 			header = agentloopmsg.ConversationRestoreHeader
 		}
-		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, true)
+		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, i18n.Text(l, header, nil), row.ContextID, true)
 		if err != nil {
-			s.RecordConversationPromptFailure(q.ID, prompts.StoredFailureText(l, err))
+			s.RecordConversationPromptFailure(q.ID, agentloopmsg.StoredFailureText(l, err))
 			in.Err = err
 			return in
 		}
 		if pre != "" {
-			prompt = pre + prompts.Text(l, agentloopmsg.ConversationTurnLabel, nil) + prompt
+			prompt = pre + i18n.Text(l, agentloopmsg.ConversationTurnLabel, nil) + prompt
 		}
 		in.Images = append(in.Images, images...)
 	}
@@ -139,6 +138,6 @@ func (s *Service) workspaceCapture(ctx context.Context, prep conversationTurnPre
 	}
 }
 
-func (s *Service) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []blob.PromptImage, error) {
+func (s *Service) contextPreambleChecked(l i18n.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []blob.PromptImage, error) {
 	return history.ContextPreamble(s.Records, l, sessionID, exceptMsgID, header, contextID, compact, s.References.RenderIndex)
 }

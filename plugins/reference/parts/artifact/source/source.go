@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
@@ -21,13 +21,13 @@ func display(_ context.Context, req api.DisplayRequest) api.Display {
 	var text string
 	switch ref.Error {
 	case api.ErrorDeleted:
-		text = prompts.Text(req.Language, referencemsg.ReferenceArtifactDeleted, prompts.Args(data))
+		text = i18n.Text(req.Language, referencemsg.ReferenceArtifactDeleted, i18n.Args(data))
 	case "":
 		data["Revision"] = ref.Anchor
 		data["Tool"] = fmt.Sprintf("grasp-tool.read_reference(ref=%q)", ref.ID)
-		text = prompts.Text(req.Language, referencemsg.ReferenceArtifactEntry, prompts.Args(data))
+		text = i18n.Text(req.Language, referencemsg.ReferenceArtifactEntry, i18n.Args(data))
 	default:
-		text = prompts.Text(req.Language, referencemsg.ReferenceArtifactUnavailable, prompts.Args(data))
+		text = i18n.Text(req.Language, referencemsg.ReferenceArtifactUnavailable, i18n.Args(data))
 	}
 	if req.Index {
 		text = strings.TrimSpace(text)

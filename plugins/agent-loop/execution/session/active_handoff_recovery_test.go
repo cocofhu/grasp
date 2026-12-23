@@ -39,7 +39,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 			t.Fatal(err)
 		}
 		sb := NewSandboxService(db, stub.sbx.(*conversationFixtureResident).Manager(), conversationFixtureAgentCatalog(stub), nil, SandboxOptions{
-			MCPEndpoint: "http://mcp.local", IdleTTL: time.Minute, Max: 1,
+			MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: 1,
 			BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
 			ModelBinding: sandboxTestModelResolver,
 		}, ledgertest.Writer(db))

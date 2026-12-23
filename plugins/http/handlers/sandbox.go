@@ -19,16 +19,17 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	httpmsg "github.com/cocofhu/grasp/plugins/http/messages"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
-var errSandboxIDInvalid = apperr.New(http.StatusBadRequest, apperr.SandboxIDInvalid, "bad id", nil)
+var errSandboxIDInvalid = apperr.New(http.StatusBadRequest, sandboxcodes.SandboxIDInvalid, "bad id", nil)
 
 func parseUintParam(c *gin.Context, name string) (uint, bool) {
 	// bitSize=strconv.IntSize rejects values that cannot fit platform uint (CodeQL #10).
@@ -62,7 +63,7 @@ func writeSandboxLogErr(c *gin.Context, err error) {
 		c.JSON(http.StatusOK, sandboxapi.LogView{})
 		return
 	}
-	writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.SandboxLogUnavailable, "sandbox log read failed", nil))
+	writeError(c, apperr.Wrap(err, http.StatusBadGateway, sandboxcodes.SandboxLogUnavailable, "sandbox log read failed", nil))
 }
 
 // GetSandbox returns one sandbox with live-derived status.
@@ -91,7 +92,7 @@ func (h *Handlers) SetSandboxKeepAlive(c *gin.Context) {
 		KeepAlive *bool `json:"keepAlive"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil || body.KeepAlive == nil {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.KeepAliveRequired, "keepAlive (boolean) is required", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, sandboxcodes.KeepAliveRequired, "keepAlive (boolean) is required", nil))
 		return
 	}
 	if err := h.Sbx.SetKeepAlive(c.Request.Context(), id, *body.KeepAlive); err != nil {
@@ -119,7 +120,7 @@ func (h *Handlers) WakeSandbox(c *gin.Context) {
 func (h *Handlers) SandboxCapacity(c *gin.Context) {
 	capacity, err := h.Sbx.Capacity()
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, sandboxcodes.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, capacity)
@@ -166,7 +167,7 @@ func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	}
 	result, err := h.Sbx.CleanupIdle(c.Request.Context(), user)
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "sandbox inventory unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "sandbox inventory unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -316,7 +317,7 @@ func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dialAddr, pas
 				Str("upstream", dialAddr).Msg("sandbox upstream unreachable")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(sandboxProxyErrorHTML(lang.FromAcceptLanguage(r.Header.Get("Accept-Language")), "IDE", dialAddr, err)))
+			_, _ = w.Write([]byte(sandboxProxyErrorHTML(i18n.FromAcceptLanguage(r.Header.Get("Accept-Language")), "IDE", dialAddr, err)))
 		},
 	}
 
@@ -368,14 +369,14 @@ func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dialAddr, pas
 
 // sandboxProxyErrorHTML renders a console-dark friendly iframe error page that
 // surfaces the dial target (host:port) without leaking auth tokens.
-func sandboxProxyErrorHTML(l lang.Tag, channel, dialAddr string, err error) string {
+func sandboxProxyErrorHTML(l i18n.Tag, channel, dialAddr string, err error) string {
 	reason := "connection failed"
 	if err != nil {
 		reason = err.Error()
 	}
 	// Arguments are escaped; the catalog text is trusted markup.
-	args := prompts.Args{"Channel": html.EscapeString(channel), "Addr": html.EscapeString(dialAddr)}
-	text := func(key prompts.Key) string { return prompts.Text(l, key, args) }
+	args := i18n.Args{"Channel": html.EscapeString(channel), "Addr": html.EscapeString(dialAddr)}
+	text := func(key i18n.Key) string { return i18n.Text(l, key, args) }
 	why := html.EscapeString(reason)
 	return `<!DOCTYPE html><html lang="` + string(l) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -420,7 +421,7 @@ func (h *Handlers) ProjectSandboxAccess(c *gin.Context) {
 	}
 	row, err := h.Sbx.ConnectionRecord(id)
 	if err != nil || row == nil || user == "" || row.ProjectOwner != user {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		c.Abort()
 	}
 }

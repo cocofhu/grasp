@@ -174,8 +174,9 @@ if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*
     fi
     run "server: gen-configdoc -check" . go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
     run "server: gen-codingtools -check" . go run ./cmd/gen-codingtools -check
+    run "server: gen-errcodes -check" . go run ./cmd/gen-errcodes -check
     run "server: gen-plugins -check" . go run ./cmd/gen-plugins -check
-    run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./internal/apperr
+    run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./kernel/errors ./cmd/gen-errcodes
     # The restart suite lives behind the e2ereal tag. Exercise its local
     # contracts separately without launching the full Docker stack.
     if touched 'server/e2e/*'; then
@@ -208,7 +209,7 @@ if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*
 fi
 
 # Web (ci-web).
-if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*'; then
+if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*' 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
   if ! have npm; then
     skip "web: checks" "install Node 24"
   elif [[ ! -d web/node_modules ]]; then
@@ -220,6 +221,9 @@ if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*'; then
     if [[ "$full" -eq 1 ]]; then
       run "web: unit tests" web npm test
     elif [[ -n "$base" ]]; then
+      if touched 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
+        run "web: plugin translations" web npx vitest run src/locales src/lib/api/httpCore.errors.test.ts
+      fi
       run "web: unit tests (changed)" web npx vitest run --changed "$base" --passWithNoTests
     fi
   fi

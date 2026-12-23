@@ -3,8 +3,7 @@ package sandboxops
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -124,7 +123,7 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 	if row.Status == sandboxstate.SandboxStatusResuming && kind == sandboxstate.SandboxRecoveryKindSnapshot && observed == string(sandboxstate.SandboxObservationRunning) {
 		status = sandboxstate.SandboxObservationRunning
 	}
-	message := prompts.Text(lang.Default, sandboxmsg.StatusRestartReconciled, nil)
+	message := i18n.Text(i18n.Default, sandboxmsg.StatusRestartReconciled, nil)
 	if err := s.Records.ReconcileRecovery(row.ID, owner, row.Status, kind, string(status), message); err != nil {
 		return
 	}

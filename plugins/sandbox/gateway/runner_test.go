@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func poolClient(t *testing.T) *GatewayClient {
 	t.Helper()
 	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "pool", APIKey: key}}})
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "pool", APIKey: key}}})
 	if err != nil {
 		t.Fatal(err)
 	}

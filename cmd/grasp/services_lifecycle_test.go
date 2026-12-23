@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 )
 
 func TestCompiledServiceShutdownClosesDatabase(t *testing.T) {

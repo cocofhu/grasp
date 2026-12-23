@@ -368,13 +368,13 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
-        example: {code: stats_range_invalid, message: invalid token-stats range}
+        example: {code: stats_range_invalid, id: Conversation.StatsRangeInvalid, kind: InvalidArgument, message: invalid token-stats range}
   TokenStatsAggregationTimeout:
     description: The token-statistics query exceeded its deadline. Clients can retry.
     content:
       application/json:
         schema: {$ref: '#/components/schemas/TokenStatsRetryableError'}
-        example: {code: token_stats_timeout, message: token-stats aggregation timed out, retryable: true}
+        example: {code: token_stats_timeout, id: Conversation.TokenStatsTimeout, kind: Timeout, message: token-stats aggregation timed out, retryable: true}
   InstallationDetailsMissing:
     description: The installation has not been initialized (installation_missing).
     content:
@@ -406,13 +406,13 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
-        example: {code: workspace_unavailable, message: workspace is unavailable}
+        example: {code: workspace_unavailable, id: Projects.WorkspaceUnavailable, kind: Unavailable, message: workspace is unavailable}
   WorkspaceChangesOwnerConversationMissing:
     description: The session does not exist or belongs to another account (session_not_found).
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
-        example: {code: session_not_found, message: conversation not found}
+        example: {code: session_not_found, id: Conversation.SessionNotFound, kind: NotFound, message: conversation not found}
   WorkspaceChangesServiceUnavailable:
     description: Workspace changes could not be read (workspace_changes_unavailable), or the Conversation service is unavailable (conversation_unavailable).
     headers:
@@ -420,7 +420,7 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/Error'}
-        example: {code: workspace_changes_unavailable, message: workspace changes unavailable}
+        example: {code: workspace_changes_unavailable, id: WorkspaceChanges.WorkspaceChangesUnavailable, kind: Unavailable, message: workspace changes unavailable}
   WorkspaceChangesRefreshUnavailable:
     description: Workspace changes could not be read (workspace_changes_unavailable), the Conversation service is unavailable (conversation_unavailable),
       or the server is draining (server_halting).
@@ -429,13 +429,13 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/WorkspaceChangesRefreshError'}
-        example: {code: workspace_changes_unavailable, message: workspace changes unavailable}
+        example: {code: workspace_changes_unavailable, id: WorkspaceChanges.WorkspaceChangesUnavailable, kind: Unavailable, message: workspace changes unavailable}
   ArtifactUnauthorized:
     description: Missing, invalid or out-of-scope session credential
     content:
       application/json:
         schema: { $ref: '#/components/schemas/Error' }
-        example: { code: authentication_required, message: unauthorized}
+        example: { code: authentication_required, id: Kernel.Unauthorized, kind: Unauthorized, message: unauthorized}
   ArtifactCrossOrigin:
     description: Cross-origin login session request rejected (cross_origin_session_request)
     content:
@@ -462,19 +462,19 @@ responses:
     content:
       application/json:
         schema: { $ref: '#/components/schemas/Error' }
-        example: { code: artifact_record_not_found, message: artifact not found}
+        example: { code: artifact_record_not_found, id: Conversation.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
   ArtifactFileNotFound:
     description: File or requested revision was not found after resolving the artifact
     content:
       application/json:
         schema: { $ref: '#/components/schemas/Error' }
-        example: { code: artifact_record_not_found, message: artifact not found}
+        example: { code: artifact_record_not_found, id: Conversation.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
   ArtifactFileUnavailable:
     description: The requested bytes could not be opened (artifact_file_unavailable)
     content:
       application/json:
         schema: { $ref: '#/components/schemas/Error' }
-        example: { code: artifact_file_unavailable, message: The artifact file is unavailable}
+        example: { code: artifact_file_unavailable, id: Http.ArtifactFileUnavailable, kind: Unavailable, message: The artifact file is unavailable}
   ArtifactBadFileRevision:
     description: Invalid artifact revision (artifact_revision_invalid)
     content:
@@ -482,6 +482,8 @@ responses:
         schema: { $ref: '#/components/schemas/Error' }
         example:
           code: artifact_revision_invalid
+          id: Http.ArtifactRevisionInvalid
+          kind: InvalidArgument
           message: The artifact revision must be a positive integer
   ArtifactNotModified:
     description: Cached representation is current
@@ -2031,6 +2033,8 @@ schemas:
     required: [code, message]
     properties:
       code: {type: string, enum: [embed_session_invalid]}
+      id: {type: string, enum: [Identity.EmbedSessionInvalid]}
+      kind: {type: string, enum: [Unauthorized]}
       message: {type: string}
   SandboxView:
     type: object
@@ -2156,7 +2160,9 @@ schemas:
     type: object
     required: [code, message, reason]
     properties:
-      code: {type: string, description: Registered apperr.Code identifier}
+      code: {type: string, description: Stable error code.}
+      id: {type: string, description: Owner-qualified error identifier.}
+      kind: {type: string, description: General error category shared across owners.}
       message: {type: string}
       params: {type: object, additionalProperties: true}
       reason: {type: string}
@@ -2822,7 +2828,9 @@ schemas:
     type: object
     required: [code, message]
     properties:
-      code: {type: string, description: Registered apperr.Code identifier.}
+      code: {type: string, description: Stable error code or a forwarded upstream code.}
+      id: {type: string, description: Owner-qualified identifier for registered codes.}
+      kind: {type: string, description: General error category for registered codes.}
       message: {type: string}
       params: {type: object, additionalProperties: true}
   InstallationDeviceLoginInput:

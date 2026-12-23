@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/identity/share/api"
 )
 
@@ -64,7 +65,7 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 	if claims != nil || token != "" || !expiry.IsZero() {
 		t.Error("redeemed ticket yielded another session")
 	}
-	requireEmbedError(t, err, http.StatusUnauthorized, apperr.EmbedTicketInvalid)
+	requireEmbedError(t, err, http.StatusUnauthorized, identitycodes.EmbedTicketInvalid)
 }
 
 func checkEmbedInvalidScope(t *testing.T, embedding api.Embedding) {
@@ -78,7 +79,7 @@ func checkEmbedInvalidScope(t *testing.T, embedding api.Embedding) {
 		if ticket != "" || !expiresAt.IsZero() {
 			t.Errorf("IssueTicket for invalid kind scope %s returned a credential", claims.Kind)
 		}
-		requireEmbedError(t, err, http.StatusInternalServerError, apperr.EmbedTicketFailed)
+		requireEmbedError(t, err, http.StatusInternalServerError, identitycodes.EmbedTicketFailed)
 	}
 }
 

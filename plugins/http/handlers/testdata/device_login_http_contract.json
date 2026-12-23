@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -22,6 +24,8 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
       "message": "cross_origin_session_request"
     }
   },
@@ -39,6 +43,8 @@
     "cacheControl": "",
     "body": {
       "code": "codex_device_login_disabled",
+      "id": "Agent.CodexDeviceLoginDisabled",
+      "kind": "NotFound",
       "message": "Codex sign-in is not available"
     }
   },
@@ -56,6 +62,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -65,6 +73,8 @@
     "cacheControl": "",
     "body": {
       "code": "device_login_session_not_found",
+      "id": "Agent.DeviceLoginSessionNotFound",
+      "kind": "NotFound",
       "message": "Codex sign-in session not found"
     }
   },
@@ -96,6 +106,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -113,6 +125,8 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
       "message": "cross_origin_session_request"
     }
   },
@@ -136,6 +150,8 @@
     "cacheControl": "",
     "body": {
       "code": "github_device_login_disabled",
+      "id": "Agent.GitHubDeviceLoginDisabled",
+      "kind": "NotFound",
       "message": "GitHub sign-in is not configured"
     }
   },
@@ -159,6 +175,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -168,6 +186,8 @@
     "cacheControl": "",
     "body": {
       "code": "device_login_session_not_found",
+      "id": "Agent.DeviceLoginSessionNotFound",
+      "kind": "NotFound",
       "message": "GitHub sign-in session not found"
     }
   },

@@ -20,7 +20,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 )
 
 const (
@@ -29,8 +30,8 @@ const (
 )
 
 var (
-	ErrVcsRevisionMiss = apperr.New(http.StatusNotFound, apperr.VCSRevisionNotFound, "revision not found", nil)
-	ErrVcsGitFailed    = apperr.New(http.StatusInternalServerError, apperr.VCSFailed, "workspace version record failed", nil)
+	ErrVcsRevisionMiss = apperr.New(http.StatusNotFound, agentcodes.VCSRevisionNotFound, "revision not found", nil)
+	ErrVcsGitFailed    = apperr.New(http.StatusInternalServerError, agentcodes.VCSFailed, "workspace version record failed", nil)
 	ErrVcsNoChanges    = git.ErrEmptyCommit
 )
 

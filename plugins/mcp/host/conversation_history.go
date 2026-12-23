@@ -4,8 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
@@ -33,7 +32,7 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 	provider := h.conversationHistory
 	h.mu.RUnlock()
 	if provider == nil {
-		return "get_history failed: " + prompts.Text(lang.EN, mcpmsg.HistoryUnavailable, nil), true
+		return "get_history failed: " + i18n.Text(i18n.EN, mcpmsg.HistoryUnavailable, nil), true
 	}
 	// Reject scope arguments rather than accidentally accepting a caller's
 	// conversation ID now or after a future provider extension.
@@ -43,7 +42,7 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 		}
 	}
 	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
-		Language: lang.EN}
+		Language: i18n.EN}
 	if req.View == message.ConversationHistoryViewUnset {
 		req.View = message.ConversationHistoryViewSummary
 	}

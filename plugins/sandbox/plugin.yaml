@@ -5,11 +5,9 @@ server: true
 exports: [sandbox]
 imports: [code-hosting, preview-expose]
 requires: [storage, identity, conversation, agent, projects, mcp]
-public: [ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
+public: [api/errcodes, ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
 shared:
-  - internal/config
-  - internal/config/source
-  - internal/shutdown
-  - internal/textutil
+  - kernel/config
+  - kernel/lifecycle
   - link
 schemas: [plugins/sandbox/records]

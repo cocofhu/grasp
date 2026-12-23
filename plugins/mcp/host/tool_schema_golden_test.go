@@ -8,13 +8,13 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 var updateToolGolden = flag.Bool("update-tools", false, "rewrite testdata/tool_schemas")
 
-func toolSchemaSnapshot(l lang.Tag) map[string][]map[string]any {
+func toolSchemaSnapshot(l i18n.Tag) map[string][]map[string]any {
 	return map[string][]map[string]any{
 		"artifact": artifactTools(l),
 		"file":     fileTools(l),
@@ -23,14 +23,14 @@ func toolSchemaSnapshot(l lang.Tag) map[string][]map[string]any {
 
 // Tool schemas differ between languages only in their descriptions.
 func TestToolSchemasMatchGolden(t *testing.T) {
-	for _, l := range lang.Supported {
+	for _, l := range i18n.Supported {
 		got, err := json.MarshalIndent(toolSchemaSnapshot(l), "", "  ")
 		if err != nil {
 			t.Fatal(err)
 		}
 		checkToolGolden(t, filepath.Join("testdata", "tool_schemas", string(l)+".json"), got)
 	}
-	zh, en := withoutDescriptions(toolSchemaSnapshot(lang.ZH)), withoutDescriptions(toolSchemaSnapshot(lang.EN))
+	zh, en := withoutDescriptions(toolSchemaSnapshot(i18n.ZH)), withoutDescriptions(toolSchemaSnapshot(i18n.EN))
 	if !reflect.DeepEqual(zh, en) {
 		t.Error("zh-CN and en tool schemas differ beyond their descriptions")
 	}

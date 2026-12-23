@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -36,5 +36,5 @@ type ReferenceReader interface {
 	ReadConversationReference(ctx context.Context, sessionID string, ref chatref.Reference, page message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
 	// ConversationReferenceSummary renders the saved user instructions of a pinned
 	// session within budget runes. It is empty when they cannot be read.
-	ConversationReferenceSummary(l lang.Tag, ref chatref.Reference, budget int) string
+	ConversationReferenceSummary(l i18n.Tag, ref chatref.Reference, budget int) string
 }

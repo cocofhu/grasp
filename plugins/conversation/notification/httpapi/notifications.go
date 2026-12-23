@@ -9,14 +9,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 )
 
 // statusOK acknowledges a successful marker write.
 const statusOK = "ok"
 
-var errUnavailable = apperr.New(http.StatusServiceUnavailable, apperr.NotificationsUnavailable, "notifications unavailable", nil)
+var errUnavailable = apperr.New(http.StatusServiceUnavailable, conversationcodes.NotificationsUnavailable, "notifications unavailable", nil)
 
 // Config carries what the HTTP layer shares with the notification routes.
 type Config struct {

@@ -82,7 +82,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
-            example: {code: installation_name_required, message: enter an installation name}
+            example: {code: installation_name_required, id: Identity.InstallationNameRequired, kind: InvalidArgument, message: enter an installation name}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/InstallationDetailsMissing'}
@@ -110,7 +110,7 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
-            example: {code: installation_name_required, message: enter an installation name}
+            example: {code: installation_name_required, id: Identity.InstallationNameRequired, kind: InvalidArgument, message: enter an installation name}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/InstallationDetailsMissing'}

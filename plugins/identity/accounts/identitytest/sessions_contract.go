@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 const fixtureSessionTTL = 2*time.Hour + 15*time.Minute
@@ -74,7 +75,7 @@ func checkInvalidCredentials(t *testing.T, fixture SessionsFixture) {
 		if issued != nil {
 			t.Fatal("invalid credentials issued a session")
 		}
-		requireAuthCode(t, err, apperr.InvalidCredentials)
+		requireAuthCode(t, err, identitycodes.InvalidCredentials)
 	}
 }
 

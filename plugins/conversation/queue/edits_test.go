@@ -11,11 +11,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestForwardEdit(t *testing.T) {
@@ -426,7 +427,7 @@ func TestEditFailuresAreBoundedAndRoundTrip(t *testing.T) {
 			t.Fatalf("%v round trip as %q: %v", err, code, got)
 		}
 	}
-	for _, code := range []apperr.Code{apperr.SessionBusy, apperr.RequestConflict, apperr.SessionRecovering} {
+	for _, code := range []apperr.Code{conversationcodes.SessionBusy, apperr.RequestConflict, conversationcodes.SessionRecovering} {
 		err := apperr.Wrap(private, http.StatusConflict, code, private.Error(), map[string]any{"detail": private})
 		encoded := editErrorCode(err)
 		app, ok := errors.AsType[*apperr.Error](editError(encoded))

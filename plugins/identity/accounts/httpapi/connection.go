@@ -9,8 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
@@ -37,7 +37,7 @@ type sessionWriter struct {
 	sessions  api.Sessions
 	sessionID string
 	expiresAt time.Time
-	tickers   *shutdown.Tickers
+	tickers   *lifecycle.Tickers
 }
 
 func (w *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {

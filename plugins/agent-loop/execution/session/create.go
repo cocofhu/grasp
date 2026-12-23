@@ -10,15 +10,17 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -179,7 +181,7 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 	}
 	if !space.Ready {
 		if path := space.NestedRepositoryPath(); path != "" {
-			return projectapi.Location{}, conversationErrParams(http.StatusConflict, apperr.WorkspaceNestedRepository,
+			return projectapi.Location{}, conversationErrParams(http.StatusConflict, projectscodes.WorkspaceNestedRepository,
 				"cannot snapshot nested Git repository %q", map[string]any{"path": path}, path)
 		}
 		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
@@ -205,7 +207,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 		return nil, agenterr.NewAgentNotFound(agentName)
 	}
 	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
-		return nil, conversationErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
+		return nil, conversationErrParams(http.StatusBadRequest, agentcodes.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}
 	route, err := s.selection.Initial(agent, selection.Route{

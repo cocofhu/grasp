@@ -3,8 +3,7 @@ package mcp
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
@@ -29,7 +28,7 @@ func (h *Host) ToolSetPreview(sessionID, token string, args map[string]any) (str
 		if err != nil {
 			return "set_preview failed: " + toolMessage(err), true
 		}
-		return toolPrompt(mcpmsg.McpPreviewURLOk, prompts.Args{"URL": display}), false
+		return toolPrompt(mcpmsg.McpPreviewURLOk, i18n.Args{"URL": display}), false
 	}
 	port, err := parsePreviewPort(portRaw)
 	if err != nil {
@@ -39,7 +38,7 @@ func (h *Host) ToolSetPreview(sessionID, token string, args map[string]any) (str
 	if err != nil {
 		return "set_preview failed: " + toolMessage(err), true
 	}
-	return previewPortResult(lang.EN, port, reg), false
+	return previewPortResult(i18n.EN, port, reg), false
 }
 
 // toolSetArtifactPreview pins an existing artifact as the preview.
@@ -58,7 +57,7 @@ func (h *Host) ToolSetArtifactPreview(sessionID, token string, args map[string]a
 		return h.toolDeniedMsg(sessionID, "set_artifact_preview"), true
 	}
 	if _, ok := h.store.Get(sessionID, aname); !ok {
-		return toolPrompt(mcpmsg.McpArtifactPreviewMissing, prompts.Args{"Name": aname}), true
+		return toolPrompt(mcpmsg.McpArtifactPreviewMissing, i18n.Args{"Name": aname}), true
 	}
 	h.mu.RLock()
 	hook := h.artifactPreview
@@ -70,5 +69,5 @@ func (h *Host) ToolSetArtifactPreview(sessionID, token string, args map[string]a
 	} else {
 		return toolPrompt(mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
 	}
-	return toolPrompt(mcpmsg.McpArtifactPreviewOk, prompts.Args{"Name": aname}), false
+	return toolPrompt(mcpmsg.McpArtifactPreviewOk, i18n.Args{"Name": aname}), false
 }

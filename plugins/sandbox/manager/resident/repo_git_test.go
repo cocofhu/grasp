@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -45,11 +44,8 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 		{RepositoryID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 	}
-	previous := config.GetConfig()
-	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://control.example"}})
-	defer config.StoreConfig(previous)
 	store := gateway.NewBundleStore()
-	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: "http://control.example", WorkspaceDir: "/root/workspace"})
+	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: func() string { return "http://control.example" }, WorkspaceDir: "/root/workspace"})
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-stage", repos)
 	if err != nil {
 		t.Fatal(err)

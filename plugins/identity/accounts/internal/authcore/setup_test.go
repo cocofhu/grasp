@@ -9,11 +9,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	storageconfig "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func freshAuth(t *testing.T) (*Service, *gorm.DB) {
@@ -173,13 +173,13 @@ func TestNetworkDatabaseSetupAndRestart(t *testing.T) {
 			} else {
 				dsn = databasetest.MySQLDSN(t)
 			}
-			cfg := config.DatabaseConfig{Driver: config.DatabaseDriver(driver), DSN: dsn}
+			cfg := storageconfig.DatabaseConfig{Driver: storageconfig.DatabaseDriver(driver), DSN: dsn}
 			checkDatabaseSetupAndRestart(t, cfg)
 		})
 	}
 }
 
-func checkDatabaseSetupAndRestart(t *testing.T, cfg config.DatabaseConfig) {
+func checkDatabaseSetupAndRestart(t *testing.T, cfg storageconfig.DatabaseConfig) {
 	t.Helper()
 	root := t.TempDir()
 	db, err := databasetest.OpenWithFiles(cfg, root)

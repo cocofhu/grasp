@@ -7,7 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 )
 
 const (
@@ -45,7 +46,7 @@ func parsePagination(c *gin.Context) (pageParams, bool) {
 	if pageQ != "" {
 		v, err := strconv.Atoi(pageQ)
 		if err != nil || v < 1 {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.PageInvalid, "page must be a positive integer", nil))
+			writeError(c, apperr.New(http.StatusBadRequest, httpcodes.PageInvalid, "page must be a positive integer", nil))
 			return pageParams{}, false
 		}
 		page = v
@@ -55,11 +56,11 @@ func parsePagination(c *gin.Context) (pageParams, bool) {
 	if sizeQ != "" {
 		v, err := strconv.Atoi(sizeQ)
 		if err != nil || v < 1 {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.PageSizeInvalid, "pageSize must be a positive integer", nil))
+			writeError(c, apperr.New(http.StatusBadRequest, httpcodes.PageSizeInvalid, "pageSize must be a positive integer", nil))
 			return pageParams{}, false
 		}
 		if v > maxPageSize {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.PageSizeTooLarge, "pageSize must be ≤ 100", nil))
+			writeError(c, apperr.New(http.StatusBadRequest, httpcodes.PageSizeTooLarge, "pageSize must be ≤ 100", nil))
 			return pageParams{}, false
 		}
 		pageSize = v
@@ -76,11 +77,11 @@ func parseCursorPagination(c *gin.Context) (cursorParams, bool) {
 	if limitQ != "" {
 		v, err := strconv.Atoi(limitQ)
 		if err != nil || v < 1 {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.LimitInvalid, "limit must be a positive integer", nil))
+			writeError(c, apperr.New(http.StatusBadRequest, httpcodes.LimitInvalid, "limit must be a positive integer", nil))
 			return cursorParams{}, false
 		}
 		if v > maxLimit {
-			writeError(c, apperr.New(http.StatusBadRequest, apperr.LimitTooLarge, "limit must be ≤ 100", nil))
+			writeError(c, apperr.New(http.StatusBadRequest, httpcodes.LimitTooLarge, "limit must be ≤ 100", nil))
 			return cursorParams{}, false
 		}
 		limit = v

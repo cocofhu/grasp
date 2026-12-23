@@ -18,6 +18,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -27,6 +29,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -36,6 +40,8 @@
     "cacheControl": "",
     "body": {
       "code": "artifact_service_unavailable",
+      "id": "Http.ArtifactServiceUnavailable",
+      "kind": "Unavailable",
       "message": "artifact service unavailable"
     }
   },
@@ -45,6 +51,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -54,6 +62,8 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
+      "id": "Http.DoctorSessionNotFound",
+      "kind": "NotFound",
       "message": "session not found"
     }
   },
@@ -63,6 +73,8 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
+      "id": "Http.DoctorSessionNotFound",
+      "kind": "NotFound",
       "message": "session not found"
     }
   },
@@ -72,6 +84,8 @@
     "cacheControl": "",
     "body": {
       "code": "artifact_service_unavailable",
+      "id": "Http.ArtifactServiceUnavailable",
+      "kind": "Unavailable",
       "message": "artifact service unavailable"
     }
   },
@@ -81,6 +95,8 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
+      "id": "Http.DoctorSessionNotFound",
+      "kind": "NotFound",
       "message": "session not found"
     }
   }

@@ -2,7 +2,7 @@
 
 [Conversation](plugin.yaml) 保存会话记录、消息、轮次请求和回执。所有构建配置都包含它。用户在发送后断线时，服务可以按原请求 ID 查询接收结果，执行节点也可据持久化状态恢复待处理任务。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、配置、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、报表和引用索引。Artifact 通过 `conversation.lock-session` 获取会话锁。数据库连接的生命周期由 Storage 管理。
+[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、报表和引用索引。Artifact 通过 `conversation.lock-session` 获取会话锁。数据库连接的生命周期由 Storage 管理。
 
 ## 从请求到恢复
 

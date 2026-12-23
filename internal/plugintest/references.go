@@ -7,8 +7,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/registry"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
@@ -33,7 +33,7 @@ type conversationReads interface {
 }
 
 type conversationSummary interface {
-	ConversationReferenceSummary(lang.Tag, chatref.Reference, int) string
+	ConversationReferenceSummary(i18n.Tag, chatref.Reference, int) string
 }
 
 type conversationReader struct {
@@ -177,6 +177,6 @@ func (unavailableHistory) ReadConversationReference(context.Context, string, cha
 	return message.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")
 }
 
-func (unavailableHistory) ConversationReferenceSummary(lang.Tag, chatref.Reference, int) string {
+func (unavailableHistory) ConversationReferenceSummary(i18n.Tag, chatref.Reference, int) string {
 	return ""
 }

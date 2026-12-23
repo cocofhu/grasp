@@ -29,7 +29,7 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 		fmt.Fprintln(&src)
 	}
 	fmt.Fprintln(&src, `"github.com/cocofhu/grasp/kernel/registry"
- "github.com/cocofhu/grasp/internal/config"`)
+ "github.com/cocofhu/grasp/cmd/grasp/config"`)
 
 	for _, p := range plan.order {
 		if e := plan.runtime[p.Name]; e != nil && packageName != pluginTestPackage {

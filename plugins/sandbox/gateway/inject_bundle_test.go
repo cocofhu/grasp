@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/config"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
@@ -87,9 +86,6 @@ func TestBundleStoreAuth(t *testing.T) {
 }
 
 func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
-	prev := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(prev) })
-	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://api.example.com"}})
 
 	gw, fg := newInlineGW(t)
 	store := NewBundleStore()
@@ -98,7 +94,7 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  false, // no SSH; inject only
 		InjectStore:     store,
-		InjectAdvertise: "http://api.example.com",
+		InjectAdvertise: func() string { return "http://api.example.com" },
 	})
 
 	home := t.TempDir()
@@ -156,9 +152,6 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 }
 
 func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
-	prev := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(prev) })
-	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://api.example.com"}})
 
 	gw, fg := newInlineGW(t)
 	store := NewBundleStore()
@@ -167,7 +160,7 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  false,
 		InjectStore:     store,
-		InjectAdvertise: "http://api.example.com",
+		InjectAdvertise: func() string { return "http://api.example.com" },
 	})
 
 	home := t.TempDir()

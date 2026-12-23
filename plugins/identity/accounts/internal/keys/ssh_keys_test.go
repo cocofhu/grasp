@@ -13,12 +13,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -218,7 +218,7 @@ func TestSSHKeyAuthorize(t *testing.T) {
 		t.Fatal("unregistered key authorized")
 	}
 
-	cfg.SSHGateway.AdminsOnly = true
+	cfg.AdminsOnly = true
 	if _, err := authorizeTestKey(ctx, s, key); err == nil {
 		t.Fatal("admins_only let a regular user in")
 	}
@@ -229,7 +229,7 @@ func TestSSHKeyAuthorize(t *testing.T) {
 	if _, err := authorizeTestKey(ctx, s, adminKey); err != nil {
 		t.Fatalf("admin rejected: %v", err)
 	}
-	cfg.SSHGateway.AdminsOnly = false
+	cfg.AdminsOnly = false
 
 	if err := s.db.For(context.Background()).Model(&store.Account{}).Where("username = ?", "alice").Update("disabled", true).Error; err != nil {
 		t.Fatal(err)

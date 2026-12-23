@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/config"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 // inputPublisher owns short-lived bootstrap bundles for both create and recovery.
 type inputPublisher struct {
 	store     *BundleStore
-	advertise string
+	advertise settings.Endpoint
 }
 
 // revoke revokes unpublished inputs or inputs for a discarded guest.
@@ -44,7 +44,7 @@ func (p *inputPublisher) publish(configHome, configRoot string, gitCredentials [
 	if p.store == nil {
 		return plan, fmt.Errorf("sandbox inject store is unavailable")
 	}
-	base := strings.TrimRight(config.ResolveMCPAdvertise(p.advertise), "/")
+	base := p.advertise.URL()
 	if base == "" {
 		return plan, fmt.Errorf("sandbox inject server URL is unavailable")
 	}

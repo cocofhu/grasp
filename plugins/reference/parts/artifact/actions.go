@@ -11,13 +11,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
 )
@@ -71,12 +72,12 @@ func searchArtifacts(ctx context.Context, artifacts attachments.ReferenceReader,
 // prepareArtifact pins the requested revision, or the current one when revision is 0.
 func prepareArtifact(ctx context.Context, artifacts attachments.ReferenceReader, userID, id string, revision int) (chatref.Reference, error) {
 	if revision < 0 {
-		return chatref.Reference{}, apperr.New(http.StatusBadRequest, apperr.ReferenceRevisionInvalid,
+		return chatref.Reference{}, apperr.New(http.StatusBadRequest, referencecodes.ReferenceRevisionInvalid,
 			fmt.Sprintf("invalid artifact revision %d", revision), map[string]any{"revision": revision})
 	}
 	a, err := artifacts.ArtifactReferenceRecord(ctx, userID, id)
 	if errors.Is(err, attachments.ErrReferenceNotFound) {
-		return chatref.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceArtifactNotFound, "referenced artifact not found", nil)
+		return chatref.Reference{}, apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "referenced artifact not found", nil)
 	}
 	if err != nil {
 		return chatref.Reference{}, err
@@ -88,7 +89,7 @@ func prepareArtifact(ctx context.Context, artifacts attachments.ReferenceReader,
 			return chatref.Reference{}, err
 		}
 		if !exists {
-			return chatref.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceRevisionNotFound,
+			return chatref.Reference{}, apperr.New(http.StatusNotFound, referencecodes.ReferenceRevisionNotFound,
 				fmt.Sprintf("referenced artifact revision v%d not found", revision), map[string]any{"revision": revision})
 		}
 		current = revision
@@ -104,11 +105,11 @@ func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, re
 		return page, err
 	}
 	if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.UserID, ref.Target); err != nil {
-		return page, errors.New(prompts.Text(l, referencemsg.ReferenceArtifactMissing, nil))
+		return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactMissing, nil))
 	}
 	file, err := artifacts.OpenFile(ctx, attachments.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
-		return page, errors.New(prompts.Text(l, referencemsg.ReferenceArtifactMissing, nil))
+		return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactMissing, nil))
 	}
 	defer func() { _ = file.Reader.Close() }()
 	page.Artifact = &message.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType,
@@ -116,7 +117,7 @@ func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, re
 	if chatref.InlinesArtifactExcerpt(file.Artifact.Kind) {
 		data, err := io.ReadAll(io.LimitReader(file.Reader, artifactExcerptBytes+1))
 		if err != nil {
-			return page, errors.New(prompts.Text(l, referencemsg.ReferenceArtifactUnreadable, nil))
+			return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactUnreadable, nil))
 		}
 		page.Artifact.Truncated = len(data) > artifactExcerptBytes
 		page.Artifact.Content = strings.ToValidUTF8(string(data[:min(len(data), artifactExcerptBytes)]), "�")

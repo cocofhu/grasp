@@ -8,17 +8,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/previewrouting"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 var (
-	errEmbedTicketFailed  = apperr.New(http.StatusInternalServerError, apperr.EmbedTicketFailed, "The embedded preview ticket could not be issued", nil)
-	errEmbedTicketInvalid = apperr.New(http.StatusNotFound, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
-	errInvalidRedeem      = apperr.New(http.StatusUnauthorized, apperr.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
-	errEmbedUnavailable   = apperr.New(http.StatusServiceUnavailable, apperr.EmbedUnavailable, "embed unavailable", nil)
+	errEmbedTicketFailed  = apperr.New(http.StatusInternalServerError, identitycodes.EmbedTicketFailed, "The embedded preview ticket could not be issued", nil)
+	errEmbedTicketInvalid = apperr.New(http.StatusNotFound, identitycodes.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
+	errInvalidRedeem      = apperr.New(http.StatusUnauthorized, identitycodes.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
+	errEmbedUnavailable   = apperr.New(http.StatusServiceUnavailable, identitycodes.EmbedUnavailable, "embed unavailable", nil)
 )
 
 // headerEmbedRequest must accompany ticket redemption; a cross-site form
@@ -105,7 +106,7 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.EmbedSessionFailed, "The embedded session could not be opened", nil))
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, identitycodes.EmbedSessionFailed, "The embedded session could not be opened", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

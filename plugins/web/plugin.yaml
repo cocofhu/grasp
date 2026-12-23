@@ -4,7 +4,6 @@ description: Browser application and static assets.
 web: true
 exports: [web]
 requires: [http]
-shared: [internal/config]
 server: true
 mount: true
 routes:

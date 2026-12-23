@@ -5,9 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -116,12 +115,12 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)
 	h.SetActiveSession(sessionID, capsHistory)
-	if _, failed := h.runTool(sessionID, token, "get_history", nil); failed || f.req.Language != lang.EN {
+	if _, failed := h.runTool(sessionID, token, "get_history", nil); failed || f.req.Language != i18n.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
 	if plugintest.Selected("reference") {
 		f.req = ConversationHistoryRequest{}
-		if _, failed := h.runTool(sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != lang.EN {
+		if _, failed := h.runTool(sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != i18n.EN {
 			t.Fatalf("read_reference language = %q", f.req.Language)
 		}
 	}
@@ -130,7 +129,7 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 		name, _ := tool["name"].(string)
 		described[name], _ = tool["description"].(string)
 	}
-	if described["get_history"] != prompts.Text(lang.EN, conversationmsg.ToolGetHistoryDescription, nil) {
+	if described["get_history"] != i18n.Text(i18n.EN, conversationmsg.ToolGetHistoryDescription, nil) {
 		t.Fatalf("tools/list descriptions = %v", described)
 	}
 	tool, registered := h.tools.Lookup("read_reference")
@@ -138,7 +137,7 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 	if registered != plugintest.Selected("reference") || listed != registered {
 		t.Fatalf("read_reference registered=%v, listed=%v", registered, listed)
 	}
-	if listed && (description == "" || hasHan(description) || description != tool.Describe(lang.EN)["description"]) {
+	if listed && (description == "" || hasHan(description) || description != tool.Describe(i18n.EN)["description"]) {
 		t.Fatalf("read_reference description = %q", description)
 	}
 }
@@ -176,10 +175,10 @@ func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 
 type pinnedArtifactReader struct {
 	referenceFake
-	language lang.Tag
+	language i18n.Tag
 }
 
-func (r *pinnedArtifactReader) ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error) {
+func (r *pinnedArtifactReader) ResolveArtifactReference(l i18n.Tag, sessionID, refID string) (string, int, error) {
 	r.calls++
 	r.language, r.sessionID, r.refID = l, sessionID, refID
 	return "artifact-id", 4, nil
@@ -208,7 +207,7 @@ func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing
 	if err != nil || id != "artifact-id" || revision != 4 {
 		t.Fatalf("pinned revision: %q, %d, %v", id, revision, err)
 	}
-	if reader.calls != 1 || reader.sessionID != "destination" || reader.refID != "ref-1" || reader.language != lang.EN {
+	if reader.calls != 1 || reader.sessionID != "destination" || reader.refID != "ref-1" || reader.language != i18n.EN {
 		t.Fatalf("unexpected request: %+v", reader)
 	}
 	endScope(h, "destination")

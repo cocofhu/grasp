@@ -3,8 +3,7 @@ package references
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -32,9 +31,9 @@ type conversationReferenceReader struct {
 }
 
 // ConversationReferenceSummary is the user-requirement brief of a pinned Conversation reference.
-func (s *Service) ConversationReferenceSummary(l lang.Tag, ref chatref.Reference, budget int) string {
+func (s *Service) ConversationReferenceSummary(l i18n.Tag, ref chatref.Reference, budget int) string {
 	if ref.Anchor == "" {
-		return prompts.Text(l, agentloopmsg.ReferenceSessionEmpty, nil)
+		return i18n.Text(l, agentloopmsg.ReferenceSessionEmpty, nil)
 	}
 	instructions, ok := s.records.ReadReferenceInstructions(ref.Target, ref.Anchor)
 	if !ok {

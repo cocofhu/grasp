@@ -10,9 +10,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -38,7 +38,7 @@ func (s *Service) keepRecoveryPoints() int {
 func (s *Service) saveWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox) error {
 	err := s.archives.Save(ctx, row.ID, &row.RecoveryPoints, sb.ArchiveWorkspace, s.writeRecoveryPoints(row.ID, row.WorkspaceLeases.Writer))
 	if errors.Is(err, objectstore.ErrTooLarge) {
-		return apperr.Wrap(err, http.StatusConflict, apperr.SandboxBackupTooLarge,
+		return apperr.Wrap(err, http.StatusConflict, sandboxcodes.SandboxBackupTooLarge,
 			"The workspace backup exceeds sandbox_backup.max_bytes. The sandbox is still running. Check retained worktrees with /opt/grasp-runtime/current/scripts/retained-worktrees.py before retrying.", nil)
 	}
 	return err
@@ -73,7 +73,7 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
-	message := prompts.StoredFailureText(lang.EN, prompts.NewError(sandboxmsg.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
+	message := sandboxmsg.StoredFailureText(i18n.EN, i18n.NewError(sandboxmsg.StatusReclaimIncomplete, i18n.Args{"Detail": cause}))
 	err := sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPhase, next, message)
 	if err == nil && next == string(sandboxstate.SandboxStatusStopped) {
 		s.teardownLive(row.ID)

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 )
 
 // SSHGatewayConfig is the built-in SSH gateway. The SSH user name selects the

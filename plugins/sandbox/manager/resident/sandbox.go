@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
@@ -46,7 +47,7 @@ type Service struct {
 	finishSavedGuestRelease func(context.Context, sandboxops.ReclaimRelease) error
 	resumeGuest             func(context.Context, sandboxops.ResumeTarget, func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error)
 	ledger                  ledgerapi.Writer
-	mcpEndpoint             string
+	mcpEndpoint             settings.Endpoint
 	env                     map[string]string
 	credentialReferences    func() map[string]string
 	modelBinding            func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
@@ -97,7 +98,7 @@ type Service struct {
 // Options configures the service.
 type Options struct {
 	ModelBinding func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
-	MCPEndpoint  string
+	MCPEndpoint  settings.Endpoint
 	// Env is the vendor-neutral sandbox env (e.g. CURSOR_API_KEY for the
 	// reference image), injected into Conversation sandboxes.
 	Env     map[string]string

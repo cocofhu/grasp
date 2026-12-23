@@ -3,7 +3,7 @@ package runtime
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
@@ -30,7 +30,7 @@ func ResolveRepoCredentials(repos []RepoCredential, resolve envauth.GitCredentia
 		}
 		credential, err := codehosting.ResolveRepositoryCredential(repo.Repo, repo.URL, id, resolve)
 		if err != nil {
-			return nil, prompts.NewError(sandboxmsg.RuntimeRepoCredentialUnusable, prompts.Args{"Repo": repo.Repo, "Detail": err})
+			return nil, i18n.NewError(sandboxmsg.RuntimeRepoCredentialUnusable, i18n.Args{"Repo": repo.Repo, "Detail": err})
 		}
 		out = append(out, credential)
 	}

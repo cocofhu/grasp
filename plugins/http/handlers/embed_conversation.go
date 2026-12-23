@@ -6,12 +6,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
-var errEmbedSessionInvalid = apperr.New(http.StatusUnauthorized, apperr.EmbedSessionInvalid, "The embedded session has expired or is invalid. Reopen the preview", nil)
+var errEmbedSessionInvalid = apperr.New(http.StatusUnauthorized, identitycodes.EmbedSessionInvalid, "The embedded session has expired or is invalid. Reopen the preview", nil)
 
 const conversationEmbedProtocol = "grasp-conversation-embed"
 
@@ -31,7 +34,7 @@ func (h *Handlers) CreateConversationEmbedTicket(c *gin.Context) {
 		return
 	}
 	if _, active := h.Preview.ConversationPreviewSession(sb.SessionID, user); !active || h.directPreviewOrigin(sb.SessionID) == "" {
-		writeError(c, apperr.New(http.StatusConflict, apperr.DirectPreviewUnavailable, "no active direct preview", nil))
+		writeError(c, apperr.New(http.StatusConflict, agentloopcodes.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}
 	h.issueEmbedTicket(c, shareapi.EmbedClaims{
@@ -88,7 +91,7 @@ func (h *Handlers) ConversationEmbedArtifacts(c *gin.Context) {
 func (h *Handlers) ConversationEmbedAttachment(c *gin.Context) {
 	id := c.Param("blobId")
 	if !h.Conversation.MessageHasAttachment(c.Param("id"), c.Param("messageId"), "blob:"+id) {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AttachmentNotFound, "attachment not found", nil))
+		writeError(c, apperr.New(http.StatusNotFound, conversationcodes.AttachmentNotFound, "attachment not found", nil))
 		return
 	}
 	h.serveBlob(c, id)

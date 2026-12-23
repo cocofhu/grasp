@@ -12,10 +12,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/accountname"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	"github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -30,7 +30,7 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 type Service struct {
 	Audit api.AuditChange
 	db    database.Handle
-	cfg   func() *config.Config
+	cfg   func() *settings.Config
 }
 
 // IssuedSession carries the bearer token only when issuing a cookie.
@@ -39,7 +39,7 @@ type IssuedSession struct {
 	Token string `json:"-"`
 }
 
-func NewService(db *gorm.DB, cfg func() *config.Config) *Service {
+func NewService(db *gorm.DB, cfg func() *settings.Config) *Service {
 	return &Service{db: database.NewHandle(db), cfg: cfg}
 }
 
@@ -65,7 +65,7 @@ func (s *Service) createSession(db *gorm.DB, user store.Account) (*IssuedSession
 	if err != nil {
 		return nil, err
 	}
-	cfg := config.AuthConfig{}
+	cfg := settings.AuthConfig{}
 	if s.cfg != nil {
 		if snapshot := s.cfg(); snapshot != nil {
 			cfg = snapshot.Auth

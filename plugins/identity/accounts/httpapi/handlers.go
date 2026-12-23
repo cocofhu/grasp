@@ -8,10 +8,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/accountname"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 // LoginRequest is the JSON body for POST /api/auth/login.
@@ -36,7 +37,7 @@ func (s *HTTP) LoginHandler(c *gin.Context) {
 	}
 	sess, err := s.ports.Sessions.Login(c.Request.Context(), body.Username, body.Password)
 	if err != nil {
-		if hasAuthCode(err, apperr.InvalidCredentials) {
+		if hasAuthCode(err, identitycodes.InvalidCredentials) {
 			log.Warn().Str("client_ip", c.ClientIP()).Msg("login failed: invalid credentials")
 		}
 		authError(c, err)
@@ -117,13 +118,13 @@ func (s *HTTP) allowAttempt(c *gin.Context, username string) bool {
 	}
 	c.Header("Retry-After", "60")
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusTooManyRequests, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil).Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
+	c.JSON(http.StatusTooManyRequests, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil).Response(i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
 	return false
 }
 
 // writeAuthError writes a coded API error in the reader's language.
 func writeAuthError(c *gin.Context, failure *apperr.Error) {
-	c.JSON(failure.Status, failure.Response(lang.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
+	c.JSON(failure.Status, failure.Response(i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
 }
 
 func hasAuthCode(err error, code apperr.Code) bool {
@@ -141,7 +142,7 @@ func authError(c *gin.Context, err error) {
 
 	// The statement may contain credential material on some drivers.
 	log.Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
-	writeAuthError(c, apperr.New(http.StatusServiceUnavailable, apperr.AuthUnavailable, "authentication unavailable", nil))
+	writeAuthError(c, apperr.New(http.StatusServiceUnavailable, identitycodes.AuthUnavailable, "authentication unavailable", nil))
 }
 
 // LogoutHandler handles POST /api/auth/logout (idempotent).

@@ -7,7 +7,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
@@ -113,7 +114,7 @@ func TestInstallationAgentsBundleRejectsInvalidInput(t *testing.T) {
 		t.Fatalf("single agent zip: %v", err)
 	}
 	var coded *apperr.Error
-	if _, err := s.ImportInstallationAgentsZIP([]byte("not a zip"), ImportInstallationAgentsRename); !errors.As(err, &coded) || coded.Code != apperr.ZIPInvalid {
+	if _, err := s.ImportInstallationAgentsZIP([]byte("not a zip"), ImportInstallationAgentsRename); !errors.As(err, &coded) || coded.Code != agentcodes.ZIPInvalid {
 		t.Fatalf("invalid zip: %v", err)
 	}
 	bundle, err := s.ExportInstallationAgentsZIP()

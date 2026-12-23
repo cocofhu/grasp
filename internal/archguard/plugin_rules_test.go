@@ -23,7 +23,7 @@ const coreImportPrefix = "github.com/cocofhu/grasp/"
 // Small platform contracts are available to all plugins. Additional
 // shared imports must be exact package names in the plugin declaration.
 var pluginPlatformPackages = []string{
-	"kernel/registry", "internal/apperr", "internal/lang", "internal/prompts",
+	"kernel/registry", "kernel/errors", "kernel/i18n",
 }
 
 func architectureSources(root string) (fs.FS, []sourceFile, []string, map[string]buildmanifest.Plugin, error) {
@@ -166,7 +166,7 @@ func (m manifest) checkPluginImport(filename, name string, external bool, target
 	if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
 		return ""
 	}
-	if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables_gen.go") {
+	if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "cmd/grasp/serverschema/tables_gen.go" || filename == "internal/databasetest/tables_gen.go") {
 		return ""
 	}
 	if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Imports, imported)) {

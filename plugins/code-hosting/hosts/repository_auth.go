@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitcredential"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
@@ -19,10 +19,10 @@ func CheckRepoCredential(repoURL, credentialID string, resolve gitcredential.Git
 }
 
 var (
-	ErrRepoCredentialMissing  = prompts.NewError(codehostingmsg.RuntimeRepoCredentialMissing, nil)
-	ErrRepoCredentialToken    = prompts.NewError(codehostingmsg.RuntimeRepoCredentialToken, nil)
-	ErrRepoCredentialProtocol = prompts.NewError(codehostingmsg.RuntimeRepoCredentialProtocol, nil)
-	ErrRepoCredentialHost     = prompts.NewError(codehostingmsg.RuntimeRepoCredentialHost, nil)
+	ErrRepoCredentialMissing  = i18n.NewError(codehostingmsg.RuntimeRepoCredentialMissing, nil)
+	ErrRepoCredentialToken    = i18n.NewError(codehostingmsg.RuntimeRepoCredentialToken, nil)
+	ErrRepoCredentialProtocol = i18n.NewError(codehostingmsg.RuntimeRepoCredentialProtocol, nil)
+	ErrRepoCredentialHost     = i18n.NewError(codehostingmsg.RuntimeRepoCredentialHost, nil)
 )
 
 // ResolveRepositoryCredential resolves the authorized Git identity for a single clone.

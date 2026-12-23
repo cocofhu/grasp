@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -109,7 +109,7 @@ func TestSteerTextNamesItsAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Lang  lang.Tag `json:"lang"`
+		Lang  i18n.Tag `json:"lang"`
 		Event struct {
 			Text      string   `json:"text"`
 			FileNames []string `json:"fileNames"`
@@ -122,7 +122,7 @@ func TestSteerTextNamesItsAttachments(t *testing.T) {
 	}
 	for _, c := range cases {
 		e := c.Event
-		l := lang.OrDefault(c.Lang)
+		l := i18n.OrDefault(c.Lang)
 		if got := messageapi.SteerText(l, e.Text, e.FileNames, len(e.ImageURLs)); got != c.Want {
 			t.Errorf("SteerText(%s, %q, %v, %d) = %q, want %q", l, e.Text, e.FileNames, len(e.ImageURLs), got, c.Want)
 		}

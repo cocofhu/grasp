@@ -7,14 +7,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
 )
@@ -68,7 +68,7 @@ func searchSessions(ctx context.Context, sessions conversationapi.ReferenceIndex
 
 func prepareSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope chatref.ReferenceScope, target string) (chatref.Reference, error) {
 	if target == scope.SessionID {
-		return chatref.Reference{}, apperr.New(http.StatusBadRequest, apperr.SelfReference, "a session cannot reference itself", nil)
+		return chatref.Reference{}, apperr.New(http.StatusBadRequest, referencecodes.SelfReference, "a session cannot reference itself", nil)
 	}
 	if target != "" {
 		// Another user's session answers exactly like a missing one.
@@ -76,7 +76,7 @@ func prepareSession(ctx context.Context, sessions conversationapi.ReferenceIndex
 			return chatref.Reference{Kind: chatref.ReferenceKindConversation, Target: other.ID, Title: other.Title}, nil
 		}
 	}
-	return chatref.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceSessionNotFound, "referenced session not found", nil)
+	return chatref.Reference{}, apperr.New(http.StatusNotFound, referencecodes.ReferenceSessionNotFound, "referenced session not found", nil)
 }
 
 func pinSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope chatref.ReferenceScope, ref chatref.Reference) chatref.Reference {
@@ -98,30 +98,30 @@ func pinSession(ctx context.Context, sessions conversationapi.ReferenceIndex, sc
 	return ref
 }
 
-func renderSession(l lang.Tag, ref chatref.Reference, history conversationapi.ReferenceReader) string {
-	entry := prompts.Args{"ID": ref.ID, "Title": ref.Title}
+func renderSession(l i18n.Tag, ref chatref.Reference, history conversationapi.ReferenceReader) string {
+	entry := i18n.Args{"ID": ref.ID, "Title": ref.Title}
 	switch ref.Error {
 	case "":
 	case chatref.ReferenceErrorDeleted:
-		return prompts.Text(l, referencemsg.ReferenceSessionDeleted, entry)
+		return i18n.Text(l, referencemsg.ReferenceSessionDeleted, entry)
 	default:
-		return prompts.Text(l, referencemsg.ReferenceSessionUnavailable, entry)
+		return i18n.Text(l, referencemsg.ReferenceSessionUnavailable, entry)
 	}
 	var b strings.Builder
 	entry["Messages"] = ref.Messages
-	b.WriteString(prompts.Text(l, referencemsg.ReferenceSessionEntry, entry))
+	b.WriteString(i18n.Text(l, referencemsg.ReferenceSessionEntry, entry))
 	if !ref.CreatedAt.IsZero() {
-		b.WriteString(prompts.Text(l, referencemsg.ReferenceSessionSnapshot, prompts.Args{"At": ref.CreatedAt.Local().Format("2006-01-02 15:04")}))
+		b.WriteString(i18n.Text(l, referencemsg.ReferenceSessionSnapshot, i18n.Args{"At": ref.CreatedAt.Local().Format("2006-01-02 15:04")}))
 	}
 	b.WriteString(")\n")
 	summary := strings.TrimSpace(history.ConversationReferenceSummary(l, ref, referenceSummaryBudget))
 	if runes := []rune(summary); len(runes) > referenceSummaryBudget {
-		summary = string(runes[:referenceSummaryBudget]) + prompts.Text(l, referencemsg.ReferenceSessionTruncated, nil)
+		summary = string(runes[:referenceSummaryBudget]) + i18n.Text(l, referencemsg.ReferenceSessionTruncated, nil)
 	}
 	if summary != "" {
 		b.WriteString("  " + strings.ReplaceAll(summary, "\n", "\n  ") + "\n")
 	}
-	b.WriteString(prompts.Text(l, referencemsg.ReferenceSessionFull, prompts.Args{"Ref": strconv.Quote(ref.ID)}))
+	b.WriteString(i18n.Text(l, referencemsg.ReferenceSessionFull, i18n.Args{"Ref": strconv.Quote(ref.ID)}))
 	return b.String()
 }
 

@@ -4,7 +4,7 @@ package settings
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 )
 
 // AuthConfig controls the lifetime of database-backed login sessions.
@@ -24,4 +24,15 @@ func (a *AuthConfig) ApplyEnv(env source.Env) {
 	if v := env("GRASP_AUTH_SESSION_TTL"); v != "" {
 		a.SessionTTL = v
 	}
+}
+
+// Config is a single snapshot of login policy and installation defaults.
+// It contains no credentials or runner connection details.
+type Config struct {
+	Auth                   AuthConfig
+	AdminsOnly             bool
+	IdleTTLMinutes         int
+	MaxSandboxes           int
+	MemoryMB               int
+	ChatIdleTimeoutSeconds int
 }

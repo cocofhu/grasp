@@ -16,6 +16,7 @@
   "packages": {
     "changestest": "testkit",
     "httpapi": "http",
-    "routes": "http"
+    "routes": "http",
+    "api/errcodes": "platform"
   }
 }

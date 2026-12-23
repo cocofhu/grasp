@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )

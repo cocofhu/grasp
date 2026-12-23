@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
 

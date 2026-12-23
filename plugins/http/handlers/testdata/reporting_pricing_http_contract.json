@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -23,6 +25,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -32,6 +36,8 @@
     "cacheControl": "",
     "body": {
       "code": "admin_required",
+      "id": "Identity.AdminRequired",
+      "kind": "PermissionDenied",
       "message": "admin required"
     }
   },
@@ -41,6 +47,8 @@
     "cacheControl": "",
     "body": {
       "code": "token_pricing_invalid",
+      "id": "Identity.TokenPricingInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid token pricing"
     }
   },
@@ -67,6 +75,8 @@
     "cacheControl": "",
     "body": {
       "code": "token_pricing_invalid",
+      "id": "Identity.TokenPricingInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid token pricing"
     }
   },

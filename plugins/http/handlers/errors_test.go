@@ -10,12 +10,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 )
 
 func TestWriteErrorPreservesStatusParamsAndMessage(t *testing.T) {
 	cause := errors.New("invalid branch")
-	failure := apperr.Wrap(cause, http.StatusBadRequest, apperr.BranchInvalidRepo,
+	failure := apperr.Wrap(cause, http.StatusBadRequest, projectscodes.BranchInvalidRepo,
 		"branch name of repository Demo must not contain spaces, | or ,", map[string]any{"repo": "Demo"})
 	wrapped := fmt.Errorf("create session: %w", failure)
 	if !errors.Is(wrapped, cause) {
@@ -34,15 +35,16 @@ func TestWriteErrorPreservesStatusParamsAndMessage(t *testing.T) {
 	}
 }
 
-func TestWriteErrorReturnsOnlyCodeAndMessageWithoutParams(t *testing.T) {
+func TestWriteErrorReturnsCodeMetadataAndMessageWithoutParams(t *testing.T) {
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
-	writeError(ctx, apperr.New(http.StatusNotFound, apperr.RepositoryNotFound, "repository not found", nil))
+	writeError(ctx, apperr.New(http.StatusNotFound, projectscodes.RepositoryNotFound, "repository not found", nil))
 	var payload map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusNotFound || payload["code"] != string(apperr.RepositoryNotFound) || payload["message"] != "repository not found" || len(payload) != 2 {
+	if w.Code != http.StatusNotFound || payload["code"] != string(projectscodes.RepositoryNotFound) || payload["message"] != "repository not found" ||
+		payload["id"] != "Projects.RepositoryNotFound" || payload["kind"] != "NotFound" || len(payload) != 4 {
 		t.Fatalf("error response: %d %s", w.Code, w.Body)
 	}
 }

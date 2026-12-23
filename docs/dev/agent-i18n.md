@@ -6,20 +6,37 @@ Web 在「设置」选择界面语言。浏览器通过 `Accept-Language` 声明
 
 | 内容 | 修改位置 | 验证重点 |
 | --- | --- | --- |
-| 内置提示、产物契约和 MCP 工具 | `plugins/<name>/messages/locales/en/` 和 `plugins/<name>/messages/keys.go` | 执行入口显式使用 `lang.EN`。通用提示目录仍须满足双语键和参数校验。 |
+| 内置提示、产物契约和 MCP 工具 | `plugins/<name>/messages/locales/en/` 和 `plugins/<name>/messages/keys.go` | 执行入口显式使用 `i18n.EN`。通用提示目录仍须满足双语键和参数校验。 |
 | 沙箱进程提示、命令结果和桌面工具说明 | `sandbox-gateway/sandbox/internal/i18n/catalog.go` | 保持格式参数一致，使用英文。 |
-| Web 界面 | `web/src/locales/{zh-CN,en}/` | 两份 JSON 对应相同的键和占位符。 |
+| Web 界面 | 宿主用 `web/src/locales/{zh-CN,en}/`，插件用 `plugins/<name>/locales/{en,zh-CN}.json` | 两份 JSON 对应相同的键和占位符。 |
+
+## 插件直接使用独立词典
+
+`kernel/i18n/lang.go` 选择语言，`catalog.go` 读取插件传入的文件并渲染参数。简单文案可以直接放在插件的 `locales/zh-CN.json` 和 `locales/en.json` 中。例如两份文件都定义 `errors.FileTooLarge`，值分别为「最多 {limit} MB」和「At most {limit} MB」。在插件根包使用同一组资源即可。
+
+```go
+//go:embed locales
+var files embed.FS
+
+var catalog = i18n.MustLoad(files)
+
+func limitText(l i18n.Tag, limit int) string {
+    return catalog.Text(l, "errors.FileTooLarge", i18n.Args{"limit": limit})
+}
+```
+
+词典之间允许重名。语言未设置时使用中文。中英文键不一致会使初始化失败。`catalog.Key` 适合提前检查固定键，`catalog.Text` 适合按名称读取。插件可只维护 Web 文案，无需为用不到的服务端能力嵌入词典。
 
 ## 服务端提示词与快照
 
-1. 在相应分组添加两种语言的文本，并在 `plugins/<name>/messages/keys.go` 用 `catalog.Key` 绑定模板。每个插件用 `//go:embed locales` 编入自己的语言目录。`internal/prompts` 只负责读取、校验和渲染。短条目写在 `<分组>.json`。长协议可直接写在 `<分组>/<条目>.md`。例如 `contract/preview.md` 对应 `contract.preview`，迁移已有键时删除 JSON 中的那一项。
+1. 在相应分组添加两种语言的文本，并在 `plugins/<name>/messages/keys.go` 用 `catalog.Key` 绑定模板。每个插件用 `//go:embed locales` 编入自己的语言目录。`kernel/i18n` 只负责读取、校验和渲染。短条目写在 `<分组>.json`。长协议可直接写在 `<分组>/<条目>.md`。例如 `contract/preview.md` 对应 `contract.preview`，迁移已有键时删除 JSON 中的那一项。
 2. Markdown 和 JSON 中的模板都按原文编译，保留段首空行和末尾换行。中英文使用相同的参数名。工具名、字段名、枚举值和路径属于协议，两边都按实现原样写。插入错误时把 `error` 本身作为参数传入，让它在渲染时取得读者的语言。
-3. 从仓库根目录运行 `go test ./internal/prompts ./internal/i18nguard`。这些测试检查键、模板参数、中英文覆盖、英文中的汉字，以及代码中的中文例外。修改中文原文后先对照修订英文，再运行下面的来源哈希更新命令。它更新 `plugins/<name>/messages/locales/en/.source-hashes.json`，记录英文对应的中文原文版本。仅移动文件且字节相同时，哈希也应相同。
+3. 从仓库根目录运行 `go test ./kernel/i18n ./internal/i18nguard`。这些测试检查键、模板参数、中英文覆盖、英文中的汉字，以及代码中的中文例外。修改中文原文后先对照修订英文，再运行下面的来源哈希更新命令。它更新 `plugins/<name>/messages/locales/en/.source-hashes.json`，记录英文对应的中文原文版本。仅移动文件且字节相同时，哈希也应相同。
 
 以下命令均从仓库根目录运行。按改动的输出选择对应快照，先查看普通测试报告的差异，再更新并检查 `git diff`。
 
 ```sh
-go test ./internal/prompts -run '^TestPluginCatalogs$' -update
+go test ./kernel/i18n -run '^TestPluginCatalogs$' -update
 go test ./plugins/agent-loop/execution/session -run '^TestConversationContextTextMatchesGolden$' -update
 go test ./plugins/mcp/host -run '^TestHistoryToolsMatchGolden$' -update
 go test ./plugins/mcp/host -run '^TestToolSchemasMatchGolden$' -update-tools
@@ -29,23 +46,43 @@ go test ./plugins/mcp/host -run '^TestToolSchemasMatchGolden$' -update-tools
 
 ## 错误码、日志和存储
 
-面向浏览器的新错误在所属插件的 `errors.yaml` 声明 Go 常量名及接口错误码，例如 [Agent 的声明](../../plugins/agent/errors.yaml)。运行 `go run ./cmd/gen-errcodes` 生成 Go 常量和 Web 清单。重名或重复的接口错误码会使生成失败。用 `apperr.New` 或 `apperr.Wrap` 指定 HTTP 状态、稳定错误码、英文诊断文本与参数，由 handler 的 `writeError` 输出。在 Web 两份 `errors.json` 中添加 `errors.<code>`，参数使用响应中的名称。客户端通过 `web/src/lib/api/apiErrors.ts` 渲染。若这条错误也要由服务端按语言写入记录，两份服务端 `errors.json` 和 `keys.go` 也要登记，使用 `prompts.APIError`。`{{.Detail}}` 在 Web 文案中对应 `{detail}`。
+[Kernel](../../kernel/errors/errors.yaml) 定义通用分类和每类的兜底文案。插件在自己的 `errors.yaml` 声明业务错误。下面以插件 `knowledge` 为例。
 
-错误码是 `apperr.Code` 类型，只能使用 `codes.go` 中的常量。`auth` 包用 `writeAuthError` 输出。一个码只表示一种含义、只对应一种 HTTP 状态；不同场景的文案不同时，登记不同的码（例如 `github_device_invalid_target` 与 `codex_device_invalid_target`）。页面不要维护自己的错误码列表或在 `pages.json` 中放错误文案，统一用 `codedErrorMessage` 显示服务端带回的翻译。
-
-HTTP 错误和 WebSocket 拒绝帧的 `message` 始终使用英文诊断。`params` 中的可本地化原因按请求语言渲染。用 `apperr.Param(err)` 传入原因时，独立的带码错误会保留错误码和嵌套参数。如果 `%w` 包装增加了上下文，响应会保留外层文字，并按请求语言渲染其中的原因。
-
-```sh
-# 从仓库根目录生成并校验 internal/apperr/codes.go 与 web/src/data/errorCodes.generated.json
-go run ./cmd/gen-errcodes
-go run ./cmd/gen-errcodes -check
-go test ./internal/apperr ./internal/prompts ./cmd/gen-errcodes
-
-# web/
-npx vitest run src/locales/localeGuard.test.ts
+```yaml
+DocumentNotFound: {kind: NotFound}
 ```
 
-平台提示错误使用 `prompts.NewError`。写入日志和会话记录时，通过 `prompts.Message(lang.EN, err)` 或 `prompts.StoredFailureText(lang.EN, err)` 明确语言。保留用户内容和第三方工具返回的原始错误。
+运行 `go run ./cmd/gen-errcodes` 后，`plugins/knowledge/api/errcodes` 提供常量 `knowledgecodes.DocumentNotFound`，值为 `Knowledge.DocumentNotFound`。插件根包的 `errors_gen.go` 引入这个包，程序启动时只登记已链接的错误元数据。若供其他插件使用，在 `plugin.yaml` 的 `public` 中列出 `api/errcodes`，在 `architecture.json` 中将这个契约包映射到 `platform`。调用方通过 `requires` 或 `imports` 声明依赖。
+
+```go
+return apperr.New(http.StatusNotFound, knowledgecodes.DocumentNotFound,
+    "document not found", map[string]any{"id": id})
+```
+
+用现有的 `writeError` 或 `writeAuthError` 统一输出。每个错误对应一个 HTTP 状态。已有接口可以显式声明 `code` 以保留原有值，例如 [Agent Loop](../../plugins/agent-loop/errors.yaml) 的 `CommandHasAttachments`。客户端看到的字段如下。
+
+| 场景 | `code` | `id` | `kind` |
+| --- | --- | --- | --- |
+| 新插件示例 | `Knowledge.DocumentNotFound` | `Knowledge.DocumentNotFound` | `NotFound` |
+| 旧接口 | `command_has_attachments` | `AgentLoop.CommandHasAttachments` | `InvalidArgument` |
+| 通用回退 | `resource_not_found` | `Kernel.NotFound` | `NotFound` |
+
+`apperr.IsCode` 判断具体错误，`apperr.IsKind` 判断分类。两者都能沿 `%w` 和 `errors.Join` 查找原因。插件可以有同名的本地常量，完整标识和对外的 `code` 必须唯一。外部服务透传的未知错误可能没有 `id` 或 `kind`。
+
+### 翻译放在哪里
+
+- 示例插件在 `locales/zh-CN.json` 写入 `{"errors":{"DocumentNotFound":"文档 {id} 不存在"}}`，在 `locales/en.json` 写入相同键的英文翻译。显式声明旧 `code` 时使用这个旧码作为键。`kernel/errors/locales/` 只放通用文案。
+- [Web 构建工具](../../web/vite-plugins/pluginLocales.ts) 从选中插件读取文案。缺少已声明错误的翻译会让构建失败。[客户端](../../web/src/lib/api/apiErrors.ts) 优先翻译具体错误，遇到未知错误时按 `kind` 查找 `Kernel.<Kind>`，最后使用英文诊断或界面默认提示。
+- 服务端需要渲染日志、消息或存储记录时，使用插件自己的 `messages/` 词典。`i18n.MustLoad` 读取嵌入资源，不需要向宿主注册词典。可以用 `catalog.Text(i18n.EN, "group.key", args)`，常用模板则在 `keys.go` 绑定 `catalog.Key`。`i18n.NewError` 保存模板和参数，`i18n.Message` 按读者语言渲染。
+- 同时提供 Web 和服务端文案时，在 `messages/locales/<语言>/errors.json` 维护相应的服务端模板。新错误用 `catalog.Key("errors.DocumentNotFound").WithCode(string(knowledgecodes.DocumentNotFound))` 绑定生成的完整错误码，然后调用 `apperr.APIError`。Web 的 `{detail}` 对应服务端的 `{{.Detail}}`。`internal/i18nguard` 核对两端文案、参数和归属。
+- HTTP 错误和 WebSocket 拒绝帧的 `message` 使用英文诊断。`params` 中的可本地化原因按请求语言渲染。用 `apperr.Param(err)` 传入原因，独立的带码错误会保留错误码和嵌套参数。如果 `%w` 包装增加上下文，响应保留外层文字，并按请求语言渲染其中的原因。
+
+```sh
+go run ./cmd/gen-errcodes
+go run ./cmd/gen-errcodes -check
+go test ./kernel/errors ./kernel/i18n ./internal/i18nguard ./cmd/gen-errcodes
+(cd web && npx vitest run src/locales src/lib/api/httpCore.errors.test.ts)
+```
 
 ## 验证
 

@@ -35,6 +35,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -47,6 +49,8 @@
     "cacheControl": "",
     "body": {
       "code": "vcs_revision_not_found",
+      "id": "Agent.VCSRevisionNotFound",
+      "kind": "NotFound",
       "message": "revision not found"
     }
   },
@@ -150,6 +154,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -212,6 +218,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_backend_invalid",
+      "id": "Agent.AgentBackendInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid acpBackend"
     }
   },
@@ -246,6 +254,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -255,6 +265,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -267,6 +279,8 @@
     "cacheControl": "",
     "body": {
       "code": "vcs_revision_not_found",
+      "id": "Agent.VCSRevisionNotFound",
+      "kind": "NotFound",
       "message": "revision not found"
     }
   },

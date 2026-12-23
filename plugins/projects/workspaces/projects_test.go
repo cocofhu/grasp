@@ -22,7 +22,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
@@ -38,7 +39,7 @@ func (p repositories) Get(id string) (*repositoryapi.Repository, error) {
 	if repository := p[id]; repository != nil {
 		return repository, nil
 	}
-	return nil, apperr.New(http.StatusNotFound, apperr.RepositoryNotFound, "test repository missing", nil)
+	return nil, apperr.New(http.StatusNotFound, projectscodes.RepositoryNotFound, "test repository missing", nil)
 }
 
 func (p repositories) PublishReferences(ctx context.Context, _ []string, publish func(context.Context) error) error {

@@ -1,10 +1,14 @@
 {
   "embed_csrf": {
     "code": "csrf",
+    "id": "Identity.CSRF",
+    "kind": "PermissionDenied",
     "message": "request failed the security check"
   },
   "embed_ticket_invalid": {
     "code": "embed_ticket_invalid",
+    "id": "Identity.EmbedTicketInvalid",
+    "kind": "Unauthorized",
     "message": "The preview ticket is invalid or has expired. Reopen the preview"
   },
   "conversation_embed_session": {

@@ -1,12 +1,12 @@
-# Platform infrastructure
+# Build and repository checks
 
 ## Context
 
-Platform foundations.
+Engineering tools and test support.
 
 ## Responsibilities
 
-Load process configuration from plugin settings, log events, coordinate shutdown, and render plugin-owned messages. Generated code assembles the selected database schemas and the API error vocabulary. Plugins own their storage, models and business logic.
+Read product and plugin manifests for generators and check module boundaries, documentation, enum usage and localization. Test helpers live in dedicated test packages.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The manifest lists the platform packages. Plugins publish their own data contracts and register their own tables. Projects defines the [worktree operations](../plugins/projects/workspaces/api/worktree/worktree.go) and [snapshot contracts](../plugins/projects/workspaces/api/worktree/snapshots.go). Conversation defines the [attachment contract](../plugins/conversation/records/api/attachments/service.go) and [history messages](../plugins/conversation/records/api/message/history.go).
+Generators use [buildmanifest](buildmanifest). The server executable and plugin implementations cannot import this tree.
 
 ## Allowed dependencies
 
@@ -26,17 +26,12 @@ None.
 
 ## Invariants
 
-Core infrastructure supplies common storage and transport contracts. Domain modules own their table definitions.
-
-The database package creates missing tables only while installing an empty
-store or resuming a matching, unfinished bootstrap. Reopening an installation
-and issuing setup codes both validate the live catalog against the embedded
-dialect snapshot. Neither operation repairs or migrates the schema.
+The compiled server dependency graph contains no packages from this directory. Business fixtures belong to their owning plugins.
 
 ## In-process state
 
-Individual infrastructure packages document their own startup settings and shared state.
+Checks operate on the current checkout or a temporary fixture. Nothing is initialized by the server.
 
 ## Tests
 
-Run `go test ./plugins/storage/database/... ./plugins/storage/filestore/... ./internal/config/...` from the repository root.
+Run `go test ./internal/...` from the repository root.

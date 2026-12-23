@@ -12,8 +12,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -321,7 +322,7 @@ func TestPeerAdmissionPreservesQueueFull(t *testing.T) {
 	for _, service := range []*Service{owner, peer, peer} {
 		_, err := service.QueueTurn(id, "alice", input)
 		app, ok := errors.AsType[*apperr.Error](err)
-		if !ok || app.Status != http.StatusConflict || app.Code != apperr.ConversationQueueFull {
+		if !ok || app.Status != http.StatusConflict || app.Code != conversationcodes.ConversationQueueFull {
 			t.Fatalf("peer=%t: %+v", service == peer, app)
 		}
 	}

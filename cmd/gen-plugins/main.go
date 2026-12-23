@@ -87,7 +87,7 @@ func run(root, manifest string, check bool) error {
 	outputs := []output{
 		{"plugins/mcp/host/tools_gen.go", mcp},
 		{"cmd/grasp/services_gen.go", services},
-		{"internal/serverschema/tables_gen.go", schema},
+		{"cmd/grasp/serverschema/tables_gen.go", schema},
 		{"internal/databasetest/tables_gen.go", testTables},
 		{"plugins/http/router/mounts_gen.go", routes},
 		{"plugins/agent/api/grants/tools_gen.go", grants},

@@ -7,10 +7,18 @@ const search = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/api', () => ({ api: { searchConversationReferences: search } }))
 
 import ReferencePickerHost from './ReferencePickerHost.vue'
-import errors from '@/locales/zh-CN/errors.json'
+import errors from 'virtual:grasp/error-messages/zh-CN'
 import pages from '@/locales/zh-CN/pages.json'
 import { i18n } from '@/lib/shared/i18n'
 import { withoutReference } from '@/test/plugins'
+
+// Plugin page keys are added to the host JSON by Vite.
+const labels = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': pages } }).global
+function referenceLabel(name: string) {
+  const key = `pages.conversation.reference.${name}`
+  expect(labels.te(key)).toBe(true)
+  return labels.t(key)
+}
 
 const sessions = (n: number, more = false) => ({
   lane: 'conversation',
@@ -224,7 +232,7 @@ describe('ReferencePickerHost', () => {
     const w = mountPicker()
     await vi.advanceTimersByTimeAsync(300)
     expect(states(w)).toEqual(['loading', 'loading', 'loading'])
-    expect(badge(w, 'conversation').attributes('aria-label')).toBe(pages.pages.conversation.reference.countLoading)
+    expect(badge(w, 'conversation').attributes('aria-label')).toBe(referenceLabel('countLoading'))
     release()
     await flushPromises()
     expect(states(w)).toEqual(['value', 'value', 'value'])
@@ -245,7 +253,7 @@ describe('ReferencePickerHost', () => {
     await settle()
     expect(states(w)).toEqual(['value', 'na', 'na'])
     expect(counts(w)).toEqual(['1', '—', '—'])
-    expect(badge(w, 'issue').attributes('aria-label')).toBe(pages.pages.conversation.reference.countUnavailable)
+    expect(badge(w, 'issue').attributes('aria-label')).toBe(referenceLabel('countUnavailable'))
 
     respond({ conversation: () => sessions(1), github: () => gh([issue(1)], { nextPage: 2 }) })
     await w.setProps({ query: 'no-counts' })
@@ -282,7 +290,7 @@ describe('ReferencePickerHost', () => {
     respond({ conversation: () => sessions(0), github: () => gh([], { hint: 'query_too_short' }) })
     await w.setProps({ query: 'x' })
     await settle()
-    expect(w.text()).toContain(pages.pages.conversation.reference.hint.query_too_short)
+    expect(w.text()).toContain(referenceLabel('hint.query_too_short'))
     respond({ github: () => gh([]) })
     await w.setProps({ query: 'xy' })
     await settle()
@@ -340,7 +348,7 @@ describe('ReferencePickerHost', () => {
     await flushPromises()
     expect(w.find('[data-testid="conversation-reference-option-s0"]').exists()).toBe(false)
     expect(w.find('.ref-picker__list--stale').exists()).toBe(false)
-    expect(w.text()).toContain(pages.pages.conversation.reference.noMatch)
+    expect(w.text()).toContain(referenceLabel('noMatch'))
   })
 
   it.skipIf(withoutReference)('on a phone keeps the picker above the composer when innerHeight stops at the keyboard', async () => {

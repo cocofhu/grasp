@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 )
 
 // MaxAuditPayloadBytes caps serialized payload size while keeping structure.
@@ -50,7 +50,7 @@ func MaskAuditPayload(in map[string]any) map[string]any {
 		"_truncated": true,
 		"_note":      "payload exceeded size cap; structure summarized",
 		"keys":       slices.Sorted(maps.Keys(out)),
-		"preview":    textutil.TruncateBytes(string(raw), MaxAuditPayloadBytes/4, "…"),
+		"preview":    redact.TruncateBytes(string(raw), MaxAuditPayloadBytes/4, "…"),
 	}
 	// Large tool arguments should not erase the small display descriptor.
 	if summary, ok := out["mcpSummary"].(map[string]any); ok {
@@ -70,7 +70,7 @@ func maskValue(v any, depth int, scanValues bool) any {
 		out := make(map[string]any, len(t))
 		for k, val := range t {
 			if isSensitiveKey(k) {
-				out[k] = textutil.SecretMask
+				out[k] = redact.SecretMask
 				continue
 			}
 			childScan := scanValues || valueScanParentKeys[strings.ToLower(k)]
@@ -86,9 +86,9 @@ func maskValue(v any, depth int, scanValues bool) any {
 	case string:
 		s := t
 		if scanValues {
-			s = textutil.RedactSecrets(s)
+			s = redact.RedactSecrets(s)
 		}
-		return textutil.TruncateBytes(s, 4000, "…")
+		return redact.TruncateBytes(s, 4000, "…")
 	default:
 		return v
 	}

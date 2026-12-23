@@ -58,7 +58,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: "http://control.example"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://control.example" }})
 	skillsRoot := t.TempDir()
 	skills := agentcatalogtest.New(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
@@ -67,7 +67,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	}
 	ds.host = mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
 	s := NewSandboxService(db, mgr, skills, ds.host, SandboxOptions{
-		MCPEndpoint:  "http://mcp.local",
+		MCPEndpoint:  func() string { return "http://mcp.local" },
 		IdleTTL:      time.Minute,
 		Max:          2,
 		ModelBinding: sandboxTestModelResolver,

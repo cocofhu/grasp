@@ -7,7 +7,6 @@ imports: [code-hosting, identity]
 requires: [storage]
 schemas: [plugins/agent/credentials, plugins/agent/modelconfig]
 service: true
-public: [credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog, api/tool, api/agenterr, catalog/api/clicatalog, credentials/api/codexoauth, credentials/api/crypto, credentials/api/envauth, settings]
+public: [api/errcodes, credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog, api/tool, api/agenterr, catalog/api/clicatalog, credentials/api/codexoauth, credentials/api/crypto, credentials/api/envauth, settings]
 shared:
-  - internal/config
-  - internal/config/source
+  - kernel/config

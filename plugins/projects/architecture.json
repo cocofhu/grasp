@@ -29,6 +29,7 @@
     "repositories/repositorytest": "testkit",
     "tools": "mcp",
     "workspaces/api/workspace": "platform",
-    "messages": "platform"
+    "messages": "platform",
+    "api/errcodes": "platform"
   }
 }

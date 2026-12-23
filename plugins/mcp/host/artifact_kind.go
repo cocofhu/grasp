@@ -3,7 +3,7 @@ package mcp
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
@@ -22,7 +22,7 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 		kind = InferWriteArtifactKind(name)
 	}
 	if kind == string(attachments.ArtifactKindImage) {
-		return "", prompts.NewError(mcpmsg.McpArtifactKindImageForbidden, prompts.Args{"Name": name})
+		return "", i18n.NewError(mcpmsg.McpArtifactKindImageForbidden, i18n.Args{"Name": name})
 	}
 	return kind, nil
 }
@@ -31,7 +31,7 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 func ValidateImageArtifactUpload(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return prompts.NewError(mcpmsg.McpArtifactNameEmpty, nil)
+		return i18n.NewError(mcpmsg.McpArtifactNameEmpty, nil)
 	}
 	return nil
 }

@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -49,7 +49,7 @@ func (s *Records) checkTurn(tx *gorm.DB, sessionID, turnID, claim string) error 
 
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
-func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) error {
+func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(i18n.Tag, error) string, claim string) error {
 	status := messageapi.ConversationMessageStatusFailed
 	if ctx.Err() != nil {
 		status = messageapi.ConversationMessageStatusStopped
@@ -69,7 +69,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		if e := advanceHistory(tx, sessionID); e != nil {
 			return e
 		}
-		errText := render(lang.EN, err)
+		errText := render(i18n.EN, err)
 		reply := conversationschema.ConversationMessage{
 			ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: messageapi.ConversationMessageRoleAssistant,
 			Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),

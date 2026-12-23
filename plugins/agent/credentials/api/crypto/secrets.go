@@ -17,7 +17,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentmsg "github.com/cocofhu/grasp/plugins/agent/messages"
 )
 
@@ -25,14 +25,14 @@ import (
 const SecretsKeyEnv = "GRASP_SECRETS_KEY"
 
 // ErrNoSecretsKey is returned when no encryption key is configured.
-var ErrNoSecretsKey = prompts.NewError(agentmsg.CryptoSecretsKeyMissing, nil)
+var ErrNoSecretsKey = i18n.NewError(agentmsg.CryptoSecretsKeyMissing, nil)
 
 // ErrInvalidSecretsKey is returned when a key is set but is not valid base64 of
 // exactly 32 bytes (AES-256).
-var ErrInvalidSecretsKey = prompts.NewError(agentmsg.CryptoSecretsKeyInvalid, nil)
+var ErrInvalidSecretsKey = i18n.NewError(agentmsg.CryptoSecretsKeyInvalid, nil)
 
 // ErrDecrypt is returned when ciphertext cannot be authenticated/decrypted.
-var ErrDecrypt = prompts.NewError(agentmsg.CryptoDecryptFailed, nil)
+var ErrDecrypt = i18n.NewError(agentmsg.CryptoDecryptFailed, nil)
 
 var (
 	keyMu     sync.RWMutex

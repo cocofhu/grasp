@@ -9,7 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
@@ -48,9 +49,9 @@ func TestWriteCredentialErrUsesCodedResponse(t *testing.T) {
 		alias   any
 	}{
 		{"alias taken", &credentialapi.CredentialAliasTakenError{Alias: "example"}, http.StatusConflict,
-			apperr.AliasTaken, credentialapi.ErrCredentialAliasTaken.Error(), "example"},
+			agentcodes.AliasTaken, credentialapi.ErrCredentialAliasTaken.Error(), "example"},
 		{"missing secrets key", crypto.ErrNoSecretsKey, http.StatusPreconditionFailed,
-			apperr.SecretsKeyMissing, "server secrets key is missing or invalid", nil},
+			agentcodes.SecretsKeyMissing, "server secrets key is missing or invalid", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()

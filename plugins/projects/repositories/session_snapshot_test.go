@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -25,19 +25,19 @@ func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.Snapshot([]reporef.RepoChoice{{RepositoryID: first.ID}, {RepositoryID: fork.ID}}); repositoryErrCode(err) != apperr.RepoDirConflict {
+	if _, err = svc.Snapshot([]reporef.RepoChoice{{RepositoryID: first.ID}, {RepositoryID: fork.ID}}); repositoryErrCode(err) != projectscodes.RepoDirConflict {
 		t.Fatalf("duplicate clone paths: %v", err)
 	}
-	if err = repositories.ValidateSessionRepos([]reporef.SessionRepo{{Name: "bad", Branch: "bad|branch"}}); repositoryErrCode(err) != apperr.BranchInvalidRepo {
+	if err = repositories.ValidateSessionRepos([]reporef.SessionRepo{{Name: "bad", Branch: "bad|branch"}}); repositoryErrCode(err) != projectscodes.BranchInvalidRepo {
 		t.Fatalf("unsafe override: %v", err)
 	}
 	in.RepoDirName = "fork"
 	in.Name = first.Name
-	if _, err = svc.Update(fork.ID, in); repositoryErrCode(err) != apperr.NameTaken {
+	if _, err = svc.Update(fork.ID, in); repositoryErrCode(err) != projectscodes.NameTaken {
 		t.Fatalf("duplicate rename: %v", err)
 	}
 	in.Name = strings.Repeat("é", 81)
-	if _, err = svc.Update(fork.ID, in); repositoryErrCode(err) != apperr.NameTooLong {
+	if _, err = svc.Update(fork.ID, in); repositoryErrCode(err) != projectscodes.NameTooLong {
 		t.Fatalf("overlong name: %v", err)
 	}
 	if err = svc.Delete(t.Context(), fork.ID, "owner"); err == nil {

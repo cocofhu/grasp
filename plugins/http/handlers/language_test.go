@@ -8,17 +8,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 func TestNestedFailureDetailUsesReaderLanguageInHTTPAndWebSocket(t *testing.T) {
-	cause := prompts.NewError(sandboxmsg.ErrorsSandboxNotRunning, prompts.Args{"Status": "stopped"})
-	failure := prompts.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": cause})
-	wantMessage := prompts.Message(lang.EN, failure)
-	for _, l := range lang.Supported {
+	cause := i18n.NewError(sandboxmsg.ErrorsSandboxNotRunning, i18n.Args{"Status": "stopped"})
+	failure := apperr.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxRecoveryFailed, i18n.Args{"Detail": cause})
+	wantMessage := i18n.Message(i18n.EN, failure)
+	for _, l := range i18n.Supported {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
@@ -28,13 +28,15 @@ func TestNestedFailureDetailUsesReaderLanguageInHTTPAndWebSocket(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		wantDetail := prompts.Message(l, cause)
-		if w.Code != http.StatusServiceUnavailable || body.Code != apperr.SandboxRecoveryFailed || body.Message != wantMessage || body.Params["detail"] != wantDetail {
+		wantDetail := i18n.Message(l, cause)
+		if w.Code != http.StatusServiceUnavailable || body.Code != sandboxcodes.SandboxRecoveryFailed || body.ID != "Sandbox.SandboxRecoveryFailed" || body.Kind != apperr.KindInternalError ||
+			body.Message != wantMessage || body.Params["detail"] != wantDetail {
 			t.Errorf("%s HTTP response: %d %s", l, w.Code, w.Body)
 		}
 		frame := errorFrame(l, failure)
 		params, _ := frame["params"].(map[string]any)
-		if frame["code"] != apperr.SandboxRecoveryFailed || frame["message"] != wantMessage || params["detail"] != wantDetail {
+		if frame["code"] != sandboxcodes.SandboxRecoveryFailed || frame["id"] != body.ID || frame["kind"] != body.Kind ||
+			frame["message"] != wantMessage || params["detail"] != wantDetail {
 			t.Errorf("%s WebSocket rejection: %v", l, frame)
 		}
 	}

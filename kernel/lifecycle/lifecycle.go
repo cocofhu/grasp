@@ -45,6 +45,14 @@ func Start(ctx context.Context, steps ...Step) (Stop, error) {
 		})
 		return result
 	}
+	// If a constructor panics, unwind all earlier steps before the panic
+	// reaches the caller. Ordinary failures also report cleanup errors.
+	started := false
+	defer func() {
+		if !started {
+			_ = release(context.WithoutCancel(ctx))
+		}
+	}()
 	for _, step := range steps {
 		if err := ctx.Err(); err != nil {
 			return nil, errors.Join(err, release(context.WithoutCancel(ctx)))
@@ -58,5 +66,6 @@ func Start(ctx context.Context, steps ...Step) (Stop, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, release(context.WithoutCancel(ctx)))
 	}
+	started = true
 	return release, nil
 }

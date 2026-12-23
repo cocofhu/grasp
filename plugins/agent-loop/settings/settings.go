@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 )
 
 type EngineConfig struct {

@@ -16,6 +16,7 @@ import (
 
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -89,8 +90,8 @@ type ManagerOptions struct {
 	// InjectStore holds ConfigHome .tgz blobs referenced by SANDBOX_INJECT.
 	InjectStore *BundleStore
 	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
-	// (usually server.mcp_advertise). Empty → ResolveMCPAdvertise at Create.
-	InjectAdvertise string
+	// (server.mcp_advertise), resolved on each publish.
+	InjectAdvertise settings.Endpoint
 	// CreateTimeout bounds how long Create waits for the gateway to report a
 	// running sandbox with a resolved session endpoint. Must be >= the gateway's
 	// own FinalizeTimeout, otherwise Grasp gives up before the gateway
@@ -201,7 +202,7 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		SSHUser:           opts.SSHUser,
 		dataPlanePassword: opts.DataPlanePassword,
 		installHelpers:    opts.InstallHelpers,
-		inputs:            inputPublisher{store: opts.InjectStore, advertise: strings.TrimSpace(opts.InjectAdvertise)},
+		inputs:            inputPublisher{store: opts.InjectStore, advertise: opts.InjectAdvertise},
 		createTimeout:     createTimeout,
 		blobs:             opts.Blobs,
 		hostKeys:          newHostKeyCache(),

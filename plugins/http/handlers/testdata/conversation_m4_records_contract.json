@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent \"no-records-agent\" not found",
       "params": {
         "agent": "no-records-agent"
@@ -26,6 +30,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -43,6 +49,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -52,6 +60,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_close_required",
+      "id": "Conversation.SessionCloseRequired",
+      "kind": "Conflict",
       "message": "close the session before deleting it"
     }
   },
@@ -67,6 +77,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },
@@ -107,6 +119,8 @@
     "cacheControl": "",
     "body": {
       "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
       "message": "conversation not found"
     }
   },

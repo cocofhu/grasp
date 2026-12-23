@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 // Serialize bootstrap across processes, also when a gateway is accidentally

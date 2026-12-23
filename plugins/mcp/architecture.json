@@ -9,7 +9,8 @@
         "/mcp/sessions/:sessionId"
       ],
       "deps": [
-        "conversation"
+        "conversation",
+        "audit"
       ]
     }
   },

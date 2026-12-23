@@ -29,6 +29,8 @@
   },
   "detail_not_found": {
     "code": "artifact_record_not_found",
+    "id": "Conversation.ArtifactRecordNotFound",
+    "kind": "NotFound",
     "message": "artifact not found"
   },
   "embed_empty": {
@@ -50,14 +52,20 @@
   },
   "embed_wrong_session": {
     "code": "embed_session_invalid",
+    "id": "Identity.EmbedSessionInvalid",
+    "kind": "Unauthorized",
     "message": "The embedded session has expired or is invalid. Reopen the preview"
   },
   "file_bad_revision": {
     "code": "artifact_revision_invalid",
+    "id": "Http.ArtifactRevisionInvalid",
+    "kind": "InvalidArgument",
     "message": "The artifact revision must be a positive integer"
   },
   "file_missing_revision": {
     "code": "artifact_record_not_found",
+    "id": "Conversation.ArtifactRecordNotFound",
+    "kind": "NotFound",
     "message": "artifact not found"
   },
   "list_empty_page": {
@@ -107,10 +115,14 @@
   },
   "mcp_missing_token": {
     "code": "authentication_required",
+    "id": "Kernel.Unauthorized",
+    "kind": "Unauthorized",
     "message": "unauthorized"
   },
   "pack_missing_session": {
     "code": "session_not_found",
+    "id": "Conversation.SessionNotFound",
+    "kind": "NotFound",
     "message": "conversation not found"
   },
   "session_metadata": [
@@ -128,6 +140,8 @@
   ],
   "session_metadata_missing_session": {
     "code": "session_not_found",
+    "id": "Conversation.SessionNotFound",
+    "kind": "NotFound",
     "message": "conversation not found"
   },
   "version_content": {
@@ -143,10 +157,14 @@
   },
   "version_invalid": {
     "code": "artifact_revision_invalid",
+    "id": "Http.ArtifactRevisionInvalid",
+    "kind": "InvalidArgument",
     "message": "invalid revision"
   },
   "version_not_found": {
     "code": "artifact_version_not_found",
+    "id": "Artifact.ArtifactVersionNotFound",
+    "kind": "NotFound",
     "message": "artifact version not found"
   },
   "versions": [

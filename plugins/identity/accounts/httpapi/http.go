@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 
@@ -13,7 +13,7 @@ type HTTP struct {
 	ports              api.Auth
 	attempts           attemptLimiter
 	warnedUnresolvedIP sync.Once
-	tickers            shutdown.Tickers
+	tickers            lifecycle.Tickers
 }
 
 func NewHTTP(ports api.Auth) *HTTP {

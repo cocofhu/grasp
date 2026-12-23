@@ -5,7 +5,7 @@ package references
 import (
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -26,7 +26,7 @@ type repositories interface {
 type TokenLookup func([]reporef.SessionRepo, string, string) string
 
 // Summary renders the saved user instructions pinned to a particular reference.
-type Summary func(lang.Tag, []turn.Instruction, int, string) string
+type Summary func(i18n.Tag, []turn.Instruction, int, string) string
 
 // Service needs read access to owned conversations and repository metadata.
 // It cannot start a sandbox, enqueue a turn or change a conversation.

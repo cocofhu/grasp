@@ -17,12 +17,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 func sshKeyLine(t *testing.T) string {

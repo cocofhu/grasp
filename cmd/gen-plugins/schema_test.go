@@ -89,8 +89,8 @@ func TestRepositoryTablesRemainVisibleOutsideSelectedProduct(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]bool{
-		"internal/databasetest/tables_gen.go": true,
-		"internal/serverschema/tables_gen.go": false,
+		"internal/databasetest/tables_gen.go":  true,
+		"cmd/grasp/serverschema/tables_gen.go": false,
 	} {
 		data, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {

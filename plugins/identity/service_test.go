@@ -6,11 +6,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity"
 	accountapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
@@ -22,8 +22,7 @@ func (s storage) Database() *gorm.DB { return s.db }
 func TestAccountMutationRequiresAudit(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	cfg := &config.Config{}
-	cfg.Storage.BlobsRoot = t.TempDir()
-	service, err := identity.New(t.Context(), cfg, identity.Options{}, storage{db})
+	service, err := identity.New(t.Context(), func() *config.Config { return cfg }, t.TempDir(), storage{db})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
@@ -35,7 +36,7 @@ func sharedAgentDTO(cfg agentapi.SharedAgentConfig) gin.H {
 // GetSharedAgent returns the shared Agent baseline (empty OK).
 func (h *Handlers) GetSharedAgent(c *gin.Context) {
 	if h.SharedAgent == nil {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.SharedAgentUnavailable, "Shared Agent settings are unavailable", nil))
+		writeError(c, apperr.New(http.StatusNotFound, agentcodes.SharedAgentUnavailable, "Shared Agent settings are unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))
@@ -44,7 +45,7 @@ func (h *Handlers) GetSharedAgent(c *gin.Context) {
 // PutSharedAgent replaces the shared Agent baseline.
 func (h *Handlers) PutSharedAgent(c *gin.Context) {
 	if h.SharedAgent == nil {
-		writeError(c, apperr.New(http.StatusInternalServerError, apperr.SharedAgentUnavailable, "shared agent unavailable", nil))
+		writeError(c, apperr.New(http.StatusInternalServerError, agentcodes.SharedAgentUnavailable, "shared agent unavailable", nil))
 		return
 	}
 	var cfg agentapi.SharedAgentConfig

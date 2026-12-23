@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 )
 
 type openCodeProviderDTO struct {
@@ -24,12 +25,12 @@ type openCodeProviderDTO struct {
 // needs one vendor's list at a time.
 func (h *Handlers) ListOpenCodeProviders(c *gin.Context) {
 	if h.OpenCodeCatalog == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.OpenCodeCatalogUnavailable, "opencode catalog unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, agentcodes.OpenCodeCatalogUnavailable, "opencode catalog unavailable", nil))
 		return
 	}
 	providers, fetchedAt, err := h.OpenCodeCatalog.Providers(c.Request.Context())
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, agentcodes.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil))
 		return
 	}
 	out := make([]openCodeProviderDTO, 0, len(providers))
@@ -46,17 +47,17 @@ func (h *Handlers) ListOpenCodeProviders(c *gin.Context) {
 // in by hand and work just the same.
 func (h *Handlers) ListOpenCodeProviderModels(c *gin.Context) {
 	if h.OpenCodeCatalog == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.OpenCodeCatalogUnavailable, "opencode catalog unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, agentcodes.OpenCodeCatalogUnavailable, "opencode catalog unavailable", nil))
 		return
 	}
 	provider := strings.TrimSpace(c.Param("provider"))
 	if provider == "" {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.ProviderRequired, "provider required", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, agentcodes.ProviderRequired, "provider required", nil))
 		return
 	}
 	models, err := h.OpenCodeCatalog.Models(c.Request.Context(), provider)
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusBadGateway, apperr.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusBadGateway, agentcodes.OpenCodeCatalogUnavailable, "The OpenCode catalog is unavailable", nil))
 		return
 	}
 	out := make([]gin.H, 0, len(models))

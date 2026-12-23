@@ -21,6 +21,7 @@ The MCP host exposes its tool registry, request scopes, and structured tool resu
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
+- `audit`
 - `conversation`
 <!-- END GENERATED: allowed dependencies -->
 

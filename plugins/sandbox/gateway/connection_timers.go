@@ -1,10 +1,10 @@
 package gateway
 
-import "github.com/cocofhu/grasp/internal/shutdown"
+import "github.com/cocofhu/grasp/kernel/lifecycle"
 
 // ConnectionTimers owns the local polling and keepalive timers across a gateway client.
 type ConnectionTimers struct {
-	ticks shutdown.Tickers
+	ticks lifecycle.Tickers
 }
 
 // ConnectionTimers returns the lifetime of the Runner connection's periodic work.

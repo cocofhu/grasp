@@ -12,7 +12,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
@@ -108,7 +107,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	service := modelcatalog.NewConnections(hn.db)
 	// Build the normal authenticated routes with their real model service.
 	hn.h.ModelConnections = service
-	hn.r = router.New(hn.h, config.GetConfig)
+	hn.r = router.New(hn.h, nil)
 	key, err := lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential).Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "custom", Name: "Discovery", Value: "discovery-private-key"})
 	if err != nil {
 		t.Fatal(err)

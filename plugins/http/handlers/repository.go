@@ -5,7 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 )
@@ -42,7 +43,7 @@ func (h *Handlers) GetRepository(c *gin.Context) {
 		return
 	}
 	if h.Conversation == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ConversationUnavailable, "conversation unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
 		return
 	}
 	count, err := h.Conversation.ActiveRepositorySessionCount(c.Request.Context(), p.ID)

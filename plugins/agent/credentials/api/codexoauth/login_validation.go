@@ -5,18 +5,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 )
 
 var (
 	// ErrCodexLoginFileEmpty rejects a blank paste so the slot stays unconfigured.
-	ErrCodexLoginFileEmpty = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileEmpty, "the Codex login file cannot be empty", nil)
+	ErrCodexLoginFileEmpty = apperr.New(http.StatusBadRequest, agentcodes.CodexLoginFileEmpty, "the Codex login file cannot be empty", nil)
 	// ErrCodexLoginFileAPIKey rejects an API key or an API-key-mode login file.
-	ErrCodexLoginFileAPIKey = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileAPIKey, "Codex platform sign-in takes a ChatGPT login file, not an API key; to use an API key, choose a Responses model connection", nil)
+	ErrCodexLoginFileAPIKey = apperr.New(http.StatusBadRequest, agentcodes.CodexLoginFileAPIKey, "Codex platform sign-in takes a ChatGPT login file, not an API key; to use an API key, choose a Responses model connection", nil)
 	// ErrCodexLoginFileInvalid rejects text that is not a ChatGPT auth.json.
-	ErrCodexLoginFileInvalid = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileInvalid, "this is not a valid Codex auth.json", nil)
+	ErrCodexLoginFileInvalid = apperr.New(http.StatusBadRequest, agentcodes.CodexLoginFileInvalid, "this is not a valid Codex auth.json", nil)
 	// ErrCodexLoginFileNoRefreshToken rejects a login the platform cannot renew.
-	ErrCodexLoginFileNoRefreshToken = apperr.New(http.StatusBadRequest, apperr.CodexLoginFileNoRefreshToken, "the Codex login file has no refresh_token, so the platform cannot renew it", nil)
+	ErrCodexLoginFileNoRefreshToken = apperr.New(http.StatusBadRequest, agentcodes.CodexLoginFileNoRefreshToken, "the Codex login file has no refresh_token, so the platform cannot renew it", nil)
 )
 
 // codexAuthMode identifies known auth_mode values in a Codex login file.

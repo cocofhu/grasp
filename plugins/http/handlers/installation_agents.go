@@ -9,9 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/http/download"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
@@ -19,7 +21,7 @@ import (
 // installationForAgents loads the profile for the installation-level Agent endpoints.
 func (h *Handlers) installationForAgents(c *gin.Context) (installationapi.Profile, bool) {
 	if h.Installation == nil || h.AgentWorkspace == nil {
-		writeError(c, apperr.New(http.StatusInternalServerError, apperr.AgentServiceUnavailable, "agent service unavailable", nil))
+		writeError(c, apperr.New(http.StatusInternalServerError, agentcodes.AgentServiceUnavailable, "agent service unavailable", nil))
 		return installationapi.Profile{}, false
 	}
 	p, err := h.Installation.Installation()
@@ -57,7 +59,7 @@ func (h *Handlers) ImportInstallationAgents(c *gin.Context) {
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, httpcodes.UploadFileRequired, "file is required", nil))
 		return
 	}
 	mode := agentapi.ImportInstallationAgentsMode(strings.TrimSpace(c.PostForm("mode")))

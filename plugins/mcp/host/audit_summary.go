@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/textutil"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 )
 
 const auditSummaryMaxRunes = 80
@@ -35,7 +35,7 @@ func DescribeMCPAudit(tool string, args map[string]any, resultText string, isErr
 
 func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 	action := func(key, label, detail string) MCPAuditSummary {
-		detail = textutil.RedactSecrets(detail)
+		detail = redact.RedactSecrets(detail)
 		return MCPAuditSummary{Text: strings.TrimSpace(label + " " + detail), Action: key, Detail: clipAuditRunes(detail, auditSummaryMaxRunes)}
 	}
 	switch tool {
@@ -104,7 +104,7 @@ func firstAuditClause(s string) string {
 	if looksLikeAuditBlob(s) {
 		return ""
 	}
-	s = textutil.RedactSecrets(s)
+	s = redact.RedactSecrets(s)
 	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
 		s = strings.TrimSpace(s[:i])
 	}

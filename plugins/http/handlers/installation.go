@@ -6,17 +6,19 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
-var errInstallationUnavailable = apperr.New(http.StatusInternalServerError, apperr.InstallationUnavailable, "installation unavailable", nil)
+var errInstallationUnavailable = apperr.New(http.StatusInternalServerError, identitycodes.InstallationUnavailable, "installation unavailable", nil)
 
-var errCredentialUnavailable = apperr.New(http.StatusNotFound, apperr.CredentialUnavailable, "credentials unavailable", nil)
+var errCredentialUnavailable = apperr.New(http.StatusNotFound, agentcodes.CredentialUnavailable, "credentials unavailable", nil)
 
 func (h *Handlers) GetInstallation(c *gin.Context) {
 	if h.Installation == nil {
@@ -179,7 +181,7 @@ func isSecretsKeyErr(err error) bool {
 }
 
 func writeSecretsKeyErr(c *gin.Context, err error) {
-	writeError(c, apperr.Wrap(err, http.StatusPreconditionFailed, apperr.SecretsKeyMissing, "server secrets key is missing or invalid", nil))
+	writeError(c, apperr.Wrap(err, http.StatusPreconditionFailed, agentcodes.SecretsKeyMissing, "server secrets key is missing or invalid", nil))
 }
 
 func writeCredentialErr(c *gin.Context, err error) {
@@ -190,7 +192,7 @@ func writeCredentialErr(c *gin.Context, err error) {
 		if errors.As(err, &taken) {
 			alias = taken.Alias
 		}
-		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.AliasTaken, err.Error(), map[string]any{"alias": alias}))
+		writeError(c, apperr.Wrap(err, http.StatusConflict, agentcodes.AliasTaken, err.Error(), map[string]any{"alias": alias}))
 	case errors.Is(err, gitref.ErrGitCredentialHost), errors.Is(err, credentialapi.ErrCredentialPurpose), errors.Is(err, credentialapi.ErrCredentialKnownHosts), errors.Is(err, credentialapi.ErrCredentialType), errors.Is(err, credentialapi.ErrCredentialName), errors.Is(err, credentialapi.ErrCredentialTarget), errors.Is(err, credentialapi.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, credentialapi.ErrCredentialNotFound):

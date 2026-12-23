@@ -256,6 +256,8 @@
     "cacheControl": "",
     "body": {
       "code": "utc_offset_invalid",
+      "id": "Conversation.UTCOffsetInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid utcOffsetMinutes"
     }
   },
@@ -265,6 +267,8 @@
     "cacheControl": "",
     "body": {
       "code": "utc_offset_invalid",
+      "id": "Conversation.UTCOffsetInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid utcOffsetMinutes"
     }
   },
@@ -291,6 +295,8 @@
     "cacheControl": "",
     "body": {
       "code": "stats_timezone_invalid",
+      "id": "Conversation.StatsTimezoneInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid token-stats timezone"
     }
   },
@@ -300,6 +306,8 @@
     "cacheControl": "",
     "body": {
       "code": "stats_range_invalid",
+      "id": "Conversation.StatsRangeInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid token-stats range"
     }
   },
@@ -309,6 +317,8 @@
     "cacheControl": "",
     "body": {
       "code": "dashboard_unavailable",
+      "id": "Conversation.DashboardUnavailable",
+      "kind": "Unavailable",
       "message": "dashboard unavailable"
     }
   },
@@ -318,6 +328,8 @@
     "cacheControl": "",
     "body": {
       "code": "installation_unavailable",
+      "id": "Identity.InstallationUnavailable",
+      "kind": "Unavailable",
       "message": "installation unavailable"
     }
   }

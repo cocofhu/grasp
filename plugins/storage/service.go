@@ -9,10 +9,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 // Service is shared by all selected owners for the lifetime of one process.

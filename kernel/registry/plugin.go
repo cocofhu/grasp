@@ -103,7 +103,10 @@ func (h *Host) OnStart(start func(context.Context) (lifecycle.Stop, error)) {
 	if h.current == "" || h.frozen {
 		panic("lifecycle registration outside plugin assembly")
 	}
-	h.steps = append(h.steps, lifecycle.Step{Name: h.current, Start: start})
+	// A plugin may own multiple independent acquisitions. The sequence also
+	// keeps each lifecycle step unique without changing plugin identity.
+	name := fmt.Sprintf("%s[%d]", h.current, len(h.steps))
+	h.steps = append(h.steps, lifecycle.Step{Name: name, Start: start})
 }
 
 // Start freezes contributions before any background work can observe them.

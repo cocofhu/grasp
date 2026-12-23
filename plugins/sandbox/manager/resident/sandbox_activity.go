@@ -6,7 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -151,7 +152,7 @@ func (s *Service) SetKeepAlive(ctx context.Context, id uint, on bool) error {
 		return err
 	}
 	if !row.HasProject() || row.CleanupPending || row.Status == sandboxstate.SandboxStatusDeleting {
-		return apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", nil)
+		return apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", nil)
 	}
 	if row.KeepAlive == on {
 		return nil

@@ -23,7 +23,7 @@ func TestBundleIDFromURLAndBuildInject(t *testing.T) {
 		t.Fatal("missing store")
 	}
 	m.inputs.store = NewBundleStore()
-	m.inputs.advertise = "http://127.0.0.1:8080"
+	m.inputs.advertise = func() string { return "http://127.0.0.1:8080" }
 	inj, err := m.inputs.publish(t.TempDir(), "/root/.cursor", nil, nil)
 	if err != nil || len(inj.parts) != 2 || inj.headers == "" {
 		t.Fatalf("inject: %+v %v", inj, err)

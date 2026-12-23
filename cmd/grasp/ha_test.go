@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/serverschema"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -51,7 +51,7 @@ func TestPostgresPromotion(t *testing.T) {
 	}
 	cfg.Storage.BlobsRoot = filepath.Join(root, "shared")
 	cfg.SandboxBackup.LocalDir = filepath.Join(root, "backups")
-	s, err := pluginStorage.New(t.Context(), cfg, pluginStorage.Options{Schema: serverschema.New()})
+	s, err := pluginStorage.New(t.Context(), config.NewBootstrap(t.Context(), cfg).Storage, pluginStorage.Options{Schema: serverschema.New()})
 	if err != nil {
 		t.Fatal(err)
 	}

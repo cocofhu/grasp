@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -28,6 +30,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -74,6 +78,8 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
       "message": "cross_origin_session_request"
     }
   },
@@ -99,6 +105,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
+      "id": "Agent.AgentNameTaken",
+      "kind": "AlreadyExists",
       "message": "agent already exists"
     }
   },
@@ -152,6 +160,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -215,6 +225,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -227,6 +239,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent not found",
       "params": {
         "agent": "reviewer"
@@ -307,6 +321,8 @@
     "cacheControl": "",
     "body": {
       "code": "shared_agent_unavailable",
+      "id": "Agent.SharedAgentUnavailable",
+      "kind": "Unavailable",
       "message": "Shared Agent settings are unavailable"
     }
   },
@@ -316,6 +332,8 @@
     "cacheControl": "",
     "body": {
       "code": "secret_env_key",
+      "id": "Agent.SecretEnvKey",
+      "kind": "InvalidArgument",
       "message": "configure secrets as installation credentials; environment variables cannot hold ANTHROPIC_API_KEY",
       "params": {
         "keys": [
@@ -351,6 +369,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent not found",
       "params": {
         "agent": "missing"
@@ -363,6 +383,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_name_taken",
+      "id": "Agent.AgentNameTaken",
+      "kind": "AlreadyExists",
       "message": "agent already exists"
     }
   },
@@ -419,6 +441,8 @@
     "cacheControl": "",
     "body": {
       "code": "shared_agent_unavailable",
+      "id": "Agent.SharedAgentUnavailable",
+      "kind": "Unavailable",
       "message": "shared agent unavailable"
     }
   },

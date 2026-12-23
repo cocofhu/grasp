@@ -21,6 +21,8 @@
     "cacheControl": "",
     "body": {
       "code": "request_failed",
+      "id": "Kernel.InternalError",
+      "kind": "InternalError",
       "message": "Internal Server Error"
     }
   },
@@ -30,6 +32,8 @@
     "cacheControl": "",
     "body": {
       "code": "conversation_unavailable",
+      "id": "Conversation.ConversationUnavailable",
+      "kind": "Unavailable",
       "message": "conversation unavailable"
     }
   },
@@ -39,6 +43,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -48,6 +54,8 @@
     "cacheControl": "",
     "body": {
       "code": "commit_email_invalid",
+      "id": "Projects.CommitEmailInvalid",
+      "kind": "InvalidArgument",
       "message": "commit email address is invalid"
     }
   },
@@ -57,6 +65,8 @@
     "cacheControl": "",
     "body": {
       "code": "branch_invalid",
+      "id": "Projects.BranchInvalid",
+      "kind": "InvalidArgument",
       "message": "branch name must not contain spaces, | or ,"
     }
   },
@@ -66,6 +76,8 @@
     "cacheControl": "",
     "body": {
       "code": "repo_dir_invalid",
+      "id": "Projects.RepoDirInvalid",
+      "kind": "InvalidArgument",
       "message": "directory name may contain only letters, digits, '.', '_' and '-'"
     }
   },
@@ -75,6 +87,8 @@
     "cacheControl": "",
     "body": {
       "code": "commit_name_invalid",
+      "id": "Projects.CommitNameInvalid",
+      "kind": "InvalidArgument",
       "message": "commit author name must be at most 120 characters without \u003c, \u003e or line breaks"
     }
   },
@@ -84,6 +98,8 @@
     "cacheControl": "",
     "body": {
       "code": "repo_url_invalid",
+      "id": "Projects.RepoURLInvalid",
+      "kind": "InvalidArgument",
       "message": "repository URL must start with https://, ssh:// or git@"
     }
   },
@@ -111,6 +127,8 @@
     "cacheControl": "",
     "body": {
       "code": "credential_unavailable",
+      "id": "Agent.CredentialUnavailable",
+      "kind": "Unavailable",
       "message": "credential service is unavailable"
     }
   },
@@ -120,6 +138,8 @@
     "cacheControl": "",
     "body": {
       "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
       "message": "cross_origin_session_request"
     }
   },
@@ -137,6 +157,8 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
+      "id": "Projects.RepositoryNotFound",
+      "kind": "NotFound",
       "message": "repository not found"
     }
   },
@@ -162,6 +184,8 @@
     "cacheControl": "",
     "body": {
       "code": "name_taken",
+      "id": "Projects.NameTaken",
+      "kind": "AlreadyExists",
       "message": "a repository with this name already exists"
     }
   },
@@ -183,6 +207,8 @@
     "cacheControl": "",
     "body": {
       "code": "request_failed",
+      "id": "Kernel.InternalError",
+      "kind": "InternalError",
       "message": "Internal Server Error"
     }
   },
@@ -192,6 +218,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -201,6 +229,8 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
+      "id": "Projects.RepositoryNotFound",
+      "kind": "NotFound",
       "message": "repository not found"
     }
   },
@@ -210,6 +240,8 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
+      "id": "Projects.RepositoryNotFound",
+      "kind": "NotFound",
       "message": "repository not found"
     }
   },
@@ -219,6 +251,8 @@
     "cacheControl": "",
     "body": {
       "code": "name_required",
+      "id": "Projects.NameRequired",
+      "kind": "InvalidArgument",
       "message": "repository name is required"
     }
   },
@@ -228,6 +262,8 @@
     "cacheControl": "",
     "body": {
       "code": "repository_not_found",
+      "id": "Projects.RepositoryNotFound",
+      "kind": "NotFound",
       "message": "repository not found"
     }
   },
@@ -237,6 +273,8 @@
     "cacheControl": "",
     "body": {
       "code": "api_service_unavailable",
+      "id": "Kernel.Unavailable",
+      "kind": "Unavailable",
       "message": "repository catalog unavailable"
     }
   },

@@ -2,8 +2,7 @@
 package tools
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
@@ -26,17 +25,17 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "read_reference", OmitBody: "reference", Group: toolapi.Conversation, Call: actions.ReadReference, Metadata: declareReadReference},
 	}
 }
-func declareReadReference(l lang.Tag) map[string]any {
+func declareReadReference(l i18n.Tag) map[string]any {
 	return map[string]any{
 
-		"description": prompts.Text(l, referencemsg.ToolReadReferenceDescription, nil),
+		"description": i18n.Text(l, referencemsg.ToolReadReferenceDescription, nil),
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		"inputSchema": map[string]any{
 			"type": "object", "additionalProperties": false, "required": []string{"ref"},
 			"properties": map[string]any{
-				"ref":    map[string]any{"type": "string", "description": prompts.Text(l, referencemsg.ToolReadReferenceRef, nil)},
+				"ref":    map[string]any{"type": "string", "description": i18n.Text(l, referencemsg.ToolReadReferenceRef, nil)},
 				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, referencemsg.ToolReadReferenceCursor, nil)},
+				"cursor": map[string]any{"type": "string", "description": i18n.Text(l, referencemsg.ToolReadReferenceCursor, nil)},
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
 			},
 		},

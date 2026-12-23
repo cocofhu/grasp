@@ -12,7 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 )
@@ -113,7 +114,7 @@ func (f *Fake) Require(id, user string) (*api.SessionRecord, error) {
 func (f *Fake) require(id, user string) (*api.SessionRecord, error) {
 	row, ok := f.sessions[strings.TrimSpace(id)]
 	if !ok || row.UserID != user {
-		return nil, apperr.New(http.StatusNotFound, apperr.SessionNotFound, "conversation not found", nil)
+		return nil, apperr.New(http.StatusNotFound, conversationcodes.SessionNotFound, "conversation not found", nil)
 	}
 	copy := cloneSession(row)
 	return &copy, nil

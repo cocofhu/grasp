@@ -1,8 +1,7 @@
 package sandboxops
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -35,11 +34,11 @@ func (v ResidentView) PublicView() sandboxapi.View {
 // ErrSandboxLimit rejects admission without changing any existing workload.
 type ErrSandboxLimit struct{ Max int }
 
-func (e ErrSandboxLimit) Error() string { return e.Text(lang.Default) }
+func (e ErrSandboxLimit) Error() string { return e.Text(i18n.Default) }
 
 // Text renders the limit in language l.
-func (e ErrSandboxLimit) Text(l lang.Tag) string {
-	return prompts.Text(l, sandboxmsg.ErrorsSandboxLimit, prompts.Args{"Max": e.Max})
+func (e ErrSandboxLimit) Text(l i18n.Tag) string {
+	return i18n.Text(l, sandboxmsg.ErrorsSandboxLimit, i18n.Args{"Max": e.Max})
 }
 
 func (e ErrSandboxLimit) Is(target error) bool { return target == sandboxapi.ErrCapacity }

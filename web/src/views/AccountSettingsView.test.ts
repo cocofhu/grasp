@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuth } from '@/lib/composables/useAuth'
 import { i18n } from '@/lib/shared/i18n'
-import enErrors from '@/locales/en/errors.json'
+import enErrors from 'virtual:grasp/error-messages/en'
 import { loadAppMessages } from '@/test/appMessages'
 import AccountSettingsView from './AccountSettingsView.vue'
 

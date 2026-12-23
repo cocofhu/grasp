@@ -7,8 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -94,7 +93,7 @@ type Messages interface {
 	Messages(id, user string) ([]conversationschema.ConversationMessage, error)
 	ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error)
 	MessageHasAttachment(sessionID, messageID, ref string) bool
-	AppendSystem(id string, key prompts.Key, args prompts.Args)
+	AppendSystem(id string, key i18n.Key, args i18n.Args)
 	HasDialogue(id string) bool
 }
 
@@ -115,7 +114,7 @@ type Queue interface {
 }
 
 type Turns interface {
-	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) error
+	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(i18n.Tag, error) string, claim string) error
 	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
 	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error

@@ -5,5 +5,4 @@ server: true
 exports: [preview-expose]
 public: [api, origin, settings]
 shared:
-  - internal/config
-  - internal/config/source
+  - kernel/config

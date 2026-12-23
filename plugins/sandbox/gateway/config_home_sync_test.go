@@ -57,7 +57,7 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 		WorkspaceDir:    "/root/workspace",
 		InstallHelpers:  true,
 		InjectStore:     NewBundleStore(),
-		InjectAdvertise: "http://api.example.com",
+		InjectAdvertise: func() string { return "http://api.example.com" },
 	})
 
 	home := t.TempDir()

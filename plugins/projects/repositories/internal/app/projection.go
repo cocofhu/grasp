@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
@@ -56,7 +57,7 @@ func validateRepoDirs(repos []reporef.SessionRepo) error {
 		if len(names[dir]) < 2 {
 			continue
 		}
-		return apperr.New(http.StatusBadRequest, apperr.RepoDirConflict,
+		return apperr.New(http.StatusBadRequest, projectscodes.RepoDirConflict,
 			fmt.Sprintf("directory name %s is used by repositories %s", dir, strings.Join(names[dir], ", ")),
 			map[string]any{"dir": dir, "repos": names[dir]})
 	}
@@ -66,7 +67,7 @@ func validateRepoDirs(repos []reporef.SessionRepo) error {
 func validateRepoBranches(repos []reporef.SessionRepo) error {
 	for _, repo := range repos {
 		if strings.ContainsAny(repo.Branch, " |,") {
-			return apperr.New(http.StatusBadRequest, apperr.BranchInvalidRepo,
+			return apperr.New(http.StatusBadRequest, projectscodes.BranchInvalidRepo,
 				fmt.Sprintf("branch name of repository %s must not contain spaces, | or ,", repo.Name),
 				map[string]any{"repo": repo.Name})
 		}

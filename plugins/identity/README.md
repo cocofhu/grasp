@@ -2,11 +2,11 @@
 
 [Identity](plugin.yaml) 为当前节点确定所属安装，提供账户认证、成员权限、安装设置、用量和审计服务。所有构建配置都包含它。排查“谁可以访问某个资源”时，先看账户和资源所属模块的检查，再查看审计记录。
 
-[Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，结合启动配置和账户选项创建服务。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。MCP 通过 `identity.audit` 接收记录接口。HTTP 还接收账户、设置、审计查询和嵌入票据接口，Sandbox 接收容量设置和用量写入接口。令牌账本的关闭动作通过 `env.OnStop` 登记。
+[Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，从 `Inputs.BlobsRoot` 取得账本根目录。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。MCP 通过 `identity.audit` 接收记录接口。HTTP 还接收账户、设置、审计查询和嵌入票据接口，Sandbox 接收容量设置和用量写入接口。令牌账本的关闭动作通过 `env.OnStop` 登记。
 
 ## 从启动到关闭
 
-[New](service.go) 接收 Storage 的数据库连接和 `Options.Config` 配置读取函数。宿主传入当前配置的读取入口，缺省时使用启动快照。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。
+[New](service.go) 接收数据库连接、账本根目录和 `Inputs.CurrentConfig`。该函数每次从同一份最新快照中提取[会话时长、SSH 管理员限制和安装容量默认值](settings/settings.go)，不传递数据库口令或 Runner 连接信息。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。
 
 [用量模块](usage/MODULE.md) 在 `storage.blobs_root/token-ledger/<安装标识>` 下启动本地账本，退出时由 `Service.Close` 停止。数据库连接由 Storage 统一回收。
 

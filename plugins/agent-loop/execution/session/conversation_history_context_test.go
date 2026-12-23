@@ -9,8 +9,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -87,7 +87,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 		}
 	}
 	conversation := New(db, nil, nil, nil)
-	pre, history, err := conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
+	pre, history, err := conversation.contextPreambleChecked(i18n.ZH, sb.SessionID, "now", "handoff\n", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	if err := db.Model(&conversationschema.ConversationMessage{}).Where("id = ?", "big").Update("images", []blob.PromptImage{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, history, _ = conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
+	_, history, _ = conversation.contextPreambleChecked(i18n.ZH, sb.SessionID, "now", "handoff\n", "", false)
 	if len(history) != 1 || history[0].Ref != "blob:892fe2a4" {
 		t.Fatalf("older attachment should be re-sent once the bound allows: %+v", history)
 	}
@@ -121,11 +121,11 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pre, _, err := (New(db, nil, nil, nil)).contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
+	pre, _, err := (New(db, nil, nil, nil)).contextPreambleChecked(i18n.ZH, sb.SessionID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Language: lang.ZH, View: "messages", Limit: 2})
+	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Language: i18n.ZH, View: "messages", Limit: 2})
 	if err != nil || len(page.Messages) != 2 || page.Messages[1].ID != rows[1].ID {
 		t.Fatalf("expected the persisted reply in history: %+v, %v", page, err)
 	}
@@ -151,7 +151,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 		}
 	}
 	conversation := New(db, nil, nil, nil)
-	pre, _, err := conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "", "handoff\n", "", false)
+	pre, _, err := conversation.contextPreambleChecked(i18n.ZH, sb.SessionID, "", "handoff\n", "", false)
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
 	}
@@ -163,7 +163,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	for i := range 20 {
 		users = append(users, conversationschema.ConversationMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
-	ledger := historytest.RenderInstructions(lang.ZH, conversationrecords.ProjectInstructions(users), 3000)
+	ledger := historytest.RenderInstructions(i18n.ZH, conversationrecords.ProjectInstructions(users), 3000)
 	if !strings.Contains(ledger, "条用户消息未装入") || !strings.Contains(ledger, "[用户要求 · 19]") {
 		t.Fatalf("missing budget disclosure/latest decision: %s", ledger)
 	}

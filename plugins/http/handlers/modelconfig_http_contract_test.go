@@ -12,7 +12,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -49,7 +48,7 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	hn.h.ModelConnections = modelcatalog.NewConnections(hn.db)
 	hn.h.ModelConfigurations = modelcatalog.NewConfigurations(hn.db)
-	hn.r = router.New(hn.h, config.GetConfig)
+	hn.r = router.New(hn.h, nil)
 	return hn
 }
 

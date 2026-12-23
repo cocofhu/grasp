@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )

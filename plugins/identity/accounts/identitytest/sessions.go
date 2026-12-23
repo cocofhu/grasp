@@ -10,8 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
 // LoginAccount describes a fixture account that can start a session.
@@ -48,7 +49,7 @@ func NewSessions(accounts []LoginAccount, ttl time.Duration) SessionsFixture {
 func (s *memorySessions) Login(_ context.Context, username, password string) (*api.IssuedSession, error) {
 	account, ok := s.accounts[strings.ToLower(strings.TrimSpace(username))]
 	if !ok || account.Password != password || len(password) > 72 {
-		return nil, apperr.New(http.StatusUnauthorized, apperr.InvalidCredentials, "invalid username or password", nil)
+		return nil, apperr.New(http.StatusUnauthorized, identitycodes.InvalidCredentials, "invalid username or password", nil)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

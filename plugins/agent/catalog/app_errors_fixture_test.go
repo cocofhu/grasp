@@ -3,7 +3,7 @@ package agentcatalog_test
 import (
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 )
 
 func hasCode(err error, code apperr.Code) bool {

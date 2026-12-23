@@ -6,7 +6,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
@@ -16,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
+	config "github.com/cocofhu/grasp/plugins/agent/settings"
 )
 
 type Service struct {
@@ -29,14 +29,14 @@ type Service struct {
 
 type Storage interface{ Database() *gorm.DB }
 
-func New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, error) {
+func New(ctx context.Context, cfg config.Config, storage Storage) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	s := &Service{
 		Models:   modelconfig.New(storage.Database()),
-		Shared:   agentcatalog.NewShared(cfg.Engine.SharedAgentRoot()),
-		OpenCode: opencodecatalog.New(cfg.Sandbox.OpenCodeCatalogURL),
+		Shared:   agentcatalog.NewShared(cfg.SharedAgentRoot),
+		OpenCode: opencodecatalog.New(cfg.OpenCodeCatalogURL),
 	}
 	db := storage.Database()
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
@@ -44,7 +44,7 @@ func New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, er
 	if err := s.Credentials.BindSecretsKey(ctx); err != nil {
 		return nil, err
 	}
-	s.Catalog = agentcatalog.New(cfg.Engine.ProfilesRoot, agentcatalog.Options{
+	s.Catalog = agentcatalog.New(cfg.ProfilesRoot, agentcatalog.Options{
 		Shared: s.Shared, ValidateCapabilities: grants.Validate,
 		ResolveModelConfiguration: s.resolveModelConfiguration,
 		ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {

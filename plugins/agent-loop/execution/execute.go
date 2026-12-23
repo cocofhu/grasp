@@ -6,8 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -122,7 +121,7 @@ func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentStep
 	switch {
 	case ctx.Err() != nil:
 		// An interrupted turn keeps its partial output.
-		out.Status, out.ErrorText = message.ConversationMessageStatusStopped, prompts.Text(lang.EN, agentloopmsg.StatusTurnStopped, nil)
+		out.Status, out.ErrorText = message.ConversationMessageStatusStopped, i18n.Text(i18n.EN, agentloopmsg.StatusTurnStopped, nil)
 	case out.Err != nil:
 		out.Status, out.ErrorText = message.ConversationMessageStatusFailed, steps.FailureText(out.Err)
 	}

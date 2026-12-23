@@ -9,15 +9,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 )
 
 const conversationEmbedUserKey = "conversation_embed_user"
@@ -38,7 +40,7 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 
 func (h *Handlers) conversationReady(c *gin.Context) (string, bool) {
 	if h.Conversation == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ConversationUnavailable, "conversation unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
 		return "", false
 	}
 	if user := c.GetString(conversationEmbedUserKey); user != "" {
@@ -60,7 +62,7 @@ func (h *Handlers) ListConversations(c *gin.Context) {
 	}
 	capacity, err := h.Sbx.Capacity()
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, apperr.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusInternalServerError, sandboxcodes.SandboxCapacityUnavailable, "sandbox capacity unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sessions": conversationopshttp.Sessions(rows), "maxSandboxes": capacity.Limit, "usedSandboxes": capacity.Used})
@@ -263,7 +265,7 @@ func (h *Handlers) ResolveReferenceSearch(c *gin.Context) (string, chatref.Refer
 		return "", nil, nil
 	}
 	if h.ConversationRefs == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.ConversationUnavailable, "conversation unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
 		return "", nil, nil
 	}
 	return user, h.ConversationRefs, writeError
@@ -281,7 +283,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		return
 	}
 	if !validClientMessageID(body.ClientMessageID) {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
 	id := c.Param("id")
@@ -414,7 +416,7 @@ func (h *Handlers) ConversationReceipt(c *gin.Context) {
 	}
 	key := c.Param("clientMessageId")
 	if !validClientMessageID(key) {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
 	}
 	receipt, err := h.Conversation.MessageReceipt(c.Request.Context(), c.Param("id"), user, key)

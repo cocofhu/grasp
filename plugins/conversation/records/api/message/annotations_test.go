@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 )
 
 func TestReactOptionDemoHtmlJSON(t *testing.T) {
@@ -24,10 +24,10 @@ func TestReactOptionDemoHtmlJSON(t *testing.T) {
 }
 
 func TestRenderAnnotations(t *testing.T) {
-	if RenderAnnotations(lang.ZH, nil) != "" {
+	if RenderAnnotations(i18n.ZH, nil) != "" {
 		t.Fatal("nil annotations should render empty")
 	}
-	got := RenderAnnotations(lang.ZH, []ReactAnnotation{
+	got := RenderAnnotations(i18n.ZH, []ReactAnnotation{
 		{JSONPath: "findings[r1].title", Label: "发现 A", Note: "更具体"},
 		{Selector: "#hero h1", URL: "http://127.0.0.1:5173/settings?tab=1", Note: ""},
 		{JSONPath: "summary", Quote: "划选的一段原文", Label: "概述", Note: "改这句"},
@@ -46,7 +46,7 @@ func TestRenderAnnotations(t *testing.T) {
 }
 
 func TestRenderAnnotationsPickContext(t *testing.T) {
-	got := RenderAnnotations(lang.ZH, []ReactAnnotation{
+	got := RenderAnnotations(i18n.ZH, []ReactAnnotation{
 		{
 			Selector:  "main > section:nth-of-type(2) > h2",
 			URL:       "http://10.0.0.5:5173/pricing",
@@ -75,7 +75,7 @@ func TestRenderAnnotationsPickContext(t *testing.T) {
 func TestRenderAnnotationsClipsPickContext(t *testing.T) {
 	longText := strings.Repeat("字", annotationTextMaxRunes+50)
 	longHTML := "<div>" + strings.Repeat("x", annotationHTMLMaxRunes*2) + "</div>"
-	got := RenderAnnotations(lang.ZH, []ReactAnnotation{{Selector: "#big", Text: longText, OuterHTML: longHTML}})
+	got := RenderAnnotations(i18n.ZH, []ReactAnnotation{{Selector: "#big", Text: longText, OuterHTML: longHTML}})
 	if !strings.Contains(got, "「"+strings.Repeat("字", annotationTextMaxRunes)+"…」") {
 		t.Fatalf("text not clipped to %d runes:\n%s", annotationTextMaxRunes, got)
 	}

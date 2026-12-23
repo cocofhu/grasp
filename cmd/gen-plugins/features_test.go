@@ -21,7 +21,7 @@ func featureFixture(t *testing.T) string {
  func (*Host) Assemble(f func()error) error { return f() }
  func Register[I,O any](_ *Host,_ string,in I,build func(Env,I)(O,error))(O,error){return build(Env{},in)}
  `)
-	fixture(t, root, "internal/config/io.go", `package config
+	fixture(t, root, "cmd/grasp/config/io.go", `package config
  type Bootstrap struct{}
  `)
 	return root
@@ -94,7 +94,7 @@ func checkAssembly(t *testing.T, root string, plan *featurePlan, want string) {
   "testing"
   "strings"
   "github.com/cocofhu/grasp/kernel/registry"
-  "github.com/cocofhu/grasp/internal/config"
+  "github.com/cocofhu/grasp/cmd/grasp/config"
  )
  type services struct{}
  func TestAssembly(t *testing.T){

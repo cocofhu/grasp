@@ -4,7 +4,7 @@ package chatref
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
 
@@ -28,9 +28,7 @@ func (e *ReferenceHintError) Error() string { return e.Hint }
 
 // SearchError carries the error for one picker lane even when HTTP succeeds.
 type SearchError struct {
-	Code         apperr.Code        `json:"code"`
-	Message      string             `json:"message"`
-	Params       map[string]any     `json:"params,omitempty"`
+	apperr.Response
 	Reason       gitref.GitHubError `json:"reason"`
 	RetryAfterMs int64              `json:"retryAfterMs,omitempty"`
 }

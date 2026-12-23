@@ -4,13 +4,13 @@ package messages
 import (
 	"embed"
 
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 )
 
 //go:embed locales
 var files embed.FS
 
-var catalog = prompts.MustLoad(files)
+var catalog = i18n.MustLoad(files)
 
 var (
 	ErrorsSandboxBridgeNotReady     = catalog.Key("errors.sandbox_bridge_not_ready")

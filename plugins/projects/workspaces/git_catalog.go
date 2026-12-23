@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
@@ -93,7 +94,7 @@ func (s *Service) gitCredentials(project store.Project, members map[string]bool,
 		}
 		item, err := codehosting.ResolveRepositoryCredential(base.RepoDirName, base.RepoURL, repository.CredentialID, s.resolve)
 		if err != nil {
-			return nil, apperr.Wrap(err, http.StatusBadRequest, apperr.CredentialInvalid, "repository credential unavailable", nil)
+			return nil, apperr.Wrap(err, http.StatusBadRequest, agentcodes.CredentialInvalid, "repository credential unavailable", nil)
 		}
 		credentials = append(credentials, item)
 	}

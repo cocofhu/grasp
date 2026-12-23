@@ -10,8 +10,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
@@ -102,12 +104,12 @@ func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
 	}
 	rev, err := strconv.Atoi(c.Param("rev"))
 	if err != nil || rev < 1 {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.ArtifactRevisionInvalid, "invalid revision", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, httpcodes.ArtifactRevisionInvalid, "invalid revision", nil))
 		return
 	}
 	ver, ok := h.Artifacts().GetVersion(c.Request.Context(), a.ID, rev)
 	if !ok {
-		h.WriteError(c, apperr.New(http.StatusNotFound, apperr.ArtifactVersionNotFound, "artifact version not found", nil))
+		h.WriteError(c, apperr.New(http.StatusNotFound, artifactcodes.ArtifactVersionNotFound, "artifact version not found", nil))
 		return
 	}
 	kind := attachments.ArtifactKind(ver.Kind)

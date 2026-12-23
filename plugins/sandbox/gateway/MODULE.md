@@ -29,6 +29,7 @@ None.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
+- `audit`
 - `conversation`
 - `projects`
 - `sandbox`

@@ -21,8 +21,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 // Schema opens databases with the table set assembled by the caller. Its

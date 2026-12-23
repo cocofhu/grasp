@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
@@ -21,7 +22,7 @@ func sessionUsername(c *gin.Context) string {
 func (h *Handlers) ListAgentWorkspaceRevisions(c *gin.Context) {
 	name := c.Param("name")
 	if _, ok := h.Agents.Get(name); !ok {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	revs, err := h.AgentWorkspace.ListRevisions(name, 100)
@@ -37,7 +38,7 @@ func (h *Handlers) GetAgentWorkspaceRevisionDiff(c *gin.Context) {
 	name := c.Param("name")
 	sha := c.Param("sha")
 	if _, ok := h.Agents.Get(name); !ok {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	diff, err := h.AgentWorkspace.DiffRevision(name, sha)
@@ -57,7 +58,7 @@ func (h *Handlers) RestoreAgentWorkspaceRevision(c *gin.Context) {
 	name := c.Param("name")
 	sha := c.Param("sha")
 	if _, ok := h.Agents.Get(name); !ok {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	var b restoreWorkspaceBody

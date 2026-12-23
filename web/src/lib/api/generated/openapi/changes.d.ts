@@ -147,6 +147,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "workspace_change_not_found",
+                     *       "id": "WorkspaceChanges.WorkspaceChangeNotFound",
+                     *       "kind": "NotFound",
                      *       "message": "workspace change not found"
                      *     }
                      */

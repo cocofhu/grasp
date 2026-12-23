@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
+      "id": "Identity.AuditViewDenied",
+      "kind": "PermissionDenied",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
+      "id": "Identity.AuditViewDenied",
+      "kind": "PermissionDenied",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -23,6 +27,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_view_denied",
+      "id": "Identity.AuditViewDenied",
+      "kind": "PermissionDenied",
       "message": "forbidden: cannot view audit"
     }
   },
@@ -229,6 +235,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_format_invalid",
+      "id": "Identity.AuditFormatInvalid",
+      "kind": "InvalidArgument",
       "message": "format must be json or text"
     }
   },
@@ -238,6 +246,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_from_invalid",
+      "id": "Identity.AuditFromInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid from (RFC3339)"
     }
   },
@@ -247,6 +257,8 @@
     "cacheControl": "",
     "body": {
       "code": "page_invalid",
+      "id": "Http.PageInvalid",
+      "kind": "InvalidArgument",
       "message": "page must be a positive integer"
     }
   },
@@ -256,6 +268,8 @@
     "cacheControl": "",
     "body": {
       "code": "page_size_too_large",
+      "id": "Http.PageSizeTooLarge",
+      "kind": "ResourceExhausted",
       "message": "pageSize must be ≤ 100"
     }
   },
@@ -265,6 +279,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_to_invalid",
+      "id": "Identity.AuditToInvalid",
+      "kind": "InvalidArgument",
       "message": "invalid to (RFC3339)"
     }
   },
@@ -412,6 +428,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -421,6 +439,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
+      "id": "Identity.AuditUnavailable",
+      "kind": "Unavailable",
       "message": "audit unavailable"
     }
   },
@@ -430,6 +450,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
+      "id": "Identity.AuditUnavailable",
+      "kind": "Unavailable",
       "message": "audit unavailable"
     }
   },
@@ -439,6 +461,8 @@
     "cacheControl": "",
     "body": {
       "code": "audit_unavailable",
+      "id": "Identity.AuditUnavailable",
+      "kind": "Unavailable",
       "message": "audit unavailable"
     }
   }

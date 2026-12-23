@@ -6,26 +6,22 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
 func TestForwardedClientIPRequiresConfiguredPeer(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	previous := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(previous) })
 	for _, tt := range []struct {
 		name, remote, want string
 		trusted            []string
 	}{
 		{name: "private network", remote: "172.19.0.42:8082", want: "172.19.0.42"},
-		{name: "loopback", remote: "127.0.0.1:8082", want: "192.0.2.5"},
+		{name: "loopback", trusted: []string{"127.0.0.1", "::1"}, remote: "127.0.0.1:8082", want: "192.0.2.5"},
 		{name: "configured proxy", remote: "172.19.0.42:8082", want: "192.0.2.5", trusted: []string{"172.19.0.42/32"}},
 		{name: "disabled", remote: "127.0.0.1:8082", want: "127.0.0.1", trusted: []string{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			config.StoreConfig(&config.Config{Server: config.ServerConfig{TrustedProxies: tt.trusted}})
-			r := newPlatform(&handlers.Handlers{}, config.GetConfig)
+			r := newPlatform(&handlers.Handlers{}, tt.trusted)
 			r.GET("/test-client", func(c *gin.Context) { c.String(200, "%s", c.ClientIP()) })
 			req := httptest.NewRequest("GET", "/test-client", nil)
 			req.RemoteAddr = tt.remote
@@ -43,7 +39,7 @@ func TestNewBuildsAndCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	// An empty Handlers is enough to register routes; we only hit endpoints
 	// that don't dereference nil service fields (health, CORS preflight).
-	r := New(&handlers.Handlers{}, config.GetConfig)
+	r := New(&handlers.Handlers{}, nil)
 	if r == nil {
 		t.Fatal("New returned nil")
 	}

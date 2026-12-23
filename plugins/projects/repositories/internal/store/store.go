@@ -9,7 +9,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -72,7 +73,7 @@ func (s *Store) LockRepositories(ctx context.Context, ids []string) error {
 	}
 	for _, id := range ids {
 		if !found[id] {
-			return apperr.New(http.StatusNotFound, apperr.RepositoryNotFound, "repository not found", nil)
+			return apperr.New(http.StatusNotFound, projectscodes.RepositoryNotFound, "repository not found", nil)
 		}
 	}
 	return nil

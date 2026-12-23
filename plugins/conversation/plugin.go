@@ -3,7 +3,6 @@ package conversation
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -13,10 +12,10 @@ import (
 )
 
 type Inputs struct {
-	Context context.Context
-	Config  *config.Config
-	Storage Storage           `cap:"storage"`
-	Wakeups turnqueue.Wakeups `cap:"queue.wakeups" optional:"true"`
+	Context            context.Context
+	MaxConcurrentTurns int               `cap:"engine.max-concurrent-turns"`
+	Storage            Storage           `cap:"storage"`
+	Wakeups            turnqueue.Wakeups `cap:"queue.wakeups" optional:"true"`
 }
 
 type Outputs struct {
@@ -30,7 +29,7 @@ type Outputs struct {
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, in.Config, in.Storage, in.Wakeups)
+	s, err := New(in.Context, in.MaxConcurrentTurns, in.Storage, in.Wakeups)
 	if err != nil {
 		return Outputs{}, err
 	}

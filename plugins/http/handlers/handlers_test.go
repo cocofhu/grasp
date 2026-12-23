@@ -17,11 +17,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
@@ -41,16 +39,18 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
-	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
+	projectlifecycle "github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -86,8 +86,8 @@ func (hn *harness) conversationService() *sessionapp.Service {
 
 func (hn *harness) credentials() *credential.Service { return hn.h.Credentials.(*credential.Service) }
 
-func (hn *harness) shutdownCoordinator() *shutdown.Coordinator {
-	return hn.h.Shutdown.(*shutdown.Coordinator)
+func (hn *harness) shutdownCoordinator() *lifecycle.Coordinator {
+	return hn.h.Shutdown.(*lifecycle.Coordinator)
 }
 
 func newPreviewFixture(db *gorm.DB, mgr preview.Runtime) *preview.Service {
@@ -133,12 +133,11 @@ func newHarness(t *testing.T) *harness {
 		_ = database.Close(db)
 	})
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
-	config.StoreConfig(&config.Config{})
-	authSvc := auth.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports)
+	authSvc := auth.NewHTTP(identity.NewAuth(db, func() *config.Config { return &config.Config{} }).Ports)
 	installationSvc := installation.New(db)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	repoLifecycle := lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
+	repoLifecycle := projectlifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
 	onboardingRepositories := repositories.New(db, onboardingCredentials.ResolveGitValue, repoLifecycle)
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
@@ -172,7 +171,7 @@ func newHarness(t *testing.T) *harness {
 		PreviewExpose: exposePolicy,
 	}
 	hn := &harness{
-		r: router.New(h, config.GetConfig), h: h, db: db, host: host, artifactStore: artifactStore,
+		r: router.New(h, nil), h: h, db: db, host: host, artifactStore: artifactStore,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,

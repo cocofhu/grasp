@@ -2,7 +2,7 @@
 package settings
 
 import (
-	"github.com/cocofhu/grasp/internal/config/source"
+	source "github.com/cocofhu/grasp/kernel/config"
 )
 
 // PreviewConfig configures global defaults for browser-facing app previews.

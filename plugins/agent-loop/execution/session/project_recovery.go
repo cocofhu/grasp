@@ -5,8 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -102,7 +101,7 @@ func (s *Service) publishRunningStatus(sandboxID uint) {
 func (s *Service) onSandboxGone(sandboxID uint) {
 	rows := s.SessionsWithResidentStatuses(sandboxID, []sessionstate.Status{sessionstate.Starting, sessionstate.Running})
 	for _, r := range rows {
-		message := prompts.Text(lang.EN, agentloopmsg.StatusSandboxGone, nil)
+		message := i18n.Text(i18n.EN, agentloopmsg.StatusSandboxGone, nil)
 		if !s.MarkResidentGone(&r, message) {
 			continue
 		}

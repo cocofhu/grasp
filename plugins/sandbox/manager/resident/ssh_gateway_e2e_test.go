@@ -13,11 +13,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
+	identityconfig "github.com/cocofhu/grasp/plugins/identity/settings"
 	sshgateway "github.com/cocofhu/grasp/plugins/sandbox/ssh"
 )
 
@@ -98,9 +98,9 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	endpoints["ssh"] = startEchoSSHD(t)
 	f.fg.SetEndpoints(row.Name, endpoints)
 
-	cfg := &config.Config{}
+	cfg := &identityconfig.Config{}
 	authtest.SeedAccount(t, f.db, "alice", "fixture-password", false)
-	keys := identity.NewSSHKeys(f.db, func() *config.Config { return cfg })
+	keys := identity.NewSSHKeys(f.db, func() *identityconfig.Config { return cfg })
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	signer, _ := ssh.NewSignerFromKey(priv)
 	stored, err := keys.Add(context.Background(), "alice", "laptop", string(ssh.MarshalAuthorizedKey(signer.PublicKey())))

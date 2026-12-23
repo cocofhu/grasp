@@ -11,19 +11,20 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/authtest"
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/internal/authcore"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
+	"github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 type testedAuthHTTP struct {
 	*auth.Service
 	*authhttp.HTTP
+	cfg *settings.Config
 }
 
 func setupAuthHTTP(t *testing.T, admins ...bool) (*testedAuthHTTP, *gin.Engine) {
@@ -35,10 +36,12 @@ func setupAuthHTTP(t *testing.T, admins ...bool) (*testedAuthHTTP, *gin.Engine) 
 	}
 
 	authtest.SeedAccount(t, db, "admin", "secret", len(admins) > 0 && admins[0])
-	config.StoreConfig(&config.Config{})
+	cfg := &settings.Config{}
+	current := func() *settings.Config { return cfg }
 	svc := &testedAuthHTTP{
-		Service: auth.NewService(db, config.GetConfig),
-		HTTP:    authhttp.NewHTTP(identity.NewAuth(db, config.GetConfig).Ports),
+		cfg:     cfg,
+		Service: auth.NewService(db, current),
+		HTTP:    authhttp.NewHTTP(identity.NewAuth(db, current).Ports),
 	}
 
 	r := gin.New()
@@ -148,10 +151,8 @@ func TestLoginCookieFollowsSessionTTL(t *testing.T) {
 		{"", 7 * 24 * 3600},
 	} {
 		t.Run(tc.ttl, func(t *testing.T) {
-			_, r := setupAuthHTTP(t)
-			cfg := *config.GetConfig()
-			cfg.Auth.SessionTTL = tc.ttl
-			config.StoreConfig(&cfg)
+			svc, r := setupAuthHTTP(t)
+			svc.cfg.Auth.SessionTTL = tc.ttl
 
 			body, _ := json.Marshal(map[string]string{"username": "admin", "password": "secret"})
 			w := httptest.NewRecorder()

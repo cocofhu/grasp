@@ -14,8 +14,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cocofhu/grasp/internal/config"
 )
 
 func runtimeTgz(t *testing.T, manifest string) []byte {
@@ -139,9 +137,6 @@ func TestRuntimeBundleCurrentReload(t *testing.T) {
 }
 
 func TestManagerCreateRuntimeURL(t *testing.T) {
-	prev := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(prev) })
-	config.StoreConfig(&config.Config{Server: config.ServerConfig{MCPAdvertise: "http://api.example.com"}})
 
 	path := filepath.Join(t.TempDir(), "rt.tgz")
 	data := writeRuntime(t, path, testVersion('c'), 1)
@@ -152,7 +147,7 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
-		InjectStore:    store, InjectAdvertise: "http://api.example.com", Runtime: rt,
+		InjectStore:    store, InjectAdvertise: func() string { return "http://api.example.com" }, Runtime: rt,
 	})
 	if m.Runtime() != rt {
 		t.Fatal("Runtime() accessor")
@@ -194,9 +189,6 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 }
 
 func TestManagerCreateRuntimeErrors(t *testing.T) {
-	prev := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(prev) })
-	config.StoreConfig(&config.Config{})
 
 	gw, _ := newInlineGW(t)
 	missing := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(filepath.Join(t.TempDir(), "none.tgz"))})
@@ -229,7 +221,7 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 	store := NewBundleStore()
 	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{
 		InstallationID: testInstallationID,
-		InjectStore:    store, InjectAdvertise: "http://control", Runtime: NewRuntimeBundle(path),
+		InjectStore:    store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(path),
 	})
 	if _, err := mgr.Create(t.Context(), Spec{Name: "pending", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil {
 		t.Fatal("missing create response was reported as success")

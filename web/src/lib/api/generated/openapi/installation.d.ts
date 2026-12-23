@@ -169,6 +169,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "installation_name_required",
+                     *       "id": "Identity.InstallationNameRequired",
+                     *       "kind": "InvalidArgument",
                      *       "message": "enter an installation name"
                      *     }
                      */
@@ -213,6 +215,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "installation_name_required",
+                     *       "id": "Identity.InstallationNameRequired",
+                     *       "kind": "InvalidArgument",
                      *       "message": "enter an installation name"
                      *     }
                      */

@@ -4,7 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 )
 
@@ -22,7 +23,7 @@ func TestPrepareSkillUsesConfiguredFiles(t *testing.T) {
 	for _, name := range []string{"rev", "draft", "missing", "..", "other/name"} {
 		err := PrepareCommand(&Turn{Text: "/skill " + name}, false, skills)
 		var coded *apperr.Error
-		if !errors.As(err, &coded) || coded.Code != apperr.SkillNotFound {
+		if !errors.As(err, &coded) || coded.Code != agentloopcodes.SkillNotFound {
 			t.Errorf("unavailable skill %q: %v", name, err)
 		}
 	}

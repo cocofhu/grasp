@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "desktop_status_unavailable",
+      "id": "AgentLoop.DesktopStatusUnavailable",
+      "kind": "Unavailable",
       "message": "desktop status unavailable"
     }
   },
@@ -26,6 +28,8 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_id_invalid",
+      "id": "Sandbox.SandboxIDInvalid",
+      "kind": "InvalidArgument",
       "message": "bad id"
     }
   },
@@ -35,6 +39,8 @@
     "cacheControl": "",
     "body": {
       "code": "desktop_status_unavailable",
+      "id": "AgentLoop.DesktopStatusUnavailable",
+      "kind": "Unavailable",
       "message": "desktop status unavailable"
     }
   },
@@ -44,6 +50,8 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_not_running",
+      "id": "Sandbox.SandboxNotRunning",
+      "kind": "Conflict",
       "message": "sandbox not running",
       "params": {
         "status": "stopped"

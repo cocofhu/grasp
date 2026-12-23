@@ -6,8 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	workspacechangescodes "github.com/cocofhu/grasp/plugins/workspace-changes/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
@@ -16,9 +17,9 @@ func archiveError(err error) error {
 	case err == nil, errors.Is(err, changesapi.ErrUnavailable):
 		return err
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		return apperr.Wrap(err, http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil)
+		return apperr.Wrap(err, http.StatusNotFound, workspacechangescodes.WorkspaceChangeNotFound, "workspace change not found", nil)
 	default:
-		return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
+		return apperr.Wrap(err, http.StatusServiceUnavailable, workspacechangescodes.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
 }
 

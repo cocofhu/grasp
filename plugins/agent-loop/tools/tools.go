@@ -2,8 +2,7 @@
 package tools
 
 import (
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
@@ -32,17 +31,17 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "set_preview", Group: toolapi.Base, Call: actions.SetPreview, Metadata: declareSetPreview},
 	}
 }
-func handoffSpec(l lang.Tag) map[string]any {
+func handoffSpec(l i18n.Tag) map[string]any {
 	str := map[string]any{"type": "string"}
 
-	return map[string]any{"description": prompts.Text(l, agentloopmsg.ToolSpecAgentHandoff, nil), "inputSchema": workspaceapi.WorkspaceObject(map[string]any{
+	return map[string]any{"description": i18n.Text(l, agentloopmsg.ToolSpecAgentHandoff, nil), "inputSchema": workspaceapi.WorkspaceObject(map[string]any{
 		"requestId": str, "agentName": str, "workspaceMode": map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}, "default": workspaceapi.WorkspaceInherit},
 		"prompt": map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
 	}, "agentName", "prompt")}
 }
 
-func declareSetPreview(l lang.Tag) map[string]any {
-	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
+func declareSetPreview(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
 
 		"description": d(agentloopmsg.ToolSpecSetPreview),

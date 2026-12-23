@@ -13,8 +13,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -99,7 +100,7 @@ func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
 	var problem *apperr.Error
-	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Code != apperr.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
+	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Code != conversationcodes.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
 		t.Fatalf("expected a retryable recovery error, got %v", err)
 	}
 	if pending, started := pendingTurnCount(t, s, row.ID); pending != 1 || started != 1 {

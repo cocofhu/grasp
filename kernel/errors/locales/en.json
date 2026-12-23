@@ -1,0 +1,17 @@
+{
+  "errors": {
+    "access_denied": "You do not have permission to perform this action.",
+    "api_service_unavailable": "The service is unavailable. Try again later.",
+    "authentication_required": "Authentication is required.",
+    "body_too_large": "The request is too large.",
+    "invalid_request_body": "The request body could not be read.",
+    "rate_limited": "Too many requests. Try again shortly.",
+    "request_conflict": "The operation cannot be completed in the current state.",
+    "request_failed": "The server could not complete the request.",
+    "request_invalid": "The request is invalid.",
+    "request_timeout": "The request timed out. Try again.",
+    "resource_already_exists": "The resource already exists.",
+    "resource_not_found": "The requested resource was not found.",
+    "upstream_unavailable": "The upstream service is unavailable."
+  }
+}

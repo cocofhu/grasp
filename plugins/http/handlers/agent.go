@@ -8,13 +8,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 )
 
 func (h *Handlers) ListAgents(c *gin.Context) {
@@ -24,7 +26,7 @@ func (h *Handlers) ListAgents(c *gin.Context) {
 func (h *Handlers) GetAgent(c *gin.Context) {
 	a, ok := h.Agents.Get(c.Param("name"))
 	if !ok {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	c.JSON(http.StatusOK, a)
@@ -92,7 +94,7 @@ func (h *Handlers) CreateAgent(c *gin.Context) {
 		return
 	}
 	if h.Agents.Exists(name) {
-		writeError(c, apperr.New(http.StatusConflict, apperr.AgentNameTaken, "agent already exists", nil))
+		writeError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
 		return
 	}
 	agent := b.toAgent(name)
@@ -153,11 +155,11 @@ func (h *Handlers) RenameAgent(c *gin.Context) {
 		return
 	}
 	if !h.Agents.Exists(old) {
-		writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+		writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 		return
 	}
 	if name != old && h.Agents.Exists(name) {
-		writeError(c, apperr.New(http.StatusConflict, apperr.AgentNameTaken, "agent already exists", nil))
+		writeError(c, apperr.New(http.StatusConflict, agentcodes.AgentNameTaken, "agent already exists", nil))
 		return
 	}
 	if err := h.Agents.Rename(old, name); err != nil {
@@ -174,7 +176,7 @@ func (h *Handlers) ExportAgent(c *gin.Context) {
 	raw, err := h.AgentWorkspace.ExportZIP(name)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
-			writeError(c, apperr.New(http.StatusNotFound, apperr.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+			writeError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
 			return
 		}
 		writeError(c, err)
@@ -195,12 +197,12 @@ func (h *Handlers) ImportAgent(c *gin.Context) {
 			writeError(c, profile.ErrAgentZIPBudget)
 			return
 		}
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.UploadFileRequired, "file is required", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, httpcodes.UploadFileRequired, "file is required", nil))
 		return
 	}
 	targetName := strings.TrimSpace(c.PostForm("targetName"))
 	if targetName == "" {
-		writeError(c, apperr.New(http.StatusBadRequest, apperr.AgentTargetNameRequired, "targetName is required", nil))
+		writeError(c, apperr.New(http.StatusBadRequest, agentcodes.AgentTargetNameRequired, "targetName is required", nil))
 		return
 	}
 	mode := agentapi.ImportZIPMode(strings.TrimSpace(c.PostForm("mode")))

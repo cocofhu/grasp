@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"

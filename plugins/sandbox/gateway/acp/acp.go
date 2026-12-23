@@ -21,8 +21,8 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/textutil"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -634,7 +634,7 @@ func (c *ACPClient) Cancel() error {
 func (c *ACPClient) decode(raw json.RawMessage) frame {
 	f := decodeFrame(raw)
 	if f.Op == bridgeOpUnset {
-		c.lg.Warn().Str("raw", textutil.TruncateBytes(string(raw), 200, "...")).Msg("malformed frame")
+		c.lg.Warn().Str("raw", redact.TruncateBytes(string(raw), 200, "...")).Msg("malformed frame")
 	}
 	return f
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
 
@@ -38,7 +38,7 @@ type githubDiscussion struct {
 }
 
 // errDiscussionNotFound covers a missing Discussion and an invisible repository.
-var errDiscussionNotFound = &githubError{Code: githubErrNotFound, TextCode: apperr.GitHubDiscussionNotFound, Msg: "GitHub Discussion not found or repository not visible"}
+var errDiscussionNotFound = &githubError{Code: githubErrNotFound, TextCode: codehostingcodes.GitHubDiscussionNotFound, Msg: "GitHub Discussion not found or repository not visible"}
 
 func (d githubDiscussion) item(target githubTarget) githubItem {
 	state := gitref.ReferenceStateOpen
@@ -69,13 +69,13 @@ func (c *githubRefClient) discussionGraphQL(ctx context.Context, token, query st
 	case "NOT_FOUND":
 		return errDiscussionNotFound
 	case "FORBIDDEN":
-		return &githubError{Code: githubErrForbidden, TextCode: apperr.GitHubDiscussionForbidden, Msg: "GitHub credential cannot read Discussions"}
+		return &githubError{Code: githubErrForbidden, TextCode: codehostingcodes.GitHubDiscussionForbidden, Msg: "GitHub credential cannot read Discussions"}
 	case "RATE_LIMITED":
 		if r, ok := c.rateLimit(token, "graphql"); ok {
 			return githubRateLimited(r.ResetAt.Sub(c.now()))
 		}
 	}
-	return &githubError{Code: githubErrUpstream, TextCode: apperr.GitHubDiscussionFailed, Msg: "GitHub Discussion request failed"}
+	return &githubError{Code: githubErrUpstream, TextCode: codehostingcodes.GitHubDiscussionFailed, Msg: "GitHub Discussion request failed"}
 }
 
 func (c *githubRefClient) ExactDiscussion(ctx context.Context, target githubTarget, token string) (githubItem, error) {

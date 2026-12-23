@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -29,7 +31,7 @@ type Submitter struct {
 
 // SessionClosed reports a command addressed to a closed session.
 func SessionClosed() error {
-	return apperr.New(http.StatusConflict, apperr.SessionClosed, "session is closed; restart it first", nil)
+	return apperr.New(http.StatusConflict, conversationcodes.SessionClosed, "session is closed; restart it first", nil)
 }
 
 // CheckSessionStatus rejects inactive sessions before agent selection or submission.
@@ -38,10 +40,10 @@ func CheckSessionStatus(status sessionstate.Status) error {
 		return SessionClosed()
 	}
 	if status == sessionstate.Error {
-		return apperr.New(http.StatusConflict, apperr.SessionError, "sandbox is unavailable; restart the session", nil)
+		return apperr.New(http.StatusConflict, conversationcodes.SessionError, "sandbox is unavailable; restart the session", nil)
 	}
 	if status == sessionstate.Closing {
-		return apperr.New(http.StatusConflict, apperr.SessionBusy, "session is closing", nil)
+		return apperr.New(http.StatusConflict, conversationcodes.SessionBusy, "session is closing", nil)
 	}
 	return nil
 }
@@ -60,7 +62,7 @@ func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []chatref.Refere
 	}
 	turn.Annotations = message.NormalizePreviewPicks(turn.Annotations, 8)
 	if strings.TrimSpace(turn.Text) == "" && len(turn.Images) == 0 && len(turn.References) == 0 && len(turn.Annotations) == 0 && len(inputs) == 0 {
-		return 0, apperr.New(http.StatusBadRequest, apperr.ContentRequired, "message is empty", nil)
+		return 0, apperr.New(http.StatusBadRequest, agentloopcodes.ContentRequired, "message is empty", nil)
 	}
 	if err := s.PrepareCommand(target.AgentName, turn, len(inputs) > 0); err != nil {
 		return 0, err

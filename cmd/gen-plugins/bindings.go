@@ -16,9 +16,14 @@ type provider struct {
 
 type providers []provider
 
-func (set providers) find(in field) *provider {
+// During indexing only providers that share a scope can collide. During
+// injection a private bootstrap field is visible only to its recipient.
+func (set providers) find(in field, recipient string) *provider {
 	for i, src := range set {
 		out := src.output
+		if out.recipient != "" && recipient != "" && out.recipient != recipient {
+			continue
+		}
 		if in.capability != "" || out.capability != "" {
 			if in.capability == out.capability {
 				return &set[i]
@@ -32,7 +37,7 @@ func (set providers) find(in field) *provider {
 
 func (set *providers) add(owner, expr string, fields []field) error {
 	for _, out := range fields {
-		if prev := set.find(out); prev != nil {
+		if prev := set.find(out, out.recipient); prev != nil {
 			return fmt.Errorf("duplicate providers %s and %s for %s %q", prev.output.path, out.path, out.typ, out.capability)
 		}
 		*set = append(*set, provider{owner, out, expr + "." + out.name})
@@ -139,9 +144,9 @@ func (b *bindings) connect(id string, e *entry, available, later providers, allo
 			}
 			continue
 		}
-		src := available.find(in)
+		src := available.find(in, id)
 		if src == nil {
-			if future := later.find(in); future != nil {
+			if future := later.find(in, id); future != nil {
 				return fmt.Errorf("%s: service cannot depend on later output %s", in.path, future.output.path)
 			}
 			if !in.optional {

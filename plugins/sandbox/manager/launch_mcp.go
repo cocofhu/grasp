@@ -4,7 +4,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
@@ -12,7 +11,7 @@ import (
 
 // PlatformMCP builds the authenticated endpoint for one authorized conversation.
 func PlatformMCP(endpoint, sessionID, token string) []gateway.MCPServerSpec {
-	base := strings.TrimRight(config.ResolveMCPAdvertise(endpoint), "/")
+	base := strings.TrimRight(strings.TrimSpace(endpoint), "/")
 	if base == "" || sessionID == "" || token == "" {
 		return nil
 	}
@@ -32,7 +31,7 @@ func ResolveAgentMCP(in []gateway.MCPServerSpec, vars map[string]string) []gatew
 		if m.Name == "" {
 			continue
 		}
-		url := config.RewriteMisconfiguredMCPAdvertise(runtime.SubstVars(m.URL, vars))
+		url := strings.TrimSpace(runtime.SubstVars(m.URL, vars))
 		cmd := runtime.SubstVars(m.Command, vars)
 		if url == "" && cmd == "" {
 			continue

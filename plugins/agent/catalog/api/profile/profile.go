@@ -8,7 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
@@ -25,8 +26,8 @@ var (
 	ErrInvalidAgent               = errors.New("invalid agent")
 	ErrInvalidAcpBackend          = errors.New("invalid acpBackend")
 	ErrInstallationImportMode     = errors.New("invalid import mode")
-	ErrInstallationBundleTooLarge = apperr.New(http.StatusBadRequest, apperr.BundleTooLarge, "the installation Agent package exceeds the 64 MiB limit", nil)
-	ErrAgentZIPBudget             = apperr.New(http.StatusRequestEntityTooLarge, apperr.AgentZIPBudgetExceeded, "the Agent ZIP exceeds the import resource limits", nil)
+	ErrInstallationBundleTooLarge = apperr.New(http.StatusBadRequest, agentcodes.BundleTooLarge, "the installation Agent package exceeds the 64 MiB limit", nil)
+	ErrAgentZIPBudget             = apperr.New(http.StatusRequestEntityTooLarge, agentcodes.AgentZIPBudgetExceeded, "the Agent ZIP exceeds the import resource limits", nil)
 )
 
 // NormalizeAcpBackend returns the trimmed backend when it is known, else "".

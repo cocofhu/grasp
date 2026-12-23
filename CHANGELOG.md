@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- HTTP 和 WebSocket 的已声明错误新增带来源的 `id` 和通用分类 `kind`，保留原 `code`。Web 按产品选择加载插件错误翻译，遇到陌生错误时可按分类显示通用提示。
+
 - 代码托管和预览策略拆成独立插件，四个内置产品均使用新的产品标识。部署时请用目标版本的 `grasp init` 初始化空数据库，已有安装不会自动迁移。
 
 - 工作区改动支持通过 `plugins.workspace-changes.cleanup_interval` 设置归档清理检查间隔，默认一分钟，重启后生效。

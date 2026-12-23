@@ -8,7 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/identity/share/api"
 	"github.com/cocofhu/grasp/plugins/identity/share/internal/embed"
 )
@@ -42,7 +43,7 @@ func (e embedding) IssueTicket(_ context.Context, claims api.EmbedClaims) (strin
 		GraspOrigin: claims.GraspOrigin,
 		ExpiresAt:   claims.ExpiresAt,
 	})
-	return ticket, expiresAt, embeddingError(err, http.StatusInternalServerError, apperr.EmbedTicketFailed)
+	return ticket, expiresAt, embeddingError(err, http.StatusInternalServerError, identitycodes.EmbedTicketFailed)
 }
 
 func (e embedding) PeekTicket(_ context.Context, ticket string) (*api.EmbedClaims, bool) {
@@ -53,9 +54,9 @@ func (e embedding) PeekTicket(_ context.Context, ticket string) (*api.EmbedClaim
 func (e embedding) ExchangeTicket(_ context.Context, ticket string) (*api.EmbedClaims, string, time.Time, error) {
 	claims, token, expiresAt, err := e.store.ExchangeTicket(ticket)
 	if errors.Is(err, api.ErrEmbedTicketSpent) {
-		return nil, token, expiresAt, embeddingError(err, http.StatusUnauthorized, apperr.EmbedTicketInvalid)
+		return nil, token, expiresAt, embeddingError(err, http.StatusUnauthorized, identitycodes.EmbedTicketInvalid)
 	}
-	return apiEmbedClaims(claims), token, expiresAt, embeddingError(err, http.StatusInternalServerError, apperr.EmbedSessionFailed)
+	return apiEmbedClaims(claims), token, expiresAt, embeddingError(err, http.StatusInternalServerError, identitycodes.EmbedSessionFailed)
 }
 
 func (e embedding) LookupSession(_ context.Context, token string) (*api.EmbedClaims, bool) {

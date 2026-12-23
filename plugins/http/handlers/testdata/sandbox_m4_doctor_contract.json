@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "upstream_unavailable",
+      "id": "Kernel.UpstreamUnavailable",
+      "kind": "Unavailable",
       "message": "Bad Gateway"
     }
   },
@@ -31,6 +35,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -40,6 +46,8 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_service_unavailable",
+      "id": "Projects.SandboxServiceUnavailable",
+      "kind": "Unavailable",
       "message": "sandbox service unavailable"
     }
   },
@@ -49,6 +57,8 @@
     "cacheControl": "",
     "body": {
       "code": "upstream_unavailable",
+      "id": "Kernel.UpstreamUnavailable",
+      "kind": "Unavailable",
       "message": "Bad Gateway"
     }
   },
@@ -58,6 +68,8 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_service_unavailable",
+      "id": "Projects.SandboxServiceUnavailable",
+      "kind": "Unavailable",
       "message": "sandbox service unavailable"
     }
   },
@@ -67,6 +79,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   }

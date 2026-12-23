@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -70,7 +70,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 	if json.Unmarshal(data, &ev) != nil {
 		return
 	}
-	if text := messageapi.SteerText(lang.EN, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
+	if text := messageapi.SteerText(i18n.EN, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
 		r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
 		r.SteerItems = append(r.SteerItems, messageapi.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})
@@ -203,7 +203,7 @@ func summaryValue(v any) string {
 }
 
 func oneLine(s string, maxRunes int) string {
-	s = textutil.RedactSecrets(strings.Join(strings.Fields(s), " "))
+	s = redact.RedactSecrets(strings.Join(strings.Fields(s), " "))
 	if utf8.RuneCountInString(s) <= maxRunes {
 		return s
 	}
@@ -232,11 +232,11 @@ func toolDetail(raw json.RawMessage, output bool) string {
 		}
 		s = string(buf)
 	}
-	s = strings.TrimSpace(textutil.RedactSecrets(s))
+	s = strings.TrimSpace(redact.RedactSecrets(s))
 	if s == "" || s == "{}" || s == "[]" || s == jsonNull || s == `""` {
 		return ""
 	}
-	return textutil.TruncateBytes(s, maxToolDetail, "\n…(truncated)")
+	return redact.TruncateBytes(s, maxToolDetail, "\n…(truncated)")
 }
 
 // outputText pulls readable text out of common tool result shapes
@@ -291,7 +291,7 @@ func maskKeys(v any, depth int) any {
 			if media && k == mediaDataKey {
 				out[k] = "…"
 			} else if secretKey(k) {
-				out[k] = textutil.SecretMask
+				out[k] = redact.SecretMask
 			} else {
 				out[k] = maskKeys(x, depth+1)
 			}

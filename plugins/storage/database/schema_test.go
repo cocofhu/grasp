@@ -8,11 +8,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityschema "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {

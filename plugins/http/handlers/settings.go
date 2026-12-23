@@ -5,8 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
@@ -53,7 +54,7 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 func (h *Handlers) requireAdmin(c *gin.Context) bool {
 	sess, ok := auth.GetSession(c)
 	if !ok || h.Auth == nil || !h.Auth.IsAdmin(c.Request.Context(), sess.Username) {
-		writeError(c, apperr.New(http.StatusForbidden, apperr.AdminRequired, "admin required", nil))
+		writeError(c, apperr.New(http.StatusForbidden, identitycodes.AdminRequired, "admin required", nil))
 		return false
 	}
 	return true

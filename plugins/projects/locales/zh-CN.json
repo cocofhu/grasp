@@ -1,0 +1,20 @@
+{
+  "errors": {
+    "branch_invalid": "分支名不能包含空格、{'|'} 或 ,",
+    "branch_invalid_repo": "分支名不能包含空格、{'|'} 或 ,（{repo}）",
+    "commit_email_invalid": "提交邮箱格式不正确",
+    "commit_name_invalid": "提交用户名不能包含 <、>、换行，且不超过 120 个字符",
+    "name_required": "仓库名称不能为空",
+    "name_taken": "已存在同名仓库",
+    "name_too_long": "仓库名称不能超过 80 个字符",
+    "repo_dir_conflict": "目录名 {dir} 被仓库 {repos} 同时使用，请到仓库配置里修改目录名。",
+    "repo_dir_invalid": "目录名只能包含字母、数字、. _ -",
+    "repo_url_invalid": "仓库地址需以 https://、ssh:// 或 git{'@'} 开头",
+    "repository_in_use": "仓库仍被工作区引用，无法删除。{locations}",
+    "repository_not_found": "仓库不存在",
+    "sandbox_checkout_mismatch": "沙箱仍在运行。请在终端检查工作区 {path}，确认当前分支为 {branch} 后再停止沙箱。",
+    "sandbox_service_unavailable": "沙箱服务暂不可用。",
+    "workspace_nested_repository": "无法创建独立副本。请先将内嵌 Git 仓库 {path} 移出工作区，或在源仓库中忽略它。",
+    "workspace_unavailable": "工作区暂不可用。"
+  }
+}

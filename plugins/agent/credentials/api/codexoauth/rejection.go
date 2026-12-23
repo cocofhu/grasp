@@ -3,18 +3,17 @@ package codexoauth
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	agentmsg "github.com/cocofhu/grasp/plugins/agent/messages"
 )
 
 // ErrLoginRejected is the catalog error used for authentication failures
 // that require the workspace user to sign in again.
-var ErrLoginRejected = prompts.NewError(agentmsg.RuntimeCodexLoginRejected, nil)
+var ErrLoginRejected = i18n.NewError(agentmsg.RuntimeCodexLoginRejected, nil)
 
 func containsLoginRejection(text string) bool {
-	for _, l := range lang.Supported {
-		if strings.Contains(text, prompts.Message(l, ErrLoginRejected)) {
+	for _, l := range i18n.Supported {
+		if strings.Contains(text, i18n.Message(l, ErrLoginRejected)) {
 			return true
 		}
 	}

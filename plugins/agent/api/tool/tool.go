@@ -4,7 +4,7 @@ package tool
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 )
 
 type Group uint8
@@ -29,7 +29,7 @@ type Invocation struct {
 
 type Handler func(ctx context.Context, call Invocation) (text string, isError bool)
 
-type Metadata func(lang.Tag) map[string]any
+type Metadata func(i18n.Tag) map[string]any
 
 type Tool struct {
 	// OmitBody replaces a successful payload with its type and byte count in audit records.
@@ -41,7 +41,7 @@ type Tool struct {
 }
 
 // Describe builds the protocol declaration for a listed tool.
-func (t Tool) Describe(l lang.Tag) map[string]any {
+func (t Tool) Describe(l i18n.Tag) map[string]any {
 	if t.Metadata == nil {
 		return nil
 	}

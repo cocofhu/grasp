@@ -14,7 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 
@@ -26,19 +27,19 @@ const (
 )
 
 var (
-	ErrInstallationBundleMissingManifest = apperr.New(http.StatusBadRequest, apperr.BundleManifestMissing, "the ZIP has no installation.json, so it is not an installation Agent package", nil)
-	ErrInstallationBundleSingleAgent     = apperr.New(http.StatusBadRequest, apperr.BundleSingleAgent, "this is a single-Agent ZIP, expected an installation Agent package", nil)
-	ErrInstallationBundleInvalidKind     = apperr.New(http.StatusBadRequest, apperr.BundleKindInvalid, "the installation.json kind must be installation-agents", nil)
-	ErrInstallationBundleRootAgentJSON   = apperr.New(http.StatusBadRequest, apperr.BundleRootAgentJSON, "an installation Agent package must not have agent.json at its root", nil)
-	ErrInstallationBundleNestedZip       = apperr.New(http.StatusBadRequest, apperr.BundleNestedZIP, "an installation Agent package must not contain nested ZIPs", nil)
+	ErrInstallationBundleMissingManifest = apperr.New(http.StatusBadRequest, agentcodes.BundleManifestMissing, "the ZIP has no installation.json, so it is not an installation Agent package", nil)
+	ErrInstallationBundleSingleAgent     = apperr.New(http.StatusBadRequest, agentcodes.BundleSingleAgent, "this is a single-Agent ZIP, expected an installation Agent package", nil)
+	ErrInstallationBundleInvalidKind     = apperr.New(http.StatusBadRequest, agentcodes.BundleKindInvalid, "the installation.json kind must be installation-agents", nil)
+	ErrInstallationBundleRootAgentJSON   = apperr.New(http.StatusBadRequest, agentcodes.BundleRootAgentJSON, "an installation Agent package must not have agent.json at its root", nil)
+	ErrInstallationBundleNestedZip       = apperr.New(http.StatusBadRequest, agentcodes.BundleNestedZIP, "an installation Agent package must not contain nested ZIPs", nil)
 )
 
 func errBundleManifestInvalid(cause error) error {
-	return apperr.Wrap(cause, http.StatusBadRequest, apperr.BundleManifestInvalid, "installation.json is invalid: "+cause.Error(), map[string]any{"detail": cause.Error()})
+	return apperr.Wrap(cause, http.StatusBadRequest, agentcodes.BundleManifestInvalid, "installation.json is invalid: "+cause.Error(), map[string]any{"detail": cause.Error()})
 }
 
 func errImportRolledBack(cause error) error {
-	return apperr.Wrap(cause, http.StatusBadRequest, apperr.ImportRolledBack, "the import failed and was rolled back: "+cause.Error(), map[string]any{"detail": apperr.Param(cause)})
+	return apperr.Wrap(cause, http.StatusBadRequest, agentcodes.ImportRolledBack, "the import failed and was rolled back: "+cause.Error(), map[string]any{"detail": apperr.Param(cause)})
 }
 
 // installationAgentsManifest is the root installation.json inside an installation package.
@@ -177,7 +178,7 @@ func (s *AgentService) ImportInstallationAgentsZIP(raw []byte, mode ImportInstal
 		}
 		parsed, ok := exports[strings.TrimSpace(origName)]
 		if !ok {
-			importErr = apperr.New(http.StatusBadRequest, apperr.BundleAgentMissing, fmt.Sprintf("the package has no snapshot of Agent %q", origName), map[string]any{"agent": origName})
+			importErr = apperr.New(http.StatusBadRequest, agentcodes.BundleAgentMissing, fmt.Sprintf("the package has no snapshot of Agent %q", origName), map[string]any{"agent": origName})
 			return ImportInstallationAgentsResult{}, errImportRolledBack(importErr)
 		}
 		zipMode := ImportZIPCreate
@@ -242,7 +243,7 @@ func (s *AgentService) planAgentImport(names []string, mode ImportInstallationAg
 			if mode == ImportInstallationAgentsRename {
 				normalized, nerr := profile.NormalizeAndValidateAgentName(profile.SuggestAgentRename(origName, existingNames))
 				if nerr != nil {
-					return nil, ImportInstallationAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, apperr.BundleAgentRenameFailed, fmt.Sprintf("cannot find a valid new name for %q: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
+					return nil, ImportInstallationAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, agentcodes.BundleAgentRenameFailed, fmt.Sprintf("cannot find a valid new name for %q: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
 				}
 				finalName = normalized
 				renamed[origName] = finalName
@@ -254,7 +255,7 @@ func (s *AgentService) planAgentImport(names []string, mode ImportInstallationAg
 		} else {
 			normalized, nerr := profile.NormalizeAndValidateAgentName(origName)
 			if nerr != nil {
-				return nil, ImportInstallationAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, apperr.BundleAgentNameInvalid, fmt.Sprintf("the Agent name %q in the package is invalid: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
+				return nil, ImportInstallationAgentsResult{}, apperr.Wrap(nerr, http.StatusBadRequest, agentcodes.BundleAgentNameInvalid, fmt.Sprintf("the Agent name %q in the package is invalid: %v", origName, nerr), map[string]any{"agent": origName, "detail": apperr.Param(nerr)})
 			}
 			finalName = normalized
 			created = append(created, finalName)
@@ -293,7 +294,7 @@ func readInstallationAgentsManifest(zr *zip.Reader) (installationAgentsManifest,
 			return manifest, ErrInstallationBundleInvalidKind
 		}
 		if manifest.SchemaVersion != InstallationAgentsBundleSchemaVersion {
-			return manifest, apperr.New(http.StatusBadRequest, apperr.BundleSchemaUnsupported, fmt.Sprintf("installation.json schemaVersion %d is not supported", manifest.SchemaVersion), map[string]any{"version": manifest.SchemaVersion})
+			return manifest, apperr.New(http.StatusBadRequest, agentcodes.BundleSchemaUnsupported, fmt.Sprintf("installation.json schemaVersion %d is not supported", manifest.SchemaVersion), map[string]any{"version": manifest.SchemaVersion})
 		}
 		return manifest, nil
 	}

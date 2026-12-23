@@ -5,6 +5,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -14,6 +16,8 @@
     "cacheControl": "",
     "body": {
       "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
       "message": "unauthorized"
     }
   },
@@ -37,6 +41,8 @@
     "cacheControl": "",
     "body": {
       "code": "maintenance_conflict",
+      "id": "Identity.MaintenanceConflict",
+      "kind": "Conflict",
       "message": "installation maintenance is blocked",
       "status": null
     }

@@ -12,7 +12,9 @@ plugins/storage/database/testdata/schema/*.golden linguist-generated=true
 
 # Manifests written by cmd/gen-errcodes, gen-nodereg and gen-codingtools
 web/src/data/*.generated.json linguist-generated=true
-internal/apperr/codes.go linguist-generated=true
+kernel/errors/codes_gen.go linguist-generated=true
+plugins/*/api/errcodes/codes_gen.go linguist-generated=true
+plugins/*/errors_gen.go linguist-generated=true
 
 # Registrations written by cmd/gen-codingtools and cmd/gen-plugins
 server/**/codingtools_gen.go linguist-generated=true

@@ -5,13 +5,13 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/preview-expose/api"
+	"github.com/cocofhu/grasp/plugins/preview-expose/settings"
 )
 
 type Inputs struct {
-	Config *config.Config
+	Config *settings.PolicyOptions
 }
 
 type Outputs struct {
@@ -24,7 +24,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if in.Config == nil {
 		return Outputs{}, errors.New("preview-expose requires a startup configuration")
 	}
-	selector, _, err := NewPolicy(in.Config.PreviewOptions())
+	selector, _, err := NewPolicy(*in.Config)
 	if err != nil {
 		return Outputs{}, err
 	}

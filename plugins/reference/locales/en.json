@@ -1,0 +1,79 @@
+{
+  "errors": {
+    "reference_artifact_not_found": "The referenced artifact was not found.",
+    "reference_github_invalid": "GitHub reference \"{target}\" is not recognized.",
+    "reference_kind_invalid": "Reference type \"{kind}\" is unsupported.",
+    "reference_lane_invalid": "Reference search type \"{lane}\" is unsupported.",
+    "reference_limit": "Each message can include up to {limit} references.",
+    "reference_revision_invalid": "Artifact version {revision} is invalid.",
+    "reference_revision_not_found": "Artifact version v{revision} was not found.",
+    "reference_session_not_found": "The referenced session was not found.",
+    "self_reference": "A chat cannot reference itself."
+  },
+  "pages": {
+    "conversation": {
+      "reference": {
+        "pickerLabel": "Reference a session, GitHub item, or artifact",
+        "typeLabel": "Reference type",
+        "chatTab": "Chats",
+        "shownCount": "{n} shown",
+        "resultCount": "{n} result | {n} results",
+        "includeClosed": "Include closed",
+        "includeClosedGitHub": "Include closed GitHub items",
+        "tabs": {
+          "all": "All",
+          "conversation": "Sessions",
+          "issue": "Issues",
+          "pr": "PRs",
+          "discussion": "Discussion",
+          "artifact": "Artifacts"
+        },
+        "stateLabel": "GitHub state filter",
+        "state": {
+          "open": "Open",
+          "closed": "Closed",
+          "merged": "Merged",
+          "all": "All"
+        },
+        "more": "More {kind}",
+        "loadMore": "Load more",
+        "loading": "Loading…",
+        "countLoading": "Loading count",
+        "countUnavailable": "Count unavailable",
+        "noMatch": "No matches",
+        "full": "Up to {n} references per message",
+        "githubSubtitle": "{repo} · {state} · {n} comments",
+        "artifactRevision": "Version {n}",
+        "sessionStatus": {
+          "running": "Running",
+          "starting": "Starting",
+          "closed": "Closed",
+          "error": "Error"
+        },
+        "remove": "Remove reference {label}",
+        "deleted": "The referenced session was deleted",
+        "artifactDeleted": "The referenced artifact was deleted",
+        "denied": "No access: {reason}",
+        "deniedReasons": {
+          "not_found": "GitHub 404: the repository is not visible or the number does not exist",
+          "unauthorized": "The GitHub credential is invalid or expired",
+          "forbidden": "GitHub denied access: the credential cannot read this repository"
+        },
+        "unchecked": "Access could not be checked at send time; the agent will read it itself",
+        "pinned": "{n} messages as of sending",
+        "menu": {
+          "session": "Reference a session",
+          "github": "Reference an issue / PR",
+          "discussion": "Reference a discussion",
+          "artifact": "Reference an artifact"
+        },
+        "hint": {
+          "no_repo": "No GitHub repository is selected. Type owner/repo#number or paste an issue/PR link.",
+          "query_too_short": "Type at least 2 characters to search GitHub, or type #number or paste a link.",
+          "discussion_credential": "Searching GitHub Discussions needs a repository credential. You can also paste a Discussion link.",
+          "discussion_no_repo": "No GitHub repository is selected. You can paste a Discussion link."
+        }
+      }
+    }
+  }
+}

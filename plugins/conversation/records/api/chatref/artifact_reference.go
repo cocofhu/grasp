@@ -4,17 +4,16 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 // ArtifactRevision returns the revision an attached artifact reference pinned.
-func ArtifactRevision(l lang.Tag, ref Reference) (int, error) {
+func ArtifactRevision(l i18n.Tag, ref Reference) (int, error) {
 	revision, err := strconv.Atoi(ref.Anchor)
 	if ref.Kind != ReferenceKindArtifact || ref.Target == "" || ref.UserID == "" || err != nil || revision < 1 {
-		return 0, errors.New(prompts.Text(l, conversationmsg.ReferenceArtifactInvalid, nil))
+		return 0, errors.New(i18n.Text(l, conversationmsg.ReferenceArtifactInvalid, nil))
 	}
 	return revision, nil
 }

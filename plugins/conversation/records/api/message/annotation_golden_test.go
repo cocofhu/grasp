@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/kernel/i18n"
 )
 
 func annotationFixtures() [][]ReactAnnotation {
@@ -22,7 +22,7 @@ func annotationFixtures() [][]ReactAnnotation {
 	}
 }
 
-func annotationRecord(l lang.Tag) map[string]string {
+func annotationRecord(l i18n.Tag) map[string]string {
 	out := map[string]string{}
 	for i, anns := range annotationFixtures() {
 		for _, text := range []string{"", "  请改一下  "} {
@@ -51,7 +51,7 @@ func TestAnnotationsMatchRecordedChinese(t *testing.T) {
 	if err := json.Unmarshal(raw, &want); err != nil {
 		t.Fatal(err)
 	}
-	got := annotationRecord(lang.ZH)
+	got := annotationRecord(i18n.ZH)
 	if len(got) != len(want) {
 		t.Fatalf("%d cases, recorded %d", len(got), len(want))
 	}
@@ -60,7 +60,7 @@ func TestAnnotationsMatchRecordedChinese(t *testing.T) {
 			t.Errorf("%q:\n got %q\nwant %q", k, got[k], w)
 		}
 	}
-	for k, en := range annotationRecord(lang.EN) {
+	for k, en := range annotationRecord(i18n.EN) {
 		for _, r := range en {
 			if unicode.Is(unicode.Han, r) && !strings.ContainsRune(fixtureText, r) {
 				t.Errorf("%q: Chinese platform text in English: %q", k, en)

@@ -9,7 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	catalogmodule "github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
@@ -115,7 +116,7 @@ func TestChildOnlyRepositorySurvivesRepositoryDeletionAttempt(t *testing.T) {
 		t.Helper()
 		err := catalog.Delete(ctx, web.ID, user)
 		var failure *apperr.Error
-		if !errors.As(err, &failure) || failure.Status != http.StatusConflict || failure.Code != apperr.RepositoryInUse || failure.Params["locations"] != paths {
+		if !errors.As(err, &failure) || failure.Status != http.StatusConflict || failure.Code != projectscodes.RepositoryInUse || failure.Params["locations"] != paths {
 			t.Fatalf("removal as %s: %+v", user, failure)
 		}
 	}

@@ -24,7 +24,7 @@ func TestOptionDescriptorsCoverRuntimeEnvironment(t *testing.T) {
 	}
 	// Include string keys in the S3 destination map as well as direct env calls.
 	re := regexp.MustCompile(`(?:env(?:\.Int)?\("([A-Z0-9_]+)"\)|"(GRASP_[A-Z0-9_]+)":)`)
-	for _, file := range append(files, filepath.Join(root, "internal", "config", "config.go")) {
+	for _, file := range append(files, filepath.Join(root, "cmd", "grasp", "config", "config.go")) {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
 		}
@@ -43,7 +43,7 @@ func TestOptionDescriptorsCoverRuntimeEnvironment(t *testing.T) {
 
 func TestRejectsInvalidPluginDescriptors(t *testing.T) {
 	root := t.TempDir()
-	host := filepath.Join(root, "internal", "config")
+	host := filepath.Join(root, "cmd", "grasp", "config")
 	plugin := filepath.Join(root, "plugins", "demo", "settings")
 	for _, dir := range []string{host, plugin} {
 		if err := os.MkdirAll(dir, 0700); err != nil {

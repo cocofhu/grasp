@@ -12,13 +12,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
@@ -683,7 +684,7 @@ func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
 	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID,
 		AgentName: source.AgentName, RequestID: "copy", WorkspaceMode: workspaceapi.WorkspaceIsolate}
 	_, err := s.Create(t.Context(), source.UserID, manual)
-	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != apperr.WorkspaceNestedRepository || app.Params["path"] != path {
+	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != projectscodes.WorkspaceNestedRepository || app.Params["path"] != path {
 		t.Fatalf("missing snapshot error: %v", err)
 	}
 	result := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{

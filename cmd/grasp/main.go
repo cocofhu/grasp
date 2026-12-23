@@ -20,10 +20,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/logging"
-	"github.com/cocofhu/grasp/internal/serverschema"
-	"github.com/cocofhu/grasp/internal/shutdown"
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/logging"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
@@ -96,7 +95,6 @@ func initialize(ctx context.Context, cfg *config.Config) (string, error) {
 func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop, error) {
 	configureKeySource(cfg)
 	var in serviceInputs
-	in.Identity.Config = config.GetConfig
 	in.Storage.Schema = serverschema.New()
 	in.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
 	return openServices(ctx, cfg, in)
@@ -145,11 +143,14 @@ type serverNode struct {
 }
 
 func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPath string, srv *http.Server) (result error) {
+	if process.Err() != nil {
+		return serverCause(process)
+	}
 	// Reload on ConfigMap writes. Values captured below at boot
 	// (port, db, provider options) need a restart; the watcher logs a warning
 	// when those change so ops know to roll the pod.
 	var configWatcher config.Watcher
-	if err := configWatcher.Start(context.Background(), cfgPath); err != nil {
+	if err := configWatcher.Start(process, cfgPath); err != nil {
 		log.Warn().Err(err).Msg("config watcher failed to start (hot-reload disabled)")
 	}
 
@@ -161,14 +162,24 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		return err
 	}
 	defer func() { result = errors.Join(result, core.close(context.WithoutCancel(process))) }()
-	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
+	// Follow process cancellation while starting workers. Once the router is
+	// published, only the drain sequence below may cancel them.
+	sweeperCtx, stopSweeper := context.WithCancel(context.WithoutCancel(process))
 	defer stopSweeper()
-	project, err := startProjectServices(sweeperCtx, cfg, core, node.gateway, node.Identity.Service.TenantID())
+	detach := context.AfterFunc(process, stopSweeper)
+	defer detach()
+	project, err := startProjectServices(process, sweeperCtx, cfg, core, node.gateway, node.Identity.Service.TenantID())
 	if err != nil {
+		if err == process.Err() {
+			return serverCause(process)
+		}
 		return err
 	}
 	defer project.close()
-	coord := shutdown.New(shutdownHTTPTimeout)
+	if process.Err() != nil {
+		return serverCause(process)
+	}
+	coord := lifecycle.NewCoordinator(shutdownHTTPTimeout)
 	bindProjectHandlers(cfg, core, project, coord)
 	h := core.Http.Handlers
 	sshKeys := node.Identity.Service.SSHKeys
@@ -182,6 +193,9 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	}
 	h.SSHGateway = sshGatewayInfo
 	r := core.Http.Router()
+	if process.Err() != nil {
+		return serverCause(process)
+	}
 	stopBackground, err := startBackground(sweeperCtx, project)
 	if err != nil {
 		return fmt.Errorf("start background services: %w", err)
@@ -190,10 +204,17 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
 	srv.RegisterOnShutdown(core.Mcp.Host.CloseToolStreams)
 
+	// A canceled startup must roll back the acquired workers without
+	// exposing a router or starting conversation recovery.
+	if !detach() || process.Err() != nil {
+		stopSweeper()
+		rollback, cancel := context.WithTimeout(context.WithoutCancel(process), shutdownHTTPTimeout)
+		defer cancel()
+		return errors.Join(serverCause(process), stopBackground(rollback))
+	}
+	node.app.Store(&public)
 	log.Info().Int("port", cfg.Server.Port).
 		Str("config_path", cfgPath).Msg("grasp server starting")
-
-	node.app.Store(&public)
 
 	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
 	// Retry pending chat releases after restart and on each recovery sweep.
@@ -255,7 +276,7 @@ func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, ap
 		}
 		http.Error(w, "starting", http.StatusServiceUnavailable)
 	}))}
-	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server); err != nil {
+	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server.LinkTLSAddr, cfg.Server.LinkTLSDir); err != nil {
 		return nil, fmt.Errorf("start machine link HTTPS: %w", err)
 	}
 	ln, err := net.Listen("tcp", ":"+port)

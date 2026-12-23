@@ -8,7 +8,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
@@ -21,7 +20,7 @@ type Service struct {
 	Notifications *notification.Service
 }
 
-func New(ctx context.Context, cfg *config.Config, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
+func New(ctx context.Context, maxConcurrentTurns int, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -29,7 +28,7 @@ func New(ctx context.Context, cfg *config.Config, storage Storage, wakeups turnq
 		return nil, errors.New("GRASP_REDIS_URL requires the redis plugin in this profile")
 	}
 	db := storage.Database()
-	queues, err := turnqueue.OpenPendingStore(db, cfg.Engine.MaxConcurrentTurns)
+	queues, err := turnqueue.OpenPendingStore(db, maxConcurrentTurns)
 	if err != nil {
 		return nil, err
 	}

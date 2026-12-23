@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api"
+	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 )
 
 func TestAuditMaskAndRecord(t *testing.T) {
@@ -26,14 +26,14 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		"region":    "cn-east",
 		"nested":    map[string]any{"password": "p@ss", "ok": true},
 	})
-	if masked["API_TOKEN"] != textutil.SecretMask {
+	if masked["API_TOKEN"] != redact.SecretMask {
 		t.Fatalf("API_TOKEN not masked: %#v", masked["API_TOKEN"])
 	}
 	if masked["region"] != "cn-east" {
 		t.Fatalf("region should stay: %#v", masked["region"])
 	}
 	nested := masked["nested"].(map[string]any)
-	if nested["password"] != textutil.SecretMask || nested["ok"] != true {
+	if nested["password"] != redact.SecretMask || nested["ok"] != true {
 		t.Fatalf("nested mask failed: %#v", nested)
 	}
 
@@ -109,7 +109,7 @@ func TestMaskAuditPayloadValueHeuristics(t *testing.T) {
 	if strings.Contains(note, "sk-abcdefghijklmnopqrstuvwxyz012345") {
 		t.Fatalf("sk token not redacted in form: %s", note)
 	}
-	if !strings.Contains(note, textutil.SecretMask) {
+	if !strings.Contains(note, redact.SecretMask) {
 		t.Fatalf("expected mask in form note: %s", note)
 	}
 	args := masked["arguments"].(map[string]any)
@@ -157,7 +157,7 @@ func TestMaskAuditPayloadKeyBoundaries(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"APIKey", "gitAccessToken", "APP__SECRET", "sandboxEnv"} {
-		if got := masked[key]; got != textutil.SecretMask {
+		if got := masked[key]; got != redact.SecretMask {
 			t.Errorf("sensitive field %s has no mask", key)
 		}
 	}
@@ -180,7 +180,7 @@ func BenchmarkMaskAuditPayload(b *testing.B) {
 
 func TestMaskAuditPayloadCompactCredentialKeys(t *testing.T) {
 	for _, key := range []string{"accesstoken", "REFRESHTOKEN", "CLIENTSECRET", "dbpassword", "oauth", "X-Auth-Token"} {
-		if got := MaskAuditPayload(map[string]any{key: "private"})[key]; got != textutil.SecretMask {
+		if got := MaskAuditPayload(map[string]any{key: "private"})[key]; got != redact.SecretMask {
 			t.Errorf("unmasked credential field %q", key)
 		}
 	}

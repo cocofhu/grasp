@@ -69,6 +69,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
       "message": "The embedded session has expired or is invalid. Reopen the preview"
     }
   },
@@ -131,6 +133,8 @@
     "cacheControl": "no-store",
     "body": {
       "code": "reasoning_effort_unavailable",
+      "id": "Agent.ReasoningEffortUnavailable",
+      "kind": "InvalidArgument",
       "message": "model does not support this reasoning effort"
     }
   },
@@ -194,6 +198,8 @@
     "cacheControl": "",
     "body": {
       "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
       "message": "invalid request body"
     }
   },
@@ -203,6 +209,8 @@
     "cacheControl": "",
     "body": {
       "code": "request_conflict",
+      "id": "Kernel.Conflict",
+      "kind": "Conflict",
       "message": "only closed or failed sessions can restart"
     }
   },
@@ -212,6 +220,8 @@
     "cacheControl": "",
     "body": {
       "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
       "message": "agent \"Missing\" not found",
       "params": {
         "agent": "Missing"

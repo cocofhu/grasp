@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 // TestProjectChatNative runs the real sandbox backend and two real coding CLIs
@@ -183,7 +183,7 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 		t.Fatal(err)
 	}
 	secret := strings.Repeat("s", 32)
-	gw, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKey: secret}}})
+	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: secret}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,14 +220,14 @@ func liveRunner(t *testing.T) *GatewayClient {
 	if os.Getenv("GRASP_LIVE_RUNNER") == "" {
 		t.Skip("set GRASP_LIVE_RUNNER for a dedicated local pool")
 	}
-	gw, err := NewConfiguredGatewayClient(config.SandboxConfig{Runners: []config.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = gw.Close() })
 	parent := &http.Server{}
 	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
-	if err := gw.ServeMachineTLS(parent, config.ServerConfig{LinkTLSDir: os.Getenv("GRASP_LINK_TLS_DIR"), LinkTLSAddr: os.Getenv("GRASP_LINK_TLS_ADDR")}); err != nil {
+	if err := gw.ServeMachineTLS(parent, os.Getenv("GRASP_LINK_TLS_ADDR"), os.Getenv("GRASP_LINK_TLS_DIR")); err != nil {
 		t.Fatal(err)
 	}
 	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
@@ -266,7 +266,7 @@ func liveOptions(t *testing.T) ManagerOptions {
 	}
 	return ManagerOptions{
 		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
-		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: advertise,
+		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: func() string { return advertise },
 	}
 }
 

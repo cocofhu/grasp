@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 )
 
 func TestPrepareKeepsFirstReferenceAcrossGitHubSources(t *testing.T) {
@@ -56,7 +57,7 @@ func TestPrepareKeepsFirstReferenceAcrossGitHubSources(t *testing.T) {
 	}
 	_, err = m.Prepare(ctx, scope, []chatref.ReferenceInput{{Kind: "unsupported"}})
 	var coded *apperr.Error
-	if !errors.As(err, &coded) || coded.Status != http.StatusBadRequest || coded.Code != apperr.ReferenceKindInvalid {
+	if !errors.As(err, &coded) || coded.Status != http.StatusBadRequest || coded.Code != referencecodes.ReferenceKindInvalid {
 		t.Fatalf("unsupported reference returned %v", err)
 	}
 }

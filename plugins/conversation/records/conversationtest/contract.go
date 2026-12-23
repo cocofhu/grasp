@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/apperr"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -187,7 +188,7 @@ func requireMessages(t *testing.T, got []api.Message, want ...api.Message) {
 func requireNotFound(t *testing.T, err error) {
 	t.Helper()
 	var coded *apperr.Error
-	if !errors.As(err, &coded) || coded.Status != http.StatusNotFound || coded.Code != apperr.SessionNotFound {
+	if !errors.As(err, &coded) || coded.Status != http.StatusNotFound || coded.Code != conversationcodes.SessionNotFound {
 		t.Fatalf("want SessionNotFound, got %v", err)
 	}
 }
