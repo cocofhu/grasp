@@ -83,8 +83,13 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		GitHubDevice: in.GitHubDevice, CodexDevice: in.CodexDevice,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
-		Reporting: in.Reporting, Dash: in.Dashboard, MCP: in.MCP, Repositories: in.Repositories,
+		Reporting: in.Reporting, Dash: in.Dashboard, Repositories: in.Repositories,
 		Blobs: in.Blobs, InjectBundles: in.Bundles, PreviewExpose: in.PreviewExpose,
+	}
+
+	// Keep the handler interface nil when a standalone router has no transport.
+	if in.MCP != nil {
+		h.MCP = in.MCP
 	}
 
 	env.OnStart(func(context.Context) (lifecycle.Stop, error) {

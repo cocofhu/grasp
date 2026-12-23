@@ -32,6 +32,9 @@ func TestWebDeliveryWithoutFrameAncestors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if server.Handlers.MCP != nil {
+			t.Fatal("standalone router published a missing MCP transport")
+		}
 		if enabled {
 			server.InstallWeb(nil)
 		}
