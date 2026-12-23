@@ -24,16 +24,24 @@ func TenantID(db *gorm.DB) string {
 	return ""
 }
 
-func (s *Schema) bind(db *gorm.DB, expected string) error {
+func (s *Schema) installationID(db *gorm.DB, expected string) (string, error) {
 	id, err := s.tenantID(db)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if id == "" {
-		return errors.New("empty installation identity")
+		return "", errors.New("empty installation identity")
 	}
 	if expected != "" && expected != id {
-		return tenant.ErrMismatch
+		return "", tenant.ErrMismatch
+	}
+	return id, nil
+}
+
+func (s *Schema) bind(db *gorm.DB, expected string) error {
+	id, err := s.installationID(db, expected)
+	if err != nil {
+		return err
 	}
 	return db.Use(&tenantScope{id: id})
 }

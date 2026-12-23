@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,8 +47,11 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database.TenantID = database.TenantID(reopened.DB)
 	cfg.Storage.BlobsRoot = filepath.Join(root, "unexpected-mount")
+	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unpinned restart with a missing volume: %v", err)
+	}
+	cfg.Database.TenantID = database.TenantID(reopened.DB)
 	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil {
 		t.Fatal("joined with a missing volume")
 	}

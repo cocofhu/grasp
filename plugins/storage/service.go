@@ -46,22 +46,19 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	if !cfg.Storage.S3.Enabled() {
 		dirs = append(dirs, local)
 	}
-	// Validate existing mounts before opening any file store on a joining node.
-	if cfg.Database.TenantID != "" {
+	// The schema lock determines whether this is a fresh installation.
+	// An unpinned single-node restart must validate the same volumes too.
+	bind := func(id string, existing bool) error {
 		for _, dir := range dirs {
-			if err := bindDirectory(dir, cfg.Database.TenantID, true); err != nil {
-				return nil, fmt.Errorf("validate tenant volume: %w", err)
+			if err := bindDirectory(dir, id, existing); err != nil {
+				return fmt.Errorf("bind tenant storage: %w", err)
 			}
 		}
+		return nil
 	}
-	db, err := options.Schema.OpenWithFiles(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), dirs...)
+	db, err := options.Schema.OpenWithVolumes(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), bind, dirs...)
 	if err != nil {
 		return nil, fmt.Errorf("open storage: %w", err)
-	}
-	for _, dir := range dirs {
-		if err := bindDirectory(dir, database.TenantID(db), cfg.Database.TenantID != ""); err != nil {
-			return nil, errors.Join(fmt.Errorf("bind tenant storage: %w", err), database.Close(db))
-		}
 	}
 	blobs, backups, err := objects(cfg, local, database.TenantID(db))
 	if err != nil {

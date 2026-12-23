@@ -44,18 +44,24 @@ func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) e
 
 // Open opens the configured database and file store.
 func (s *Schema) Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	return s.openDatabase(cfg, "")
+	return s.openDatabase(cfg, "", nil)
 }
 
 // OpenWithFiles validates application directories before adopting an empty database.
 func (s *Schema) OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
+	return s.OpenWithVolumes(cfg, root, nil, freshDirs...)
+}
+
+// OpenWithVolumes checks volume ownership before attaching the payload store.
+// Only the opener that initialized the schema may create missing markers.
+func (s *Schema) OpenWithVolumes(cfg config.DatabaseConfig, root string, bind func(id string, existing bool) error, freshDirs ...string) (*gorm.DB, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("file storage root is required")
 	}
-	return s.openDatabase(cfg, root, freshDirs...)
+	return s.openDatabase(cfg, root, bind, freshDirs...)
 }
 
-func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
+func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, bind func(id string, existing bool) error, freshDirs ...string) (*gorm.DB, error) {
 	var backupPath string
 	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
@@ -80,7 +86,15 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, freshDirs 
 	}
 	if err == nil {
 		err = withSchemaLock(db, func(tx *gorm.DB) error {
-			return s.prepareInstallation(tx, cfg.TenantID, append(freshDirs, root))
+			existing, err := s.prepareInstallation(tx, cfg.TenantID, append(freshDirs, root))
+			if err != nil || bind == nil {
+				return err
+			}
+			id, err := s.installationID(tx, cfg.TenantID)
+			if err != nil {
+				return err
+			}
+			return bind(id, existing)
 		})
 	}
 	if err == nil {
@@ -344,16 +358,13 @@ func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gor
 	}
 }
 
-func (s *Schema) prepareInstallation(tx *gorm.DB, tenantID string, dirs []string) error {
-	if tenantID == "" {
-		return s.initializeSchema(tx, dirs)
-	}
+func (s *Schema) prepareInstallation(tx *gorm.DB, tenantID string, dirs []string) (bool, error) {
 	ready, err := s.schemaReady(tx)
-	if err != nil {
-		return err
+	if err != nil || ready {
+		return ready, err
 	}
-	if !ready {
-		return errors.New("a pinned tenant requires an existing database")
+	if tenantID != "" {
+		return false, errors.New("a pinned tenant requires an existing database")
 	}
-	return nil
+	return false, s.initializeSchema(tx, dirs)
 }
