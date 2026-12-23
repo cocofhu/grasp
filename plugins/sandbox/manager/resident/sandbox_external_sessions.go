@@ -81,5 +81,5 @@ func (s *Service) externalBusy(id uint) bool {
 }
 
 func (s *Service) externalInUse(row *sandboxrecord.Resident) bool {
-	return s.externalBusy(row.ID) || row.WorkspaceLeases.ExternalCount(time.Now()) > 0
+	return s.externalBusy(row.ID) || len(row.WorkspaceLeases.External) > 0
 }

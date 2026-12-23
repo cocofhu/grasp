@@ -52,7 +52,7 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandb
 	if observed != nil && row.Status != sandboxstate.SandboxStatusStopped && (observed.Name != row.Name || !observed.UpdatedAt.Equal(row.UpdatedAt)) {
 		return sandboxapi.ErrWorkspaceBusy
 	}
-	if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+	if row.WorkspaceLeases.Writer != owner {
 		return sandboxapi.ErrWorkspaceBusy
 	}
 	if row.CleanupPending {

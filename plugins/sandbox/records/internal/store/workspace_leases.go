@@ -13,9 +13,54 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 var errLeaseLost = errors.New("sandbox workspace lease expired")
+
+// workspaceTime reads the primary's current time. Call it after acquiring the row
+// lock so waiting for a lease cannot extend the previous owner's deadline.
+func workspaceTime(db *gorm.DB) (time.Time, error) {
+	var millis int64
+	if err := db.Session(&gorm.Session{NewDB: true}).Raw("SELECT " + sqlutil.ClockMillis(db)).Scan(&millis).Error; err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(millis).UTC(), nil
+}
+
+func expireWorkspaceLeases(leases *sandboxrecord.WorkspaceLeases, now time.Time) {
+	expired := func(_ string, until time.Time) bool { return !until.After(now) }
+	maps.DeleteFunc(leases.Users, expired)
+	maps.DeleteFunc(leases.External, expired)
+	if !leases.Releasing(now) {
+		leases.Writer, leases.Until = "", time.Time{}
+	}
+}
+
+// A snapshot of many residents needs at most one database time query.
+// A single resident with no active leases needs none.
+type leaseSnapshot struct{ now time.Time }
+
+func (snapshot *leaseSnapshot) filter(db *gorm.DB, row *sandboxschema.Sandbox) error {
+	leases := &row.WorkspaceLeases
+	if leases.Writer == "" && len(leases.Users) == 0 && len(leases.External) == 0 {
+		return nil
+	}
+	if snapshot.now.IsZero() {
+		now, err := workspaceTime(db)
+		if err != nil {
+			return err
+		}
+		snapshot.now = now
+	}
+	expireWorkspaceLeases(leases, snapshot.now)
+	return nil
+}
+
+func liveWorkspace(db *gorm.DB, row *sandboxschema.Sandbox) error {
+	var snapshot leaseSnapshot
+	return snapshot.filter(db, row)
+}
 
 // Lock only for the read/modify/write. No database connection is held over
 // Git, a setup command or the archive stream. Lease heartbeats must not
@@ -26,14 +71,12 @@ func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandbox
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "workspace_leases", "status").First(&row, id).Error; err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		leases := &row.WorkspaceLeases
-		expired := func(_ string, until time.Time) bool { return !until.After(now) }
-		maps.DeleteFunc(leases.Users, expired)
-		maps.DeleteFunc(leases.External, expired)
-		if !leases.Releasing(now) {
-			leases.Writer, leases.Until = "", time.Time{}
+		now, err := workspaceTime(tx)
+		if err != nil {
+			return err
 		}
+		leases := &row.WorkspaceLeases
+		expireWorkspaceLeases(leases, now)
 		if err := edit(leases, now, row.Status); err != nil {
 			return err
 		}
@@ -45,12 +88,20 @@ func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandbox
 // The transaction publishes the pending turn before releasing this row lock.
 func (s *Records) LockWorkspaceAdmission(ctx context.Context, id uint) error {
 	var row sandboxschema.Sandbox
-	err := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+	db := s.db.For(ctx).WithContext(ctx)
+	err := db.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("workspace_leases").First(&row, id).Error
-	if err == nil && row.WorkspaceLeases.Releasing(time.Now()) {
+	if err != nil || row.WorkspaceLeases.Writer == "" {
+		return err
+	}
+	now, err := workspaceTime(db)
+	if err != nil {
+		return err
+	}
+	if row.WorkspaceLeases.Releasing(now) {
 		return sandboxapi.ErrWorkspaceBusy
 	}
-	return err
+	return nil
 }
 
 func (s *Records) AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error {
@@ -89,11 +140,15 @@ func (s *Records) AcquireExternal(ctx context.Context, id uint, owner string, tt
 // A fresh reader or writer of the same project cannot authorize an old call.
 func (s *Records) CheckWorkspace(ctx context.Context, id uint, owner string) error {
 	var row sandboxschema.Sandbox
-	if err := s.db.For(ctx).WithContext(ctx).Select("workspace_leases", "cleanup_pending", "status").First(&row, id).Error; err != nil {
+	db := s.db.For(ctx).WithContext(ctx)
+	if err := db.Select("workspace_leases", "cleanup_pending", "status").First(&row, id).Error; err != nil {
 		return err
 	}
 	l := row.WorkspaceLeases
-	now := time.Now()
+	now, err := workspaceTime(db)
+	if err != nil {
+		return err
+	}
 	if !row.CleanupPending && owner != "" {
 		if l.Writer == owner && l.Releasing(now) {
 			return nil

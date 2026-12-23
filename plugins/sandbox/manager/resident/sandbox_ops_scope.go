@@ -3,7 +3,6 @@ package resident
 import (
 	"context"
 	"errors"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -63,7 +62,7 @@ func (s *Service) loadRecoveryState(id uint, owner string) (sandboxops.RecoveryS
 	if err != nil {
 		return sandboxops.RecoveryState{}, err
 	}
-	if row.CleanupPending || row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+	if owner == "" || row.CleanupPending || row.WorkspaceLeases.Writer != owner {
 		return sandboxops.RecoveryState{}, errors.New("sandbox recovery lease lost")
 	}
 	return sandboxops.RecoveryState{

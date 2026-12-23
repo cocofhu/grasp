@@ -264,7 +264,7 @@ func canAttachProject(row *sandboxrecord.Resident) bool {
 // This observation alone never authorizes attaching to a guest.
 func (s *Service) probeRunningProject(ctx context.Context, id uint) (*sandboxrecord.Resident, bool, error) {
 	row, err := s.Get(id)
-	if err != nil || !canAttachProject(row) || row.WorkspaceLeases.Releasing(time.Now()) {
+	if err != nil || !canAttachProject(row) || row.WorkspaceLeases.Writer != "" {
 		return row, false, err
 	}
 	status, err := s.mgr.ProbeStatus(ctx, row.Name)
@@ -291,7 +291,7 @@ func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string
 		release()
 		return nil, err
 	}
-	if !canAttachProject(row) || row.Name != name || !row.WorkspaceLeases.Users[owner].After(time.Now()) {
+	if !canAttachProject(row) || row.Name != name || row.WorkspaceLeases.Users[owner].IsZero() {
 		release()
 		return nil, sandboxapi.ErrWorkspaceBusy
 	}

@@ -57,7 +57,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxreco
 	if row.CleanupPending || row.Status == sandboxstate.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
 	}
-	if row.WorkspaceLeases.Releasing(time.Now()) {
+	if row.WorkspaceLeases.Writer != "" {
 		return nil, false, errors.New("sandbox save is in progress")
 	}
 	// The running fast path only attaches. Take the shared database writer
@@ -83,7 +83,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxreco
 		if err != nil {
 			return err
 		}
-		if current.WorkspaceLeases.Writer != owner || !current.WorkspaceLeases.Releasing(time.Now()) || current.CleanupPending ||
+		if current.WorkspaceLeases.Writer != owner || current.CleanupPending ||
 			current.Status != row.Status || current.RecoveryPhase != row.RecoveryPhase ||
 			!current.UpdatedAt.Equal(row.UpdatedAt) {
 			return sandboxapi.ErrWorkspaceBusy

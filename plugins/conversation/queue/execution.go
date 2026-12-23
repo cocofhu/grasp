@@ -12,6 +12,7 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 type executionToken struct {
@@ -30,18 +31,7 @@ func (p *PendingStore) currentEpoch(key, claim string) int64 {
 const leaseDuration = 15 * time.Second
 const heartbeatInterval = leaseDuration / 3
 
-// Lease decisions use the clock on the primary. In particular, PostgreSQL
-// CURRENT_TIMESTAMP is fixed at transaction start, before any lock waits.
-func clockMillis(tx *gorm.DB) string {
-	switch tx.Name() {
-	case string(config.DatabaseDriverPostgres):
-		return "CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT)"
-	case string(config.DatabaseDriverMySQL):
-		return "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS SIGNED)"
-	default:
-		return "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
-	}
-}
+func clockMillis(tx *gorm.DB) string { return sqlutil.ClockMillis(tx) }
 
 func claimOf(payload []byte) string {
 	var head struct{ Claim string }

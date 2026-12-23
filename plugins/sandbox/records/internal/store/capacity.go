@@ -35,7 +35,10 @@ func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Re
 func (s *Records) ReservationStatus(ctx context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error) {
 	var row sandboxschema.Sandbox
 	err := s.db.For(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, id).Error
-	if err == nil && (row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now())) {
+	if err == nil {
+		err = liveWorkspace(s.db.For(ctx), &row)
+	}
+	if err == nil && (owner == "" || row.WorkspaceLeases.Writer != owner) {
 		err = errLeaseLost
 	}
 	return row.Status, err

@@ -26,6 +26,9 @@ func (s *Records) Get(id uint) (*sandboxrecord.Resident, error) {
 	if err := s.connection().First(&row, id).Error; err != nil {
 		return nil, err
 	}
+	if err := liveWorkspace(s.connection(), &row); err != nil {
+		return nil, err
+	}
 	resident := sandboxrecord.Resident(row)
 	return &resident, nil
 }
@@ -49,6 +52,9 @@ func (s *Records) ByName(name string) (*sandboxrecord.Resident, error) {
 	if err := s.connection().Where("name = ?", name).First(&row).Error; err != nil {
 		return nil, err
 	}
+	if err := liveWorkspace(s.connection(), &row); err != nil {
+		return nil, err
+	}
 	resident := sandboxrecord.Resident(row)
 	return &resident, nil
 }
@@ -60,12 +66,16 @@ func (s *Records) List() ([]sandboxrecord.Resident, error) {
 func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
 	var rows []sandboxschema.Sandbox
 	err := q.Find(&rows).Error
-	if rows == nil {
+	if err != nil || rows == nil {
 		return nil, err
 	}
+	var snapshot leaseSnapshot
 	residents := make([]sandboxrecord.Resident, len(rows))
-	for i, row := range rows {
-		residents[i] = sandboxrecord.Resident(row)
+	for i := range rows {
+		if err := snapshot.filter(q, &rows[i]); err != nil {
+			return nil, err
+		}
+		residents[i] = sandboxrecord.Resident(rows[i])
 	}
 	return residents, err
 }

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"slices"
-	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -17,7 +16,7 @@ import (
 // different chat ID, or no longer exist, by the time a controller resumes it.
 func (s *Records) DeferChatRelease(ctx context.Context, id uint, chatID string) error {
 	return s.editChatReleases(ctx, id, func(row *sandboxschema.Sandbox) error {
-		if row.Status == sandboxstate.SandboxStatusRunning || row.WorkspaceLeases.Releasing(time.Now()) {
+		if row.Status == sandboxstate.SandboxStatusRunning || row.WorkspaceLeases.Writer != "" {
 			return sandboxapi.ErrWorkspaceBusy
 		}
 		if !slices.Contains(row.PendingChatReleases, chatID) {
@@ -41,6 +40,9 @@ func (s *Records) editChatReleases(ctx context.Context, id uint, edit func(*sand
 		var row sandboxschema.Sandbox
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Select("id", "status", "workspace_leases", "pending_chat_releases").First(&row, id).Error; err != nil {
+			return err
+		}
+		if err := liveWorkspace(tx, &row); err != nil {
 			return err
 		}
 		if err := edit(&row); err != nil {

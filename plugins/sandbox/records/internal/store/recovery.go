@@ -22,7 +22,10 @@ func (s *Records) withSaveOwner(id uint, owner string, update func(*gorm.DB) err
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("workspace_leases").First(&row, id).Error; err != nil {
 			return err
 		}
-		if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
+		if err := liveWorkspace(tx, &row); err != nil {
+			return err
+		}
+		if owner == "" || row.WorkspaceLeases.Writer != owner {
 			return errLeaseLost
 		}
 		return update(tx.Model(&sandboxschema.Sandbox{ID: id}))
