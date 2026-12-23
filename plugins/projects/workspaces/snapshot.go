@@ -5,16 +5,15 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
 func (s *Service) checkoutSource(ctx context.Context, project store.Project, t store.TaskSpace) (store.TaskSpace, error) {
-	if t.Kind != workspaceapi.WorkspaceIsolated {
+	if t.SourceSpaceID == "" {
 		return s.space(ctx, project, t.SourceSpaceID)
 	}
-	source, err := s.store.SnapshotOrigin(ctx, project.ID, t.SourceSpaceID)
+	source, err := s.store.CheckoutOrigin(ctx, project.ID, t.SourceSpaceID)
 	return source, lookupError(err)
 }
 

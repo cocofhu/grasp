@@ -456,3 +456,35 @@ func TestRecoverPublishedSnapshotWithoutSource(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLostCheckoutAfterDeletingSource(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	source := f.create(api.SpaceInput{Name: "Origin"})
+	client := rootCheckoutHook{Client: f.sb, lose: true}
+	creator := projects.New(f.db, f.repositories, client.acquire, nil)
+	t.Cleanup(creator.Stop)
+	child, err := creator.CreateSpace(ctx, "alice", f.root.ID, api.SpaceInput{RequestID: uuid.NewString(), Name: "Independent", SourceSpaceID: source.ID})
+	if err != nil || child.Ready || child.TaskID == source.TaskID || child.Repos[0].Error != "unavailable" {
+		t.Fatalf("bad setup %+v %v", child, err)
+	}
+	local := filepath.Join(f.path(child.ID, "web"), "local.txt")
+	write(t, local, "unfinished")
+	if _, err = f.service.DeleteSpace(ctx, "alice", f.root.ID, source.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.service.Retry(ctx, "alice", f.root.ID, child.ID, api.RetryInput{})
+	if err != nil || !got.Ready || got.Repos[0].BaseSHA == "" || read(t, local) != "unfinished" {
+		t.Fatalf("failed to recover original checkout: %+v %v", got, err)
+	}
+	if _, err = f.service.DeleteSpace(ctx, "alice", f.root.ID, child.ID, api.DeleteInput{}); err == nil {
+		t.Fatal("discarded local edits")
+	}
+	if err = os.Remove(local); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.DeleteSpace(ctx, "alice", f.root.ID, child.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+}

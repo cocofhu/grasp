@@ -555,12 +555,13 @@ def first_checkout(repo, target, row):
 
 
 def checkout(row, result):
-    parent = space(row["space"], create=True)
+    verify = row.get("verifyOnly", False)
+    parent = space(row["space"], create=not verify)
     if not row["repo"]:
         return
     repo = repo_path(row)
     target = parent / repo.name if row["space"] else None
-    if row["allowClone"] and not os.path.lexists(repo):
+    if not verify and row["allowClone"] and not os.path.lexists(repo):
         require(target is None or not os.path.lexists(target))
         result.update(first_checkout(repo, target, row))
         return
@@ -572,6 +573,7 @@ def checkout(row, result):
         # original receipt may repair their links in the restored copy.
         linked(base, row, repair=True, receipt=result)
     else:
+        require(not verify)
         checkout_worktree(base, target, row, result)
 
 

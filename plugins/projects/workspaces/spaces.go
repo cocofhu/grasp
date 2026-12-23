@@ -416,7 +416,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 	}
 	if len(t.Repos) == 0 {
 		err := s.store.Checkout(ctx, t, "", func(ctx context.Context, _ store.CheckoutBinding) {
-			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}})
+			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}, VerifyOnly: parent.DeletedAt.Valid || parent.RemovalID != ""})
 			t.Ready = err == nil && result.Error == ""
 		})
 		return spaceView(*t), err
@@ -460,10 +460,13 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 // A stale retry must not install credentials for an excluded repository.
 func (s *Service) prepareMember(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, r *api.Repo, sb worktree.Checkout, binding store.CheckoutBinding) bool {
 	input, err := s.checkout(project, parent, *t, *r)
+	// A removed origin may still identify an already published checkout.
+	// Never recreate a missing checkout from a different source.
+	input.VerifyOnly = parent.DeletedAt.Valid || parent.RemovalID != ""
 	var update catalogUpdate
 	if err == nil && input.NewRepo {
 		update, err = s.publishGitCatalog(ctx, project, sb, binding)
-		input.AllowClone = update.allowClone
+		input.AllowClone = update.allowClone && !input.VerifyOnly
 	}
 	var result worktree.CheckoutResult
 	if err == nil {
