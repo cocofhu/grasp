@@ -36,21 +36,10 @@ func ledgerByModel(ev ledgerapi.Event) tokens.TokenUsageByModel {
 
 // loadLedgerTokenUsageRows maps ledger rows onto the global aggregation shape.
 func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilter) ([]globalTokenUsageRow, error) {
-	reader := ledgerqueries.ReaderFor(s.db)
+
 	filter := ledgerapi.EventFilter{Since: f.since, Sources: []ledgerapi.Source{ledgerapi.SourceConversation}}
 	out := make([]globalTokenUsageRow, 0, 256)
-	var cursor ledgerapi.EventCursor
-	for {
-		batch, err := reader.Events(ctx, filter, cursor)
-		if err == nil && len(batch) > 0 {
-			err = ctx.Err()
-		}
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return nil, ErrTokenStatsTimeout
-		}
-		if err != nil {
-			return nil, err
-		}
+	err := ledgerqueries.ScanEvents(ctx, s.db, filter, func(batch []ledgerapi.Event) {
 		for _, ev := range batch {
 			out = append(out, globalTokenUsageRow{
 				id:        ev.ID,
@@ -63,9 +52,12 @@ func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilte
 				phase:     string(ev.Phase),
 			})
 		}
-		if len(batch) < ledgerapi.EventPageSize {
-			return out, nil
-		}
-		cursor.AfterID = batch[len(batch)-1].ID
+	})
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return nil, ErrTokenStatsTimeout
 	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
