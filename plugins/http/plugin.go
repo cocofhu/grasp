@@ -68,7 +68,7 @@ type Outputs struct {
 	Handlers           *handlers.Handlers
 	InstallPageHarness func(mount.PageHarness) error `cap:"http.page-harness"`
 	Router             func() http.Handler
-	SetFrameAncestors  func([]string) `cap:"http.frame-ancestors"`
+	InstallWeb         func([]string) `cap:"http.frame-ancestors"`
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -93,6 +93,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		}, nil
 	})
 	// Web can supply its embedding policy before the server publishes the router.
+	var webEnabled bool
 	var ancestors []string
 	var harness *mount.PageHarness
 	return Outputs{
@@ -101,15 +102,19 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 			if harness != nil {
 				return errors.New("page harness already installed")
 			}
-			if len(value.Script) == 0 || value.Head == "" {
+			if len(value.Script) == 0 || value.Head == nil || value.Head(false) == "" || value.Head(true) == "" {
 				return errors.New("incomplete page harness")
 			}
 			harness = &value
 			return nil
 		},
-		SetFrameAncestors: func(origins []string) { ancestors = origins },
+		InstallWeb: func(origins []string) {
+			webEnabled = true
+			ancestors = origins
+		},
 		Router: func() http.Handler {
 			h.PageHarness = harness
+			h.WebEnabled = webEnabled
 			h.FrameAncestors = ancestors
 			return router.New(h, in.TrustedProxies)
 		},

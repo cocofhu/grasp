@@ -16,10 +16,15 @@
 - [附件](blob/) 默认使用 `storage.blobs_root` 下的 `attachments/<安装标识>`。恢复点使用 `sandbox_backup.local_dir` 下的安装目录，未指定时使用 `storage.blobs_root` 下的 `backups/<安装标识>`。
 - 开启 `storage.s3` 后，[对象存储](objectstore/) 在同一个桶中为附件和恢复点分别划分前缀。切换后仍需保留消息负载目录。
 
+## 存储边界与错误
+
+存储插件向服务端提供连接池和文件存储，不直接注册浏览器页面或 HTTP 路由。读取附件的公开契约在 [HTTP](../http/openapi/paths/http.yaml)，产物版本和下载在 [Artifact](../artifact/openapi/paths/artifact.yaml)。修改存储层的错误语义时，同步维护[错误分类](errors.yaml)和[面向用户的说明](locales/)。修改底层存储实现时，调用方继续使用 `Outputs` 暴露的能力。
+
 ## 验证
 
 在仓库根目录验证共享连接池的关闭行为，以及节点加入时对已有卷的检查。
 
 ```bash
+go run ./cmd/gen-errcodes -check
 go test ./plugins/storage -run '^TestStorageOwnsOnePoolAndItsFiles$' -count=1
 ```

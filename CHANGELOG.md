@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 未启用产物的 Web 产品会隐藏产物页、菜单和面板，旧链接回到首页。跨产品粘贴或撤回编辑消息时保留原文，仅发送当前产品支持的引用。没有 Web 的预览不再恢复失效的聊天抽屉。
+
+- 服务镜像和开发配置迁至 `deploy/grasp/`。首次执行 `./start.sh dev` 时，若新配置不存在，会优先复制已有的 `server/config.yaml`。
+
 - HTTP 和 WebSocket 的已声明错误新增带来源的 `id` 和通用分类 `kind`，保留原 `code`。Web 按产品选择加载插件错误翻译，遇到陌生错误时可按分类显示通用提示。
 
 - 代码托管和预览策略拆成独立插件，四个内置产品均使用新的产品标识。部署时请用目标版本的 `grasp init` 初始化空数据库，已有安装不会自动迁移。

@@ -64,6 +64,17 @@ func (h *Handlers) embedGraspOrigin(c *gin.Context) string {
 	return originOf(scheme + "://" + c.Request.Host)
 }
 
+// requireWeb keeps a headless product from serving stale assets or issuing
+// credentials for an embedded page it cannot deliver.
+func (h *Handlers) requireWeb(c *gin.Context) bool {
+	if h.WebEnabled {
+		return true
+	}
+	c.Header("Cache-Control", "no-store")
+	c.AbortWithStatus(http.StatusNotFound)
+	return false
+}
+
 func (h *Handlers) issueEmbedTicket(c *gin.Context, claims shareapi.EmbedClaims) {
 	ticket, exp, err := h.Embed.IssueTicket(c.Request.Context(), claims)
 	if err != nil {
@@ -82,6 +93,9 @@ type redeemEmbedBody struct {
 // RedeemEmbedSession trades a ticket for a drawer bearer token.
 // POST /embed-api/session
 func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
+	if !h.requireWeb(c) {
+		return
+	}
 	c.Header("Cache-Control", "no-store")
 	if h.Embed == nil {
 		writeError(c, errEmbedUnavailable)
@@ -125,6 +139,9 @@ func (h *Handlers) RedeemEmbedSession(c *gin.Context) {
 // GET /embed/sessions/:sessionId/image
 // GET /embed/sessions/:sessionId/demo
 func (h *Handlers) EmbedChatPage(c *gin.Context) {
+	if !h.requireWeb(c) {
+		return
+	}
 	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(c.Param("sessionId")))
 }
 
@@ -149,6 +166,9 @@ func (h *Handlers) EmbedTicketOrigin(c *gin.Context) {
 }
 
 func (h *Handlers) writeEmbedTicketOrigin(c *gin.Context, sessionID string) {
+	if !h.requireWeb(c) {
+		return
+	}
 	if h.Embed == nil {
 		writeError(c, errEmbedUnavailable)
 		return

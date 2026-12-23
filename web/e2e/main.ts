@@ -1,8 +1,8 @@
 import '../src/styles/global.css'
 import { createApp } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import AppPreviewPanel from '../src/components/conversation/AppPreviewPanel.vue'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import AppPreviewPanel from '../../plugins/conversation/web/components/conversation/AppPreviewPanel.vue'
 
 async function syncE2eOpts() {
   const params = new URLSearchParams(window.location.search)

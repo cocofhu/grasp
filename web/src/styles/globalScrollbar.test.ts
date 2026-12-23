@@ -70,7 +70,7 @@ describe('scrollbar exceptions stay put', () => {
   })
 
   it('keeps the session rail and conversation rail scrollbars hidden', () => {
-    const chat = read('../components/chat/ChatMessageRail.vue')
+    const chat = read('../../../plugins/conversation/web/components/chat/ChatMessageRail.vue')
     expect(chat).toMatch(/\.chat-message-rail-track\s*\{[^}]*scrollbar-width:\s*none/)
   })
 

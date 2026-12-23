@@ -109,3 +109,16 @@ func TestRewriteHTMLOnlyChangesCSPMetaElements(t *testing.T) {
 		t.Fatalf("expected scoped meta rewrite and injection: %s", got)
 	}
 }
+
+func TestPickerUsesCurrentWebSelectionForExistingScript(t *testing.T) {
+	doc := []byte(`<body><script src="/__grasp/preview-pick.js" nonce="known" data-grasp-web></script></body>`)
+	for _, enabled := range []bool{false, true, false} {
+		page := scanHTML(doc, "")
+		page.webEnabled = enabled
+		doc = page.rewrite(doc, ScriptPath, previewCSP{})
+		if strings.Contains(string(doc), "data-grasp-web") != enabled ||
+			!strings.Contains(string(doc), `nonce="known"`) || strings.Count(string(doc), ScriptPath) != 1 {
+			t.Fatalf("Web enabled=%t: %s", enabled, doc)
+		}
+	}
+}

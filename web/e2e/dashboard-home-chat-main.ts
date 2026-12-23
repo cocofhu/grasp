@@ -1,12 +1,12 @@
 import '../src/styles/global.css'
 import { createApp, h, defineComponent } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import { useAuth } from '../src/lib/composables/useAuth'
+import { useAuth } from '../src/plugins/api/composables/useAuth'
 import ToastHost from '../src/components/ui/ToastHost.vue'
-import DashboardView from '../src/views/DashboardView.vue'
+import DashboardView from '../../plugins/conversation/web/views/DashboardView.vue'
 
 installIdleScrollbar()
 

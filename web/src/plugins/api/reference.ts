@@ -1,11 +1,12 @@
 import type { Component } from 'vue'
-import type { MessageReference, ReferenceExtensionId, ReferenceKind, ReferenceSearchLane } from '@/lib/api/apiTypes'
+import type { MessageReference, ReferenceExtensionId, ReferenceKind, ReferenceSearchLane } from '@/plugins/api/transport/apiTypes'
 
 export type SourceTab = ReferenceExtensionId | 'conversation' | 'issue' | 'pr' | 'discussion' | 'artifact'
 export type ReferenceLabel = Pick<MessageReference, 'target' | 'title'>
 export type ReferenceLink = Pick<MessageReference, 'target' | 'url' | 'anchor' | 'error'>
 
 export type ReferenceSource = {
+  requires?: readonly string[]
   kind: ReferenceKind
   tab: SourceTab
   lane: ReferenceSearchLane

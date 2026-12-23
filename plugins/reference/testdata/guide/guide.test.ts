@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { expect, it, vi } from 'vitest'
-import { toReferenceInput } from '@/lib/api/clients/referenceInput'
+import { toReferenceInput } from '@plugins/conversation/web/contracts/referenceTokens'
 import { featurePlugins } from './registry.generated'
 import pages from '@/locales/zh-CN/pages.json'
 import response from './guide-result.json'

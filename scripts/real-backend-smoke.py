@@ -83,7 +83,7 @@ def main():
                     return 0
                 settings = work / "browser.json"
                 settings.write_text(json.dumps({
-                    "base": url, "setupCode": setup_code, "web": str(args.web.resolve()), "output": str(output),
+                    "base": url, "plugins": plugins, "setupCode": setup_code, "web": str(args.web.resolve()), "output": str(output),
                     "username": "smoke-admin", "password": "real-backend-" + secrets.token_hex(8),
                 }))
                 settings.chmod(0o600)

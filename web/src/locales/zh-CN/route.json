@@ -1,23 +1,3 @@
 {
-  "route": {
-    "account": "账号",
-    "dashboard": "新需求",
-    "stats": "用量统计",
-    "artifacts": "产物",
-    "notifications": "通知",
-    "agents": "智能体",
-    "sandboxes": "沙箱",
-    "sandboxConsole": "沙箱控制台",
-    "settings": "设置",
-    "login": "登录",
-    "embedChat": "预览对话",
-    "embedArtifacts": "预览产物",
-    "embedImage": "图片预览",
-    "embedDemo": "预览放大",
-    "audit": "审计",
-    "credentials": "凭据",
-    "conversation": "对话",
-    "repositories": "仓库",
-    "sshKeys": "SSH 公钥"
-  }
+  "route": {}
 }

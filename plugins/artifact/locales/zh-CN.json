@@ -3,5 +3,133 @@
     "artifact_not_found": "产物 \"{name}\" 不存在",
     "artifact_pack_unavailable": "无法打包会话产物。",
     "artifact_version_not_found": "找不到指定的产物版本。"
+  },
+  "pages": {
+    "artifactFiles": {
+      "loading": "正在读取文件…",
+      "unavailable": "文件暂时无法预览，可能已删除或当前格式不受支持。",
+      "retry": "重试",
+      "download": "下载原文件",
+      "previewName": "预览 {name}",
+      "downloadOnly": "此格式暂不支持预览，请下载原文件查看。",
+      "truncated": "预览仅显示前 2 MB，下载可获取完整内容。"
+    },
+    "artifacts": {
+      "title": "产物",
+      "treeTitle": "产物来源",
+      "treeSearchPlaceholder": "搜索会话…",
+      "sessionArtifacts": "Agent 会话产物",
+      "breadcrumbAria": "当前产物范围",
+      "switchScope": "筛选来源",
+      "emptyTitle": "还没有产物",
+      "emptyDesc": "会话生成的文件会显示在这里。",
+      "emptySelection": "当前范围暂无产物",
+      "allSources": "全部来源",
+      "total": "{n} 个文件",
+      "backToFiles": "文件列表",
+      "pageSummary": "第 {page} / {pages} 页",
+      "clearSearch": "清除搜索",
+      "searchPlaceholder": "搜索产物…",
+      "noMatchingSources": "没有匹配的来源",
+      "sessionGroups": "{n} 个会话"
+    },
+    "artifactList": {
+      "platform": "平台产物",
+      "emptyPlatform": "平台暂无产物",
+      "artSearchPlaceholder": "搜索文件或会话…",
+      "matchCount": "（匹配 {n} 个会话）",
+      "noMatchingArtifacts": "无匹配产物",
+      "expandAll": "展开",
+      "collapseAll": "折叠",
+      "pack": "打包",
+      "packing": "打包中…",
+      "packFailed": "打包失败，请重试",
+      "packEmptyDisabled": "当前会话还没有产物",
+      "session": "会话产物",
+      "emptySession": "当前会话还没有产物"
+    },
+    "artifactPreview": {
+      "emptyHint": "选择文件查看内容。",
+      "enlarge": "放大查看",
+      "copy": "复制",
+      "download": "下载",
+      "downloadRawTitle": "下载原文件",
+      "downloadPng": "下载图片",
+      "downloadPdf": "下载 PDF",
+      "exporting": "导出中…",
+      "exportSuccess": "已生成 {filename}",
+      "exportFailed": "导出失败，请重试",
+      "exportIncomplete": "已生成 {filename}，但部分截图可能未加载完整",
+      "delete": "删除",
+      "deleteTitle": "删除产物 · {name}",
+      "deleteWarning": "此操作不可恢复:将永久删除该产物。",
+      "deleteConfirm": "确认删除产物「{name}」？",
+      "deleteSuccess": "产物已删除",
+      "deleteErrorNotFound": "产物不存在或已删除",
+      "deleteErrorGeneric": "删除失败",
+      "loading": "加载产物内容…",
+      "loadFailed": "产物加载失败，请重试。",
+      "copied": "已复制",
+      "imageLoadFailed": "图片加载失败",
+      "retry": "重试",
+      "contentEmpty": "该产物内容为空",
+      "fallbackPlainText": "fallback · plain text",
+      "modeToggleAria": "预览模式",
+      "modeStructured": "结构化 UI",
+      "modeRaw": "原始 JSON",
+      "deleteErrorSessionActive": "会话仍在进行中，暂时无法删除"
+    },
+    "embedArtifacts": {
+      "connecting": "正在加载产物…",
+      "expiredTitle": "产物预览已断开",
+      "expiredHint": "请从 Grasp 重新打开预览，以继续查看产物。",
+      "networkError": "无法连接 Grasp，请检查网络后重试。",
+      "loadError": "产物加载失败，请稍后重试。",
+      "selectSource": "选择会话，查找要查看的文件。"
+    }
+  },
+  "nav": {
+    "artifacts": "产物",
+    "groupWorkspaceTools": "工作区工具"
+  },
+  "route": {
+    "artifacts": "产物",
+    "embedArtifacts": "预览产物"
+  },
+  "agentCapabilities": {
+    "tools": {
+      "set_artifact_preview": {
+        "label": "产物预览",
+        "desc": "在对话旁展示产物或页面草稿。"
+      },
+      "read_artifact": {
+        "label": "读取产物",
+        "desc": "打开会话中的产物。"
+      },
+      "write_artifact": {
+        "label": "写入产物",
+        "desc": "在会话中创建或更新产物。"
+      },
+      "list_artifacts": {
+        "label": "列出产物",
+        "desc": "查看本会话的产物列表。"
+      },
+      "upload_image_artifact": {
+        "label": "上传图片",
+        "desc": "将图片保存为会话产物。"
+      },
+      "send_file": {
+        "label": "发送文件",
+        "desc": "将文件发送到本会话。"
+      },
+      "upload_file_artifact": {
+        "label": "上传文件",
+        "desc": "将文件保存为会话产物。"
+      },
+      "send_artifact": {
+        "label": "发送产物",
+        "desc": "将已有产物发送到本会话。"
+      }
+    }
   }
 }

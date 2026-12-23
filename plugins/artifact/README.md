@@ -17,10 +17,19 @@
 - [交付事务](../sandbox/manager/file_delivery.go) 负责将交付回执和原回复的附件一起写入。排查重复发送时，同时核对会话、版本和回执。
 - 下载和预览的 HTTP 入口在 [routes](routes/)，工具绑定在 [tools](tools/tools.go)。数据归属和约束见 [MODULE.md](MODULE.md)。
 
+## 产物页和会话面板
+
+[浏览器入口](web/plugin.ts) 登记 `/artifacts`、`/embed/sessions/:sessionId/artifacts` 和设置菜单，向 `conversation.panel` 插槽贡献 `artifact.panel`，并提供 `artifact.preview`。[功能实现](web/feature.ts) 按需加载预览、附件和面板组件。会话侧通过[公开接口](../../web/src/plugins/api/artifact.ts)取得能力，插件从 [Conversation 的公开接口](../conversation/web/contracts/artifact-host.ts)取得预览容器和抽屉支持。
+
+[请求客户端](web/lib/api/clients/artifactsClient.ts) 与[版本、下载及嵌入契约](openapi/paths/)一起维护。页面、导航和错误文案在 [locales](locales/)，服务端消息在 [messages](messages/)。移除插件时同时移除 `parts.reference` 中的 `artifact`。可参考[保留会话引用的裁剪清单](../../cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml)。裁剪后仍可打开基础资源预览。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录验证缺少必要输入时注册失败，提供数据库和会话锁后两组能力都可用。
 
 ```bash
 go test ./plugins/artifact -run '^TestProviderRequiresSessionOwner$' -count=1
+(cd web && npm test -- ../plugins/artifact/web/views ../plugins/artifact/web/lib/api/clients)
 ```

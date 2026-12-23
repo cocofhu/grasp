@@ -1,12 +1,12 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import AgentTimeline from '../src/components/conversation/AgentTimeline.vue'
-import ReactArtifactStage from '../src/components/conversation/ReactArtifactStage.vue'
-import ReviewShell from '../src/components/conversation/ReviewShell.vue'
-import type { AgentPart, Artifact } from '../src/lib/shared/types'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import AgentTimeline from '../../plugins/conversation/web/components/conversation/AgentTimeline.vue'
+import ReactArtifactStage from '../../plugins/artifact/web/components/conversation/ReactArtifactStage.vue'
+import ReviewShell from '../../plugins/conversation/web/components/conversation/ReviewShell.vue'
+import type { AgentPart, Artifact } from '../src/plugins/api/shared/types'
 
 initLocale()
 setTheme(new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light')

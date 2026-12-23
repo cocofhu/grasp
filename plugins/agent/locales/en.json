@@ -84,5 +84,488 @@
     "zip_invalid": "The ZIP is invalid or damaged.",
     "zip_path_invalid": "The ZIP contains an invalid path: {path}",
     "zip_read_failed": "Cannot read {file}: {detail}"
+  },
+  "pages": {
+    "onboarding": {
+      "title": "First-time setup",
+      "titleRetry": "Continue setup",
+      "railCap": "Steps",
+      "prev": "Back",
+      "next": "Next",
+      "later": "Maybe later",
+      "dismissedHint": "You can open this again in settings.",
+      "generate": "Generate setup",
+      "generating": "Generating…",
+      "close": "Close",
+      "emptyDesc": "Configure credentials and models, then create your agents.",
+      "steps": {
+        "prefs": "Preferences",
+        "model": "Configure coding tool",
+        "done": "Done",
+        "credentials": "Configure credentials",
+        "summary": "Review"
+      },
+      "language": {
+        "detected": "You can switch languages later from the bottom-left corner.",
+        "languageLabel": "Language",
+        "themeLabel": "Theme",
+        "themeDark": "Dark",
+        "themeLight": "Light"
+      },
+      "success": {
+        "title": "Setup ready",
+        "desc": "Assistant is ready.",
+        "preview": "Browser tools are enabled. Manage them in the MCP tab of shared settings.",
+        "created": "Agent",
+        "written": "Tools",
+        "startChat": "Start a chat",
+        "startChatHint": "Pick a project and send your first message.",
+        "editAgents": "Manage agents",
+        "editAgentsHint": "Edit instructions, models and tools."
+      },
+      "toastOk": "Assistant is ready",
+      "toastErr": "Bootstrap failed",
+      "railSub": "Set up a coding tool and model for Assistant.",
+      "railFoot": "You can change all of this later.",
+      "stepOf": "Step {n} of {total}",
+      "railDesc": {
+        "prefs": "Language and theme",
+        "credentials": "Connect a coding tool or API account",
+        "model": "Choose a tool and model",
+        "summary": "Review Assistant settings",
+        "done": "Start a conversation"
+      },
+      "prefsMeta": "Choose your language and theme.",
+      "toolSetup": {
+        "title": "Configure coding tool",
+        "name": "Configuration name",
+        "description": "Choose a coding tool, connect an existing or new credential, then select a model.",
+        "start": "Continue setup",
+        "existing": "Or use a saved configuration"
+      },
+      "credentialsSetup": {
+        "description": "Choose a credential type and connect your account. Saving continues to coding-tool setup.",
+        "required": "Configure at least one usable coding-tool credential or API account first."
+      },
+      "summary": {
+        "summary": "Settings",
+        "agent": "Agent",
+        "model": "Coding tool configuration",
+        "meta": "Confirm these settings to start a conversation with Assistant."
+      }
+    },
+    "agentStudio": {
+      "toolPicker": {
+        "site": "Service region"
+      },
+      "errorPrefix": "Error:",
+      "emptyCatalogTitle": "No agents yet",
+      "emptyCatalogDesc": "Create an Agent or import one from a file.",
+      "unsaved": "Unsaved",
+      "saved": "Saved",
+      "tabs": {
+        "files": "Workspace",
+        "mcp": "MCP",
+        "env": "Env vars",
+        "meta": "Metadata",
+        "capabilities": "Capabilities"
+      },
+      "switcher": {
+        "trigger": "Switch agent",
+        "choose": "Choose an agent"
+      },
+      "tree": {
+        "moreActions": "More actions",
+        "title": "Agents",
+        "searchPlaceholder": "Search agents",
+        "empty": "No agents yet. Create or import an agent.",
+        "contextRename": "Rename",
+        "contextDelete": "Delete",
+        "noSelection": "No agent selected."
+      },
+      "explorer": {
+        "title": "Explorer",
+        "collapse": "Collapse explorer",
+        "expand": "Expand explorer",
+        "empty": "Empty folder. Create files/folders or upload via folder context menu.",
+        "copyPath": "Copy path",
+        "newFile": "New file",
+        "newFolder": "New folder",
+        "folderPlaceholder": "Folder name (path allowed)",
+        "filePlaceholder": "File name (path allowed)",
+        "folderName": "Folder name",
+        "fileName": "File name",
+        "rename": "Rename",
+        "delete": "Delete",
+        "close": "Close",
+        "selectOrCreate": "Select or create a file on the left to edit",
+        "markdownBadge": "Split + sync + minimap",
+        "newFileInFolder": "New file here",
+        "newFolderInFolder": "New folder here",
+        "more": "More"
+      },
+      "workspaceHistory": {
+        "title": "Version history",
+        "emptyNoFile": "Open a file to see version history for that file only.",
+        "emptyNoRevisions": "No revisions for this file yet. They appear after a Studio save or MCP write.",
+        "noFileOpen": "No file open",
+        "clickToViewDiff": "click to view vs parent",
+        "modalDiffTitle": "vs parent · {sha}",
+        "collapse": "Collapse",
+        "expand": "Expand history",
+        "noDiff": "(no file diff)",
+        "restore": "Restore this version",
+        "restoreConfirmTitle": "Restore this version?",
+        "restoreConfirmBody": "The workspace tree will match that snapshot. Files added later will be removed. Old history stays; a new restore entry is appended.",
+        "restoreReason": "Restore reason",
+        "restoreConfirm": "Confirm restore",
+        "restoreDefault": "Restore to {sha}: undo mistaken edit",
+        "source": {
+          "system": "baseline",
+          "studio": "Studio",
+          "restore": "restore"
+        }
+      },
+      "mcp": {
+        "hint": "Full mcp.json written to {configRoot}/mcp.json and injected in ACP. New agents include grasp-tool by default.",
+        "formEdit": "Form editor",
+        "rawJson": "Raw JSON",
+        "sessionVarsTitle": "Session-scoped variables (substituted in url/headers/args/env)",
+        "artifactUrl": "Session artifact MCP endpoint",
+        "artifactToken": "Session access token",
+        "globalVar": "Use installation variables, e.g. {'${vars.feature}'}",
+        "addGraspTool": "+ Add Grasp Tool",
+        "addBrowser": "+ Browser",
+        "addDesktop": "+ Desktop control",
+        "addBlender": "+ Blender",
+        "requiresDesktop": "Requires the desktop image",
+        "quickAddLabel": "Quick add",
+        "displayName": {
+          "artifact": "Grasp Tool"
+        },
+        "scopeNote": {
+          "artifact": "Private artifact service for the current session.",
+          "desktopImage": "Works only in desktop-image sandboxes; on the default image the tools return a clear notice."
+        },
+        "serviceName": "Service name e.g. context7",
+        "transportCommand": "Command (stdio)",
+        "urlLabel": "Server URL",
+        "commandLabel": "Command",
+        "remove": "Remove",
+        "headers": "Headers",
+        "addHeader": "+ Add header",
+        "args": "Args (one per line)",
+        "env": "Environment",
+        "addEnv": "+ Add variable",
+        "addService": "Add MCP server",
+        "parseError": "Invalid MCP JSON:",
+        "sessionScopeTag": "session"
+      },
+      "env": {
+        "hint": "Ordinary environment variables are injected into the Agent sandbox. Secrets (ACP keys, Git tokens, SSH) can only be configured in Installation credentials. Values support session-scoped and {'${vars.NAME}'} globals.",
+        "backendAuthIntro": "When acpBackend={backend}, configure the matching key in Installation credentials (values are not shown in plain text):",
+        "backendAuthMasked": "Stored encrypted in installation credentials and injected at runtime",
+        "add": "Add env var",
+        "parseError": "Invalid env JSON:",
+        "secretCredentialsOnly": "Secrets (ACP keys, Git tokens, SSH) must be configured in Installation credentials; env vars cannot contain this key",
+        "goCredentials": "Open credentials",
+        "authNotes": {
+          "cursor": "Cursor SDK authentication",
+          "claude_code": "Claude Code ACP authentication",
+          "codebuddy": "CodeBuddy ACP authentication",
+          "trae": "Trae ACP authentication (CLI login token)",
+          "opencode": "OpenCode API key authentication",
+          "deepseek_harness": "DeepSeek Harness API key authentication",
+          "kimi_code": "Kimi Code subscription API key authentication",
+          "codex": "Codex ChatGPT login file"
+        }
+      },
+      "mcpHelp": {
+        "link": "Help",
+        "title": "MCP config help",
+        "gotIt": "Got it"
+      },
+      "envHelp": {
+        "link": "Help",
+        "title": "Env & credentials",
+        "gotIt": "Got it",
+        "chip": {
+          "inject": "Injection",
+          "git": "Git credentials",
+          "acp": "ACP auth"
+        }
+      },
+      "region": {
+        "title": "Service site",
+        "domestic": "China",
+        "international": "International",
+        "codebuddyDomesticHint": "copilot.tencent.com · internal",
+        "codebuddyInternationalHint": "codebuddy.ai · public",
+        "traeDomesticHint": "docs.trae.cn · cn",
+        "traeInternationalHint": "www.trae.ai · intl",
+        "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
+        "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
+        "managedByAcp": "This reserved variable is the fallback site for older model groups. Choose new sites in the model group; it cannot be edited or removed in ENV.",
+        "managedConflict": "Region keys are managed by the platform. Choose the service site in the model group.",
+        "officialOverride": "{key} overrides the service site chosen in the model group. If they differ, the model group's models may be unavailable.",
+        "managedKey": "ACP-managed region variable",
+        "managedValue": "ACP-managed region value",
+        "special": "Existing special configuration: {value}"
+      },
+      "git": {
+        "boundary": "This only checks field shape. It does not verify referenced values, token validity, network access, or remote clone / push permissions.",
+        "runtimeResolve": "Runtime resolve",
+        "runtimeResolveHint": "When the repo list uses a recommended variable, this page does not expand per repository; resolution happens at runtime. That is expected, not an error.",
+        "envHint": "GitHub / GitLab tokens and SSH can only be configured in Installation credentials; env vars must not contain GITHUB_TOKEN / GITLAB_TOKEN. Configure concrete repo URLs in Studio."
+      },
+      "mobile": {
+        "back": "Back",
+        "switch": "Switch",
+        "switchTitle": "Switch agent",
+        "switchAria": "Open the agent list",
+        "sheetTitle": "Installation agents",
+        "desktopOnlyTitle": "Use on desktop",
+        "desktopOnlyDesc": "\"{tab}\" needs a multi-pane workspace. Mobile only shows this guide and does not provide an editing UI.",
+        "backToFiles": "Back to Files",
+        "fullNameLabel": "Full name",
+        "fullNameAria": "View full agent name"
+      },
+      "dialogs": {
+        "leaveUnsavedTitle": "Unsaved changes",
+        "leaveUnsavedBackMessage": "Choose how to handle your changes before returning to the list.",
+        "leaveUnsavedTabMessage": "Choose how to handle your changes before switching tabs.",
+        "leaveUnsavedSwitchMessage": "\"{name}\" has unsaved changes. Choose how to handle them before switching agents.",
+        "saveAndBack": "Save and go back",
+        "saveAndContinue": "Save and continue",
+        "saveAndSwitch": "Save and switch",
+        "discardAndSwitch": "Discard and switch",
+        "discardChanges": "Discard changes",
+        "discardTitle": "Discard unsaved changes?",
+        "discardMessage": "\"{name}\" has unsaved changes; switching agents will discard them.",
+        "discardConfirm": "Discard and switch",
+        "createTitle": "New agent",
+        "createLabel": "Agent name",
+        "createPlaceholder": "Letters / digits / - / _",
+        "renameTitle": "Rename agent",
+        "renameLabel": "New name",
+        "renameCascadeHint": "Rename the agent directory too.",
+        "renameSuccess": "Renamed successfully",
+        "deleteAgentTitle": "Delete agent",
+        "deleteAgentMessage": "Delete \"{name}\"? This permanently destroys the agent entity and cannot be undone.",
+        "deleteFolderTitle": "Delete folder",
+        "deleteFolderMessage": "Delete folder \"{path}/\" and all contents?",
+        "deleteFileTitle": "Delete file",
+        "deleteFileMessage": "Delete file \"{path}\"?",
+        "confirm": "OK",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "nameRequired": "Name is required",
+        "nameInvalid": "Only Unicode letters/digits (including Chinese) plus _ and -, max 64",
+        "nameValid": "Valid · can be saved as identity key",
+        "nameExists": "Name already exists",
+        "pathExists": "\"{path}\" already exists",
+        "importNoText": "No readable text files (binary or >512KB skipped)",
+        "jsonArray": "Expected an array",
+        "jsonObject": "Expected an object"
+      },
+      "exportImport": {
+        "export": "Export",
+        "import": "Import",
+        "exportSuccess": "Downloaded {name}.zip",
+        "importSuccess": "Agent \"{name}\" imported",
+        "bundleExportSuccess": "Downloaded {name}.zip",
+        "bundleImportSuccess": "Installation agents imported",
+        "bundleSecrets": {
+          "title": "Exporting all agents includes secrets",
+          "body": "The package includes environment variables/secrets. After download it leaves this environment; only share with trusted recipients.",
+          "confirm": "Confirm and download"
+        },
+        "batchConflict": {
+          "title": "Duplicate agent names detected",
+          "intro": "These agents already exist in this environment:",
+          "rename": "Rename all",
+          "renameDesc": "Create conflicting agents with a name_v2 suffix; do not overwrite existing workspaces",
+          "overwrite": "Overwrite all",
+          "overwriteDesc": "Clear the workspaces of same-name agents and overwrite them with the package contents",
+          "cancel": "Cancel entire import",
+          "cancelDesc": "Abort import without creating or changing any agents"
+        },
+        "unsavedExport": {
+          "title": "Cannot export",
+          "message": "Agent \"{name}\" has unsaved changes. Export includes only saved on-disk content.",
+          "discard": "Discard changes and export",
+          "saveThenExport": "Save and export"
+        },
+        "discardImport": {
+          "title": "Discard unsaved changes?",
+          "message": "Agent \"{name}\" has unsaved changes. Import will discard them. Continue?",
+          "confirm": "Discard and continue"
+        },
+        "conflict": {
+          "title": "Agent name conflict",
+          "intro": "An agent named \"{name}\" already exists. Choose how to proceed:",
+          "overwrite": "Overwrite",
+          "overwriteDesc": "Fully replace target agent config and working directory",
+          "rename": "Rename import",
+          "renameDesc": "Create agent under a new name, keep the existing one",
+          "cancel": "Cancel",
+          "cancelDesc": "Abort import without changes",
+          "newName": "New agent name",
+          "confirm": "Confirm import",
+          "nameInvalid": "Only Unicode letters/digits (including Chinese) plus _ and -, max 64",
+          "nameExists": "Name already exists"
+        },
+        "importError": {
+          "title": "Import failed",
+          "invalidZip": "Invalid ZIP file.",
+          "missingAgentJson": "ZIP is missing root agent.json.",
+          "invalidName": "Agent name does not match naming rules.",
+          "unrecognized": "Unrecognized ZIP: neither an installation agent bundle nor a single-agent export.",
+          "rolledBack": "Import failed and was fully rolled back.",
+          "ok": "OK"
+        }
+      },
+      "configPaths": {
+        "root": "(root)"
+      },
+      "wizard": {
+        "title": "New Agent",
+        "railCap": "Setup steps",
+        "prev": "Back",
+        "next": "Next",
+        "skip": "Skip",
+        "create": "Create & open Studio",
+        "creating": "Creating",
+        "createdToast": "Created \"{name}\"; opening Studio",
+        "head": {
+          "basics": "Choose a name, language and purpose",
+          "optional": "You can keep editing later in Studio",
+          "review": "Confirm once to create and open Studio"
+        },
+        "steps": {
+          "basics": "Basics",
+          "acp": "Tool & model",
+          "apiKey": "Model",
+          "review": "Confirm"
+        },
+        "basics": {
+          "meta": "Name the Agent and optionally describe its purpose.",
+          "descLabel": "Role / purpose",
+          "descPlaceholder": "e.g. Reviews PRs and checks style…",
+          "descHint": "Optional. When set, it is prepended to the default alwaysApply rule."
+        },
+        "acp": {
+          "remapTitle": "Switch Backend?",
+          "remapBody": "MCP / Skills / Commands / Rules may depend on the current paths. Switching remaps to the new configRoot; cancel keeps the current Backend."
+        },
+        "review": {
+          "meta": "Review the summary, then create once. Cancel/close does not persist. Configure MCP / Rules and other capabilities later in Studio.",
+          "name": "Name",
+          "authReminder": "Auth reminder",
+          "authReminderDetail": "Auth is required before runs; you can complete it in Studio Env. This reminder does not block create.",
+          "modelSource_configuration": "Model configuration",
+          "icon": "Icon selected",
+          "iconNone": "No icon, use the initial"
+        }
+      },
+      "identityIcon": {
+        "search": "Search icons",
+        "clear": "Clear",
+        "empty": "No matching icons",
+        "choose": "Choose an icon",
+        "change": "Change or clear the icon",
+        "colors": {
+          "black": "Black",
+          "red": "Red",
+          "orange": "Orange",
+          "yellow": "Yellow",
+          "green": "Green",
+          "blue": "Blue",
+          "purple": "Purple",
+          "pink": "Pink"
+        }
+      },
+      "capabilities": {
+        "undeclaredTitle": "No tools granted",
+        "undeclaredDesc": "An empty selection grants no platform tools.",
+        "declare": "Select tools",
+        "invalid": "Invalid capabilities: {reason}",
+        "toolsTitle": "Tool permissions",
+        "toolsDesc": "Enabled tools run without confirmation. Workspace creation and handoff require separate permissions.",
+        "all": "All",
+        "enabled": "Enabled",
+        "empty": "No tools enabled",
+        "groups": {
+          "collaboration": "Collaboration & previews",
+          "conversation": "Conversation & context",
+          "artifacts": "Chat artifacts",
+          "files": "File transfers"
+        }
+      },
+      "cliModel": {
+        "label": "Model",
+        "auto": "Auto",
+        "autoSub": "{cli} picks the model",
+        "autoRow": "Auto (CLI default)",
+        "autoDetail": "No model is pinned; {cli} chooses by its own default. A good start when unsure — change it any time.",
+        "recommended": "Recommended",
+        "allVendors": "All",
+        "searchPlaceholder": "Search by name, ID or vendor",
+        "contextShort": "{n} context",
+        "commandAutoNote": "No model set; the coding tool's default applies",
+        "resetAuto": "Reset to auto",
+        "unlistedName": "Custom model",
+        "unlisted": "Not in the shortlist; passed to the CLI as is",
+        "useTyped": "Use custom ID \"{id}\"",
+        "enterHint": "Or just press Enter",
+        "noMatch": "Nothing matches \"{q}\"",
+        "typedDetail": "This ID is not in the shortlist. Grasp hands it to {cli} unchanged; if {cli} does not know it, the session fails.",
+        "catalogFailed": "The shortlist is unavailable right now; type a model ID instead.",
+        "noCatalog": "This CLI has no shortlist; type a model ID instead.",
+        "contextLabel": "Context",
+        "capsLabel": "Capabilities",
+        "suitsLabel": "Good for",
+        "flagLabel": "Launch flag",
+        "copy": "Copy",
+        "copied": "Copied",
+        "tags": {
+          "vision": "Vision",
+          "reasoning": "Reasoning",
+          "fast": "Fast"
+        },
+        "strengths": {
+          "refactor": "multi-step refactors",
+          "screenshots": "UI work from screenshots",
+          "quick": "quick small edits",
+          "largeRepo": "reading large codebases at once",
+          "general": "everyday coding"
+        },
+        "kbd": {
+          "move": "Move",
+          "vendor": "Vendor",
+          "pick": "Pick",
+          "close": "Close"
+        },
+        "managedBy": "Managed by the model in Metadata",
+        "pickOne": "Choose a model",
+        "specifySub": "Only this Agent"
+      }
+    }
+  },
+  "nav": {
+    "agents": "Agent studio",
+    "sharedAgent": "Agent defaults",
+    "credentials": "Credentials"
+  },
+  "route": {
+    "agents": "Agent studio",
+    "credentials": "Credentials"
+  },
+  "agentCapabilities": {
+    "errors": {
+      "tool": "Tool \"{value}\" cannot be granted"
+    }
   }
 }

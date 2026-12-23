@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 const registry = readFileSync(new URL('./src/plugins/registry.generated.ts', import.meta.url), 'utf8')
 const pluginContent = Array.from(
-  registry.matchAll(/^import .* from '\.\.\/\.\.\/\.\.\/plugins\/([a-z][a-z0-9-]*)\/web'$/gm),
+  registry.matchAll(/^import .* from '\.\.\/\.\.\/\.\.\/plugins\/([a-z][a-z0-9-]*)\/web\/plugin'$/gm),
   ([, name]) => `../plugins/${name}/web/**/*.{vue,ts,js}`,
 )
 

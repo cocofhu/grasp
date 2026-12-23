@@ -26,9 +26,6 @@ COPY profiles/ ./profiles/
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY architecture.json ./
-COPY web/src/locales/en/pages.json /src/web/src/locales/en/pages.json
-COPY web/src/locales/zh-CN/pages.json /src/web/src/locales/zh-CN/pages.json
-COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json

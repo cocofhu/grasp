@@ -1,11 +1,11 @@
 import '../src/styles/global.css'
 import { createApp, h, ref } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import SandboxInfoButton from '../src/components/sandbox/SandboxInfoButton.vue'
-import type { Conversation, ConversationTaskInfo } from '../src/lib/api/apiTypes'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import SandboxInfoButton from '../../plugins/sandbox/web/components/sandbox/SandboxInfoButton.vue'
+import type { Conversation, ConversationTaskInfo } from '../src/plugins/api/transport/apiTypes'
 
 const params = new URLSearchParams(location.search)
 const gateway = params.get('gateway') === 'off'

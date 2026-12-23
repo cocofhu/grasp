@@ -2,6 +2,7 @@ name: sandbox
 version: 1.0.0
 description: Project sandboxes, allocations and recovery.
 server: true
+web: true
 exports: [sandbox]
 imports: [code-hosting, preview-expose]
 requires: [storage, identity, conversation, agent, projects, mcp]

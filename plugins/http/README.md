@@ -15,12 +15,20 @@
 
 ## 新增路由
 
-在所属插件声明方法与路径，选择合适的鉴权分组，并同步维护 [OpenAPI](openapi/) 和相关契约测试。重新运行 [gen-plugins](../../cmd/gen-plugins/) 后检查挂载结果。路由分工与边界见 [MODULE.md](MODULE.md)。
+在所属插件声明方法与路径，选择合适的鉴权分组，并同步维护所属插件的 OpenAPI 和相关契约测试。重新运行 [gen-plugins](../../cmd/gen-plugins/) 后检查挂载结果。路由分工与边界见 [MODULE.md](MODULE.md)。
+
+## OpenAPI 与浏览器边界
+
+[文档头](openapi/document.yaml) 提供版本、服务器前缀和标签。[共用组件](openapi/components/) 定义通用响应、错误、鉴权和参数。本插件的[路径](openapi/paths/)包括健康检查、维护状态和文件读取。业务操作由对应插件在自己的 `openapi/` 目录声明，具体组合规则见[契约说明](openapi/README.md)。
+
+HTTP 负责请求分发和响应策略。静态应用由 [Web](../web/README.md) 交付，页面由各业务插件登记。HTTP 没有 Vue 路由入口。[服务端提示](messages/)随请求处理，[错误清单](errors.yaml)中的码由[浏览器词典](locales/)翻译。
 
 ## 验证
 
-在仓库根目录验证健康检查、跨域预检以及未知 API 路径的 404 响应。
+在仓库根目录验证契约组合、健康检查、跨域预检和未知 API 路径的 404 响应。最后一条命令核对 Web 类型，首次运行前请执行 `npm --prefix web ci`。
 
 ```bash
+go test ./internal/openapi -count=1
 go test ./plugins/http/router -run '^TestNewBuildsAndCORS$' -count=1
+(cd web && npm run check:openapi)
 ```

@@ -3,14 +3,14 @@
  */
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ArtifactList from '../src/components/conversation/ArtifactList.vue'
+import ArtifactList from '../../plugins/artifact/web/components/conversation/ArtifactList.vue'
 import ToastHost from '../src/components/ui/ToastHost.vue'
-import type { Artifact } from '../src/lib/shared/types'
-import { api } from '../src/lib/api/api'
+import type { Artifact } from '../src/plugins/api/shared/types'
+import { api } from '../../plugins/artifact/web/lib/api/api'
 
 const params = new URLSearchParams(location.search)
 const scenario = params.get('scenario') || 'platform'

@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 
-vi.mock('@/lib/onboarding/firstInstall', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/lib/onboarding/firstInstall')>(),
+vi.mock('@plugins/agent/web/contracts/firstInstall', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@plugins/agent/web/contracts/firstInstall')>(),
   probeFirstInstall: vi.fn(async () => {}),
 }))
 
@@ -16,8 +16,8 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-vi.mock('@/lib/shared/locale', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/shared/locale')>('@/lib/shared/locale')
+vi.mock('@/plugins/api/shared/locale', async () => {
+  const actual = await vi.importActual<typeof import('@/plugins/api/shared/locale')>('@/plugins/api/shared/locale')
   return {
     ...actual,
     updateDocumentTitle: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock('@/lib/shared/locale', async () => {
 })
 
 import App from '@/App.vue'
-import { getAuthState, useAuth } from '@/lib/composables/useAuth'
+import { getAuthState, useAuth } from '@/plugins/api/composables/useAuth'
 import { endRoutePending } from '@/lib/shared/routePending'
 
 describe('App', () => {

@@ -8,10 +8,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const root = join(dirname(fileURLToPath(import.meta.url)), '../../../plugins/agent/web')
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8')
 
-const globalCss = read('styles/global.css')
+const globalCss = read('../../../web/src/styles/global.css')
 const studioSrc = read('views/AgentStudioView.vue')
 const sharedSrc = read('components/installation/InstallationSharedAgentPanel.vue')
 const mcpSrc = read('components/agent/AgentMcpPanel.vue')

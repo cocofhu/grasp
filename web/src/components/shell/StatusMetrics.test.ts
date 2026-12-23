@@ -5,23 +5,23 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick, ref } from 'vue'
 import shell from '@/locales/zh-CN/shell.json'
-import { PLATFORM_STATUS_POLL_MS } from '@/lib/composables/usePlatformStatusMetrics'
+import { PLATFORM_STATUS_POLL_MS } from '@plugins/conversation/web/contracts/usePlatformStatusMetrics'
 import StatusMetrics from './StatusMetrics.vue'
 
 const platformStatus = vi.fn()
 const isMobile = ref(false)
 const chatFilter = ref<string | null>(null)
-vi.mock('@/lib/composables/useSidebarNavigation', () => ({
+vi.mock('@/plugins/api/composables/useSidebarNavigation', () => ({
   useSidebarNavigation: () => ({ chatFilter }),
 }))
 
-vi.mock('@/lib/api/api', () => ({
+vi.mock('@plugins/conversation/web/contracts/client', () => ({
   api: {
     platformStatus: (...args: unknown[]) => platformStatus(...args),
   },
 }))
 
-vi.mock('@/lib/composables/useBreakpoint', () => ({
+vi.mock('@/plugins/api/composables/useBreakpoint', () => ({
   useBreakpoint: () => ({ isMobile }),
 }))
 

@@ -18,8 +18,11 @@ func TestPreviewPickScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if installed.Head != `<script defer src="/preview-pick.js"></script>` {
-		t.Fatalf("unexpected markup: %s", installed.Head)
+	if got := installed.Head(false); got != `<script defer src="/preview-pick.js"></script>` {
+		t.Fatalf("unexpected headless markup: %s", got)
+	}
+	if got := installed.Head(true); got != `<script defer data-grasp-web src="/preview-pick.js"></script>` {
+		t.Fatalf("unexpected Web markup: %s", got)
 	}
 	body := string(installed.Script)
 	for _, needle := range []string{

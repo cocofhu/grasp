@@ -1,6 +1,6 @@
 import { test, expect, type FrameLocator, type Page, type WebSocketRoute } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import type { ConversationMessage } from '../src/lib/api/apiTypes'
+import type { ConversationMessage } from '../src/plugins/api/transport/apiTypes'
 import type { Locator } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
 import { mockInstallationApi } from './helpers/installationApiDefaults'
@@ -237,7 +237,7 @@ test(directPreviewCase, async ({ page, context, baseURL }) => {
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: previewUrl })))
-  const script = withoutPageHarness ? '' : `<script defer src="${grasp}/preview-pick.js"></script>`
+  const script = withoutPageHarness ? '' : `<script defer data-grasp-web src="${grasp}/preview-pick.js"></script>`
   await context.route(previewUrl, (route) => route.fulfill({
     contentType: 'text/html',
     body: `<h1 id="feature">Feature to edit</h1>${script}`,

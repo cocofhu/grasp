@@ -2,7 +2,7 @@
   "extends": "../web/tsconfig.json",
   "compilerOptions": {
     "typeRoots": ["../web/node_modules/@types"],
-    "types": ["node"]
+    "types": ["node", "chai"]
   },
   "include": ["*/web/**/*.ts", "*/web/**/*.vue", "../web/env.d.ts"]
 }

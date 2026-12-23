@@ -8,7 +8,7 @@
 
 1. [Storage](../storage/plugin.go) 提供数据库和大小上限，[Projects](../projects/plugin.go) 提供工作区锁和仓库成员查询。生成器从两个插件的 `Outputs` 直接填入本插件的 `Inputs`。成员查询只返回已就绪的仓库。
 2. [Register](plugin.go) 返回 `Outputs.Observers`，宿主通过 `capture.Observers` 接入读取、绑定和回收能力。沙箱绑定快照捕获，会话服务提供授权后的工作区信息，删除时在原事务内通知插件。
-3. [前端入口](web/index.ts) 通过 `FeatureRegistry.registerConversationWidget` 注册工具栏按钮。[路由](routes/routes.go)负责查询、刷新和读取单个快照中的文件。
+3. [前端入口](web/plugin.ts) 通过 `FeatureRegistry.registerConversationWidget` 注册工具栏按钮。[路由](routes/routes.go)负责查询、刷新和读取单个快照中的文件。
 
 ## 配置和启停
 
@@ -22,10 +22,19 @@ plugins:
 
 间隔必须是正时长，未知字段会使注册失败。修改配置后重启生效。`env.OnStart` 在注册时登记[清理循环](module.go)，宿主启动时先执行一次回收，再按间隔执行。退出时 `Close` 等待后台工作释放资源。归档与保留规则见[服务端模块说明](MODULE.md)。
 
+## 按钮和差异请求
+
+[工具栏入口](web/WorkspaceChangesEntry.vue) 取得当前工作区和会话上下文，打开[差异对话框](web/WorkspaceChangesDialog.vue)。上下文遵循宿主的 [ConversationWidget 接口](../../web/src/plugins/api/conversation.ts)。[请求客户端](web/workspaceChangesClient.ts) 通过 `featureHttp` 请求快照、手动刷新和文件差异。该功能直接挂在会话工具栏，无需单独的页面路由。
+
+[OpenAPI](openapi/paths/changes.yaml) 描述三个操作，快照和文件结构在 [components](openapi/components/)。工具栏标题、对话框和[错误码](errors.yaml)对应的文案来自[浏览器词典](locales/)。移除插件时，按钮、请求客户端和对应的服务端挂载一起移除。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录运行以下测试，检查缺失依赖、观察器注册和启停过程。
 
 ```bash
 go test ./plugins/workspace-changes -run '^TestPluginEnablesWorkspaceChanges$' -count=1
+(cd web && npm test -- ../plugins/workspace-changes/web/workspaceDiffHighlight.test.ts)
 ```

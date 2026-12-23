@@ -18,7 +18,7 @@
 
 候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
 
-新增来源时在 `parts/<名称>/` 返回服务端贡献，在 `web/parts/<名称>.ts` 导出组件，随后在插件和选用的构建清单中登记。参见[引用来源契约](api/SEAM.md)和[插件开发指南](../../docs/dev/feature-plugins.md)。
+新增来源时在 `parts/<名称>/` 返回服务端贡献，在 `web/parts/<名称>.ts` 导出 `sources` 列表，随后在插件和选用的构建清单中登记。参见[引用来源契约](api/SEAM.md)和[插件开发指南](../../docs/dev/feature-plugins.md)。
 
 ## 增加通用文本来源
 
@@ -29,12 +29,21 @@
 3. 在 `web/parts/guide.ts` 导出来源列表。`kind`、`lane` 和 `tab` 使用同一个满足 `^x_[a-z][a-z0-9_]*$` 的标识。提供本地化 `tabLabel`、键、标题、图标和跳转函数。没有安全的跳转目标时让 `href` 返回空字符串。按可用范围声明 `workspace`。
 4. 在本插件的 `plugin.yaml` 和所需产品的 `parts.reference` 清单中加入 `guide`，重新生成并构建。使用其他来源时替换来源名称和标识。
 
+## 选择器与浏览器契约
+
+[浏览器入口](web/plugin.ts) 接收生成器按产品挑选的[来源列表](web/parts/)，向注册表提供候选选择器、历史标签和编辑器标签。每个来源按 [ReferenceSource](../../web/src/plugins/api/reference.ts) 声明类型、通道、标题和链接。选入[产物来源](web/parts/artifact.ts)时必须同时提供 `artifact.preview`。[会话输入](../conversation/web/contracts/useReferenceComposer.ts) 对已移除的来源保留纯文本，避免重新提交无效的结构化引用。
+
+[搜索接口](openapi/paths/reference.yaml) 覆盖会话内、发起前和嵌入场景。[MCP 引用读取](openapi/paths/artifact.yaml) 沿用 `artifact` 标签，路径归 Reference 所有。[浏览器词典](locales/) 提供选择器、工具授权和错误文案，[服务端消息](messages/) 提供引用内容与提示。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录运行来源注册的契约测试。
 
 ```bash
 go test ./plugins/reference -run '^TestSourceContributedThroughConstructor$' -count=1
+(cd web && npm test -- ../plugins/conversation/web/contracts/useReferenceComposer.test.ts ../plugins/conversation/web/contracts/referenceTokens.test.ts)
 ```
 
 可运行的最小示例位于 [testdata/guide](testdata/guide/)。执行 `cd web && npm ci` 后，回到仓库根执行 `python3 scripts/check-reference-source.py`。脚本在独立目录加入示例，用真实 Go 搜索结果测试选择器和引用标签，随后物理删除示例并验证未再编入或发出请求。示例只读取固定公开文本，不示范第三方鉴权。四种发布配置都不包含示例。

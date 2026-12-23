@@ -1,29 +1,12 @@
 {
   "nav": {
-    "account": "账号",
-    "dashboard": "新需求",
     "workspace": "工作区导航",
     "installationLoading": "正在加载…",
     "installationRetry": "重试",
-    "stats": "用量统计",
     "pendingPin": "置顶",
     "pendingUnpin": "取消置顶",
     "pendingRename": "重命名",
     "pendingRenameFailed": "保存失败",
-    "artifacts": "产物",
-    "notifications": "通知",
-    "groupConfiguration": "配置",
-    "agents": "智能体",
-    "sandboxes": "沙箱",
-    "settings": "设置",
-    "general": "常规",
-    "backWorkspace": "返回工作区",
-    "groupWorkspaceTools": "工作区工具",
-    "groupActivity": "活动记录",
-    "audit": "审计",
-    "sharedAgent": "默认配置",
-    "credentials": "凭据",
-    "repositories": "仓库",
-    "sshKeys": "SSH 公钥"
+    "backWorkspace": "返回工作区"
   }
 }

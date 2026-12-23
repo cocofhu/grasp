@@ -164,7 +164,7 @@ if touched '.github/*'; then
 fi
 
 # Server (ci-server, ci.yml go-hygiene and gate).
-if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' 'plugins/agent/codingtools/*' '.golangci*.yml'; then
+if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' '.golangci*.yml'; then
   go_module . server
   if have go; then
     if have golangci-lint && [[ -n "$base" ]]; then
@@ -209,7 +209,9 @@ if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugi
 fi
 
 # Web (ci-web).
-if touched 'web/*' 'plugins/*/web/*' 'plugins/*/openapi/*' 'cmd/gen-openapi/*' 'internal/openapi/*' 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
+if touched 'web/*' 'plugins/*/web/*' 'plugins/tsconfig.json' 'plugins/agent/codingtools/*' 'plugins/page-harness/assets/*' \
+    'plugins/*/openapi/*' 'cmd/gen-openapi/*' 'internal/openapi/*' 'plugins/*/locales/*' 'plugins/*/errors.yaml' \
+    'kernel/errors/*' 'plugins/*/plugin.yaml' 'profiles/*' 'plugins/agent/modelconfig/api/toolpolicy/*'; then
   if ! have npm; then
     skip "web: checks" "install Node 24"
   elif [[ ! -d web/node_modules ]]; then
@@ -222,7 +224,7 @@ if touched 'web/*' 'plugins/*/web/*' 'plugins/*/openapi/*' 'cmd/gen-openapi/*' '
       run "web: unit tests" web npm test
     elif [[ -n "$base" ]]; then
       if touched 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
-        run "web: plugin translations" web npx vitest run src/locales src/lib/api/httpCore.errors.test.ts
+        run "web: plugin translations" web npx vitest run src/locales src/plugins/api/transport/httpCore.errors.test.ts
       fi
       run "web: unit tests (changed)" web npx vitest run --changed "$base" --passWithNoTests
     fi
@@ -230,7 +232,7 @@ if touched 'web/*' 'plugins/*/web/*' 'plugins/*/openapi/*' 'cmd/gen-openapi/*' '
 fi
 
 # Docs (ci-docs).
-if touched 'docs/*'; then
+if touched 'docs/*' 'plugins/agent/web/assets/provider-logos/*' 'web/public/fonts/*'; then
   if ! have npm; then
     skip "docs: build" "install Node 24"
   elif [[ ! -d docs/node_modules ]]; then

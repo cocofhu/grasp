@@ -1,8 +1,8 @@
 import type { Router } from 'vue-router'
 import { computed, ref, watch } from 'vue'
-import { i18n } from './i18n'
+import { i18n } from '../../plugins/api/shared/i18n'
 import { announceLoading, clearLoadingAnnounce } from './loadingAnnouncer'
-import { createDelayedBusy } from '../composables/useDelayedBusy'
+import { createDelayedBusy } from '../../plugins/api/composables/useDelayedBusy'
 
 const pending = ref(false)
 /** Route handover collapses immediately on afterEach — no minVisible flash after mount. */

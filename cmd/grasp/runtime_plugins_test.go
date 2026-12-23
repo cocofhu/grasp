@@ -70,6 +70,9 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("HTTP did not receive the selected preview policy")
 	}
 	checkPageHarness(t, router, h)
+	if h.WebEnabled != plugintest.Selected("web") {
+		t.Fatalf("Web delivery enabled=%t", h.WebEnabled)
+	}
 	var want []string
 	if plugintest.Selected("web") {
 		want = []string{"https://frame.example.test"}

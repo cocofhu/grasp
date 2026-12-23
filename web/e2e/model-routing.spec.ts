@@ -1256,7 +1256,7 @@ test('Conversation distinguishes equal model IDs across tools and synchronizes s
   await expect(siblingOption).toHaveAttribute('aria-selected', 'true')
   await trigger.click()
   await expect(selectedOption).toHaveAttribute('aria-selected', 'true')
-  const apiSource = '/@fs' + fileURLToPath(new URL('../src/lib/api/api.ts', import.meta.url))
+  const apiSource = '/@fs' + fileURLToPath(new URL('../../plugins/agent/web/contracts/client.ts', import.meta.url))
   await sibling.evaluate(async (source) => {
     const { api } = await import(/* @vite-ignore */ source)
     await api.updateModelConfiguration('group-b', { name: 'Updated gateway team' })

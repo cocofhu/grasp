@@ -1,9 +1,9 @@
 import { computed, ref, watch } from 'vue'
-import { i18n } from './i18n'
+import { i18n } from '../../plugins/api/shared/i18n'
 import { announceLoading, clearLoadingAnnounce } from './loadingAnnouncer'
-import type { RefreshIntent } from './loadingTypes'
-import { createDelayedBusy } from '../composables/useDelayedBusy'
-import { useToast } from '../composables/useToast'
+import type { RefreshIntent } from '../../plugins/api/shared/loadingTypes'
+import { createDelayedBusy } from '../../plugins/api/composables/useDelayedBusy'
+import { useToast } from '../../plugins/api/composables/useToast'
 
 const intent = ref<RefreshIntent | null>(null)
 const rawBusy = ref(false)

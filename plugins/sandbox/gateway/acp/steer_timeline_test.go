@@ -99,9 +99,9 @@ func TestAttachmentOnlySteerIsRecorded(t *testing.T) {
 	}
 }
 
-// steerTextFixture is shared with web/src/lib/conversation/acpUnpack.test.ts, so the
-// live user_steer rendering and the persisted timeline cannot drift apart.
-const steerTextFixture = "../../../../web/src/lib/conversation/__fixtures__/steer_text.json"
+// The conversation plugin's acpUnpack.test.ts uses the same fixture to keep
+// live user_steer rendering and the persisted timeline in sync.
+const steerTextFixture = "../../../conversation/web/lib/conversation/__fixtures__/steer_text.json"
 
 func TestSteerTextNamesItsAttachments(t *testing.T) {
 	raw, err := os.ReadFile(steerTextFixture)

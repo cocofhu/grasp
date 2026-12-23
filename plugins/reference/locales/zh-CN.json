@@ -75,5 +75,13 @@
         }
       }
     }
+  },
+  "agentCapabilities": {
+    "tools": {
+      "read_reference": {
+        "label": "读取引用",
+        "desc": "查看用户添加的引用内容。"
+      }
+    }
   }
 }

@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sourceRoots } from '@/test/sourceRoots'
 import { describe, expect, it } from 'vitest'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -38,9 +39,9 @@ function read(relFromSrc: string): string {
 }
 
 describe('radius zero clearance', () => {
-  it('has no rounded-none in web/src product .vue / non-test .ts / .css', () => {
+  it('has no rounded-none in shipped .vue / non-test .ts / .css', () => {
     const hits: string[] = []
-    for (const file of walk(srcRoot)) {
+    for (const file of sourceRoots.flatMap((root) => walk(root))) {
       const text = readFileSync(file, 'utf8')
       if (!text.includes('rounded-none')) continue
       // Line-level report for actionable failures
@@ -60,12 +61,12 @@ describe('radius zero clearance', () => {
   })
 
   it('ClarifyDemoFrame root uses card radius rounded-lg', () => {
-    const src = read('components/conversation/ClarifyDemoFrame.vue')
+    const src = read('../../plugins/conversation/web/components/conversation/ClarifyDemoFrame.vue')
     expect(src).toMatch(/class="[^"]*\brounded-lg\b[^"]*border/)
   })
 
   it('TokenAnalyticsView filter selects and clear use the shared controls', () => {
-    const src = read('views/TokenAnalyticsView.vue')
+    const src = read('../../plugins/conversation/web/views/TokenAnalyticsView.vue')
     // AppSelect / AppButton own the control radius (rounded-md) for every filter.
     for (const id of ['model', 'status', 'phase']) {
       expect(src).toMatch(new RegExp(`<AppSelect[^>]*data-testid="token-analytics-filter-${id}"`))
@@ -75,7 +76,7 @@ describe('radius zero clearance', () => {
   })
 
   it('LoginView login card uses shell radius rounded-xl', () => {
-    const src = read('views/LoginView.vue')
+    const src = read('../../plugins/identity/web/views/LoginView.vue')
     expect(src).toMatch(/class="[^"]*\brounded-xl\b[^"]*border border-line bg-surface/)
   })
 
@@ -105,7 +106,7 @@ describe('radius zero clearance', () => {
   })
 
   it('InstallationAuditPanel boxed search and export controls use role radii', () => {
-    const src = read('components/installation/InstallationAuditPanel.vue')
+    const src = read('../../plugins/identity/web/components/audit/InstallationAuditPanel.vue')
     expect(src).toMatch(/\.btn\s*\{[^}]*border-radius:\s*8px/s)
     expect(src).toMatch(/\.search\s*\{[^}]*border-radius:\s*8px/s)
   })

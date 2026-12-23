@@ -8,7 +8,7 @@ import {
   isKnownMissing,
   markMissing,
   resetBlobMissingCacheForTests,
-} from '@/lib/shared/blobMissingCache'
+} from '@/plugins/api/shared/blobMissingCache'
 import ChatImageThumb from './ChatImageThumb.vue'
 
 beforeEach(() => {
@@ -138,7 +138,7 @@ describe('ChatImageThumb', () => {
       testId: 'thumb-sync',
     })
     expect(wrapper.find('img').exists()).toBe(false)
-    const { markLoaded } = await import('@/lib/shared/blobMissingCache')
+    const { markLoaded } = await import('@/plugins/api/shared/blobMissingCache')
     markLoaded('sync001')
     await wrapper.vm.$nextTick()
     expect(wrapper.find('img').exists()).toBe(true)

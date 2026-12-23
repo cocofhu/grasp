@@ -3,11 +3,11 @@ import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAuthState, useAuth } from '../composables/useAuth'
+import { getAuthState, useAuth } from '../../plugins/api/composables/useAuth'
 
 const me = vi.fn()
 
-vi.mock('@/lib/api/api', () => ({
+vi.mock('@plugins/identity/web/contracts/client', () => ({
   authApi: {
     me: (...args: unknown[]) => me(...args),
   },

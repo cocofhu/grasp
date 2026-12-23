@@ -5,7 +5,7 @@
   var scriptSrc = (document.currentScript && document.currentScript.src) || '';
   var styleNonce = (document.currentScript && document.currentScript.nonce) || '';
 
-  // Drawer page protocol (web/src/lib/inbox/embedChat.ts).
+  // Drawer page protocol (plugins/conversation/web/contracts/embedChat.ts).
   var EMBED_PICK = 'grasp-embed:pick';
   var EMBED_PICK_REQUEST = 'grasp-embed:pick-request';
   var EMBED_READY = 'grasp-embed:ready';
@@ -22,6 +22,15 @@
   // Survives a full-page redirect (the preview app sending the user to login)
   // that would otherwise drop the ticket after it was stripped from the URL.
   var EMBED_PENDING_KEY = '__grasp_embed_pending';
+
+  // Only the server mounting the Web UI can deliver the drawer. Never
+  // restore a previous product's iframe or resolve a stale ticket otherwise.
+  var webEnabled = !!(document.currentScript && document.currentScript.hasAttribute('data-grasp-web'));
+  if (!webEnabled) {
+    readEmbedFragment();
+    clearPending();
+    return;
+  }
 
   var MAX_ITEMS = 20;
   var MAX_TEXT = 120;
@@ -172,6 +181,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   var drawer = null;
   var drawerOpen = false;
   var drawerReady = false;
+  var artifactsAvailable = false;
   // Artifact modal: separate iframe over the current preview page (not the chat drawer).
   var artifactOpen = false;
   var artifactFrame = null;
@@ -1537,6 +1547,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
     var ok = usable();
     syncTicketTip();
     ui.toggle.disabled = !ok;
+    ui.artifact.hidden = !artifactsAvailable;
     ui.artifact.disabled = ui.artifact.hidden || !ok || !drawerReady;
     setButtonLabel(ui.artifact, ICON_LAYERS, T.artifact);
     ui.artifact.title = ok && drawerReady ? T.artifactTitle : '';
@@ -1636,7 +1647,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   function setArtifactOpen(on) {
     // Wait for the chat iframe to redeem the ticket so the artifact page can
     // reuse the same localStorage session (tickets are one-shot).
-    artifactOpen = !!on && usable() && drawerReady;
+    artifactOpen = !!on && artifactsAvailable && usable() && drawerReady;
     if (artifactOpen) {
       ensureArtifactFrame();
       if (!artifactBox) artifactBox = artifactDefaultBox();
@@ -1803,7 +1814,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
       lang: normLang(q.get('lang')),
     };
     var ok = !!(got.sessionId && got.ticket);
-    if (ok) {
+    if (ok && webEnabled) {
       stashPending(got);
     }
     try {
@@ -1852,7 +1863,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   }
 
   function ensureArtifactFrame() {
-    if (!ui || !drawer) return;
+    if (!ui || !drawer || !artifactsAvailable) return;
     if (!artifactFrame) {
       artifactFrame = document.createElement('iframe');
       artifactFrame.title = T.artifactTitle;
@@ -1946,7 +1957,16 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
     ui.drawer.appendChild(drawer.frame);
   }
 
+  function setArtifactsAvailable(enabled) {
+    artifactsAvailable = enabled;
+    if (enabled) return;
+    artifactOpen = false;
+    if (artifactFrame) artifactFrame.remove();
+    artifactFrame = null;
+  }
+
   function startDrawer(e, ticket) {
+    setArtifactsAvailable(false);
     box = boxFromEmbed(e);
     var frame = document.createElement('iframe');
     frame.title = T.chatTitle;
@@ -2062,6 +2082,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
     if (!data || typeof data !== 'object') return;
     if (data.type === EMBED_READY) {
       drawerReady = true;
+      setArtifactsAvailable(data.artifacts === true);
       sessionDead = false;
       clearPending();
       render();
@@ -2075,6 +2096,7 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
       sessionDead = true;
       clearPending();
       drawerReady = false;
+      setArtifactsAvailable(false);
       pickingFromChat = false;
       setEnabled(false);
       setDrawerOpen(false);

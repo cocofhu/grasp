@@ -18,11 +18,11 @@ vi.mock('vue-router', () => ({
   RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
 }))
 
-vi.mock('@/lib/composables/useBreakpoint', () => ({
+vi.mock('@/plugins/api/composables/useBreakpoint', () => ({
   useBreakpoint: () => ({ isMobile: isMobileRef }),
 }))
 
-vi.mock('@/lib/composables/useShutdownState', () => ({
+vi.mock('@/plugins/api/composables/useShutdownState', () => ({
   drainToast: { visible: false, text: '' },
   formatGrace: () => '',
   isDraining: () => false,

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build && node scripts/assert-no-novnc-secure-context.mjs && node ../scripts/assert-no-approving-brand.mjs",
+    "build": "vue-tsc --noEmit && vitest run src/plugins/product.test.ts && vite build && node scripts/assert-no-novnc-secure-context.mjs && node ../scripts/assert-no-approving-brand.mjs",
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest",

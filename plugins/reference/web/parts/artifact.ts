@@ -3,6 +3,7 @@ import { neutralTone, plainKey, titleLabel, type ReferenceSource } from '../sour
 
 const artifactSource: ReferenceSource = {
   kind: 'artifact',
+  requires: ['artifact.preview'],
   tab: 'artifact',
   lane: 'artifact',
   workspace: true,

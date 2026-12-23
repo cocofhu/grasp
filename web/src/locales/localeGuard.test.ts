@@ -53,14 +53,17 @@ describe('locale guard', () => {
       for (const key of ['pickerLabel', 'menu.session', 'denied', 'tabs.issue']) {
         expect(keys.has(`pages.conversation.reference.${key}`)).toBe(selectedPlugins.has('reference'))
       }
+      for (const key of ['nav.artifacts', 'route.artifacts', 'route.embedArtifacts', 'pages.artifacts.total']) {
+        expect(keys.has(key), key).toBe(selectedPlugins.has('artifact'))
+      }
       expect(keys.has('pages.workspaceChanges.changes')).toBe(selectedPlugins.has('workspace-changes'))
     }
   })
 
-  it('uses the same named parameters in both error and page catalogs', () => {
+  it('uses the same named parameters in both language catalogs', () => {
     const params = (text: string) => [...new Set(text.match(/\{\w+\}/g))].sort()
     const english = new Map(en)
-    for (const [key, value] of zh.filter(([key]) => key.startsWith('errors.') || key.startsWith('pages.'))) {
+    for (const [key, value] of zh) {
       expect(params(value), key).toEqual(params(english.get(key) || ''))
     }
   })

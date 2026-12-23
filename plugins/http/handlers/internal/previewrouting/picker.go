@@ -2,8 +2,8 @@ package previewrouting
 
 import (
 	"bytes"
-	stdhtml "html"
 	"io"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -21,9 +21,10 @@ type htmlTag struct {
 }
 
 type previewHTML struct {
-	insertAt int
-	script   *htmlTag
-	policies []htmlTag
+	webEnabled bool
+	insertAt   int
+	script     *htmlTag
+	policies   []htmlTag
 }
 
 func scanHTML(doc []byte, origin string) previewHTML {
@@ -86,17 +87,25 @@ func (p previewHTML) rewrite(doc []byte, scriptURL string, csp previewCSP) []byt
 		at = end
 	}
 	writeScript := func() {
-		if p.script == nil {
-			tag := `<script src="` + stdhtml.EscapeString(scriptURL) + `"`
-			if csp.nonce != "" {
-				tag += ` nonce="` + csp.nonce + `"`
-			}
-			write(p.insertAt, p.insertAt, tag+`></script>`)
-		} else if csp.nonce != "" && attribute(p.script.token, "nonce") < 0 {
-			token := p.script.token
-			token.Attr = append(token.Attr, html.Attribute{Key: "nonce", Val: csp.nonce})
-			write(p.script.start, p.script.end, token.String())
+		start, end := p.insertAt, p.insertAt
+		token := html.Token{Type: html.StartTagToken, Data: "script", Attr: []html.Attribute{{Key: "src", Val: scriptURL}}}
+		closeTag := "</script>"
+		if p.script != nil {
+			start, end, token, closeTag = p.script.start, p.script.end, p.script.token, ""
 		}
+		const webAttr = "data-grasp-web"
+		addNonce := csp.nonce != "" && attribute(token, "nonce") < 0
+		if p.script != nil && !addNonce && p.webEnabled == (attribute(token, webAttr) >= 0) {
+			return
+		}
+		if addNonce {
+			token.Attr = append(token.Attr, html.Attribute{Key: "nonce", Val: csp.nonce})
+		}
+		token.Attr = slices.DeleteFunc(token.Attr, func(attr html.Attribute) bool { return attr.Key == webAttr })
+		if p.webEnabled {
+			token.Attr = append(token.Attr, html.Attribute{Key: webAttr})
+		}
+		write(start, end, token.String()+closeTag)
 	}
 	scriptAt := p.insertAt
 	if p.script != nil {

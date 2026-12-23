@@ -1,3 +1,4 @@
+import { pluginModules } from './vite-plugins/pluginModules'
 import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
@@ -21,10 +22,11 @@ export default defineConfig(({ command }) => {
   const port = Number(process.env.GRASP_PREVIEW_PORT) || (command === 'serve' ? 5173 : 4173)
   return {
     base: '/',
-    plugins: [vue(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
+    plugins: [vue(), pluginModules(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
     resolve: {
-      dedupe: ['vue', 'vue-i18n', 'vue-router'],
+      dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'jspdf', 'html-to-image', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
       alias: {
+        '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
@@ -47,6 +49,7 @@ export default defineConfig(({ command }) => {
         // CI/MR 的 Lines 正则与 web:coverage-gate 均依赖此口径。
         include: [
           'src/lib/**/*.{ts,vue}',
+          'src/plugins/api/**/*.{ts,vue}',
           'src/components/**/*.{ts,vue}',
           'src/data/**/*.{ts,vue}',
           'src/App.vue',
@@ -58,6 +61,7 @@ export default defineConfig(({ command }) => {
           'src/router/**',
           'src/**/*.test.ts',
           pluginCoverage.exclude,
+          pluginCoverage.views,
           'e2e/**',
           '**/*.{css,scss,sass}',
           '**/tailwind.config.*',

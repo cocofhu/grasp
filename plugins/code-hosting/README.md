@@ -4,4 +4,16 @@
 
 四个内置产品都使用仓库凭据。GitHub 和 GitLab 提供者按[接口约定](api/SEAM.md)处理仓库地址及凭据范围。Agent、Projects 与 Sandbox 使用公开的凭据规则。引用插件的 GitHub 来源可以单独裁剪。
 
-从仓库根目录执行 `go test ./plugins/code-hosting/...` 验证注册、托管商契约及引用客户端。
+## 接口与文案
+
+[清单](plugin.yaml) 声明服务端能力。仓库凭据规则通过 [Go 接口](api/) 复用。浏览器里的仓库表单由 [Projects](../projects/README.md) 提供，引用搜索的 HTTP 路径由 [Reference](../reference/openapi/paths/reference.yaml) 定义。代码托管插件无需单独登记网页或 OpenAPI 路径。
+
+[服务端消息](messages/) 负责生成查询提示，[错误清单](errors.yaml)和[浏览器词典](locales/)共同定义用户能看到的错误。
+
+## 验证
+
+在仓库根目录验证注册、托管商契约及引用客户端。
+
+```bash
+go test ./plugins/code-hosting/... -count=1
+```

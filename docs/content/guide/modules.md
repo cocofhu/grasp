@@ -168,11 +168,13 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 
 ### 会话和产物界面的登记表
 
-工具栏登记表位于 `web/src/lib/chat/conversationToolbarRegistry.ts`。条目声明标识、顺序、图标、标题、适用场景和显示条件。工作区改动入口保留在各自的页头或输入区，沙箱信息沿用 Conversation 页头。新增入口时，由该功能提供组件和显示条件。
+页面、导航和会话面板随业务插件加载。插件设置 `web: true` 后在 `web/plugin.ts` 声明这些贡献。构建工具按产品生成入口。根目录 `web/` 承载 Vue、通用布局、路由守卫和构建依赖，`plugins/web/` 在 Go 程序中交付前端文件。
 
-面板登记表位于 `web/src/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
+工具栏登记表位于 `plugins/conversation/web/contracts/conversationToolbarRegistry.ts`。条目声明标识、顺序、图标、标题、适用场景和显示条件。工作区改动入口保留在各自的页头或输入区，沙箱信息沿用 Conversation 页头。新增入口时，由该功能提供组件和显示条件。
 
-产物预览登记表位于 `web/src/lib/conversation/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
+面板登记表位于 `plugins/conversation/web/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
+
+产物预览登记表位于 `plugins/artifact/web/lib/conversation/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
 
 ## sandbox-gateway {#gateway}
 

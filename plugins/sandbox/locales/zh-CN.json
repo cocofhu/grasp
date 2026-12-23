@@ -16,5 +16,140 @@
     "sandbox_not_running": "沙箱容器不在运行（状态：{status}）",
     "sandbox_recovery_failed": "沙箱恢复未完成，可重试：{detail}",
     "sandbox_workspace_busy": "沙箱仍在运行。请断开本地 IDE 的 SSH 连接，等工作区文件停止变化后再试。"
+  },
+  "pages": {
+    "sandboxes": {
+      "title": "沙箱",
+      "runtimeLabel": "Agent 运行环境",
+      "listTitle": "全部沙箱",
+      "noMatching": "没有匹配的沙箱",
+      "filters": {
+        "label": "沙箱状态筛选",
+        "all": "全部",
+        "running": "运行中",
+        "busy": "对话中",
+        "creating": "创建中"
+      },
+      "stats": {
+        "total": "全部沙箱",
+        "running": "运行中",
+        "busy": "对话中",
+        "creating": "创建中",
+        "instances": "个实例",
+        "totalHint": "整个平台",
+        "runningHint": "资源正在使用",
+        "busyHint": "Agent 正在工作",
+        "creatingHint": "正在准备资源"
+      },
+      "errorPrefix": "出错:",
+      "empty": "暂无沙箱。首次使用项目时会按需创建。",
+      "copyId": "复制 ID",
+      "copied": "已复制",
+      "cleanupTitle": "回收空闲沙箱",
+      "cleanupWarning": "保存空闲沙箱的环境后释放资源，再次使用时自动恢复。正在执行任务或有活动的沙箱会跳过；保存失败时保留环境。",
+      "cleanupResult": "已停止 {stopped} 个沙箱，跳过 {skipped} 个，失败 {failed} 个。",
+      "cleanupFailed": "无法清理空闲沙箱，请重试。",
+      "cleanupConfirm": "确认回收当前空闲的沙箱吗？",
+      "meta": {
+        "source": "项目",
+        "created": "创建"
+      },
+      "status": {
+        "busy": "对话中",
+        "pulling": "拉取镜像中",
+        "creating": "创建中",
+        "error": "启动失败",
+        "stopped": "已停止",
+        "running": "运行中",
+        "notFound": "容器丢失"
+      },
+      "ttl": {
+        "busy": "运行中(暂停回收)",
+        "soon": "即将回收"
+      },
+      "detail": {
+        "title": "沙箱详情",
+        "sectionMeta": "元数据",
+        "sectionProxy": "平台代理 URL",
+        "sectionProxyHint": "登录 Grasp 后可访问编辑器和远程桌面。",
+        "loadFailed": "加载沙箱详情失败",
+        "copy": "复制",
+        "copied": "已复制",
+        "close": "关闭",
+        "fields": {
+          "id": "id",
+          "name": "name",
+          "status": "status",
+          "ttl": "空闲回收倒计时",
+          "source": "项目",
+          "createdAt": "createdAt",
+          "error": "error"
+        },
+        "proxy": {
+          "ide": "ide",
+          "vnc": "VNC WS",
+          "openPreview": "打开预览"
+        }
+      }
+    },
+    "sandboxConsole": {
+      "back": "返回",
+      "fallbackName": "沙箱 #{id}",
+      "tabs": {
+        "terminal": "终端",
+        "ide": "IDE",
+        "novnc": "浏览器",
+        "computer": "电脑",
+        "log": "日志"
+      },
+      "terminalStatus": {
+        "open": "已连接",
+        "closed": "已断开",
+        "connecting": "连接中…"
+      },
+      "ideUnavailable": "该沙箱镜像未提供 code-server，无法内嵌 IDE。可使用终端标签进行操作。",
+      "ideLoading": "正在启动 IDE",
+      "novncUnavailable": "未启动浏览器组件",
+      "novncUnavailableHint": "当前沙箱的预览未启动或加载失败。可切换到终端继续操作。",
+      "novncConnecting": "正在检测浏览器组件…",
+      "novncOpen": "打开",
+      "novncAddressPlaceholder": "about:blank",
+      "logTitle": "沙箱容器日志 · stdout/stderr",
+      "logEmpty": "暂无日志(容器可能尚未产生输出或已回收且未归档)",
+      "logFailed": "日志请求失败，请重试。",
+      "logRefreshing": "正在刷新日志…",
+      "disconnected": "[连接已断开]",
+      "mobile": {
+        "title": "推荐在桌面操作",
+        "desc": "终端、IDE iframe 与 noVNC 依赖大视口。手机端不提供完整远程操作。",
+        "peek": "查看会话摘要",
+        "summaryLabel": "会话摘要（只读）",
+        "empty": "暂无会话数据",
+        "loading": "正在加载会话…",
+        "desktopHint": "终端 / IDE / noVNC 请使用桌面",
+        "name": "name",
+        "status": "status",
+        "containerStatus": "containerStatus",
+        "uptime": "uptime"
+      }
+    },
+    "sandboxLog": {
+      "title": "沙箱容器日志 · stdout/stderr",
+      "live": "live",
+      "archived": "archived",
+      "errorBadge": "error",
+      "errorTitle": "无法读取沙箱日志",
+      "loadFailed": "无法读取沙箱日志，请重试。",
+      "liveEmpty": "（已连接 · 当前无 stdout/stderr 输出）",
+      "pending": "暂无沙箱日志",
+      "empty": "暂无沙箱日志(容器可能尚未创建或已回收且未归档)"
+    }
+  },
+  "nav": {
+    "sandboxes": "沙箱"
+  },
+  "route": {
+    "sandboxes": "沙箱",
+    "sandboxConsole": "沙箱控制台"
   }
 }

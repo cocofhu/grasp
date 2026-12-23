@@ -3,7 +3,7 @@ import { createI18n } from 'vue-i18n'
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
-import { markMissing, resetBlobMissingCacheForTests } from '@/lib/shared/blobMissingCache'
+import { markMissing, resetBlobMissingCacheForTests } from '@/plugins/api/shared/blobMissingCache'
 import ChatImagePreviewModal from './ChatImagePreviewModal.vue'
 
 beforeEach(() => {

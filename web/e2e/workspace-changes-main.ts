@@ -1,8 +1,8 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
 import WorkspaceChangesEntry from '../../plugins/workspace-changes/web/WorkspaceChangesEntry.vue'
 
 initLocale()

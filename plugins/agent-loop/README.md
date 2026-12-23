@@ -16,6 +16,12 @@
 
 [工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[预览](preview/MODULE.md)和[浏览器](browser/MODULE.md)各自维护访问所需的会话状态。
 
+## 浏览器与执行接口
+
+用户在 [Conversation](../conversation/web/plugin.ts) 的页面上发起操作。Agent Loop 在服务端执行任务，没有独立的 Vue 页面。排查嵌入聊天请求、预览注册或浏览器连接时，分别查看[会话操作](openapi/paths/conversationops.yaml)、[应用预览](openapi/paths/preview.yaml)和[浏览器通道](openapi/paths/browser.yaml)的 OpenAPI 定义。预览工具栏脚本归 [Page Harness](../page-harness/README.md)。
+
+[服务端消息](messages/) 供执行流程使用。[浏览器词典](locales/) 提供工具授权说明和[错误码](errors.yaml)对应的提示。更新同一项工具时，记得同步授权名称和说明。
+
 ## 验证
 
 在仓库根目录验证同一工作区的两个会话独立执行，取消或关闭一个会话后另一个仍能完成任务。

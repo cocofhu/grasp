@@ -1,4 +1,4 @@
-import { req } from '@/lib/api/httpCore'
+import { req } from '@/plugins/api/transport/httpCore'
 
 /** Requests against the core API, with the core's credentials and error handling. */
 export const featureHttp = {

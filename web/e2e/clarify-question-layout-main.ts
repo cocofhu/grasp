@@ -1,11 +1,11 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import ClarifyQuestionDeck from '../src/components/conversation/ClarifyQuestionDeck.vue'
-import { useQuestionDeck } from '../src/lib/inbox/clarifyAnswers'
-import type { ClarifyTurn } from '../src/lib/shared/types'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import ClarifyQuestionDeck from '../../plugins/conversation/web/components/conversation/ClarifyQuestionDeck.vue'
+import { useQuestionDeck } from '../../plugins/conversation/web/lib/inbox/clarifyAnswers'
+import type { ClarifyTurn } from '../src/plugins/api/shared/types'
 
 async function bootstrap() {
   const params = new URLSearchParams(location.search)

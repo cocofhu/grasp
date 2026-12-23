@@ -75,5 +75,13 @@
         }
       }
     }
+  },
+  "agentCapabilities": {
+    "tools": {
+      "read_reference": {
+        "label": "Read references",
+        "desc": "Open references added by the user."
+      }
+    }
   }
 }

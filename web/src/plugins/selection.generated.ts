@@ -19,3 +19,14 @@ export const selectedPlugins: ReadonlySet<string> = new Set([
   'page-harness',
   'web',
 ])
+
+export const browserEntries: ReadonlyMap<string, readonly string[]> = new Map([
+  ['identity', []],
+  ['agent', []],
+  ['projects', []],
+  ['conversation', []],
+  ['sandbox', []],
+  ['artifact', []],
+  ['reference', ['conversation', 'github', 'artifact']],
+  ['workspace-changes', []],
+])

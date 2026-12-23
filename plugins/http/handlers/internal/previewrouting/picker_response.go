@@ -12,7 +12,7 @@ import (
 
 // InjectPicker adds the same-origin picker only to complete HTML documents.
 // origin is the validated public ticket origin, never a forwarded request header.
-func InjectPicker(resp *http.Response, origin, platform, session string) error {
+func InjectPicker(resp *http.Response, origin, platform, session string, webEnabled bool) error {
 	if resp.StatusCode < http.StatusOK || resp.StatusCode == http.StatusNoContent ||
 		resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusNotModified ||
 		resp.Request != nil && resp.Request.Method == http.MethodHead {
@@ -69,6 +69,10 @@ func InjectPicker(resp *http.Response, origin, platform, session string) error {
 		frameSource = u.Scheme + "://" + u.Host + "/embed/sessions/" + url.PathEscape(session) + "/"
 	}
 	csp := newPreviewCSP(origin, frameSource, nonce)
+	page.webEnabled = webEnabled
+	if !webEnabled {
+		csp.lookup, csp.frames = "", ""
+	}
 	// Header.Values returns the original slice, so each policy stays in
 	// its own header field and keeps its order.
 	for i, policy := range policies {

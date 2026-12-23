@@ -16,5 +16,140 @@
     "sandbox_not_running": "The sandbox container is not running (status: {status}).",
     "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {detail}",
     "sandbox_workspace_busy": "The sandbox is still running. Disconnect your local IDE from SSH and wait for file changes to finish before trying again."
+  },
+  "pages": {
+    "sandboxes": {
+      "title": "Sandboxes",
+      "runtimeLabel": "Agent runtime",
+      "listTitle": "All sandboxes",
+      "noMatching": "No matching sandboxes",
+      "filters": {
+        "label": "Filter sandboxes by status",
+        "all": "All",
+        "running": "Running",
+        "busy": "In chat",
+        "creating": "Creating"
+      },
+      "stats": {
+        "total": "All sandboxes",
+        "running": "Running",
+        "busy": "In chat",
+        "creating": "Creating",
+        "instances": "instances",
+        "totalHint": "Entire installation",
+        "runningHint": "Resources in use",
+        "busyHint": "Agent is working",
+        "creatingHint": "Preparing resources"
+      },
+      "errorPrefix": "Error:",
+      "empty": "A sandbox is created when you start using a project.",
+      "copyId": "Copy ID",
+      "copied": "Copied",
+      "cleanupTitle": "Release idle sandboxes",
+      "cleanupWarning": "Save idle environments before releasing their resources. They restore when needed. Sandboxes with active work are skipped; a failed save keeps the environment.",
+      "cleanupResult": "Stopped {stopped} sandboxes, skipped {skipped}, failed {failed}.",
+      "cleanupFailed": "Could not clean up idle sandboxes. Try again.",
+      "cleanupConfirm": "Release the currently idle sandboxes?",
+      "meta": {
+        "source": "Project",
+        "created": "Created"
+      },
+      "status": {
+        "busy": "In chat",
+        "pulling": "Pulling image",
+        "creating": "Creating",
+        "error": "Start failed",
+        "stopped": "Stopped",
+        "running": "Running",
+        "notFound": "Container missing"
+      },
+      "ttl": {
+        "busy": "Running (recycle paused)",
+        "soon": "Recycling soon"
+      },
+      "detail": {
+        "title": "Sandbox details",
+        "sectionMeta": "Metadata",
+        "sectionProxy": "Platform proxy URLs",
+        "sectionProxyHint": "Sign in to Grasp to open the editor and remote desktop.",
+        "loadFailed": "Failed to load sandbox details",
+        "copy": "Copy",
+        "copied": "Copied",
+        "close": "Close",
+        "fields": {
+          "id": "id",
+          "name": "name",
+          "status": "status",
+          "ttl": "Idle timeout remaining",
+          "source": "Project",
+          "createdAt": "createdAt",
+          "error": "error"
+        },
+        "proxy": {
+          "ide": "ide",
+          "vnc": "VNC WS",
+          "openPreview": "Open preview"
+        }
+      }
+    },
+    "sandboxConsole": {
+      "back": "Back",
+      "fallbackName": "Sandbox #{id}",
+      "tabs": {
+        "terminal": "Terminal",
+        "ide": "IDE",
+        "novnc": "Browser",
+        "computer": "Computer",
+        "log": "Log"
+      },
+      "terminalStatus": {
+        "open": "Connected",
+        "closed": "Disconnected",
+        "connecting": "Connecting…"
+      },
+      "ideUnavailable": "This image has no code-server. Use the Terminal tab.",
+      "ideLoading": "Starting IDE",
+      "novncUnavailable": "Browser component not started",
+      "novncUnavailableHint": "The preview is unavailable. You can still use the terminal.",
+      "novncConnecting": "Checking browser component…",
+      "novncOpen": "Open",
+      "novncAddressPlaceholder": "about:blank",
+      "logTitle": "Container log · stdout/stderr",
+      "logEmpty": "No log yet (no output or recycled without archive)",
+      "logFailed": "Log request failed. Please retry.",
+      "logRefreshing": "Refreshing logs…",
+      "disconnected": "[Disconnected]",
+      "mobile": {
+        "title": "Use on desktop",
+        "desc": "Terminal, IDE iframe, and noVNC need a larger viewport. Mobile does not offer full remote control.",
+        "peek": "View session summary",
+        "summaryLabel": "Session summary (read-only)",
+        "empty": "No session data",
+        "loading": "Loading session…",
+        "desktopHint": "Use desktop for terminal / IDE / noVNC",
+        "name": "name",
+        "status": "status",
+        "containerStatus": "containerStatus",
+        "uptime": "uptime"
+      }
+    },
+    "sandboxLog": {
+      "title": "Sandbox container log · stdout/stderr",
+      "live": "live",
+      "archived": "archived",
+      "errorBadge": "error",
+      "errorTitle": "Unable to read sandbox log",
+      "loadFailed": "Could not read sandbox log. Please retry.",
+      "liveEmpty": "(connected · no stdout/stderr output yet)",
+      "pending": "No sandbox logs are available yet.",
+      "empty": "No sandbox log (container not created or recycled without archive)"
+    }
+  },
+  "nav": {
+    "sandboxes": "Sandboxes"
+  },
+  "route": {
+    "sandboxes": "Sandboxes",
+    "sandboxConsole": "Sandbox console"
   }
 }

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { authRedirectPath } from '@/lib/composables/useAuth'
+import { authRedirectPath } from '@/plugins/api/composables/useAuth'
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../lib/shared/authGuard.ts'), 'utf8')
 

@@ -11,14 +11,14 @@ function read(name: string) {
 
 describe('settings-family narrow-screen stacking (g3)', () => {
   it('General settings uses a narrow form with touch-sized mobile controls', () => {
-    const src = read('SettingsView.vue')
+    const src = read('../../../plugins/identity/web/views/SettingsView.vue')
     expect(src).toMatch(/max-width: 640px/)
     expect(src).not.toMatch(/overflow-y-auto/)
     expect(src).toMatch(/min-height: 44px/)
   })
 
   it('Notifications controls keep touch height', () => {
-    expect(read('NotificationsView.vue')).toMatch(/notification-mark-all h-8 max-md:min-h-11/)
-    expect(read('NotificationsView.vue')).toMatch(/min-h-11 border-b-2 border-transparent px-4/)
+    expect(read('../../../plugins/conversation/web/views/NotificationsView.vue')).toMatch(/notification-mark-all h-8 max-md:min-h-11/)
+    expect(read('../../../plugins/conversation/web/views/NotificationsView.vue')).toMatch(/min-h-11 border-b-2 border-transparent px-4/)
   })
 })

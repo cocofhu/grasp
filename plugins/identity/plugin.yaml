@@ -2,6 +2,7 @@ name: identity
 version: 1.0.0
 description: Tenant, membership, policy and audit.
 server: true
+web: true
 exports: [identity]
 requires: [storage]
 service: true

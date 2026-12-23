@@ -12,6 +12,13 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parent.parent
+PROFILES = {p.stem: str(p.relative_to(ROOT)) for p in (ROOT / "profiles").glob("*.yaml")}
+WEB_FIXTURES = {
+    "web-without-artifact": "cmd/gen-plugins/testdata/web-without-artifact.yaml",
+    "web-without-artifact-with-reference": "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml",
+    "web-without-extensions": "internal/buildmanifest/testdata/web-without-extensions.yaml",
+    "without-page-harness": "cmd/gen-plugins/testdata/without-page-harness.yaml",
+}
 
 
 def run(directory, *args, capture=False):
@@ -75,7 +82,7 @@ def verify_packages(product, deps):
 
 
 def compile_product(source, output, profile, verify):
-    manifest = "profiles/" + profile + ".yaml"
+    manifest = (PROFILES | WEB_FIXTURES)[profile]
     select = ("-manifest", manifest)
     run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", str(output))
     run(source, "go", "run", "./cmd/gen-codingtools", *select)
@@ -112,8 +119,9 @@ def compile_product(source, output, profile, verify):
         run(web, "npm", "ci", "--no-audit", "--no-fund")
         run(web, "npm", "run", "gen:openapi", "--", "--spec", str(output / "openapi.json"))
         if verify:
-            run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts",
-                "src/components/agent/AgentCapabilitiesPanel.test.ts", "src/components/conversation/AppPreviewPanel.test.ts")
+            run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts", "src/locales/localeGuard.test.ts",
+                "plugins/agent/web/components/agent/AgentCapabilitiesPanel.test.ts",
+                "plugins/conversation/web/components/conversation/AppPreviewPanel.test.ts")
         run(web, "npm", "run", "build")
         shutil.copytree(web / "dist", output / "web/dist")
     product["Files"] = {}
@@ -129,7 +137,7 @@ def compile_product(source, output, profile, verify):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["full", "headless", "minimal", "development"])
+    parser.add_argument("profile", choices=sorted(PROFILES | WEB_FIXTURES))
     parser.add_argument("--output", required=True, type=Path, help="New directory for the build")
     parser.add_argument("--verify", action="store_true", help="Check generated sources and product contracts")
     parser.add_argument("--smoke", action="store_true", help="Start a Runner and exercise this product after building")
@@ -148,6 +156,9 @@ def main():
             run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(runner), "./cmd/server")
             if (stage / "web/dist").exists():
                 run(source / "web", "npx", "playwright", "install", "chromium")
+                if not (source / "plugins/artifact").exists():
+                    run(source / "web", "npx", "playwright", "test",
+                        "e2e/composition-no-artifact.spec.ts", "--project=desktop")
             run(source, "python3", "scripts/real-backend-smoke.py", "--runner", str(runner),
                 "--product", str(stage), "--web", "web", "--output", str(output.parent / (args.profile + "-smoke")))
         stage.rename(output)

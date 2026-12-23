@@ -21,7 +21,12 @@ type Outputs struct{}
 // The HTTP edge owns HTML rewriting, origin checks and ticket validation.
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{}, in.Install(mount.PageHarness{
-		Head:   `<script defer src="/preview-pick.js"></script>`,
+		Head: func(webEnabled bool) string {
+			if webEnabled {
+				return `<script defer data-grasp-web src="/preview-pick.js"></script>`
+			}
+			return `<script defer src="/preview-pick.js"></script>`
+		},
 		Script: script,
 	})
 }

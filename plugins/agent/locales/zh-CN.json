@@ -84,5 +84,488 @@
     "zip_invalid": "ZIP 格式非法或已损坏",
     "zip_path_invalid": "ZIP 包含非法路径：{path}",
     "zip_read_failed": "无法读取 {file}：{detail}"
+  },
+  "pages": {
+    "onboarding": {
+      "title": "第一次安装",
+      "titleRetry": "继续安装配置",
+      "railCap": "配置步骤",
+      "prev": "上一步",
+      "next": "下一步",
+      "later": "稍后再说",
+      "dismissedHint": "可在设置中再次打开。",
+      "generate": "生成配置",
+      "generating": "正在生成…",
+      "close": "关闭",
+      "emptyDesc": "配置凭据和模型，创建可独立使用的助手。",
+      "steps": {
+        "prefs": "偏好",
+        "model": "配置编码工具",
+        "done": "完成",
+        "credentials": "配置凭据",
+        "summary": "确认配置"
+      },
+      "language": {
+        "detected": "后续仍可在左下角随时切换语言。",
+        "languageLabel": "语言",
+        "themeLabel": "主题",
+        "themeDark": "深色",
+        "themeLight": "浅色"
+      },
+      "success": {
+        "title": "配置已生成",
+        "desc": "Assistant 已准备就绪。",
+        "preview": "已启用浏览器工具，可在共享设置的 MCP 页签中调整。",
+        "created": "助手",
+        "written": "工具",
+        "startChat": "开始对话",
+        "startChatHint": "选择项目并发送第一条消息。",
+        "editAgents": "管理助手",
+        "editAgentsHint": "编辑助手的指令、模型和工具。"
+      },
+      "toastOk": "Assistant 已就绪",
+      "toastErr": "生成失败",
+      "railSub": "为 Assistant 配置编码工具和模型。",
+      "railFoot": "所有配置之后都能在平台设置里修改。",
+      "stepOf": "第 {n} 步，共 {total} 步",
+      "railDesc": {
+        "prefs": "语言与主题",
+        "credentials": "配置编码工具或 API 账号",
+        "model": "选择工具与模型",
+        "summary": "核对 Assistant 配置",
+        "done": "开始对话"
+      },
+      "prefsMeta": "选择界面语言和主题。",
+      "toolSetup": {
+        "title": "配置编码工具",
+        "name": "配置名称",
+        "description": "先选择编码工具，再绑定已有凭据或就地新建，最后选择模型。",
+        "start": "继续配置",
+        "existing": "或使用已有配置"
+      },
+      "credentialsSetup": {
+        "description": "选择凭据类型并填写账号，保存后继续配置编码工具。",
+        "required": "请先配置至少一个可用的编码工具凭据或 API 账号。"
+      },
+      "summary": {
+        "summary": "配置详情",
+        "agent": "助手",
+        "model": "编码工具配置",
+        "meta": "确认后即可使用 Assistant 开始对话。"
+      }
+    },
+    "agentStudio": {
+      "toolPicker": {
+        "site": "服务站点"
+      },
+      "errorPrefix": "出错:",
+      "emptyCatalogTitle": "还没有 Agent",
+      "emptyCatalogDesc": "创建一个 Agent，或从文件导入。",
+      "unsaved": "未保存",
+      "saved": "已保存",
+      "tabs": {
+        "files": "工作目录",
+        "mcp": "MCP",
+        "env": "环境变量",
+        "meta": "元信息",
+        "capabilities": "能力"
+      },
+      "switcher": {
+        "trigger": "切换智能体",
+        "choose": "选择智能体"
+      },
+      "tree": {
+        "moreActions": "更多操作",
+        "title": "智能体",
+        "searchPlaceholder": "搜索智能体",
+        "empty": "还没有 Agent，请创建或导入一个。",
+        "contextRename": "重命名",
+        "contextDelete": "删除",
+        "noSelection": "未选中 Agent。"
+      },
+      "explorer": {
+        "title": "资源管理器",
+        "collapse": "收起资源管理器",
+        "expand": "展开资源管理器",
+        "empty": "空目录。新建文件 / 文件夹,或右键文件夹上传。",
+        "copyPath": "复制路径",
+        "newFile": "新建文件",
+        "newFolder": "新建文件夹",
+        "folderPlaceholder": "文件夹名(可含路径)",
+        "filePlaceholder": "文件名(可含路径)",
+        "folderName": "文件夹名",
+        "fileName": "文件名",
+        "rename": "重命名",
+        "delete": "删除",
+        "close": "关闭",
+        "selectOrCreate": "从左侧选择或新建一个文件进行编辑",
+        "markdownBadge": "分屏+同步+小地图",
+        "newFileInFolder": "在此新建文件",
+        "newFolderInFolder": "在此新建文件夹",
+        "more": "更多"
+      },
+      "workspaceHistory": {
+        "title": "版本历史",
+        "emptyNoFile": "打开一个文件后，这里只显示该文件的版本历史。",
+        "emptyNoRevisions": "该文件尚无版本记录。Studio 保存或 MCP 写入后会出现在这里。",
+        "noFileOpen": "未打开文件",
+        "clickToViewDiff": "点击查看相对上一次",
+        "modalDiffTitle": "相对上一次 · {sha}",
+        "collapse": "收起",
+        "expand": "展开历史",
+        "noDiff": "（无文件差异）",
+        "restore": "回滚到此版本",
+        "restoreConfirmTitle": "回滚到此版本？",
+        "restoreConfirmBody": "工作目录会恢复成该版本的整棵树。之后新建的文件会被删除。旧历史仍在，最上面会多一条 restore 记录。",
+        "restoreReason": "回滚原因",
+        "restoreConfirm": "确认回滚",
+        "restoreDefault": "回滚到 {sha}：撤销误改",
+        "source": {
+          "system": "基线",
+          "studio": "Studio",
+          "restore": "回滚"
+        }
+      },
+      "mcp": {
+        "hint": "整份 mcp.json 由你配置,写入 {configRoot}/mcp.json 并在 ACP session 注入。新建 Agent 默认带平台 grasp-tool,可自行增删。",
+        "formEdit": "表单编辑",
+        "rawJson": "原始 JSON",
+        "sessionVarsTitle": "会话级变量(运行时替换到 url / headers / args / env)",
+        "artifactUrl": "当前会话的产物 MCP 地址",
+        "artifactToken": "绑定当前会话的访问令牌",
+        "globalVar": "使用平台变量，例如 {'${vars.feature}'}",
+        "addGraspTool": "+ 添加 Grasp Tool",
+        "addBrowser": "+ 浏览器",
+        "addDesktop": "+ 桌面控制",
+        "addBlender": "+ Blender",
+        "requiresDesktop": "需要桌面镜像",
+        "quickAddLabel": "快捷添加",
+        "displayName": {
+          "artifact": "Grasp Tool"
+        },
+        "scopeNote": {
+          "artifact": "当前会话的产物服务。",
+          "desktopImage": "仅在桌面镜像的沙箱中可用；默认镜像里调用会返回明确提示。"
+        },
+        "serviceName": "服务名,如 context7",
+        "transportCommand": "命令 (stdio)",
+        "urlLabel": "服务地址(URL)",
+        "commandLabel": "启动命令",
+        "remove": "移除",
+        "headers": "请求头(Headers)",
+        "addHeader": "+ 添加 Header",
+        "args": "参数(每行一个)",
+        "env": "环境变量",
+        "addEnv": "+ 添加变量",
+        "addService": "添加 MCP 服务",
+        "parseError": "MCP JSON 无法解析:",
+        "sessionScopeTag": "session"
+      },
+      "env": {
+        "hint": "普通环境变量会注入该 Agent 的沙箱容器；ACP Key、Git Token、SSH 等密钥只能在平台凭据中配置。值支持会话级变量与全局变量 {'${vars.<名字>}'}。",
+        "backendAuthIntro": "acpBackend={backend} 时，请在平台「凭据」中配置对应 Key（值不会在界面明文回显）：",
+        "backendAuthMasked": "加密保存在平台凭据中，运行时注入沙箱",
+        "add": "添加环境变量",
+        "parseError": "环境变量 JSON 无法解析:",
+        "secretCredentialsOnly": "密钥（ACP Key、Git Token、SSH）请在平台「凭据」中配置，环境变量不支持该变量",
+        "goCredentials": "前往凭据",
+        "authNotes": {
+          "cursor": "Cursor SDK 鉴权",
+          "claude_code": "Claude Code ACP 鉴权",
+          "codebuddy": "CodeBuddy ACP 鉴权",
+          "trae": "Trae ACP 鉴权 (CLI 登录令牌)",
+          "opencode": "OpenCode API Key 鉴权",
+          "deepseek_harness": "DeepSeek Harness API Key 鉴权",
+          "kimi_code": "Kimi Code 订阅 API Key 鉴权",
+          "codex": "Codex ChatGPT 登录文件"
+        }
+      },
+      "mcpHelp": {
+        "link": "帮助",
+        "title": "MCP 配置帮助",
+        "gotIt": "知道了"
+      },
+      "envHelp": {
+        "link": "帮助",
+        "title": "环境变量与凭据",
+        "gotIt": "知道了",
+        "chip": {
+          "inject": "注入说明",
+          "git": "Git 凭据",
+          "acp": "ACP 鉴权"
+        }
+      },
+      "region": {
+        "title": "服务站点",
+        "domestic": "国内站",
+        "international": "国际站",
+        "codebuddyDomesticHint": "copilot.tencent.com · internal",
+        "codebuddyInternationalHint": "codebuddy.ai · public",
+        "traeDomesticHint": "docs.trae.cn · cn",
+        "traeInternationalHint": "www.trae.ai · intl",
+        "kimiDomesticHint": "api.kimi.com/coding/v1 · cn",
+        "kimiInternationalHint": "api.kimi.ai/coding/v1 · intl",
+        "ioa": "iOA",
+        "codebuddyIoaHint": "tencent.sso.copilot.tencent.com · ioa",
+        "managedByAcp": "此保留变量是旧模型组的兜底站点；新的站点请在模型组里选择，不可在 ENV 中编辑或删除。",
+        "managedConflict": "区域保留键由平台管理，请在模型组里选择服务站点。",
+        "officialOverride": "{key} 会覆盖模型组选择的服务站点；如果与模型组站点不一致，模型组里的模型可能无法使用。",
+        "managedKey": "ACP 管理的区域变量",
+        "managedValue": "ACP 管理的区域值",
+        "special": "现有特殊配置：{value}"
+      },
+      "git": {
+        "boundary": "此处仅检查字段形态，不会验证变量引用的实际值、Token 有效性、网络连通性或远端 clone / push 权限。",
+        "runtimeResolve": "运行时解析",
+        "runtimeResolveHint": "仓库列表使用推荐变量时，本页不逐仓展开，将在运行时再解析。这是预期行为，不是错误。",
+        "envHint": "GitHub / GitLab Token 与 SSH 只能在平台「凭据」中配置，环境变量中不能出现 GITHUB_TOKEN / GITLAB_TOKEN。具体仓库地址请在 Studio 配置。"
+      },
+      "mobile": {
+        "back": "返回",
+        "switch": "切换",
+        "switchTitle": "切换 Agent",
+        "switchAria": "打开平台 Agent 列表",
+        "sheetTitle": "平台 Agent",
+        "desktopOnlyTitle": "建议在桌面使用",
+        "desktopOnlyDesc": "「{tab}」需要多栏编辑工作区。手机端仅提供引导，不提供编辑 UI。",
+        "backToFiles": "返回 Files",
+        "fullNameLabel": "完整名称",
+        "fullNameAria": "查看完整 Agent 名称"
+      },
+      "dialogs": {
+        "leaveUnsavedTitle": "有未保存的修改",
+        "leaveUnsavedBackMessage": "返回列表前请选择如何处理当前修改。",
+        "leaveUnsavedTabMessage": "切换 Tab 前请选择如何处理当前修改。",
+        "leaveUnsavedSwitchMessage": "「{name}」有未保存更改。切换 Agent 前请选择如何处理。",
+        "saveAndBack": "保存并返回",
+        "saveAndContinue": "保存并继续",
+        "saveAndSwitch": "保存并切换",
+        "discardAndSwitch": "丢弃并切换",
+        "discardChanges": "丢弃修改",
+        "discardTitle": "放弃未保存的修改?",
+        "discardMessage": "「{name}」 有未保存修改,切换 Agent 将丢弃这些修改。",
+        "discardConfirm": "放弃并切换",
+        "createTitle": "新建 Agent",
+        "createLabel": "Agent 名称",
+        "createPlaceholder": "字母 / 数字 / - / _",
+        "renameTitle": "重命名 Agent",
+        "renameLabel": "新名称",
+        "renameCascadeHint": "同时更新助手目录。",
+        "renameSuccess": "改名成功",
+        "deleteAgentTitle": "删除 Agent",
+        "deleteAgentMessage": "确定删除 \"{name}\"？该操作将销毁原始 Agent 实体且不可恢复。",
+        "deleteFolderTitle": "删除文件夹",
+        "deleteFolderMessage": "删除文件夹 \"{path}/\" 及其内全部文件?",
+        "deleteFileTitle": "删除文件",
+        "deleteFileMessage": "删除文件 \"{path}\"?",
+        "confirm": "确定",
+        "delete": "删除",
+        "cancel": "取消",
+        "nameRequired": "名称必填",
+        "nameInvalid": "仅允许 Unicode 字母/数字（含中文）及半角 _、-，最长 64",
+        "nameValid": "校验通过 · 可保存为身份键",
+        "nameExists": "该名称已存在",
+        "pathExists": "「{path}」 已存在",
+        "importNoText": "未读取到可用文本文件(可能都是二进制或超过 512KB)",
+        "jsonArray": "应为数组",
+        "jsonObject": "应为对象"
+      },
+      "exportImport": {
+        "export": "导出",
+        "import": "导入",
+        "exportSuccess": "已下载 {name}.zip",
+        "importSuccess": "Agent「{name}」导入成功",
+        "bundleExportSuccess": "已下载 {name}.zip",
+        "bundleImportSuccess": "平台 Agent 导入成功",
+        "bundleSecrets": {
+          "title": "导出全部 Agent 会包含密钥",
+          "body": "导出包内含环境变量/密钥。下载后文件将离开本环境，请仅发送给受信任的接收方。",
+          "confirm": "确认并下载"
+        },
+        "batchConflict": {
+          "title": "检测到同名 Agent",
+          "intro": "以下 Agent 与当前环境同名：",
+          "rename": "全部重命名",
+          "renameDesc": "冲突项将按 name_v2 规则创建为新 Agent，不覆盖已有工作区",
+          "overwrite": "全部覆盖",
+          "overwriteDesc": "清空同名 Agent 的工作区，并以导入包内配置覆盖",
+          "cancel": "取消整次导入",
+          "cancelDesc": "中止导入，不创建或修改任何 Agent"
+        },
+        "unsavedExport": {
+          "title": "无法导出",
+          "message": "当前 Agent「{name}」有未保存的修改。导出仅包含已落盘版本，请先保存或放弃修改后再导出。",
+          "discard": "放弃修改并导出",
+          "saveThenExport": "保存并导出"
+        },
+        "discardImport": {
+          "title": "放弃未保存的修改？",
+          "message": "当前 Agent「{name}」有未保存的修改。继续导入将丢弃这些更改，是否继续？",
+          "confirm": "放弃并继续"
+        },
+        "conflict": {
+          "title": "Agent 名称冲突",
+          "intro": "实例中已存在名为「{name}」的 Agent。请选择处理方式：",
+          "overwrite": "覆盖",
+          "overwriteDesc": "完全替换目标 Agent 的配置与工作目录",
+          "rename": "重命名导入",
+          "renameDesc": "以新名称创建 Agent，保留原有 Agent",
+          "cancel": "取消",
+          "cancelDesc": "中止导入，不创建或修改任何 Agent",
+          "newName": "新 Agent 名称",
+          "confirm": "确认导入",
+          "nameInvalid": "仅允许 Unicode 字母/数字（含中文）及半角 _、-，最长 64",
+          "nameExists": "名称已存在，请换一个"
+        },
+        "importError": {
+          "title": "导入失败",
+          "invalidZip": "ZIP 格式非法，请检查后重试。",
+          "missingAgentJson": "ZIP 缺少根目录 agent.json，请检查后重试。",
+          "invalidName": "Agent 名称不符合命名规则，请检查 agent.json 或 ZIP 文件名。",
+          "unrecognized": "无法识别该 ZIP，既不是平台 Agent 包也不是单 Agent 导出。",
+          "rolledBack": "导入失败，已整次回滚。",
+          "ok": "知道了"
+        }
+      },
+      "configPaths": {
+        "root": "(根目录)"
+      },
+      "wizard": {
+        "title": "新建 Agent",
+        "railCap": "配置步骤",
+        "prev": "上一步",
+        "next": "下一步",
+        "skip": "跳过",
+        "create": "创建并进入 Studio",
+        "creating": "正在创建",
+        "createdToast": "已创建「{name}」，进入 Studio",
+        "head": {
+          "basics": "设置名称、语言和用途",
+          "optional": "稍后也可在 Studio 继续编辑",
+          "review": "确认后一次性创建并进入 Studio"
+        },
+        "steps": {
+          "basics": "基础信息",
+          "acp": "工具与模型",
+          "apiKey": "模型",
+          "review": "确认创建"
+        },
+        "basics": {
+          "meta": "为 Agent 命名，可选填用途说明。",
+          "descLabel": "职责 / 用途简述",
+          "descPlaceholder": "例如：负责代码评审与风格检查…",
+          "descHint": "可留空。有值时写入自动生成的默认 alwaysApply 规则前言。"
+        },
+        "acp": {
+          "remapTitle": "确认更换 Backend？",
+          "remapBody": "已配置的 MCP / Skills / Commands / Rules 可能依赖当前路径。更换 Backend 将按新的 configRoot 重映射；取消则保持原 Backend。"
+        },
+        "review": {
+          "meta": "确认摘要后一次性创建。取消或关闭不会落库。MCP / Rules 等能力可在创建后于 Studio 配置。",
+          "name": "名称",
+          "authReminder": "鉴权提醒",
+          "authReminderDetail": "运行前需配置鉴权，可在 Studio Env 补全。此提醒不阻止创建。",
+          "modelSource_configuration": "模型配置",
+          "icon": "已选图标",
+          "iconNone": "不选图标，使用首字母"
+        }
+      },
+      "identityIcon": {
+        "search": "搜索图标",
+        "clear": "清除",
+        "empty": "没有匹配的图标",
+        "choose": "选择图标",
+        "change": "更换或清除图标",
+        "colors": {
+          "black": "黑",
+          "red": "红",
+          "orange": "橙",
+          "yellow": "黄",
+          "green": "绿",
+          "blue": "蓝",
+          "purple": "紫",
+          "pink": "粉"
+        }
+      },
+      "capabilities": {
+        "undeclaredTitle": "未授权工具",
+        "undeclaredDesc": "留空时不会授予任何平台工具。",
+        "declare": "选择工具",
+        "invalid": "能力配置有误:{reason}",
+        "toolsTitle": "工具权限",
+        "toolsDesc": "开启后，助手可直接使用工具，无需逐次确认。创建工作区和交接任务需分别授权。",
+        "all": "全部",
+        "enabled": "已开启",
+        "empty": "还没有开启任何工具",
+        "groups": {
+          "collaboration": "协作与预览",
+          "conversation": "对话与上下文",
+          "artifacts": "会话产物",
+          "files": "文件传输"
+        }
+      },
+      "cliModel": {
+        "label": "模型",
+        "auto": "自动",
+        "autoSub": "由 {cli} 决定用哪个模型",
+        "autoRow": "自动（CLI 默认）",
+        "autoDetail": "不指定模型，由 {cli} 按自己的默认策略选择。不确定时先用这个，之后随时可以改。",
+        "recommended": "推荐",
+        "allVendors": "全部",
+        "searchPlaceholder": "搜索模型名称、ID 或厂商",
+        "contextShort": "{n} 上下文",
+        "commandAutoNote": "不指定模型，使用编码工具默认",
+        "resetAuto": "恢复自动",
+        "unlistedName": "自定义模型",
+        "unlisted": "不在内置清单中，会原样传给 CLI",
+        "useTyped": "使用自定义 ID「{id}」",
+        "enterHint": "也可以直接按 Enter",
+        "noMatch": "没有找到「{q}」",
+        "typedDetail": "这个 ID 不在内置清单里。Grasp 会原样把它交给 {cli}；如果 {cli} 不认识，运行时会报错。",
+        "catalogFailed": "内置清单暂时不可用，可以直接输入模型 ID。",
+        "noCatalog": "这个 CLI 没有内置清单，可以直接输入模型 ID。",
+        "contextLabel": "上下文",
+        "capsLabel": "能力",
+        "suitsLabel": "适合",
+        "flagLabel": "启动参数",
+        "copy": "复制",
+        "copied": "已复制",
+        "tags": {
+          "vision": "识图",
+          "reasoning": "深度推理",
+          "fast": "快速"
+        },
+        "strengths": {
+          "refactor": "复杂重构与多步任务",
+          "screenshots": "看截图改界面",
+          "quick": "小改动快速迭代",
+          "largeRepo": "一次读入大型代码库",
+          "general": "日常编码"
+        },
+        "kbd": {
+          "move": "选择",
+          "vendor": "切换厂商",
+          "pick": "确认",
+          "close": "关闭"
+        },
+        "managedBy": "由元信息里的模型管理",
+        "pickOne": "选择一个模型",
+        "specifySub": "只对这个 Agent 生效"
+      }
+    }
+  },
+  "nav": {
+    "agents": "智能体",
+    "sharedAgent": "默认配置",
+    "credentials": "凭据"
+  },
+  "route": {
+    "agents": "智能体",
+    "credentials": "凭据"
+  },
+  "agentCapabilities": {
+    "errors": {
+      "tool": "工具「{value}」不可授权"
+    }
   }
 }

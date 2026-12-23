@@ -165,8 +165,8 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.Http.Router == nil {
 			return fmt.Errorf("http.Outputs.Router is nil")
 		}
-		if result.Http.SetFrameAncestors == nil {
-			return fmt.Errorf("http.Outputs.SetFrameAncestors is nil")
+		if result.Http.InstallWeb == nil {
+			return fmt.Errorf("http.Outputs.InstallWeb is nil")
 		}
 		result.PageHarness, err = registry.Register(host, "page-harness", pluginPageHarness.Inputs{
 			Install: result.Http.InstallPageHarness,
@@ -175,8 +175,8 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return err
 		}
 		result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
-			FrameAncestors:    boot.FrameAncestors,
-			SetFrameAncestors: result.Http.SetFrameAncestors,
+			FrameAncestors: boot.FrameAncestors,
+			InstallWeb:     result.Http.InstallWeb,
 		}, pluginWeb.Register)
 		if err != nil {
 			return err

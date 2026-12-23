@@ -17,6 +17,10 @@
 
 [New](service.go) 通过 Identity 的 `TenantID()` 确定通道。注册函数将通知接口以 `queue.wakeups` 的名称提供给 [Conversation](../conversation/plugin.go)。生成器检查 `Signals` 能否赋给消费方的 [Wakeups 接口](../conversation/queue/wake.go)，再把该字段传入队列。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
 
+## 通知接口的使用范围
+
+此插件仅提供进程间的唤醒通知，没有 Vue 页面、浏览器词典或公开 HTTP 路径。浏览器读取的是 [Conversation 的消息与回执](../conversation/openapi/paths/conversation.yaml)。排查跨节点延迟时，先确认队列中的记录和订阅游标，再检查 `queue.wakeups` 的装配与连接状态。
+
 ## 验证
 
 在仓库根目录验证未配置地址时的停用行为和无效配置报错。此测试无需运行 Redis 实例。

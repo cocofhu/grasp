@@ -20,6 +20,9 @@ const conversationEmbedProtocol = "grasp-conversation-embed"
 
 // CreateConversationEmbedTicket grants drawer access only to the owned conversation.
 func (h *Handlers) CreateConversationEmbedTicket(c *gin.Context) {
+	if !h.requireWeb(c) {
+		return
+	}
 	user, ok := h.conversationReady(c)
 	if !ok {
 		return
@@ -62,12 +65,18 @@ func (h *Handlers) authorizeConversationEmbed(c *gin.Context, token string) (*sh
 
 // AuthorizeConversationEmbed is used only by the drawer's allowlisted Conversation routes.
 func (h *Handlers) AuthorizeConversationEmbed(c *gin.Context) {
+	if !h.requireWeb(c) {
+		return
+	}
 	if claims, _ := h.authorizeConversationEmbed(c, bearer(c.GetHeader("Authorization"))); claims != nil {
 		c.Next()
 	}
 }
 
 func (h *Handlers) ConversationEmbedChat(c *gin.Context) {
+	if !h.requireWeb(c) {
+		return
+	}
 	// WebSocket in a browser cannot set Authorization. Pass the token in a
 	// request subprotocol and only echo the fixed protocol name.
 	protocols := websocket.Subprotocols(c.Request)

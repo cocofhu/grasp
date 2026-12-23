@@ -1,17 +1,14 @@
+import { featurePlugins } from '@/plugins/registry.generated'
 
 export type SidebarNavItem = { to: string; icon: string; labelKey: string }
 type SidebarNavGroup = { titleKey?: string; items: SidebarNavItem[] }
 
 export const sidebarNavGroups: SidebarNavGroup[] = [
   {
-    items: [
-      { to: '/dashboard', icon: 'home-start', labelKey: 'projects.goHome' },
-      { to: '/stats', icon: 'chart', labelKey: 'nav.stats' },
-      { to: '/settings', icon: 'settings', labelKey: 'nav.settings' },
-    ],
+    items: featurePlugins.menus.filter(item => item.target === 'sidebar'),
   },
 ]
 
 export function isHomeSectionPath(path: string): boolean {
-  return path === '/dashboard'
+  return path === featurePlugins.home
 }

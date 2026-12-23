@@ -3,14 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
-import ProjectSwitch from '@/components/projects/ProjectSwitch.vue'
+import ProjectSwitch from '@plugins/projects/web/contracts/ProjectSwitch.vue'
 import StatusMetrics from './StatusMetrics.vue'
-import { theme, toggleTheme } from '@/lib/shared/theme'
-import { isDraining } from '@/lib/composables/useShutdownState'
-import { requestNotificationsPageReset } from '@/lib/composables/useNotificationsPageEntry'
+import { theme, toggleTheme } from '@/plugins/api/shared/theme'
+import { isDraining } from '@/plugins/api/composables/useShutdownState'
+import { requestNotificationsPageReset } from '@plugins/conversation/web/contracts/useNotificationsPageEntry'
 
-import { relTime } from '@/lib/shared/format'
-import { useSessionNotifications } from '@/lib/conversation/useSessionNotifications'
+import { relTime } from '@/plugins/api/shared/format'
+import { useSessionNotifications } from '@plugins/conversation/web/contracts/useSessionNotifications'
 
 /** Avoid stopPolling when a sibling chrome instance (sidebar + drawer) remains mounted. */
 let chromePollMounts = 0

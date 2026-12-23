@@ -16,10 +16,19 @@
 
 工具授权目录由构建清单生成，入口在 [api/grants](api/grants/)。新增工具时修改提供工具的插件及其清单。首次模型选择与初始化见 [引导模块](onboarding/MODULE.md)。
 
+## 工作室与凭据页面
+
+[浏览器入口](web/plugin.ts) 在设置菜单登记 `/agents` 和 `/settings/credentials`，分别按需加载 [Agent Studio](web/views/AgentStudioView.vue) 和[凭据页](web/views/CredentialsView.vue)。引导向导、模型绑定和仓库凭据选择器通过 [web/contracts](web/contracts/) 供其他插件使用。修改请求参数时从[客户端](web/api/)入手，跨插件调用使用[公开入口](web/contracts/client.ts)。
+
+[OpenAPI](openapi/paths/) 按 Agent 目录、凭据、模型连接和首次引导分组。[浏览器词典](locales/) 包含工作室、引导和导航文案。服务端提示使用[消息键](messages/keys.go)，对外错误的编号与分类在 [errors.yaml](errors.yaml) 中声明。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录验证修改共享工作区配置时，单个 Agent 的模型绑定保持不变。
 
 ```bash
 go test ./plugins/agent/catalog -run '^TestAgentBindingIsIndependentOfSharedWorkspace$' -count=1
+(cd web && npm test -- ../plugins/agent/web/views)
 ```

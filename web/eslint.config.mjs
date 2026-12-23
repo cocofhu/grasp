@@ -37,7 +37,7 @@ export default defineConfigWithVueTs(
     },
   },
   {
-    files: ['src/components/chat/ConversationWorkspace.vue'],
+    files: ['plugins/conversation/web/components/chat/ConversationWorkspace.vue'],
     rules: requireRegistry(
       [
         'WorkspaceChangesEntry',
@@ -51,7 +51,7 @@ export default defineConfigWithVueTs(
     ),
   },
   {
-    files: ['src/components/conversation/ArtifactPreview.vue'],
+    files: ['plugins/artifact/web/components/conversation/ArtifactPreview.vue'],
     rules: requireRegistry(
       [
         'ArtifactEmptyPreview',
@@ -67,7 +67,7 @@ export default defineConfigWithVueTs(
   // Dead-symbol anti-churn: warn only under src/lib (not views). Keep as warn —
   // do not promote to error or enable for views/knip.
   {
-    files: ['src/lib/**/*.{ts,vue}'],
+    files: ['src/lib/**/*.{ts,vue}', 'plugins/*/web/lib/**/*.{ts,vue}', 'plugins/*/web/contracts/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'warn',

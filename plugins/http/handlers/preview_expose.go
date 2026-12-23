@@ -131,7 +131,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 			if h.PageHarness == nil {
 				return nil
 			}
-			return previewrouting.InjectPicker(resp, publicOrigin, h.PublicAdvertise, reg.SessionID)
+			return previewrouting.InjectPicker(resp, publicOrigin, h.PublicAdvertise, reg.SessionID, h.WebEnabled)
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			w.WriteHeader(http.StatusBadGateway)

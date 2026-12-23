@@ -1,11 +1,11 @@
 import '../src/styles/global.css'
 import { computed, createApp, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import { renderChatMarkdownBlocks, renderMarkdown, type MarkdownBlockCache } from '../src/lib/shared/markdown'
-import AgentTimeline from '../src/components/conversation/AgentTimeline.vue'
-import StreamMarkdown from '../src/components/conversation/StreamMarkdown.vue'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import { renderChatMarkdownBlocks, renderMarkdown, type MarkdownBlockCache } from '../src/plugins/api/shared/markdown'
+import AgentTimeline from '../../plugins/conversation/web/components/conversation/AgentTimeline.vue'
+import StreamMarkdown from '../../plugins/conversation/web/components/conversation/StreamMarkdown.vue'
 
 const FLOW = `flowchart LR
   subgraph Browser[浏览器]

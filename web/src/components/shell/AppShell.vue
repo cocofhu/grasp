@@ -4,16 +4,16 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSidebar from './AppSidebar.vue'
 import AppSidebarNav from './AppSidebarNav.vue'
-import BrandLogo from './BrandLogo.vue'
+import BrandLogo from '../ui/BrandLogo.vue'
 import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
-import SessionAvatarEditor from '@/components/conversation/SessionAvatarEditor.vue'
-import { useConversations } from '@/lib/conversation/useConversations'
-import ProjectIconEditor from '@/components/projects/ProjectIconEditor.vue'
-import ProjectManager from '@/components/projects/ProjectManager.vue'
-import { useHandoffNotifications } from '@/lib/conversation/useHandoffNotifications'
-import { useProjects } from '@/lib/conversation/useProjects'
+import SessionAvatarEditor from '@plugins/conversation/web/contracts/SessionAvatarEditor.vue'
+import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
+import ProjectIconEditor from '@plugins/projects/web/contracts/ProjectIconEditor.vue'
+import ProjectManager from '@plugins/projects/web/contracts/ProjectManager.vue'
+import { useHandoffNotifications } from '@plugins/conversation/web/contracts/useHandoffNotifications'
+import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 import {
   drainToast,
   formatGrace,
@@ -22,15 +22,15 @@ import {
   shutdownState,
   startShutdownPolling,
   stopShutdownPolling,
-} from '@/lib/composables/useShutdownState'
-import { useAuth } from '@/lib/composables/useAuth'
+} from '@/plugins/api/composables/useShutdownState'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useRefreshChrome } from '@/lib/shared/refreshChrome'
 import { useRoutePending } from '@/lib/shared/routePending'
 import ServiceCommitBadge from './ServiceCommitBadge.vue'
 import { sidebarHidden } from '@/lib/shared/sidebarHidden'
-import { provideMobileNavOpener } from '@/lib/shared/mobileNav'
-import { loadBrandSettings } from '@/lib/composables/useBrandSettings'
-import { provideSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
+import { provideMobileNavOpener } from '@/plugins/api/shared/mobileNav'
+import { loadBrandSettings } from '@plugins/identity/web/contracts/useBrandSettings'
+import { provideSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 
 const { settingsChrome, chatFilter } = provideSidebarNavigation()
 useHandoffNotifications()

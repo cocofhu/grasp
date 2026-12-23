@@ -140,6 +140,18 @@ func flatten(entries map[string]any, prefix string, out map[string]string) error
 			if err := flatten(v, key+".", out); err != nil {
 				return err
 			}
+		case []any:
+			// Keep a list addressable by the same zero-based indices as in the browser.
+			items := make(map[string]any, len(v))
+			for i, item := range v {
+				if _, ok := item.(string); !ok {
+					return fmt.Errorf("expected a message at %s.%d", key, i)
+				}
+				items[fmt.Sprint(i)] = item
+			}
+			if err := flatten(items, key+".", out); err != nil {
+				return err
+			}
 		case string:
 			if _, ok := out[key]; ok {
 				return fmt.Errorf("duplicate message key %s", key)

@@ -1,12 +1,12 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
 import ChatImageThumb from '../src/components/ui/ChatImageThumb.vue'
 import ChatImagePreviewModal from '../src/components/ui/ChatImagePreviewModal.vue'
-import { useChatImagePreview } from '../src/lib/composables/useChatImagePreview'
-import { resetBlobMissingCacheForTests } from '../src/lib/shared/blobMissingCache'
+import { useChatImagePreview } from '../src/plugins/api/composables/useChatImagePreview'
+import { resetBlobMissingCacheForTests } from '../src/plugins/api/shared/blobMissingCache'
 
 initLocale()
 setTheme('dark')

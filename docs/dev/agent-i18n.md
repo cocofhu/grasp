@@ -72,7 +72,7 @@ return apperr.New(http.StatusNotFound, knowledgecodes.DocumentNotFound,
 ### 翻译放在哪里
 
 - 示例插件在 `locales/zh-CN.json` 写入 `{"errors":{"DocumentNotFound":"文档 {id} 不存在"}}`，在 `locales/en.json` 写入相同键的英文翻译。显式声明旧 `code` 时使用这个旧码作为键。`kernel/errors/locales/` 只放通用文案。
-- [Web 构建工具](../../web/vite-plugins/pluginLocales.ts) 从选中插件读取文案。缺少已声明错误的翻译会让构建失败。[客户端](../../web/src/lib/api/apiErrors.ts) 优先翻译具体错误，遇到未知错误时按 `kind` 查找 `Kernel.<Kind>`，最后使用英文诊断或界面默认提示。
+- [Web 构建工具](../../web/vite-plugins/pluginLocales.ts) 从选中插件的 `locales/` 合并 `pages`、`nav`、`route`、`projects` 和 `agentCapabilities`。两个插件可以提供同一页的不同键。重复键、空翻译和占位符差异会被检查拦下。缺少已声明错误的翻译会让构建失败。[客户端](../../web/src/plugins/api/transport/apiErrors.ts) 优先翻译具体错误，遇到未知错误时按 `kind` 查找 `Kernel.<Kind>`，最后使用英文诊断或界面默认提示。
 - 服务端需要渲染日志、消息或存储记录时，使用插件自己的 `messages/` 词典。`i18n.MustLoad` 读取嵌入资源，不需要向宿主注册词典。可以用 `catalog.Text(i18n.EN, "group.key", args)`，常用模板则在 `keys.go` 绑定 `catalog.Key`。`i18n.NewError` 保存模板和参数，`i18n.Message` 按读者语言渲染。
 - 同时提供 Web 和服务端文案时，在 `messages/locales/<语言>/errors.json` 维护相应的服务端模板。新错误用 `catalog.Key("errors.DocumentNotFound").WithCode(string(knowledgecodes.DocumentNotFound))` 绑定生成的完整错误码，然后调用 `apperr.APIError`。Web 的 `{detail}` 对应服务端的 `{{.Detail}}`。`internal/i18nguard` 核对两端文案、参数和归属。
 - HTTP 错误和 WebSocket 拒绝帧的 `message` 使用英文诊断。`params` 中的可本地化原因按请求语言渲染。用 `apperr.Param(err)` 传入原因，独立的带码错误会保留错误码和嵌套参数。如果 `%w` 包装增加上下文，响应保留外层文字，并按请求语言渲染其中的原因。

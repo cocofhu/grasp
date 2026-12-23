@@ -8,7 +8,7 @@ import (
 )
 
 func TestPageHarnessOwnership(t *testing.T) {
-	harness := mount.PageHarness{Head: "<script></script>", Script: []byte("app()")}
+	harness := mount.PageHarness{Head: func(bool) string { return "<script></script>" }, Script: []byte("app()")}
 	for range 2 {
 		http, err := registry.Register(registry.NewHost(), "http", Inputs{}, Register)
 		if err != nil {
@@ -22,6 +22,22 @@ func TestPageHarnessOwnership(t *testing.T) {
 		}
 		if err := http.InstallPageHarness(harness); err == nil {
 			t.Fatal("registered twice")
+		}
+	}
+}
+
+func TestWebDeliveryWithoutFrameAncestors(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		server, err := registry.Register(registry.NewHost(), "http", Inputs{}, Register)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if enabled {
+			server.InstallWeb(nil)
+		}
+		server.Router()
+		if server.Handlers.WebEnabled != enabled {
+			t.Fatalf("Web delivery = %t, want %t", server.Handlers.WebEnabled, enabled)
 		}
 	}
 }

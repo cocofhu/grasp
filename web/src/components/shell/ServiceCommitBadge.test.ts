@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { serviceCommit } from '@/lib/composables/useServiceCommit'
+import { serviceCommit } from '@/plugins/api/composables/useServiceCommit'
 import ServiceCommitBadge from './ServiceCommitBadge.vue'
 
 const route = { name: 'dashboard' as string }

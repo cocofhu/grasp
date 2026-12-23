@@ -1,14 +1,14 @@
 import '../src/styles/global.css'
 import { createApp, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import VendorMark from '../src/components/agent/VendorMark.vue'
-import CredentialProviderLogo from '../src/components/installation/CredentialProviderLogo.vue'
-import AgentTimeline from '../src/components/conversation/AgentTimeline.vue'
-import ChatUserMessage from '../src/components/conversation/ChatUserMessage.vue'
-import ConversationModelSelect from '../src/components/conversation/ConversationModelSelect.vue'
-import type { ChatMessageMetadata } from '../src/lib/shared/types'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import VendorMark from '../../plugins/agent/web/contracts/VendorMark.vue'
+import CredentialProviderLogo from '../../plugins/agent/web/components/installation/CredentialProviderLogo.vue'
+import AgentTimeline from '../../plugins/conversation/web/components/conversation/AgentTimeline.vue'
+import ChatUserMessage from '../../plugins/conversation/web/components/conversation/ChatUserMessage.vue'
+import ConversationModelSelect from '../../plugins/conversation/web/components/conversation/ConversationModelSelect.vue'
+import type { ChatMessageMetadata } from '../src/plugins/api/shared/types'
 
 const marks = [
   ['anthropic', 'claude'], ['openai', 'openai'], ['google', 'google'], ['xai', 'xai'],

@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 
 describe('toolbar-control shared sizing (g2.1 g2.2 g4.1 g4.2 g4.4)', () => {
   const css = readFileSync(resolve(__dirname, 'global.css'), 'utf8')
-  const artifacts = readFileSync(resolve(__dirname, '../views/ArtifactsView.vue'), 'utf8')
 
   it('defines a single size+radius rule without theme colors', () => {
     expect(css).toMatch(/\.toolbar-control\s*\{[^}]*@apply[^}]*min-h-\[44px\]/)
@@ -21,9 +20,5 @@ describe('toolbar-control shared sizing (g2.1 g2.2 g4.1 g4.2 g4.4)', () => {
     expect(block).toMatch(/py-0\b/)
     expect(block).toMatch(/leading-none/)
     expect(block).toMatch(/shrink-0/)
-  })
-
-  it('ArtifactsView navigates session and session resources with ResourceList', () => {
-    expect(artifacts).toContain('<ResourceList')
   })
 })

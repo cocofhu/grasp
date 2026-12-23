@@ -12,5 +12,17 @@
     "skill_not_found": "This Agent has no skill named \"{skill}\".",
     "skill_required": "Enter /skill followed by a skill name and an optional task.",
     "title_required": "Enter a title."
+  },
+  "agentCapabilities": {
+    "tools": {
+      "set_preview": {
+        "label": "App preview",
+        "desc": "Run an app in the sandbox and inspect page elements."
+      },
+      "agent_handoff": {
+        "label": "Hand off a task",
+        "desc": "Start another agent in a new chat. Stop it at any time."
+      }
+    }
   }
 }

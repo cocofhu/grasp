@@ -1,22 +1,31 @@
 {
-  "principle": "Each directory defines one application domain. The API aggregate and clients live in api. Agent setup, chat and session state live in agent, chat and conversation. Shared presentation and data helpers live in shared. Sandbox controls live in sandbox.",
+  "principle": "Host SDK and shared utilities live in web/src. Each plugin owns its clients, private helpers, composables and public contracts.",
   "domains": {
-    "agent": [
+    "plugins/agent/web/api": [
+      "agentsClient.ts",
+      "installationClient.ts"
+    ],
+    "plugins/agent/web/contracts": [
       "agentAvatar.ts",
       "agentCapabilities.ts",
+      "cliCatalog.ts",
+      "cliCatalogKey.ts",
+      "cliModelView.ts",
+      "client.ts",
+      "firstInstall.ts",
+      "fixedEffort.ts",
+      "identityIcons.ts",
+      "modelBindings.ts",
+      "modelRouting.ts",
+      "onboardingWizard.ts"
+    ],
+    "plugins/agent/web/lib/agent": [
       "agentCreateWizard.ts",
       "agentIO.ts",
       "agentStudioDraft.ts",
       "backendAuthGuide.ts",
-      "cliCatalog.ts",
-      "cliCatalogKey.ts",
-      "cliModelView.ts",
-      "fixedEffort.ts",
-      "identityIcons.ts",
       "mcpPresets.ts",
-      "modelBindings.ts",
       "modelCapabilities.ts",
-      "modelRouting.ts",
       "secretEnvKeys.ts",
       "useAgentCreateWizard.ts",
       "useAgentFilesPanel.ts",
@@ -24,187 +33,279 @@
       "useAgentStudio.ts",
       "workspaceHistoryDiff.ts"
     ],
-    "api": [
-      "api.ts",
-      "apiErrors.ts",
-      "apiTypes.ts",
-      "httpCore.ts",
-      "modelCatalogEvents.ts"
-    ],
-    "artifacts": [
-      "artifactTree.ts"
-    ],
-    "chat": [
-      "artifactUnread.ts",
-      "chatCommands.ts",
-      "chatScroll.ts",
-      "clientMessageId.ts",
-      "composerKeys.ts",
-      "conversationArtifacts.ts",
-      "conversationDrawer.ts",
-      "conversationPanelRegistry.ts",
-      "conversationToolbarRegistry.ts",
-      "messagePreview.ts",
-      "sessionQueue.ts",
-      "useChatComposerDraft.ts"
-    ],
-    "composables": [
-      "useAuth.ts",
-      "useBrandSettings.ts",
-      "useBreakpoint.ts",
-      "useChatImagePreview.ts",
-      "useDelayedBusy.ts",
-      "useDesktopAudio.ts",
-      "useDesktopControl.ts",
-      "useDesktopImage.ts",
-      "useFixedOverlayAbove.ts",
-      "useIconMotion.ts",
-      "useImageAttachments.ts",
-      "useInstallationContext.ts",
-      "useNotificationsPageEntry.ts",
-      "usePlatformStatusMetrics.ts",
-      "useServiceCommit.ts",
-      "useShutdownState.ts",
-      "useSidebarNavigation.ts",
-      "useTestScreenshotLoad.ts",
-      "useToast.ts"
-    ],
-    "conversation": [
-      "acpFailure.ts",
-      "acpReply.ts",
-      "acpTools.ts",
-      "acpTurn.ts",
-      "acpUnpack.ts",
-      "artifactGroups.ts",
-      "artifactPreviewRegistry.ts",
-      "bootRecord.ts",
-      "configuredModels.ts",
-      "conversationBoot.ts",
-      "conversationEmbedClient.ts",
-      "conversationErrors.ts",
-      "conversationMessageSync.ts",
-      "conversationPrefs.ts",
-      "exportStructuredArtifact.ts",
-      "reactArtifactPreview.ts",
-      "referenceDisplay.ts",
-      "referenceDrag.ts",
-      "referenceSources.ts",
-      "referenceTokens.ts",
-      "repositoryForm.ts",
-      "sessionAvatar.ts",
-      "sessionDrafts.ts",
-      "sessionRepos.ts",
-      "stageLinks.ts",
-      "streamTextReveal.ts",
-      "thoughtParagraphs.ts",
-      "tokenUsage.ts",
-      "toolLabels.ts",
-      "useArtifactPreview.ts",
-      "useArtifactVersions.ts",
-      "useAvatarPreview.ts",
-      "useConversationChat.ts",
-      "useConversationLauncher.ts",
-      "useConversations.ts",
-      "useDraftDelivery.ts",
-      "useHandoffNotifications.ts",
-      "useProjects.ts",
-      "useReferenceComposer.ts",
-      "useReferenceSearch.ts",
-      "useSessionModelCatalog.ts",
-      "useSessionNotifications.ts",
-      "workspaceChoice.ts",
-      "wsReconnect.ts"
-    ],
-    "icons": [
-      "catalog.ts",
-      "runtime.ts"
-    ],
-    "inbox": [
-      "clarifyAnswers.ts",
-      "clarifyDemoWindow.ts",
-      "composerAutoGrow.ts",
-      "embedChat.ts",
-      "embedDemoPreview.ts",
-      "embedImagePreview.ts",
-      "reviewAnnotate.ts",
-      "reviewQuote.ts",
-      "sidebarPins.ts",
-      "useReviewTextSelection.ts"
-    ],
-    "installation": [
+    "plugins/agent/web/lib/installation": [
       "credentialKinds.ts",
       "deviceLogin.ts",
       "gitCredentials.ts",
       "useCodexDeviceLogin.ts",
       "useGitHubDeviceLogin.ts"
     ],
-    "onboarding": [
-      "firstInstall.ts",
-      "onboardingWizard.ts"
+    "plugins/agent/web/lib/shared": [
+      "codingToolLogos.ts"
     ],
-    "sandbox": [
+    "plugins/artifact/web/lib/api": [
+      "api.ts",
+      "embed.ts"
+    ],
+    "plugins/artifact/web/lib/api/clients": [
+      "artifactsClient.ts"
+    ],
+    "plugins/artifact/web/lib/artifacts": [
+      "artifactTree.ts"
+    ],
+    "plugins/artifact/web/lib/chat": [
+      "artifactUnread.ts"
+    ],
+    "plugins/artifact/web/lib/composables": [
+      "useTestScreenshotLoad.ts"
+    ],
+    "plugins/artifact/web/lib/conversation": [
+      "artifactGroups.ts",
+      "artifactPreviewRegistry.ts",
+      "exportStructuredArtifact.ts",
+      "reactArtifactPreview.ts",
+      "useArtifactPreview.ts",
+      "useArtifactVersions.ts"
+    ],
+    "plugins/conversation/web/api": [
+      "conversationClient.ts",
+      "notificationsClient.ts",
+      "previewClient.ts",
+      "referenceInput.ts",
+      "statsClient.ts"
+    ],
+    "plugins/conversation/web/contracts": [
+      "artifact-host.ts",
+      "chatCommands.ts",
+      "client.ts",
+      "clientMessageId.ts",
+      "conversationArtifacts.ts",
+      "conversationErrors.ts",
+      "conversationPrefs.ts",
+      "conversationToolbarRegistry.ts",
+      "embedChat.ts",
+      "previewFps.ts",
+      "previewPickUrl.ts",
+      "referenceDisplay.ts",
+      "referenceDrag.ts",
+      "referenceSources.ts",
+      "referenceTokens.ts",
+      "sessionDrafts.ts",
+      "sessionRepos.ts",
+      "sidebarPins.ts",
+      "tokenAnalyticsShared.ts",
+      "tokenUsage.ts",
+      "useConversations.ts",
+      "useHandoffNotifications.ts",
+      "useNotificationsPageEntry.ts",
+      "usePlatformStatusMetrics.ts",
+      "useReferenceComposer.ts",
+      "useReferenceSearch.ts",
+      "useSessionNotifications.ts"
+    ],
+    "plugins/conversation/web/lib/chat": [
+      "chatScroll.ts",
+      "composerKeys.ts",
+      "conversationDrawer.ts",
+      "conversationPanelRegistry.ts",
+      "messagePreview.ts",
+      "sessionQueue.ts",
+      "useChatComposerDraft.ts"
+    ],
+    "plugins/conversation/web/lib/conversation": [
+      "acpFailure.ts",
+      "acpReply.ts",
+      "acpTools.ts",
+      "acpTurn.ts",
+      "acpUnpack.ts",
+      "bootRecord.ts",
+      "configuredModels.ts",
+      "conversationBoot.ts",
+      "conversationEmbedClient.ts",
+      "conversationMessageSync.ts",
+      "sessionAvatar.ts",
+      "stageLinks.ts",
+      "streamTextReveal.ts",
+      "thoughtParagraphs.ts",
+      "toolLabels.ts",
+      "useAvatarPreview.ts",
+      "useConversationChat.ts",
+      "useConversationLauncher.ts",
+      "useDraftDelivery.ts",
+      "useSessionModelCatalog.ts",
+      "wsReconnect.ts"
+    ],
+    "plugins/conversation/web/lib/inbox": [
+      "clarifyAnswers.ts",
+      "clarifyDemoWindow.ts",
+      "embedDemoPreview.ts",
+      "embedImagePreview.ts",
+      "reviewAnnotate.ts",
+      "reviewQuote.ts",
+      "useReviewTextSelection.ts"
+    ],
+    "plugins/identity/web/api": [
+      "auth.ts",
+      "settingsClient.ts",
+      "sshClient.ts"
+    ],
+    "plugins/identity/web/contracts": [
+      "client.ts",
+      "useBrandSettings.ts",
+      "useInstallationContext.ts"
+    ],
+    "plugins/identity/web/lib/shared": [
+      "auditPayload.ts"
+    ],
+    "plugins/projects/web/api": [
+      "projectsClient.ts"
+    ],
+    "plugins/projects/web/contracts": [
+      "client.ts",
+      "useProjects.ts",
+      "workspaceChoice.ts"
+    ],
+    "plugins/projects/web/lib/projects": [
+      "repositoryForm.ts"
+    ],
+    "plugins/sandbox/web/api": [
+      "sandboxesClient.ts"
+    ],
+    "plugins/sandbox/web/composables": [
+      "useDesktopAudio.ts",
+      "useDesktopControl.ts"
+    ],
+    "plugins/sandbox/web/contracts": [
+      "client.ts",
       "sandboxDisplayState.ts",
+      "sandboxInfoToolbar.ts",
+      "useDesktopImage.ts",
+      "useSSHGateway.ts"
+    ],
+    "plugins/sandbox/web/lib/sandbox": [
       "sshConnect.ts",
-      "useSSHGateway.ts",
       "useSandboxLog.ts"
     ],
-    "shared": [
+    "plugins/sandbox/web/lib/shared": [
+      "desktopAudio.ts",
+      "previewVncChannel.ts",
+      "vncReconnect.ts"
+    ],
+    "web/src/lib/icons": [
+      "catalog.ts",
+      "runtime.ts"
+    ],
+    "web/src/lib/shared": [
+      "authGuard.ts",
+      "demoScrollbar.ts",
+      "hoverInkGeometry.ts",
+      "idleScrollbar.ts",
+      "loadingAnnouncer.ts",
+      "refreshChrome.ts",
+      "routePending.ts",
+      "serviceCommit.ts",
+      "sidebarHidden.ts"
+    ],
+    "web/src/plugins/api": [
+      "artifact.ts",
+      "conversation.ts",
+      "features.ts",
+      "http.ts",
+      "icons.ts",
+      "index.ts",
+      "page-harness.ts",
+      "product.ts",
+      "reference-ui.ts",
+      "reference.ts",
+      "registry.ts",
+      "schemas.ts",
+      "web.ts"
+    ],
+    "web/src/plugins/api/composables": [
+      "useAuth.ts",
+      "useBreakpoint.ts",
+      "useChatImagePreview.ts",
+      "useDelayedBusy.ts",
+      "useFixedOverlayAbove.ts",
+      "useIconMotion.ts",
+      "useImageAttachments.ts",
+      "useServiceCommit.ts",
+      "useShutdownState.ts",
+      "useSidebarNavigation.ts",
+      "useToast.ts"
+    ],
+    "web/src/plugins/api/shared": [
       "artifactBadge.ts",
       "attachments.ts",
-      "auditPayload.ts",
-      "authGuard.ts",
       "blobMissingCache.ts",
-      "codingToolLogos.ts",
       "codingTools.ts",
+      "composerAutoGrow.ts",
       "copyToClipboard.ts",
-      "demoScrollbar.ts",
-      "desktopAudio.ts",
+      "downloadZip.ts",
       "format.ts",
       "frontmatter.ts",
       "highlightJson.ts",
       "hoverInkDirective.ts",
-      "hoverInkGeometry.ts",
       "htmlPreviewSandbox.ts",
       "i18n.ts",
-      "idleScrollbar.ts",
       "imageSource.ts",
       "listRequestSeq.ts",
       "loadLocaleMessages.ts",
-      "loadingAnnouncer.ts",
       "loadingRequest.ts",
       "loadingTypes.ts",
       "locale.ts",
       "markdown.ts",
       "markdownMermaid.ts",
+      "mermaidRenderQueue.ts",
+      "mermaidTheme.ts",
       "mobileNav.ts",
       "palette.ts",
-      "previewFps.ts",
-      "previewPickUrl.ts",
-      "previewVncChannel.ts",
-      "refreshChrome.ts",
       "regionPolicy.ts",
-      "routePending.ts",
-      "serviceCommit.ts",
-      "sidebarHidden.ts",
       "streamMarkdownPreview.ts",
       "textareaCaret.ts",
       "theme.ts",
-      "types.ts",
-      "vncReconnect.ts"
+      "types.ts"
+    ],
+    "web/src/plugins/api/transport": [
+      "apiErrors.ts",
+      "apiTypes.ts",
+      "httpCore.ts",
+      "modelCatalogEvents.ts"
     ]
   },
   "totals": {
-    "agent": 21,
-    "api": 5,
-    "artifacts": 1,
-    "chat": 12,
-    "composables": 19,
-    "conversation": 44,
-    "icons": 2,
-    "inbox": 10,
-    "installation": 5,
-    "onboarding": 2,
-    "sandbox": 4,
-    "shared": 42
+    "plugins/agent/web/api": 2,
+    "plugins/agent/web/contracts": 12,
+    "plugins/agent/web/lib/agent": 12,
+    "plugins/agent/web/lib/installation": 5,
+    "plugins/agent/web/lib/shared": 1,
+    "plugins/artifact/web/lib/api": 2,
+    "plugins/artifact/web/lib/api/clients": 1,
+    "plugins/artifact/web/lib/artifacts": 1,
+    "plugins/artifact/web/lib/chat": 1,
+    "plugins/artifact/web/lib/composables": 1,
+    "plugins/artifact/web/lib/conversation": 6,
+    "plugins/conversation/web/api": 5,
+    "plugins/conversation/web/contracts": 27,
+    "plugins/conversation/web/lib/chat": 7,
+    "plugins/conversation/web/lib/conversation": 21,
+    "plugins/conversation/web/lib/inbox": 7,
+    "plugins/identity/web/api": 3,
+    "plugins/identity/web/contracts": 3,
+    "plugins/identity/web/lib/shared": 1,
+    "plugins/projects/web/api": 1,
+    "plugins/projects/web/contracts": 3,
+    "plugins/projects/web/lib/projects": 1,
+    "plugins/sandbox/web/api": 1,
+    "plugins/sandbox/web/composables": 2,
+    "plugins/sandbox/web/contracts": 5,
+    "plugins/sandbox/web/lib/sandbox": 2,
+    "plugins/sandbox/web/lib/shared": 3,
+    "web/src/lib/icons": 2,
+    "web/src/lib/shared": 9,
+    "web/src/plugins/api": 13,
+    "web/src/plugins/api/composables": 11,
+    "web/src/plugins/api/shared": 30,
+    "web/src/plugins/api/transport": 4
   }
 }

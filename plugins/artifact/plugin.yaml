@@ -2,6 +2,7 @@ name: artifact
 version: 1.0.0
 description: Artifact versions and file delivery.
 server: true
+web: true
 exports: [artifact]
 imports: [agent]
 requires: [storage, http, conversation]

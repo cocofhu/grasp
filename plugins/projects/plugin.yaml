@@ -2,6 +2,7 @@ name: projects
 version: 1.0.0
 description: Repositories, projects and workspace preparation.
 server: true
+web: true
 exports: [projects]
 imports: [code-hosting]
 requires: [storage, agent]

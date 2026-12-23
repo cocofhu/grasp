@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
-import { ArtifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from '@/plugins/api/reference-ui'
+import { artifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from '@/plugins/api/reference-ui'
 
 const props = defineProps<{
   reference: MessageReference
@@ -16,6 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'remove'): void }>()
 const { t, te } = useI18n()
 
+const ArtifactFilePreview = artifactFilePreview()
 const label = computed(() => referenceLabel(props.reference, props.defaultRepo))
 const icon = computed(() => referenceIcon(props.reference))
 const tone = computed(() => referenceTone(props.reference))
@@ -93,7 +94,7 @@ function onDragStart(e: DragEvent) {
       <template #header>
         <span class="min-w-0 truncate text-[15px] font-semibold text-txt" :title="label">{{ label }}</span>
       </template>
-      <ArtifactFilePreview :file="{ artifactId: reference.target, revision: Number(reference.anchor), name: label }" />
+      <ArtifactFilePreview v-if="ArtifactFilePreview" :file="{ artifactId: reference.target, revision: Number(reference.anchor), name: label }" />
     </AppModal>
   </component>
 </template>

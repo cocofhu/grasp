@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -84,6 +85,10 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
+	web, err := renderWeb(root, plugins)
+	if err != nil {
+		return err
+	}
 	outputs := []output{
 		{"plugins/mcp/host/tools_gen.go", mcp},
 		{"cmd/grasp/services_gen.go", services},
@@ -94,7 +99,7 @@ func run(root, manifest string, check bool) error {
 		{"web/src/plugins/tools.generated.ts", groups},
 		{"cmd/grasp/plugins_gen.go", server},
 		{"internal/plugintest/registry_gen.go", tests},
-		{"web/src/plugins/registry.generated.ts", renderWeb(plugins)},
+		{"web/src/plugins/registry.generated.ts", web},
 		{"web/src/plugins/selection.generated.ts", renderSelection(plugins)},
 	}
 	var failures []error
@@ -113,28 +118,19 @@ func renderSelection(plugins []buildmanifest.Plugin) []byte {
 	for _, plugin := range plugins {
 		fmt.Fprintf(&source, "  '%s',\n", plugin.Name)
 	}
-	source.WriteString("])\n")
-	return []byte(source.String())
-}
-
-func renderWeb(plugins []buildmanifest.Plugin) []byte {
-	var source, body strings.Builder
-	source.WriteString(generated)
-	source.WriteString("import { createFeatureRegistry } from './api'\n")
-	for _, plugin := range plugins {
-		if plugin.Extension && plugin.Web {
-			alias := "feature_" + strings.ReplaceAll(plugin.Name, "-", "_")
-			fmt.Fprintf(&source, "import { register as %s } from '../../../plugins/%s/web'\n", alias, plugin.Name)
-			args := []string{"registry"}
-			for _, part := range plugin.Parts {
-				sub := alias + "_" + strings.ReplaceAll(part, "-", "_")
-				fmt.Fprintf(&source, "import { sources as %s } from '../../../plugins/%s/web/parts/%s'\n", sub, plugin.Name, part)
-				args = append(args, "..."+sub)
+	source.WriteString("])\n\nexport const browserEntries: ReadonlyMap<string, readonly string[]> = new Map([\n")
+	if slices.ContainsFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == webCarrier }) {
+		for _, p := range plugins {
+			if p.Web && p.Name != webCarrier {
+				var parts []string
+				for _, part := range p.Parts {
+					parts = append(parts, "'"+part+"'")
+				}
+				fmt.Fprintf(&source, "  ['%s', [%s]],\n", p.Name, strings.Join(parts, ", "))
 			}
-			fmt.Fprintf(&body, "%s(%s)\n", alias, strings.Join(args, ", "))
 		}
 	}
-	fmt.Fprintf(&source, "\nconst registry = createFeatureRegistry()\n%sexport const featurePlugins = registry.features()\n", body.String())
+	source.WriteString("])\n")
 	return []byte(source.String())
 }
 

@@ -1,6 +1,6 @@
 # Page Harness 页面工具栏
 
-Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。现有的 `full`、`development`、`headless`、`minimal` 都保留此能力。插件与 Web 外壳可以独立选择，只有配套的聊天页面和有效票据都可用时才能使用聊天抽屉。
+Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。四个默认产品都提供脚本。`full` 和 `development` 能打开工具栏。`headless` 和 `minimal` 没有 Web 页面，保留脚本地址和基础预览，关闭依赖聊天抽屉的界面。
 
 ## 注册与脚本
 
@@ -13,16 +13,27 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 - 普通路径由 [HTTP 重写器](../http/handlers/preview_pick.go) 在 HTML 中加入脚本。基础路径改写和存储隔离独立运行。
 - 独立预览域名先由 [HTTP 代理](../http/handlers/preview_expose.go) 核对预览注册和目标地址。HTTP 保持内容安全策略处理、会话与票据校验，通过同源路径 `/__grasp/preview-pick.js` 返回脚本。
 
+只有 Web 已挂载时，两种预览才在注入的脚本标签添加 `data-grasp-web`。没有该标记时，脚本清除过期的抽屉启动信息，服务端拒发票据，也不会从旧的静态目录交付嵌入页。聊天页就绪后通过 `grasp-embed:ready` 声明是否支持产物。未明确声明支持时不会打开产物 iframe。
+
 ## 如何移除
 
 从产品清单的 `plugins` 删除 `page-harness`，重新生成并构建产品。可参考[保留 Web 的裁剪清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。两条路径都停止注入，主站路由和产品 OpenAPI 移除脚本接口，Web 不再为直接打开页面申请抽屉票据。独立域名的脚本与 `/__grasp/embed-origin` 两个保留路径返回 404，旧请求不会被转发给应用。基础预览和桌面控制仍可使用。
 
+## 脚本与宿主通信
+
+此插件直接在预览文档中执行脚本，无需 `web/plugin.ts` 或独立 Vue 页面。主应用通过[通信接口](../../web/src/plugins/api/page-harness.ts)复用消息名称与选取长度限制。[抽屉协议](../conversation/web/contracts/embedChat.ts)和[嵌入聊天页](../conversation/web/views/EmbedSessionChatView.vue)归 Conversation。工具栏在[脚本](assets/preview-pick.js)内选择中英文，独立预览页无需加载主应用词典。
+
+[OpenAPI 路径](openapi/paths/preview.yaml) 保留 `preview` 标签，[脚本响应](openapi/components/responses.yaml) 与插件一起裁剪。校验页面协议或图标变更时，运行 [脚本测试](web/previewPickScript.test.ts)。
+
 ## 验证
 
-在仓库根目录执行以下命令。最后一项在所选产品的真实节点装配中检查脚本内容和响应头。
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
+
+在仓库根目录执行以下命令。第三项在所选产品的真实节点装配中检查脚本内容和响应头。最后一项验证页面选取和抽屉通信。
 
 ```bash
 go test ./plugins/page-harness ./plugins/http -count=1
 go test ./plugins/http/handlers -run '^(TestServerPreviewHarness|TestSubdomainPickerBelongsToRegistration)$' -count=1
 go test ./cmd/grasp -run '^TestCompiledRuntimeBindings$' -count=1
+(cd web && npm test -- ../plugins/page-harness/web/previewPickScript.test.ts)
 ```

@@ -288,3 +288,19 @@ func TestSingleFileCatalog(t *testing.T) {
 		t.Fatal("accepted duplicate across layouts")
 	}
 }
+
+func TestCatalogMessageLists(t *testing.T) {
+	files := fstest.MapFS{
+		"locales/zh-CN.json": {Data: []byte(`{"example":["first", "second"]}`)},
+		"locales/en.json":    {Data: []byte(`{"example":["one", "two"]}`)},
+	}
+	if got := MustLoad(files).Text(EN, "example.1", nil); got != "two" {
+		t.Fatal(got)
+	}
+	for _, bad := range []string{`{"example":["one"]}`, `{"example":["one", false]}`, `{"example":["one", "two"], "example.0":"duplicate"}`} {
+		files["locales/en.json"].Data = []byte(bad)
+		if _, err := load(files); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+}

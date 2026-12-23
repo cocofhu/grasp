@@ -14,7 +14,10 @@ import pages from '@/locales/zh-CN/pages.json'
 import capabilities from '@/locales/zh-CN/agentCapabilities.json'
 import nav from '@/locales/zh-CN/nav.json'
 
-const loaders = import.meta.glob('@/components/**/*.vue')
+const loaders = import.meta.glob([
+  '@/components/**/*.vue',
+  '../../../plugins/*/web/{components,contracts}/**/*.vue',
+])
 
 describe('component shallow mount coverage (vitest 4 remapping)', () => {
   beforeAll(() => {

@@ -389,25 +389,30 @@ jobs:
           go test ./...
       - name: Select a browser build with artifacts but without optional picker and comparison widgets
         run: go run ./cmd/gen-plugins -manifest internal/buildmanifest/testdata/web-without-extensions.yaml
-      - name: Compile and test the web core without feature plugins
+      - name: Compile and test the web core without reference and workspace changes
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
           npx vue-tsc --noEmit
           npx vite build --sourcemap
-          if grep -R -q -E --include='*.map' '\.\./plugins/[a-z0-9-]+/web/' dist; then
-            echo "::error::minimal web assets contain feature plugin modules"
+          if grep -R -q -E --include='*.map' '\.\./plugins/(reference|workspace-changes)/web/' dist; then
+            echo "::error::minimal web assets contain unselected reference or workspace changes modules"
             exit 1
           fi
           # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
           npm test
       - name: Add and remove a guide source without changing the kernel or clients
         run: python3 scripts/check-reference-source.py
-      - name: Smoke-test sign-in, Run, Conversation and artifacts without feature plugins
+      - name: Smoke-test sign-in, Run, Conversation and artifacts without reference and workspace changes
         working-directory: web
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e:minimal
+      - name: Remove Artifact from the source tree and verify both browser compositions
+        run: |
+          for profile in web-without-artifact web-without-artifact-with-reference; do
+            python3 scripts/build-profile.py "$profile" --output "$RUNNER_TEMP/$profile" --verify --smoke
+          done
 
   ci-required:
     name: ci-required

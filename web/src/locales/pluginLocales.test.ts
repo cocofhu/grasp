@@ -39,7 +39,7 @@ describe('error catalog assembly', () => {
     })
     vi.doMock('virtual:grasp/error-ids', () => ({ default: catalog.ids }))
     try {
-      const { apiErrorText } = await import('../lib/api/apiErrors')
+      const { apiErrorText } = await import('../plugins/api/transport/apiErrors')
       const { t, te } = createI18n({ legacy: false, locale: 'en', messages: { en: messages } }).global
       const translator = { t, te, locale: 'en' }
       expect(apiErrorText({ id: 'Knowledge.DocumentNotFound', kind: 'NotFound', params: { name: 'design' } }, '', translator)).toBe('missing design')

@@ -24,7 +24,8 @@ export function mergePages(target: Messages, pages: unknown, path = 'pages') {
       target[name] = branch
     } else {
       if (Object.hasOwn(target, name)) throw new Error(`Duplicate translation ${key}`)
-      if (typeof value !== 'string' || !value.trim()) throw new Error(`Empty translation ${key}`)
+      const items = Array.isArray(value) ? value : [value]
+      if (!items.length || items.some(item => typeof item !== 'string' || !item.trim())) throw new Error(`Empty translation ${key}`)
       target[name] = value
     }
   }
@@ -89,9 +90,14 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
   const catalog = errorCatalog(selected, manifest)
   const providers = [...selected].map(name => `plugins/${name}`)
   const file = (owner: string, locale: string) => normalizePath(resolve(root, owner, 'locales', `${locale}.json`))
-  const page = (locale: string) => normalizePath(resolve(root, 'web/src/locales', locale, 'pages.json'))
+  // Each public host import resolves to exactly one section of the selected product.
+  const sections = ['pages', 'nav', 'route', 'projects', 'agentCapabilities']
+  const hosts = new Map<string, { locale: string; section: string }>()
   const watched = new Map<string, string>()
   for (const locale of languages) {
+    for (const section of sections) {
+      hosts.set(normalizePath(resolve(root, 'web/src/locales', locale, section + '.json')), { locale, section })
+    }
     for (const owner of ['kernel/errors', ...providers]) watched.set(file(owner, locale), locale)
   }
 
@@ -114,27 +120,29 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
     },
     // Merge the selected page fragments before Vite transforms the host JSON.
     transform(source, id) {
-      const locale = languages.find(lang => page(lang) === id)
-      if (!locale) return
+      const fragment = hosts.get(id)
+      if (!fragment) return
+      const { locale, section } = fragment
       const host = JSON.parse(source)
       for (const owner of providers) {
         const path = file(owner, locale)
         if (!existsSync(path)) continue
         this.addWatchFile(path)
-        const { pages, errors } = JSON.parse(readFileSync(path, 'utf8'))
+        const { [section]: messages, errors } = JSON.parse(readFileSync(path, 'utf8'))
         if (errors !== undefined && !catalog.declaresErrors(owner) && Object.keys(errors).length) {
           throw new Error(`${path}: no registered errors, run go run ./cmd/gen-errcodes`)
         }
-        if (pages !== undefined) mergePages(host.pages, pages, `${path}:pages`)
+        if (messages !== undefined) mergePages(host[section], messages, `${path}:${section}`)
       }
       return { code: JSON.stringify(host), map: null }
     },
     handleHotUpdate({ file, server }) {
       const locale = watched.get(file)
       if (!locale) return
-      // Both chunks can contain the edited file. The app also caches loaded
+      // Multiple chunks can contain the edited file. The app also caches loaded
       // languages, so refresh the document after invalidating Vite's modules.
-      for (const id of [page(locale), '\0' + virtual(locale)]) {
+      const affected = [...hosts].filter(([, target]) => target.locale === locale).map(([id]) => id)
+      for (const id of [...affected, '\0' + virtual(locale)]) {
         const mod = server.moduleGraph.getModuleById(id)
         if (mod) server.moduleGraph.invalidateModule(mod)
       }

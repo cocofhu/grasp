@@ -3,14 +3,14 @@
  */
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ReactArtifactStage from '../src/components/conversation/ReactArtifactStage.vue'
-import type { Artifact } from '../src/lib/shared/types'
-import { api } from '../src/lib/api/api'
-import { resetStageOpenStateForTests } from '../src/lib/conversation/reactArtifactPreview'
+import ReactArtifactStage from '../../plugins/artifact/web/components/conversation/ReactArtifactStage.vue'
+import type { Artifact } from '../src/plugins/api/shared/types'
+import { api } from '../../plugins/artifact/web/lib/api/api'
+import { resetStageOpenStateForTests } from '../../plugins/artifact/web/lib/conversation/reactArtifactPreview'
 
 const params = new URLSearchParams(location.search)
 const mode = params.get('mode') || 'stage'
@@ -111,6 +111,7 @@ async function mountPickBar() {
   )
   await new Promise<void>((resolve, reject) => {
     const s = document.createElement('script')
+    s.setAttribute('data-grasp-web', '')
     s.src = '/preview-pick.js'
     s.onload = () => resolve()
     s.onerror = () => reject(new Error('failed to load preview-pick.js'))

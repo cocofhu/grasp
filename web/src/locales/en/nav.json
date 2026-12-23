@@ -1,29 +1,12 @@
 {
   "nav": {
-    "account": "Account",
-    "dashboard": "New request",
     "workspace": "Workspace navigation",
     "installationLoading": "Loading…",
     "installationRetry": "Retry",
-    "stats": "Usage",
     "pendingPin": "Pin",
     "pendingUnpin": "Unpin",
     "pendingRename": "Rename",
     "pendingRenameFailed": "Save failed",
-    "artifacts": "Artifacts",
-    "notifications": "Notifications",
-    "groupConfiguration": "Configuration",
-    "agents": "Agent studio",
-    "sandboxes": "Sandboxes",
-    "settings": "Settings",
-    "general": "General",
-    "backWorkspace": "Back to workspace",
-    "groupWorkspaceTools": "Workspace tools",
-    "groupActivity": "Activity",
-    "audit": "Audit",
-    "sharedAgent": "Agent defaults",
-    "credentials": "Credentials",
-    "repositories": "Repositories",
-    "sshKeys": "SSH keys"
+    "backWorkspace": "Back to workspace"
   }
 }

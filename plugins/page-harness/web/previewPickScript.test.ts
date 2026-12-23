@@ -32,7 +32,7 @@ type Page = {
   drawerOpen: () => boolean
   artifactOpen: () => boolean
   /** Messages the drawer iframe received, after it reports ready. */
-  drawerReady: (origin?: string) => Msg[]
+  drawerReady: (origin?: string, artifacts?: boolean) => Msg[]
 }
 
 const opened: Window[] = []
@@ -65,6 +65,9 @@ function openPage(
     const reply = opts.embedReply
     return { ok: !!reply, json: async () => reply }
   }
+  const script = win.document.createElement('script')
+  script.setAttribute('data-grasp-web', '')
+  Object.defineProperty(win.document, 'currentScript', { value: script, configurable: true })
   win.eval(SCRIPT)
   const host = win.document.querySelector('grasp-preview-pick')
   if (!host?.shadowRoot) throw new Error('pick bar not mounted')
@@ -89,13 +92,13 @@ function openPage(
     artifactFrame: () => shadow.querySelector('[data-role="artifact-modal"] iframe') as HTMLIFrameElement | null,
     drawerOpen: () => !(shadow.querySelector('[data-role="drawer"]') as HTMLElement).hidden,
     artifactOpen: () => !(shadow.querySelector('[data-role="artifact-mask"]') as HTMLElement).hidden,
-    drawerReady(origin = GRASP) {
+    drawerReady(origin = GRASP, artifacts = true) {
       const f = frame()
       if (!f) throw new Error('no drawer')
       const fake = { postMessage: (m: Msg, target: string) => void inbox.push({ ...m, target }) }
       Object.defineProperty(f, 'contentWindow', { value: fake, configurable: true })
       win.dispatchEvent(
-        new win.MessageEvent('message', { data: { type: EMBED_READY_MESSAGE }, origin, source: fake as never }),
+        new win.MessageEvent('message', { data: { type: EMBED_READY_MESSAGE, artifacts }, origin, source: fake as never }),
       )
       return inbox
     },
@@ -109,6 +112,26 @@ afterEach(async () => {
 })
 
 describe('preview-pick.js', () => {
+
+  it.each(['', '#__grasp_embed&sessionId=old&ticket=stale'])('ignores saved drawers and pending tickets without Web (%s)', async hash => {
+    const win = new Window({ url: 'https://preview.example/app' + hash })
+    opened.push(win)
+    const script = win.document.createElement('script')
+    Object.defineProperty(win.document, 'currentScript', { value: script, configurable: true })
+    win.localStorage.setItem('__grasp_embed', JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }))
+    if (hash) win.sessionStorage.setItem('__grasp_embed_pending', JSON.stringify({ ticket: 'stale', sessionId: 'old' }))
+    const fetched: string[] = []
+    win.fetch = async url => {
+      fetched.push(String(url))
+      return new win.Response(null, { status: 404 })
+    }
+    win.eval(SCRIPT)
+    await settle()
+    expect(fetched).toEqual([])
+    expect(win.document.querySelector('grasp-preview-pick')).toBeNull()
+    expect(win.location.hash).toBe('')
+    expect(win.sessionStorage.getItem('__grasp_embed_pending')).toBeNull()
+  })
 
   it('keeps light chat hover purple with white text above the generic light button hover', () => {
     expect(SCRIPT).toContain(
@@ -144,7 +167,7 @@ describe('preview-pick.js without a ticket', () => {
     const hint = 'Reopen from the preview page in Grasp to get a new ticket.'
     expect(pick.hidden).toBe(false)
     expect(pick.disabled).toBe(true)
-    expect(p.artifactButton().hidden).toBe(false)
+    expect(p.artifactButton().hidden).toBe(true)
     expect(p.artifactButton().disabled).toBe(true)
     expect(p.chatButton().hidden).toBe(false)
     expect(p.chatButton().disabled).toBe(true)
@@ -452,6 +475,23 @@ describe('preview-pick.js artifact modal', () => {
     expect(p.artifactOpen()).toBe(false)
     p.drawerReady()
     expect(p.artifactButton().disabled).toBe(false)
+  })
+
+  it('hides the action and never creates the artifacts frame for chat-only products', async () => {
+    const p = openPage(body, { hash, embedReply: reply })
+    await settle()
+    p.drawerReady(GRASP, false)
+    expect(p.drawerOpen()).toBe(true)
+    expect(p.artifactButton().hidden).toBe(true)
+    p.artifactButton().click()
+    expect(p.artifactFrame()).toBeNull()
+    expect(p.artifactOpen()).toBe(false)
+    p.drawerReady(GRASP, true)
+    p.artifactButton().click()
+    expect(p.artifactFrame()).not.toBeNull()
+    p.drawerReady(GRASP, false)
+    expect(p.artifactFrame()).toBeNull()
+    expect(p.artifactOpen()).toBe(false)
   })
 
   it('opens an artifacts iframe modal without replacing the chat drawer', async () => {
@@ -804,7 +844,7 @@ describe('preview-pick.js floating chat window', () => {
     expect(mark?.textContent ?? '').not.toContain('PH')
     // The injected, dependency-free toolbar must match the canonical Grasp lockup.
     const canonical = p.win.document.createElement('div')
-    canonical.innerHTML = readFileSync(resolve(repo, 'web/src/components/shell/BrandCharacterMark.vue'), 'utf8')
+    canonical.innerHTML = readFileSync(resolve(repo, 'web/src/components/ui/BrandCharacterMark.vue'), 'utf8')
       .split('<template>')[1]!.split('</template>')[0]!
     const svg = mark?.querySelector('svg')
     expect(svg?.getAttribute('viewBox')).toBe(canonical.querySelector('svg')?.getAttribute('viewBox'))

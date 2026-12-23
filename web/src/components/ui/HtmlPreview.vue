@@ -19,11 +19,11 @@ import {
   isValidInspectCanceledMessage,
   buildInspectCommand,
   type InspectElementStyle,
-} from '@/lib/shared/htmlPreviewSandbox'
-import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
+} from '@/plugins/api/shared/htmlPreviewSandbox'
+import { CONVERSATION_PANEL_SHOWN_EVENT } from '@plugins/conversation/web/contracts/conversationArtifacts'
 import Icon from './Icon.vue'
 import AppModal from './AppModal.vue'
-import CommentPinInspectCard from '../conversation/CommentPinInspectCard.vue'
+import CommentPinInspectCard from '@plugins/conversation/web/contracts/CommentPinInspectCard.vue'
 
 const emit = defineEmits<{
   (

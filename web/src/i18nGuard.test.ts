@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { repo, sourceRoots, omittedOwner } from '@/test/sourceRoots'
 import ts from 'typescript'
 import { parse as parseSfc } from '@vue/compiler-sfc'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,6 @@ import allowlist from './i18nGuard.allowlist.json'
 // UI copy lives in src/locales. Chinese text anywhere else in shipped code is
 // either an untranslated string or data the allowlist names with a reason.
 
-const SRC = fileURLToPath(new URL('.', import.meta.url))
 const HAN = /\p{Script=Han}/u
 const SKIPPED_DIRS = new Set(['locales', '__fixtures__', 'node_modules'])
 
@@ -70,9 +69,9 @@ function literals(path: string): string[] {
 describe('i18n guard', () => {
   const allowed = allowlist as Allowed
   const found = new Map<string, string[]>()
-  for (const path of sourceFiles(SRC)) {
+  for (const path of sourceRoots.flatMap(sourceFiles)) {
     const chinese = literals(path).filter((text) => HAN.test(text))
-    if (chinese.length) found.set(relative(SRC, path).split('\\').join('/'), chinese)
+    if (chinese.length) found.set(relative(repo, path).split('\\').join('/'), chinese)
   }
 
   it('keeps Chinese out of shipped code outside src/locales', () => {
@@ -89,6 +88,7 @@ describe('i18n guard', () => {
     const stale: string[] = []
     for (const [file, entry] of Object.entries(allowed)) {
       expect(entry.reason.trim(), file).not.toBe('')
+      if (omittedOwner(file)) continue
       const present = new Set(found.get(file) ?? [])
       if (entry.literals.includes('*')) {
         if (!present.size) stale.push(`${file}: *`)

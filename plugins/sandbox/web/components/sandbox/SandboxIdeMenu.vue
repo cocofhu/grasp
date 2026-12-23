@@ -1,0 +1,230 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import AppModal from '@/components/ui/AppModal.vue'
+import Icon from '@/components/ui/Icon.vue'
+import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+import type { SSHGatewayInfo } from '@/plugins/api/transport/apiTypes'
+import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
+import {
+  REMOTE_IDES, SANDBOX_WORKSPACE, loadPreferredIDE, remoteIDELink, remoteIDEOption, savePreferredIDE,
+  sshCommand, sshConfigSnippet, sshEndpoint, sshUser, type PreferredIDE, type RemoteIDEOption,
+} from '../../lib/sandbox/sshConnect'
+import IdeLogo from './IdeLogo.vue'
+
+const props = defineProps<{
+  sandboxId: number
+  info: SSHGatewayInfo
+  /** Why connecting is unavailable now; '' when it works. */
+  blocked: string
+}>()
+
+const emit = defineEmits<{
+  /** An IDE link was opened; a paused sandbox should start waking. */
+  launch: []
+}>()
+
+const { t } = useI18n()
+const preferred = ref<PreferredIDE | null>(loadPreferredIDE())
+const showInfo = ref(false)
+const copied = ref('')
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+const endpoint = computed(() => sshEndpoint(props.info, window.location.hostname))
+const command = computed(() => sshCommand(props.sandboxId, endpoint.value))
+const configSnippet = computed(() => sshConfigSnippet(endpoint.value))
+const preferredOption = computed(() => preferred.value ? remoteIDEOption(preferred.value.id) : undefined)
+/** China editions are their own rows, not a badge beside the international app. */
+const menuEntries = computed(() => REMOTE_IDES.flatMap((option) => {
+  const rows = [{ option, cn: false, scheme: option.scheme }]
+  if (option.cnScheme) rows.push({ option, cn: true, scheme: option.cnScheme })
+  return rows
+}))
+
+function link(option: RemoteIDEOption, cn = false) {
+  return props.blocked ? '' : remoteIDELink(option.id, props.sandboxId, endpoint.value, { cn })
+}
+
+function label(option: RemoteIDEOption, cn = false) {
+  return cn ? `${option.label} ${t('pages.conversation.sandboxInfo.ide.cnEdition')}` : option.label
+}
+
+const triggerLabel = computed(() => {
+  if (!preferred.value || !preferredOption.value) return t('pages.conversation.sandboxInfo.ide.sshConnect')
+  return label(preferredOption.value, preferred.value.cn)
+})
+
+function choose(option: RemoteIDEOption, cn: boolean, close: (refocus?: boolean) => void) {
+  preferred.value = { id: option.id, cn }
+  savePreferredIDE(preferred.value)
+  if (!props.blocked) emit('launch')
+  close()
+}
+
+function openInfo(close: (refocus?: boolean) => void) {
+  // The modal records the picker trigger as the return target.
+  close()
+  showInfo.value = true
+}
+
+async function copy(key: string, text: string) {
+  if (!(await copyToClipboard(text))) return
+  copied.value = key
+  if (copiedTimer) clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => { copied.value = '' }, 1500)
+}
+
+onBeforeUnmount(() => {
+  if (copiedTimer) clearTimeout(copiedTimer)
+})
+
+const infoRows = computed(() => [
+  { key: 'user', label: t('pages.conversation.sandboxInfo.ide.user'), value: sshUser(props.sandboxId) },
+  { key: 'host', label: t('pages.conversation.sandboxInfo.ide.host'), value: endpoint.value.host },
+  { key: 'port', label: t('pages.conversation.sandboxInfo.ide.port'), value: String(endpoint.value.port) },
+  { key: 'path', label: t('pages.conversation.sandboxInfo.ide.path'), value: SANDBOX_WORKSPACE },
+])
+</script>
+
+<template>
+  <div class="ide-menu-root" data-testid="sandbox-ide-menu">
+    <ConversationPickerShell
+      class="ide-picker"
+      :label="triggerLabel"
+      test-id="sandbox-ide-picker"
+      :panel-width="224"
+    >
+      <template #trigger>
+        <IdeLogo v-if="preferred" :ide="preferred.id" :size="14" />
+        <Icon v-else name="terminal" :size="14" :interactive="false" class="shrink-0" />
+      </template>
+      <template #default="{ close }">
+        <component
+          :is="link(entry.option, entry.cn) ? 'a' : 'button'"
+          v-for="entry in menuEntries"
+          :key="entry.cn ? `${entry.option.id}-cn` : entry.option.id"
+          :type="link(entry.option, entry.cn) ? undefined : 'button'"
+          role="option"
+          data-picker-opt
+          :href="link(entry.option, entry.cn) || undefined"
+          :disabled="blocked && entry.scheme ? true : undefined"
+          :aria-disabled="blocked && entry.scheme ? 'true' : undefined"
+          :aria-selected="!!preferred && preferred.id === entry.option.id && preferred.cn === entry.cn"
+          :data-testid="entry.cn ? `sandbox-ide-${entry.option.id}-cn` : `sandbox-ide-${entry.option.id}`"
+          @click="blocked && entry.scheme ? undefined : choose(entry.option, entry.cn, close)"
+        >
+          <IdeLogo :ide="entry.option.id" :size="16" />
+          <span class="min-w-0 flex-1 truncate">{{ label(entry.option, entry.cn) }}</span>
+          <Icon v-if="preferred && preferred.id === entry.option.id && preferred.cn === entry.cn" name="check" :size="14" class="shrink-0 text-accent" aria-hidden="true" />
+        </component>
+      </template>
+      <template #footer="{ close }">
+        <button type="button" data-picker-opt data-testid="sandbox-ide-info" @click="openInfo(close)">
+          <Icon name="info" :size="15" class="shrink-0 text-txt3" aria-hidden="true" />
+          <span class="flex-1">{{ t('pages.conversation.sandboxInfo.ide.info') }}</span>
+        </button>
+      </template>
+    </ConversationPickerShell>
+
+    <Teleport to="body">
+      <!-- Keep the shared modal above the sandbox panel and its backdrop. -->
+      <div class="relative z-[80]" :data-testid="showInfo ? 'sandbox-ide-details' : undefined">
+        <AppModal
+          :open="showInfo"
+          inline
+          :title="t('pages.conversation.sandboxInfo.ide.info')"
+          :width="600"
+          :close-label="t('common.buttons.close')"
+          close-on-esc
+          trap-focus
+          @close="showInfo = false"
+        >
+          <div class="ide-dialog-body">
+            <section class="ide-command">
+              <div class="ide-command-label">{{ t('pages.conversation.sandboxInfo.ide.command') }}</div>
+              <div class="ide-code" :title="t('pages.conversation.sandboxInfo.ide.commandHint')">
+                <code data-testid="sandbox-info-command">{{ command }}</code>
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" data-testid="sandbox-info-copy-command" @click="copy('command', command)">
+                  <Icon :name="copied === 'command' ? 'check' : 'copy'" :size="14" aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+            <div class="ide-fields">
+              <div v-for="row in infoRows" :key="row.key" class="ide-field">
+                <span class="ide-field-label">{{ row.label }}</span>
+                <span class="ide-field-value font-mono">{{ row.value }}</span>
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" :data-testid="`sandbox-ide-copy-${row.key}`" @click="copy(row.key, row.value)">
+                  <Icon :name="copied === row.key ? 'check' : 'copy'" :size="14" aria-hidden="true" />
+                </button>
+              </div>
+              <div v-if="info.hostKeyFingerprint" class="ide-field">
+                <span class="ide-field-label">{{ t('pages.conversation.sandboxInfo.ide.hostKey') }}</span>
+                <span class="ide-field-value font-mono">{{ info.hostKeyFingerprint }}</span>
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" data-testid="sandbox-ide-copy-fingerprint" @click="copy('fingerprint', info.hostKeyFingerprint)">
+                  <Icon :name="copied === 'fingerprint' ? 'check' : 'copy'" :size="14" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <details class="ide-details">
+              <summary>
+                <Icon name="chevron-right" :size="14" :interactive="false" aria-hidden="true" />
+                <span>{{ t('pages.conversation.sandboxInfo.ide.config') }}</span>
+              </summary>
+              <div class="ide-code is-block">
+                <pre data-testid="sandbox-info-config">{{ configSnippet }}</pre>
+                <button type="button" class="ide-copy" :aria-label="t('pages.conversation.sandboxInfo.copy')" data-testid="sandbox-info-copy-config" @click="copy('config', configSnippet)">
+                  <Icon :name="copied === 'config' ? 'check' : 'copy'" :size="14" aria-hidden="true" />
+                </button>
+              </div>
+            </details>
+          </div>
+        </AppModal>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.ide-menu-root { display: flex; max-width: 100%; }
+.ide-picker.conversation-picker { max-width: 100%; }
+.ide-picker :deep(.conversation-picker__trigger) {
+  height: 28px;
+  padding-inline: 7px;
+  border-color: rgb(var(--c-line));
+  border-radius: 7px;
+  background: rgb(var(--c-base));
+  color: rgb(var(--c-txt));
+}
+.ide-picker :deep(.conversation-picker__trigger:hover),
+.ide-picker :deep(.conversation-picker__trigger[aria-expanded="true"]) {
+  border-color: rgb(var(--c-line-strong));
+  background: rgb(var(--c-elevated));
+}
+.ide-dialog-body { display: flex; flex-direction: column; gap: 16px; }
+.ide-command { display: flex; flex-direction: column; gap: 8px; }
+.ide-command-label { font-size: 12px; font-weight: 600; color: rgb(var(--c-txt2)); }
+.ide-fields { overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: 10px; }
+.ide-field { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 32px; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 12px; }
+.ide-field + .ide-field { border-top: 1px solid rgb(var(--c-line) / .8); }
+.ide-field-label { font-size: 12px; white-space: nowrap; color: rgb(var(--c-txt3)); }
+.ide-field-value { overflow-x: auto; font-size: 12.5px; white-space: nowrap; color: rgb(var(--c-txt)); }
+.ide-code {
+  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 6px 8px 12px;
+  border: 1px solid rgb(var(--c-line)); border-radius: 10px; background: rgb(var(--c-base));
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px;
+}
+.ide-code code, .ide-code pre { min-width: 0; flex: 1; margin: 0; overflow-x: auto; white-space: pre; color: rgb(var(--c-txt)); }
+.ide-code.is-block { align-items: flex-start; margin-top: 8px; }
+.ide-copy {
+  display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center;
+  border-radius: 7px; color: rgb(var(--c-txt3));
+}
+.ide-copy:hover { background: rgb(var(--c-txt) / .06); color: rgb(var(--c-txt)); }
+.ide-details summary {
+  display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer;
+  font-size: 13px; color: rgb(var(--c-txt2)); list-style: none;
+}
+.ide-details summary::-webkit-details-marker { display: none; }
+.ide-details summary :deep(svg) { transition: transform var(--dur-ui); }
+.ide-details[open] summary :deep(svg) { transform: rotate(90deg); }
+</style>

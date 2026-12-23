@@ -15,20 +15,20 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push }),
 }))
 
-vi.mock('@/lib/composables/useShutdownState', () => ({
+vi.mock('@/plugins/api/composables/useShutdownState', () => ({
   isDraining: () => false,
 }))
 
-vi.mock('@/lib/composables/useAuth', () => ({
+vi.mock('@/plugins/api/composables/useAuth', () => ({
   useAuth: () => ({
     user: ref({ username: 'tester', expiresAt: 't' }),
     ready: ref(true),
   }),
 }))
 
-vi.mock('@/lib/api/api', () => ({
+vi.mock('@plugins/conversation/web/contracts/client', () => ({
   api: {
-    listRuns: vi.fn(),
+    getConversation: vi.fn(),
     listNotifications: vi.fn(async () => ({
       items: [],
       page: 1,
@@ -38,9 +38,6 @@ vi.mock('@/lib/api/api', () => ({
       unreadCount: 0,
       readCount: 0,
     })),
-    getRun: vi.fn(),
-    artifactContent: vi.fn(),
-    artifactDownloadUrl: vi.fn((id: string) => `http://test/api/artifacts/${id}/download`),
     platformStatus: vi.fn().mockResolvedValue({
       cumulativeTokens: null,
       todayTokens: null,
@@ -54,14 +51,14 @@ vi.mock('@/lib/api/api', () => ({
   },
 }))
 
-import { api } from '@/lib/api/api'
-import { setTheme } from '@/lib/shared/theme'
-import { __resetNotificationsPageEntryForTests } from '@/lib/composables/useNotificationsPageEntry'
+import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
+import { setTheme } from '@/plugins/api/shared/theme'
+import { __resetNotificationsPageEntryForTests } from '@plugins/conversation/web/contracts/useNotificationsPageEntry'
 import {
   __resetSessionNotificationsForTests,
   NOTIFICATION_PANEL_LIMIT,
-} from '@/lib/conversation/useSessionNotifications'
-import type { SessionNotificationItem } from '@/lib/conversation/useSessionNotifications'
+} from '@plugins/conversation/web/contracts/useSessionNotifications'
+import type { SessionNotificationItem } from '@plugins/conversation/web/contracts/useSessionNotifications'
 import ShellChromeControls from './ShellChromeControls.vue'
 
 function run(partial: Partial<SessionEvent> & Pick<SessionEvent, 'id' | 'status'>): SessionEvent {
@@ -81,7 +78,7 @@ function seedList(items: SessionNotificationItem[]) {
   const allCount = items.length
   const unreadCount = items.filter((x) => x.unread).length
   const readCount = allCount - unreadCount
-  vi.mocked(api.listNotifications).mockImplementation(async (opts?: { page?: number; pageSize?: number }) => {
+  vi.mocked(conversationApi.listNotifications).mockImplementation(async (opts?: { page?: number; pageSize?: number }) => {
     const page = opts?.page && opts.page > 0 ? opts.page : 1
     const pageSize = opts?.pageSize && opts.pageSize > 0 ? opts.pageSize : 20
     const start = (page - 1) * pageSize
@@ -126,12 +123,11 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
     push.mockReset()
-    vi.mocked(api.listNotifications).mockReset()
-    vi.mocked(api.getRun).mockReset()
-    vi.mocked(api.artifactContent).mockReset()
-    vi.mocked(api.markNotificationRead).mockReset()
-    vi.mocked(api.markAllNotificationsRead).mockReset()
-    vi.mocked(api.listNotifications).mockResolvedValue({
+    vi.mocked(conversationApi.listNotifications).mockReset()
+    vi.mocked(conversationApi.getConversation).mockReset()
+    vi.mocked(conversationApi.markNotificationRead).mockReset()
+    vi.mocked(conversationApi.markAllNotificationsRead).mockReset()
+    vi.mocked(conversationApi.listNotifications).mockResolvedValue({
       items: [],
       page: 1,
       pageSize: 20,
@@ -140,18 +136,8 @@ describe('ShellChromeControls notifications (g1.2)', () => {
       unreadCount: 0,
       readCount: 0,
     })
-    vi.mocked(api.markNotificationRead).mockResolvedValue({ status: 'ok' })
-    vi.mocked(api.markAllNotificationsRead).mockResolvedValue({ status: 'ok' })
-    vi.mocked(api.getRun).mockResolvedValue(run({ id: 'r1', status: 'completed', artifacts: [] }))
-    vi.mocked(api.artifactContent).mockImplementation(async (id: string) => ({
-      id,
-      name: 'summary.md',
-      kind: 'markdown',
-      sessionId: 'ok-2',
-      sizeBytes: 10,
-      createdAt: '2026-08-10T12:00:00Z',
-      content: '# hello',
-    }))
+    vi.mocked(conversationApi.markNotificationRead).mockResolvedValue({ status: 'ok' })
+    vi.mocked(conversationApi.markAllNotificationsRead).mockResolvedValue({ status: 'ok' })
   })
 
   afterEach(() => {
@@ -283,7 +269,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     await flushPromises()
     await nextTick()
     expect(push).toHaveBeenCalledWith({ path: '/notifications' })
-    expect(api.getRun).not.toHaveBeenCalled()
+    expect(conversationApi.getConversation).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -674,7 +660,7 @@ describe('ShellChromeControls unread badge pop', () => {
     unreadCount: number,
     items: SessionNotificationItem[],
   ) {
-    vi.mocked(api.listNotifications).mockResolvedValue({
+    vi.mocked(conversationApi.listNotifications).mockResolvedValue({
       items,
       page: 1,
       pageSize: 20,
@@ -696,8 +682,8 @@ describe('ShellChromeControls unread badge pop', () => {
     setTheme('dark')
     __resetSessionNotificationsForTests()
     __resetNotificationsPageEntryForTests()
-    vi.mocked(api.listNotifications).mockReset()
-    vi.mocked(api.listNotifications).mockResolvedValue({
+    vi.mocked(conversationApi.listNotifications).mockReset()
+    vi.mocked(conversationApi.listNotifications).mockResolvedValue({
       items: [],
       page: 1,
       pageSize: 20,

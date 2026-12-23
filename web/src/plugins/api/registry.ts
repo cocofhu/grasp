@@ -1,0 +1,128 @@
+import type { ArtifactFeature } from './artifact'
+import type { ConversationWidget, ConversationWidgetPlacement } from './conversation'
+import type { ReferenceFeature, ReferenceSource } from './reference'
+import { pageKey, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin } from './web'
+
+export interface FeatureRegistry {
+  registerReference(feature: ReferenceFeature): void
+  registerArtifacts(feature: ArtifactFeature): void
+  registerConversationWidget(placement: ConversationWidgetPlacement, widget: ConversationWidget): void
+}
+
+interface Entry {
+  owner: string
+  plugin: WebPlugin
+  sources: ReferenceSource[]
+}
+
+function ordered(entries: Map<string, Entry>) {
+  const providers = new Map<string, Entry>()
+  for (const entry of entries.values()) {
+    for (const key of entry.plugin.provides ?? []) {
+      const previous = providers.get(key)
+      if (!key || previous) throw new Error(`Duplicate UI provider ${key}: ${previous?.owner}, ${entry.owner}`)
+      providers.set(key, entry)
+    }
+  }
+  const result = new Set<Entry>()
+  const visiting = new Set<string>()
+  function visit(entry: Entry) {
+    if (result.has(entry)) return
+    const { owner, plugin } = entry
+    if (visiting.has(owner)) throw new Error(`UI cycle: ${[...visiting, owner].join(' -> ')}`)
+    visiting.add(owner)
+    const required = [
+      ...plugin.requires ?? [],
+      ...plugin.panels?.map(panel => panel.target) ?? [],
+      ...entry.sources.flatMap(source => source.requires ?? []),
+    ]
+    for (const key of required) {
+      const provider = providers.get(key)
+      if (!provider) throw new Error(`plugins/${owner}/web/plugin.ts needs ${key}; available: ${[...providers.keys()].join(', ')}`)
+      visit(provider)
+    }
+    visiting.delete(owner)
+    result.add(entry)
+  }
+  for (const entry of entries.values()) visit(entry)
+  return [...result]
+}
+
+function sortItems<T extends { id: string; order: number }>(items: T[]) {
+  return items.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
+function assemble(entries: Entry[]) {
+  const pages = new Map<string, WebPage>()
+  const menus: WebMenu[] = []
+  const panels: ConversationPanel[] = []
+  const widgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [], composer: [] }
+  let reference: ReferenceFeature | undefined
+  let artifacts: ArtifactFeature | undefined
+  const owners = new Map<string, string>()
+
+  for (const { owner, plugin } of entries) {
+    const claim = (key: string) => {
+      if (owners.has(key)) throw new Error(`Duplicate ${key}: ${owners.get(key)}, ${owner}`)
+      owners.set(key, owner)
+    }
+    for (const page of plugin.pages ?? []) {
+      claim('path ' + pageKey(owner, page))
+      claim('name ' + page.name)
+      claim('page ' + page.id)
+      if (page.home) {
+        claim('home page')
+        if (page.path.includes(':') || page.layout) throw new Error(`Invalid home page ${page.id}`)
+      }
+      pages.set(page.id, page)
+    }
+    for (const menu of plugin.menus ?? []) {
+      claim('menu ' + menu.id)
+      menus.push(menu)
+    }
+    for (const panel of plugin.panels ?? []) {
+      claim('panel ' + panel.id)
+      panels.push(panel)
+    }
+  }
+  const navigation = sortItems(menus).map(menu => {
+    const page = pages.get(menu.page)
+    if (!page || page.path.includes(':')) throw new Error(`plugins/${owners.get('menu ' + menu.id)}/web/plugin.ts: menu ${menu.id} needs a static page ${menu.page}`)
+    return { ...menu, to: page.path }
+  })
+  const registry: FeatureRegistry = {
+    registerReference(feature) {
+      if (reference) throw new Error('Duplicate reference plugin')
+      reference = feature
+    },
+    registerArtifacts(feature) {
+      if (artifacts) throw new Error('Duplicate artifact plugin')
+      artifacts = feature
+    },
+    registerConversationWidget(placement, widget) {
+      if (widgets[placement].some(other => other.id === widget.id)) throw new Error(`Duplicate ${placement} widget ${widget.id}`)
+      widgets[placement].push(widget)
+    },
+  }
+  for (const { plugin, sources } of entries) plugin.register?.(registry, ...sources)
+  return Object.freeze({
+    home: [...pages.values()].find(page => page.home)?.path,
+    pages: Object.freeze([...pages.values()]),
+    menus: Object.freeze(navigation),
+    panels: Object.freeze(sortItems(panels)), reference, artifacts,
+    toolbarWidgets: Object.freeze(sortItems(widgets.toolbar)),
+    composerWidgets: Object.freeze(sortItems(widgets.composer)),
+    plugins: Object.freeze(entries.map(({ owner, plugin }) => ({ owner, plugin }))),
+  })
+}
+
+export function createFeatureRegistry() {
+  const entries = new Map<string, Entry>()
+  return {
+    add(owner: string, plugin: WebPlugin, ...sources: ReferenceSource[]) {
+      if (entries.has(owner)) throw new Error(`Duplicate Web plugin ${owner}`)
+      entries.set(owner, { owner, plugin, sources })
+    },
+    features: () => assemble(ordered(entries)),
+  }
+}

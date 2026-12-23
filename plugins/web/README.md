@@ -14,10 +14,22 @@
 
 前端页面路径可回退到 `index.html`。未命中的 API、MCP 和静态资源路径保留 404，避免浏览器把 HTML 当作 JSON 或字体。如果首页正常但样式丢失，先核对运行目录、静态文件路径和当前构建配置。
 
+## 页面如何进入产品
+
+仓库根目录的 [web](../../web/) 是统一的 Vue 工程。本插件只负责 Go 侧页面交付，没有自己的 `web/plugin.ts`。业务插件用 `web/plugin.ts` 声明页面、菜单、面板和功能。构建器根据产品清单生成[浏览器入口清单](../../web/src/plugins/selection.generated.ts)与[注册表](../../web/src/plugins/registry.generated.ts)。[路由器](../../web/src/router/index.ts)使用登记结果，页面在导航时加载。
+
+- 新页面在所属插件登记，菜单项使用页面 ID。页面、菜单和会话面板的字段见[声明接口](../../web/src/plugins/api/web.ts)。
+- 插件可使用宿主 [SDK](../../web/src/plugins/api/) 和[通用组件](../../web/src/components/ui/)。跨插件访问固定依赖时从 `@plugins/<名称>/web/contracts/` 导入。对可选功能，通过[注册结果](../../web/src/plugins/api/features.ts)读取能力并处理未选入的情况。
+- [语言资源加载器](../../web/vite-plugins/pluginLocales.ts) 将入选插件的 `locales/zh-CN.json` 和 `locales/en.json` 合入宿主词典。翻译键冲突会使合并失败。新增业务页面时由对应插件维护标题、导航和页面文案。
+- 本插件的 [OpenAPI](openapi/paths/http.yaml) 只描述首页、字体、图标和静态资源。业务 API 的路径及专用结构由相应插件维护，组合方式见 [HTTP 契约说明](../http/openapi/README.md)。
+
 ## 验证
 
-在仓库根目录验证首页的 GET、HEAD 和嵌入策略。测试通过 HTTP 路由加载 Web 插件，自行创建临时页面，无需预先构建前端。
+在仓库根目录验证首页的 GET、HEAD 和嵌入策略。Go 测试自行创建临时页面。首次运行浏览器相关检查时，先在仓库根目录执行 `npm --prefix web ci`。后续命令验证产品清单、插件类型、页面注册和中英文标签。
 
 ```bash
 go test ./plugins/http/router -run '^TestApplicationRootHTTPContract$' -count=1
+go run ./cmd/gen-plugins -check
+(cd web && npm run check:plugins)
+(cd web && npm test -- src/plugins/product.test.ts src/locales/pluginLocales.test.ts)
 ```

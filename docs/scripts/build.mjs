@@ -374,7 +374,7 @@ async function main() {
   const toolIcons = path.join(out, "assets", "coding-tools");
   await fs.mkdir(toolIcons, { recursive: true });
   await Promise.all(codingTools.map(([id]) => fs.copyFile(
-    path.join(root, "..", "web", "src", "assets", "provider-logos", id + ".svg"), path.join(toolIcons, id + ".svg"),
+    path.join(root, "..", "plugins", "agent", "web", "assets", "provider-logos", id + ".svg"), path.join(toolIcons, id + ".svg"),
   )));
   const fonts = [
     "inter-latin-400-normal.woff2", "inter-latin-500-normal.woff2", "inter-latin-600-normal.woff2",

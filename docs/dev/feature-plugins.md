@@ -24,6 +24,9 @@ plugins/<name>/                   plugin.go、plugin.yaml、architecture.json、
   messages/                       自有的中英文模板与键名
   errors.yaml                     公开的 API 错误码和分类
   locales/                        插件自有的 Web 中英文文案
+  openapi/                        业务接口和自有的请求、响应定义
+  web/plugin.ts                   浏览器入口，仅提供主站功能的插件需要
+  web/contracts/                  其他插件允许导入的前端契约
   internal/                       仅在 Go 允许的父目录范围内使用的实现
 internal/                         构建清单、工程检查和测试辅助
 architecture.json                 全局分层、共享包、跨模块事务及扩展点
@@ -59,7 +62,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [page-harness](../../plugins/page-harness/README.md) | HTML 预览中的元素选取、聊天抽屉和同源脚本 |
 | [http](../../plugins/http/README.md) | HTTP 路由、中间件与 WebSocket |
 | [mcp](../../plugins/mcp/README.md) | 会话授权、工具发现与调用 |
-| [web](../../plugins/web/README.md) | 浏览器入口、静态文件与前端路由 |
+| [web](../../plugins/web/README.md) | Go 侧静态文件和 SPA 回退 |
 
 ## 选定产品
 
@@ -103,7 +106,8 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 | `optional` | 声明可选的构造依赖。提供者入选时参与排序。Go 输入能否缺省由字段的 `optional:"true"` 决定。 |
 | `imports` / `public` | 跨插件导入要求目标子包列入对方的 `public`。若已在 `requires` 声明目标插件，无需重复写入 `imports`。仅导入时用 `imports`，参与排序但不增加构造参数。 |
 | `service` / `inputs` / `ownsResources` | 分别表示基础服务、需要宿主提供本包的 `Options`、需要登记已取得资源的释放函数。 |
-| `extension` / `parts` | 加载功能入口及选定来源。Go 和 Web 由同一选择产生。 |
+| `extension` | 选择 Go 的功能注册阶段。 |
+| `web` / `parts` | 选择浏览器入口和子功能。Go 和 Web 使用同一份子功能清单。 |
 | `schemas` / `seeds` | 由数据所有者提供模型与首次初始化函数。Storage 按驱动执行建库并校验快照。 |
 | `tools` / `routes` / `mount` | 生成工具、授权清单和 HTTP 挂载表。对应的路由实现、说明和测试随插件维护。 |
 | `shared` | 按包名列出生产代码额外使用的平台包。`kernel/registry`、`kernel/errors`、`kernel/i18n` 可直接使用。 |
@@ -225,7 +229,41 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 
 ## 前端插件接口
 
-前端入口在 `register(registry)` 中登记贡献。插件只能导入 `web/src/plugins/api` 和 `web/src/components/ui`，其余核心代码由 lint 拦下。
+在产品清单中选择 `web` 后，Go 侧的 [Web 插件](../../plugins/web/plugin.go) 负责交付应用。根目录 [web/](../../web/) 负责 Vue 启动、通用布局、鉴权守卫、HTTP 客户端和构建依赖。各业务插件自己管理页面、语言资源、接口调用及测试。未选择 Web 的产品生成空的浏览器注册表。
+
+### 给插件增加页面
+
+1. 在 `plugin.yaml` 开启 `web: true`。服务插件、节点插件、功能插件均可提供 UI。只提供后端的插件无需创建浏览器入口。
+2. 在插件自己的 `web/plugin.ts` 默认导出 [defineWebPlugin](../../web/src/plugins/api/web.ts) 的结果。声明页面和导航，页面用动态导入。路由必须属于当前插件，同一菜单项用页面 ID 找到路径。
+3. 在 `locales/zh-CN.json` 和 `locales/en.json` 补齐对应的 `route`、`nav` 和 `pages` 键。加入目标产品，执行 `go run ./cmd/gen-plugins`。生成器会检查每个入选入口和部件文件。
+4. 在 `web/` 运行 `npm run lint`、`npm test` 和 `npm run build`。构建前在无 DOM 环境组装真实注册表，检查菜单目标、翻译和 Tailwind 范围。Vite 再检查所有输出块的模块路径，包括懒加载代码。
+
+以 [Artifact](../../plugins/artifact/web/plugin.ts) 的列表页为例，以下节选只展示页面和菜单。实际插件还负责会话面板、预览与嵌入页。
+
+```ts
+import { defineWebPlugin } from '@/plugins/api/web'
+
+export default defineWebPlugin({
+  pages: [{
+    id: 'artifact.artifacts', name: 'artifacts', path: '/artifacts',
+    titleKey: 'route.artifacts', layout: 'settings',
+    load: () => import('./views/ArtifactsView.vue'),
+  }],
+  menus: [{
+    id: 'artifact.artifacts.settings', page: 'artifact.artifacts', target: 'settings',
+    labelKey: 'nav.artifacts', icon: 'artifact', order: 60,
+  }],
+})
+```
+
+### 浏览器依赖和生命周期
+
+[生成表](../../web/src/plugins/registry.generated.ts) 只导入选中的入口和 `web/parts/<name>.ts`。产品选择变化后重新生成、构建并部署。页面延迟加载，注册声明不执行网络请求。新增页面无需改动宿主路由表、设置菜单或一个全局业务客户端。
+
+- `provides`、`requires` 描述浏览器强依赖。比如 Conversation 提供 `conversation.panel`，Artifact 向该位置贡献面板。引用的 artifact 来源需要 `artifact.preview`。缺少能力、重复提供和依赖环会阻止构建。可选界面从 `getFeatures()` 读取已选能力，缺失时保留普通文本、附件名称和基础预览。
+- [注册器](../../web/src/plugins/api/registry.ts) 校验页面、标准化路径、导航目标和贡献 ID。导航和面板按顺序值与 ID 排列。只有已审核的登录和嵌入页面允许公开布局。服务器继续独立校验权限。
+- [应用启动](../../web/src/main.ts) 按依赖顺序执行 `activate(scope)`。监听器和请求使用 `scope.signal`，其他资源通过 `scope.onDispose(fn)` 登记。失败和卸载先取消请求，再逆序清理。同一应用内切换会话、关闭面板和卸载组件时，面板的请求另行取消。
+- 前端代码可导入 `@/plugins/api`、`@/components/ui` 和其他入选插件显式公开的 `@plugins/<name>/web/contracts/`。避免从可选插件静态导入类型或实现。删除可选目录后依赖方仍应编译。
 
 | 接口 | 用途 |
 | --- | --- |
@@ -236,7 +274,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 | `renderMarkdown`、`codeHighlighter` | 核心的 Markdown 渲染和代码高亮，插件共用同一份依赖 |
 | `ApiSchemas` | 各插件 `openapi/components/` 汇总生成的结构类型，发布构建使用入选产品的契约 |
 
-引用组件的宿主在 `web/src/components/conversation/`，交互实现在 `plugins/reference/web/`。宿主通过插件注册表选择组件。
+引用组件的宿主在 `plugins/conversation/web/components/conversation/`，交互实现在 `plugins/reference/web/`。宿主通过插件注册表选择组件。
 
 | 宿主 | 插件实现 | 关闭引用插件时 |
 | --- | --- | --- |
@@ -244,12 +282,23 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 | `ReferenceChipHost.vue` | `ReferenceChip.vue` | 保留消息中的 `@标签` 文字 |
 | `ComposerReferenceChipsHost.vue` | `ComposerReferenceChips.vue` | 保留默认插槽中的输入框 |
 
-插件目录没有自己的 `package.json`，需要的第三方库由核心通过 `web/src/plugins/api` 转出。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
+插件使用 `web/package.json` 和同一份锁文件。共享的第三方依赖由 Web 工程解析。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
+
+### 接口与产品裁剪
+
+[HTTP 公共契约](../../plugins/http/openapi/) 定义文档框架。业务插件在 `openapi/paths/` 与 `openapi/components/` 声明操作和类型。[聚合器](../../internal/openapi/) 合并选中操作，递归保留有引用的组件。重复操作和悬空引用会阻止构建。运行 `npm --prefix web run gen:openapi` 刷新完整开发类型。发布构建从产品的 `openapi.json` 生成类型。历史消息的读取类型可以覆盖其他产品，发送时按当前产品过滤不可用来源。
+
+[构建脚本](../../scripts/build-profile.py) 在私有副本中物理删除未选插件和子功能，并核对删除前后的清单、契约和实际模块。输出目录必须是新目录。以下两种组合都保留 Web，后一种还保留会话引用和 Page Harness。
+
+```sh
+python3 scripts/build-profile.py web-without-artifact --output /tmp/grasp-chat --verify --smoke
+python3 scripts/build-profile.py web-without-artifact-with-reference --output /tmp/grasp-chat-ref --verify --smoke
+```
 
 ### 在 IDE 中开发插件
 
 用 IDE 打开仓库根目录，在 `web/` 下执行 `npm ci`。编辑 Vue 组件时启用 Vue 语言支持。若编辑器在安装依赖前已打开，可以重启 TypeScript 和 Vue 语言服务。
 
-[插件 TypeScript 项目](../../plugins/tsconfig.json) 继承 [Web 配置](../../web/tsconfig.json)，自动包含 `plugins/*/web/` 下的 `.ts`、`.vue` 和测试。`@/` 指向 `web/src/`，Vue 和测试依赖来自 `web/node_modules/`。新增插件无需单独安装依赖或复制配置。
+[插件 TypeScript 项目](../../plugins/tsconfig.json) 继承 [Web 配置](../../web/tsconfig.json)，自动包含 `plugins/*/web/` 下的 `.ts`、`.vue` 和测试。`@/` 指向 `web/src/`，`@plugins/` 指向 `plugins/`，Vue 和测试依赖来自 `web/node_modules/`。新增插件无需单独安装依赖或复制配置。
 
 在 `web/` 执行 `npm run check:plugins` 可检查工作区里所有插件的前端源码，包括当前产品未选择的插件。`npm run lint` 也会执行这项检查。产品构建继续按生成的注册表选择前端入口。

@@ -11,7 +11,7 @@ const { chromium } = createRequire(join(input.web, 'package.json'))('playwright'
 
 const projectName = 'Backend smoke project'
 const pages = [
-  '/dashboard', '/artifacts', '/conversations', '/agents',
+  '/dashboard', '/artifacts', '/agents',
   '/sandboxes', '/notifications', '/stats', '/settings', '/settings/repositories',
   '/settings/credentials', '/settings/audit', '/settings/account', '/settings/ssh-keys',
 ]
@@ -22,6 +22,11 @@ try {
   const context = await browser.newContext()
   const page = await context.newPage()
   let current = 'login'
+  const artifacts = input.plugins.includes('artifact')
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (!artifacts && path.startsWith('/api/artifacts')) failures.push(`${current}: unexpected request ${path}`)
+  })
   page.on('pageerror', error => failures.push(`${current}: page error: ${error.message}`))
   page.on('response', response => {
     const path = new URL(response.url()).pathname
@@ -73,7 +78,16 @@ try {
     await page.waitForLoadState('load')
     await page.waitForTimeout(1_500)
     const location = new URL(page.url()).pathname
-    if (location.startsWith('/login')) failures.push(`${path}: redirected to the login page`)
+    const expected = path === '/artifacts' && !artifacts ? '/dashboard' : path
+    if (location !== expected) failures.push(`${path}: expected ${expected}, got ${location}`)
+    if (path === '/artifacts') {
+      assert.equal(await page.getByTestId('artifacts-breadcrumb').isVisible(), artifacts, 'artifact page')
+      if (!artifacts) {
+        for (const endpoint of ['/api/artifacts?page=1&pageSize=1', '/embed/sessions/smoke/artifacts']) {
+          assert.equal((await context.request.get(input.base + endpoint)).status(), 404, endpoint)
+        }
+      }
+    }
     const text = (await page.locator('#app').innerText()).trim()
     if (text.length < 20) failures.push(`${path}: page did not render`)
     if (path === '/dashboard' && !text.includes(projectName)) failures.push(`${path}: saved project is not listed`)

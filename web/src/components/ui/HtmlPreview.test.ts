@@ -12,8 +12,8 @@ import {
   INSPECT_CANCELED_TYPE,
   INSPECT_MESSAGE_TYPE,
   contentFitPreviewCapPx,
-} from '@/lib/shared/htmlPreviewSandbox'
-import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
+} from '@/plugins/api/shared/htmlPreviewSandbox'
+import { CONVERSATION_PANEL_SHOWN_EVENT } from '@plugins/conversation/web/contracts/conversationArtifacts'
 import HtmlPreview from './HtmlPreview.vue'
 
 const FIXED_ID = 'html-preview-test-instance'

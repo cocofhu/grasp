@@ -2,12 +2,12 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from './Icon.vue'
-import { LANGUAGE_NAMES, type AppLocale } from '@/lib/shared/locale'
+import { LANGUAGE_NAMES, type AppLocale } from '@/plugins/api/shared/locale'
 import {
   placeFixedOverlayAbove,
   useFixedOverlayAboveListeners,
   type FixedOverlayAboveStyle,
-} from '@/lib/composables/useFixedOverlayAbove'
+} from '@/plugins/api/composables/useFixedOverlayAbove'
 
 const LANG_OPTIONS: AppLocale[] = ['en', 'zh-CN']
 

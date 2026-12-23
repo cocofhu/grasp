@@ -25,8 +25,16 @@ vi.mock('vue-router', () => ({
   RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
 }))
 
-vi.mock('@/lib/api/api', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
+vi.mock('@plugins/conversation/web/contracts/client', async () => {
+  const actual = await vi.importActual<typeof import('@plugins/conversation/web/contracts/client')>('@plugins/conversation/web/contracts/client')
+  return {
+    ...actual,
+    api: { ...actual.api, listConversations: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
+    authApi: { logout: vi.fn().mockResolvedValue(undefined) },
+  }
+})
+vi.mock('@plugins/identity/web/contracts/client', async () => {
+  const actual = await vi.importActual<typeof import('@plugins/identity/web/contracts/client')>('@plugins/identity/web/contracts/client')
   return {
     ...actual,
     api: { ...actual.api, listConversations: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },

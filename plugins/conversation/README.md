@@ -16,10 +16,21 @@
 
 [tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。若历史记录存在但工具不可见，请同时检查 [MCP](../mcp/README.md) 的会话授权。
 
+## 从页面追到请求
+
+[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知、用量和聊天、图片、演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知、用量的接口定义在 [OpenAPI](openapi/paths/)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
+
+[web/contracts](web/contracts/) 提供会话状态、引用输入和预览通信接口。插件通过 `conversation.panel` 提供会话侧栏插槽。[面板注册表](web/lib/chat/conversationPanelRegistry.ts) 按产品选择解析面板，[工具栏注册表](web/contracts/conversationToolbarRegistry.ts) 接收扩展按钮。新增面板或工具栏按钮时，在提供方的 `web/plugin.ts` 登记，避免会话直接导入可选插件的组件。
+
+[浏览器词典](locales/) 维护页面、导航、授权说明和错误文案。[服务端消息](messages/) 与[错误分类](errors.yaml)分别管理服务端显示内容和可供程序判断的错误标识。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录验证轮次被接管后，原执行者无法覆盖新的队列状态。默认使用 SQLite，其他数据库需要对应的测试连接。
 
 ```bash
 go test ./plugins/conversation/queue -run '^TestExecutionFencing$' -count=1
+(cd web && npm test -- ../plugins/conversation/web/components/chat/ConversationWorkspace.test.ts ../plugins/conversation/web/api)
 ```

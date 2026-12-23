@@ -334,7 +334,7 @@ func ordered(tools []tool, position func(tool) int) []tool {
 func checkRepositoryInputs(root string, tools []tool) error {
 	var locales []map[string]string
 	for _, lang := range []string{"en", "zh-CN"} {
-		data, err := os.ReadFile(filepath.Join(root, "web/src/locales", lang, "pages.json"))
+		data, err := os.ReadFile(filepath.Join(root, "plugins/agent/locales", lang+".json"))
 		if err != nil {
 			return err
 		}
@@ -346,7 +346,7 @@ func checkRepositoryInputs(root string, tools []tool) error {
 			}
 		}
 		if err := json.Unmarshal(data, &locale); err != nil {
-			return fmt.Errorf("%s pages.json: %w", lang, err)
+			return fmt.Errorf("%s agent locale: %w", lang, err)
 		}
 		locales = append(locales, locale.Pages.AgentStudio.Env.AuthNotes)
 	}
@@ -355,7 +355,7 @@ func checkRepositoryInputs(root string, tools []tool) error {
 		return err
 	}
 	for _, item := range tools {
-		if _, err := os.Stat(filepath.Join(root, "web/src/assets/provider-logos", item.Logo+".svg")); err != nil {
+		if _, err := os.Stat(filepath.Join(root, "plugins/agent/web/assets/provider-logos", item.Logo+".svg")); err != nil {
 			return err
 		}
 		if strings.TrimSpace(string(level)) != strconv.Itoa(item.Sandbox.ImageLevel) {

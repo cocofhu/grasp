@@ -1,12 +1,12 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import ClarifyFormCard from '../src/components/conversation/ClarifyFormCard.vue'
-import { useFormDraft } from '../src/lib/inbox/clarifyAnswers'
-import PreflightView from '../src/components/conversation/product/PreflightView.vue'
-import type { ClarifyTurn } from '../src/lib/shared/types'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import ClarifyFormCard from '../../plugins/conversation/web/components/conversation/ClarifyFormCard.vue'
+import { useFormDraft } from '../../plugins/conversation/web/lib/inbox/clarifyAnswers'
+import PreflightView from '../../plugins/artifact/web/components/conversation/product/PreflightView.vue'
+import type { ClarifyTurn } from '../src/plugins/api/shared/types'
 
 initLocale()
 setTheme('dark')

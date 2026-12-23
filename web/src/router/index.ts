@@ -1,52 +1,27 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
-import { updateDocumentTitle } from '@/lib/shared/locale'
+import { updateDocumentTitle } from '@/plugins/api/shared/locale'
 import { installAuthGuard } from '@/lib/shared/authGuard'
 import { installRoutePendingGuards } from '@/lib/shared/routePending'
-import LoginView from '@/views/LoginView.vue'
+import { featurePlugins } from '@/plugins/registry.generated'
+
+function pageRoutes(): RouteRecordRaw[] {
+  return featurePlugins.pages.map(({ path, name, titleKey, layout, load }) => {
+    const meta = { titleKey }
+    // Only host-approved layouts may skip session authentication.
+    if (layout === 'embed') Object.assign(meta, { public: true, bare: true, previewFrame: true })
+    if (layout === 'login') Object.assign(meta, { public: true, bare: true })
+    if (layout === 'full') Object.assign(meta, { full: true })
+    return { path, name, component: load, meta }
+  })
+}
+
+const home = featurePlugins.home
+if (!home) throw new Error('Missing Web home page')
 
 const routes: RouteRecordRaw[] = [
-  // Eager: /login hosts brand LCP; avoid extra async chunk on critical path
-  { path: '/login', name: 'login', component: LoginView, meta: { titleKey: 'route.login', public: true, bare: true } },
-  {
-    path: '/embed/sessions/:sessionId/chat',
-    name: 'embed-session-chat',
-    component: () => import('@/views/EmbedSessionChatView.vue'),
-    meta: { titleKey: 'route.embedChat', public: true, bare: true, previewFrame: true },
-  },
-  {
-    path: '/embed/sessions/:sessionId/artifacts',
-    name: 'embed-session-artifacts',
-    component: () => import('@/views/EmbedSessionArtifactsView.vue'),
-    meta: { titleKey: 'route.embedArtifacts', public: true, bare: true, previewFrame: true },
-  },
-  {
-    path: '/embed/sessions/:sessionId/image',
-    name: 'embed-session-image',
-    component: () => import('@/views/EmbedSessionImageView.vue'),
-    meta: { titleKey: 'route.embedImage', public: true, bare: true, previewFrame: true },
-  },
-  {
-    path: '/embed/sessions/:sessionId/demo',
-    name: 'embed-session-demo',
-    component: () => import('@/views/EmbedSessionDemoView.vue'),
-    meta: { titleKey: 'route.embedDemo', public: true, bare: true, previewFrame: true },
-  },
-  { path: '/', redirect: '/dashboard' },
-  { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { titleKey: 'route.dashboard' } },
-  { path: '/stats', name: 'stats', component: () => import('@/views/TokenAnalyticsView.vue'), meta: { titleKey: 'route.stats' } },
-  { path: '/conversations/:id', name: 'conversation-session', component: () => import('@/views/ConversationPage.vue'), meta: { titleKey: 'route.conversation' } },
-  { path: '/settings/repositories', name: 'repositories', component: () => import('@/views/RepositoriesView.vue'), meta: { titleKey: 'route.repositories' } },
-  { path: '/settings/credentials', name: 'credentials', component: () => import('@/views/InstallationToolView.vue'), meta: { titleKey: 'route.credentials', installationTool: 'credentials', installationTitle: 'nav.credentials' } },
-  { path: '/settings/audit', name: 'audit', component: () => import('@/views/InstallationToolView.vue'), meta: { titleKey: 'route.audit', installationTool: 'audit', installationTitle: 'nav.audit' } },
-  { path: '/settings/account', name: 'account', component: () => import('@/views/AccountSettingsView.vue'), meta: { titleKey: 'route.account' } },
-  { path: '/settings/ssh-keys', name: 'sshKeys', component: () => import('@/views/SSHKeysView.vue'), meta: { titleKey: 'route.sshKeys' } },
-  { path: '/artifacts', name: 'artifacts', component: () => import('@/views/ArtifactsView.vue'), meta: { titleKey: 'route.artifacts' } },
-  { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { titleKey: 'route.notifications' } },
-  { path: '/agents', name: 'agents', component: () => import('@/views/AgentStudioView.vue'), meta: { titleKey: 'route.agents' } },
-  { path: '/sandboxes', name: 'sandboxes', component: () => import('@/views/SandboxListView.vue'), meta: { titleKey: 'route.sandboxes' } },
-  { path: '/sandboxes/:id/console', name: 'sandbox-console', component: () => import('@/views/SandboxConsoleView.vue'), meta: { titleKey: 'route.sandboxConsole', full: true } },
-  { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue'), meta: { titleKey: 'route.settings' } },
-  { path: '/:pathMatch(.*)*', redirect: { path: '/dashboard', query: {}, hash: '' } },
+  ...pageRoutes(),
+  { path: '/', redirect: home },
+  { path: '/:pathMatch(.*)*', redirect: { path: home, query: {}, hash: '' } },
 ]
 
 /** Shared production route table for the app and browser acceptance harnesses. */

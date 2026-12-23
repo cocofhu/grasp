@@ -35,6 +35,10 @@ sandbox:
 
 生成器将 `Outputs.Selector` 通过 `preview-expose.selector` 注入 [MCP](../mcp/plugin.go) 和 [HTTP](../http/plugin.go)。MCP 根据 Runner 和当前注册信息生成预览地址。HTTP 识别入站域名并核验预览登记，共用同一规范化来源的 Runner 复用同一入站处理器。插件无需数据库、Redis 或后台任务。提供者约束及扩展方法见[接口说明](api/SEAM.md)。
 
+## 用户看到的预览从哪里来
+
+此插件只提供地址选择策略，无需单独的 Vue 页面、浏览器词典或 OpenAPI 路径。应用预览的[接口契约](../agent-loop/openapi/paths/preview.yaml)由 Agent Loop 维护，入口校验和代理在 [HTTP](../http/handlers/preview_expose.go)。页面选取与浮动聊天由 [Page Harness](../page-harness/README.md) 注入。排查「能打开预览但没有工具栏」时，先核对产品是否选入该插件。
+
 ## 验证
 
 在仓库根目录运行以下命令。

@@ -2,6 +2,7 @@ name: conversation
 version: 1.0.0
 description: Conversations, messages, history and turn receipts.
 server: true
+web: true
 exports: [conversation]
 imports: [agent, code-hosting, identity, projects]
 requires: [storage]

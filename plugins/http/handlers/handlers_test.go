@@ -168,6 +168,7 @@ func newHarness(t *testing.T) *harness {
 		Audit:         auditSvc,
 		Onboarding:    onboarding.New(skills, sharedAgent, onboardingModels),
 		Embed:         embedStore,
+		WebEnabled:    true,
 		PreviewExpose: exposePolicy,
 	}
 	hn := &harness{

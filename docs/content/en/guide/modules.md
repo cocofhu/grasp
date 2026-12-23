@@ -148,6 +148,8 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add an API error | Declare the code and kind in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both translations in the plugin’s `locales/{en,zh-CN}.json`. |
 | Define a fixed set of values | Declare a named type with `//grasp:enum` in the owning plugin. See item 8 in `AGENTS.md`. |
 
+A plugin that contributes pages, menus or conversation panels sets `web: true` and declares them in its own `web/plugin.ts`. The build selects these entries from the product profile. The root `web/` project provides Vue, layout, navigation guards and dependencies. The Go plugin in `plugins/web/` serves the built application.
+
 ## sandbox-gateway {#gateway}
 
 The code lives in `sandbox-gateway/gateway/`: a separate Go service, also built on Gin and GORM. Each deployment loads one driver.

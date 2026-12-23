@@ -2,8 +2,8 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
-import { useReferenceSearch, type ScopedReferenceSearch } from '@/lib/conversation/useReferenceSearch'
-import { GRANTABLE_TOOLS } from '@/lib/agent/agentCapabilities'
+import { useReferenceSearch, type ScopedReferenceSearch } from '@plugins/conversation/web/contracts/useReferenceSearch'
+import { GRANTABLE_TOOLS } from '@plugins/agent/web/contracts/agentCapabilities'
 import { featurePlugins } from './registry.generated'
 
 it('only requests lanes supplied by the selected reference parts', async () => {

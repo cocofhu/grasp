@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { beginRefresh, endRefresh, resetRefreshChrome, useRefreshChrome } from './refreshChrome'
 import { resetLoadingAnnouncer, useLoadingAnnouncer } from './loadingAnnouncer'
-import { useToast } from '../composables/useToast'
+import { useToast } from '../../plugins/api/composables/useToast'
 
 describe('refreshChrome', () => {
   beforeEach(() => {

@@ -16,10 +16,19 @@
 - [安装设置](installation/MODULE.md) 管理安装级策略和容量。[分享模块](share/MODULE.md) 处理分享访问范围。
 - 初次安装时，账户和安装模块通过清单中的 `seeds` 初始化数据。
 
+## 登录与设置页面
+
+[浏览器入口](web/plugin.ts) 登记登录、账户、SSH 密钥、设置首页和审计页面。设置菜单中的凭据与模型配置由 [Agent](../agent/web/plugin.ts) 登记，仓库由 [Projects](../projects/web/plugin.ts) 登记。其他插件通过 [useInstallationContext](web/contracts/useInstallationContext.ts) 读取安装状态，通过[公开客户端](web/contracts/client.ts)使用账户、安装与 SSH 操作。具体请求在 [web/api](web/api/)。
+
+[OpenAPI](openapi/paths/) 分别描述账户、安装、审计及嵌入票据操作。`/ssh-gateway` 由 [Sandbox](../sandbox/openapi/paths/sshgateway.yaml) 描述。[浏览器词典](locales/) 维护登录、账户、安装、审计、路由和[错误码](errors.yaml)对应的文本。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录验证账户变更与审计记录的一致性。
 
 ```bash
 go test ./plugins/identity -run '^TestAccountMutationRequiresAudit$' -count=1
+(cd web && npm test -- ../plugins/identity/web/views)
 ```

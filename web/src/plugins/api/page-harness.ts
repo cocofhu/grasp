@@ -5,5 +5,5 @@ export {
   EMBED_READY_MESSAGE,
   EMBED_SESSION_MESSAGE,
   EMBED_THEME_MESSAGE,
-} from '@/lib/inbox/embedChat'
-export { PICK_HTML_MAX, PICK_TEXT_MAX } from '@/lib/shared/previewPickUrl'
+} from '@plugins/conversation/web/contracts/embedChat'
+export { PICK_HTML_MAX, PICK_TEXT_MAX } from '@plugins/conversation/web/contracts/previewPickUrl'

@@ -3,5 +3,133 @@
     "artifact_not_found": "Artifact \"{name}\" does not exist.",
     "artifact_pack_unavailable": "The artifact archive could not be prepared.",
     "artifact_version_not_found": "The requested artifact version was not found."
+  },
+  "pages": {
+    "artifactFiles": {
+      "loading": "Loading file…",
+      "unavailable": "Preview unavailable. The file may have been deleted or its format is unsupported.",
+      "retry": "Retry",
+      "download": "Download original",
+      "previewName": "Preview {name}",
+      "downloadOnly": "Preview is not available for this format. Download the original file to view it.",
+      "truncated": "Preview shows the first 2 MB. Download the file for the full content."
+    },
+    "artifacts": {
+      "title": "Artifacts",
+      "treeTitle": "Artifact sources",
+      "treeSearchPlaceholder": "Search chats…",
+      "sessionArtifacts": "Agent session artifacts",
+      "breadcrumbAria": "Current artifact scope",
+      "switchScope": "Filter sources",
+      "emptyTitle": "No artifacts yet",
+      "emptyDesc": "Files generated in chats will appear here.",
+      "emptySelection": "No artifacts in this scope",
+      "allSources": "All sources",
+      "total": "{n} files",
+      "backToFiles": "Back to files",
+      "pageSummary": "Page {page} of {pages}",
+      "clearSearch": "Clear search",
+      "searchPlaceholder": "Search artifacts…",
+      "noMatchingSources": "No matching sources",
+      "sessionGroups": "{n} chats"
+    },
+    "artifactList": {
+      "platform": "Platform artifacts",
+      "emptyPlatform": "No platform artifacts",
+      "artSearchPlaceholder": "Search by file or session…",
+      "matchCount": "({n} sessions matched)",
+      "noMatchingArtifacts": "No matching artifacts",
+      "expandAll": "Expand",
+      "collapseAll": "Collapse",
+      "pack": "Pack",
+      "packing": "Packing…",
+      "packFailed": "Pack failed. Please try again.",
+      "packEmptyDisabled": "No artifacts in this session",
+      "session": "Session artifacts",
+      "emptySession": "No artifacts in this session"
+    },
+    "artifactPreview": {
+      "emptyHint": "Select a file to preview.",
+      "enlarge": "Enlarge",
+      "copy": "Copy",
+      "download": "Download",
+      "downloadRawTitle": "Download original file",
+      "downloadPng": "Download image",
+      "downloadPdf": "Download PDF",
+      "exporting": "Exporting…",
+      "exportSuccess": "Generated {filename}",
+      "exportFailed": "Export failed. Please try again.",
+      "exportIncomplete": "Generated {filename}, but some screenshots may be incomplete",
+      "delete": "Delete",
+      "deleteTitle": "Delete artifact · {name}",
+      "deleteWarning": "This cannot be undone: the artifact will be permanently deleted.",
+      "deleteConfirm": "Delete artifact \"{name}\"?",
+      "deleteSuccess": "Artifact deleted",
+      "deleteErrorNotFound": "Artifact not found or already deleted",
+      "deleteErrorGeneric": "Delete failed",
+      "loading": "Loading artifact…",
+      "loadFailed": "Failed to load artifact. Please retry.",
+      "copied": "Copied",
+      "imageLoadFailed": "Failed to load image",
+      "retry": "Retry",
+      "contentEmpty": "This artifact is empty",
+      "fallbackPlainText": "fallback · plain text",
+      "modeToggleAria": "Preview mode",
+      "modeStructured": "Structured UI",
+      "modeRaw": "Raw JSON",
+      "deleteErrorSessionActive": "Cannot delete while the session is active"
+    },
+    "embedArtifacts": {
+      "connecting": "Loading artifacts…",
+      "expiredTitle": "This artifact preview has disconnected",
+      "expiredHint": "Reopen the preview from Grasp to continue browsing artifacts.",
+      "networkError": "Could not reach Grasp. Check the connection and try again.",
+      "loadError": "Could not load artifacts. Try again shortly.",
+      "selectSource": "Choose a session to find the file you want to view."
+    }
+  },
+  "nav": {
+    "artifacts": "Artifacts",
+    "groupWorkspaceTools": "Workspace tools"
+  },
+  "route": {
+    "artifacts": "Artifacts",
+    "embedArtifacts": "Preview artifacts"
+  },
+  "agentCapabilities": {
+    "tools": {
+      "set_artifact_preview": {
+        "label": "Artifact preview",
+        "desc": "Show an artifact or page draft beside the chat."
+      },
+      "read_artifact": {
+        "label": "Read artifacts",
+        "desc": "Open artifacts from this chat."
+      },
+      "write_artifact": {
+        "label": "Write artifacts",
+        "desc": "Create or update artifacts in this chat."
+      },
+      "list_artifacts": {
+        "label": "List artifacts",
+        "desc": "See the list of artifacts in this chat."
+      },
+      "upload_image_artifact": {
+        "label": "Upload images",
+        "desc": "Save images as chat artifacts."
+      },
+      "send_file": {
+        "label": "Send files",
+        "desc": "Send files to this chat."
+      },
+      "upload_file_artifact": {
+        "label": "Upload files",
+        "desc": "Save files as chat artifacts."
+      },
+      "send_artifact": {
+        "label": "Send artifacts",
+        "desc": "Send an existing artifact to this chat."
+      }
+    }
   }
 }

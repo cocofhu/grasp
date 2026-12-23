@@ -78,6 +78,8 @@ type Handlers struct {
 	PublicAdvertise string
 	// PreviewExpose maps gateway connections to browser preview exposure strategies.
 	PreviewExpose previewexposeapi.Selector
+	// WebEnabled records the Web plugin installation, independent of framing policy and files on disk.
+	WebEnabled bool
 	// FrameAncestors are the origins allowed to embed application pages.
 	FrameAncestors []string
 	SSHKeys        identityapi.SSHKeys

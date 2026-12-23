@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { serviceCommit } from '@/lib/composables/useServiceCommit'
+import { serviceCommit } from '@/plugins/api/composables/useServiceCommit'
 
 const route = useRoute()
 

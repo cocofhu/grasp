@@ -1,11 +1,11 @@
 import '../src/styles/global.css'
 import { createApp, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import AgentCreateWizard from '../src/components/agent/AgentCreateWizard.vue'
-import type { Agent } from '../src/lib/api/api'
-import { useAuth } from '../src/lib/composables/useAuth'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import AgentCreateWizard from '../../plugins/agent/web/components/agent/AgentCreateWizard.vue'
+import type { Agent } from '../src/plugins/api/transport/apiTypes'
+import { useAuth } from '../src/plugins/api/composables/useAuth'
 
 async function boot() {
   await initLocale()

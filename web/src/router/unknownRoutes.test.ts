@@ -7,10 +7,10 @@ vi.mock('@/lib/shared/routePending', () => ({ installRoutePendingGuards: () => {
 
 // These tests exercise the real route table, redirects and URL state. Stub view
 // rendering so navigating lazy routes does not compile their unrelated UI trees.
-vi.mock('@/views/LoginView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/DashboardView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/ConversationPage.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/SettingsView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/identity/web/views/LoginView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/conversation/web/views/DashboardView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/conversation/web/views/ConversationPage.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/identity/web/views/SettingsView.vue', () => ({ default: { render: () => null } }))
 
 const { createAppRouter } = await import('./index')
 

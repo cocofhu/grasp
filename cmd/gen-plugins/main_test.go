@@ -10,9 +10,12 @@ import (
 func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	root := featureFixture(t)
 	fixture(t, root, "architecture.json", `{"modules":{"reference":{"dir":"internal/ref"}},"seams":{"reference-sources":{}}}`)
-	fixture(t, root, "profiles/full.yaml", "plugins: [second, first]\ncodingTools: [codex]\n")
+	fixture(t, root, "profiles/full.yaml", "plugins: [web, second, first]\ncodingTools: [codex]\n")
 	fixture(t, root, "profiles/minimal.yaml", "plugins: []\n")
+	featureSource(t, root, "web", "", "")
+	fixture(t, root, "plugins/web/plugin.yaml", "name: web\nversion: 1.0.0\ndescription: Web host.\nserver: true\nweb: true\n")
 	for _, name := range []string{"first", "second"} {
+		fixture(t, root, "plugins/"+name+"/web/plugin.ts", "export default {}")
 		featureSource(t, root, name, "", "")
 		fixture(t, root, "plugins/"+name+"/plugin.yaml", "name: "+name+"\nversion: 1.0.0\ndescription: A test plugin.\nshared: [internal/ref/api]\nprovides: [reference-sources]\nserver: true\nweb: true\nextension: true\n")
 	}
@@ -29,7 +32,7 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 			t.Fatalf("unexpected Web selection: %v\n%s", err, data)
 		}
 	}
-	assertSelection("  'second',\n  'first',\n")
+	assertSelection("  'web',\n  'second',\n  'first',\n")
 	for _, path := range []string{"cmd/grasp/plugins_gen.go", "internal/plugintest/registry_gen.go", "web/src/plugins/registry.generated.ts"} {
 		got, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {

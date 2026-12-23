@@ -1,6 +1,6 @@
 import type { Router } from 'vue-router'
-import { authApi } from '@/lib/api/api'
-import { authRedirectPath, getAuthState, markAuthReady, useAuth } from '@/lib/composables/useAuth'
+import { authApi } from '@plugins/identity/web/contracts/client'
+import { authRedirectPath, getAuthState, markAuthReady, useAuth } from '@/plugins/api/composables/useAuth'
 
 /**
  * True when this document is framed and may render only preview routes.

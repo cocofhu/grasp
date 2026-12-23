@@ -3,15 +3,15 @@ import Icon from '@/components/ui/Icon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
-import { useBreakpoint } from '@/lib/composables/useBreakpoint'
+import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
+import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
 import {
   placeFixedOverlayAbove,
   useFixedOverlayAboveListeners,
   type FixedOverlayAboveStyle,
-} from '@/lib/composables/useFixedOverlayAbove'
-import { usePlatformStatusMetrics } from '@/lib/composables/usePlatformStatusMetrics'
-import { fmtCompactTokenCount } from '@/lib/conversation/tokenUsage'
+} from '@/plugins/api/composables/useFixedOverlayAbove'
+import { usePlatformStatusMetrics } from '@plugins/conversation/web/contracts/usePlatformStatusMetrics'
+import { fmtCompactTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
 
 const props = withDefaults(
   defineProps<{

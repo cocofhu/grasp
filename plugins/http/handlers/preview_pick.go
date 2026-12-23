@@ -13,7 +13,7 @@ func (h *Handlers) PageHarnessScript() []byte {
 func (h *Handlers) previewRewriter(prefix string) func(*http.Response) error {
 	head := previewStorageShim
 	if h.PageHarness != nil {
-		head += h.PageHarness.Head
+		head += h.PageHarness.Head(h.WebEnabled)
 	}
 	return rewritePreviewResponse(prefix, head)
 }

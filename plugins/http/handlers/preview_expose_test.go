@@ -365,7 +365,16 @@ func TestSubdomainPickerBelongsToRegistration(t *testing.T) {
 	if w = get("/__grasp/preview-pick.js"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "__graspPreviewPick") {
 		t.Fatal("picker unavailable")
 	}
+	if !strings.Contains(get("/").Body.String(), "data-grasp-web") {
+		t.Fatal("missing embedded Web capability")
+	}
 	if w = get("/__grasp/embed-origin?sessionId=other&ticket=x"); w.Code != http.StatusNotFound {
 		t.Fatal("foreign conversation")
+	}
+	hn.h.WebEnabled = false
+	w = get("/")
+	if !strings.Contains(w.Body.String(), "/__grasp/preview-pick.js") || strings.Contains(w.Body.String(), "data-grasp-web") ||
+		strings.Contains(w.Header().Get("Content-Security-Policy"), "/embed") {
+		t.Fatalf("headless script or policy: %s %s", w.Body, w.Header().Get("Content-Security-Policy"))
 	}
 }

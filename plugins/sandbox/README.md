@@ -16,10 +16,19 @@
 - 分配状态见[持久化记录](records/MODULE.md)。恢复点的验证与清理见[归档恢复](manager/recovery_archive.go)，存储后端由 Storage 提供。
 - 沙箱内 Agent 启动参数、文件交付与会话释放见[管理模块](manager/MODULE.md)。
 
+## 沙箱列表与控制台
+
+[浏览器入口](web/plugin.ts) 登记 `/sandboxes` 和 `/sandboxes/:id/console`。列表进入设置菜单，控制台按需加载。[请求客户端](web/api/sandboxesClient.ts) 负责沙箱操作。[公开组件和状态](web/contracts/)供会话与产物预览复用，包括终端、日志、桌面和暂停占位。跨插件获取桌面图像时使用 [useDesktopImage](web/contracts/useDesktopImage.ts)。
+
+[OpenAPI](openapi/paths/) 定义沙箱及 SSH 网关信息接口。用户自己的 SSH 密钥由 [Identity](../identity/README.md) 管理。[浏览器词典](locales/) 维护列表、控制台、日志及[错误](errors.yaml)文案。运行时与网关的服务端提示见 [messages](messages/)。
+
 ## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
 在仓库根目录验证启动对账会保留其他安装拥有的沙箱。
 
 ```bash
 go test ./plugins/sandbox/manager/resident -run '^TestStartupPreservesUnownedGuests$' -count=1
+(cd web && npm test -- ../plugins/sandbox/web/views)
 ```

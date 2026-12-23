@@ -140,7 +140,7 @@ func TestServerPreviewHarness(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		h := &Handlers{}
 		if enabled {
-			h.PageHarness = &mount.PageHarness{Head: tag}
+			h.PageHarness = &mount.PageHarness{Head: func(bool) string { return tag }}
 		}
 		r := htmlResponse(`<html><head></head><body><img src="/app.png"></body></html>`)
 		if err := h.previewRewriter("/preview/s/3000/")(r); err != nil {
