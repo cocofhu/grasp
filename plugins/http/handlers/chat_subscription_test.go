@@ -17,6 +17,11 @@ import (
 
 func chatSubscriptionWSPair(t *testing.T, ch <-chan turnqueue.Event, write func(any) error) (*websocket.Conn, <-chan struct{}) {
 	t.Helper()
+	return chatSubscriptionWithPing(t, ch, write, nil)
+}
+
+func chatSubscriptionWithPing(t *testing.T, ch <-chan turnqueue.Event, write func(any) error, ping <-chan time.Time) (*websocket.Conn, <-chan struct{}) {
+	t.Helper()
 	pumpDone := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer close(pumpDone)
@@ -27,7 +32,7 @@ func chatSubscriptionWSPair(t *testing.T, ch <-chan turnqueue.Event, write func(
 		if write == nil {
 			write = conn.WriteJSON
 		}
-		pumpChatSubscription(conn, ch, write, nil, nil)
+		pumpChatSubscription(conn, ch, write, ping, nil)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -159,4 +164,40 @@ func TestPumpChatSubscriptionDeliversFinalSnapshotBeforeClosing(t *testing.T) {
 		}
 	}
 	requirePumpedSocketClosed(t, conn, pumpDone)
+}
+
+func TestHeartbeatBetweenBackloggedWrites(t *testing.T) {
+	events := make(chan turnqueue.Event)
+	ping := make(chan time.Time, 1)
+	first, release := make(chan struct{}), make(chan struct{})
+	second := make(chan bool, 1)
+	writes := 0
+	conn, done := chatSubscriptionWithPing(t, events, func(any) error {
+		writes++
+		switch writes {
+		case 1:
+			close(first)
+			<-release
+		case 2:
+			second <- len(ping) == 0
+		}
+		return nil
+	}, ping)
+	event := turnqueue.Event{Type: turnqueue.FrameSession}
+	events <- event
+	<-first
+	// The second frame has reached the pump before the ping is due.
+	events <- event
+	ping <- time.Now()
+	close(release)
+	select {
+	case sent := <-second:
+		if !sent {
+			t.Error("started another write before the due ping")
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("second frame was not written")
+	}
+	close(events)
+	requirePumpedSocketClosed(t, conn, done)
 }

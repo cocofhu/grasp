@@ -22,7 +22,13 @@ func writeChatJSON(conn *websocket.Conn, v any) error {
 // instead signals an orderly shutdown after the last frame reaches the socket.
 func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write func(any) error, ping <-chan time.Time, stop <-chan struct{}) {
 	defer func() { _ = conn.Close() }()
+	// Bound lookahead while a frame is in flight. If a subscriber falls
+	// behind, the upstream stream applies its usual reconnect/replay policy.
+	const maxPending = 64
 	var pending []turnqueue.Event
+	heartbeat := func() error {
+		return conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait))
+	}
 	var writing chan error
 	var drainDeadline <-chan time.Time
 	enqueue := func(ev turnqueue.Event) {
@@ -36,7 +42,19 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 	}
 	for {
 		if writing == nil && len(pending) > 0 {
+			// Service a due heartbeat between bounded writes, even during
+			// a long replay. The peer needs a ping to extend its read deadline.
+			select {
+			case <-stop:
+				return
+			case <-ping:
+				if heartbeat() != nil {
+					return
+				}
+			default:
+			}
 			ev := pending[0]
+			pending[0] = turnqueue.Event{}
 			pending = pending[1:]
 			writing = make(chan error, 1)
 			frame := ev.Frame()
@@ -48,6 +66,10 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			continue
 		}
 		if writing != nil {
+			next := ch
+			if len(pending) >= maxPending {
+				next = nil
+			}
 			select {
 			case <-stop:
 				return
@@ -59,7 +81,7 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 				if err != nil {
 					return
 				}
-			case ev, ok := <-ch:
+			case ev, ok := <-next:
 				if !ok {
 					return
 				}
@@ -79,7 +101,7 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			}
 			enqueue(ev)
 		case <-ping:
-			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(chatWriteWait)); err != nil {
+			if heartbeat() != nil {
 				return
 			}
 		}
