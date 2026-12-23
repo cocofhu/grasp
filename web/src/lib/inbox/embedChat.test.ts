@@ -18,6 +18,7 @@ import {
   saveEmbedSession,
 } from './embedChat'
 import { i18n } from '@/lib/shared/i18n'
+import { withoutReference } from '@/test/plugins'
 import { loadLocaleMessages } from '@/lib/shared/loadLocaleMessages'
 
 beforeEach(() => {
@@ -125,15 +126,23 @@ describe('embedChat', () => {
   })
 
   it.each([
-    ['zh-CN', '每条消息最多引用 8 个'],
-    ['en', 'Each message can include up to 8 references.'],
-  ] as const)('renders coded drawer errors in %s', async (locale, message) => {
+    ['zh-CN', '每条消息最多引用 8 个', '请求过于频繁，请稍后再试'],
+    ['en', 'Each message can include up to 8 references.', 'Too many requests. Try again shortly.'],
+  ] as const)('renders drawer errors with the selected catalogs in %s', async (locale, message, generic) => {
     i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
     i18n.global.locale.value = locale
     const body = { code: 'reference_limit', message: 'a message can include at most 8 references', params: { limit: 8 } }
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 400 })))
-    await expect(previewSessionRequest('/embed-api/conversations/r', 'tk')('/messages')).rejects.toMatchObject({
-      status: 400, code: 'reference_limit', params: { limit: 8 }, message,
+    const classified = { ...body, id: 'Reference.ReferenceLimit', kind: 'ResourceExhausted' }
+    const request = previewSessionRequest('/embed-api/conversations/r', 'tk')
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(classified), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 400 })))
+    expect(i18n.global.te('errors.reference_limit')).toBe(!withoutReference)
+    await expect(request('/messages')).rejects.toMatchObject({
+      ...classified, status: 400, message: withoutReference ? generic : message,
+    })
+    await expect(request('/messages')).rejects.toMatchObject({
+      ...body, status: 400, message: withoutReference ? body.message : message,
     })
   })
 
