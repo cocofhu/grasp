@@ -204,9 +204,13 @@ func (s *Service) StoreInteraction(sessionID string, questions []models.ReactQue
 	})
 }
 
-func (s *Service) ArtifactDelivered(turn artifactapi.Turn, file models.ArtifactAttachment) {
+// Delivery already committed the frame. Waking observers never appends a second copy.
+func (s *Service) ArtifactDelivered(turn artifactapi.Turn, _ models.ArtifactAttachment) {
+	s.runtime.PendingStore().Notify(turn.SessionID)
 	if c := s.lookup(turn.SessionID); c != nil {
-		c.stream.Session(string(ConversationEventArtifact), map[string]any{"userMsgId": turn.TurnID, "file": file}, turnqueue.KeepAppend)
+		if err := c.stream.CatchUpQueue(context.Background(), c.sess.Snapshot); err != nil {
+			log.Warn().Err(err).Msg("conversation: delivery will be replayed on next poll")
+		}
 	}
 }
 

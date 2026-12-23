@@ -79,10 +79,10 @@ func TestInlineAttachmentsSurviveUntilLastSessionAndRetryCollection(t *testing.T
 	if err := r.CreateSessionWithKey(ctx, "other", &other); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.PinAttachments(ctx, "chat", map[string]bool{"shared": true, "external": false}); err != nil {
+	if err := r.PinAttachments(ctx, "chat", "first", map[string]bool{"shared": true, "external": false}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.PinAttachments(ctx, "second", map[string]bool{"shared": false}); err != nil {
+	if err := r.PinAttachments(ctx, "second", "another", map[string]bool{"shared": false}); err != nil {
 		t.Fatal(err)
 	}
 	remove := func(row *api.Session) {
@@ -114,5 +114,42 @@ func TestInlineAttachmentsSurviveUntilLastSessionAndRetryCollection(t *testing.T
 	}
 	if calls != 1 {
 		t.Fatalf("collected %d times", calls)
+	}
+}
+
+func TestDraftExpiryKeepsHistoryAndResubmittedAttachments(t *testing.T) {
+	db, r := historyFixture(t)
+	ctx := t.Context()
+	for turn, refs := range map[string]map[string]bool{
+		"first": {"history": true},
+		"draft": {"expired": true, "resubmitted": true},
+	} {
+		if err := r.PinAttachments(ctx, "chat", turn, refs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.StopDiscardedInputs(ctx, "chat", []string{"first", "draft"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.CollectAttachments(ctx, func(ref string) error {
+		t.Fatalf("file %q removed before draft expiry", ref)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PinAttachments(ctx, "chat", "resent", map[string]bool{"resubmitted": false}); err != nil {
+		t.Fatal(err)
+	}
+	aged := db.Model(&conversationschema.ConversationAttachment{}).Where("release_at IS NOT NULL").
+		Update("release_at", time.Now().Add(-time.Minute))
+	if aged.Error != nil || aged.RowsAffected != 2 {
+		t.Fatalf("expired %d pins, want only the two drafts: %v", aged.RowsAffected, aged.Error)
+	}
+	var dropped []string
+	if err := r.CollectAttachments(ctx, func(ref string) error {
+		dropped = append(dropped, ref)
+		return nil
+	}); err != nil || len(dropped) != 1 || dropped[0] != "expired" {
+		t.Fatalf("dropped %v, want [expired]: %v", dropped, err)
 	}
 }

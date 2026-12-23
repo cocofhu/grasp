@@ -245,7 +245,7 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 	if err != nil {
 		return err
 	}
-	return s.PinAttachments(ctx, id, b.Attachments)
+	return s.PinAttachments(ctx, id, b.TurnID, b.Attachments)
 }
 
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []conversationwire.ReferenceInput) (int, error) {

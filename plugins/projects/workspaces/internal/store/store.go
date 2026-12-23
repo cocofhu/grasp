@@ -40,6 +40,14 @@ func (s *Store) Space(ctx context.Context, projectID, spaceID string) (TaskSpace
 	return row, err
 }
 
+// SnapshotOrigin retains the original member descriptors for read-only
+// verification of a completed snapshot after its source has been removed.
+func (s *Store) SnapshotOrigin(ctx context.Context, projectID, spaceID string) (TaskSpace, error) {
+	var row TaskSpace
+	err := s.dbFor(ctx).Unscoped().Where("project_id = ? AND id = ?", projectID, spaceID).Take(&row).Error
+	return row, err
+}
+
 func (s *Store) Spaces(ctx context.Context, projects []string) ([]TaskSpace, error) {
 	var rows []TaskSpace
 	err := s.dbFor(ctx).Where("project_id IN ?", projects).Order("created_at, id").Find(&rows).Error

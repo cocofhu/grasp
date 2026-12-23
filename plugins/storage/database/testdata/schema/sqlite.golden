@@ -157,13 +157,14 @@ table "chat_stream_frames"
 
 table "conversation_attachments"
   column "ref" type="TEXT" nullable=true default=none
-  column "retired" type="numeric" nullable=false default="false"
+  column "release_at" type="datetime" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
-  primary key ("ref", "session_id", "tenant_id")
-  index "idx_conversation_attachments_retired" ("retired") unique=false
+  column "turn_id" type="TEXT" nullable=true default=none
+  primary key ("ref", "session_id", "tenant_id", "turn_id")
+  index "idx_conversation_attachments_release_at" ("release_at") unique=false
   index "idx_conversation_attachments_session_id" ("session_id") unique=false
-  index "sqlite_autoindex_conversation_attachments_1" ("ref", "session_id", "tenant_id") unique=true
+  index "sqlite_autoindex_conversation_attachments_1" ("ref", "session_id", "tenant_id", "turn_id") unique=true
 
 table "conversation_creation_keys"
   column "digest" type="TEXT" nullable=true default=none

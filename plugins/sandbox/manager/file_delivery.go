@@ -44,7 +44,10 @@ func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.De
 		if err != nil || !inserted {
 			return err
 		}
-		return s.conversation.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file)
+		if err := s.conversation.AppendDeliveryToReply(ctx, target.SessionID, target.TurnID, target.ContextID, file); err != nil || target.Claim == "" {
+			return err
+		}
+		return turnqueue.AppendDeliveryFrame(tx, target.SessionID, target.TurnID, target.Claim, file.Model())
 	})
 	return inserted, err
 }

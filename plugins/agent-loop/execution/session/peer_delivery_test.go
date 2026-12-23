@@ -403,3 +403,52 @@ func checkPeerWaiting(t *testing.T, first string) {
 	}
 	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
 }
+
+func assertInlineObjects(t *testing.T, root string, want int) {
+	t.Helper()
+	for _, part := range []string{"blob", "meta.json"} {
+		files, err := filepath.Glob(filepath.Join(root, "*", "*", part))
+		if err != nil || len(files) != want {
+			t.Errorf("%s count %d, want %d: %v", part, len(files), want, err)
+		}
+	}
+}
+
+func TestDiscardedInlineAttachments(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		chat := newGateChat(true)
+		defer chat.release()
+		s, id := startSteerConversation(t, chat)
+		root := t.TempDir()
+		objects, err := blob.NewLocalFS(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetBlobStore(objects)
+		if _, err := s.SendWithReferences(id, "alice", "running", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "first prompt", chat.started)
+		ack, err := s.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: "wait", Text: "waiting", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertInlineObjects(t, root, 1)
+		if cancel {
+			err = s.Cancel(id, "alice")
+		} else {
+			err = s.RemoveQueued(id, "alice", ack.UserMsgID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		chat.release()
+		waitFor(t, "owner drained", s.findQueue(id).Idle)
+		if _, err := s.Close(t.Context(), id, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		peer, _ := newSiblingController(t, s)
+		peer.SetBlobStore(objects)
+		assertInlineObjects(t, root, 0)
+	}
+}

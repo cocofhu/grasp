@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
@@ -66,7 +67,7 @@ func locationName(spaces map[string]TaskSpace, space TaskSpace) string {
 		}
 		if other.RequestID == DefaultRequest {
 			project = other.Name
-		} else if other.TaskID == space.TaskID && other.SourceSpaceID == "" {
+		} else if other.TaskID == space.TaskID && other.Kind == models.WorkspaceDefault {
 			task = other.Name
 		}
 	}

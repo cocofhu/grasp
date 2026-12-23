@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
@@ -300,4 +301,48 @@ func TestJournalRejectsUnverifiableReceipt(t *testing.T) {
 	if err := writer.journal.append(t.Context(), &Event{Position: 2}, KeepAppend); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatalf("expired writer advanced the cursor: %v", err)
 	}
+}
+
+func TestDeliveryCursorBeforeLocalAppendAndCompaction(t *testing.T) {
+	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+		writer := NewPendingStore(db).Fenced()
+		const key = "deliveries"
+		if err := writer.Save(key, executionHead("owner")); err != nil {
+			t.Fatal(err)
+		}
+		stream := NewStream(8)
+		stream.Bind(writer, key)
+		stream.Session(EventTurnBegin, nil, KeepBegin)
+		ch, stop := stream.Subscribe(func() (map[string]any, bool) { return nil, true }, stream.LastSeq())
+		defer stop()
+		<-ch
+		deliver := func(claim string) error {
+			return db.Transaction(func(tx *gorm.DB) error {
+				return AppendDeliveryFrame(tx, key, "turn", claim, models.ArtifactAttachment{ArtifactID: "file", Revision: 1})
+			})
+		}
+		if err := deliver("lost"); !errors.Is(err, ErrQueueReplaced) {
+			t.Fatalf("stale sender: %v", err)
+		}
+		for _, done := range []bool{false, true} {
+			if err := deliver("owner"); err != nil {
+				t.Fatal(err)
+			}
+			if done {
+				if err := writer.Save(key, nil); err != nil {
+					t.Fatal(err)
+				}
+				stream.Session(EventTurnDone, nil, KeepEnd)
+			} else {
+				stream.Acp(json.RawMessage(`{"text":"next"}`))
+			}
+			if len(ch) != 2 {
+				t.Fatalf("expected two frames, got %d", len(ch))
+			}
+			first, second := <-ch, <-ch
+			if first.Event != EventArtifact || second.Seq != first.Seq+1 || (done && second.Event != EventTurnDone) || (!done && second.Type != FrameAcp) {
+				t.Fatalf("out of order %+v %+v", first, second)
+			}
+		}
+	})
 }

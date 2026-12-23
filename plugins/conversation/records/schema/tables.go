@@ -126,13 +126,14 @@ type ConversationMessage struct {
 	TenantID   string                `gorm:"uniqueIndex:uidx_message_id;size:32;not null;<-:create" json:"-"`
 }
 
-// ConversationAttachment pins an inline upload for the session lifetime,
-// including while a withdrawn prompt is being edited in the browser.
+// ConversationAttachment pins a managed upload for a queued or recorded input.
+// A withdrawn draft has a bounded lifetime, ending sooner on session close.
 type ConversationAttachment struct {
-	Ref       string `gorm:"primaryKey;size:191"`
-	SessionID string `gorm:"primaryKey;size:64;index"`
-	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-	Retired   bool   `gorm:"not null;default:false;index"`
+	Ref       string     `gorm:"primaryKey;size:191"`
+	SessionID string     `gorm:"primaryKey;size:64;index"`
+	TenantID  string     `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	TurnID    string     `gorm:"primaryKey;size:191"`
+	ReleaseAt *time.Time `gorm:"index"`
 }
 
 func Tables() []any {

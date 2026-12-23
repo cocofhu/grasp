@@ -3,10 +3,19 @@ package projects
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
+
+func (s *Service) checkoutSource(ctx context.Context, project store.Project, t store.TaskSpace) (store.TaskSpace, error) {
+	if t.Kind != models.WorkspaceIsolated {
+		return s.space(ctx, project, t.SourceSpaceID)
+	}
+	source, err := s.store.SnapshotOrigin(ctx, project.ID, t.SourceSpaceID)
+	return source, lookupError(err)
+}
 
 // Checkout and publish the complete copy under one reservation. An isolated
 // session must never start on a partial checkout or run setup over the copy.
@@ -23,7 +32,10 @@ func (s *Service) prepareSnapshot(ctx context.Context, project store.Project, so
 		snapshot.Members = append(snapshot.Members, in)
 	}
 	err := s.store.Checkout(ctx, t, "", func(ctx context.Context, _ store.CheckoutBinding) {
-		result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}, Snapshot: &snapshot})
+		result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{
+			Tree: worktree.Tree{SpaceID: t.ID}, Snapshot: &snapshot,
+			VerifyOnly: source.DeletedAt.Valid || source.RemovalID != "",
+		})
 		if err != nil || result.Error != "" || len(result.Members) != len(t.Repos) {
 			reason := result.Error
 			if reason == "snapshotChanged" {

@@ -183,14 +183,14 @@ func (o *QueueObserver) notifyLiveHistory(ctx context.Context, w *queueWatch) {
 func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision uint64) {
 	for range o.store.Poll(ctx, o.id) {
 		before := o.queue.Snapshot()
-		if before.Busy {
-			o.notifyLiveHistory(ctx, w)
-			continue
-		}
 		o.catchupMu.Lock()
 		err := o.stream.CatchUpQueue(ctx, o.queue.Snapshot)
 		o.catchupMu.Unlock()
 		if err != nil {
+			continue
+		}
+		if before.Busy {
+			o.notifyLiveHistory(ctx, w)
 			continue
 		}
 		var version *conversationapi.Session

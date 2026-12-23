@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/models"
@@ -67,11 +68,19 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 		values["context_reset_pending"] = next.ContextResetPending
 		values["context_reset_turn_id"] = next.ContextResetTurnID
 	}
-	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
-		Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
-		Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
-	if result.Error != nil || result.RowsAffected != 1 {
-		return false, result.Error
+	changed := false
+	err := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&conversationschema.Conversation{}).
+			Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
+			Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
+		changed = result.RowsAffected == 1
+		if result.Error != nil || !changed || next.Status != models.ConversationStatusClosed {
+			return result.Error
+		}
+		return tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ? AND release_at IS NOT NULL", old.ID).Update("release_at", now).Error
+	})
+	if err != nil || !changed {
+		return false, err
 	}
 	next.ChatVersion = old.ChatVersion + 1
 	return true, nil

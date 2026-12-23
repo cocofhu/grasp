@@ -19,6 +19,13 @@ func (p *PendingStore) WithWakeups(w Wakeups) *PendingStore {
 	return writer
 }
 
+// Notify wakes observers after a caller-owned transaction commits.
+func (p *PendingStore) Notify(session string) {
+	if p != nil && p.wake != nil {
+		p.wake.Notify(session)
+	}
+}
+
 func (p *PendingStore) Watch(session string) (<-chan struct{}, func()) {
 	if p == nil || p.wake == nil {
 		return nil, func() {}

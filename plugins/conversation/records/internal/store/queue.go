@@ -18,6 +18,9 @@ import (
 // a session ended. The caller holds the FIFO lock in this transaction.
 func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error {
 	db := s.db.For(ctx).WithContext(ctx)
+	if err := releaseDiscarded(db, sessionID, ids); err != nil {
+		return err
+	}
 	completed := db.Model(&conversationschema.ConversationMessage{}).Select("turn_id").
 		Where("session_id = ? AND role = ? AND turn_id IN ? AND status <> ?", sessionID, models.ConversationMessageRoleAssistant, ids, models.ConversationMessageStatusUnset)
 	var unfinished []string

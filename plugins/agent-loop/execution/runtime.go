@@ -315,7 +315,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 				refs[img.Ref] = refs[img.Ref] || input[i].Ref == ""
 			}
 		}
-		turn.Admission.Attachments = refs
+		turn.Admission.TurnID, turn.Admission.Attachments = turn.ID, refs
 	}
 	n, err := r.admitPrepared(id, turn)
 	if err != nil && turn.ClientMessageID != "" {
@@ -334,7 +334,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	}
 	// A rejected precondition rolls the transaction back. An uncertain
 	// commit must retain its attachments until admission is reconciled.
-	if app, ok := errors.AsType[*apperr.Error](err); ok && app.Code == apperr.RequestConflict {
+	if app, ok := errors.AsType[*apperr.Error](err); ok && (app.Code == apperr.RequestConflict || app.Code == apperr.SessionBusy) {
 		discard()
 	}
 	if errors.Is(err, turnqueue.ErrQueueFull) {

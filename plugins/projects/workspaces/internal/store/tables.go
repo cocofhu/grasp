@@ -33,7 +33,7 @@ type Project struct {
 	UpdatedAt       time.Time
 }
 
-// TaskSpace belongs to a task. SourceSpaceID records snapshot provenance only.
+// TaskSpace belongs to a task. SourceSpaceID pins the checkout origin independently of task membership.
 // Repos records progress after every checkout so retry never resets its peers.
 type TaskSpace struct {
 	// QueuedScripts pins each command until its worker claims the attempt.

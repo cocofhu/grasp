@@ -369,11 +369,20 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 	if err := s.residentRecords.AcquireWorkspace(ctx, row.SandboxID, "other-controller", true, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	input := conversationopsapi.TurnInput{ClientMessageID: "waiting-on-save", Text: "run when ready"}
-	_, err := s.QueueTurn(row.ID, row.UserID, input)
-	var conflict *apperr.Error
-	if !errors.As(err, &conflict) || conflict.Code != apperr.SessionBusy {
-		t.Fatalf("expected a conflict during save, got %v", err)
+	root := t.TempDir()
+	objects, err := blob.NewLocalFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetBlobStore(objects)
+	input := conversationopsapi.TurnInput{ClientMessageID: "waiting-on-save", Text: "run when ready", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
+	for range 2 {
+		_, err := s.QueueTurn(row.ID, row.UserID, input)
+		var conflict *apperr.Error
+		if !errors.As(err, &conflict) || conflict.Code != apperr.SessionBusy {
+			t.Fatalf("expected a conflict during save, got %v", err)
+		}
+		assertInlineObjects(t, root, 0)
 	}
 	if err := s.residentRecords.ReleaseWorkspace(ctx, row.SandboxID, "other-controller"); err != nil {
 		t.Fatal(err)

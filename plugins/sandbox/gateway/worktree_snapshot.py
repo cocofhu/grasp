@@ -39,6 +39,18 @@ def ordinary_files(source, repos):
     return files
 
 
+def intent_paths(source, limit):
+    # A real staged empty file has the same index object as an intent entry.
+    # Ask Git which additions disappear when it hides intent-to-add entries.
+    def additions(visibility):
+        names = git(source, "diff", "--cached", "--no-ext-diff", "--no-textconv",
+                    "--no-renames", "--diff-filter=A", "--name-only", "-z", visibility, limit=limit)
+        require(len(names) <= limit)
+        return set(names.split(b"\0"))
+    paths = additions("--ita-visible-in-index") - additions("--ita-invisible-in-index")
+    return b"".join(name + b"\0" for name in sorted(paths))
+
+
 def repo_files(source):
     # No source-side add, stash, write-tree or index refresh. The staged
     # objects are available in the common Git directory of the worktrees.
@@ -62,7 +74,7 @@ def repo_files(source):
         entry = file_state(path, source)
         if not stat.S_ISDIR(entry[0]):
             files[rel] = entry
-    return commit(source), index, files
+    return commit(source), index, intent_paths(source, limit), files
 
 
 def copy_entries(source, dest, entries):
@@ -99,8 +111,8 @@ def snapshot_digest(snapshot, plain, states):
             digest.update(json.dumps([str(path), mode, content]).encode())
 
     add_files(plain)
-    for head, index, entries in states:
-        digest.update(json.dumps([head, hashlib.sha256(index).hexdigest()]).encode())
+    for head, index, intent, entries in states:
+        digest.update(json.dumps([head, hashlib.sha256(index).hexdigest(), hashlib.sha256(intent).hexdigest()]).encode())
         add_files(entries)
     return digest.hexdigest()
 
@@ -126,6 +138,7 @@ def snapshot_workspace(row):
         with os.fdopen(os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "r") as stamp:
             require(stamp.read(65) == snapshot_digest(snapshot, plain, states))
         return results
+    require(not row.get("verifyOnly"))
     source = space(snapshot["source"])
     roots = []
     for member in members:
@@ -140,7 +153,7 @@ def snapshot_workspace(row):
         stage = directory(Path(tmp) / "copy", True)
         try:
             copy_entries(source, stage, plain)
-            for member, (base, origin), (head, index, entries) in zip(members, roots, states):
+            for member, (base, origin), (head, index, intent, entries) in zip(members, roots, states):
                 tree = stage / origin.name
                 result = dict(space=row["space"], requestedBranch=member["branch"],
                               ref=member["ref"], base=head, skipped=[], truncated=False)
@@ -158,6 +171,11 @@ def snapshot_workspace(row):
                 if index:
                     git(tree, "update-index", "-z", "--index-info", payload=index)
                 copy_entries(origin, tree, entries)
+                if intent:
+                    git(tree, "update-index", "--force-remove", "-z", "--stdin", payload=intent)
+                    git(tree, "--literal-pathspecs", "add", "-f", "-N", "--pathspec-from-file=-",
+                        "--pathspec-file-nul", payload=intent)
+                    require(repo_files(tree) == (head, index, intent, entries), "snapshotChanged")
                 results.append(result)
             for (_, origin), state in zip(roots, states):
                 require(repo_files(origin) == state, "snapshotChanged")

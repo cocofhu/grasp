@@ -204,7 +204,11 @@ func (s *Service) space(ctx context.Context, project store.Project, id string) (
 
 func spaceView(t store.TaskSpace) api.Space {
 	exposeSetupProgress(&t)
-	return api.Space{ID: t.ID, Name: t.Name, ProjectID: t.ProjectID, SourceSpaceID: t.SourceSpaceID, Ready: t.Ready && t.RemovalID == "", Repos: t.Repos,
+	var sourceID string
+	if t.Kind == models.WorkspaceIsolated {
+		sourceID = t.SourceSpaceID
+	}
+	return api.Space{ID: t.ID, Name: t.Name, ProjectID: t.ProjectID, SourceSpaceID: sourceID, Ready: t.Ready && t.RemovalID == "", Repos: t.Repos,
 		TaskID: t.TaskID, Kind: t.Kind, Revision: t.Revision, RemovalPending: t.RemovalID != ""}
 }
 

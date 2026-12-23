@@ -74,7 +74,7 @@ type Creation interface {
 }
 
 type AttachmentLifecycle interface {
-	PinAttachments(ctx context.Context, id string, refs map[string]bool) error
+	PinAttachments(ctx context.Context, id, turnID string, refs map[string]bool) error
 	CollectAttachments(ctx context.Context, drop func(string) error) error
 }
 

@@ -110,3 +110,25 @@ func TestSnapshotReceiptRequiresPublishedCopy(t *testing.T) {
 	write(t, filepath.Join(dest, "notes"), "different")
 	check(false)
 }
+
+func TestSnapshotIntentToAdd(t *testing.T) {
+	f := newFixture(t, "web")
+	a := f.create(api.SpaceInput{Name: "Task"})
+	src := f.path(a.ID, "web")
+	write(t, filepath.Join(src, "staged.txt"), "staged")
+	write(t, filepath.Join(src, "empty"), "")
+	f.git(src, "add", "staged.txt", "empty")
+	write(t, filepath.Join(src, "staged.txt"), "edited")
+	write(t, filepath.Join(src, "intended\nfile"), "intent")
+	f.git(src, "add", "-N", "intended\nfile")
+	b := f.create(api.SpaceInput{Name: "Review", SourceSpaceID: a.ID, Isolated: true})
+	if !b.Ready {
+		t.Fatalf("snapshot %+v", b)
+	}
+	for _, args := range [][]string{{"diff", "--cached", "--name-status", "-z"}, {"diff", "--name-status", "-z"}} {
+		want, got := f.git(src, args...), f.git(f.path(b.ID, "web"), args...)
+		if want != got {
+			t.Fatalf("%v source %q, target %q", args, want, got)
+		}
+	}
+}

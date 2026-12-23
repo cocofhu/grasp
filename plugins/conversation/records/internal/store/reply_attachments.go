@@ -67,10 +67,7 @@ func (s *FileDeliveryReplies) StoreInteraction(ctx context.Context, target artif
 
 func (s *FileDeliveryReplies) AppendDeliveryToReply(ctx context.Context, sessionID, turnID, contextID string, file artifactapi.Attachment) error {
 	if err := s.patch(ctx, sessionID, turnID, contextID, []string{"files"}, func(reply *conversationschema.ConversationMessage) {
-		reply.Files = append(reply.Files, models.ArtifactAttachment{
-			ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name, Kind: models.ArtifactKind(file.Kind),
-			MimeType: file.MimeType, SizeBytes: file.SizeBytes, Caption: file.Caption,
-		})
+		reply.Files = append(reply.Files, file.Model())
 	}); err != nil {
 		return err
 	}

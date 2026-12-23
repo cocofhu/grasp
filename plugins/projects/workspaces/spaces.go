@@ -77,7 +77,7 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 			return api.Space{}, conflict("request ID reused for a different workspace")
 		}
 		if existing.Kind == models.WorkspaceIsolated && !existing.Ready {
-			source, err := s.space(ctx, project, existing.SourceSpaceID)
+			source, err := s.checkoutSource(ctx, project, existing)
 			if err != nil {
 				return api.Space{}, err
 			}
@@ -92,12 +92,12 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 	if !source.Ready {
 		return api.Space{}, conflict("source workspace is not ready")
 	}
-	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: models.WorkspaceDefault, Name: in.Name}
+	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: models.WorkspaceDefault, Name: in.Name, SourceSpaceID: in.SourceSpaceID}
 	if in.Isolated {
 		if source.TaskID == "" || in.SourceSpaceID == "" || in.Repos != nil || in.Branch != "" {
 			return api.Space{}, invalid("invalid snapshot source")
 		}
-		t.TaskID, t.Kind, t.SourceSpaceID = source.TaskID, models.WorkspaceIsolated, source.ID
+		t.TaskID, t.Kind = source.TaskID, models.WorkspaceIsolated
 	}
 	t.Repos, err = s.members(&project, source, in)
 	if err != nil {
@@ -211,7 +211,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	}
 	var parent store.TaskSpace
 	if t.ID != project.DefaultSpaceID {
-		parent, err = s.space(ctx, project, t.SourceSpaceID)
+		parent, err = s.checkoutSource(ctx, project, t)
 		if err != nil {
 			return api.Space{}, err
 		}

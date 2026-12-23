@@ -107,7 +107,11 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 	}
 	next := *row
 	next.Status = models.ConversationStatusClosed
-	return s.changeChat(ctx, row, &next)
+	if err := s.changeChat(ctx, row, &next); err != nil {
+		return err
+	}
+	s.collectAttachments()
+	return nil
 }
 
 // RecoverSessions retries unfinished releases after a crash or a transient

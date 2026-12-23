@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -115,7 +116,7 @@ func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, delet
 	if err := tx.Model(&conversationschema.ConversationCreationKey{}).Where("session_id = ?", id).Update("session_id", nil).Error; err != nil {
 		return err
 	}
-	if err := tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ?", id).Update("retired", true).Error; err != nil {
+	if err := tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ?", id).Update("release_at", time.Now()).Error; err != nil {
 		return err
 	}
 	if err := tx.Delete(&conversationschema.ConversationMessage{}, "session_id = ?", id).Error; err != nil {

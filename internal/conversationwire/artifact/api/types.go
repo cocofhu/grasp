@@ -3,6 +3,8 @@ package api
 import (
 	"io"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/models"
 )
 
 // Filter lists the authenticated owner's artifacts, optionally from one session.
@@ -56,6 +58,13 @@ type Attachment struct {
 	MimeType   string `json:"mimeType,omitempty"`
 	SizeBytes  int    `json:"sizeBytes"`
 	Caption    string `json:"caption,omitempty"`
+}
+
+func (f Attachment) Model() models.ArtifactAttachment {
+	return models.ArtifactAttachment{
+		ArtifactID: f.ArtifactID, Revision: f.Revision, Name: f.Name, Kind: models.ArtifactKind(f.Kind),
+		MimeType: f.MimeType, SizeBytes: f.SizeBytes, Caption: f.Caption,
+	}
 }
 
 // FileRef selects an artifact by ID. Revision zero selects the current revision.

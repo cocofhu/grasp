@@ -60,7 +60,8 @@ type SnapshotInput struct {
 }
 
 type CheckoutInput struct {
-	Snapshot *SnapshotInput `json:"snapshot,omitempty"`
+	VerifyOnly bool           `json:"verifyOnly,omitempty"`
+	Snapshot   *SnapshotInput `json:"snapshot,omitempty"`
 	Tree
 	From          *Tree  `json:"from"`
 	AllowClone    bool   `json:"allowClone"`

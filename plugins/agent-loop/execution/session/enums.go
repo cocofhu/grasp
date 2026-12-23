@@ -23,7 +23,6 @@ const (
 	ConversationEventPhase            ConversationEvent = "phase"
 	ConversationEventModel            ConversationEvent = "model"
 	ConversationEventExecution        ConversationEvent = "execution"
-	ConversationEventArtifact         ConversationEvent = "artifact"
 	ConversationEventWorkspaceChanged ConversationEvent = "workspace_changed"
 )
 

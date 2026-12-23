@@ -398,3 +398,61 @@ func TestExpiredCheckoutCannotPublishOverReplacement(t *testing.T) {
 		t.Fatalf("late checkout replaced the new result: %+v, %v", current, err)
 	}
 }
+
+func TestRetryUsesOriginalCheckoutSource(t *testing.T) {
+	f := newFixture(t, "web")
+	source := f.create(api.SpaceInput{Name: "Origin"})
+	want := f.commit(source.ID, "web", "321")
+	offline := projects.New(f.db, f.repositories, nil, nil)
+	pending, err := offline.CreateSpace(t.Context(), "alice", f.root.ID, api.SpaceInput{
+		Name: "Retry", RequestID: uuid.NewString(), SourceSpaceID: source.ID,
+		Repos: []api.Pick{{RepositoryID: "web", BaseRef: "HEAD"}},
+	})
+	if err != nil || pending.Ready {
+		t.Fatalf("offline creation %+v %v", pending, err)
+	}
+	got, err := f.service.Retry(t.Context(), "alice", f.root.ID, pending.ID, api.RetryInput{})
+	if err != nil || !got.Ready || got.Repos[0].BaseSHA != want || got.TaskID == source.TaskID || got.SourceSpaceID != "" {
+		t.Fatalf("retry should use %s as an independent task, got %+v %v", want, got, err)
+	}
+}
+
+func TestRecoverPublishedSnapshotWithoutSource(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	task := f.create(api.SpaceInput{Name: "Task"})
+	source := f.create(api.SpaceInput{Name: "Origin", Isolated: true, SourceSpaceID: task.ID})
+	input := api.SpaceInput{Name: "Review", Isolated: true, SourceSpaceID: source.ID, RequestID: uuid.NewString()}
+	createPending := func(in api.SpaceInput) api.Space {
+		defer gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+			cmd := exec.CommandContext(ctx, "python3", "-s")
+			cmd.Stdin = stdin
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("snapshot %v %s", err, out)
+			}
+			return nil, io.ErrUnexpectedEOF
+		})()
+		got := f.create(in)
+		if got.Ready {
+			t.Fatal("expected lost receipt")
+		}
+		return got
+	}
+	first := createPending(input)
+	input.Name, input.RequestID = "Next", uuid.NewString()
+	second := createPending(input)
+	if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, source.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.service.Retry(t.Context(), "alice", f.root.ID, first.ID, api.RetryInput{})
+	if err != nil || !got.Ready || got.ID != first.ID {
+		t.Fatalf("retry %+v %v", got, err)
+	}
+	if got := f.create(input); !got.Ready || got.ID != second.ID {
+		t.Fatalf("replay %+v", got)
+	}
+	if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, first.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+}

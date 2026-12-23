@@ -12,11 +12,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
-// A stream has one writer per execution. Viewers on other nodes tail the
-// same ordered log. Reconstructed snapshots are ephemeral and never echoed.
+// Execution events and committed deliveries share the same ordered log.
+// Reconstructed snapshots are ephemeral and never echoed.
 type journal struct {
 	store     *PendingStore
 	key       string
@@ -51,6 +52,13 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 		s.deliver(*j.begin, KeepBegin, true)
 		j.begin = nil
 	}
+	// The terminal edit has retired the claim. Drain any last deliveries
+	// committed before retirement, while the journal still contains them.
+	if keep == KeepEnd && j.last != nil {
+		if err := s.catchUpLocked(ctx, nil); err != nil {
+			return false
+		}
+	}
 	err := j.append(ctx, &ev, keep)
 	if keep == KeepBegin && err != nil && !errors.Is(err, ErrQueueReplaced) && ctx.Err() == nil {
 		err = j.append(ctx, &ev, keep)
@@ -64,8 +72,29 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 		}
 		return false
 	}
+	// A remote delivery can commit between two local publications.
+	if keep == KeepAppend && ev.Seq > s.LastSeq()+1 {
+		return s.catchUpLocked(ctx, nil) == nil
+	}
 	s.deliver(ev, keep, true)
 	return true
+}
+
+// AppendDeliveryFrame runs after OwnsTurn in the receipt transaction. Its
+// cursor, file, and transcript are committed together or all rolled back.
+func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file models.ArtifactAttachment) error {
+	var row turnqueueschema.ChatExecution
+	err := execution(tx, key).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("turn_id = ? AND claim = ?", turn, claim).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrQueueReplaced
+	}
+	if err != nil {
+		return err
+	}
+	ev := Event{Type: FrameSession, Event: EventArtifact, TurnID: turn, Epoch: row.Epoch,
+		Payload: map[string]any{"userMsgId": turn, "file": file}}
+	return writeFrame(tx, row, &ev, KeepAppend)
 }
 
 func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (turnqueueschema.ChatExecution, error) {
@@ -89,14 +118,14 @@ func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (
 }
 
 // Advance the cursor and replace any compacted range in one transaction.
-func (j *journal) writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev *Event, keep Keep) error {
+func writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev *Event, keep Keep) error {
 	body, err := json.Marshal(ev)
 	if err != nil {
 		return err
 	}
 	// Check time in a new statement after taking the row lock. MySQL
 	// evaluates CURRENT_TIMESTAMP before waiting for a conflicting writer.
-	write := execution(tx, j.key)
+	write := execution(tx, row.SessionID)
 	if keep != KeepEnd {
 		write = write.Where("expires_at > " + clockMillis(tx))
 	}
@@ -108,12 +137,12 @@ func (j *journal) writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev 
 		return ErrQueueReplaced
 	}
 	if keep == KeepBegin || keep == KeepEnd {
-		if err := tx.Where("session_id = ?", j.key).Delete(&turnqueueschema.ChatStreamFrame{}).Error; err != nil {
+		if err := tx.Where("session_id = ?", row.SessionID).Delete(&turnqueueschema.ChatStreamFrame{}).Error; err != nil {
 			return err
 		}
 	}
 	ev.Seq = int(row.Cursor)
-	return tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: j.key, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
+	return tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: row.SessionID, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
 }
 
 func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
@@ -134,7 +163,7 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 		if found, err := j.committed(tx, ev); err != nil || found {
 			return err
 		}
-		err = j.writeFrame(tx, row, ev, keep)
+		err = writeFrame(tx, row, ev, keep)
 		staged = err == nil
 		return err
 	})
@@ -163,12 +192,16 @@ func (s *Stream) CatchUp(ctx context.Context) error {
 // CatchUpQueue translates peer control frames into this observer's FIFO
 // generation. Only the journal sequence, not a process counter, spans hosts.
 func (s *Stream) CatchUpQueue(ctx context.Context, local func() Snapshot) error {
-	j := s.journal
-	if j == nil {
+	if s.journal == nil {
 		return nil
 	}
 	s.emitMu.Lock()
 	defer s.emitMu.Unlock()
+	return s.catchUpLocked(ctx, local)
+}
+
+func (s *Stream) catchUpLocked(ctx context.Context, local func() Snapshot) error {
+	j := s.journal
 	const batch = 256
 	for {
 		from := s.LastSeq() + 1

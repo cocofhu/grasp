@@ -34,6 +34,7 @@ const DefaultCapacity = 32
 const (
 	EventQueueState = "queue_state"
 	EventTurnBegin  = "turn_begin"
+	EventArtifact   = "artifact"
 	EventTurnDone   = "turn_done"
 	EventError      = "error"
 )

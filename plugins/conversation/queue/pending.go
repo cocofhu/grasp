@@ -109,6 +109,12 @@ func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []
 			}
 		}
 		if settle {
+			// A delivered steer is part of the active transcript. Its own
+			// user row may never be created, even if the claim was confirmed.
+			var marker struct{ SteerTargetID string }
+			if json.Unmarshal(row.Payload, &marker) == nil && marker.SteerTargetID != "" {
+				continue
+			}
 			removed = append(removed, row.ID)
 		}
 	}

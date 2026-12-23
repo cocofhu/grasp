@@ -12,6 +12,7 @@ import (
 // before committing a new turn. It is never restored as part of a worker.
 type AdmissionBinding struct {
 	Attachments map[string]bool
+	TurnID      string
 	ChatID      string
 	Version     uint64
 	SandboxID   uint
