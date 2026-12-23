@@ -7,7 +7,6 @@ import (
 )
 
 type residentRecovery interface {
-	RecoverProjectSandboxes(context.Context)
 	RunProjectRecovery(context.Context, func())
 }
 
@@ -24,10 +23,6 @@ func NewRecoveryProcess(residents residentRecovery, restore func()) *RecoveryPro
 
 func (p *RecoveryProcess) Start(ctx context.Context) {
 	p.loop.Start(ctx, func(ctx context.Context) {
-		p.residents.RecoverProjectSandboxes(ctx)
-		if ctx.Err() == nil {
-			p.restore()
-		}
 		p.residents.RunProjectRecovery(ctx, p.restore)
 	})
 }

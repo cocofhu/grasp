@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
@@ -60,6 +61,12 @@ func (s *Service) RecoverProjectSandboxes(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	// A bridge can take minutes to respond. Keep other eligible projects
+	// moving without starting unbounded wake requests during a restart.
+	const maxWakes = 4
+	slots := make(chan struct{}, maxWakes)
+	var wakes sync.WaitGroup
+	defer wakes.Wait()
 	for i := range rows {
 		row := &rows[i]
 		if ctx.Err() != nil {
@@ -68,25 +75,48 @@ func (s *Service) RecoverProjectSandboxes(ctx context.Context) {
 		if row.CleanupPending || row.ProjectID == "" || !s.conversationBusy(row.ID) || row.Status == sandboxstate.SandboxStatusSaving || row.Status == sandboxstate.SandboxStatusResuming {
 			continue
 		}
-		if s.Wake(ctx, row.ID) == nil {
-			s.invokeConversationRecoveredHook(row.ID)
+		select {
+		case <-ctx.Done():
+			return
+		case slots <- struct{}{}:
 		}
+		wakes.Go(func() {
+			defer func() { <-slots }()
+			if s.Wake(ctx, row.ID) == nil {
+				s.invokeConversationRecoveredHook(row.ID)
+			}
+		})
 	}
 }
 
+// RunProjectRecovery owns both scans, including the first one. A slow guest
+// must not hold up discovery of abandoned turns on other projects. Each
+// loop is serial with itself, and shutdown waits for both to leave the DB.
 func (s *Service) RunProjectRecovery(ctx context.Context, retryQueues func()) {
+	var workers sync.WaitGroup
+	workers.Go(func() {
+		runRecoveryScan(ctx, func(initial bool) {
+			s.RecoverProjectSandboxes(ctx)
+			if !initial && ctx.Err() == nil {
+				s.observeProjectPauses(ctx)
+			}
+		})
+	})
+	if retryQueues != nil {
+		runRecoveryScan(ctx, func(_ bool) { retryQueues() })
+	}
+	workers.Wait()
+}
+
+func runRecoveryScan(ctx context.Context, scan func(initial bool)) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
-	for {
+	for initial := true; ctx.Err() == nil; initial = false {
+		scan(initial)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.RecoverProjectSandboxes(ctx)
-			s.observeProjectPauses(ctx)
-			if ctx.Err() == nil && retryQueues != nil {
-				retryQueues()
-			}
 		}
 	}
 }

@@ -7,60 +7,39 @@ import (
 )
 
 type recoveryProbe struct {
-	steps   chan string
-	release chan struct{}
+	started chan struct{}
+	stopped chan struct{}
 }
 
-func (p recoveryProbe) RecoverProjectSandboxes(ctx context.Context) {
-	p.steps <- "recover"
+func (p recoveryProbe) RunProjectRecovery(ctx context.Context, restore func()) {
+	restore()
+	close(p.started)
+	<-ctx.Done()
+	close(p.stopped)
+}
+
+func TestRecoveryProcessOwnsRecoveryLifetime(t *testing.T) {
+	probe := recoveryProbe{started: make(chan struct{}), stopped: make(chan struct{})}
+	restored := false
+	process := NewRecoveryProcess(probe, func() { restored = true })
+	t.Cleanup(process.Stop)
+	process.Start(t.Context())
 	select {
-	case <-ctx.Done():
-	case <-p.release:
+	case <-probe.started:
+		if !restored {
+			t.Fatal("missing queue callback")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("recovery did not start")
 	}
-}
-
-func (p recoveryProbe) RunProjectRecovery(ctx context.Context, _ func()) {
-	if ctx.Err() != nil {
-		p.steps <- "poll canceled"
-		return
+	drain, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := process.Close(drain); err != nil {
+		t.Fatal(err)
 	}
-	p.steps <- "poll"
-}
-
-func TestRecoveryProcessRestoresQueueAfterFirstProbe(t *testing.T) {
-	for _, scenario := range []struct {
-		name   string
-		cancel bool
-		want   []string
-	}{
-		{name: "restores before polling", want: []string{"restore", "poll"}},
-		{name: "drain skips restoration", cancel: true, want: []string{"poll canceled"}},
-	} {
-		t.Run(scenario.name, func(t *testing.T) {
-			probe := recoveryProbe{steps: make(chan string, 3), release: make(chan struct{})}
-			process := NewRecoveryProcess(probe, func() { probe.steps <- "restore" })
-			t.Cleanup(process.Stop)
-			process.Start(t.Context())
-			expect := func(want string) {
-				t.Helper()
-				select {
-				case got := <-probe.steps:
-					if got != want {
-						t.Fatalf("step = %q, want %q", got, want)
-					}
-				case <-time.After(5 * time.Second):
-					t.Fatalf("timed out waiting for %q", want)
-				}
-			}
-			expect("recover")
-			if scenario.cancel {
-				process.Stop()
-			} else {
-				close(probe.release)
-			}
-			for _, step := range scenario.want {
-				expect(step)
-			}
-		})
+	select {
+	case <-probe.stopped:
+	default:
+		t.Fatal("close returned before recovery stopped")
 	}
 }
