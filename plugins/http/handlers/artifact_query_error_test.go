@@ -7,14 +7,21 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestArtifactReadError(t *testing.T) {
 	h := newHarness(t)
-	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "list-session", UserID: "admin"}, &artifactschema.Artifact{ID: "list-doc", SessionID: "list-session", Name: "report.txt", Kind: "text", Content: "report"})
 	const url = "/api/artifacts?page=1&pageSize=20"
+	if !plugintest.Selected("artifact") {
+		if got := h.do("GET", url, nil); got.Code != 404 {
+			t.Fatalf("unexpected route without the artifact plugin: %d", got.Code)
+		}
+		return
+	}
+	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "list-session", UserID: "admin"}, &artifactschema.Artifact{ID: "list-doc", SessionID: "list-session", Name: "report.txt", Kind: "text", Content: "report"})
 	if w := h.do("GET", url, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "list-doc") {
 		t.Fatalf("fixture %d %s", w.Code, w.Body.String())
 	}

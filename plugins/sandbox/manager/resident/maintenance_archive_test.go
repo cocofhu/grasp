@@ -13,20 +13,29 @@ import (
 type pausedBackup struct {
 	objectstore.Store
 	start, release chan struct{}
+	succeed        bool
 }
 
 func (s pausedBackup) Put(ctx context.Context, key string, r io.Reader) (objectstore.Object, error) {
 	close(s.start)
 	select {
 	case <-s.release:
+		if s.succeed {
+			return s.Store.Put(ctx, key, r)
+		}
 	case <-ctx.Done():
 	}
 	return objectstore.Object{}, errors.New("regression: failed upload")
 }
 
 func TestInFlightArchive(t *testing.T) {
+	t.Run("succeeded", func(t *testing.T) { checkInFlightArchive(t, true) })
+	t.Run("failed", func(t *testing.T) { checkInFlightArchive(t, false) })
+}
+
+func checkInFlightArchive(t *testing.T, success bool) {
 	f := newStopFixture(t)
-	bucket := pausedBackup{f.store, make(chan struct{}), make(chan struct{})}
+	bucket := pausedBackup{f.store, make(chan struct{}), make(chan struct{}), success}
 	f.sbx.SetBackupStore(bucket)
 	id := f.row(t).SandboxID
 	done := make(chan error, 1)
@@ -44,7 +53,13 @@ func TestInFlightArchive(t *testing.T) {
 	err := f.sbx.PrepareInstallationMaintenance(ctx)
 	close(bucket.release)
 	stopErr := <-done
-	if stopErr == nil || err == nil || f.sbx.CheckInstallationMaintenance(t.Context()) == nil {
-		t.Fatal("maintenance succeeded with unconfirmed backup")
+	if err == nil {
+		t.Fatal("approved maintenance while backup was in flight")
+	}
+	if (stopErr == nil) != success {
+		t.Fatalf("unexpected backup result %v", stopErr)
+	}
+	if err := f.sbx.CheckInstallationMaintenance(t.Context()); (err == nil) != success {
+		t.Fatalf("maintenance after archive, expected safe=%v, got %v", success, err)
 	}
 }

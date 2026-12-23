@@ -17,11 +17,12 @@ import (
 )
 
 func TestOfflineTakeoverOfCompletedReply(t *testing.T) {
-	t.Run("close", func(t *testing.T) { checkOfflineReply(t, false) })
-	t.Run("background recovery", func(t *testing.T) { checkOfflineReply(t, true) })
+	for _, scenario := range []string{"close", "background", "concurrent"} {
+		t.Run(scenario, func(t *testing.T) { checkOfflineReply(t, scenario) })
+	}
 }
 
-func checkOfflineReply(t *testing.T, restore bool) {
+func checkOfflineReply(t *testing.T, scenario string) {
 	var sent atomic.Int32
 	agent, port := sandboxtest.ACPServerFramesOnChat(t, func(_ []byte) { sent.Add(1) },
 		map[string]any{"type": "prompt_begin"},
@@ -73,7 +74,7 @@ func checkOfflineReply(t *testing.T, restore bool) {
 		next.RestoreQueuedTurns()
 	}
 
-	if !restore {
+	if scenario == "close" {
 		if _, err := next.Close(t.Context(), row.ID, row.UserID); err == nil {
 			t.Fatal("closed while the completed reply could not be persisted")
 		}
@@ -82,10 +83,16 @@ func checkOfflineReply(t *testing.T, restore bool) {
 		t.Fatalf("checkpoint lost during storage outage: %d pending", n)
 	}
 	writable.Store(true)
-	if restore {
+	switch scenario {
+	case "close":
+		if _, err := next.Close(t.Context(), row.ID, row.UserID); err != nil {
+			t.Fatal(err)
+		}
+	case "background":
 		next.RestoreQueuedTurns()
-	} else if _, err := next.Close(t.Context(), row.ID, row.UserID); err != nil {
-		t.Fatal(err)
+	case "concurrent":
+		closer, _ := newSiblingController(t, owner)
+		closeDuringRecovery(t, next, closer, row.ID, row.UserID)
 	}
 	next.RestoreQueuedTurns()
 	waitFor(t, "owner stopped", first.Idle)
@@ -96,5 +103,23 @@ func checkOfflineReply(t *testing.T, restore bool) {
 	n, _ := pendingTurnCount(t, next, row.ID)
 	if len(msgs) != 2 || msgs[1].TurnID != receipt.UserMsgID || msgs[1].Content != "reply to save this reply" || n != 0 || sent.Load() != 1 {
 		t.Fatalf("saved reply not recovered exactly once: messages=%v pending=%d calls=%d", msgs, n, sent.Load())
+	}
+}
+
+func closeDuringRecovery(t *testing.T, next, closer *Service, id, user string) {
+	t.Helper()
+	start, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		<-start
+		next.RestoreQueuedTurns()
+		close(done)
+	}()
+	close(start)
+	_, err := closer.Close(t.Context(), id, user)
+	<-done
+	if err != nil {
+		if _, retryErr := closer.Close(t.Context(), id, user); retryErr != nil {
+			t.Fatalf("close during recovery: %v, retry: %v", err, retryErr)
+		}
 	}
 }

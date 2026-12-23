@@ -120,6 +120,12 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 		t.Fatalf("incorrect cumulative and turn counts: %+v", reports)
 	}
 	checkTurnFileDiffs(t, reports[1].Files)
+	checkFileDirectorySwaps(t, sb, repo, capture, write)
+}
+
+func checkFileDirectorySwaps(t *testing.T, sb *Sandbox, repo string, capture func() worktree.Snapshot, write func(string, string)) {
+	t.Helper()
+	ctx := t.Context()
 	write("node", "file contents")
 	file := capture()
 	if err := os.Remove(filepath.Join(repo, "node")); err != nil {

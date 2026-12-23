@@ -23,24 +23,8 @@ func (w agentWrite) publish(commit func() error) (err error) {
 			_ = os.RemoveAll(stage)
 		}
 	}()
-	work := filepath.Join(stage, profile.WorkDirName)
-	if err = os.Mkdir(work, 0755); err != nil {
+	if err = w.stageFiles(stage); err != nil {
 		return err
-	}
-	if err = os.WriteFile(filepath.Join(stage, "agent.json"), w.cfg, 0644); err != nil {
-		return err
-	}
-	for _, file := range w.files {
-		target, err := underRoot(work, file.rel)
-		if err != nil {
-			return err
-		}
-		if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-			return err
-		}
-		if err = os.WriteFile(target, file.content, 0644); err != nil {
-			return err
-		}
 	}
 
 	// A new profile becomes visible with a single rename.
@@ -86,6 +70,29 @@ func (w agentWrite) publish(commit func() error) (err error) {
 	}
 	if commit != nil {
 		return commit()
+	}
+	return nil
+}
+
+func (w agentWrite) stageFiles(stage string) error {
+	work := filepath.Join(stage, profile.WorkDirName)
+	if err := os.Mkdir(work, 0755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stage, "agent.json"), w.cfg, 0644); err != nil {
+		return err
+	}
+	for _, file := range w.files {
+		target, err := underRoot(work, file.rel)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, file.content, 0644); err != nil {
+			return err
+		}
 	}
 	return nil
 }

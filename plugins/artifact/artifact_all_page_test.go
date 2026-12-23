@@ -120,26 +120,7 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	if pageErr != nil {
 		t.Fatal(pageErr)
 	}
-	if hitTotal != 1 {
-		t.Fatalf("search total want 1 Run, got %d", hitTotal)
-	}
-	hitSessions := uniqueSessionIDs(hit)
-	if len(hitSessions) != 1 || hitSessions[0] != "chat-new" {
-		t.Fatalf("search want chat-new, got %v", hitSessions)
-	}
-	if len(hit) != 2 {
-		t.Fatalf("search whole session want 2 arts, got %d names=%v", len(hit), artifactNames(hit))
-	}
-	names := map[string]bool{}
-	for _, a := range hit {
-		names[a.Name] = true
-		if a.SessionTitle != "New Session" {
-			t.Fatalf("search session_title want New Session, got %q", a.SessionTitle)
-		}
-	}
-	if !names["plan.json"] || !names["research.json"] {
-		t.Fatalf("search whole session missing files: %v", names)
-	}
+	checkSessionSearchHit(t, hit, hitTotal)
 
 	other, n, pageErr := arts.AllPageBySession(t.Context(), attachments.Filter{UserID: "bob", SessionID: "chat-other"}, 1, 20)
 	if pageErr != nil {
@@ -160,6 +141,30 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	}
 	if eTotal != 0 || len(empty) != 0 {
 		t.Fatalf("no match want 0, got total=%d n=%d", eTotal, len(empty))
+	}
+}
+
+func checkSessionSearchHit(t *testing.T, hit []artifactschema.Artifact, hitTotal int64) {
+	t.Helper()
+	if hitTotal != 1 {
+		t.Fatalf("search total want 1 Run, got %d", hitTotal)
+	}
+	hitSessions := uniqueSessionIDs(hit)
+	if len(hitSessions) != 1 || hitSessions[0] != "chat-new" {
+		t.Fatalf("search want chat-new, got %v", hitSessions)
+	}
+	if len(hit) != 2 {
+		t.Fatalf("search whole session want 2 arts, got %d names=%v", len(hit), artifactNames(hit))
+	}
+	names := map[string]bool{}
+	for _, a := range hit {
+		names[a.Name] = true
+		if a.SessionTitle != "New Session" {
+			t.Fatalf("search session_title want New Session, got %q", a.SessionTitle)
+		}
+	}
+	if !names["plan.json"] || !names["research.json"] {
+		t.Fatalf("search whole session missing files: %v", names)
 	}
 }
 

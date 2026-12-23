@@ -96,6 +96,11 @@ func TestDeleteWhileRetrying(t *testing.T) {
 	case <-time.After(4 * time.Second):
 		t.Fatal("removal not reached")
 	}
+	waitForRemovalAndRetry(t, send, remove)
+}
+
+func waitForRemovalAndRetry(t *testing.T, send, remove <-chan error) {
+	t.Helper()
 	deadline := time.After(5 * time.Second)
 	for send != nil || remove != nil {
 		select {
