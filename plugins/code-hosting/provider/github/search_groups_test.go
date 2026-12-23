@@ -62,3 +62,21 @@ func TestMergeRepositoryPages(t *testing.T) {
 		t.Fatalf("all failed: %v", err)
 	}
 }
+
+func TestMergeRepositoryPagesKeepsOnlyCompleteCounts(t *testing.T) {
+	count, zero := githubPageSize+1, 0
+	batches := []repositoryBatch{
+		{page: githubSearchResult{Total: &count, Counts: &githubCounts{Issue: &count, PR: &zero}}},
+		{page: githubSearchResult{Counts: &githubCounts{PR: &zero}}},
+	}
+	page, err := mergeRepositoryPages(batches, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != nil || page.NextPage != 2 {
+		t.Fatalf("partial total should allow paging without reporting a total: %+v", page)
+	}
+	if page.Counts == nil || page.Counts.Issue != nil || page.Counts.PR == nil || *page.Counts.PR != 0 {
+		t.Fatalf("only the zero PR count is complete: %+v", page.Counts)
+	}
+}
