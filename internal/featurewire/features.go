@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
@@ -17,6 +18,18 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
+
+// Bootstrap contains host inputs available before project services exist.
+// Plugin-private settings are decoded separately through registry.Env.
+type Bootstrap struct {
+	Context       context.Context
+	Config        *config.Config
+	CurrentConfig func() *config.Config
+}
+
+func NewBootstrap(ctx context.Context, cfg *config.Config) Bootstrap {
+	return Bootstrap{Context: ctx, Config: cfg, CurrentConfig: config.GetConfig}
+}
 
 // Outputs are available after the project services have been assembled.
 // The generator binds only the fields requested by the selected features.

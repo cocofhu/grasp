@@ -15,7 +15,7 @@ cmd/
   grasp/                          进程入口、运维命令、跨域编排与生成的构造调用
 profiles/                         full、headless、development、minimal
 deploy/                           运行配置与故障演练说明
-plugins/<name>/                   每个插件的 README.md、清单、实现与测试
+plugins/<name>/                   每个插件的 plugin.go、README.md、清单、实现与测试
 internal/                         共享数据类型、配置、生成器支持和工程检查
 architecture.json                 全局分层、共享包、跨模块事务及扩展点
 web/                              前端应用、公共组件和测试
@@ -28,7 +28,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 ## 插件目录
 
-每个含 `plugin.yaml` 的插件根目录都应有一份 `README.md`，与清单和代码一起维护。说明插件的职责和启用范围、依赖从哪里来、提供哪些能力、配置或启停时要注意什么，并给出从仓库根目录可运行的验证命令。详细的表归属、模块边界和扩展契约可链接到相应的 `MODULE.md` 或 `SEAM.md`。
+每个含 `plugin.yaml` 的插件根目录都要有 `plugin.go` 和链接到它的 `README.md`，与清单和代码一起维护。说明插件的职责和启用范围、依赖从哪里来、提供哪些能力、配置或启停时要注意什么，并给出从仓库根目录可运行的验证命令。详细的表归属、模块边界和扩展契约可链接到相应的 `MODULE.md` 或 `SEAM.md`。
 
 | 插件 README | 从这里查什么 |
 | --- | --- |
@@ -75,16 +75,16 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 
 1. `internal/buildmanifest` 严格读取 `profiles/*.yaml` 与每个入选目录的 `plugin.yaml`。同一能力只能有一个提供者。同名工具、相同方法和路径形状的路由、重复表提供者均会中止生成。
 2. 对所有必需依赖、选中的可选依赖和直接导入做拓扑排序。缺失依赖或出现循环时报告依赖路径。没有相互依赖的项遵循清单顺序。
-3. 服务使用构造参数。下游声明自己需要的窄接口，生成器传入具体服务，由 Go 编译器核对参数次序、接口与生命周期。可选能力缺席时传入空值，调用方保留完整的基础路径。
-4. 功能插件在 `plugin.go` 声明入口，按 `Inputs` 和 `Outputs` 的类型连接。生成器把字段依赖与清单依赖一起排序。注册全部成功后，宿主将选中的功能接入现有消费者。
+3. 所有入选的服务端插件都在根目录 `plugin.go` 声明 `Inputs`、`Outputs` 和 `Register`。插件只声明外部依赖和对外发布的能力，包内的构造函数由插件自己调用。
+4. 生成器按类型或 `cap` 名称连接输入和输出，合并字段依赖与清单依赖排序，生成显式的 Go 调用。可选能力缺席时注入 `nil`。
 5. 产品标识由插件名、版本、部分来源、路由、工具及能力等声明计算。数据库另外核验实际表结构。修改会改变节点协作语义的行为时应更新版本。相同声明不能证明二进制完全相同，部署仍需核对发布文件摘要。
 
 | 清单项 | 用法 |
 | --- | --- |
-| `exports` / `requires` | 发布命名能力并声明必需能力。在服务构造器中按清单顺序注入服务实例。 |
+| `exports` / `requires` | 发布命名能力并声明产品必须包含哪些能力。实际传参由 Go 字段决定。 |
 | `optional` | 可选服务。缺席时仍能启动。例如会话只依赖通知接口，未启用 Redis 时按游标轮询。 |
 | `imports` / `public` | 直接引用另一个插件的公开包。导入关系参与排序，不额外增加构造参数。目标必须公开对应的子包。 |
-| `service` / `inputs` / `ownsResources` | 生成 `New` 调用、外部参数结构与 `Close` 回收。只注册路由或纯函数的插件无需空实现。 |
+| `service` / `inputs` / `ownsResources` | 分别表示基础服务、需要宿主提供本包的 `Options`、需要登记已取得资源的释放函数。 |
 | `extension` / `parts` | 加载功能入口及选定来源。Go 和 Web 由同一选择产生。 |
 | `schemas` / `seeds` | 由数据所有者提供模型与首次初始化函数。Storage 按驱动执行建库并校验快照。 |
 | `tools` / `routes` / `mount` | 生成工具、授权清单和 HTTP 挂载表。对应的路由实现、说明和测试随插件维护。 |
@@ -104,9 +104,9 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 
 因此，新增插件若只用已有能力和扩展点，改动范围是插件目录、产品选择和生成文件。引入新的宿主行为时，还要给它提供消费位置。
 
-### 怎样声明功能入口
+### 怎样声明统一入口
 
-在 `plugin.yaml` 启用 `server: true` 和 `extension: true`，在插件包中定义 `Inputs`、`Outputs`，在根目录 `plugin.go` 提供顶层函数 `func Register(env registry.Env, in Inputs) (Outputs, error)`。两个结构体都由插件自己定义，没有相应字段时使用空结构体。插件内部对象由普通 Go 代码创建。
+在 `plugin.yaml` 启用 `server: true`。插件根目录的 `plugin.go` 必须同时声明 `Inputs`、`Outputs` 和顶层函数 `func Register(env registry.Env, in Inputs) (Outputs, error)`。两个结构体都由插件自己定义，没有相应字段时使用空结构体。插件内部对象由普通 Go 代码创建。
 
 [工作区改动](../../plugins/workspace-changes/plugin.go) 声明了四项输入和一项输出。
 
@@ -133,20 +133,27 @@ type Outputs struct {
 
 [项目适配器](../../internal/featurewire/features.go) 显式列出可以借给功能插件的数据库、存储限制、工作区操作和引用读取接口。`Members` 只返回已就绪的仓库。旧消费者通过 `Connect` 统一接收已完成的结果。插件间复用字段时无需再调用 `Provide`。能力发布不会额外授予 Go 导入权限，仍需遵守 `shared`、`imports` 和 `public`。
 
-### 基础服务怎样提供可选依赖
+### 同一个入口在什么时候执行
 
-`services_gen.go` 先创建基础服务，`plugins_gen.go` 在项目就绪后注册功能。已有服务继续通过清单指定 `New` 的构造参数。服务还可以通过 `(*Service).Outputs() Outputs` 发布具名字段，消费方将 `Inputs` 放在 `New` 的最后一个参数。服务构造阶段不能反向依赖后续的功能输出。跨阶段借用基础服务时，由项目适配器传入已就绪的值。
+| 阶段 | 选择条件与插件 | 输入从哪里来 |
+| --- | --- | --- |
+| 基础服务 | `service: true`。Storage、Identity、Agent、Projects、Redis、Conversation | [openServices](../../cmd/grasp/services_gen.go) 提供上下文、启动配置及声明过的 `Options`，并把前序服务的输出传给下游。`grasp init` 到此为止。 |
+| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、HTTP、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 可使用启动上下文、配置、基础服务和前序节点插件的输出。 |
+| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 项目和会话就绪后，[loadFeatures](../../cmd/grasp/plugins_gen.go) 使用项目适配器和本阶段前序插件的输出。测试也可以单独装配这一阶段。 |
+
+同一插件只属于一个阶段。提前请求后续阶段的能力会在生成时失败。选用 `optional:"true"` 也不能反向依赖已经入选的后续插件。
 
 [Redis](../../plugins/redis/plugin.go) 通过 `queue.wakeups` 提供通知接口。[Conversation](../../plugins/conversation/plugin.go) 声明同名的可选 `turnqueue.Wakeups`。完整产品在 Redis 构造成功后取一次输出，精简产品传 `nil`，不导入 Redis。队列始终以数据库为准。未编入 Redis 却设置 `GRASP_REDIS_URL` 会使服务启动报错。
 
 ### 配置、启动和关闭
 
-`registry.Env` 只提供 `DecodeConfig` 和 `OnStart`。插件先设置默认值，再严格解码自己在 `plugins.<插件名>` 下的 YAML，最后检查业务约束。缺省时保留默认值。只有入选且调用解码的插件会校验自己的配置段，私有配置随重启生效。[工作区改动配置](../../plugins/workspace-changes/README.md) 演示了如何读取清理间隔。
+已有的进程级设置经 `Bootstrap.Config` 显式注入。插件自己的配置类型留在插件包内，用 `env.DecodeConfig` 读取。插件先设置默认值，再严格解码自己在 `plugins.<插件名>` 下的 YAML，最后检查业务约束。缺省时保留默认值。只有入选且调用解码的插件会校验自己的配置段，私有配置随重启生效。[工作区改动配置](../../plugins/workspace-changes/README.md) 演示了如何读取清理间隔。
 
-- 注册时构造内存对象，至多用 `env.OnStart` 登记一次启动操作。此时不启动后台工作。
+- 基础服务由 [registry.Open](../../kernel/registry/service.go) 逐个注册和启动。数据库、账本和 Redis 连接需要在后续构造前就绪。取得资源就调用 `env.OnStop`，即使构造同时返回了错误也要登记。生成代码根据 `ownsResources` 核对成功路径。
+- 节点和项目功能在注册时构造内存对象，至多用 `env.OnStart` 登记一次启动操作。此时不启动后台工作。
 - `Host.Start` 冻结注册表，按依赖顺序执行启动操作。启动函数返回本次获取资源对应的释放函数和错误。
 - 部分启动失败时，同时返回释放函数和错误。[生命周期管理](../../kernel/lifecycle/lifecycle.go) 先释放当前步骤，再逆序释放此前的步骤。注册失败时后台工作尚未开始。
-- 正常退出先关闭功能，再关闭提供基础资源的服务。数据库池和通知连接由创建者关闭。
+- 正常退出依次关闭项目功能、节点插件和基础服务。数据库池和通知连接由创建者关闭。
 
 新增或修改字段后在仓库根目录执行 `go run ./cmd/gen-plugins`，检查生成的赋值和顺序。`go run ./cmd/gen-plugins -check` 检查文件漂移。`go test ./cmd/gen-plugins ./internal/plugintest ./kernel/...` 验证依赖诊断、README、注册和释放。构建时还要检查裁剪后的产品。
 
@@ -165,7 +172,23 @@ requires: [storage]
 public: [api]
 ```
 
-在 `plugins/example` 定义 `Service` 和 `New(ctx context.Context, cfg *config.Config, storage Storage) (*Service, error)`。本包的 `Storage` 接口只暴露使用的方法。将插件加入需要它的产品，在消费者声明 `requires`。独立插件只给自身增加注册、实现和测试，跨域编排交给组合根。CI 要同时检查完整构建和移除该可选能力后的构建。
+在 `plugins/example/plugin.go` 声明依赖和输出。下面的 `New` 由本包实现，`Storage` 只暴露实际使用的方法。
+
+```go
+type Storage interface{ Database() *gorm.DB }
+type Inputs struct {
+    Storage Storage `cap:"storage"`
+}
+type Outputs struct {
+    Reader *Service
+}
+
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
+    return Outputs{Reader: New(in.Storage.Database())}, nil
+}
+```
+
+在同目录的 `README.md` 链接 `[Register](plugin.go)`，写清输入、输出、生命周期和验证命令。将插件加入需要它的产品，在消费者声明 `requires`。独立插件只给自身增加注册、实现和测试，跨域编排交给组合根。CI 要同时检查完整构建和移除该可选能力后的构建。
 
 - 新增引用来源时，在 `plugins/reference/parts/<名称>` 导出 `Install`，在 `plugins/reference/web/parts/<名称>.ts` 导出 `sources`。把名称加入插件声明和目标 Profile。共享搜索通道需要约定唯一的搜索实现。细节见[来源契约](../../plugins/reference/api/SEAM.md)。
 - 新增 HTTP 接口时，由插件的 `routes.Mount` 选择经过鉴权的分组。通过窄接口获取授权主体和作用域，服务层再次检查会话或项目所有者。声明方法和路径，补齐 `server/openapi` 和归属清单。生成的 `plugins/http/router/mounts_gen.go` 只导入被选择的路由。

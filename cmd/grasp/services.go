@@ -19,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
@@ -38,45 +37,31 @@ import (
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
-	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
-	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 type installationServices struct {
 	services
-	sshKeyPath string
-
-	host         *mcp.Host
-	bundles      *gateway.BundleStore
-	runtime      *gateway.RuntimeBundle
-	blobs        blob.Store
-	logins       *runtime.CodexLoginHub
-	loginManager *codexlogin.Module
+	runtimePlugins
+	plugins *registry.Host
 }
 
-func startInstallationServices(cfg *config.Config, components services) (*installationServices, error) {
-	core := &installationServices{services: components, blobs: components.Storage.Blobs}
-	core.host = mcp.NewHost(nil)
-	core.host.Start()
-	// Shared ConfigHome .tgz registry for gateway config.bundleUrl inject
-	// (startup.sh extracts before agent start). Served at /sandbox-inject/:id.
-	core.bundles = gateway.NewBundleStore()
-	// New and cold-recreated guests fetch the bundled scripts and backend.
-	// Running guests keep their installed Runtime.
-	core.runtime = gateway.NewRuntimeBundle(cfg.SandboxRuntimeBundle())
-	if _, _, err := core.runtime.Current(); err != nil {
+func startInstallationServices(ctx context.Context, cfg *config.Config, components services) (*installationServices, error) {
+	host := registry.NewConfiguredHost(cfg.DecodePlugin)
+	plugins, err := loadRuntime(host, featurewire.NewBootstrap(ctx, cfg), components)
+	if err != nil {
+		return nil, fmt.Errorf("server plugins: %w", err)
+	}
+	if err := host.Start(ctx); err != nil {
+		return nil, fmt.Errorf("start server plugins: %w", err)
+	}
+	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host}
+	if _, _, err := core.Sandbox.Runtime.Current(); err != nil {
 		log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")
 	}
 
-	core.logins = runtime.NewCodexLoginHub(nil)
-	core.loginManager = codexlogin.New(core.Agent.Credentials, core.logins, codexlogin.Config{
-		RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
-	})
-	core.sshKeyPath = gateway.DataPlaneKeyPath(cfg.SecretsKeyFile())
-	gateway.SetDataPlaneKeyFile(core.sshKeyPath)
-	log.Info().Str("path", core.sshKeyPath).Msg("data-plane ssh key file")
-	wireMCPAudit(core.host, core.Identity.Audit)
+	gateway.SetDataPlaneKeyFile(core.Sandbox.SSHKeyPath)
+	log.Info().Str("path", core.Sandbox.SSHKeyPath).Msg("data-plane ssh key file")
+	wireMCPAudit(core.Mcp.Host, core.Identity.Service.Audit)
 
 	// Stage project configuration before publishing the bootstrap bundle.
 	gateway.HomeBaseDir = cfg.Sandbox.WorkDir
@@ -99,35 +84,24 @@ type projectServices struct {
 func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (*projectServices, error) {
 	sandboxBackups := core.Storage.Backups
 	project := &projectServices{}
-	sbxMgr := gateway.NewManager(sbxGateway, gateway.ManagerOptions{
-		InstallationID:    installationID,
-		WorkspaceDir:      "/root/workspace",
-		InstallHelpers:    true,
-		InjectStore:       core.bundles,
-		InjectAdvertise:   cfg.Server.MCPAdvertise,
-		CreateTimeout:     cfg.SandboxCreateTimeout(),
-		Blobs:             core.blobs,
-		Runtime:           core.runtime,
-		SSHKeyFile:        core.sshKeyPath,
-		DataPlanePassword: sandboxrecords.NewRecords(db).DataPlanePassword,
-	})
+	sbxMgr := core.Sandbox.Manager(sbxGateway, installationID)
 	log.Info().Str("default_runner", cfg.Sandbox.DefaultRunner).
 		Int("runners", len(cfg.Sandbox.Runners)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.SandboxMemoryTrim()
-	project.sandboxes = resident.New(db, sbxMgr, core.Agent.Catalog, core.host, resident.Options{
+	project.sandboxes = resident.New(db, sbxMgr, core.Agent.Catalog, core.Mcp.Host, resident.Options{
 		MCPEndpoint:          cfg.Server.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
-		IdleTTL:              time.Duration(core.Identity.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
+		IdleTTL:              time.Duration(core.Identity.Service.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
-		Max:                  core.Identity.Settings.Value(installationapi.KeyMaxSandboxes),
+		Max:                  core.Identity.Service.Settings.Value(installationapi.KeyMaxSandboxes),
 		CredentialReferences: core.Agent.Credentials.ResolveReferences,
-		ModelBinding:         core.Agent.ResolveModelBinding,
+		ModelBinding:         core.Agent.Service.ResolveModelBinding,
 		SelectedCredential:   core.Agent.Credentials.ResolveSelectedValue,
 		GitCredential:        core.Agent.Credentials.ResolveGitValue,
-		Repository:           core.Projects.Lookup,
-	}, core.Identity.Usage.Writer())
-	project.sandboxes.SetCodexLogins(core.logins)
-	project.issues = preview.NewIssues(db, core.blobs)
+		Repository:           core.Projects.Service.Lookup,
+	}, core.Identity.Service.Usage.Writer())
+	project.sandboxes.SetCodexLogins(core.Sandbox.Logins)
+	project.issues = core.AgentLoop.Issues
 	// The preview service resolves MCP bindings once both services are wired.
 	var conversationMCPBinding func(string) (sandboxapi.PreviewBinding, bool)
 	conversationHistory := history.New(core.Conversation.Records, func(sessionID string) (sandboxapi.PreviewBinding, bool) {
@@ -138,14 +112,13 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	})
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox and retire its chats.
-	project.service = core.Projects.Open(project.sandboxes.AcquireProject)
+	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
 	project.sandboxes.SetProjectValidator(project.service.Validate)
-	project.sessions = sessionapp.New(db, project.sandboxes, core.Agent.Catalog, core.Projects.Repositories,
-		sessionapp.WithQueueStore(core.Conversation.Queues), sessionapp.WithMembershipCheck(core.Identity.Auth.CheckMembership))
+	project.sessions = core.AgentLoop.Sessions(project.sandboxes)
 	project.service.SetWorkspaceSessions(project.sessions)
 	project.sessions.SetProjects(project.service, project.sandboxes)
-	core.host.StoreInteraction = project.sessions.StoreInteraction
-	core.host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)
+	core.Mcp.Host.StoreInteraction = project.sessions.StoreInteraction
+	core.Mcp.Host.SetWorkspaceTool(project.sessions.WorkspaceTools().Execute)
 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.
@@ -162,7 +135,7 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	}
 	if provider, ok := artifactapi.Provider.Get(project.plugins); ok {
 		project.sessions.SetDeliveries(provider.Reads)
-		core.host.BindArtifactStore(mcp.NewArtifactStore(provider.Service))
+		core.Mcp.Host.BindArtifactStore(mcp.NewArtifactStore(provider.Service))
 	}
 	if observers, ok := capture.Observers.Get(project.plugins); ok {
 		project.sandboxes.SetWorkspaceChanges(observers.Bind)
@@ -172,8 +145,8 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	references := conversationwire.BindReferences(project.plugins)
 	project.sessions.References.UseReferences(references)
 	conversationHistory.UseReferences(references)
-	core.Identity.Settings.Bind(project.sandboxes)
-	project.sessions.SetBlobStore(core.blobs)
+	core.Identity.Service.Settings.Bind(project.sandboxes)
+	project.sessions.SetBlobStore(core.Storage.Blobs)
 	project.sandboxes.SetBackupStore(sandboxBackups)
 	project.sandboxes.SetBackupKeep(cfg.SandboxBackup.Keep)
 	log.Info().Str("store", sandboxBackups.Kind()).Int("keep", cfg.SandboxBackup.Keep).Msg("sandbox recovery storage")
@@ -183,14 +156,14 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 	project.sessions.ReconcileSandboxReferences()
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
-	core.loginManager.Start(ctx)
+	core.AgentLoop.StartLogins(ctx)
 
 	project.startPreview(cfg, db, core, sbxMgr)
 	conversationMCPBinding = func(sessionID string) (sandboxapi.PreviewBinding, bool) {
 		row, _, ok := project.preview.ConversationMCPBinding(sessionID)
 		return row, ok
 	}
-	core.host.SetConversationHistoryProvider(conversationHistory)
+	core.Mcp.Host.SetConversationHistoryProvider(conversationHistory)
 
 	return project, nil
 }
@@ -208,10 +181,10 @@ func (project *projectServices) startPreview(cfg *config.Config, db *gorm.DB, co
 	log.Info().Int("max_tabs", cfg.Browser.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	project.preview = preview.New(db, sbxMgr, preview.Options{
-		Agents: core.Agent.Catalog, Sessions: core.Conversation.Records, CheckMembership: core.Identity.Auth.CheckMembership,
+		Agents: core.Agent.Catalog, Sessions: core.Conversation.Records, CheckMembership: core.Identity.CheckMembership,
 		ShowDesktopURL: project.browser.ShowURL,
 	})
-	core.host.SetArtifactPreviewHook(project.preview.PinConversationArtifact)
+	core.Mcp.Host.SetArtifactPreviewHook(project.preview.PinConversationArtifact)
 	previewExposePolicy := cfg.PreviewExposePolicy()
 	for _, s := range previewExposePolicy.Summaries() {
 		ev := log.Info().Str("connection", s.ConnID).Str("strategy", s.Strategy)
@@ -220,18 +193,18 @@ func (project *projectServices) startPreview(cfg *config.Config, db *gorm.DB, co
 		}
 		ev.Msg("preview expose strategy configured")
 	}
-	core.host.SetPreviewStore(project.preview)
-	core.host.SetPreviewSandboxOps(project.preview)
-	core.host.SetPreviewExposePolicy(previewExposePolicy)
+	core.Mcp.Host.SetPreviewStore(project.preview)
+	core.Mcp.Host.SetPreviewSandboxOps(project.preview)
+	core.Mcp.Host.SetPreviewExposePolicy(previewExposePolicy)
 }
 
 func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthModule, core *installationServices, project *projectServices, coord *shutdown.Coordinator) (*handlers.Handlers, *authhttp.HTTP) {
 	provider, active := artifactapi.Provider.Get(project.plugins)
 	if active {
 		files := provider.Delivery(artifactapi.DeliveryOptions{Open: project.preview.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(db), CurrentTurn: project.sessions.CurrentArtifactTurn, Published: project.sessions.ArtifactDelivered})
-		core.host.SetArtifactFiles(mcp.NewArtifactFiles(files, conversation.MessageAttachment))
+		core.Mcp.Host.SetArtifactFiles(mcp.NewArtifactFiles(files, conversation.MessageAttachment))
 	}
-	frameAncestors, _ := cfg.Server.FrameAncestorOrigins()
+
 	githubDevice := credential.NewGitHubDeviceFlow(core.Agent.Credentials, func() string { return config.GetConfig().GitHubOAuthClientID() })
 	core.Agent.Credentials.SetGitHubLoginLookup(githubDevice.LookupLogin)
 	authHTTP := authhttp.NewHTTP(authModule.Ports)
@@ -245,43 +218,43 @@ func newHTTPHandlers(cfg *config.Config, db *gorm.DB, authModule identity.AuthMo
 			}
 			return sqlDB.PingContext(ctx)
 		},
-		Installation:        core.Identity.Installation,
+		Installation:        core.Identity.Service.Installation,
 		Reporting:           reporting.New(db),
 		Arts:                provider.Service,
 		Agents:              core.Agent.Catalog,
 		AgentWorkspace:      core.Agent.Catalog,
-		SharedAgent:         core.Agent.Shared,
+		SharedAgent:         core.Agent.Service.Shared,
 		Dash:                reporting.NewDashboard(db, true),
 		Sbx:                 project.sandboxes,
 		Changes:             project.changes,
 		Preview:             project.preview,
 		Issues:              project.issues,
 		Notifications:       core.Conversation.Notifications,
-		MCP:                 core.host,
+		MCP:                 core.Mcp.Host,
 		Repositories:        core.Projects.Repositories,
 		Projects:            project.service,
 		Conversation:        project.sessions,
 		ConversationRefs:    project.sessions.References,
-		Settings:            core.Identity.Settings,
+		Settings:            core.Identity.Service.Settings,
 		Shutdown:            coord,
 		Auth:                authHTTP,
 		Browser:             project.browser,
-		Audit:               core.Identity.Audit,
+		Audit:               core.Identity.Service.Audit,
 		Credentials:         core.Agent.Credentials,
 		GitHubDevice:        githubDevice,
 		CodexDevice:         credential.NewCodexDeviceFlow(core.Agent.Credentials, cfg.CodexAuthBaseURL()),
-		OpenCodeCatalog:     core.Agent.OpenCode,
-		ModelConnections:    core.Agent.Models.Connections,
-		ModelConfigurations: core.Agent.Models.Configurations,
+		OpenCodeCatalog:     core.Agent.Service.OpenCode,
+		ModelConnections:    core.Agent.Service.Models.Connections,
+		ModelConfigurations: core.Agent.Service.Models.Configurations,
 		Embed:               share.EmbeddingFor(db),
 		PublicAdvertise:     cfg.Server.PublicAdvertise,
 		PreviewExpose:       cfg.PreviewExposePolicy(),
-		FrameAncestors:      frameAncestors,
-		InjectBundles:       core.bundles,
-		Blobs:               core.blobs,
-		Onboarding:          core.Agent.Onboarding,
+
+		InjectBundles: core.Sandbox.Bundles,
+		Blobs:         core.Storage.Blobs,
+		Onboarding:    core.Agent.Service.Onboarding,
 	}
-	wireArtifactMCPPersistence(core.host, h, project.preview)
+	wireArtifactMCPPersistence(core.Mcp.Host, h, project.preview)
 	h.Maintenance = maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance)
 	return h, authHTTP
 }
@@ -292,11 +265,8 @@ func (project *projectServices) close() {
 	project.service.Stop()
 }
 
-func (core *installationServices) close() {
-	core.loginManager.Stop()
-
-	core.host.Stop()
-
+func (core *installationServices) close(ctx context.Context) error {
+	return core.plugins.Stop(ctx)
 }
 
 func wireMCPAudit(host *mcp.Host, auditSvc auditapi.Recorder) {

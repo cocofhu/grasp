@@ -20,11 +20,11 @@ type Service struct {
 	Notifications *notification.Service
 }
 
-func New(ctx context.Context, cfg *config.Config, storage Storage, in Inputs) (*Service, error) {
+func New(ctx context.Context, cfg *config.Config, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if in.Wakeups == nil && cfg.RedisURL != "" {
+	if wakeups == nil && cfg.RedisURL != "" {
 		return nil, errors.New("GRASP_REDIS_URL requires the redis plugin in this profile")
 	}
 	db := storage.Database()
@@ -33,5 +33,5 @@ func New(ctx context.Context, cfg *config.Config, storage Storage, in Inputs) (*
 		return nil, err
 	}
 	rows := records.NewRecords(db)
-	return &Service{Queues: queues.WithWakeups(in.Wakeups), Records: rows, Notifications: notification.New(db, rows)}, nil
+	return &Service{Queues: queues.WithWakeups(wakeups), Records: rows, Notifications: notification.New(db, rows)}, nil
 }

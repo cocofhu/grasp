@@ -91,6 +91,7 @@
     }
   },
   "packages": {
+    ".": "root",
     "codexlogin/codexlogintest": "testkit",
     "history/historytest": "testkit",
     "preview/previewtest": "testkit",

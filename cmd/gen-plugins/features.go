@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -24,8 +25,11 @@ const (
 func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*packages.Package, error) {
 	paths := []string{"internal/featurewire", "kernel/registry"}
 	for _, p := range plugins {
-		if !p.Server || (!p.Extension && !p.Service) {
+		if !p.Server {
 			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, "plugins", p.Name, "plugin.go")); err != nil {
+			return nil, err
 		}
 		paths = append(paths, "plugins/"+p.Name)
 		for _, part := range p.Parts {
@@ -65,16 +69,18 @@ type field struct {
 
 type entry struct {
 	path, alias     string
-	hasInputs       bool
 	inputs, outputs []field
 	parts           []*entry
+	options         []field
 }
 
 type featurePlan struct {
-	core     *entry
-	selected map[string]*entry
-	services map[string]*entry
-	order    []buildmanifest.Plugin
+	core      *entry
+	bootstrap []field
+	runtime   map[string]*entry
+	selected  map[string]*entry
+	services  map[string]*entry
+	order     []buildmanifest.Plugin
 }
 
 func readFields(pkg *packages.Package, name string) ([]field, error) {
@@ -149,6 +155,12 @@ func readEntry(pkg *packages.Package, alias string, env, partType types.Type) (*
 		if err != nil {
 			return nil, err
 		}
+		for _, name := range []string{"Inputs", "Outputs"} {
+			obj := pkg.Types.Scope().Lookup(name)
+			if filepath.Base(pkg.Fset.Position(obj.Pos()).Filename) != "plugin.go" {
+				return nil, fmt.Errorf("%s/plugin.go: declare %s here", pkg.PkgPath, name)
+			}
+		}
 		params = append([]types.Type{env}, params...)
 		result = pkg.Types.Scope().Lookup("Outputs").Type()
 	}
@@ -184,7 +196,10 @@ func hasRegister(pkg *packages.Package) bool {
 }
 
 func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, error) {
-	plan := &featurePlan{selected: make(map[string]*entry), services: make(map[string]*entry), order: plugins}
+	plan := &featurePlan{
+		runtime: make(map[string]*entry), selected: make(map[string]*entry),
+		services: make(map[string]*entry), order: plugins,
+	}
 	pkgs, err := loadContracts(root, plugins)
 	if err != nil {
 		return nil, err
@@ -194,6 +209,10 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 		return nil, fmt.Errorf("kernel/registry: missing Env")
 	}
 	core := pkgs["internal/featurewire"]
+	plan.bootstrap, err = readFields(core, "Bootstrap")
+	if err != nil {
+		return nil, err
+	}
 	plan.core = &entry{path: core.PkgPath, alias: "core"}
 	plan.core.inputs, err = readFields(core, "Inputs")
 	if err != nil {
@@ -208,30 +227,50 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 		if !p.Server {
 			continue
 		}
-		if p.Service && !p.Extension {
-			e, err := readService(pkgs[path], "plugin"+serviceName(p.Name))
-			if err != nil {
-				return nil, err
-			}
-			plan.services[p.Name] = e
-		}
-		if !p.Extension {
-			continue
-		}
-		alias := "feature_" + strings.ReplaceAll(p.Name, "-", "_")
-		e, err := readEntry(pkgs[path], alias, env.Type(), nil)
-		if err != nil {
+		if err := plan.addPlugin(p, pkgs[path], pkgs, env.Type()); err != nil {
 			return nil, err
 		}
-		if err := e.readParts(p, pkgs, env.Type()); err != nil {
-			return nil, err
-		}
-		plan.selected[p.Name] = e
 	}
 	if err := plan.bind(); err != nil {
 		return nil, err
 	}
 	return plan, nil
+}
+
+func (plan *featurePlan) addPlugin(p buildmanifest.Plugin, pkg *packages.Package, pkgs map[string]*packages.Package, env types.Type) error {
+	if len(p.Parts) > 0 && !p.Extension {
+		return fmt.Errorf("%s: only feature roots accept parts", p.Name)
+	}
+	if p.Service && p.Extension {
+		return fmt.Errorf("%s: choose one registration phase", p.Name)
+	}
+	alias := "plugin" + serviceName(p.Name)
+	if p.Extension {
+		alias = "feature_" + strings.ReplaceAll(p.Name, "-", "_")
+	}
+	e, err := readEntry(pkg, alias, env, nil)
+	if err != nil {
+		return err
+	}
+	switch {
+	case p.Service:
+		if p.Inputs {
+			options, ok := pkg.Types.Scope().Lookup("Options").(*types.TypeName)
+			if !ok {
+				return fmt.Errorf("%s: inputs requires Options", pkg.PkgPath)
+			}
+			e.options = []field{{name: serviceName(p.Name), path: "serviceInputs." + serviceName(p.Name), typ: options.Type()}}
+		}
+		plan.services[p.Name] = e
+	case p.Extension:
+		if err := e.readParts(p, pkgs, env); err != nil {
+			return err
+		}
+		plan.selected[p.Name] = e
+	default:
+		plan.runtime[p.Name] = e
+	}
+	return nil
 }
 
 func (e *entry) readParts(p buildmanifest.Plugin, pkgs map[string]*packages.Package, env types.Type) error {

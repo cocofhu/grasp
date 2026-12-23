@@ -2,6 +2,8 @@
 
 [HTTP](plugin.yaml) 在所有产品中提供服务端路由、中间件和会话事件流。即使构建时移除浏览器应用，服务端 API 仍然可用。
 
+[Register](plugin.go) 接收 `Inputs.CurrentConfig` 配置读取函数，为每次节点装配创建一组独立的 `Outputs`。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。宿主在项目处理器就绪后调用 `Router`，按当前配置构建 HTTP 入口。
+
 ## 从请求找到实现
 
 [router.New](router/router.go) 接收宿主组装的处理器和当前配置读取函数，区分预览域名与平台请求。平台路由安装中间件后，把不同访问范围的[路由组](mount/groups.go)交给所选插件。

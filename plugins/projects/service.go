@@ -6,7 +6,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
@@ -24,7 +23,7 @@ type Service struct {
 	resolve      envauth.GitCredentialFunc
 }
 
-func New(ctx context.Context, _ *config.Config, storage Storage, credentials Credentials) (*Service, error) {
+func New(ctx context.Context, storage Storage, credentials Credentials) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

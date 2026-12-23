@@ -3,57 +3,10 @@ package main
 import (
 	"fmt"
 	"go/types"
-
-	"golang.org/x/tools/go/packages"
+	"slices"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
-
-// Services may add typed capabilities alongside their existing constructor
-// arguments. A service owns its resources even when publishing a narrow view.
-func readService(pkg *packages.Package, alias string) (*entry, error) {
-	e := &entry{path: pkg.PkgPath, alias: alias}
-	scope := pkg.Types.Scope()
-	if input := scope.Lookup("Inputs"); input != nil {
-		fields, err := readFields(pkg, "Inputs")
-		if err != nil {
-			return nil, err
-		}
-		constructor, ok := scope.Lookup("New").(*types.Func)
-		if !ok || !takesInputs(constructor.Signature(), input.Type()) {
-			return nil, fmt.Errorf("%s.New must take Inputs as its last parameter", pkg.PkgPath)
-		}
-		e.inputs = fields
-		e.hasInputs = true
-	}
-	if output := scope.Lookup("Outputs"); output != nil {
-		fields, err := readFields(pkg, "Outputs")
-		if err != nil {
-			return nil, err
-		}
-		service := scope.Lookup("Service")
-		if service == nil || !returnsOutputs(service.Type(), output.Type()) {
-			return nil, fmt.Errorf("%s: expected func (*Service) Outputs() Outputs", pkg.PkgPath)
-		}
-		e.outputs = fields
-	}
-	return e, nil
-}
-
-func takesInputs(sig *types.Signature, input types.Type) bool {
-	params := sig.Params()
-	return !sig.Variadic() && params.Len() > 0 && types.Identical(params.At(params.Len()-1).Type(), input)
-}
-
-func returnsOutputs(service, output types.Type) bool {
-	obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(service), false, nil, "Outputs")
-	fn, ok := obj.(*types.Func)
-	if !ok {
-		return false
-	}
-	sig := fn.Signature()
-	return sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), output)
-}
 
 type provider struct {
 	owner  string
@@ -90,8 +43,8 @@ func (set *providers) add(owner, expr string, fields []field) error {
 // The project boundary adapts running services to feature inputs. A service
 // constructor cannot consume the project boundary or a late feature result.
 type bindings struct {
-	early, late providers
-	deps        map[string][]string
+	early, runtime, late providers
+	deps                 map[string][]string
 }
 
 func (plan *featurePlan) bind() error {
@@ -103,10 +56,16 @@ func (plan *featurePlan) bind() error {
 	if err := b.connect("", plan.core, b.late, nil, false); err != nil {
 		return err
 	}
+	later := slices.Concat(b.runtime, b.late)
 	for _, decl := range plugins {
 		id := decl.Name
 		if e := plan.services[id]; e != nil {
-			if err := b.connect(id, e, b.early, b.late, false); err != nil {
+			if err := b.connectService(id, e, later); err != nil {
+				return err
+			}
+		}
+		if e := plan.runtime[id]; e != nil {
+			if err := b.connect(id, e, b.runtime, b.late, false); err != nil {
 				return err
 			}
 		}
@@ -124,6 +83,24 @@ func (plan *featurePlan) bind() error {
 	var err error
 	plan.order, err = buildmanifest.OrderWithBindings(plugins, b.deps)
 	return err
+}
+
+// Host options belong to exactly one service. Never add them to the
+// shared provider set, even when two plugins use the same Go type.
+func (b *bindings) connectService(id string, e *entry, later providers) error {
+	available := slices.Clone(b.early)
+	if err := available.add("", "in", e.options); err != nil {
+		return err
+	}
+	if err := b.connect(id, e, available, later, false); err != nil {
+		return err
+	}
+	for _, option := range e.options {
+		if !slices.ContainsFunc(e.inputs, func(in field) bool { return in.expr == "in."+option.name }) {
+			return fmt.Errorf("%s: declared Options missing from Inputs", e.path)
+		}
+	}
+	return nil
 }
 
 func (b *bindings) connect(id string, e *entry, available, later providers, allowParts bool) error {
@@ -157,18 +134,29 @@ func (b *bindings) connect(id string, e *entry, available, later providers, allo
 }
 
 func (b *bindings) index(p *featurePlan) error {
+	if err := b.early.add("", "boot", p.bootstrap); err != nil {
+		return err
+	}
 	if err := b.late.add("", "core", p.core.outputs); err != nil {
 		return err
 	}
 	for _, decl := range p.order {
 		id := decl.Name
 		if e := p.services[id]; e != nil {
-			if err := b.early.add(id, "out."+serviceName(id)+"Outputs", e.outputs); err != nil {
+			if err := b.early.add(id, "out."+serviceName(id), e.outputs); err != nil {
 				return err
 			}
 		}
 		if e := p.selected[id]; e != nil {
 			if err := b.late.add(id, e.alias+"Out", e.outputs); err != nil {
+				return err
+			}
+		}
+	}
+	b.runtime = slices.Clone(b.early)
+	for _, decl := range p.order {
+		if e := p.runtime[decl.Name]; e != nil {
+			if err := b.runtime.add(decl.Name, "result."+serviceName(decl.Name), e.outputs); err != nil {
 				return err
 			}
 		}

@@ -15,9 +15,11 @@ shared:
   - internal/codehosting
   - internal/codehosting/api
   - internal/codexoauth
+  - internal/config
   - internal/conversationwire/artifact/api
   - internal/envauth
   - internal/models
   - internal/models/preview
   - internal/shutdown
   - internal/worktree/api/capture
+  - kernel/lifecycle

@@ -17,6 +17,9 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
  "github.com/cocofhu/grasp/kernel/registry"
  "github.com/cocofhu/grasp/internal/featurewire"`)
 	for _, p := range plan.order {
+		if e := plan.runtime[p.Name]; e != nil && packageName != pluginTestPackage {
+			fmt.Fprintf(&src, "%s %q\n", e.alias, e.path)
+		}
 		if e := plan.selected[p.Name]; e != nil {
 			fmt.Fprintf(&src, "%s %q\n", e.alias, e.path)
 			for _, part := range e.parts {
@@ -25,6 +28,9 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 		}
 	}
 	fmt.Fprintln(&src, ")")
+	if len(plan.runtime) > 0 && packageName != pluginTestPackage {
+		plan.renderRuntime(&src)
+	}
 	fmt.Fprintln(&src, "func loadFeatures(host *registry.Host,core featurewire.Outputs) error {")
 
 	for _, p := range plan.order {
@@ -75,14 +81,19 @@ func (e *entry) render(src *strings.Builder, p buildmanifest.Plugin) {
 	}
 	fmt.Fprintf(src, "%sOut,err:=registry.Register(host,%q,%sIn,%s.Register)\n", alias, p.Name, alias, alias)
 	fmt.Fprintln(src, "if err!=nil{return err}")
+	if !e.renderChecks(src, p.Name, alias+"Out", "") {
+		fmt.Fprintf(src, "_ = %sOut\n", alias)
+	}
+}
+
+// Check published capabilities before calling any consumer.
+func (e *entry) renderChecks(src *strings.Builder, name, result, prefix string) bool {
 	checked := false
 	for _, out := range e.outputs {
 		if nullable(out.typ) {
-			fmt.Fprintf(src, "if %sOut.%s==nil{return fmt.Errorf(%q)}\n", alias, out.name, p.Name+".Outputs."+out.name+" is nil")
+			fmt.Fprintf(src, "if %s.%s==nil{return %sfmt.Errorf(%q)}\n", result, out.name, prefix, name+".Outputs."+out.name+" is nil")
 			checked = true
 		}
 	}
-	if !checked {
-		fmt.Fprintf(src, "_ = %sOut\n", alias)
-	}
+	return checked
 }

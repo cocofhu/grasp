@@ -3,67 +3,54 @@ package main
 import (
 	"fmt"
 	"go/format"
-	"slices"
 	"strings"
-
-	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
-// Each dependency is a direct argument checked by the Go compiler. The
-// assembly holds references only to implementations in this product.
+// The installation phase also runs for initialization without a server.
+// Each step owns its cleanup before the next plugin can see its outputs.
 func renderServices(plan *featurePlan) ([]byte, error) {
-	plugins := plan.order
 	var imports, options, fields, steps strings.Builder
-	provided := map[string]string{}
-	for _, p := range plugins {
-		if !p.Service {
+	var checks bool
+	for _, p := range plan.order {
+		e := plan.services[p.Name]
+		if e == nil {
 			continue
 		}
-		id := "plugin" + serviceName(p.Name)
-		field := serviceName(p.Name)
-		fmt.Fprintf(&imports, "%s %q\n", id, "github.com/cocofhu/grasp/plugins/"+p.Name)
+		name := serviceName(p.Name)
+		fmt.Fprintf(&imports, "%s %q\n", e.alias, e.path)
 		if p.Inputs {
-			fmt.Fprintf(&options, "%s %s.Options\n", field, id)
+			fmt.Fprintf(&options, "%s %s.Options\n", name, e.alias)
 		}
-		fmt.Fprintf(&fields, "%s *%s.Service\n", field, id)
-		contract := plan.services[p.Name]
-		args, err := plan.serviceArgs(p, provided)
-		if err != nil {
-			return nil, err
-		}
+		fmt.Fprintf(&fields, "%s %s.Outputs\n", name, e.alias)
 		fmt.Fprintf(&steps, "lifecycle.Step{Name:%q,Start:func(ctx context.Context)(lifecycle.Stop,error){\n", p.Name)
-		fmt.Fprintf(&steps, "instance,err:=%s.New(%s)\n", id, strings.Join(args, ","))
-		steps.WriteString("if instance==nil {if err==nil{err=errors.New(\"constructor returned no service\")};return nil,err}\n")
-		release := "nil"
-		if p.OwnsResources {
-			release = "instance.Close"
+		fmt.Fprintf(&steps, "value,stop,err:=registry.Open(ctx,boot.Config.DecodePlugin,%q,%t,%s.Inputs{%s},%s.Register)\n", p.Name, p.OwnsResources, e.alias, e.arguments(), e.alias)
+		steps.WriteString("if err!=nil{return stop,err}\n")
+		if e.renderChecks(&steps, p.Name, "value", "stop,") {
+			checks = true
 		}
-		if contract != nil && len(contract.outputs) > 0 {
-			fmt.Fprintf(&fields, "%sOutputs %s.Outputs\n", field, id)
-			steps.WriteString("if err==nil {\n")
-			fmt.Fprintf(&steps, "out.%sOutputs=instance.Outputs()\n", field)
-			for _, out := range contract.outputs {
-				if nullable(out.typ) {
-					fmt.Fprintf(&steps, "if out.%sOutputs.%s==nil{return %s,errors.New(%q)}\n", field, out.name, release, p.Name+".Outputs."+out.name+" is nil")
-				}
-			}
-			steps.WriteString("}\n")
-		}
-		fmt.Fprintf(&steps, "out.%s=instance\nreturn %s,err\n}},\n", field, release)
-		for _, name := range p.Exports {
-			provided[name] = field
-		}
+		fmt.Fprintf(&steps, "out.%s=value\nreturn stop,nil\n}},\n", name)
 	}
-	var source strings.Builder
-	fmt.Fprintf(&source, "%spackage main\nimport (\n%q\n", generated, "context")
+	var src strings.Builder
+	fmt.Fprintf(&src, "%spackage main\nimport (\n%q\n", generated, "context")
+	if checks {
+		src.WriteString("\"fmt\"\n")
+	}
+	src.WriteString(`
+ "github.com/cocofhu/grasp/internal/config"
+ "github.com/cocofhu/grasp/internal/featurewire"
+ "github.com/cocofhu/grasp/kernel/lifecycle"
+ `)
 	if steps.Len() > 0 {
-		source.WriteString("\"errors\"\n")
+		src.WriteString("\"github.com/cocofhu/grasp/kernel/registry\"\n")
 	}
-	source.WriteString("\n\"github.com/cocofhu/grasp/internal/config\"\n\"github.com/cocofhu/grasp/kernel/lifecycle\"\n")
-	fmt.Fprintf(&source, "%s)\ntype serviceInputs struct{\n%s}\ntype services struct{\n%s}\n", imports.String(), options.String(), fields.String())
-	source.WriteString("func openServices(ctx context.Context,cfg *config.Config,in serviceInputs)(services,lifecycle.Stop,error){\nvar out services\n")
-	fmt.Fprintf(&source, "closeAll,err:=lifecycle.Start(ctx,\n%s)\nif err!=nil{return services{},nil,err}\nreturn out,closeAll,nil\n}\n", steps.String())
-	return format.Source([]byte(source.String()))
+	fmt.Fprintf(&src, "%s)\ntype serviceInputs struct{\n%s}\ntype services struct{\n%s}\n", imports.String(), options.String(), fields.String())
+	src.WriteString(`func openServices(ctx context.Context,cfg *config.Config,in serviceInputs)(services,lifecycle.Stop,error){
+ var out services
+ boot:=featurewire.NewBootstrap(ctx,cfg)
+ closeAll,err:=lifecycle.Start(boot.Context,
+ `)
+	fmt.Fprintf(&src, "%s)\nif err!=nil{return services{},nil,err}\nreturn out,closeAll,nil\n}\n", steps.String())
+	return format.Source([]byte(src.String()))
 }
 
 func serviceName(id string) string {
@@ -75,28 +62,29 @@ func serviceName(id string) string {
 	return name.String()
 }
 
-// Existing manifest arguments precede the opt-in typed Inputs value.
-func (plan *featurePlan) serviceArgs(p buildmanifest.Plugin, provided map[string]string) ([]string, error) {
-	field := serviceName(p.Name)
-	id := "plugin" + field
-	args := []string{"ctx", "cfg"}
-	if p.Inputs {
-		args = append(args, "in."+field)
+// Server plugins consume ready installation services before project features.
+// Only the production composition root imports these packages.
+func (plan *featurePlan) renderRuntime(src *strings.Builder) {
+	src.WriteString("type runtimePlugins struct{\n")
+	for _, p := range plan.order {
+		if e := plan.runtime[p.Name]; e != nil {
+			fmt.Fprintf(src, "%s %s.Outputs\n", serviceName(p.Name), e.alias)
+		}
 	}
-	for _, req := range slices.Concat(p.Requires, p.Optional) {
-		owner, ok := provided[req]
-		if !ok && slices.Contains(p.Optional, req) && !slices.ContainsFunc(plan.order, func(decl buildmanifest.Plugin) bool { return slices.Contains(decl.Exports, req) }) {
-			args = append(args, "nil")
+	src.WriteString(`}
+ func loadRuntime(host *registry.Host, boot featurewire.Bootstrap, out services)(runtimePlugins,error){
+ var result runtimePlugins
+ var err error
+ `)
+	for _, p := range plan.order {
+		e := plan.runtime[p.Name]
+		if e == nil {
 			continue
 		}
-		if !ok {
-			return nil, fmt.Errorf("%s requires constructible service %q", p.Name, req)
-		}
-		args = append(args, "out."+owner)
+		dst := "result." + serviceName(p.Name)
+		fmt.Fprintf(src, "%s,err=registry.Register(host,%q,%s.Inputs{%s},%s.Register)\n", dst, p.Name, e.alias, e.arguments(), e.alias)
+		src.WriteString("if err!=nil{return runtimePlugins{},err}\n")
+		e.renderChecks(src, p.Name, dst, "runtimePlugins{},")
 	}
-	contract := plan.services[p.Name]
-	if contract != nil && contract.hasInputs {
-		args = append(args, id+".Inputs{"+contract.arguments()+"}")
-	}
-	return args, nil
+	src.WriteString("return result,nil\n}\n")
 }

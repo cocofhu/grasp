@@ -57,6 +57,7 @@
     }
   },
   "packages": {
+    ".": "root",
     "gateway/sandboxtest": "testkit",
     "runtime/adaptertest": "testkit"
   }

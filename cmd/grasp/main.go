@@ -27,7 +27,6 @@ import (
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
-	"github.com/cocofhu/grasp/plugins/http/router"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -87,7 +86,7 @@ func initialize(ctx context.Context, cfg *config.Config) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id := core.Identity.TenantID()
+	id := core.Identity.Service.TenantID()
 	if err := release(context.WithoutCancel(ctx)); err != nil {
 		return "", err
 	}
@@ -145,7 +144,7 @@ type serverNode struct {
 	app     atomic.Pointer[http.Handler]
 }
 
-func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPath string, srv *http.Server) error {
+func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPath string, srv *http.Server) (result error) {
 	// Reload on ConfigMap writes. Values captured below at boot
 	// (port, db, provider options) need a restart; the watcher logs a warning
 	// when those change so ops know to roll the pod.
@@ -157,24 +156,24 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	defer configWatcher.Stop()
 	gin.SetMode(gin.ReleaseMode)
 
-	core, err := startInstallationServices(cfg, node.services)
+	core, err := startInstallationServices(process, cfg, node.services)
 	if err != nil {
 		return err
 	}
-	defer core.close()
+	defer func() { result = errors.Join(result, core.close(context.WithoutCancel(process))) }()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
 	defer stopSweeper()
-	project, err := startProjectServices(sweeperCtx, cfg, node.Storage.DB, core, node.gateway, node.Identity.TenantID())
+	project, err := startProjectServices(sweeperCtx, cfg, node.Storage.DB, core, node.gateway, node.Identity.Service.TenantID())
 	if err != nil {
 		return err
 	}
 	defer project.close()
 	coord := shutdown.New(shutdownHTTPTimeout)
-	h, authHTTP := newHTTPHandlers(cfg, node.Storage.DB, node.Identity.Auth, core, project, coord)
+	h, authHTTP := newHTTPHandlers(cfg, node.Storage.DB, node.Identity.Service.Auth, core, project, coord)
 	defer authHTTP.Stop()
-	sshKeys := node.Identity.SSHKeys
+	sshKeys := node.Identity.Service.SSHKeys
 	h.SSHKeys = sshKeys
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Audit))
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Service.Audit))
 	if err != nil {
 		return fmt.Errorf("ssh gateway: %w", err)
 	}
@@ -184,14 +183,14 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	h.SSHGateway = sshGatewayInfo
 	h.Start()
 	defer h.Stop()
-	r := router.New(h, config.GetConfig)
+	r := core.Http.Router(h)
 	stopBackground, err := startBackground(sweeperCtx, project)
 	if err != nil {
 		return fmt.Errorf("start background services: %w", err)
 	}
 	var public http.Handler = r
 	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
-	srv.RegisterOnShutdown(core.host.CloseToolStreams)
+	srv.RegisterOnShutdown(core.Mcp.Host.CloseToolStreams)
 
 	log.Info().Int("port", cfg.Server.Port).
 		Str("config_path", cfgPath).Msg("grasp server starting")

@@ -7,10 +7,11 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
 
-// Env exposes just the registering feature's configuration and startup step.
+// Env scopes configuration and lifecycle registration to the current plugin.
 type Env struct {
-	host *Host
-	name string
+	host    *Host
+	name    string
+	release *lifecycle.Stop
 }
 
 // NewConfiguredHost decodes each feature's private configuration on demand.

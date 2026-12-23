@@ -7,14 +7,101 @@ import (
 
 	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/kernel/registry"
+	pluginAgentLoop "github.com/cocofhu/grasp/plugins/agent-loop"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
+	pluginHttp "github.com/cocofhu/grasp/plugins/http"
+	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
 	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
+	pluginSandbox "github.com/cocofhu/grasp/plugins/sandbox"
+	pluginWeb "github.com/cocofhu/grasp/plugins/web"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
+type runtimePlugins struct {
+	Mcp       pluginMcp.Outputs
+	Sandbox   pluginSandbox.Outputs
+	AgentLoop pluginAgentLoop.Outputs
+	Http      pluginHttp.Outputs
+	Web       pluginWeb.Outputs
+}
+
+func loadRuntime(host *registry.Host, boot featurewire.Bootstrap, out services) (runtimePlugins, error) {
+	var result runtimePlugins
+	var err error
+	result.Mcp, err = registry.Register(host, "mcp", pluginMcp.Inputs{}, pluginMcp.Register)
+	if err != nil {
+		return runtimePlugins{}, err
+	}
+	if result.Mcp.Host == nil {
+		return runtimePlugins{}, fmt.Errorf("mcp.Outputs.Host is nil")
+	}
+	result.Sandbox, err = registry.Register(host, "sandbox", pluginSandbox.Inputs{
+		Config: boot.Config,
+		DB:     out.Storage.DB,
+		Blobs:  out.Storage.Blobs,
+	}, pluginSandbox.Register)
+	if err != nil {
+		return runtimePlugins{}, err
+	}
+	if result.Sandbox.Bundles == nil {
+		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Bundles is nil")
+	}
+	if result.Sandbox.Runtime == nil {
+		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Runtime is nil")
+	}
+	if result.Sandbox.Logins == nil {
+		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Logins is nil")
+	}
+	if result.Sandbox.Manager == nil {
+		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Manager is nil")
+	}
+	result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
+		Config:          boot.Config,
+		DB:              out.Storage.DB,
+		Blobs:           out.Storage.Blobs,
+		Credentials:     out.Agent.Credentials,
+		Logins:          result.Sandbox.Logins,
+		Catalog:         out.Agent.Catalog,
+		Queues:          out.Conversation.Queues,
+		Repositories:    out.Projects.Repositories,
+		CheckMembership: out.Identity.CheckMembership,
+	}, pluginAgentLoop.Register)
+	if err != nil {
+		return runtimePlugins{}, err
+	}
+	if result.AgentLoop.StartLogins == nil {
+		return runtimePlugins{}, fmt.Errorf("agent-loop.Outputs.StartLogins is nil")
+	}
+	if result.AgentLoop.Issues == nil {
+		return runtimePlugins{}, fmt.Errorf("agent-loop.Outputs.Issues is nil")
+	}
+	if result.AgentLoop.Sessions == nil {
+		return runtimePlugins{}, fmt.Errorf("agent-loop.Outputs.Sessions is nil")
+	}
+	result.Http, err = registry.Register(host, "http", pluginHttp.Inputs{
+		CurrentConfig: boot.CurrentConfig,
+	}, pluginHttp.Register)
+	if err != nil {
+		return runtimePlugins{}, err
+	}
+	if result.Http.Router == nil {
+		return runtimePlugins{}, fmt.Errorf("http.Outputs.Router is nil")
+	}
+	if result.Http.SetFrameAncestors == nil {
+		return runtimePlugins{}, fmt.Errorf("http.Outputs.SetFrameAncestors is nil")
+	}
+	result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
+		Config:            boot.Config,
+		SetFrameAncestors: result.Http.SetFrameAncestors,
+	}, pluginWeb.Register)
+	if err != nil {
+		return runtimePlugins{}, err
+	}
+	return result, nil
+}
 func loadFeatures(host *registry.Host, core featurewire.Outputs) error {
 	feature_artifactIn := feature_artifact.Inputs{
 		DB:           core.DB,

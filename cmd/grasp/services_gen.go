@@ -4,10 +4,12 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/kernel/registry"
 	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
 	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
 	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
@@ -21,91 +23,136 @@ type serviceInputs struct {
 	Identity pluginIdentity.Options
 }
 type services struct {
-	Storage      *pluginStorage.Service
-	Identity     *pluginIdentity.Service
-	Redis        *pluginRedis.Service
-	RedisOutputs pluginRedis.Outputs
-	Agent        *pluginAgent.Service
-	Projects     *pluginProjects.Service
-	Conversation *pluginConversation.Service
+	Storage      pluginStorage.Outputs
+	Identity     pluginIdentity.Outputs
+	Redis        pluginRedis.Outputs
+	Agent        pluginAgent.Outputs
+	Projects     pluginProjects.Outputs
+	Conversation pluginConversation.Outputs
 }
 
 func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (services, lifecycle.Stop, error) {
 	var out services
-	closeAll, err := lifecycle.Start(ctx,
+	boot := featurewire.NewBootstrap(ctx, cfg)
+	closeAll, err := lifecycle.Start(boot.Context,
 		lifecycle.Step{Name: "storage", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginStorage.New(ctx, cfg, in.Storage)
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "storage", true, pluginStorage.Inputs{
+				Context: boot.Context,
+				Config:  boot.Config,
+				Options: in.Storage,
+			}, pluginStorage.Register)
+			if err != nil {
+				return stop, err
 			}
-			out.Storage = instance
-			return instance.Close, err
+			if value.Service == nil {
+				return stop, fmt.Errorf("storage.Outputs.Service is nil")
+			}
+			if value.DB == nil {
+				return stop, fmt.Errorf("storage.Outputs.DB is nil")
+			}
+			if value.Blobs == nil {
+				return stop, fmt.Errorf("storage.Outputs.Blobs is nil")
+			}
+			if value.Backups == nil {
+				return stop, fmt.Errorf("storage.Outputs.Backups is nil")
+			}
+			out.Storage = value
+			return stop, nil
 		}},
 		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginIdentity.New(ctx, cfg, in.Identity, out.Storage)
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "identity", true, pluginIdentity.Inputs{
+				Context: boot.Context,
+				Config:  boot.Config,
+				Options: in.Identity,
+				Storage: out.Storage.Service,
+			}, pluginIdentity.Register)
+			if err != nil {
+				return stop, err
 			}
-			out.Identity = instance
-			return instance.Close, err
+			if value.Service == nil {
+				return stop, fmt.Errorf("identity.Outputs.Service is nil")
+			}
+			if value.CheckMembership == nil {
+				return stop, fmt.Errorf("identity.Outputs.CheckMembership is nil")
+			}
+			out.Identity = value
+			return stop, nil
 		}},
 		lifecycle.Step{Name: "redis", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginRedis.New(ctx, cfg, out.Identity)
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "redis", true, pluginRedis.Inputs{
+				Context: boot.Context,
+				Config:  boot.Config,
+				Tenant:  out.Identity.Service,
+			}, pluginRedis.Register)
+			if err != nil {
+				return stop, err
 			}
-			if err == nil {
-				out.RedisOutputs = instance.Outputs()
-				if out.RedisOutputs.Wakeups == nil {
-					return instance.Close, errors.New("redis.Outputs.Wakeups is nil")
-				}
+			if value.Wakeups == nil {
+				return stop, fmt.Errorf("redis.Outputs.Wakeups is nil")
 			}
-			out.Redis = instance
-			return instance.Close, err
+			out.Redis = value
+			return stop, nil
 		}},
 		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginAgent.New(ctx, cfg, out.Storage)
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "agent", false, pluginAgent.Inputs{
+				Context: boot.Context,
+				Config:  boot.Config,
+				Storage: out.Storage.Service,
+			}, pluginAgent.Register)
+			if err != nil {
+				return stop, err
 			}
-			out.Agent = instance
-			return nil, err
+			if value.Service == nil {
+				return stop, fmt.Errorf("agent.Outputs.Service is nil")
+			}
+			if value.Credentials == nil {
+				return stop, fmt.Errorf("agent.Outputs.Credentials is nil")
+			}
+			if value.Catalog == nil {
+				return stop, fmt.Errorf("agent.Outputs.Catalog is nil")
+			}
+			out.Agent = value
+			return stop, nil
 		}},
 		lifecycle.Step{Name: "projects", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginProjects.New(ctx, cfg, out.Storage, out.Agent)
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "projects", false, pluginProjects.Inputs{
+				Context:     boot.Context,
+				Storage:     out.Storage.Service,
+				Credentials: out.Agent.Service,
+			}, pluginProjects.Register)
+			if err != nil {
+				return stop, err
 			}
-			out.Projects = instance
-			return nil, err
+			if value.Service == nil {
+				return stop, fmt.Errorf("projects.Outputs.Service is nil")
+			}
+			if value.Repositories == nil {
+				return stop, fmt.Errorf("projects.Outputs.Repositories is nil")
+			}
+			out.Projects = value
+			return stop, nil
 		}},
 		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginConversation.New(ctx, cfg, out.Storage, pluginConversation.Inputs{
-				Wakeups: out.RedisOutputs.Wakeups,
-			})
-			if instance == nil {
-				if err == nil {
-					err = errors.New("constructor returned no service")
-				}
-				return nil, err
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "conversation", false, pluginConversation.Inputs{
+				Context: boot.Context,
+				Config:  boot.Config,
+				Storage: out.Storage.Service,
+				Wakeups: out.Redis.Wakeups,
+			}, pluginConversation.Register)
+			if err != nil {
+				return stop, err
 			}
-			out.Conversation = instance
-			return nil, err
+			if value.Queues == nil {
+				return stop, fmt.Errorf("conversation.Outputs.Queues is nil")
+			}
+			if value.Records == nil {
+				return stop, fmt.Errorf("conversation.Outputs.Records is nil")
+			}
+			if value.Notifications == nil {
+				return stop, fmt.Errorf("conversation.Outputs.Notifications is nil")
+			}
+			out.Conversation = value
+			return stop, nil
 		}},
 	)
 	if err != nil {

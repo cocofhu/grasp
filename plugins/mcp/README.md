@@ -2,11 +2,13 @@
 
 [MCP](plugin.yaml) 为所有构建配置提供工具发现、会话授权和调用入口。业务插件提供工具描述与实现，MCP 负责将调用交给当前会话有权使用的工具。
 
+[Register](plugin.go) 在节点就绪后创建 MCP 宿主。`Inputs` 为空，`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
+
 ## 一个工具如何进入列表
 
 1. 提供方在自己的 `plugin.yaml` 中声明工具名、分组与预设，在 `tools.Bind` 返回对应实现。可参考[会话工具](../conversation/tools/tools.go)。
 2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。[注册逻辑](host/module.go) 检查数量、名称与顺序，登记完成后冻结列表。
-3. [宿主](host/host.go) 根据会话绑定和授权判断工具是否可用。[HTTP 传输](host/http.go) 的计时任务由安装服务调用 `Start` 和 `Stop` 管理。
+3. [宿主](host/host.go) 根据会话绑定和授权判断工具是否可用。[HTTP 传输](host/http.go) 的计时任务由插件在节点启动和关闭时管理。
 
 ## 排查工具不可见
 

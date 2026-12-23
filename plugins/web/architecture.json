@@ -1,5 +1,6 @@
 {
   "packages": {
+    ".": "http",
     "routes": "http"
   }
 }

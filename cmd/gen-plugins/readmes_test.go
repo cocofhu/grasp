@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,9 +25,7 @@ func TestPluginReadmes(t *testing.T) {
 			t.Error(err)
 			continue
 		}
-		if len(bytes.TrimSpace(data)) == 0 {
-			t.Errorf("empty plugin guide: %s", file)
-		}
+		linkedEntry := false
 		doc := goldmark.DefaultParser().Parse(text.NewReader(data))
 		err = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 			if !entering {
@@ -38,6 +35,9 @@ func TestPluginReadmes(t *testing.T) {
 			switch n := node.(type) {
 			case *ast.Link:
 				dest = n.Destination
+				if filepath.Clean(string(dest)) == "plugin.go" {
+					linkedEntry = true
+				}
 			case *ast.Image:
 				dest = n.Destination
 			default:
@@ -54,6 +54,9 @@ func TestPluginReadmes(t *testing.T) {
 			}
 			return ast.WalkContinue, nil
 		})
+		if !linkedEntry {
+			t.Errorf("%s must link to its plugin.go", file)
+		}
 		if err != nil {
 			t.Errorf("%s: %v", file, err)
 		}

@@ -2,6 +2,8 @@
 
 [Web](plugin.yaml) 通过 HTTP 插件挂载浏览器首页、前端路由回退、字体和构建产物。`full` 和 `development` 包含浏览器入口。`headless` 和 `minimal` 只保留后端服务。
 
+[Register](plugin.go) 从 `Inputs.Config` 读取允许嵌入工作区的来源，调用 HTTP 提供的 `http.frame-ancestors` 设置页面策略。它的 `Outputs` 为空。实际页面路由由[生成的挂载表](../http/router/mounts_gen.go)接入，裁剪 Web 时两处调用一同移除。
+
 ## 代码和文件分别放在哪里
 
 - [routes.Mount](routes/routes.go) 从运行目录下的 `./web/dist` 读取 `index.html`、`assets/`、`fonts/` 和图标，使用宿主提供的 `WorkspaceFrameAncestors()` 设置工作区嵌入策略。

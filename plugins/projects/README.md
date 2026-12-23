@@ -2,6 +2,8 @@
 
 [Projects](plugin.yaml) 管理仓库目录、项目以及项目中的工作区。所有构建配置都包含它。同一项目使用共享沙箱，任务可以沿用现有工作区，也可以从当前工作区复制独立快照。
 
+[Register](plugin.go) 只接收上下文、Storage 的数据库访问接口和 Agent 的凭据接口。`Outputs` 提供项目服务和仓库目录。此时可以查询仓库，工作区执行还要等宿主接好沙箱。
+
 ## 启动分两步
 
 - [New](service.go) 先从 Storage 获取数据库，从 Agent 获取 Git 凭据解析函数。它创建[仓库目录](repositories/MODULE.md)，并在仓库变更时协调工作区对仓库的引用。

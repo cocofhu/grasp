@@ -22,6 +22,7 @@ func featureFixture(t *testing.T) string {
  `)
 	fixture(t, root, "internal/featurewire/io.go", `package featurewire
  import "github.com/cocofhu/grasp/kernel/registry"
+ type Bootstrap struct{}
  type Outputs struct{}
  type Inputs struct{}
  func Connect(*registry.Host, Inputs) error {return nil}

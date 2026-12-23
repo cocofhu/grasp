@@ -11,3 +11,4 @@ shared:
   - internal/previewexpose/api
   - internal/shutdown
   - internal/textutil
+  - kernel/lifecycle
