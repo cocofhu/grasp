@@ -135,12 +135,6 @@ func version(row artifactschema.ArtifactVersion) attachments.Version {
 	}
 }
 
-// References gives reference sources read access to artifacts and their files.
-func References(db *gorm.DB) attachments.ReferenceAccess {
-	module := New(db, 0)
-	return referenceAccess{ReferenceReader: module.Store, Files: module.API()}
-}
-
 type referenceAccess struct {
 	attachments.ReferenceReader
 	attachments.Files

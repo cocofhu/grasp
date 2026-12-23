@@ -45,7 +45,7 @@ type Bindings struct {
 
 func (o Outputs) Connect(in Bindings) error {
 	if in.Artifacts != nil {
-		o.Host.BindArtifactStore(host.NewArtifactStore(in.Artifacts))
+		o.Host.BindArtifactStore(in.Artifacts)
 	}
 	return nil
 }

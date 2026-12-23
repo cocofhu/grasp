@@ -9,7 +9,7 @@ import (
 )
 
 func TestWorkspaceToolGrants(t *testing.T) {
-	h := NewHost(nil)
+	h := newToolHost(nil)
 	const id = "child-of-child"
 	token := grantScope(h, id)
 	calls := 0
@@ -42,12 +42,10 @@ func TestWorkspaceToolGrants(t *testing.T) {
 			checkCall(token, name, nil, slices.Contains(grants, name))
 			checkCall("foreign", name, nil, false)
 		}
-		bothGranted := slices.Contains(grants, create) && slices.Contains(grants, handoff)
-		for _, key := range []string{"workspace", "Workspace"} {
-			checkCall(token, handoff, map[string]any{key: nil}, slices.Contains(grants, handoff))
-			checkCall(token, handoff, map[string]any{key: map[string]any{"name": "review"}}, bothGranted)
-		}
-		checkCall(token, handoff, map[string]any{"workspace": nil, "Workspace": map[string]any{"name": "review"}}, bothGranted)
+		// The authenticated executor validates modes and checks creation
+		// rights against the latest agent definition at admission time.
+		checkCall(token, handoff, map[string]any{"workspaceMode": "inherit"}, slices.Contains(grants, handoff))
+
 	}
 	h.SetActiveSession(id, nil)
 	checkWorkspaceToolsListed(t, h.listedTools(id), nil)

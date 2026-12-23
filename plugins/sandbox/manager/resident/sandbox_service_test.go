@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -65,7 +66,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	if err := skills.Save(agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
 		t.Fatal(err)
 	}
-	ds.host = mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
+	ds.host = mcptest.NewHost(artifact.New(db, 0).API())
 	s := NewSandboxService(db, mgr, skills, ds.host, SandboxOptions{
 		MCPEndpoint:  func() string { return "http://mcp.local" },
 		IdleTTL:      time.Minute,
@@ -94,7 +95,7 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	skills := agentcatalogtest.New(t.TempDir())
-	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
+	host := mcptest.NewHost(artifact.New(db, 0).API())
 	// Zero options -> defaults filled in.
 	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
 	if s.IdleTTL() <= 0 || s.MaxSandboxes() <= 0 {
@@ -340,7 +341,7 @@ func TestSandboxSweeper(t *testing.T) {
 	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-old"), ProjectID: "grasp-sb-old", ProjectOwner: "bob", Status: "running", LastActiveAt: &past})
 	ds.setStatus("grasp-sb-old", "running")
 	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-keep"), ProjectID: "grasp-sb-keep", ProjectOwner: "bob", Status: "running"})
-	s.sweepOnce(ctx)
+	s.idleSweep.Sweep(ctx)
 	var n int64
 	db.Model(&sandboxschema.Sandbox{}).Count(&n)
 	if n != 2 {

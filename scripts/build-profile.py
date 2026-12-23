@@ -87,6 +87,10 @@ def verify_binary(binary, product):
     data = binary.read_bytes()
     if "github" not in product["Parts"].get("reference", []) and "githubRefClient" in symbols:
         raise ValueError("GitHub reference client linked without reference/github")
+    if "artifact" not in product["Plugins"]:
+        for method in ("RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession"):
+            if "." + method in symbols:
+                raise ValueError(f"artifact implementation linked without artifact: {method}")
     if "workspace-changes" not in product["Plugins"]:
         for method in ("CaptureWorkspaceTrees", "CompareWorkspaceTrees", "ExportWorkspaceTree", "RestoreWorkspaceTree"):
             if "." + method in symbols:

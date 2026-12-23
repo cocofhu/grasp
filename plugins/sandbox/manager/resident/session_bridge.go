@@ -38,6 +38,13 @@ type sessionBridge struct {
 	observer bool
 }
 
+// ObservingTurn checks the operation attached to this controller before
+// accepting a cancel request for a recovered turn.
+func (s *Service) ObservingTurn(sessionID, turnID string) bool {
+	client := s.SessionClient(sessionID)
+	return client != nil && client.IsConnected() && client.InFlightOpID() == "g-"+turnID
+}
+
 // SessionClient is only used for operations on an already-authorized session.
 func (s *Service) SessionClient(sessionID string) *gateway.ACPClient {
 	s.mu.Lock()

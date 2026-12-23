@@ -14,7 +14,7 @@ import (
 // and the update_plan_status state machine.
 func TestCallToolErrorBranches(t *testing.T) {
 	store := &memStore{}
-	h := NewHost(store)
+	h := newToolHost(store)
 	sessionID := "r"
 	tok := grantScope(h, sessionID)
 
@@ -127,7 +127,7 @@ func itoa(i int) string {
 // ScopeSource on every call, so a token follows its owner's state without
 // anyone registering or revoking it.
 func TestScopeSourceDecidesAuthorization(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	if h.AuthorizeSession("chat", "tok") {
 		t.Fatal("without a scope source no token may authorize")
 	}
@@ -158,7 +158,7 @@ func TestScopeSourceDecidesAuthorization(t *testing.T) {
 		t.Errorf("ended owner: %q, want %q", got, scopeEnded)
 	}
 	live = true
-	if got := NewHost(&memStore{}).checkScope("chat", "tok"); got != scopeUnknown {
+	if got := newToolHost(&memStore{}).checkScope("chat", "tok"); got != scopeUnknown {
 		t.Errorf("no owner: %q, want %q", got, scopeUnknown)
 	}
 }
@@ -166,7 +166,7 @@ func TestScopeSourceDecidesAuthorization(t *testing.T) {
 // TestReleaseSessionRefusedWhileScopeLive: releasing a namespace whose owner is
 // still live must not drop the active session's state.
 func TestReleaseSessionRefusedWhileScopeLive(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	live := true
 	h.AddScopeSource(func(sessionID string) (string, bool, bool) { return "tok", live, sessionID == "chat" })
 	h.SetActiveSession("chat", capsPreview)
@@ -185,7 +185,7 @@ func TestReleaseSessionRefusedWhileScopeLive(t *testing.T) {
 
 // Stored grants apply after restart and override stale in-memory grants.
 func TestAuthoritativeSessionSource(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 
 	if got := h.ActiveCaps("chat"); got != nil {
 		t.Fatalf("ActiveCaps without state = %+v, want nil", got)
@@ -216,7 +216,7 @@ func TestAuthoritativeSessionSource(t *testing.T) {
 }
 
 func TestServeRPCEdges(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	tok := grantScope(h, "r")
 
 	// Parse error -> 400.

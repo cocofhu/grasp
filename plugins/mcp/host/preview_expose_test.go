@@ -41,7 +41,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		t.Fatalf("NewPolicy: %v", err)
 	}
 
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	ops := &connFakePreviewOps{
 		fakePreviewOps: fakePreviewOps{name: "sb-e2b", ok: true, healthy: true, up: "http://127.0.0.1:43210"},
 		direct:         true,
@@ -142,7 +142,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	ops := &connFakePreviewOps{
 		fakePreviewOps: fakePreviewOps{name: "sb-direct", ok: true, healthy: true, up: "http://10.0.0.5:18080"},
 		direct:         true,
@@ -220,7 +220,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 	// Verify that a failing Bind degrades to none with a Note instead of failing set_preview.
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	ops := &connFakePreviewOps{
 		fakePreviewOps: fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://127.0.0.1:43210"},
 		direct:         true,

@@ -11,7 +11,7 @@ import (
 
 func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	first, second := grantScope(h, "one"), grantScope(h, "two")
 	grants := &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
 	for _, id := range []string{"one", "two"} {
@@ -37,14 +37,10 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 			t.Fatalf("foreign conversation: %q", other)
 		}
 	}
-	if _, err := h.ListArtifacts("one", second); err == nil {
-		t.Fatal("foreign token listed artifacts")
-	}
-	if _, err := h.ReadArtifact("one", second, "memo.md"); err == nil {
-		t.Fatal("foreign token read artifacts")
-	}
-	if _, err := h.WriteArtifact("one", second, "memo.md", "overwrite", ""); err == nil {
-		t.Fatal("foreign token changed an artifact")
+	for _, name := range []string{"list_artifacts", "read_artifact", "write_artifact"} {
+		if _, failed := h.runTool("one", second, name, map[string]any{"name": "memo.md", "content": "overwrite"}); !failed {
+			t.Fatalf("foreign token authorized %s", name)
+		}
 	}
 	h.SetActiveSession("one", &grantsapi.AgentCapabilities{Tools: []string{"ask_form", "ask_question"}})
 	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error {

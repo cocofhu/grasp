@@ -72,6 +72,7 @@ func (h *Handlers) serveArtifactVersion(c *gin.Context, id string, rev int, down
 // ArtifactRouteConfig reuses the same application dependencies and HTTP writers as the other entry points.
 func (h *Handlers) ArtifactRouteConfig() transport.Config {
 	return transport.Config{
+		MCP: h.MCP, AuthorizeDoctor: authorizeDoctor,
 		Artifacts: func() attachments.Service { return h.Arts },
 		User:      h.conversationReady,
 		Session: func(c *gin.Context, id string) (string, time.Time, bool) {

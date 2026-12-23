@@ -32,7 +32,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	}
 	const sessionID = "current"
 	token := mcp.NewToken()
-	hn.host.SetActiveSession(sessionID, &grants.AgentCapabilities{Tools: []string{grants.ToolSetArtifactPreview, grants.ToolSetPreview}})
+	hn.host.SetActiveSession(sessionID, &grants.AgentCapabilities{Tools: []string{grants.ToolSetArtifactPreview, grants.ToolSetPreview, "write_artifact"}})
 	sb := sandboxschema.Sandbox{Name: "current-sandbox", ProjectID: "current-project", ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
@@ -41,8 +41,20 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.host.WriteArtifact(sessionID, token, "demo.html", "<p>demo</p>", "html"); err != nil {
-		t.Fatal(err)
+	write := func(name, content, kind string) bool {
+		req, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "write_artifact", "arguments": map[string]any{"name": name, "content": content, "kind": kind}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, resp := hn.host.ServeRPC(sessionID, token, req)
+		var result struct{ Result *struct{ IsError bool } }
+		if err := json.Unmarshal(resp, &result); err != nil {
+			t.Fatal(err)
+		}
+		return status == http.StatusOK && result.Result != nil && !result.Result.IsError
+	}
+	if !write("demo.html", "<p>demo</p>", "html") {
+		t.Fatal("artifact write failed")
 	}
 	// A local tool call replaces an earlier shared registration.
 	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
@@ -105,7 +117,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	if err := hn.db.Model(&row).Update("tool_token", mcp.NewToken()).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.host.WriteArtifact(sessionID, token, "rejected.txt", "revoked", "text"); err == nil {
+	if write("rejected.txt", "revoked", "text") {
 		t.Fatal("the replaced session token still authorized")
 	}
 	if _, err := hn.h.Arts.SaveFile(context.Background(), next.ID, "retained.txt", strings.NewReader("retained file")); err != nil {

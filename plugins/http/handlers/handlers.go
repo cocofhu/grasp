@@ -3,7 +3,6 @@ package handlers
 
 import (
 	"context"
-	"sync"
 
 	"github.com/gin-gonic/gin"
 
@@ -96,9 +95,6 @@ type Handlers struct {
 	// OpenCodeCatalog backs the OpenCode provider / model pickers. Nil disables
 	// the endpoints, leaving the UI on hand-typed ids.
 	OpenCodeCatalog ports.OpenCodeCatalog
-	doctorMu        sync.Mutex
-	doctorSessions  map[string]doctorArtifactSession
-	doctorScopeOnce sync.Once
 	tickers         lifecycle.Tickers
 }
 

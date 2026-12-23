@@ -2,7 +2,6 @@ package preview
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -51,12 +50,4 @@ func (s *previewRecords) OwnedConversation(sessionID, user string) (sandboxapi.P
 	}
 	row, _, ok := s.binding(sessionID, user)
 	return row, ok && row.Running
-}
-
-func (s *previewRecords) PinConversationArtifact(sessionID, name string) error {
-	row, chat, ok := s.binding(sessionID, "")
-	if !ok || !row.Running {
-		return errors.New("session is not active")
-	}
-	return s.sessions.PinPreview(context.Background(), chat, name)
 }

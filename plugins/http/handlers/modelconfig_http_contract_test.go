@@ -263,7 +263,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	wire := newM4HTTPContract(t, hn)
 	const visitWireAgent, visitWireGroup = "visit-planner", "visit-official"
 	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: clicatalog.BackendCodex, Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra"}}})
-	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
+	hn.h.Preview = hn.agentPreview()
 	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
 	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
 	const conversationID = "model-catalog-conversation"
@@ -298,7 +298,6 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		SandboxID: sandbox.ID, Status: sessionstate.Running})
 
 	preview := hn.h.Preview.(*preview.Service)
-	preview.SetAgentsForTest(hn.h.Agents)
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name,
 		Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,

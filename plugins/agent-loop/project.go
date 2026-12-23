@@ -106,6 +106,7 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 	}
 	desktop, service := openPreview(p.in, manager)
 	if provider := p.bindings.Artifacts; provider != nil {
+		p.in.MCP.SetArtifactPreviewHook(service.PinConversationArtifact)
 		files := provider.Delivery(attachments.DeliveryOptions{
 			Open: service.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(p.in.DB),
 			CurrentTurn: p.sessions.CurrentArtifactTurn, Published: p.sessions.ArtifactDelivered,

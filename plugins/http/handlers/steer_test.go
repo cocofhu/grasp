@@ -97,17 +97,15 @@ func TestSubmissionStorageFailure(t *testing.T) {
 }
 
 func TestInlineSteerAfterPeerDrain(t *testing.T) {
-	hn := newHarness(t)
-	session := seedSocketProject(t, hn)
 	chat := sandboxtest.NewRestoreChat(true)
+	hn := newHarness(t, sessionapp.WithChatter(chat))
+	session := seedSocketProject(t, hn)
 	release := sync.OnceFunc(func() { close(chat.Release) })
 	defer release()
 	owner := hn.conversationService()
-	owner.SetChatterForTest(chat)
 	sbx := resident.New(hn.db, hn.mgr, hn.agents, nil, resident.Options{}, ledgertest.Writer(hn.db))
-	peer := sessionapp.New(hn.db, sbx, hn.h.Agents, nil)
+	peer := sessionapp.New(hn.db, sbx, hn.h.Agents, nil, sessionapp.WithChatter(chat))
 	peer.SetProjects(hn.h.Projects, sbx)
-	peer.SetChatterForTest(chat)
 	hn.h.Conversation = peer
 
 	// Delay the admitting server's HTTP response until the owner has run

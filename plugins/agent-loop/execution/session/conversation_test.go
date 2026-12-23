@@ -32,6 +32,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
@@ -131,7 +132,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcp.NewHost(nil)
+	host := mcptest.NewHost(nil)
 	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
 	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
 		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: maxConversation,
@@ -156,7 +157,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
 	plugins := plugintest.UseReferences(t, db, conversation.References)
 	if caps := plugins.Artifacts; caps != nil {
-		host.BindArtifactStore(mcp.NewArtifactStore(caps.Service))
+		host.BindArtifactStore(caps.Service)
 		conversation.SetDeliveries(caps.Reads)
 	}
 	return conversation, sbx, fg, db, host
@@ -581,3 +582,5 @@ func counts(t *testing.T, db *gorm.DB) (sessions, sandboxes int64) {
 func conversationFixtureAgentCatalog(service *Service) *agentcatalog.Service {
 	return service.agents.(*agentcatalog.Service)
 }
+
+func (s *Service) SetChatterForTest(c conversationChatter) { s.chat = c }

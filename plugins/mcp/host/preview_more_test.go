@@ -95,7 +95,7 @@ func fastPreviewProbe(t *testing.T) {
 
 func TestSetPreviewProbesBeforeDetachCheck(t *testing.T) {
 	fastPreviewProbe(t)
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, probeSeq: []bool{false, false}, up: "http://10.0.0.1:1"}
 	h.SetPreviewSandboxOps(ops)
 	if _, err := h.setPreviewPort("r", 3000, ""); err != nil {
@@ -111,7 +111,7 @@ func TestSetPreviewProbesBeforeDetachCheck(t *testing.T) {
 
 func TestSetPreviewUnreachableSkipsDetachCheck(t *testing.T) {
 	fastPreviewProbe(t)
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: false}
 	h.SetPreviewSandboxOps(ops)
 	_, err := h.setPreviewPort("r", 3000, "")
@@ -146,7 +146,7 @@ func TestSetPreviewUnreachableNamesListenAddress(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := NewHost(&memStore{})
+			h := newToolHost(&memStore{})
 			h.SetPreviewSandboxOps(&listenPreviewOps{fakePreviewOps: &fakePreviewOps{name: "sb", ok: true, up: tc.up}, addrs: tc.addrs, err: tc.err})
 			_, err := h.setPreviewPort("r", 3000, "")
 			if err == nil {
@@ -163,7 +163,7 @@ func TestSetPreviewUnreachableNamesListenAddress(t *testing.T) {
 
 func TestSetPreviewDetachCheckErrorCarriesReason(t *testing.T) {
 	fastPreviewProbe(t)
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: errors.New("preview: cannot see the process listening on port 3000 (exit status 1)")}
 	h.SetPreviewSandboxOps(ops)
 	_, err := h.setPreviewPort("r", 3000, "")
@@ -175,7 +175,7 @@ func TestSetPreviewDetachCheckErrorCarriesReason(t *testing.T) {
 func TestSetPreviewRefusesListenerAttachedToAgent(t *testing.T) {
 	fastPreviewProbe(t)
 	store := &memPreviewStore{}
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.SetPreviewStore(store)
 	attached := &AttachedListenerError{Port: 3000, PID: 41, Cwd: "/root/workspace", Cmd: "npm run dev"}
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: attached})
@@ -247,7 +247,7 @@ func TestParsePreviewPortTypes(t *testing.T) {
 }
 
 func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	store := &memPreviewStore{ports: []PreviewPort{{
 		SessionID: "r", Port: 1, Label: "db", ProxyURL: "/preview/r/1/",
 	}}}
@@ -292,7 +292,7 @@ func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 }
 
 func TestSetPreviewDirectStillShowsDesktopAndSetsDirectURL(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.8:18081", direct: true})
 	useDirectExposure(t, h)
 	if _, err := h.setPreviewPort("r", 18081, "web"); err != nil {

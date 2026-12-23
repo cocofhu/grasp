@@ -5,6 +5,7 @@ package mcptest
 import (
 	"sync"
 
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
@@ -51,4 +52,16 @@ func End(h *mcp.Host, sessionID string) {
 	delete(s.tokens, sessionID)
 	s.mu.Unlock()
 	h.ReleaseSession(sessionID, "test")
+}
+
+// NewHost installs the selected catalog on a transport with an optional store.
+func NewHost(store toolregistry.ArtifactStore) *mcp.Host {
+	h := mcp.NewTransport()
+	if store != nil {
+		h.BindArtifactStore(store)
+	}
+	if err := h.InstallTools(h.ToolInputs()); err != nil {
+		panic(err)
+	}
+	return h
 }

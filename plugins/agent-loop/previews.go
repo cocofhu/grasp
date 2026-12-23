@@ -30,7 +30,6 @@ func openPreview(in Inputs, manager PreviewSandbox) (*browser.Service, *preview.
 		Agents: in.Catalog, Sessions: in.Records, CheckMembership: in.CheckMembership,
 		ShowDesktopURL: desktop.ShowURL,
 	})
-	in.MCP.SetArtifactPreviewHook(service.PinConversationArtifact)
 	in.MCP.SetPreviewStore(service)
 	in.MCP.SetPreviewSandboxOps(service)
 	return desktop, service

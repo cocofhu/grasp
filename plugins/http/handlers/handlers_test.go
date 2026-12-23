@@ -68,7 +68,6 @@ type harness struct {
 	db                     *gorm.DB
 	payloadRoot            string
 	host                   *mcp.Host
-	artifactStore          mcp.Store
 	cookie                 string
 	fg                     *sandboxtest.FakeGateway
 	mgr                    *gateway.Manager
@@ -94,7 +93,11 @@ func newPreviewFixture(db *gorm.DB, mgr preview.Runtime) *preview.Service {
 	return previewtest.New(db, mgr, preview.Options{})
 }
 
-func newHarness(t *testing.T) *harness {
+func (hn *harness) agentPreview() *preview.Service {
+	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.h.Agents})
+}
+
+func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
@@ -104,8 +107,8 @@ func newHarness(t *testing.T) *harness {
 	}
 	artifactModule := artifact.New(db, 0)
 	artifactModule.Store.LockSession = conversation.NewRecords(db).LockSession
-	artifactStore := mcp.NewArtifactStore(artifactModule.API())
-	host := mcp.NewHost(artifactStore)
+	artifactStore := artifactModule.API()
+	host := mcptest.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
@@ -142,7 +145,7 @@ func newHarness(t *testing.T) *harness {
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
 	sbx.SetProjectValidator(projectSvc.Validate)
-	conversationSvc := sessionapp.New(db, sbx, skills, onboardingRepositories)
+	conversationSvc := sessionapp.New(db, sbx, skills, onboardingRepositories, options...)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
@@ -172,7 +175,7 @@ func newHarness(t *testing.T) *harness {
 		PreviewExpose: exposePolicy,
 	}
 	hn := &harness{
-		r: router.New(h, nil), h: h, db: db, host: host, artifactStore: artifactStore,
+		r: router.New(h, nil), h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,

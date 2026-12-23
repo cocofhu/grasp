@@ -40,34 +40,3 @@ func (h *Host) ToolSetPreview(sessionID, token string, args map[string]any) (str
 	}
 	return previewPortResult(i18n.EN, port, reg), false
 }
-
-// toolSetArtifactPreview pins an existing artifact as the preview.
-func (h *Host) ToolSetArtifactPreview(sessionID, token string, args map[string]any) (string, bool) {
-	if !h.authorize(sessionID, token) {
-		return "set_artifact_preview failed: " + toolMessage(ErrUnauthorized), true
-	}
-	if !h.sessionToolAllowed(sessionID, grantsapi.ToolSetArtifactPreview) {
-		return h.toolDeniedMsg(sessionID, "set_artifact_preview"), true
-	}
-	aname := strings.TrimSpace(asString(args["name"]))
-	if aname == "" {
-		return "set_artifact_preview failed: 'name' is required", true
-	}
-	if h.store == nil {
-		return h.toolDeniedMsg(sessionID, "set_artifact_preview"), true
-	}
-	if _, ok := h.store.Get(sessionID, aname); !ok {
-		return toolPrompt(mcpmsg.McpArtifactPreviewMissing, i18n.Args{"Name": aname}), true
-	}
-	h.mu.RLock()
-	hook := h.artifactPreview
-	h.mu.RUnlock()
-	if hook != nil {
-		if err := hook(sessionID, aname); err != nil {
-			return "set_artifact_preview failed: " + toolMessage(err), true
-		}
-	} else {
-		return toolPrompt(mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
-	}
-	return toolPrompt(mcpmsg.McpArtifactPreviewOk, i18n.Args{"Name": aname}), false
-}

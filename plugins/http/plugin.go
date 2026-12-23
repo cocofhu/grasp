@@ -136,7 +136,7 @@ type Bindings struct {
 }
 
 func (o Outputs) Connect(in Bindings) error {
-	in.MCP.SetSessionSource(o.Handlers.WithDoctorSessions(in.SessionSource))
+	in.MCP.SetSessionSource(in.SessionSource)
 	o.Handlers.Arts = in.Artifacts
 	if in.Changes != nil {
 		o.Handlers.Changes = in.Changes.Reader

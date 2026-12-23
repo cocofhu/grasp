@@ -26,7 +26,7 @@ func (f *referenceFake) ReadReference(sessionID, refID string, req ConversationH
 
 func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	plugintest.Requires(t, "reference")
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	token := grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
 	if text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "unavailable") {
@@ -74,7 +74,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 
 func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	plugintest.Requires(t, "reference")
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
 	listed := func() bool {
@@ -109,7 +109,7 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 }
 
 func TestHistoryToolsUseEnglish(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	sessionID := message.IDPrefix + "en"
 	token := grantScope(h, sessionID)
 	f := &referenceFake{}
@@ -143,7 +143,7 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 }
 
 func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	for _, id := range []string{"bound", "unbound"} {
 		token := grantScope(h, id)
@@ -185,7 +185,7 @@ func (r *pinnedArtifactReader) ResolveArtifactReference(l i18n.Tag, sessionID, r
 }
 
 func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	token := grantScope(h, "destination")
 	h.SetConversationHistoryProvider(&referenceFake{})
 	if id, revision, err := h.ResolveArtifactReference("destination", token, "ref-1"); err == nil || id != "" || revision != 0 {

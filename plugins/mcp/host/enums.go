@@ -21,9 +21,6 @@ const (
 	toolNameListArtifacts       toolName = "list_artifacts"
 	toolNameGetHistory          toolName = "get_history"
 	toolNameReadReference       toolName = "read_reference"
-	toolNameSendFile            toolName = "send_file"
-	toolNameUploadFileArtifact  toolName = "upload_file_artifact"
-	toolNameSendArtifact        toolName = "send_artifact"
 	toolNameUploadImageArtifact toolName = "upload_image_artifact"
 )
 

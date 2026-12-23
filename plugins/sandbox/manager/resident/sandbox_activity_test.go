@@ -29,7 +29,7 @@ func TestIdleSweepReadsLatestActivityNotStaleCandidate(t *testing.T) {
 	old := expireModelIdle(t, f.sbx, row.ID)
 	row.ModelActiveAt = &old
 	f.sbx.MarkModelActivity(row.ID)
-	f.sbx.sweepRows(context.Background(), []sandboxrecord.Resident{*residentRecord(row)})
+	f.sbx.idleSweep.SweepRows(context.Background(), []sandboxrecord.Resident{*residentRecord(row)})
 	if fresh := f.recovery(t); fresh.Status != "running" {
 		t.Fatal("stale sweep reclaimed active sandbox")
 	}
@@ -40,7 +40,7 @@ func TestIdleSavedConversationDoesNotWakeInBackground(t *testing.T) {
 	f.fg.Driver = "e2b"
 	row := f.recovery(t)
 	expireModelIdle(t, f.sbx, row.ID)
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	f.sbx.RecoverProjectSandboxes(context.Background())
 	if row := f.recovery(t); row.Status != "stopped" {
 		t.Fatalf("idle recovery woke itself: %s", row.Status)

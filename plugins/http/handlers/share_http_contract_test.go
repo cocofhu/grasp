@@ -104,8 +104,7 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, sessionID stri
 func TestConversationEmbedHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
 
-	preview := newPreviewFixture(hn.db, hn.mgr)
-	preview.SetAgentsForTest(hn.h.Agents)
+	preview := hn.agentPreview()
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)

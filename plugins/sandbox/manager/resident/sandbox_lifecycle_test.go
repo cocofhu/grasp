@@ -30,7 +30,7 @@ func TestAccessDoesNotExtendModelIdleInterval(t *testing.T) {
 	row := f.recovery(t)
 	expireModelIdle(t, f.sbx, row.ID)
 	f.sbx.TouchActivity(row.ID) // IDE, preview or page traffic
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	if got := f.recovery(t); got.Status != "stopped" {
 		t.Fatalf("access traffic kept an idle sandbox: %s", got.Status)
 	}
@@ -42,7 +42,7 @@ func TestGuestTurnBlocksReclaimAndRestartsInterval(t *testing.T) {
 	row := f.recovery(t)
 	old := expireModelIdle(t, f.sbx, row.ID)
 	f.exec.setGuestBusy(true)
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	got := f.recovery(t)
 	if got.Status != "running" || got.ModelActiveAt == nil || !got.ModelActiveAt.After(old) {
 		t.Fatalf("guest turn must keep the sandbox and restart its interval: %+v", got)
@@ -86,7 +86,7 @@ func TestBackgroundOnlyPreservesModelIdleDeadline(t *testing.T) {
 				return gateway.GuestActivity{Background: true}, nil
 			}
 			if tc.driver == gateway.DriverE2B {
-				f.sbx.sweepOnce(t.Context())
+				f.sbx.idleSweep.Sweep(t.Context())
 			} else if err := f.sbx.Stop(t.Context(), row.ID); err == nil {
 				t.Fatal("file backup released a busy workspace")
 			}
@@ -111,7 +111,7 @@ func TestControlPlaneTurnRefreshesPersistedInterval(t *testing.T) {
 	row := f.recovery(t)
 	old := expireModelIdle(t, f.sbx, row.ID)
 	f.sbx.conversationBusy = func(uint) bool { return true }
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	got := f.recovery(t)
 	if got.Status != "running" || got.ModelActiveAt == nil || !got.ModelActiveAt.After(old) {
 		t.Fatalf("a running turn must be persisted as model activity: %+v", got)
@@ -124,7 +124,7 @@ func TestProjectKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 	row := f.recovery(t)
 	f.keepAlive(t, true)
 	expireModelIdle(t, f.sbx, row.ID)
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	got := f.recovery(t)
 	if got.Status != "running" {
 		t.Fatalf("keep-alive sandbox was reclaimed: %s", got.Status)
@@ -135,12 +135,12 @@ func TestProjectKeepAliveSkipsAutomaticReclaimOnly(t *testing.T) {
 
 	// Turning it back on grants a full interval instead of reclaiming at once.
 	f.keepAlive(t, false)
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	if got := f.recovery(t); got.Status != "running" {
 		t.Fatalf("disabling keep-alive reclaimed immediately: %s", got.Status)
 	}
 	expireModelIdle(t, f.sbx, row.ID)
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	if got := f.recovery(t); got.Status != "stopped" {
 		t.Fatalf("idle sandbox not reclaimed after keep-alive was removed: %s", got.Status)
 	}
@@ -222,7 +222,7 @@ func TestSweepTrimsIdleKeepAliveSandbox(t *testing.T) {
 	f.sbx.memoryTrim = MemoryTrimPolicy{IdleAfter: time.Minute, Interval: time.Hour, MinCacheMiB: 1024}
 	f.keepAlive(t, true)
 	expireModelIdle(t, f.sbx, row.ID)
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	waitFor(t, "trim", func() bool { return f.exec.trimCount() == 1 })
 	if got := f.recovery(t); got.Status != "running" {
 		t.Fatalf("keep-alive sandbox reclaimed: %s", got.Status)

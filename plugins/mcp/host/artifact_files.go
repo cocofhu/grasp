@@ -4,9 +4,10 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-var _ ArtifactFiles = mcpFiles{}
+var _ toolregistry.ArtifactFiles = mcpFiles{}
 
 type mcpFiles struct {
 	delivery   attachments.Delivery
@@ -14,7 +15,7 @@ type mcpFiles struct {
 }
 
 // NewArtifactFiles adapts artifact delivery to MCP attachment values.
-func NewArtifactFiles(delivery attachments.Delivery, attachment func(attachments.Attachment) attachments.ArtifactAttachment) ArtifactFiles {
+func NewArtifactFiles(delivery attachments.Delivery, attachment func(attachments.Attachment) attachments.ArtifactAttachment) toolregistry.ArtifactFiles {
 	return mcpFiles{delivery: delivery, attachment: attachment}
 }
 

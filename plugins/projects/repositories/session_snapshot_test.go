@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/internal/app"
 )
 
 func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
@@ -28,7 +29,7 @@ func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
 	if _, err = svc.Snapshot([]reporef.RepoChoice{{RepositoryID: first.ID}, {RepositoryID: fork.ID}}); repositoryErrCode(err) != projectscodes.RepoDirConflict {
 		t.Fatalf("duplicate clone paths: %v", err)
 	}
-	if err = repositories.ValidateSessionRepos([]reporef.SessionRepo{{Name: "bad", Branch: "bad|branch"}}); repositoryErrCode(err) != projectscodes.BranchInvalidRepo {
+	if err = app.ValidateSessionRepos([]reporef.SessionRepo{{Name: "bad", Branch: "bad|branch"}}); repositoryErrCode(err) != projectscodes.BranchInvalidRepo {
 		t.Fatalf("unsafe override: %v", err)
 	}
 	in.RepoDirName = "fork"

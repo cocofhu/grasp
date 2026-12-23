@@ -366,11 +366,14 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 
 type lostCancelAckGuest struct {
 	*recoveringGuest
-	client *gateway.ACPClient
-	first  bool
+	sessionID string
+	first     bool
 }
 
-func (g *lostCancelAckGuest) SessionClient(string) *gateway.ACPClient { return g.client }
+func (g *lostCancelAckGuest) ObservingTurn(sessionID, turnID string) bool {
+	return g.sessionID == sessionID && turnID == "request"
+}
+
 func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	if g.first {
 		g.first = false
@@ -389,9 +392,7 @@ func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
 	s, row, g := savedGuestOperation(t, context.Canceled, "")
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
-	client := new(gateway.ACPClient)
-	client.SeedBridgeForTest(gateway.BridgeState{}, "", "g-request")
-	s.env = &lostCancelAckGuest{recoveringGuest: g, client: client, first: true}
+	s.env = &lostCancelAckGuest{recoveringGuest: g, sessionID: row.ID, first: true}
 	s.RestoreQueuedTurns()
 	waitFor(t, "operation attached", func() bool { return len(g.entered) == 1 })
 	<-g.entered

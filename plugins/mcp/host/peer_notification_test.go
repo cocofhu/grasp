@@ -27,7 +27,7 @@ func (w *peerSSEWriter) Flush() {
 
 func TestPeerToolNotification(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a, b := NewHost(&memStore{}), NewHost(&memStore{})
+		a, b := newToolHost(&memStore{}), newToolHost(&memStore{})
 		var shared atomic.Pointer[grantsapi.AgentCapabilities]
 		shared.Store(&grantsapi.AgentCapabilities{})
 		for _, h := range []*Host{a, b} {

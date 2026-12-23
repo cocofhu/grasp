@@ -1,69 +1,22 @@
 package mcp
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"time"
-
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-// ArtifactFiles delivers products for a server-selected sandbox and turn.
-type ArtifactFiles interface {
-	Import(context.Context, string, string, string) (attachments.ArtifactAttachment, error)
-	SendFile(context.Context, string, string, string, string) (attachments.ArtifactAttachment, error)
-	SendExisting(context.Context, string, string, int, string) (attachments.ArtifactAttachment, error)
-}
-
-func (h *Host) SetArtifactFiles(files ArtifactFiles) {
+func (h *Host) SetArtifactFiles(files toolregistry.ArtifactFiles) {
 	h.mu.Lock()
 	h.artifactFiles = files
 	h.mu.Unlock()
 }
 
-func (h *Host) RunFileTool(sessionID, token, name string, args map[string]any) (string, bool) {
-	if !h.authorize(sessionID, token) {
-		return ErrUnauthorized.Error(), true
+// ArtifactAccess checks live session ownership before supplying the selected
+// plugin with the current installation's storage and delivery bindings.
+func (h *Host) ArtifactAccess(id, token string) (toolregistry.ArtifactAccess, error) {
+	if !h.authorize(id, token) {
+		return toolregistry.ArtifactAccess{}, ErrUnauthorized
 	}
 	h.mu.RLock()
-	files := h.artifactFiles
-	h.mu.RUnlock()
-	if files == nil {
-		return "file delivery is unavailable", true
-	}
-	if name == string(toolNameSendArtifact) {
-		if revision, supplied := args["revision"]; supplied && asInt(revision) < 1 {
-			return "revision must be positive", true
-		}
-		metadata, ok := h.store.(interface {
-			LookupArtifactByID(string) (attachments.Artifact, bool)
-		})
-		if !ok {
-			return "artifact metadata is unavailable", true
-		}
-		a, ok := metadata.LookupArtifactByID(asString(args["artifact_id"]))
-		if !ok || a.SessionID != sessionID {
-			return "artifact not found or not readable in current scope", true
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	var attachment attachments.ArtifactAttachment
-	var err error
-	switch name {
-	case string(toolNameUploadFileArtifact):
-		attachment, err = files.Import(ctx, sessionID, asString(args["path"]), asString(args["name"]))
-	case string(toolNameSendFile):
-		attachment, err = files.SendFile(ctx, sessionID, asString(args["path"]), asString(args["name"]), asString(args["caption"]))
-	case string(toolNameSendArtifact):
-		attachment, err = files.SendExisting(ctx, sessionID, asString(args["artifact_id"]), asInt(args["revision"]), asString(args["caption"]))
-	default:
-		err = errors.New("unknown file tool")
-	}
-	if err != nil {
-		return name + " failed: " + toolMessage(err), true
-	}
-	encoded, _ := json.Marshal(attachment)
-	return string(encoded), false
+	defer h.mu.RUnlock()
+	return toolregistry.ArtifactAccess{Store: h.store, Files: h.artifactFiles, Pin: h.artifactPreview}, nil
 }

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -18,7 +20,7 @@ type memStore struct {
 	n    int
 }
 
-func (m *memStore) Save(sessionID, name, kind, content string) (string, error) {
+func (m *memStore) Save(_ context.Context, sessionID, name, kind, content string) (string, error) {
 	if m.data == nil {
 		m.data = map[string]string{}
 	}
@@ -38,15 +40,15 @@ func (m *memStore) kindOf(sessionID, name string) string {
 	}
 	return m.kind[sessionID+"|"+name]
 }
-func (m *memStore) Get(sessionID, name string) (string, bool) {
+func (m *memStore) Get(_ context.Context, sessionID, name string) (string, bool) {
 	c, ok := m.data[sessionID+"|"+name]
 	return c, ok
 }
-func (m *memStore) List(sessionID string) []ArtifactInfo {
-	var out []ArtifactInfo
+func (m *memStore) List(_ context.Context, sessionID string) []attachments.Info {
+	var out []attachments.Info
 	for k, v := range m.data {
 		if strings.HasPrefix(k, sessionID+"|") {
-			out = append(out, ArtifactInfo{
+			out = append(out, attachments.Info{
 				Name: strings.TrimPrefix(k, sessionID+"|"),
 				Size: len(v),
 			})
@@ -70,7 +72,7 @@ func call(t *testing.T, h *Host, sessionID, token, body string) map[string]any {
 
 func TestMCPDispatcher(t *testing.T) {
 	store := &memStore{}
-	h := NewHost(store)
+	h := newToolHost(store)
 	sessionID := "session-x"
 	tok := grantScope(h, sessionID)
 
@@ -95,7 +97,7 @@ func TestMCPDispatcher(t *testing.T) {
 		if r["isError"] == true {
 			t.Fatalf("write_artifact reported error: %v", r)
 		}
-		if c, _ := store.Get(sessionID, "design.md"); c != "hello" {
+		if c, _ := store.Get(t.Context(), sessionID, "design.md"); c != "hello" {
 			t.Fatalf("artifact not stored, got %q", c)
 		}
 
@@ -159,7 +161,7 @@ func toolText(t *testing.T, resp map[string]any) (string, bool) {
 func TestSetArtifactPreview(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	store := &memStore{}
-	h := NewHost(store)
+	h := newToolHost(store)
 	sessionID := "session-preview"
 	tok := grantScope(h, sessionID)
 
@@ -205,27 +207,33 @@ func TestSetArtifactPreview(t *testing.T) {
 }
 
 func TestUploadImageArtifactSniffsContent(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	store := &memStore{}
-	h := NewHost(store)
+	h := newToolHost(store)
 	sessionID := "sniff-session"
 	tok := grantScope(h, sessionID)
 	h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"upload_image_artifact"}})
 
-	ok, err := h.UploadImageArtifact(sessionID, tok, "shot.png", pngB64())
-	if err != nil || ok == "" {
-		t.Fatalf("png header should pass: id=%q err=%v", ok, err)
+	upload := func(name, body string) (string, bool) {
+		return h.runTool(sessionID, tok, "upload_image_artifact", map[string]any{"name": name, "content": body})
+	}
+	if out, failed := upload("shot.png", pngB64()); failed || !strings.Contains(out, "art-test") {
+		t.Fatalf("png header should pass: %q", out)
 	}
 	if got := store.kindOf(sessionID, "shot.png"); got != "image" {
 		t.Fatalf("kind=%q", got)
 	}
-
-	_, err = h.UploadImageArtifact(sessionID, tok, "page-as-shot.png", htmlB64())
-	if err == nil || !strings.Contains(err.Error(), "write_artifact") {
-		t.Fatalf("html upload should be rejected with write_artifact hint, got %v", err)
+	if out, failed := upload("page-as-shot.png", htmlB64()); !failed || !strings.Contains(out, "write_artifact") {
+		t.Fatalf("html upload should be rejected with write_artifact hint, got %v", out)
 	}
-
-	_, err = h.UploadImageArtifact(sessionID, tok, "bad.png", "not-base64!!!")
-	if err == nil || !strings.Contains(err.Error(), "base64") {
-		t.Fatalf("invalid base64 should be rejected, got %v", err)
+	if out, failed := upload("bad.png", "not-base64!!!"); !failed || !strings.Contains(out, "base64") {
+		t.Fatalf("invalid base64 should be rejected, got %v", out)
 	}
+}
+
+func (*memStore) GetRecord(context.Context, string, string) (attachments.Artifact, bool) {
+	return attachments.Artifact{}, false
+}
+func (*memStore) GetByID(context.Context, string) (attachments.Artifact, bool) {
+	return attachments.Artifact{}, false
 }

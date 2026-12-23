@@ -20,7 +20,7 @@ func hasHan(s string) bool {
 // Agents get every tool list, result and error in English: denials,
 // argument errors, product validation errors and successes alike.
 func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error { return nil }
 	sessionID := "r-en"
 	tok := grantScope(h, sessionID)

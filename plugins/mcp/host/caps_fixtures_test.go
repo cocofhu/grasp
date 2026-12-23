@@ -1,6 +1,12 @@
 package mcp
 
-import grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+import (
+	"context"
+
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+)
 
 var (
 	capsHistory = &grantsapi.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
@@ -14,7 +20,7 @@ type memoryArtifacts struct {
 	data map[string]map[string]string
 }
 
-func (m *memoryArtifacts) Save(sessionID, name, kind, content string) (string, error) {
+func (m *memoryArtifacts) Save(_ context.Context, sessionID, name, kind, content string) (string, error) {
 	if m.data == nil {
 		m.data = map[string]map[string]string{}
 	}
@@ -24,14 +30,25 @@ func (m *memoryArtifacts) Save(sessionID, name, kind, content string) (string, e
 	m.data[sessionID][name] = content
 	return "id-" + name, nil
 }
-func (m *memoryArtifacts) Get(sessionID, name string) (string, bool) {
+func (m *memoryArtifacts) Get(_ context.Context, sessionID, name string) (string, bool) {
 	c, ok := m.data[sessionID][name]
 	return c, ok
 }
-func (m *memoryArtifacts) List(sessionID string) []ArtifactInfo { return nil }
-func (m *memoryArtifacts) Delete(sessionID, name string) error {
-	if m.data != nil && m.data[sessionID] != nil {
-		delete(m.data[sessionID], name)
+func (m *memoryArtifacts) List(_ context.Context, sessionID string) []attachments.Info { return nil }
+func (*memoryArtifacts) GetRecord(context.Context, string, string) (attachments.Artifact, bool) {
+	return attachments.Artifact{}, false
+}
+func (*memoryArtifacts) GetByID(context.Context, string) (attachments.Artifact, bool) {
+	return attachments.Artifact{}, false
+}
+
+func newToolHost(store toolregistry.ArtifactStore) *Host {
+	h := NewTransport()
+	if store != nil {
+		h.BindArtifactStore(store)
 	}
-	return nil
+	if err := h.InstallTools(h.ToolInputs()); err != nil {
+		panic(err)
+	}
+	return h
 }

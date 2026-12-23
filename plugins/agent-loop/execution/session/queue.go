@@ -97,8 +97,7 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 		if binding, err := s.ChatBinding(context.Background(), id); err == nil && binding.Closing {
 			return nil
 		}
-		client := s.env.SessionClient(id)
-		if client == nil || !client.IsConnected() || client.InFlightOpID() != "g-"+q.ID {
+		if !s.env.ObservingTurn(id, q.ID) {
 			return apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "waiting to reconnect to the active turn", nil)
 		}
 		return nil

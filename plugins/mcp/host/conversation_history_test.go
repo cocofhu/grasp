@@ -20,7 +20,7 @@ func (f *conversationHistoryFake) ReadConversationHistory(sessionID string, req 
 }
 
 func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	token := grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
 	f := &conversationHistoryFake{}
@@ -65,7 +65,7 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 }
 
 func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	const sessionID = "conversation-current"
 	grantScope(h, sessionID)
 	h.SetActiveSession(sessionID, capsHistory)

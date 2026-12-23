@@ -29,17 +29,16 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	if err := oldQueue.Save(recoverID, []turnqueue.PendingTurn{{ID: "old-pending", Payload: json.RawMessage(`{"Text":"original"}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	conversation := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	chat := &m4ConversationSubmitChatter{
+		m4ConversationQueueChatter: m4ConversationQueueChatter{started: make(chan struct{}, 1)},
+		steered:                    make(chan string, 2),
+	}
+	conversation := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil, sessionapp.WithChatter(chat))
 	conversation.SetProjects(hn.h.Projects, hn.sandboxService())
 	hn.useReferences(t, conversation.References)
 	hn.h.ConversationRefs = conversation.References
 	hn.h.Conversation = conversation
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
-	chat := &m4ConversationSubmitChatter{
-		m4ConversationQueueChatter: m4ConversationQueueChatter{started: make(chan struct{}, 1)},
-		steered:                    make(chan string, 2),
-	}
-	hn.conversationService().SetChatterForTest(chat)
 	acp, port := sandboxtest.ACPServer(t)
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port

@@ -2,15 +2,21 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 type artifactActions struct {
 	Host
-	Inputs
 }
 
 func argument(v any) string {
@@ -20,12 +26,10 @@ func argument(v any) string {
 	return fmt.Sprint(v)
 }
 
-func (a artifactActions) uploadImageArtifact(_ context.Context, c toolapi.Invocation) (string, bool) {
-	name := argument(c.Arguments["name"])
-	if name == "" {
-		return "error: 'name' is required", true
-	}
-	id, err := a.UploadImageArtifact(c.SessionID, c.Token, name, argument(c.Arguments["content"]))
+func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	name := strings.TrimSpace(argument(c.Arguments["name"]))
+	content := strings.TrimSpace(argument(c.Arguments["content"]))
+	id, err := a.save(ctx, c, name, content, "image", true)
 	if err != nil {
 		return "upload_image_artifact failed: " + i18n.Message(i18n.EN, err), true
 	}
@@ -37,33 +41,113 @@ func (a artifactActions) writeArtifact(ctx context.Context, c toolapi.Invocation
 	if name == "" {
 		return "error: 'name' is required", true
 	}
-	content, kind := argument(c.Arguments["content"]), argument(c.Arguments["kind"])
-	var id string
-	var err error
-	if a.Service == nil {
-		// Standalone hosts supply a session-scoped store without project assembly.
-		id, err = a.WriteArtifact(c.SessionID, c.Token, name, content, kind)
-	} else if kind, err = a.ResolveArtifactKind(name, kind); err == nil {
-		id, err = a.Service.Save(ctx, c.SessionID, name, kind, content)
-	}
+	id, err := a.save(ctx, c, name, argument(c.Arguments["content"]), argument(c.Arguments["kind"]), false)
 	if err != nil {
 		return "write_artifact failed: " + i18n.Message(i18n.EN, err), true
 	}
 	return fmt.Sprintf("ok: wrote artifact %q (id=%s)", name, id), false
 }
 
-func (a artifactActions) readArtifact(_ context.Context, c toolapi.Invocation) (string, bool) {
-	content, err := a.ReadArtifact(c.SessionID, c.Token, argument(c.Arguments["name"]))
+func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, content, kind string, image bool) (string, error) {
+	access, err := a.ArtifactAccess(c.SessionID, c.Token)
+	if err != nil {
+		return "", err
+	}
+	if access.Store == nil {
+		return "", toolregistry.ErrArtifactNotFound
+	}
+	if image {
+		if err := validateImage(name, content); err != nil {
+			return "", err
+		}
+	} else if kind, err = resolveWriteArtifactKind(name, kind); err != nil {
+		return "", err
+	}
+	return access.Store.Save(ctx, c.SessionID, name, kind, content)
+}
+
+func validateImage(name, content string) error {
+	if name == "" {
+		return i18n.NewError(mcpmsg.McpArtifactNameEmpty, nil)
+	}
+	if content == "" {
+		return i18n.NewError(mcpmsg.McpImageUploadEmpty, nil)
+	}
+	raw, err := base64.StdEncoding.DecodeString(content)
+	if err != nil {
+		return i18n.NewError(mcpmsg.McpImageUploadNotBase64, nil)
+	}
+	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
+		return i18n.NewError(mcpmsg.McpImageUploadNotImage, i18n.Args{"MIME": mime})
+	}
+	return nil
+}
+
+func (a artifactActions) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	content, err := a.read(ctx, c)
 	if err != nil {
 		return "read_artifact failed: " + i18n.Message(i18n.EN, err), true
 	}
 	return content, false
 }
 
-func (a artifactActions) listArtifacts(_ context.Context, c toolapi.Invocation) (string, bool) {
-	body, err := a.ArtifactListJSON(c.SessionID, c.Token)
+func (a artifactActions) read(ctx context.Context, c toolapi.Invocation) (string, error) {
+	access, err := a.ArtifactAccess(c.SessionID, c.Token)
+	if err != nil {
+		return "", err
+	}
+	if access.Store == nil {
+		return "", toolregistry.ErrArtifactNotFound
+	}
+	name := argument(c.Arguments["name"])
+	if item, found := access.Store.GetRecord(ctx, c.SessionID, name); found {
+		if file, binary := toolregistry.BinaryAttachment(item); binary {
+			encoded, err := json.Marshal(file)
+			return string(encoded), err
+		}
+	}
+	content, ok := access.Store.Get(ctx, c.SessionID, name)
+	if !ok {
+		return "", errors.New("mcp: artifact not found")
+	}
+	return content, nil
+}
+
+func (a artifactActions) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	access, err := a.ArtifactAccess(c.SessionID, c.Token)
+	if err == nil && access.Store == nil {
+		err = toolregistry.ErrArtifactNotFound
+	}
+	var data []byte
+	if err == nil {
+		data, err = json.Marshal(access.Store.List(ctx, c.SessionID))
+	}
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true
 	}
-	return body, false
+	return string(data), false
+}
+
+func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	access, err := a.ArtifactAccess(c.SessionID, c.Token)
+	if err != nil {
+		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
+	}
+	name := strings.TrimSpace(argument(c.Arguments["name"]))
+	if name == "" {
+		return "set_artifact_preview failed: 'name' is required", true
+	}
+	if access.Store == nil {
+		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
+	}
+	if _, ok := access.Store.Get(ctx, c.SessionID, name); !ok {
+		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewMissing, i18n.Args{"Name": name}), true
+	}
+	if access.Pin == nil {
+		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
+	}
+	if err := access.Pin(c.SessionID, name); err != nil {
+		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
+	}
+	return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewOk, i18n.Args{"Name": name}), false
 }

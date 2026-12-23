@@ -78,17 +78,6 @@ func (c *ACPClient) InFlightOpID() string {
 	return loadOpID(&c.turnOpID)
 }
 
-// SeedBridgeForTest installs a connected client's bridge mirror and turn ids
-// without a websocket. inFlight is the op runTurn would have stored.
-func (c *ACPClient) SeedBridgeForTest(st BridgeState, lastDone, inFlight string) {
-	c.setConnected("test")
-	c.lastDoneOpID.Store(lastDone)
-	c.turnOpID.Store(inFlight)
-	c.stateMu.Lock()
-	c.bridge = st
-	c.stateMu.Unlock()
-}
-
 func loadOpID(v *atomic.Value) string {
 	s, _ := v.Load().(string)
 	return s

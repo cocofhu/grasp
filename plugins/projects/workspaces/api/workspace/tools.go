@@ -1,7 +1,6 @@
 package workspace
 
-// WorkspaceProperties is shared by explicit creation and the optional
-// checkout embedded in a handoff.
+// WorkspaceObject declares a closed object for workspace tools.
 func WorkspaceObject(props map[string]any, required ...string) map[string]any {
 	return map[string]any{"type": "object", "additionalProperties": false, "properties": props, "required": required}
 }

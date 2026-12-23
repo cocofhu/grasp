@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -37,11 +38,10 @@ func (c *m4HTTPContract) recordQueuedTurn(name string, w *httptest.ResponseRecor
 }
 
 func TestM4ConversationQueueHTTPContract(t *testing.T) {
-	hn := newHarness(t)
+	chat := &m4ConversationQueueChatter{started: make(chan struct{}, 1)}
+	hn := newHarness(t, sessionapp.WithChatter(chat))
 
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
-	chat := &m4ConversationQueueChatter{started: make(chan struct{}, 1)}
-	hn.conversationService().SetChatterForTest(chat)
 	acp, port := sandboxtest.ACPServer(t)
 	t.Cleanup(acp.Close)
 	hn.fg.ACPPort = port

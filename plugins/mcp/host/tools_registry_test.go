@@ -25,7 +25,7 @@ func toolNames(defs []map[string]any) []string {
 // step: every built-in tool tools/list can carry has exactly one handler, and
 // tools dispatched by their own files are never also in the registry.
 func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
-	registry := NewHost(nil).tools
+	registry := newToolHost(nil).tools
 	builtinToolHandlers := make(map[string]toolapi.Handler)
 	for _, provider := range registry.Providers() {
 		for _, tool := range registry.ProviderTools(provider) {
@@ -68,7 +68,7 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 
 // TestRunToolUnknownName keeps the unknown-tool error wording.
 func TestRunToolUnknownName(t *testing.T) {
-	h := NewHost(nil)
+	h := newToolHost(nil)
 	if msg, isErr := h.runTool("session-x", "tok", "no_such_tool", nil); !isErr || msg != "unknown tool: no_such_tool" {
 		t.Fatalf("got %q isErr=%v", msg, isErr)
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -127,9 +128,8 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := previewtest.New(db, mgr, preview.Options{})
-	svc.SetAgentsForTest(agents)
-	host := mcp.NewHost(mcp.NewArtifactStore(artifact.New(db, 0).API()))
+	svc := previewtest.New(db, mgr, preview.Options{Agents: agents})
+	host := mcptest.NewHost(artifact.New(db, 0).API())
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -237,10 +237,11 @@ func (tc previewAccessCase) check(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	svc := previewtest.New(db, nil, preview.Options{})
+	var opts preview.Options
 	if !tc.noCatalog {
-		svc.SetAgentsForTest(agents)
+		opts.Agents = agents
 	}
+	svc := previewtest.New(db, nil, opts)
 	name, ok := svc.SandboxForSession(session.ID)
 	if ok != tc.wantLookup || (ok && name != sb.Name) {
 		t.Fatalf("SandboxForSession = %q, %v; want lookup %v", name, ok, tc.wantLookup)

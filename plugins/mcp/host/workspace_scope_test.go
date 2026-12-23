@@ -10,7 +10,7 @@ import (
 )
 
 func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	token := grantScope(h, "child")
 	other := grantScope(h, "other")
 	args := map[string]any{"prompt": "private task"}

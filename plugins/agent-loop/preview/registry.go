@@ -56,9 +56,6 @@ func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
 	}}
 }
 
-// SetAgentsForTest replaces the Agent reader for test fixtures that exercise catalog changes.
-func (s *Service) SetAgentsForTest(agents agentapi.Getter) { s.opts.Agents = agents }
-
 func (s *Service) ReplacePreview(rec previewtypes.PreviewPort) error {
 	var exposeKey *string
 	if k := strings.TrimSpace(rec.ExposeKey); k != "" {
@@ -163,7 +160,11 @@ func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi
 
 // PinConversationArtifact updates the pin for the current Conversation sandbox.
 func (s *Service) PinConversationArtifact(sessionID, name string) error {
-	return s.bindings.PinConversationArtifact(sessionID, name)
+	row, chat, ok := s.bindings.binding(sessionID, "")
+	if !ok || !row.Running {
+		return errors.New("session is not active")
+	}
+	return s.bindings.sessions.PinPreview(context.Background(), chat, name)
 }
 
 // ConversationMCPBinding resolves a running Conversation's sandbox, Agent capabilities

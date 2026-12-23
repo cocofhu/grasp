@@ -2,22 +2,16 @@
 package tools
 
 import (
-	"context"
-
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	artifactmsg "github.com/cocofhu/grasp/plugins/artifact/messages"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 type Host interface {
-	ToolSetArtifactPreview(string, string, map[string]any) (string, bool)
-	ArtifactListJSON(string, string) (string, error)
-	ReadArtifact(string, string, string) (string, error)
-	WriteArtifact(string, string, string, string, string) (string, error)
-	ResolveArtifactKind(string, string) (string, error)
-	RunFileTool(string, string, string, map[string]any) (string, bool)
-	UploadImageArtifact(string, string, string, string) (string, error)
+	ArtifactAccess(string, string) (toolregistry.ArtifactAccess, error)
 }
+
 type actions struct {
 	SetArtifactPreview  toolapi.Handler
 	ListArtifacts       toolapi.Handler
@@ -29,24 +23,17 @@ type actions struct {
 	SendFile            toolapi.Handler
 }
 
-// Inputs uses the owner's writer, scoped by the verified MCP invocation.
-type Inputs struct {
-	Service interface {
-		Save(context.Context, string, string, string, string) (string, error)
-	} `cap:"artifact.service"`
-}
-
-func Bind(host Host, in Inputs) []toolapi.Tool {
-	a := artifactActions{Host: host, Inputs: in}
+func Bind(host Host) []toolapi.Tool {
+	a := artifactActions{host}
 	return declarations(actions{
-		SetArtifactPreview:  toolapi.Bind(host.ToolSetArtifactPreview),
+		SetArtifactPreview:  a.setPreview,
 		ListArtifacts:       a.listArtifacts,
 		ReadArtifact:        a.readArtifact,
 		WriteArtifact:       a.writeArtifact,
-		SendArtifact:        toolapi.BindNamed(host.RunFileTool, "send_artifact"),
-		UploadFileArtifact:  toolapi.BindNamed(host.RunFileTool, "upload_file_artifact"),
+		SendArtifact:        a.fileTool("send_artifact"),
+		UploadFileArtifact:  a.fileTool("upload_file_artifact"),
 		UploadImageArtifact: a.uploadImageArtifact,
-		SendFile:            toolapi.BindNamed(host.RunFileTool, "send_file"),
+		SendFile:            a.fileTool("send_file"),
 	})
 }
 

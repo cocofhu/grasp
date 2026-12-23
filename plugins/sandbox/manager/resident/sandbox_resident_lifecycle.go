@@ -86,14 +86,6 @@ func (s *Service) RunSweeper(ctx context.Context) {
 	s.idleSweep.Run(ctx)
 }
 
-func (s *Service) sweepOnce(ctx context.Context) {
-	s.idleSweep.Sweep(ctx)
-}
-
-func (s *Service) sweepRows(ctx context.Context, rows []sandboxrecord.Resident) {
-	s.idleSweep.SweepRows(ctx, rows)
-}
-
 func (s *Service) ReconcileOnStartup(ctx context.Context) {
 	s.startup.ReconcileOnStartup(ctx)
 }

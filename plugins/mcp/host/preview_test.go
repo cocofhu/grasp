@@ -8,7 +8,7 @@ import (
 )
 
 func TestSetPreviewGateAndReplace(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5173"})
 	tok := grantScope(h, "r1")
 	h.SetActiveSession("r1", capsPreview)
@@ -55,7 +55,7 @@ func TestSetPreviewGateAndReplace(t *testing.T) {
 }
 
 func TestArtifactPreviewDoesNotGrantAppPreview(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:5006"})
 	tok := grantScope(h, "chat")
 	h.SetActiveSession("chat", capsClarify)
@@ -66,7 +66,7 @@ func TestArtifactPreviewDoesNotGrantAppPreview(t *testing.T) {
 }
 
 func TestSetPreviewURLGateAndUpsert(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	tok := grantScope(h, "r1")
 	h.SetActiveSession("r1", capsPreview)
 
@@ -94,7 +94,7 @@ func TestSetPreviewURLGateAndUpsert(t *testing.T) {
 }
 
 func TestSetPreviewMutualExclusive(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	tok := grantScope(h, "r1")
 	h.SetActiveSession("r1", capsPreview)
 
@@ -134,7 +134,7 @@ func TestValidatePreviewURL(t *testing.T) {
 
 func TestSetPreviewUnreachableFails(t *testing.T) {
 	fastPreviewProbe(t)
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: false, up: "http://10.0.0.1:9"})
 	tok := grantScope(h, "r1")
 	h.SetActiveSession("r1", capsPreview)
@@ -190,7 +190,7 @@ func activePreviewOrFail(t *testing.T, h *Host, sessionID string) PreviewPort {
 }
 
 func TestPreviewLockReleasedAfterLastUser(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	const key = "sandbox:shared"
 	release := h.lockPreviewKey(key)
 	done := make(chan struct{})

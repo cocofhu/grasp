@@ -2,12 +2,10 @@ package mcptest
 
 import (
 	"testing"
-
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 func TestGrantAndEnd(t *testing.T) {
-	h := mcp.NewHost(nil)
+	h := NewHost(nil)
 	tok := Grant(h, "r")
 	other := Grant(h, "o")
 	if !h.AuthorizeSession("r", tok) || h.AuthorizeSession("r", other) {

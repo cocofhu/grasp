@@ -125,6 +125,11 @@ func WithReferences(refs *references.Service) Option {
 	return func(s *Service) { s.References = refs }
 }
 
+// WithChatter selects a chat backend before constructing the turn workers.
+func WithChatter(chat conversationChatter) Option {
+	return func(s *Service) { s.chat = chat }
+}
+
 func WithQueueStore(store *turnqueue.PendingStore) Option {
 	return func(s *Service) { s.queueStore = store }
 }
@@ -211,9 +216,6 @@ func (s *Service) collectAttachments() {
 		log.Warn().Err(err).Msg("conversation: could not reclaim retired attachments")
 	}
 }
-
-// SetChatterForTest replaces the sandbox chat backend.
-func (s *Service) SetChatterForTest(c conversationChatter) { s.chat = c }
 
 // ActiveRepositorySessionCount counts active Conversations with this repository.
 func (s *Service) ActiveRepositorySessionCount(ctx context.Context, id string) (int, error) {

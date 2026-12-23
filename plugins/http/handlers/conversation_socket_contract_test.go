@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -27,12 +28,11 @@ import (
 )
 
 func TestM4ConversationSocketContract(t *testing.T) {
-	hn := newHarness(t)
+	chatter := &m4ConversationSocketChatter{begin: make(chan m4ConversationSocketCall, 1)}
+	hn := newHarness(t, sessionapp.WithChatter(chatter))
 	rejectStop := installM4ConversationStopFailure(t, hn)
 
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
-	chatter := &m4ConversationSocketChatter{begin: make(chan m4ConversationSocketCall, 1)}
-	hn.conversationService().SetChatterForTest(chatter)
 	session := seedSocketProject(t, hn)
 	browserURI := "/api/conversations/" + session.ID
 	drawerURI := "/embed-api/conversations/" + session.ID + "/chat"

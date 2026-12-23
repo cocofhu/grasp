@@ -79,12 +79,12 @@ func TestRemoteExternalSessionsProtectAutomaticReclaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	b.sweepOnce(ctx)
+	b.idleSweep.Sweep(ctx)
 	if row := f.recovery(t); row.Status != sandboxstate.SandboxStatusRunning || row.WorkspaceLeases.ExternalCount(time.Now()) != 1 {
 		t.Fatal("remote idle sweep ignored an open IDE connection")
 	}
 	release()
-	b.sweepOnce(ctx)
+	b.idleSweep.Sweep(ctx)
 	row := residentRecord(f.recovery(t))
 	if row.Status != sandboxstate.SandboxStatusRunning || !b.reclaimIdleSince(row).After(old) || !b.modelIdleSince(row).Equal(old) {
 		t.Fatal("disconnect must restart the shared idle countdown without changing model activity")

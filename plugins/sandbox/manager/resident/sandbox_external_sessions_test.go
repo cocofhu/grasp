@@ -52,7 +52,7 @@ func TestExternalSessionBlocksIdleReclaimAndTrim(t *testing.T) {
 	old := expireModelIdle(t, f.sbx, row.ID)
 	release := f.sbx.AcquireExternalSession(row.ID)
 
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	time.Sleep(20 * time.Millisecond)
 	if got := f.recovery(t); got.Status != "running" {
 		t.Fatalf("an open IDE connection did not keep the sandbox: %s", got.Status)
@@ -87,7 +87,7 @@ func TestExternalSessionBlocksIdleReclaimAndTrim(t *testing.T) {
 	if view.DestroyAt == nil || !view.DestroyAt.After(time.Now()) {
 		t.Fatalf("countdown should resume from the disconnect: %v", view.DestroyAt)
 	}
-	f.sbx.sweepOnce(context.Background())
+	f.sbx.idleSweep.Sweep(context.Background())
 	if got := f.recovery(t); got.Status != "running" {
 		t.Fatalf("sandbox reclaimed right after the IDE disconnected: %s", got.Status)
 	}

@@ -26,6 +26,7 @@ type ProjectRuntime interface {
 	BindChat(context.Context, conversationapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
 	CloseChat(context.Context, conversationapi.ChatBinding) error
 	SessionClient(sessionID string) *gateway.ACPClient
+	ObservingTurn(sessionID, turnID string) bool
 	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
 	RunChat(context.Context, conversationapi.ChatBinding, string, []blob.PromptImage, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
 }

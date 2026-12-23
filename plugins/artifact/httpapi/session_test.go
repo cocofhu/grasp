@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -23,8 +25,13 @@ import (
 // and archive paths. A shared catalog never grants access to another owner.
 func TestCatalogIsolation(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	service := artifact.New(db, 0).API()
-	refs := artifact.References(db)
+	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
+		DB: db, LockSession: func(context.Context, string) error { return nil },
+	}, artifact.Register)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, refs := out.Service, out.References
 	ctx := t.Context()
 	var otherID string
 	for _, owner := range []string{"alice", "bob"} {

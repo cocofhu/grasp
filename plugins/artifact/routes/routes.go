@@ -14,7 +14,6 @@ type Handlers interface {
 	ArtifactRouteConfig() transport.Config
 	ConversationEmbedArtifacts(*gin.Context)
 	EmbedChatPage(*gin.Context)
-	DoctorArtifactSession(*gin.Context)
 }
 
 type Inputs struct {
@@ -30,6 +29,7 @@ func Mount(g mount.Groups, h Handlers, in Inputs) {
 	httpapi.RegisterArtifactCatalog(g.API, cfg)
 	g.Public.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)
 	g.Embed.GET("/artifacts", h.ConversationEmbedArtifacts)
-	g.Public.POST("/_internal/doctor/artifact-sessions", h.DoctorArtifactSession)
-	g.Public.DELETE("/_internal/doctor/artifact-sessions/:id", h.DoctorArtifactSession)
+	doctor := httpapi.DoctorSessions(cfg)
+	g.Public.POST("/_internal/doctor/artifact-sessions", doctor)
+	g.Public.DELETE("/_internal/doctor/artifact-sessions/:id", doctor)
 }

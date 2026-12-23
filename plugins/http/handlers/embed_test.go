@@ -127,11 +127,10 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 
 func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	t.Helper()
-	preview := newPreviewFixture(hn.db, hn.mgr)
+	preview := hn.agentPreview()
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	preview.SetAgentsForTest(hn.h.Agents)
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolSetPreview}}}); err != nil {
 		t.Fatal(err)
 	}

@@ -14,22 +14,22 @@ import (
 )
 
 func artifactTools(l i18n.Tag) []map[string]any {
-	return NewHost(nil).tools.DescribeGroup(toolapi.Base, l)
+	return newToolHost(nil).tools.DescribeGroup(toolapi.Base, l)
 }
 
 func fileTools(l i18n.Tag) []map[string]any {
-	return NewHost(nil).tools.DescribeGroup(toolapi.Files, l)
+	return newToolHost(nil).tools.DescribeGroup(toolapi.Files, l)
 }
 
 // Conversation's negative capability contract also checks the retired tool name.
 const liveUpdateTool = "live_update"
 
 func conversationHistoryTool(l i18n.Tag) map[string]any {
-	return NewHost(nil).tools.Describe(toolapi.ToolName(toolNameGetHistory), l)
+	return newToolHost(nil).tools.Describe(toolapi.ToolName(toolNameGetHistory), l)
 }
 
 func referenceTool(l i18n.Tag) map[string]any {
-	return NewHost(nil).tools.Describe(toolapi.ToolName(toolNameReadReference), l)
+	return newToolHost(nil).tools.Describe(toolapi.ToolName(toolNameReadReference), l)
 }
 
 func selectedToolProviders(t *testing.T) []toolapi.ProviderName {
@@ -57,7 +57,7 @@ func selectedToolProviders(t *testing.T) []toolapi.ProviderName {
 }
 
 func TestProductionToolRegistry(t *testing.T) {
-	registry := NewHost(nil).tools
+	registry := newToolHost(nil).tools
 	providers := selectedToolProviders(t)
 	for _, id := range []string{"projects", "conversation", "agent-loop", "artifact", "reference"} {
 		if (plugintest.Selected(id) || id == "projects" || id == "conversation" || id == "agent-loop") && !slices.Contains(providers, toolapi.ProviderName(id)) {
@@ -105,7 +105,7 @@ func TestProductionToolRegistry(t *testing.T) {
 }
 
 func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
-	h := NewHost(&memStore{})
+	h := newToolHost(&memStore{})
 	id := "profile"
 	token := grantScope(h, id)
 	h.SetConversationHistoryProvider(&referenceFake{})

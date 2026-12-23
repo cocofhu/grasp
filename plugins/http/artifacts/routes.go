@@ -11,10 +11,16 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 // Config binds the existing HTTP writers and dependencies to the artifact routes.
 type Config struct {
+	AuthorizeDoctor func(*gin.Context) bool
+	MCP             interface {
+		AddToolScope(mcp.ScopeSource, []string)
+		ReleaseSession(string, string)
+	}
 	Artifacts func() attachments.Service
 	User      func(*gin.Context) (string, bool)
 	Session   func(c *gin.Context, id string) (title string, created time.Time, ok bool)
