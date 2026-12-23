@@ -336,6 +336,18 @@ describe('project setup scripts', () => {
     w.unmount()
   })
 
+  it('keeps the newer script when a refresh overtakes a save', async () => {
+    const save = deferred<Project>()
+    vi.spyOn(projectsApi, 'configureSetup').mockReturnValue(save.promise)
+    const pending = tree.configureSetup('f', 'api', 'old')
+    const latest = { ...project, revision: 3, setupScripts: { api: 'new' } }
+    vi.mocked(projectsApi.listProjects).mockResolvedValueOnce({ projects: [latest] })
+    await tree.refresh()
+    save.resolve({ ...project, revision: 2, setupScripts: { api: 'old' } })
+    expect(await pending).toBe('new')
+    expect(tree.projects.value[0]).toEqual(latest)
+  })
+
   it('accepts only the latest save per repository and removes only the cleared script', async () => {
     tree.save({ ...project, setupScripts: { api: 'old' } })
     const first = deferred<Project>()

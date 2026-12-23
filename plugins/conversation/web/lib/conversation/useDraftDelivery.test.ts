@@ -159,6 +159,27 @@ describe('session composer and delivery recovery', () => {
     },
   )
 
+  it('clears an unchanged retry after the absent receipt arrived in another chat', async () => {
+    send.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const { draft, delivery, session, wrapper } = render()
+    draft.input.value = 'Review'
+    await delivery.submit()
+    await flushPromises()
+    const id = delivery.failed.value[0]!.id
+    vi.mocked(api.deliveryReceipt).mockResolvedValueOnce({ state: 'absent' })
+    const pending = delivery.check(id)
+    session.value = 's2'
+    await pending
+    session.value = 's1'
+    await flushPromises()
+    expect(delivery.restored.value).toBe(id)
+    expect(delivery.failed.value).toHaveLength(1)
+    await delivery.submit()
+    expect(send.mock.calls[1]![4]!.clientMessageId).toBe(id)
+    expect(delivery.failed.value).toEqual([])
+    wrapper.unmount()
+  })
+
   it('removes the saved draft marker as soon as the draft is sent', async () => {
     drafts.set('s1', { text: 'Check the amended files', tokens: [], images: [], picks: [] })
     const { draft, delivery, wrapper } = render()

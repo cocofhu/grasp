@@ -119,9 +119,11 @@ async function configureSetup(projectId: string, repositoryId: string, script: s
   const project = projects.value.find((row) => row.id === projectId)
   if (!project?.spaces.some((space) => space.repos.some((repo) => repo.repositoryId === repositoryId))) return
 
+  if (project.revision > result.revision) return project.setupScripts?.[repositoryId] ?? ''
+
   // Only this repository's script belongs to the write. Other fields can already be newer.
   invalidateRefresh()
-  project.revision = Math.max(result.revision, project.revision)
+  project.revision = result.revision
   const value = result.setupScripts?.[repositoryId]
   if (value === undefined) delete project.setupScripts?.[repositoryId]
   else project.setupScripts = { ...project.setupScripts, [repositoryId]: value }

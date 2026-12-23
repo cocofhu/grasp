@@ -130,6 +130,7 @@ export function useDraftDelivery(
       failed: rejected,
       confirmed: (id) => confirmed(owner, id),
     })
+    if (ok && snapshot.restoredId) confirmed(owner, clientMessageId)
     if (!ok && !failure) rejected(clientMessageId, t('projects.unknown'), true)
   }
   return {
