@@ -15,17 +15,19 @@ ENV GOPROXY="https://goproxy.cn|https://proxy.golang.org|direct" \
 FROM go-base AS feature-selection
 WORKDIR /src
 COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
+COPY go.mod go.sum ./
+RUN go mod download
+# Type-check the selected entries against the same Go packages we compile.
+COPY kernel/ ./kernel/
+COPY internal/ ./internal/
+COPY cmd/ ./cmd/
 ARG GRASP_PLUGINS=profiles/full.yaml
 COPY profiles/ ./profiles/
 COPY server/openapi/ ./server/openapi/
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
-COPY go.mod go.sum architecture.json ./
-COPY cmd/gen-plugins/ ./cmd/gen-plugins/
-COPY cmd/gen-codingtools/ ./cmd/gen-codingtools/
-COPY internal/buildmanifest/ ./internal/buildmanifest/
-COPY internal/clicatalog/backend.go ./internal/clicatalog/backend.go
+COPY architecture.json ./
 COPY web/src/locales/en/pages.json /src/web/src/locales/en/pages.json
 COPY web/src/locales/zh-CN/pages.json /src/web/src/locales/zh-CN/pages.json
 COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
@@ -85,19 +87,9 @@ FROM scratch AS sandbox-runtime-export
 COPY --from=sandbox-runtime /out/sandbox-runtime.tgz /
 
 # --- Go 构建 ---
-FROM go-base AS build
-WORKDIR /src
-COPY sandbox-gateway/link/ /src/sandbox-gateway/link/
-COPY go.mod go.sum ./
-RUN go mod download
-COPY kernel/ ./kernel/
-COPY cmd/ ./cmd/
-COPY internal/ ./internal/
-# Overlay the complete generated tree. A new generated binding must never
-# fall back to the full profile checked into the repository.
-COPY --from=feature-selection /src/cmd/ ./cmd/
-COPY --from=feature-selection /src/internal/ ./internal/
-COPY --from=feature-selection /src/plugins/ ./plugins/
+# Keep the selected bindings and the Go cache. Copying the source tree here
+# would overwrite generated bindings with the checked-in full profile.
+FROM feature-selection AS build
 # 前端产物随二进制由 Go 进程从文件系统服务(非 go:embed)。
 COPY --from=web-builder /src/web/dist /src/web/dist
 # Optional revision stamp for the overview-page service commit badge.
