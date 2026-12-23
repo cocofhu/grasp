@@ -27,6 +27,7 @@ func TestArchitectureRejectsConflictingOwnership(t *testing.T) {
 	for _, local := range []string{
 		`{"modules":{"root":{"dir":"."}}}`, `{"packages":{"../other":"root"}}`, `{"modules":{"bad":{"dir":"/outside"}}}`,
 		`{"packages":{"a":"unknown"}}`, `{"modules":{"Bad-Name":{}}}`,
+		`{"modules":{"a":{}}}`, `{"packages":{"files/*.go":"root"}}`,
 		`{"modules":{"a":{"dir":"child"}}, "packages":{"child":"root"}}`, `{"layers":[]}`, `{"modules":{"a":{"tables":["Claim"]}}}`, `{}{}`, `{`,
 	} {
 		repo := fstest.MapFS{"architecture.json": {Data: []byte(`{"modules":{"root":{"dir":"cmd/app"}}}`)}, "plugins/a/architecture.json": {Data: []byte(local)}}
@@ -35,6 +36,7 @@ func TestArchitectureRejectsConflictingOwnership(t *testing.T) {
 		}
 	}
 }
+
 func TestRepositoryArchitecture(t *testing.T) {
 	for _, name := range []string{"modules.json", "modules"} {
 		if _, err := os.Stat("../../" + name); err == nil {

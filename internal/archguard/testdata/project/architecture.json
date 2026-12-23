@@ -7,38 +7,35 @@
     "root"
   ],
   "unitsOfWork": [
-    "internal/services/flow.go#Flow"
+    "internal/flow/flow.go#Flow"
   ],
-  "packages": {
-    "internal/services": "alpha",
-    "internal/services/beta.go": "beta",
-    "internal/services/flow*.go": "flow",
-    "internal/base": "foundation",
-    "internal/services/left.go": "left",
-    "internal/services/right.go": "right"
-  },
   "modules": {
     "alpha": {
+      "dir": "internal/alpha",
       "layer": "domain",
       "context": "Fixture",
       "summary": "Domain caller"
     },
     "beta": {
+      "dir": "internal/beta",
       "layer": "domain",
       "context": "Fixture",
       "summary": "Domain callee and table owner"
     },
     "flow": {
+      "dir": "internal/flow",
       "layer": "app",
       "context": "Fixture",
       "summary": "Application orchestration"
     },
     "foundation": {
+      "dir": "internal/base",
       "layer": "platform",
       "context": "Fixture",
       "summary": "Foundational helpers and legacy table definitions"
     },
     "left": {
+      "dir": "internal/left",
       "layer": "domain",
       "context": "Fixture",
       "summary": "One half of a domain dependency cycle",
@@ -47,6 +44,7 @@
       ]
     },
     "right": {
+      "dir": "internal/right",
       "layer": "domain",
       "context": "Fixture",
       "summary": "Other half of a domain dependency cycle",

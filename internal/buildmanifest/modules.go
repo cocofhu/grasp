@@ -36,8 +36,7 @@ type Module struct {
 	Routes  []string `json:"routes"`
 	Deps    []string `json:"deps"`
 
-	// Computed by the checks from source packages and registered Go types.
-	Paths  []string `json:"-"`
+	// Computed by the checks from registered Go types.
 	Tables []string `json:"-"`
 }
 
@@ -88,12 +87,9 @@ func ReadArchitecture(repo fs.FS) (Architecture, error) {
 	}
 	for _, dir := range slices.Sorted(maps.Keys(a.Packages)) {
 		name := a.Packages[dir]
-		mod, ok := a.Modules[name]
-		if !ok {
+		if _, ok := a.Modules[name]; !ok {
 			return Architecture{}, fmt.Errorf("%s: unknown module %q", dir, name)
 		}
-		mod.Paths = append(mod.Paths, dir)
-		a.Modules[name] = mod
 	}
 	return a, nil
 }
@@ -103,19 +99,17 @@ func (a Architecture) add(base string, modules map[string]Module, packages map[s
 		if _, ok := a.Modules[name]; ok || !pluginName.MatchString(name) {
 			return fmt.Errorf("%s/architecture.json: invalid or duplicate module %q", base, name)
 		}
-		if mod.Dir != "" {
-			if !fs.ValidPath(mod.Dir) || strings.ContainsAny(mod.Dir, "\\*?[") {
-				return fmt.Errorf("%s: invalid module directory %q", name, mod.Dir)
-			}
-			mod.Dir = path.Join(base, mod.Dir)
-			if err := a.assign(mod.Dir, name); err != nil {
-				return err
-			}
+		if !validDirectory(mod.Dir) {
+			return fmt.Errorf("%s: invalid module directory %q", name, mod.Dir)
+		}
+		mod.Dir = path.Join(base, mod.Dir)
+		if err := a.assign(mod.Dir, name); err != nil {
+			return err
 		}
 		a.Modules[name] = mod
 	}
 	for local, name := range packages {
-		if !fs.ValidPath(local) || strings.Contains(local, "\\") {
+		if !validDirectory(local) {
 			return fmt.Errorf("%s: invalid package %q", base, local)
 		}
 		if err := a.assign(path.Join(base, local), name); err != nil {
@@ -123,6 +117,10 @@ func (a Architecture) add(base string, modules map[string]Module, packages map[s
 		}
 	}
 	return nil
+}
+
+func validDirectory(dir string) bool {
+	return fs.ValidPath(dir) && !strings.ContainsAny(dir, "\\*?[")
 }
 
 func (a Architecture) assign(dir, name string) error {

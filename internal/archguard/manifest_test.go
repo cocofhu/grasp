@@ -37,22 +37,8 @@ func readManifest(fsys fs.FS, out *manifest) error {
 	return err
 }
 
-// Keep one explicit owner for every source file checked by the boundary rules.
-func (m manifest) includePackages(files []sourceFile) {
-	a := buildmanifest.Architecture(m)
-	seen := make(map[string]bool)
-	for _, file := range files {
-		dir := path.Dir(file.path)
-		if seen[dir] || a.Packages[dir] != "" {
-			continue
-		}
-		seen[dir] = true
-		if name := a.PackageOwner(dir); name != "" {
-			mod := m.Modules[name]
-			mod.Paths = append(mod.Paths, dir)
-			m.Modules[name] = mod
-		}
-	}
+func (m manifest) packageOwner(dir string) string {
+	return buildmanifest.Architecture(m).PackageOwner(dir)
 }
 
 func decodeJSON(filename string, data []byte, out any) error {
@@ -112,27 +98,6 @@ func readSourceFile(filesystem fs.FS, filename string) (sourceFile, error) {
 	return sourceFile{filename, lines}, nil
 }
 
-type pathRule struct {
-	pattern string
-	owner   string
-	isGlob  bool
-	isDir   bool
-}
-
-func (r pathRule) rank(filename string) int {
-	switch {
-	case r.isDir && path.Dir(filename) == r.pattern:
-		return 1
-	case r.isGlob:
-		if matched, _ := path.Match(r.pattern, filename); matched {
-			return 2 + len(r.pattern)
-		}
-	case r.pattern == filename:
-		return int(^uint(0) >> 1)
-	}
-	return 0
-}
-
 type tableInfo struct {
 	name   string
 	sql    string
@@ -160,7 +125,6 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 	if m.UnitsOfWork == nil {
 		add("architecture.json", "declare unitsOfWork as an array")
 	}
-	var rules []pathRule
 	routeOwners := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(m.Modules)) {
 		mod := m.Modules[name]
@@ -178,13 +142,10 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 		}
 		recordTableOwners(name, mod.Tables, known, owners.tables, add)
 		recordRouteOwners(name, mod.Routes, routeOwners, add)
-		for _, pattern := range mod.Paths {
-			rule, err := resolvePath(fsys, name, pattern, sources)
-			if err != nil {
-				add(location, err.Error())
-				continue
-			}
-			rules = append(rules, rule)
+	}
+	for _, dir := range slices.Sorted(maps.Keys(m.Packages)) {
+		if entry, err := fs.Stat(fsys, dir); err != nil || !entry.IsDir() {
+			add("architecture.json#"+m.Packages[dir], fmt.Sprintf("package directory %q does not exist", dir))
 		}
 	}
 	for _, table := range knownTables {
@@ -192,7 +153,13 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 			add("architecture.json", "assign table "+table.name+" to its owning module")
 		}
 	}
-	assignSourceOwners(sources, rules, owners.files, add)
+	for _, file := range sources {
+		if owner := m.packageOwner(path.Dir(file.path)); owner != "" {
+			owners.files[file.path] = owner
+		} else {
+			add(file.path, "assign this package to one module in architecture.json")
+		}
+	}
 	return owners, findings
 }
 
@@ -225,32 +192,6 @@ func recordRouteOwners(name string, prefixes []string, routeOwners map[string]st
 	}
 }
 
-func assignSourceOwners(sources []sourceFile, rules []pathRule, owners map[string]string, add func(string, string)) {
-	for _, source := range sources {
-		bestRank := 0
-		var matches []pathRule
-		for _, candidate := range rules {
-			rank := candidate.rank(source.path)
-			if rank > bestRank {
-				bestRank = rank
-				matches = matches[:0]
-			}
-			if rank > 0 && rank == bestRank {
-				matches = append(matches, candidate)
-			}
-		}
-		switch len(matches) {
-		case 0:
-			add(source.path, "assign this file to one module in architecture.json")
-		case 1:
-			owners[source.path] = matches[0].owner
-		default:
-			add(source.path, fmt.Sprintf("paths %q (%s) and %q (%s) have equal precedence; choose one owner",
-				matches[0].pattern, matches[0].owner, matches[1].pattern, matches[1].owner))
-		}
-	}
-}
-
 // Parameter names do not distinguish patterns that match the same Gin routes.
 func routePrefixShape(prefix string) (string, error) {
 	if prefix == "/" {
@@ -278,34 +219,4 @@ func routePrefixShape(prefix string) (string, error) {
 		segments[i] = segment[:wildcard+1]
 	}
 	return "/" + strings.Join(segments, "/"), nil
-}
-
-func resolvePath(fsys fs.FS, owner, pattern string, sources []sourceFile) (pathRule, error) {
-	rule := pathRule{pattern: pattern, owner: owner, isGlob: strings.ContainsAny(pattern, "*?[")}
-	if !fs.ValidPath(pattern) || pattern == "." || strings.ContainsRune(pattern, '\\') {
-		return rule, fmt.Errorf("invalid path %q; use a path relative to server", pattern)
-	}
-	if rule.isGlob {
-		if path.Dir(pattern) != "internal/services" || !strings.HasSuffix(pattern, ".go") {
-			return rule, fmt.Errorf("wildcard %q is allowed only for Go files under internal/services", pattern)
-		}
-		if _, err := path.Match(pattern, ""); err != nil {
-			return rule, fmt.Errorf("invalid wildcard %q: %w", pattern, err)
-		}
-		for _, source := range sources {
-			if rule.rank(source.path) > 0 {
-				return rule, nil
-			}
-		}
-		return rule, fmt.Errorf("wildcard %q matches no production Go files", pattern)
-	}
-	info, err := fs.Stat(fsys, pattern)
-	if err != nil {
-		return rule, fmt.Errorf("path %q does not exist: %w", pattern, err)
-	}
-	rule.isDir = info.IsDir()
-	if !rule.isDir && (!strings.HasSuffix(pattern, ".go") || strings.HasSuffix(pattern, "_test.go")) {
-		return rule, fmt.Errorf("path %q must be a package directory or non-test Go file", pattern)
-	}
-	return rule, nil
 }

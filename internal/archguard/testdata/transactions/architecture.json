@@ -11,21 +11,16 @@
     "internal/orders/cases.go#RegisteredDomain"
   ],
   "seams": {},
-  "packages": {
-    "internal/artifacts": "artifacts",
-    "internal/flow": "flow",
-    "internal/rows": "models",
-    "internal/orders": "orders",
-    "internal/orders/internal/store": "orders"
-  },
   "modules": {
     "artifacts": {
+      "dir": "internal/artifacts",
       "layer": "domain",
       "context": "Artifacts",
       "summary": "Fixture",
       "deps": []
     },
     "flow": {
+      "dir": "internal/flow",
       "layer": "app",
       "context": "Removal",
       "summary": "Fixture",
@@ -35,12 +30,14 @@
       ]
     },
     "models": {
+      "dir": "internal/rows",
       "layer": "platform",
       "context": "Database",
       "summary": "Fixture",
       "deps": []
     },
     "orders": {
+      "dir": "internal/orders",
       "layer": "domain",
       "context": "Orders",
       "summary": "Fixture",

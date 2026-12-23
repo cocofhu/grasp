@@ -1,4 +1,4 @@
-package services
+package api
 
 import "github.com/cocofhu/grasp/internal/archguard/testdata/project/internal/base"
 

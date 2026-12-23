@@ -74,8 +74,9 @@ func TestSeamProviderDependencies(t *testing.T) {
 	m.Modules["formatter"] = formatter
 	m.Modules["feature"] = module{
 		Layer: "domain", Context: "Example", Summary: "Unrelated feature",
-		Paths: []string{"internal/feature"},
+		Dir: "internal/feature",
 	}
+	m.Packages["internal/feature"] = "feature"
 	writeSeamFixture(t, root, "internal/feature/text.go", `package feature
 const Text = "feature"
 `)
@@ -95,15 +96,13 @@ func TestSeamProvidersCannotImportEachOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	platform := m.Modules["platform"]
 	for _, name := range []string{"first", "second"} {
 		dir := "internal/" + name
 		entry := seam{Definition: dir + "/api", Providers: []string{dir + "/provider"}}
 		m.Seams[name] = entry
-		platform.Paths = append(platform.Paths, entry.Definition, entry.Providers[0])
+		m.Packages[entry.Definition], m.Packages[entry.Providers[0]] = "platform", "platform"
 		writeSeamFixture(t, root, entry.Definition+"/formatter.go", string(definition))
 	}
-	m.Modules["platform"] = platform
 	writeSeamFixture(t, root, "internal/second/provider/provider.go", `package provider
 type Provider struct{}
 `)
@@ -234,15 +233,16 @@ func TestSeamManifestPackagePaths(t *testing.T) {
 }
 
 func TestSeamDefinitionRequiresOnePackageOwner(t *testing.T) {
-	root, m := copySeamFixture(t)
-	const filename = seamFixtureAPI + "/extra.go"
-	writeSeamFixture(t, root, filename, "package api\n")
-	consumer := m.Modules["consumer"]
-	consumer.Paths = append(consumer.Paths, filename)
-	m.Modules["consumer"] = consumer
-	assertFindings(t, inspectSeamFixture(t, root, m), []string{
-		`architecture.json#seams.formatter: definition package "internal/formatter/api" must belong to exactly one module`,
-	})
+	m := loadSeamFixture(t, seamFixtureRoot(t))
+	for _, owners := range [][]string{nil, {"formatter", "consumer"}} {
+		_, _, got := m.seamRoles(map[string]seamPackage{
+			seamFixtureAPI:      {dir: seamFixtureAPI, owners: owners},
+			seamFixtureProvider: {dir: seamFixtureProvider, owners: []string{"formatter"}},
+		})
+		assertFindings(t, got, []string{
+			`architecture.json#seams.formatter: definition package "internal/formatter/api" must belong to exactly one module`,
+		})
+	}
 }
 
 func TestSeamProviderCannotBeListedTwice(t *testing.T) {

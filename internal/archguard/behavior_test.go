@@ -29,60 +29,44 @@ func TestArchitectureSample(t *testing.T) {
 	got := inspect(t, root, m, tables, "./internal/...")
 	want := []string{
 		"internal/base/model.go: module foundation uses table ForeignLog owned by beta; go through that module's API [tables: foundation -> ForeignLog]",
-		"internal/services/alpha.go: declare dependency alpha -> beta in architecture.json",
-		"internal/services/alpha.go: declare dependency alpha -> flow in architecture.json",
-		"internal/services/alpha.go: module alpha (domain) uses flow (app); move the orchestration to the higher layer [layers: alpha -> flow]",
-		"internal/services/alpha.go: module alpha uses table ForeignLog owned by beta; go through that module's API [tables: alpha -> ForeignLog]",
-		"internal/services/alpha.go: module alpha uses table ForeignRow owned by beta; go through that module's API [tables: alpha -> ForeignRow]",
+		"internal/alpha/alpha.go: declare dependency alpha -> beta in architecture.json",
+		"internal/alpha/alpha.go: declare dependency alpha -> flow in architecture.json",
+		"internal/alpha/alpha.go: module alpha (domain) uses flow (app); move the orchestration to the higher layer [layers: alpha -> flow]",
+		"internal/alpha/alpha.go: module alpha uses table ForeignLog owned by beta; go through that module's API [tables: alpha -> ForeignLog]",
+		"internal/alpha/alpha.go: module alpha uses table ForeignRow owned by beta; go through that module's API [tables: alpha -> ForeignRow]",
 		"architecture.json: domain modules form a cycle; break dependencies among left, right [cycles: cycle: left, right]",
 	}
 	assertFindings(t, got, want)
 }
 
-func TestManifestPathPriorities(t *testing.T) {
+func TestManifestRequiresOwnedPackageDirectories(t *testing.T) {
 	fsys := fstest.MapFS{
-		"internal/services/conversation_extra.go":    &fstest.MapFile{},
-		"internal/services/conversation_turn.go":     &fstest.MapFile{},
-		"internal/services/conversation_turn_old.go": &fstest.MapFile{},
-		"internal/stray/file.go":                     &fstest.MapFile{},
+		"internal/feature/api/entry.go": {},
+		"internal/other/file.go":        {},
 	}
 	files, err := inventory(fsys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := func(patterns ...string) module {
-		return module{Layer: "domain", Context: "Fixture", Summary: "Sample", Paths: patterns}
+	m := manifest{
+		Layers: layers, UnitsOfWork: []string{},
+		Modules: map[string]module{
+			"feature": {Layer: "domain", Context: "Fixture", Summary: "Sample", Dir: "internal/feature"},
+		},
+		Packages: map[string]string{
+			"internal/feature":       "feature",
+			"internal/other/file.go": "feature",
+			"internal/missing":       "feature",
+		},
 	}
-	m := manifest{Layers: layers, UnitsOfWork: []string{}, Modules: map[string]module{
-		"broad":   mod("internal/services", "internal/services/conversation*.go"),
-		"exact":   mod("internal/services/conversation_turn.go"),
-		"invalid": mod("internal/stray/*.go"),
-		"narrow":  mod("internal/services/conversation_turn*.go"),
-		"tie":     mod("internal/services/conversation_tur?.go"),
-	}}
 	owners, got := m.resolve(fsys, files, nil)
-	if owners.files["internal/services/conversation_turn.go"] != "exact" {
-		t.Error("an exact file must win over a wildcard and a directory")
-	}
-	if owners.files["internal/services/conversation_extra.go"] != "broad" ||
-		owners.files["internal/services/conversation_turn_old.go"] != "narrow" {
-		t.Error("the longest matching wildcard must win")
+	if owners.files["internal/feature/api/entry.go"] != "feature" {
+		t.Error("a nested API must inherit its module")
 	}
 	assertFindings(t, got, []string{
-		"internal/stray/file.go: assign this file to one module in architecture.json",
-		"architecture.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
-	})
-
-	delete(m.Modules, "exact")
-	modTie := m.Modules["tie"]
-	modTie.Paths = []string{"internal/services/conversation_?urn*.go"}
-	m.Modules["tie"] = modTie
-	_, got = m.resolve(fsys, files, nil)
-	assertFindings(t, got, []string{
-		"internal/services/conversation_turn.go: paths \"internal/services/conversation_turn*.go\" (narrow) and \"internal/services/conversation_?urn*.go\" (tie) have equal precedence; choose one owner",
-		"internal/services/conversation_turn_old.go: paths \"internal/services/conversation_turn*.go\" (narrow) and \"internal/services/conversation_?urn*.go\" (tie) have equal precedence; choose one owner",
-		"internal/stray/file.go: assign this file to one module in architecture.json",
-		"architecture.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
+		"internal/other/file.go: assign this package to one module in architecture.json",
+		`architecture.json#feature: package directory "internal/other/file.go" does not exist`,
+		`architecture.json#feature: package directory "internal/missing" does not exist`,
 	})
 }
 

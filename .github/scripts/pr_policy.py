@@ -256,7 +256,7 @@ def combine_manifests(global_rules, plugins):
 
 
 def local_path(base, local):
-    if not isinstance(local, str) or not local or "\\" in local:
+    if not isinstance(local, str) or not local or any(char in local for char in "\\*?["):
         raise ValueError(f"{base}: invalid package {local!r}")
     path = PurePosixPath(local)
     if path.is_absolute() or ".." in path.parts or str(path) != local:

@@ -42,7 +42,7 @@ func TestUnusedDependencyOnPluginCodeDependsOnSelection(t *testing.T) {
 		"root":     {Layer: "root", Deps: []string{"feature", "store", "identity"}},
 		"feature":  {Layer: "app", Dir: "plugins/feature/server"},
 		"identity": {Layer: "domain", Dir: "plugins/identity"},
-		"store":    {Layer: "domain", Paths: []string{"internal/store"}},
+		"store":    {Layer: "domain", Dir: "internal/store"},
 	}}
 	assertFindings(t, m.unusedDependencies(usedDependencies{}), []string{
 		"architecture.json: module root declares dependency identity but does not use it; remove it",

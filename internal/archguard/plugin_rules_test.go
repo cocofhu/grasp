@@ -142,7 +142,7 @@ func (m manifest) checkCoreImport(name, core string, source buildmanifest.Plugin
 	if slices.Contains(pluginPlatformPackages, core) {
 		return ""
 	}
-	if slices.Contains(source.Shared, core) && (core == buildmanifest.GatewayLinkPackage || slices.Contains(m.Modules["platform"].Paths, core) || apiPackage(core)) {
+	if slices.Contains(source.Shared, core) && (core == buildmanifest.GatewayLinkPackage || m.packageOwner(core) == "platform" || apiPackage(core)) {
 		return ""
 	}
 	for _, seam := range source.Provides {
@@ -160,7 +160,7 @@ func (m manifest) checkPluginImport(filename, name string, external bool, target
 		return ""
 	}
 	targetPlugin := plugins[imported]
-	if slices.Contains(m.Modules["testkit"].Paths, path.Dir(filename)) && child != "" && !slices.Contains(strings.Split(child, "/"), "internal") {
+	if m.packageOwner(path.Dir(filename)) == "testkit" && child != "" && !slices.Contains(strings.Split(child, "/"), "internal") {
 		return ""
 	}
 	if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {

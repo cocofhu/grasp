@@ -55,9 +55,10 @@ var private DTO
 	write(atLimit+"/fixture_test.go", "package api\nvar TestOnly DTO\n")
 	m := manifest{
 		Layers:      layers,
+		Packages:    map[string]string{"internal": "sample"},
 		UnitsOfWork: []string{},
 		Modules: map[string]module{
-			"sample": {Layer: "domain", Context: "Fixture", Summary: "API width", Paths: []string{atLimit, over, nonAPI}},
+			"sample": {Layer: "domain", Context: "Fixture", Summary: "API width", Dir: "internal"},
 		},
 	}
 	findings := inspect(t, root, m, nil, "./internal/...")

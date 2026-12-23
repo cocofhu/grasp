@@ -8,11 +8,6 @@ import (
 
 func TestPluginImportBoundaries(t *testing.T) {
 	m := manifest{
-		Modules: map[string]module{
-			"reference":    {Paths: []string{"internal/reference/api", "internal/reference/store"}},
-			"installation": {Paths: []string{"internal/installation/api"}},
-			"tools":        {Paths: []string{"internal/tools", "internal/tools/registry/api"}},
-		},
 		Seams: map[string]seam{"tools": {Definition: "internal/tools/registry/api"}},
 	}
 	plugins := map[string]buildmanifest.Plugin{"reference": {Shared: []string{"internal/reference/api"}, Provides: []string{"tools"}}}

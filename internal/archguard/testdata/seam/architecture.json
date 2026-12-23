@@ -16,17 +16,9 @@
       "config": ""
     }
   },
-  "packages": {
-    "internal/consumer": "consumer",
-    "internal/formatter": "formatter",
-    "internal/formatter/api": "formatter",
-    "internal/formatter/uppercase": "formatter",
-    "internal/platform": "platform",
-    "cmd/example": "root",
-    "internal/formatter/formattest": "testkit"
-  },
   "modules": {
     "consumer": {
+      "dir": "internal/consumer",
       "layer": "app",
       "context": "Example",
       "summary": "Formats text through the injected interface.",
@@ -35,18 +27,21 @@
       ]
     },
     "formatter": {
+      "dir": "internal/formatter",
       "layer": "domain",
       "context": "Example",
       "summary": "Defines the formatting seam and registers its implementation.",
       "deps": []
     },
     "platform": {
+      "dir": "internal/platform",
       "layer": "platform",
       "context": "Example",
       "summary": "Text operations available to providers.",
       "deps": []
     },
     "root": {
+      "dir": "cmd/example",
       "layer": "root",
       "context": "Example",
       "summary": "Composes this example's dependencies.",
@@ -56,6 +51,7 @@
       ]
     },
     "testkit": {
+      "dir": "internal/formatter/formattest",
       "layer": "testkit",
       "summary": "Reusable formatter contract.",
       "deps": []

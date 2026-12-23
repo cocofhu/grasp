@@ -127,7 +127,6 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.includePackages(files)
 	owners, findings := m.resolve(fsys, files, tables)
 	mode := packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedSyntax |
 		packages.NeedTypes | packages.NeedTypesInfo
