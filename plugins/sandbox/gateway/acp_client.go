@@ -79,6 +79,11 @@ func WithExecution(ctx context.Context, id string, epoch int64) context.Context 
 	return acp.WithExecution(ctx, id, epoch)
 }
 
+// ExecutionIdentity returns the operation and session fence for a managed turn.
+func ExecutionIdentity(ctx context.Context) (string, int64) {
+	return acp.ExecutionIdentity(ctx)
+}
+
 // NewACPClient prepares a sandbox bridge client. Connect opens the connection.
 func NewACPClient(host string, port int) *ACPClient {
 	return acp.NewACPClient(host, port)

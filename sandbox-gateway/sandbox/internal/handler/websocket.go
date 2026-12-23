@@ -76,16 +76,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			}
 		}
 		if !bridge.RegisterClient(conn) {
-			log.Printf("ws cid=%s chat=%s: the session was deleted, refusing the connection", cid, bridge.ID())
 			return
-		}
-
-		if p := bridge.Session(); p != nil {
-			if err := bridge.WriteJSONWS(conn, bridge.ConnectedPayload(p)); err != nil {
-				log.Printf("ws cid=%s: syncing connected failed: %v", cid, err)
-			} else {
-				log.Printf("ws cid=%s: synced the current session sid=%s", cid, p.SessionID())
-			}
 		}
 		bridge.BroadcastQueueState()
 

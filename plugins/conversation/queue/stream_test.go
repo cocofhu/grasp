@@ -171,6 +171,42 @@ func TestStreamSnapshotReplayAndLive(t *testing.T) {
 	}
 }
 
+func TestSubscriptionSnapshotCarriesOnlyMatchingExecution(t *testing.T) {
+	s := NewStream(4)
+	s.Emit(Event{Type: FrameSession, Event: EventTurnBegin, Epoch: 2, TurnID: "q1", Payload: map[string]any{"revision": 3}}, KeepBegin)
+	s.Acp(json.RawMessage(`{"text":"answer"}`))
+
+	for _, tc := range []struct {
+		name   string
+		active string
+		replay bool
+		after  int
+		want   bool
+	}{
+		{"later queue revision", "q1", true, -1, true},
+		{"past turn begin", "q1", true, 0, true},
+		{"different head", "q2", true, -1, false},
+		{"unconfirmed lease", "q1", false, -1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch, stop := s.Subscribe(func() (map[string]any, bool) {
+				return Snapshot{Revision: 5, Busy: true, ActiveItem: ItemView{ID: tc.active}.Frame()}.QueueState(), tc.replay
+			}, tc.after)
+			defer stop()
+			head := drain(t, ch, 1)[0].Frame()
+			if epoch, ok := head["executionEpoch"]; ok != tc.want || ok && epoch != int64(2) {
+				t.Fatalf("unexpected snapshot: %#v", head)
+			}
+			if tc.want && tc.after == -1 {
+				begin := drain(t, ch, 1)[0].Frame()
+				if begin["revision"] != 3 || begin["executionEpoch"] != head["executionEpoch"] {
+					t.Fatalf("snapshot and replay disagree: %#v %#v", head, begin)
+				}
+			}
+		})
+	}
+}
+
 func TestStreamReplayAfterSeqAndCap(t *testing.T) {
 	s := NewStream(3)
 	s.Session(EventTurnBegin, map[string]any{}, KeepBegin)

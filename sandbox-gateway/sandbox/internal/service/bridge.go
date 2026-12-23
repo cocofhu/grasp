@@ -303,6 +303,10 @@ func (b *Bridge) EffectiveModel() string {
 func (b *Bridge) Session() provider.Session {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.sessionLocked()
+}
+
+func (b *Bridge) sessionLocked() provider.Session {
 	if !sessionUsable(b.sess) {
 		return nil
 	}

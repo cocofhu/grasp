@@ -28,6 +28,10 @@ func (w *wsClient) writeMessage(messageType int, data []byte, deadline time.Time
 func (w *wsClient) writeJSON(v any, deadline time.Time) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.writeJSONLocked(v, deadline)
+}
+
+func (w *wsClient) writeJSONLocked(v any, deadline time.Time) error {
 	if err := w.conn.SetWriteDeadline(deadline); err != nil {
 		log.Printf("ws: SetWriteDeadline failed: %v", err)
 		return err

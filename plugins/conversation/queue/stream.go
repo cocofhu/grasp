@@ -24,7 +24,7 @@ const subscriberGrace = 3 * time.Second
 
 // Event is one frame of a chat stream.
 type Event struct {
-	// Journal metadata. Only a turn begin exposes its execution epoch.
+	// Journal metadata. The active snapshot and turn begin expose the execution epoch.
 	Epoch    int64  `json:",omitempty"`
 	TurnID   string `json:",omitempty"`
 	Position int    `json:",omitempty"`
@@ -49,7 +49,7 @@ func (e Event) Frame() map[string]any {
 		out[k] = v
 	}
 	out["event"] = e.Event
-	if e.Event == EventTurnBegin && e.Epoch > 0 {
+	if (e.Event == EventTurnBegin || e.Event == EventQueueState) && e.Epoch > 0 {
 		out["executionEpoch"] = e.Epoch
 	}
 	return out
@@ -212,13 +212,21 @@ func (s *Stream) deliver(ev Event, keep Keep, durable bool) {
 func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), afterSeq int) (<-chan Event, func()) {
 	s.mu.Lock()
 	qs, busy := head()
+	snapshot := Event{Seq: s.nextSeq - 1, Type: FrameSession, Event: EventQueueState, Payload: qs}
 	var replay []Event
 	if busy {
+		// Queue edits can advance the snapshot revision past the replayed
+		// turn_begin. Bind the epoch to the active item under the same lock
+		// as the replay, even for cursors already past turn_begin.
+		active, _ := qs["activeItem"].(map[string]any)
+		if s.turnID != "" && active["id"] == s.turnID {
+			snapshot.Epoch = s.epoch
+		}
 		replay = s.replayLocked(afterSeq)
 	}
 	ch := make(chan Event, s.max+16+len(replay))
 	sub := &subscriber{ch: ch, grace: subscriberGrace}
-	ch <- Event{Seq: s.nextSeq - 1, Type: FrameSession, Event: EventQueueState, Payload: qs}
+	ch <- snapshot
 	for _, ev := range replay {
 		ch <- ev
 	}

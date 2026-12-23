@@ -30,6 +30,12 @@ var _ sandboxops.ProjectRuntime = (*Service)(nil)
 type sessionBridge struct {
 	sandboxID uint
 	client    *gateway.ACPClient
+	// The database epoch increases for each activation in this session.
+	// Hold busy through preparation of the observer and replay of its snapshot,
+	// before the remote operation can be published as an in-flight turn.
+	epoch    int64
+	busy     bool
+	observer bool
 }
 
 // SessionClient is only used for operations on an already-authorized session.
@@ -53,7 +59,11 @@ func (s *Service) detachSession(id string, client *gateway.ACPClient) {
 	}
 	delete(s.chats, id)
 	s.mu.Unlock()
-	b.client.Close()
+	s.closeSessionClient(client)
+}
+
+func (s *Service) closeSessionClient(client *gateway.ACPClient) {
+	client.Close()
 	if s.chatLogins != nil {
 		s.chatLogins.ForgetChat(client.ChatID())
 	}
@@ -120,12 +130,33 @@ func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBi
 	return sb, nil
 }
 
-func (s *Service) trackChat(row conversationapi.ChatBinding, client *gateway.ACPClient) {
+func (s *Service) trackChat(row conversationapi.ChatBinding, client *gateway.ACPClient, observerEpoch int64) *sessionBridge {
+	b := &sessionBridge{sandboxID: row.SandboxID, client: client, epoch: observerEpoch, observer: observerEpoch > 0, busy: observerEpoch > 0}
 	s.mu.Lock()
 	if s.chats == nil {
 		s.chats = make(map[string]*sessionBridge)
 	}
-	s.chats[row.ID] = &sessionBridge{sandboxID: row.SandboxID, client: client}
+	s.chats[row.ID] = b
+	s.mu.Unlock()
+	return b
+}
+
+func (s *Service) beginPrompt(ctx context.Context, row conversationapi.ChatBinding) *sessionBridge {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.chats[row.ID]
+	if b == nil || b.busy || b.observer || b.client.ChatID() != row.ChatID {
+		return nil
+	}
+	_, epoch := gateway.ExecutionIdentity(ctx)
+	b.epoch = max(b.epoch, epoch)
+	b.busy = true
+	return b
+}
+
+func (s *Service) finishChat(b *sessionBridge) {
+	s.mu.Lock()
+	b.busy = false
 	s.mu.Unlock()
 }
 
@@ -201,7 +232,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if s.chatLogins != nil {
 		s.chatLogins.RegisterChat(row.ChatID, sb, prepared.CodexCredentialID, prepared.Backend, gateway.ChatConfigRoot(row.ChatID, spec.ConfigRoot), prepared.CodexVersion)
 	}
-	s.trackChat(row, client)
+	s.trackChat(row, client, 0)
 	// The owner could have cancelled while provider initialization was in flight.
 	current, err := s.sessions.ChatBinding(ctx, row.ID)
 	changed := !sameChatScope(current, row)
@@ -217,10 +248,12 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 
 // RunChat uses the exact bridge incarnation prepared for this queue item.
 func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []blob.PromptImage, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
-	client := s.SessionClient(row.ID)
-	if client == nil || client.ChatID() != row.ChatID {
+	b := s.beginPrompt(ctx, row)
+	if b == nil {
 		return nil, nil, errors.New("agent session expired")
 	}
+	defer s.finishChat(b)
+	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	send := func() (*gateway.ChatResult, error) {
 		client.WithExecution(execution)
@@ -253,10 +286,16 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 	if turnID == "" {
 		return nil, nil, errors.New("missing operation ID")
 	}
-	client, err := s.reconnectChat(ctx, row, agent, execution)
+	operation, epoch := gateway.ExecutionIdentity(ctx)
+	if operation != turnID || epoch <= 0 {
+		return nil, nil, gateway.ErrTurnUnavailable
+	}
+	b, err := s.reconnectChat(ctx, row, agent, execution, epoch)
 	if err != nil {
 		return nil, nil, errors.Join(gateway.ErrResumePending, err)
 	}
+	defer s.finishChat(b)
+	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	result, err := client.ResumeTurn(ctx, turnID, onEvent)
 	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnUnavailable) &&
@@ -273,7 +312,7 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 
 // Keep the chat available for cancellation and steering while waiting. Only
 // admission is serialized. An in-progress turn must never block CloseChat.
-func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *message.ChatExecution) (*gateway.ACPClient, error) {
+func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *message.ChatExecution, epoch int64) (*sessionBridge, error) {
 	unlock, err := s.lockChat(ctx, row.ID)
 	if err != nil {
 		return nil, err
@@ -283,8 +322,20 @@ func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBin
 	if err != nil {
 		return nil, err
 	}
-	if s.SessionClient(row.ID) != nil {
-		return nil, errors.New("agent session already attached")
+	// A prior prompt can leave an idle socket here while a peer handles the
+	// next turn. Retire only that socket, never the guest's conversation.
+	s.mu.Lock()
+	prior := s.chats[row.ID]
+	if prior != nil {
+		if prior.busy || prior.epoch >= epoch {
+			s.mu.Unlock()
+			return nil, errors.New("agent session already attached")
+		}
+		delete(s.chats, row.ID)
+	}
+	s.mu.Unlock()
+	if prior != nil {
+		s.closeSessionClient(prior.client)
 	}
 	if s.tools != nil {
 		s.tools.SetActiveSession(row.ID, agent.Capabilities)
@@ -293,8 +344,7 @@ func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBin
 	if execution != nil {
 		client.WithBridgeModel(execution.ModelID)
 	}
-	s.trackChat(row, client)
-	return client, nil
+	return s.trackChat(row, client, epoch), nil
 }
 
 // CloseChat revokes the session's scope without waking a sleeping project.

@@ -962,8 +962,8 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         }
         if (frame.activeItem) {
           // The active item precedes queued items, including identical prompts.
-          // Rebuild it even when replay has no turn_begin after our cursor.
-          beginTurn(queueItem(frame.activeItem), subscriptionSnapshot)
+          // Its turn_begin may precede our cursor or have an older queue revision.
+          beginTurn(queueItem(frame.activeItem), subscriptionSnapshot, frame.executionEpoch)
         }
         applyQueue(frame, serverActiveId, subscriptionSnapshot)
         confirmedActiveId.value = frame.busy ? serverActiveId : ''

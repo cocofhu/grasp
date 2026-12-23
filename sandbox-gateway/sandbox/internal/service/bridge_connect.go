@@ -19,6 +19,11 @@ import (
 
 // ConnectedPayload 返回 op:connected 元数据 + PromptQueueSnapshot()（队列与 userTimeline 单一路径，避免重复字段与双算时间线）。
 func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
+	state := b.connectedState(p)
+	return withRecentEvents(state, b.evLog.snapshot())
+}
+
+func (b *Bridge) connectedState(p provider.Session) map[string]any {
 	info := p.Info()
 	agentInfo := map[string]any{
 		"name":    info.Name,
@@ -69,8 +74,11 @@ func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
 	for k, v := range b.PromptQueueSnapshot() {
 		m[k] = v
 	}
-	// 附带最近 10 轮事件日志，供前端刷新后重放恢复聊天界面
-	events, totalTurns, hasMore := b.EventLogRecentTurns(10)
+	return m
+}
+
+func withRecentEvents(m map[string]any, snapshot []json.RawMessage) map[string]any {
+	events, totalTurns, hasMore := recentTurns(snapshot, 10)
 	m["eventLog"] = events
 	m["totalTurns"] = totalTurns
 	m["hasMoreTurns"] = hasMore

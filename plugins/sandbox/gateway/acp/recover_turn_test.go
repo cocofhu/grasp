@@ -55,6 +55,34 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 	}
 }
 
+func TestResumeTurnRetriesAmbiguousSnapshot(t *testing.T) {
+	for _, early := range []string{"g-saved", "g-unrelated"} {
+		t.Run(early, func(t *testing.T) {
+			// An older runtime can emit B after capturing A but before
+			// writing the snapshot. Accepting the suffix would return AC.
+			snapshot := map[string]any{
+				"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true,
+				"running":  map[string]string{"opId": "g-saved"},
+				"eventLog": []any{tagged(chunkFrame("A"), "g-saved")},
+			}
+			client := observerFixture(t, tagged(chunkFrame("B"), early), []map[string]any{
+				snapshot, tagged(chunkFrame("C"), "g-saved"), tagged(doneFrame(), "g-saved"),
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			var published int
+			result, err := client.ResumeTurn(WithExecution(ctx, "saved", 3), "saved", func(json.RawMessage) { published++ })
+			if early == "g-saved" {
+				if !errors.Is(err, ErrResumePending) || result != nil || published != 0 {
+					t.Fatalf("accepted ambiguous replay: result=%+v err=%v published=%d", result, err, published)
+				}
+			} else if err != nil || result == nil || result.Narration != "AC" || published != 3 {
+				t.Fatalf("unrelated operation disrupted replay: result=%+v err=%v published=%d", result, err, published)
+			}
+		})
+	}
+}
+
 func observerFixture(t *testing.T, snapshot map[string]any, live []map[string]any) *ACPClient {
 	t.Helper()
 	done := make(chan struct{})

@@ -41,7 +41,10 @@ func (l *eventLog) clear() {
 // EventLogRecentTurns 返回最近 n 轮对话的事件，以及总轮次数。
 // 一轮以 prompt_begin 为界。返回 (events, totalTurns, hasMore)。
 func (b *Bridge) EventLogRecentTurns(n int) ([]json.RawMessage, int, bool) {
-	all := b.evLog.snapshot()
+	return recentTurns(b.evLog.snapshot(), n)
+}
+
+func recentTurns(all []json.RawMessage, n int) ([]json.RawMessage, int, bool) {
 	if n <= 0 {
 		n = 10
 	}
@@ -112,13 +115,9 @@ func isPromptBegin(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &frame) == nil && frame.Data.Type == "prompt_begin"
 }
 
-// Keep the complete event envelope. Replayers use the same operation ID and
-// payload as live observers, including for provider updates with no inner ID.
-func (b *Bridge) tryRecordBroadcast(payload []byte) {
+func isEventBroadcast(payload []byte) bool {
 	var frame struct {
 		Op string `json:"op"`
 	}
-	if json.Unmarshal(payload, &frame) == nil && frame.Op == "event" {
-		b.evLog.append(payload)
-	}
+	return json.Unmarshal(payload, &frame) == nil && frame.Op == "event"
 }

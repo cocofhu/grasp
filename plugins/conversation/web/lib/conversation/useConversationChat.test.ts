@@ -2979,6 +2979,36 @@ describe('useConversationChat', () => {
       return context
     }
 
+    it.each([1, 2])('restores execution %i even when a later queue edit precedes replay', async epoch => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: first }
+        ws.emit({ ...snapshot, revision: 1, items: [], seq: -1 })
+        const begin = { type: 'session', event: 'turn_begin', item: first }
+        ws.emit({ ...begin, revision: 2, executionEpoch: 1, seq: 0 })
+        ws.emit({ ...acp('Hello'), seq: 1 })
+        expect(chat.turns.value.at(-1)?.text).toBe('Hello')
+
+        mocks.getConversation.mockResolvedValue(session({ busy: true }))
+        ws.onclose?.()
+        await vi.advanceTimersByTimeAsync(1500)
+        const again = FakeSocket.all[1]!
+        again.open()
+        again.emit({ ...snapshot, revision: 5, executionEpoch: epoch, items: [next], seq: 3 })
+        // On takeover the new owner replays from the beginning. An ordinary
+        // reconnect receives only the suffix following the saved cursor.
+        if (epoch === 2) again.emit({ ...begin, revision: 3, executionEpoch: epoch, seq: 2 })
+        again.emit({ ...acp(epoch === 2 ? 'Hello, world' : ', world'), seq: 3 })
+        await flushPromises()
+        expect(chat.turns.value.at(-1)).toMatchObject({ text: 'Hello, world', executionEpoch: epoch })
+        expect(chat.queued.value.map(row => row.id)).toEqual([next.id])
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
     it.each(['streaming', 'turn_done', 'error'])('rechecks a missed withdrawal on busy resubscribe (first turn: %s)', async state => {
       vi.useFakeTimers()
       const { chat, app, ws } = await openChat()

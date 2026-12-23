@@ -33,6 +33,12 @@ func WithExecution(ctx context.Context, id string, epoch int64) context.Context 
 	return context.WithValue(ctx, executionKey{}, execution{id, epoch})
 }
 
+// ExecutionIdentity returns the operation and session fence for a managed turn.
+func ExecutionIdentity(ctx context.Context) (string, int64) {
+	e := currentExecution(ctx)
+	return e.id, e.epoch
+}
+
 func currentExecution(ctx context.Context) execution {
 	e, _ := ctx.Value(executionKey{}).(execution)
 	return e
@@ -122,6 +128,12 @@ func (c *ACPClient) observeChat(ctx context.Context, opID string) (bridgeSnapsho
 			op, _ := parseOpAndSession(raw)
 			if op == bridgeOpQueueState && !c.BridgeState().Busy {
 				return snapshot, ErrTurnUnavailable
+			}
+			// Older runtimes can send a live update before the snapshot.
+			// Its position relative to the snapshot is unknowable. Retry
+			// the observation before publishing any part of this operation.
+			if op == bridgeOpEvent && decodeFrame(raw).OpID == opID {
+				return snapshot, ErrResumePending
 			}
 			if op != bridgeOpConnected {
 				continue

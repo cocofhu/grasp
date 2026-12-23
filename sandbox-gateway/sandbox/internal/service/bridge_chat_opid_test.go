@@ -46,8 +46,21 @@ func newTestBridge(sess provider.Session) *Bridge {
 	return b
 }
 
-// dialBridge registers a real websocket client on b and returns the client end.
+// dialBridge consumes the initial snapshot so tests only see later broadcasts.
 func dialBridge(t *testing.T, b *Bridge) *websocket.Conn {
+	t.Helper()
+	c := dialBridgeSocket(t, b)
+	if b.Session() != nil {
+		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		var first wsFrame
+		if err := c.ReadJSON(&first); err != nil || first.Op != "connected" {
+			t.Fatalf("expected connected before live frames, got %q: %v", first.Op, err)
+		}
+	}
+	return c
+}
+
+func dialBridgeSocket(t *testing.T, b *Bridge) *websocket.Conn {
 	t.Helper()
 	up := websocket.Upgrader{}
 	done := make(chan struct{})
@@ -128,6 +141,63 @@ func waitIdle(t *testing.T, b *Bridge) {
 			t.Fatalf("still busy: turn %q, %d queued", b.activeOpID(), queued)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+type updatingSession struct {
+	stubSess
+	update func()
+}
+
+func (s *updatingSession) Info() provider.AgentInfo {
+	s.update()
+	return s.stubSess.Info()
+}
+
+func TestSubscribeDeliversSnapshotBeforeLiveEvents(t *testing.T) {
+	sess := &updatingSession{stubSess: stubSess{id: "active"}}
+	b := newTestBridge(sess)
+	const id = "g-prompt"
+	b.activeTurn = &promptTurn{opID: id, userText: "ask"}
+	send := func(text string) {
+		b.Broadcast(eventEnvelope(map[string]string{"type": "session_update", "text": text}, id))
+	}
+	send("A")
+	// Force a broadcast while the new observer is collecting metadata.
+	// Publishing the socket before that point would put B before connected.
+	sess.update = func() { send("B") }
+	c := dialBridgeSocket(t, b)
+	send("C")
+	b.Broadcast(eventEnvelope(map[string]string{"type": "prompt_done"}, id))
+
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot struct {
+		Op       string
+		Running  struct{ OpID string }
+		EventLog []wsFrame
+	}
+	if err := c.ReadJSON(&snapshot); err != nil || snapshot.Op != "connected" || snapshot.Running.OpID != id {
+		t.Fatalf("first frame = %+v: %v", snapshot, err)
+	}
+	events := snapshot.EventLog
+	for {
+		var f wsFrame
+		if err := c.ReadJSON(&f); err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, f)
+		if dataType(f) == "prompt_done" {
+			break
+		}
+	}
+	if len(events) != 4 {
+		t.Fatalf("expected three updates and completion, got %+v", events)
+	}
+	for i, want := range []string{"A", "B", "C"} {
+		var update struct{ Text string }
+		if f := events[i]; f.OpID != id || json.Unmarshal(f.Data, &update) != nil || update.Text != want {
+			t.Fatalf("update %d = %+v, want %q", i, f, want)
+		}
 	}
 }
 
