@@ -18,7 +18,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 )
 
 // capabilities are the core services behind the plugin feature outputs.
@@ -59,23 +58,8 @@ func host(t testing.TB, db *gorm.DB, c capabilities) *registry.Host {
 	return h
 }
 
-// Tests supply only the earlier outputs needed by features. Importing every
-// service or runtime plugin here would create cycles in their own tests.
-type services struct {
-	Storage struct {
-		DB           *gorm.DB
-		MaxFileBytes int64
-	}
-	Projects struct {
-		LockSpace func(*gorm.DB, string) error
-		Members   func(*gorm.DB, string) ([]changesapi.Repo, error)
-	}
-	Conversation struct {
-		LockSession   func(context.Context, string) error
-		Conversations conversationapi.ReferenceIndex
-	}
-}
-
+// Runtime plugins can import their test clients (notably the MCP host).
+// Supply their narrow interfaces here to avoid a circular dependency.
 type runtimePlugins struct {
 	AgentLoop struct {
 		GitHub  hostingapi.GitHubReferenceAccess
@@ -97,6 +81,13 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	var out services
 	var runtime runtimePlugins
 	out.Storage.DB = db
+	out.Storage.Ping = func(ctx context.Context) error {
+		pool, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return pool.PingContext(ctx)
+	}
 	out.Projects.LockSpace = projects.LockSpace
 	out.Projects.Members = projects.ReadyMembers
 	out.Conversation.LockSession = records.LockSession

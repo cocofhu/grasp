@@ -107,3 +107,13 @@ func TestErrorsAreNamespacedAndRemovedWithOwner(t *testing.T) {
 		t.Fatal("deleted plugin remained in the browser manifest")
 	}
 }
+
+func TestCatalogRejectsTrailingDocuments(t *testing.T) {
+	const file = "kernel/errors/errors.yaml"
+	for _, extra := range []string{"", "Second: {kind: InternalError}", "First: {kind: InternalError}", "Invalid: ["} {
+		repo := fstest.MapFS{file: {Data: []byte("First: {kind: InternalError}\n---\n" + extra + "\n")}}
+		if _, err := readCatalog(repo, file); err == nil || !strings.Contains(err.Error(), file) {
+			t.Fatalf("unexpected result for second document %q: %v", extra, err)
+		}
+	}
+}

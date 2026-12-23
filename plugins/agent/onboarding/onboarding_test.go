@@ -12,13 +12,16 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
@@ -57,7 +60,7 @@ func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
 
 func TestOnboardingRetryPreservesExistingRoleAndDoesNotRecreateOthers(t *testing.T) {
 	svc := newOnboardingHarness(t)
-	existing := agentapi.Agent{Name: "Implement", AcpBackend: "cursor", ModelBinding: modelrouting.ConfigurationReference("model-onboarding-alt")}
+	existing := agentapi.Agent{Name: "Implement", AcpBackend: onboardingBackend(), ModelBinding: modelrouting.ConfigurationReference("model-onboarding-alt")}
 	if err := svc.Skills.Save(existing); err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +78,10 @@ func TestOnboardingRetryPreservesExistingRoleAndDoesNotRecreateOthers(t *testing
 type onboardingFixture struct {
 	*onboarding.Service
 	Credentials *credential.Service
+}
+
+func onboardingBackend() clicatalog.Backend {
+	return toolpolicy.Capabilities()[0].ToolID
 }
 
 func newOnboardingHarness(t *testing.T) *onboardingFixture {
@@ -97,17 +104,29 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 	skills := agentcatalogtest.New(root)
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	creds := credential.New(db, removal.RemoveCredential)
-	keyRow, err := creds.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Onboarding key", Value: "test-key"})
+	backend := onboardingBackend()
+	value, model, alt := "test-key", "test-model", "another-model"
+	switch backend {
+	case clicatalog.BackendCodex:
+		value = credentialtest.CodexLogin(t, "test-access", "test-refresh")
+	case clicatalog.BackendOpenCode:
+		model, alt = "opencode/test-model", "opencode/other-model"
+	}
+	keyRow, err := creds.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: string(backend), Name: "Onboarding key", Value: value})
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := modelconfigtest.Configuration(modelrouting.Configuration{ID: "model-onboarding", Name: "Cursor model", Backend: "cursor", State: "active", Revision: 1, Binding: modelrouting.Binding{Kind: "platform", CredentialID: keyRow.ID, ModelID: "composer-2.5"}})
+	binding := modelrouting.Binding{Kind: "platform", CredentialID: keyRow.ID, ModelID: model}
+	if sites := toolpolicy.PlatformSites(string(backend)); len(sites) > 0 {
+		binding.ToolSettings.Site = sites[0]
+	}
+	row := modelconfigtest.Configuration(modelrouting.Configuration{ID: "model-onboarding", Name: "Onboarding model", Backend: backend, State: "active", Revision: 1, Binding: binding})
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	row.ID = "model-onboarding-alt"
-	row.Name = "Cursor alternative"
-	row.Binding.ModelID = "another-model"
+	row.Name = "Onboarding alternative"
+	row.Binding.ModelID = alt
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

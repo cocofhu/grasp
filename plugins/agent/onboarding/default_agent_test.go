@@ -1,6 +1,7 @@
 package onboarding_test
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -8,7 +9,9 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
@@ -39,7 +42,7 @@ func TestOnboardingCreatesDefaultAgentWithExplicitGrants(t *testing.T) {
 func TestOnboardingKeepsExistingDefaultAgent(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	if err := svc.Skills.Save(agentapi.Agent{
-		Name: onboarding.DefaultAgentName, AcpBackend: "cursor",
+		Name: onboarding.DefaultAgentName, AcpBackend: onboardingBackend(),
 		ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "model-onboarding-alt"},
 		Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: "My customized DefaultAgent instructions"}},
 		Env:          map[string]string{"PROJECT_LANGUAGE": "Go"},
@@ -92,7 +95,17 @@ func requireDefaultAgentGrants(t *testing.T, assistant agentapi.Agent) {
 	if !slices.Equal(gotTools, wantTools) {
 		t.Fatalf("DefaultAgent capabilities = %+v, want tools %v", assistant.Capabilities, wantTools)
 	}
-	if len(assistant.Env) != 0 || len(assistant.CredentialBindings) != 0 {
+	wantEnv := map[string]string{}
+	switch onboardingBackend() {
+	case clicatalog.BackendCodeBuddy:
+		wantEnv[envauth.EnvCodeBuddyRegion] = "public"
+	case clicatalog.BackendTrae:
+		wantEnv[envauth.EnvTraeRegion] = "intl"
+	case clicatalog.BackendKimiCode:
+		wantEnv[envauth.EnvKimiCodeRegion] = "intl"
+	default:
+	}
+	if !maps.Equal(assistant.Env, wantEnv) || len(assistant.CredentialBindings) != 0 {
 		t.Fatalf("DefaultAgent inherited credentials or environment settings: %+v", assistant)
 	}
 	wantMCP := []agentapi.MCPServer{}
@@ -115,10 +128,10 @@ func requireDefaultAgentGrants(t *testing.T, assistant agentapi.Agent) {
 
 func requireDefaultAgentModel(t *testing.T, assistant agentapi.Agent) {
 	t.Helper()
-	if assistant.AcpBackend != "cursor" || assistant.ModelBinding == nil || assistant.ModelBinding.Kind != "configuration" || assistant.ModelBinding.ConfigurationID != "model-onboarding" {
+	if assistant.AcpBackend != onboardingBackend() || assistant.ModelBinding == nil || assistant.ModelBinding.Kind != "configuration" || assistant.ModelBinding.ConfigurationID != "model-onboarding" {
 		t.Fatalf("DefaultAgent must use the selected default model: %+v", assistant)
 	}
-	if assistant.Layout.ConfigRoot != profile.DefaultConfigRootForBackend("cursor") || assistant.Layout.WorkspaceDir != profile.DefaultWorkspaceDir {
+	if assistant.Layout.ConfigRoot != profile.DefaultConfigRootForBackend(onboardingBackend()) || assistant.Layout.WorkspaceDir != profile.DefaultWorkspaceDir {
 		t.Fatalf("DefaultAgent layout is not runnable: %+v", assistant.Layout)
 	}
 }

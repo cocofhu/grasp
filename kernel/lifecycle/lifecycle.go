@@ -20,6 +20,17 @@ type Step struct {
 	Start func(context.Context) (Stop, error)
 }
 
+// releaseStep isolates a broken hook so all earlier resources are released.
+// The caller retains the error across concurrent and repeated stops.
+func releaseStep(ctx context.Context, stop Stop) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("cleanup panic: %v", v)
+		}
+	}()
+	return stop(ctx)
+}
+
 // Start returns a concurrent-safe, idempotent release function on success.
 // Rollback ignores startup cancellation so that cleanup can still do I/O.
 func Start(ctx context.Context, steps ...Step) (Stop, error) {
@@ -37,7 +48,7 @@ func Start(ctx context.Context, steps ...Step) (Stop, error) {
 		once.Do(func() {
 			for i, stop := range slices.Backward(stops) {
 				if stop != nil {
-					if err := stop(ctx); err != nil {
+					if err := releaseStep(ctx, stop); err != nil {
 						result = errors.Join(result, fmt.Errorf("stop %s: %w", steps[i].Name, err))
 					}
 				}

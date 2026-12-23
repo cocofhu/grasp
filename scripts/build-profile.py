@@ -110,7 +110,7 @@ def compile_product(source, output, profile, verify):
     (output / "packages.txt").write_text(deps)
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
-        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./plugins/conversation/records/api/chatref", "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
+        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./plugins/agent/onboarding", "./plugins/conversation/records/api/chatref", "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
             "-run", "^Test(ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
             "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts)$")
@@ -119,7 +119,7 @@ def compile_product(source, output, profile, verify):
         run(web, "npm", "ci", "--no-audit", "--no-fund")
         run(web, "npm", "run", "gen:openapi", "--", "--spec", str(output / "openapi.json"))
         if verify:
-            run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts", "src/locales/localeGuard.test.ts",
+            run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts", "src/data/settingsNav.test.ts", "src/locales/localeGuard.test.ts",
                 "plugins/agent/web/components/agent/AgentCapabilitiesPanel.test.ts",
                 "plugins/conversation/web/components/conversation/AppPreviewPanel.test.ts")
         run(web, "npm", "run", "build")

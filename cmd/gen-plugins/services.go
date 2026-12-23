@@ -6,10 +6,23 @@ import (
 	"strings"
 )
 
+// Service output types are shared by the production and test roots.
+// Both must see every field declared by a selected service, including
+// capabilities first consumed by a newly selected extension.
+func (plan *featurePlan) serviceOutputs(imports, fields *strings.Builder) {
+	for _, p := range plan.order {
+		if e := plan.services[p.Name]; e != nil {
+			fmt.Fprintf(imports, "%s %q\n", e.alias, e.path)
+			fmt.Fprintf(fields, "%s %s.Outputs\n", serviceName(p.Name), e.alias)
+		}
+	}
+}
+
 // The installation phase also runs for initialization without a server.
 // Each step owns its cleanup before the next plugin can see its outputs.
 func renderServices(plan *featurePlan) ([]byte, error) {
 	var imports, options, fields, steps strings.Builder
+	plan.serviceOutputs(&imports, &fields)
 	var checks bool
 	for _, p := range plan.order {
 		e := plan.services[p.Name]
@@ -17,11 +30,9 @@ func renderServices(plan *featurePlan) ([]byte, error) {
 			continue
 		}
 		name := serviceName(p.Name)
-		fmt.Fprintf(&imports, "%s %q\n", e.alias, e.path)
 		if p.Inputs {
 			fmt.Fprintf(&options, "%s %s.Options\n", name, e.alias)
 		}
-		fmt.Fprintf(&fields, "%s %s.Outputs\n", name, e.alias)
 		fmt.Fprintf(&steps, "lifecycle.Step{Name:%q,Start:func(ctx context.Context)(lifecycle.Stop,error){\n", p.Name)
 		fmt.Fprintf(&steps, "value,stop,err:=registry.Open(ctx,cfg.DecodePlugin,%q,%t,%s.Inputs{%s},%s.Register)\n", p.Name, p.OwnsResources, e.alias, e.arguments(), e.alias)
 		steps.WriteString("if err!=nil{return stop,err}\n")

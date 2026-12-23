@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -60,6 +61,12 @@ func readCatalog(repo fs.FS, file string) (catalog, error) {
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&c.entries); err != nil {
 		return catalog{}, err
+	}
+	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
+		if err != nil {
+			return catalog{}, fmt.Errorf("trailing document in %s: %w", file, err)
+		}
+		return catalog{}, fmt.Errorf("%s must contain exactly one YAML document", file)
 	}
 	if len(c.entries) == 0 {
 		return catalog{}, fmt.Errorf("no errors declared")

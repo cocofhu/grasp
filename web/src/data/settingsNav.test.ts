@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { browserEntries } from '@/plugins/selection.generated'
 import { settingsNavItems, settingsItemActive, isSettingsChrome } from './settingsNav'
 
 describe('Settings navigation', () => {
   it('retains management, activity and artifact links', () => {
     expect(settingsNavItems.map(item => item.to)).toEqual([
-      '/settings', '/agents', '/sandboxes', '/settings/repositories', '/settings/credentials', '/artifacts', '/notifications', '/settings/audit',
+      '/settings', '/agents', '/sandboxes', '/settings/repositories', '/settings/credentials',
+      ...(browserEntries.has('artifact') ? ['/artifacts'] : []), '/notifications', '/settings/audit',
     ])
     for (const item of settingsNavItems) {
       expect(settingsItemActive(item, item.to)).toBe(true)

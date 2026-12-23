@@ -12,9 +12,13 @@ import (
 func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	var src strings.Builder
 	fmt.Fprintf(&src, "%spackage %s\nimport (\n", generated, packageName)
-	var body strings.Builder
+	var body, serviceImports strings.Builder
 	if packageName != pluginTestPackage {
 		plan.renderRuntime(&body)
+	} else {
+		body.WriteString("type services struct {\n")
+		plan.serviceOutputs(&serviceImports, &body)
+		body.WriteString("}\n")
 	}
 	fmt.Fprintln(&body, "func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {")
 	fmt.Fprintln(&body, "return host.Assemble(func() error {")
@@ -28,6 +32,7 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 		fmt.Fprintln(&src, `"fmt"`)
 		fmt.Fprintln(&src)
 	}
+	src.WriteString(serviceImports.String())
 	fmt.Fprintln(&src, `"github.com/cocofhu/grasp/kernel/registry"
  "github.com/cocofhu/grasp/cmd/grasp/config"`)
 

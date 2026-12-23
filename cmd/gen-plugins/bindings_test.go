@@ -173,6 +173,9 @@ func TestFeatureConsumesAllEarlierPhases(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if pkg == pluginTestPackage && !strings.Contains(string(code), "Storage pluginStorage.Outputs") {
+			t.Fatalf("missing typed service output: %s", code)
+		}
 		for _, expr := range []string{"Debug: boot.Debug", "Limit: out.Storage.Capacity", "Read:  result.Backend.Read"} {
 			if !strings.Contains(string(code), expr) {
 				t.Errorf("missing %q in %s", expr, code)

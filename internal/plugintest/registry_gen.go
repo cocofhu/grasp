@@ -7,13 +7,30 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/registry"
+	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
+	pluginCodeHosting "github.com/cocofhu/grasp/plugins/code-hosting"
+	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
+	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
+	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
+	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
 	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
+	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
+
+type services struct {
+	Storage      pluginStorage.Outputs
+	CodeHosting  pluginCodeHosting.Outputs
+	Identity     pluginIdentity.Outputs
+	Redis        pluginRedis.Outputs
+	Agent        pluginAgent.Outputs
+	Projects     pluginProjects.Outputs
+	Conversation pluginConversation.Outputs
+}
 
 func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {
 	return host.Assemble(func() error {

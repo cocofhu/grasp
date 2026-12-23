@@ -343,6 +343,13 @@ jobs:
         env:
           PROFILE: ${{ matrix.profile }}
         run: python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
+      - name: Verify reordered providers and single-tool onboarding
+        if: matrix.profile == 'minimal'
+        run: |
+          profile=cmd/gen-plugins/testdata/reference-first-codex.yaml
+          go run ./cmd/gen-plugins -manifest "$profile"
+          go run ./cmd/gen-codingtools -manifest "$profile"
+          go test ./plugins/mcp/host ./plugins/agent/onboarding ./internal/plugintest
       - name: Upload smoke diagnostics
         if: failure()
         uses: actions/upload-artifact@v7

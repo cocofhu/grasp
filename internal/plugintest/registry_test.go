@@ -75,3 +75,10 @@ func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFeatureStoragePing(t *testing.T) {
+	out, _ := projectOutputs(databasetest.TemporarySQLite(t), capabilities{})
+	if err := out.Storage.Ping(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}

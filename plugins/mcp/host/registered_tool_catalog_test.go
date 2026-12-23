@@ -38,7 +38,12 @@ func TestProductionToolRegistry(t *testing.T) {
 			providers = append(providers, toolapi.ProviderName(id))
 		}
 	}
-	if got := registry.Providers(); !slices.Equal(got, providers) {
+	// The profile determines registration order. Check exact membership,
+	// including duplicate registrations, independently of that order.
+	got := slices.Clone(registry.Providers())
+	slices.Sort(got)
+	slices.Sort(providers)
+	if !slices.Equal(got, providers) {
 		t.Fatalf("registered providers = %v, want %v", got, providers)
 	}
 	listable, callable := 0, 0
