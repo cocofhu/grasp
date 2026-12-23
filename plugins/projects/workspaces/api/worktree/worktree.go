@@ -62,9 +62,10 @@ type SnapshotInput struct {
 type CheckoutInput struct {
 	// The project catalog can grow after publication. It only guides root
 	// traversal and must not become part of a snapshot receipt.
-	BaseURLs   map[string]string `json:"baseURLs,omitempty"`
-	VerifyOnly bool              `json:"verifyOnly,omitempty"`
-	Snapshot   *SnapshotInput    `json:"snapshot,omitempty"`
+	BaseURLs      map[string]string `json:"baseURLs,omitempty"`
+	RetainedBases []Tree            `json:"retainedBases,omitempty"`
+	VerifyOnly    bool              `json:"verifyOnly,omitempty"`
+	Snapshot      *SnapshotInput    `json:"snapshot,omitempty"`
 	Tree
 	From          *Tree  `json:"from"`
 	AllowClone    bool   `json:"allowClone"`

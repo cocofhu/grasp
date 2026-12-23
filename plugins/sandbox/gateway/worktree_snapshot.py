@@ -182,6 +182,9 @@ def snapshot_workspace(row):
                 path = repo_path(base)
                 if not path.is_symlink() and os.path.lexists(path / ".git"):
                     names.add(base_repo(base, path).name)
+        for tree in row.get("retainedBases", []):
+            if tree["repo"] not in names and validate_retained(tree, repair=False):
+                names.add(tree["repo"])
     plain = ordinary_files(source, names)
     states = [repo_files(origin) for _, origin in roots]
     results, prepared = [], []

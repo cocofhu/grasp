@@ -280,6 +280,7 @@ def validate_retained(row, repair):
     require(head.is_file() and not head.is_symlink() and head.stat().st_size <= 128)
     require(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head.read_text().strip()))
     linked(base, row, repair=repair, parent=parent, retained=True)
+    return base
 
 
 def validate(trees, *, repair):

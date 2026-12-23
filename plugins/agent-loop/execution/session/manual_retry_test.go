@@ -9,6 +9,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -43,5 +44,50 @@ func TestManualCopyRetry(t *testing.T) {
 	row, err := peer.Load(retry.ID)
 	if err != nil || row.SpaceID == src.SpaceID {
 		t.Fatalf("retry did not use the isolated workspace: %v", err)
+	}
+}
+
+type beforeManualCopy struct {
+	projectapi.Service
+	before func()
+}
+
+func (p beforeManualCopy) CreateSpace(ctx context.Context, user, id string, in projectapi.SpaceInput) (projectapi.Space, error) {
+	p.before()
+	return p.Service.CreateSpace(ctx, user, id, in)
+}
+
+func TestManualCopyAfterDirectAdmission(t *testing.T) {
+	s, src := readySource(t)
+	peer := New(s.db, s.sbx, s.agents, s.repositories)
+	peer.SetProjects(s.projects, s.env)
+	in := conversationopsapi.CreateInput{
+		AgentName: src.AgentName, ProjectID: src.ProjectID, SpaceID: src.SpaceID,
+		RequestID: "overlap", WorkspaceMode: workspaceapi.WorkspaceIsolate,
+	}
+	// The other server commits after our first receipt lookup and before
+	// the project transaction that reserves the isolated workspace.
+	var directID string
+	s.projects = beforeManualCopy{s.projects, func() {
+		shared := in
+		shared.WorkspaceMode = ""
+		direct, err := peer.Create(t.Context(), src.UserID, shared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		directID = direct.ID
+	}}
+	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+		t.Error("conflicting reservation reached the sandbox")
+		return nil, errors.New("unexpected checkout")
+	}))
+	_, err := s.Create(t.Context(), src.UserID, in)
+	var conflict *apperr.Error
+	if directID == "" || !errors.As(err, &conflict) || conflict.Code != apperr.RequestConflict {
+		t.Fatalf("expected direct admission and conflicting isolated request: %v", err)
+	}
+	list, err := s.projects.List(t.Context(), src.UserID)
+	if err != nil || len(list) != 1 || len(list[0].Spaces) != 1 || list[0].Spaces[0].ID != src.SpaceID {
+		t.Fatalf("expected only the original workspace: %+v, %v", list, err)
 	}
 }

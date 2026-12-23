@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -101,6 +103,32 @@ func (s *Store) SaveSelection(ctx context.Context, project *Project, t *TaskSpac
 	return err
 }
 
+// The removal reservation is the last write to a workspace's members.
+// Keep the original clone location in its private receipt even after the
+// public selection and Git credentials are released. TaskSpace still decodes
+// the public fields for retries and for snapshots of an old source.
+type retainedRepo struct {
+	api.Repo
+	Origin string `json:"origin,omitempty"`
+}
+
+type retainedSpace struct {
+	ID    string
+	Repos []retainedRepo `gorm:"serializer:json"`
+}
+
+func removalReceipt(space TaskSpace, origins map[string]string) (string, error) {
+	members := make([]retainedRepo, len(space.Repos))
+	for i, member := range space.Repos {
+		members[i].Repo = member
+		if member.Ready {
+			members[i].Origin = origins[member.RepositoryID]
+		}
+	}
+	raw, err := json.Marshal(members)
+	return string(raw), err
+}
+
 // BeginRemoval fences checkout changes and the creation of isolated copies
 // before any destructive I/O. Recheck sessions after locking every space so
 // a concurrent admission rolls back the entire reservation, including revisions.
@@ -111,10 +139,18 @@ func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []Tas
 		if err := requireChanged(change, 1); err != nil {
 			return err
 		}
+		origins := make(map[string]string, len(project.Repos))
+		for _, base := range project.Repos {
+			origins[base.RepositoryID] = base.RepoURL
+		}
 		for _, space := range spaces {
+			receipt, err := removalReceipt(space, origins)
+			if err != nil {
+				return err
+			}
 			change := available(tx).Model(&TaskSpace{}).
 				Where("project_id = ? AND id = ? AND revision = ? AND removal_id = ?", project.ID, space.ID, space.Revision, "").
-				Updates(map[string]any{"removal_id": plan, "revision": space.Revision + 1})
+				Updates(map[string]any{"removal_id": plan, "revision": space.Revision + 1, "repos": receipt})
 			if err := requireChanged(change, 1); err != nil {
 				return err
 			}

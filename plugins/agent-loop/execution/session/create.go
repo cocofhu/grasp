@@ -177,8 +177,9 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 		name = strings.TrimSpace(in.AgentName)
 	}
 	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
-		RequestID: reservationID,
-		Name:      truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
+		RequestID:    reservationID,
+		CheckHandoff: conversationops.CheckCreationAvailable(key, s.CreationSessionID),
+		Name:         truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
 	})
 	if err != nil {
 		return projectapi.Location{}, err

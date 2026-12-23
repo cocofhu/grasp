@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
 func TestIsolatedSnapshot(t *testing.T) {
@@ -152,6 +153,73 @@ func TestRootSnapshotExcludesOnlyManagedBases(t *testing.T) {
 	f.git(f.path("", "api"), "remote", "set-url", "origin", "other")
 	if sp := f.create(in); sp.Ready {
 		t.Fatal("unverified checkout was silently omitted")
+	}
+}
+
+func TestRootSnapshotAfterLastTaskUsingCloneRemoved(t *testing.T) {
+	f := newFixture(t, "web")
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	task := f.create(api.SpaceInput{Name: "service", Repos: []api.Pick{{RepositoryID: "api"}}})
+	if !task.Ready {
+		t.Fatal(task)
+	}
+	if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, task.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+	// The released repository can also be deleted from the catalog.
+	delete(f.repositories, "api")
+	coldRestoreProjectTo(t, f, t.TempDir())
+	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
+		t.Fatal(err)
+	}
+	base := f.path("", "api")
+	write(t, f.path("", "notes"), "draft")
+	in := api.SpaceInput{Name: "review", SourceSpaceID: f.root.DefaultSpaceID, Isolated: true}
+	check := func() {
+		t.Helper()
+		copy := f.create(in)
+		if !copy.Ready || len(copy.Repos) != 1 || copy.Repos[0].RepoDirName != "web" {
+			t.Fatalf("root snapshot: %+v", copy)
+		}
+		if _, err := os.Lstat(f.path(copy.ID, "api")); !os.IsNotExist(err) || read(t, f.path(copy.ID, "notes")) != "draft" {
+			t.Fatal("root files or retired repository copied incorrectly")
+		}
+	}
+	check()
+	// Reclaiming a detached worktree leaves the base clone in place.
+	f.git(base, "worktree", "remove", "--", filepath.Join(f.workspace, ".grasp-spaces", ".retained", task.ID, "api"))
+	check()
+	f.git(base, "remote", "set-url", "origin", "other")
+	if sp := f.create(in); sp.Ready {
+		t.Fatal("silently excluded a different repository at the retired path")
+	}
+}
+
+func TestRootSnapshotRequiresVerifiedLegacyReceipt(t *testing.T) {
+	f := newFixture(t)
+	f.service.SetWorkspaceSessions(new(sessionRemoval))
+	task := f.create(api.SpaceInput{Name: "legacy", Repos: []api.Pick{{RepositoryID: "api"}}})
+	if !task.Ready {
+		t.Fatal(task)
+	}
+	if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, task.ID, api.DeleteInput{}); err != nil {
+		t.Fatal(err)
+	}
+	// Reproduce the previous removal format, which only stored public members.
+	if err := f.db.Unscoped().Model(&store.TaskSpace{}).Where("id = ?", task.ID).
+		Select("Repos").Updates(&store.TaskSpace{Repos: task.Repos}).Error; err != nil {
+		t.Fatal(err)
+	}
+	delete(f.repositories, "api")
+	in := api.SpaceInput{Name: "review", SourceSpaceID: f.root.DefaultSpaceID, Isolated: true}
+	if sp := f.create(in); !sp.Ready {
+		t.Fatalf("detached receipt was ignored: %+v", sp)
+	}
+	saved := filepath.Join(f.workspace, ".grasp-spaces", ".retained", task.ID, "api")
+	meta := f.git(saved, "rev-parse", "--absolute-git-dir")
+	write(t, filepath.Join(meta, "grasp.json"), "null")
+	if sp := f.create(in); sp.Ready {
+		t.Fatal("silently excluded a directory with an invalid receipt")
 	}
 }
 

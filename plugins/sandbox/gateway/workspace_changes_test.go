@@ -121,6 +121,7 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 	}
 	checkTurnFileDiffs(t, reports[1].Files)
 	checkFileDirectorySwaps(t, sb, repo, capture, write)
+	checkRenamedDirectories(t, sb, repo, capture, write)
 }
 
 func checkFileDirectorySwaps(t *testing.T, sb *Sandbox, repo string, capture func() worktree.Snapshot, write func(string, string)) {
@@ -150,6 +151,58 @@ func checkFileDirectorySwaps(t *testing.T, sb *Sandbox, repo string, capture fun
 		for _, f := range swap.Files {
 			if f.Patch == nil || bytes.Count(*f.Patch, []byte("diff --git ")) != 1 || (f.Path == "node" && bytes.Contains(*f.Patch, []byte("child.txt"))) {
 				t.Fatalf("incorrect single-file patch: %+v", f)
+			}
+		}
+	}
+}
+
+func checkRenamedDirectories(t *testing.T, sb *Sandbox, repo string, capture func() worktree.Snapshot, write func(string, string)) {
+	t.Helper()
+	const old = "entry [v1]"
+	const moved = "entry *"
+	write(old, "original file\n")
+	file := capture()
+	if err := os.Rename(filepath.Join(repo, old), filepath.Join(repo, moved)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(repo, old), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(old+"/child.txt", "different child\n")
+	dir := capture()
+	// Both paths now swap file and directory. Filtering only by rename
+	// status would still include the child's own rename in the parent.
+	if err := os.Rename(filepath.Join(repo, moved), filepath.Join(repo, "temp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(repo, old), filepath.Join(repo, moved)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(repo, "temp"), filepath.Join(repo, old)); err != nil {
+		t.Fatal(err)
+	}
+	swapped := capture()
+	reports, err := sb.CompareWorkspaceTrees(t.Context(), []worktree.Query{
+		{Directory: "review", From: file.Ref, To: dir.Ref},
+		{Directory: "review", From: dir.Ref, To: file.Ref},
+		{Directory: "review", From: dir.Ref, To: swapped.Ref},
+		{Directory: "review", From: swapped.Ref, To: dir.Ref},
+	})
+	if err != nil || len(reports) != 4 {
+		t.Fatalf("compare renamed paths: %v %v", reports, err)
+	}
+	for _, report := range reports {
+		if len(report.Files) != 2 {
+			t.Fatalf("missing changes: %+v", report)
+		}
+		for _, f := range report.Files {
+			if f.Patch == nil || bytes.Count(*f.Patch, []byte("diff --git ")) != 1 {
+				t.Fatalf("incorrect single-file patch: %+v", f)
+			}
+			if f.Path == old || f.Path == moved {
+				if f.Status != "R" || bytes.Contains(*f.Patch, []byte("child.txt")) {
+					t.Fatalf("mixed rename patch: %s", *f.Patch)
+				}
 			}
 		}
 	}

@@ -11,6 +11,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -54,12 +55,26 @@ func (s *Store) Spaces(ctx context.Context, projects []string) ([]TaskSpace, err
 	return rows, err
 }
 
-// RetainedSpaces supplies checkout receipts even after project membership
+// RetainedTrees supplies checkout receipts even after project membership
 // has been released. A retained directory may already have been reclaimed.
-func (s *Store) RetainedSpaces(ctx context.Context, projectID string) ([]TaskSpace, error) {
-	var rows []TaskSpace
-	err := s.dbFor(ctx).Unscoped().Select("id", "repos").Where("project_id = ? AND deleted_at IS NOT NULL", projectID).Find(&rows).Error
-	return rows, err
+func (s *Store) RetainedTrees(ctx context.Context, projectID string) ([]worktree.Tree, error) {
+	var rows []retainedSpace
+	err := s.dbFor(ctx).Model(&TaskSpace{}).Unscoped().Select("id", "repos").
+		Where("project_id = ? AND deleted_at IS NOT NULL", projectID).
+		Order("deleted_at DESC, id").Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	var trees []worktree.Tree
+	for _, row := range rows {
+		for _, member := range row.Repos {
+			if member.Ready {
+				trees = append(trees, worktree.Tree{Retained: true, SpaceID: row.ID, RepoDir: member.RepoDirName,
+					URL: member.Origin, Branch: member.Branch, BaseSHA: member.BaseSHA})
+			}
+		}
+	}
+	return trees, nil
 }
 
 func (s *Store) ByRequest(ctx context.Context, projectID, requestID string) (TaskSpace, bool, error) {

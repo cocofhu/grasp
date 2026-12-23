@@ -200,6 +200,26 @@ def encode(value):
     return base64.b64encode(value).decode()
 
 
+def file_patch(repo, first, last, status, path, previous, limit):
+    # A literal file path also matches descendants when the other tree
+    # contains a directory there. Do not re-pair added or deleted children.
+    if not previous:
+        flags = DIFF_FLAGS
+        if status in ("A", "D"):
+            flags = (*flags, "--no-renames", "--diff-filter=" + status)
+        return git(repo, "diff", *flags, first, last, "--", path, limit=limit)
+
+    # A rename can swap a file and a directory containing other renames.
+    # Exclude both subtrees unless the file itself moves into or out of one.
+    paths = (previous, path)
+    specs = [b":(top,literal)" + name for name in paths]
+    for name in paths:
+        if not any(other.startswith(name + b"/") for other in paths):
+            specs.append(b":(top,exclude,literal)" + name + b"/")
+    return git(repo, "diff", *DIFF_FLAGS, "--diff-filter=" + status, first, last, "--", *specs,
+               limit=limit, literal=False, env=dict(os.environ, GIT_LITERAL_PATHSPECS="0"))
+
+
 def compare(repo, first, last):
     if not OID.fullmatch(first) or not OID.fullmatch(last):
         raise ValueError("invalid snapshot")
@@ -228,14 +248,7 @@ def compare(repo, first, last):
             limit = min(MAX_FILE_BYTES, remaining)
             before = read_blob(metadata, blobs, old_object, limit)
             after = read_blob(metadata, blobs, new_object, limit)
-            paths = [os.fsdecode(p) for p in (previous, path) if p]
-            # A literal file path also matches descendants when the other
-            # tree contains a directory there. Keep only this side of a
-            # file/directory replacement and avoid re-pairing its children.
-            flags = DIFF_FLAGS
-            if status in ("A", "D"):
-                flags = (*flags, "--no-renames", "--diff-filter=" + status)
-            patch = git(repo, "diff", *flags, first, last, "--", *paths, limit=limit)
+            patch = file_patch(repo, first, last, status, path, previous, limit)
             for key, value in (("patch", patch), ("before", before), ("after", after)):
                 if value is not None and len(value) <= remaining:
                     row[key] = encode(value)
