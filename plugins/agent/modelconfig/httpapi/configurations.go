@@ -68,6 +68,8 @@ func (h *handlers) deleteConfiguration(c *gin.Context) {
 
 func (h *handlers) writeModelConfigurationErr(c *gin.Context, err error) {
 	switch {
+	case apperr.IsCode(err, apperr.RequestConflict):
+		h.WriteError(c, err)
 	case errors.Is(err, modelconfigapi.ErrModelConfigurationNotFound):
 		h.WriteErrorStatus(c, http.StatusNotFound, err)
 	case errors.Is(err, modelconfigapi.ErrModelConfigurationInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):

@@ -551,6 +551,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Another update committed first. Reload the current settings before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description The model configuration store could not complete the operation. */
             500: {
                 headers: {
@@ -862,6 +871,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Another update committed first. Reload the current settings before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description The model configuration store could not complete the operation. */
             500: {
                 headers: {
@@ -989,6 +1007,15 @@ export interface operations {
             };
             /** @description The requested connection or its saved credential was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update committed first. Reload the current settings before retrying. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

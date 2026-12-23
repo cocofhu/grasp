@@ -52,6 +52,44 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	return hn
 }
 
+func TestConcurrentModelUpdatesReturnConflict(t *testing.T) {
+	hn := newModelconfigHTTPHarness(t)
+	connections, configurations, _, connection, configuration := lifecycletest.ModelConfigurationFixture(t, hn.db)
+	// Commit a second request between the handler's read and conditional write.
+	var updating atomic.Bool
+	if err := hn.db.Callback().Update().Before("gorm:begin_transaction").Register("test:concurrent-model-update", func(tx *gorm.DB) {
+		if updating.Swap(true) {
+			return
+		}
+		defer updating.Store(false)
+		var err error
+		switch tx.Statement.Dest.(type) {
+		case *modelconfigtest.Connection:
+			_, err = connections.Update(connection.ID, connection)
+		case *modelconfigtest.Configuration:
+			_, err = configurations.Update(configuration.ID, configuration)
+		}
+		if err != nil {
+			_ = tx.AddError(err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPut, modelConnectionPath + "/" + connection.ID, connection},
+		{http.MethodPatch, modelConnectionPath + "/" + connection.ID, connection},
+		{http.MethodPut, modelConfigurationPath + "/" + configuration.ID, configuration},
+	} {
+		resp := hn.do(tc.method, tc.path, tc.body)
+		if resp.Code != http.StatusConflict {
+			t.Fatalf("%s %s: %d %s", tc.method, tc.path, resp.Code, resp.Body)
+		}
+	}
+}
+
 func TestM4ModelconfigInstallationHTTPContract(t *testing.T) {
 	hn := newModelconfigHTTPHarness(t)
 	wire := newM4HTTPContract(t, hn)

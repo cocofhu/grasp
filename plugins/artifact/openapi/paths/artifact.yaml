@@ -254,6 +254,11 @@
               items: { $ref: '#/components/schemas/ArtifactMetadata' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '503':
+        description: Artifact storage is temporarily unavailable
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
 /conversations/{id}/artifacts/pack:
   parameters:
     - $ref: '#/components/parameters/ArtifactID'
@@ -349,3 +354,10 @@
               id: Identity.EmbedSessionInvalid
               kind: Unauthorized
               message: The embedded session has expired or is invalid. Reopen the preview
+      '503':
+        description: Artifact storage is temporarily unavailable
+        headers:
+          Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }

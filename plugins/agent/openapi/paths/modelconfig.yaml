@@ -178,6 +178,12 @@
           application/json:
             schema:
               $ref: '#/components/schemas/Error'
+      '409':
+        description: Another update committed first. Reload the current settings before retrying.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
       '500':
         description: The model configuration store could not complete the operation.
         content:
@@ -224,6 +230,12 @@
               $ref: '#/components/schemas/Error'
       '404':
         description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '409':
+        description: Another update committed first. Reload the current settings before retrying.
         content:
           application/json:
             schema:
@@ -508,6 +520,12 @@
               $ref: '#/components/schemas/Error'
       '404':
         description: The requested model configuration was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '409':
+        description: Another update committed first. Reload the current settings before retrying.
         content:
           application/json:
             schema:

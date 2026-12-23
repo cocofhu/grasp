@@ -87,6 +87,8 @@ func (h *handlers) toolCapabilities(c *gin.Context) {
 
 func (h *handlers) writeModelConnectionErr(c *gin.Context, err error) {
 	switch {
+	case apperr.IsCode(err, apperr.RequestConflict):
+		h.WriteError(c, err)
 	case errors.Is(err, modelconfigapi.ErrModelConnectionNotFound), errors.Is(err, credentialapi.ErrCredentialNotFound):
 		h.WriteErrorStatus(c, http.StatusNotFound, err)
 	case errors.Is(err, modelconfigapi.ErrModelConnectionInvalid), errors.Is(err, modelconfigapi.ErrModelBindingInvalid):

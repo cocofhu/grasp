@@ -698,6 +698,15 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Artifact storage is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     packSessionArtifacts: {
@@ -838,6 +847,16 @@ export interface operations {
                      *       "message": "The embedded session has expired or is invalid. Reopen the preview"
                      *     }
                      */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Artifact storage is temporarily unavailable */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ArtifactNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["Error"];
                 };
             };
