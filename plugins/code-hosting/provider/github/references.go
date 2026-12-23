@@ -339,14 +339,17 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest, t
 		return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone), Hint: referenceHintNoRepo}, nil
 	}
 	page := max(req.Page, 1)
-	if (page-1)*githubPageSize >= githubMaxDepth {
+	if page > githubMaxDepth/githubPageSize {
 		return githubSearchResult{}, githubPageLimit()
 	}
-	return c.searchRepositoryPage(ctx, req, query, page, want, tokenOf)
+	return c.searchRepositoryGroups(ctx, req, query, page, want, tokenOf)
 }
 
-func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSearchRequest, query string, page int, want map[gitref.ReferenceKind]bool, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
-	token := tokenOf(req.Repos[0])
+func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSearchRequest, query string, page int, want map[gitref.ReferenceKind]bool, token string, grouped bool) (githubSearchResult, error) {
+	upstreamPage, size := page, githubPageSize
+	if grouped {
+		upstreamPage, size = 1, page*githubPageSize
+	}
 	var kind gitref.ReferenceKind
 	if len(want) == 1 {
 		kind = gitref.ReferenceKindGitHubIssue
@@ -363,7 +366,7 @@ func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSe
 		// The issues endpoint mixes both kinds, so one kind can be missing
 		// from every page we may load; a single kind lists through search.
 		if kind == gitref.ReferenceKindUnset || c.searchExhausted(token) {
-			res, err := c.recent(ctx, req.Repos, req.State, page, want, tokenOf)
+			res, err := c.recent(ctx, req.Repos, req.State, upstreamPage, size, want, token)
 			if err != nil {
 				return githubSearchResult{}, err
 			}
@@ -392,8 +395,11 @@ func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSe
 		IncompleteResults bool          `json:"incomplete_results"`
 		Items             []githubIssue `json:"items"`
 	}
+	if grouped {
+		sortParam = "&sort=updated&order=desc"
+	}
 	q := strings.Join(githubSearchParts(req.Repos, req.State, kind, qualifiers, terms), " ")
-	path := fmt.Sprintf("/search/issues?q=%s%s&per_page=%d&page=%d", url.QueryEscape(q), sortParam, githubPageSize, page)
+	path := fmt.Sprintf("/search/issues?q=%s%s&per_page=%d&page=%d", url.QueryEscape(q), sortParam, size, upstreamPage)
 	if err := c.get(ctx, path, token, &body); err != nil {
 		return githubSearchResult{}, err
 	}
@@ -488,7 +494,7 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 
 // recent lists recently updated items without search quota; the issues
 // endpoint returns issues and pull requests together.
-func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page int, want map[gitref.ReferenceKind]bool, tokenOf func(githubRepo) string) (githubSearchResult, error) {
+func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page, size int, want map[gitref.ReferenceKind]bool, token string) (githubSearchResult, error) {
 	if state != githubAnyIssueStateAll {
 		state = "open"
 	}
@@ -496,11 +502,11 @@ func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state 
 	for _, r := range repos[:min(len(repos), 3)] {
 		var body []githubIssue
 		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc&per_page=%d&page=%d",
-			url.PathEscape(r.Owner), url.PathEscape(r.Repo), state, githubPageSize, page)
-		if err := c.get(ctx, path, tokenOf(r), &body); err != nil {
+			url.PathEscape(r.Owner), url.PathEscape(r.Repo), state, size, page)
+		if err := c.get(ctx, path, token, &body); err != nil {
 			return githubSearchResult{}, err
 		}
-		if len(body) >= githubPageSize && page*githubPageSize < githubMaxDepth {
+		if len(body) >= size && page*size < githubMaxDepth {
 			res.NextPage = page + 1
 		}
 		for _, it := range body {
