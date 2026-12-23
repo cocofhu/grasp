@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 test('an inline artifact opens its pinned image in a dialog without leaving the conversation', async ({ page }) => {
   await page.route('**/api/artifacts/art-image/raw?revision=3', route => route.fulfill({
-    path: fileURLToPath(new URL('../../media/yume-mark.png', import.meta.url)), contentType: 'image/png',
+    path: fileURLToPath(new URL('../../docs/media/yume-mark.png', import.meta.url)), contentType: 'image/png',
   }))
   await page.goto('/reference-drag.html')
   const link = page.getByRole('link', { name: '原始三视图.png' })
@@ -26,7 +26,7 @@ test.describe('Artifact preview on a narrow touchscreen', () => {
   test('a long filename leaves the close button visible and tappable', async ({ page }) => {
     const name = 'screenshot_2026-12-12_224815_release_preview_final_v1.png'
     await page.route('**/api/artifacts/art-long/raw?revision=1', route => route.fulfill({
-      path: fileURLToPath(new URL('../../media/yume-mark.png', import.meta.url)), contentType: 'image/png',
+      path: fileURLToPath(new URL('../../docs/media/yume-mark.png', import.meta.url)), contentType: 'image/png',
     }))
     await page.goto('/reference-drag.html')
     await page.getByRole('link', { name }).tap()

@@ -46,12 +46,12 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 | `profiles/` | Build selections for full, development, headless, and minimal products |
 | `plugins/<name>/` | Plugin entry point, manifest, architecture, README, server implementation, and optional Web contributions |
 | `internal/` | Build manifests, guards and test helpers. The server dependency graph must exclude the root `internal/` tree |
-| `server/` | Deployment resources, OpenAPI, and restart E2E |
+| `deploy/grasp/` | Service images and sample config. Restart tests live in `internal/e2e/` |
 | `web/` | Vue 3 application and dependencies for `plugins/*/web/` |
 | `sandbox-gateway/gateway/` | Gateway control plane |
 | `sandbox-gateway/sandbox/` | Sandbox image (environment + `grasp-bootstrap.sh` only) and the runtime bundle source (`scripts/`, `cmd/`, `internal/`, `web/`) |
 | `sandbox-gateway/scripts/` | Sandbox smoke / E2E scripts, cover helpers |
-| `scripts/build-sandbox-runtime.sh` | Builds the sandbox runtime bundle (also run by `server/Dockerfile`) |
+| `scripts/build-sandbox-runtime.sh` | Builds the sandbox runtime bundle (also run by `deploy/grasp/Dockerfile`) |
 | `docs/` | Project site (static HTML) + help (Markdown → HTML); CI publishes to `cocofhu/approving-pages` |
 
 Always-on branch-protection job: `.github/workflows/ci.yml` (`gate`). It runs
@@ -87,7 +87,7 @@ go test ./cmd/gen-plugins ./internal/buildmanifest
 (go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1)
 ```
 
-`shellcheck-error.sh` covers repo-root `*.sh`, `server/scripts`, `scripts`,
+`shellcheck-error.sh` covers repo-root `*.sh`, `scripts`,
 `sandbox-gateway`, and `.github/scripts`. Warnings do not fail. This job is
 not module proof.
 
@@ -103,9 +103,9 @@ Working directory: repository root (golangci-lint v2.12, config `$ROOT/.golangci
 ROOT="$PWD"   # from repo root
 golangci-lint run --config "$ROOT/.golangci.yml" ./...
 go vet ./...
-go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
+go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check
 go test ./...
-./server/scripts/cover-check-server.sh 90
+./scripts/cover-check-server.sh 90
 go test ./plugins/sandbox/runtime/ -count=1 -run 'TestRunAgent|TestReact'
 ```
 
@@ -226,7 +226,7 @@ On push to `main`, `ci-docs` also runs `.github/scripts/publish-pages.sh` when
 Secret `PAGES_DEPLOY_KEY` is set (SSH deploy key with write access on
 `cocofhu/approving-pages`).
 
-### `sandbox-gateway/sandbox/**`, `sandbox-gateway/scripts/**`, `scripts/build-sandbox-runtime.sh` or `server/Dockerfile` → `ci-sandbox`
+### `sandbox-gateway/sandbox/**`, `sandbox-gateway/scripts/**`, `scripts/build-sandbox-runtime.sh` or `deploy/grasp/Dockerfile` → `ci-sandbox`
 
 From `sandbox-gateway/`:
 
@@ -300,7 +300,7 @@ or cold-recreating a sandbox. Running sandboxes keep their installed Runtime. De
 
 | Gate | Threshold / rule | Source |
 |------|------------------|--------|
-| Server Go coverage | ≥ **90** via `./server/scripts/cover-check-server.sh 90` | **Core unit-testable package subset**, not full `go test ./...` coverpkg |
+| Server Go coverage | ≥ **90** via `./scripts/cover-check-server.sh 90` | **Core unit-testable package subset**, not full `go test ./...` coverpkg |
 | Gateway Go coverage | ≥ **90** via `./scripts/cover-check.sh gateway 90` | `ci-gateway` |
 | Sandbox Go coverage | ≥ **90** via `./scripts/cover-check-sandbox.sh 90` | `ci-sandbox` |
 | Web Lines coverage | ≥ **85** | `web/vite.config.ts` → `thresholds.lines` |
@@ -312,7 +312,7 @@ or cold-recreating a sandbox. Running sandboxes keep their installed Runtime. De
 | docs npm audit | `npm run audit:check` in `docs/`, high/critical, official registry | `security.yml` |
 | ESLint | `npm run lint` — **errors** fail; warnings allowed | `ci-web` |
 | vue-tsc | `npx vue-tsc --noEmit` | `ci-web` |
-| gen-configdoc | `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check` | `ci-server` |
+| gen-configdoc | `go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check` | `ci-server` |
 
 Do not invent new thresholds. Badge color bands on orphan `coverage-badges` are
 not a substitute for these gates.

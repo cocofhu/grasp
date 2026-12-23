@@ -17,7 +17,7 @@ plugins/*/api/errcodes/codes_gen.go linguist-generated=true
 plugins/*/errors_gen.go linguist-generated=true
 
 # Registrations written by cmd/gen-codingtools and cmd/gen-plugins
-server/**/codingtools_gen.go linguist-generated=true
+plugins/**/codingtools_gen.go linguist-generated=true
 sandbox-gateway/**/codingtools_gen.go linguist-generated=true
 cmd/grasp/plugins_gen.go linguist-generated=true
 cmd/grasp/services_gen.go linguist-generated=true

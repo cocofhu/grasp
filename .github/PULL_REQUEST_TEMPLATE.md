@@ -9,7 +9,7 @@
 ## Test plan
 
 - [ ] Relevant unit/integration tests pass
-- [ ] Configuration doc is current (`go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check`)
+- [ ] Configuration doc is current (`go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check`)
 - [ ] README / GATEWAY / server docs updated when public behavior changes
 - [ ] No credentials or organization-private URLs were added
 - [ ] Module: this change belongs to `<module>` in the owning `architecture.json` (or N/A)

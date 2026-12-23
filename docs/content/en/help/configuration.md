@@ -64,7 +64,7 @@ Production deployments require explicit admin accounts, a persisted `GRASP_SECRE
 | `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | empty | Client ID of a GitHub OAuth App with Device Flow enabled; unlocks Sign in with GitHub, see [Repositories and Git access](/en/help/repositories/#github-login) |
 | `codex_login.refresh_lead` / `codex_login.check_interval` | `96h` / `10m` | Renewal lead time and poll interval for Codex ChatGPT logins; only the platform holds refresh tokens while sandboxes receive stripped copies |
 | `codex_login.auth_base_url` | `https://auth.openai.com` | Authentication endpoint for Codex token renewal and device-code sign-in; honors `HTTPS_PROXY` |
-| `browser.max_tabs` and related | `16` | Concurrency cap and idle cleanup for sandbox desktop preview tabs; see the [full Grasp example config](https://github.com/cocofhu/grasp/blob/main/server/config.example.yaml) |
+| `browser.max_tabs` and related | `16` | Concurrency cap and idle cleanup for sandbox desktop preview tabs; see the [full Grasp example config](https://github.com/cocofhu/grasp/blob/main/deploy/grasp/config.example.yaml) |
 
 See the [Configuration index](/en/help/configuration-reference/) for the complete list of server options.
 

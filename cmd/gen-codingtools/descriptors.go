@@ -127,7 +127,7 @@ func readTools(root string) ([]tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	directory := filepath.Join(root, "codingtools")
+	directory := filepath.Join(root, "plugins/agent/codingtools")
 	files, err := os.ReadDir(directory)
 	if err != nil {
 		return nil, err

@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	out := flag.String("out", "server/CONFIGURATION.md", "output markdown path")
+	out := flag.String("out", "docs/reference/CONFIGURATION.md", "output markdown path")
 	check := flag.Bool("check", false, "fail when generated file differs")
 	flag.Parse()
 

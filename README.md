@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg">
-  <img src="media/logo-light.svg" alt="Grasp" width="420" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
+  <img src="docs/media/logo-light.svg" alt="Grasp" width="420" />
 </picture>
 
 <h3>From a task description to a pull request ready for review.</h3>
@@ -110,7 +110,7 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 - Store API keys and Git credentials only in the installation credentials settings; never commit them.
 - Pin images by digest; see [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke).
 - Behind a reverse proxy, preserve the original `Host` header including a non-default port (nginx: `proxy_set_header Host $http_host`). Share links and the origin check for signed-in requests depend on it. See [SECURITY.md](SECURITY.md).
-- Workspace pages refuse iframe embedding. To embed them in a portal, list its origin in `GRASP_FRAME_ANCESTORS`; see [server/CONFIGURATION.md](server/CONFIGURATION.md).
+- Workspace pages refuse iframe embedding. To embed them in a portal, list its origin in `GRASP_FRAME_ANCESTORS`; see [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md).
 - Back up SQLite (`./.localdata/db`), attachments (`./.localdata/app-data`), gateway state (`./.localdata/gateway`) and the original `GRASP_SECRETS_KEY` and deployment configuration together. For `start.sh` deployments the key is in `.env`. Sandbox workspaces are not in these directories and need separate backups.
 
 </details>
@@ -126,9 +126,9 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 | I want to… | Start here |
 | --- | --- |
 | Understand the concepts and get running | [Concepts](docs/content/en/guide/concepts.md) · [Quick start](docs/content/en/guide/quick-start.md) |
-| Configure Grasp and sandboxes | [Configuration and defaults (中文)](CONFIGURATION.md) · [Environment reference](server/CONFIGURATION.md) |
+| Configure Grasp and sandboxes | [Configuration and defaults (中文)](CONFIGURATION.md) · [Environment reference](docs/reference/CONFIGURATION.md) |
 | Understand the sandbox lifecycle and gateway | [Sandbox lifecycle](docs/content/en/help/sandbox-lifecycle.md) · [Gateway contract](GATEWAY.md) |
-| Work on the server | [Server README](server/README.md) |
+| Work on the server | [Server README](deploy/grasp/README.md) |
 | Get help or follow releases | [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) |
 
 ## Contributing

@@ -153,7 +153,7 @@ if have node; then
 else
   skip "gate: brand text" "install Node 24"
 fi
-if touched '.github/*' '*.sh' 'scripts/*' 'server/scripts/*' 'sandbox-gateway/*'; then
+if touched '.github/*' '*.sh' 'scripts/*' 'sandbox-gateway/*'; then
   run "gate: actionlint" . ./.github/scripts/actionlint.sh
   run "gate: shellcheck (error)" . ./.github/scripts/shellcheck-error.sh
 fi
@@ -164,7 +164,7 @@ if touched '.github/*'; then
 fi
 
 # Server (ci-server, ci.yml go-hygiene and gate).
-if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' 'codingtools/*' '.golangci*.yml'; then
+if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' 'plugins/agent/codingtools/*' '.golangci*.yml'; then
   go_module . server
   if have go; then
     if have golangci-lint && [[ -n "$base" ]]; then
@@ -172,15 +172,15 @@ if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*
     elif ! have golangci-lint; then
       skip "server: complexity of changed code" "needs golangci-lint"
     fi
-    run "server: gen-configdoc -check" . go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
+    run "server: gen-configdoc -check" . go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check
     run "server: gen-codingtools -check" . go run ./cmd/gen-codingtools -check
     run "server: gen-errcodes -check" . go run ./cmd/gen-errcodes -check
     run "server: gen-plugins -check" . go run ./cmd/gen-plugins -check
     run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./kernel/errors ./cmd/gen-errcodes
     # The restart suite lives behind the e2ereal tag. Exercise its local
     # contracts separately without launching the full Docker stack.
-    if touched 'server/e2e/*'; then
-      run "server: restart contracts" . go test -tags=e2ereal -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' ./server/e2e
+    if touched 'internal/e2e/*'; then
+      run "server: restart contracts" . go test -tags=e2ereal -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' ./internal/e2e
     fi
     if [[ "$full" -eq 1 ]]; then
       run "server: go test ./... (SQLite)" . go test ./...
@@ -190,8 +190,8 @@ if touched 'server/*' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*
         go_pkgs+=("$pkg")
       done < <(
         for path in ${changed[@]+"${changed[@]}"}; do
-          [[ "$path" =~ ^(server|internal|cmd|kernel|plugins)/.*\.go$ ]] || continue
-          [[ "$path" != server/e2e/* ]] || continue
+          [[ "$path" =~ ^(internal|cmd|kernel|plugins)/.*\.go$ ]] || continue
+          [[ "$path" != internal/e2e/* ]] || continue
           # A removed package can still have a directory on disk. Keep a
           # package in scope when only some of its Go files were deleted.
           dir=$(dirname "$path")

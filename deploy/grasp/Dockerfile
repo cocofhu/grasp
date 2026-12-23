@@ -25,7 +25,6 @@ ARG GRASP_PLUGINS=profiles/full.yaml
 COPY profiles/ ./profiles/
 COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
-COPY codingtools/ /src/codingtools/
 COPY architecture.json ./
 COPY web/src/locales/en/pages.json /src/web/src/locales/en/pages.json
 COPY web/src/locales/zh-CN/pages.json /src/web/src/locales/zh-CN/pages.json

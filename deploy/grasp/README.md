@@ -4,9 +4,9 @@
 
 ## 沙箱与会话
 
-- [项目和工作区](../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
-- [内置工具](../docs/content/help/grasp-tool.md)说明工具授权。创建工作区和交接任务分别授权。授权后助手可以直接调用，无需用户再次确认。
-- [模块边界](../docs/content/guide/modules.md)及各插件的 `architecture.json` 定义运行时服务和持久化职责。
+- [项目和工作区](../../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
+- [内置工具](../../docs/content/help/grasp-tool.md)说明工具授权。创建工作区和交接任务分别授权。授权后助手可以直接调用，无需用户再次确认。
+- [模块边界](../../docs/content/guide/modules.md)及各插件的 `architecture.json` 定义运行时服务和持久化职责。
 
 ## ACP 后端怎么用
 
@@ -157,8 +157,8 @@ dsh ACP 文本按已提交的消息块推送，`usage_update` 仅表示上下文
 ## 环境变量
 
 Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单见
-[Grasp 与沙箱配置](../CONFIGURATION.md)。下面列常用项；完整环境变量矩阵由代码生成，见
-[CONFIGURATION.md](CONFIGURATION.md)。表中默认值指直接启动 Grasp，Compose 可能显式覆盖。
+[Grasp 与沙箱配置](../../CONFIGURATION.md)。下面列常用项；完整环境变量矩阵由代码生成，见
+[CONFIGURATION.md](../../docs/reference/CONFIGURATION.md)。表中默认值指直接启动 Grasp，Compose 可能显式覆盖。
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
@@ -180,9 +180,9 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 
 ## 配置与存储
 
-产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](FILE_STORAGE.md)。
+产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](../../plugins/storage/FILE_STORAGE.md)。
 
-默认使用 SQLite，也可配置 [PostgreSQL](../CONFIGURATION.md#使用-postgresql) 或 MySQL。
+默认使用 SQLite，也可配置 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql) 或 MySQL。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
 
 - 进程读 `CONFIG_PATH`(默认 `config.yaml`,也可作为首个命令行参数传入)指向的 YAML,
@@ -214,7 +214,7 @@ sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 
 > **ACP 与 Git 鉴权只来自平台凭据**:各后端 API Key 与 Git Token / SSH 从平台凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。
 
-完整选项表见 [`CONFIGURATION.md`](CONFIGURATION.md)。公开发布栈见仓库根
+完整选项表见 [`CONFIGURATION.md`](../../docs/reference/CONFIGURATION.md)。公开发布栈见仓库根
 `compose.release.yaml` 与 `./release-smoke.sh`；镜像发布见 `.github/workflows/publish-image.yml`。
 
 ### VNC 预览（沙箱内置）
@@ -247,7 +247,7 @@ CDP `:9222` / noVNC `:6080` **不是**对外 data-plane（无应用层鉴权，�
 
 ```bash
 GRASP_PORT=8090 \
-go run ./cmd/grasp server/config.yaml
+go run ./cmd/grasp deploy/grasp/config.yaml
 ```
 
 先在平台凭据 UI 保存 `acpBackend` 对应的鉴权，可附带 Git 凭据。
@@ -274,4 +274,4 @@ go test ./...
 go test -race ./plugins/conversation/queue ./plugins/projects/workspaces ./plugins/agent-loop/execution/... ./plugins/mcp/host
 ```
 
-Docker 验收步骤和环境要求见 [共享沙箱集成测试](plugins/sandbox/manager/resident/project_integration_test.go)。
+Docker 验收步骤和环境要求见 [共享沙箱集成测试](../../plugins/sandbox/manager/resident/project_integration_test.go)。

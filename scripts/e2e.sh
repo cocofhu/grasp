@@ -9,14 +9,14 @@
 # to your local Docker daemon instead of a dind sidecar.
 #
 # Usage:
-#   GRASP_CURSOR_API_KEY=crsr_xxx server/scripts/e2e.sh
+#   GRASP_CURSOR_API_KEY=crsr_xxx scripts/e2e.sh
 #   GRASP_CURSOR_API_KEY=crsr_xxx SANDBOX_IMAGE=universal-sandbox:local \
-#     server/scripts/e2e.sh -run TestCursorLiveRunAgent
+#     scripts/e2e.sh -run TestCursorLiveRunAgent
 #
 # Any extra args are passed straight through to `go test`.
 set -euo pipefail
 
-# Resolve the server module dir (this script lives in server/scripts/).
+# Resolve the repository root containing the Go module.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVER_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 

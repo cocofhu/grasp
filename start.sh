@@ -242,9 +242,13 @@ build_dev_runtime() {
 
 up_dev() {
   local detach="${1:-}"
-  if [[ ! -f server/config.yaml ]]; then
-    cp server/config.example.yaml server/config.yaml
-    echo "created server/config.yaml from config.example.yaml"
+  if [[ ! -f deploy/grasp/config.yaml ]]; then
+    local source=deploy/grasp/config.example.yaml
+    if [[ -f server/config.yaml ]]; then
+      source=server/config.yaml
+    fi
+    cp "$source" deploy/grasp/config.yaml
+    echo "created deploy/grasp/config.yaml from $source"
   fi
   mkdir -p .devdata/db .devdata/sandbox-home
   bash scripts/runner-tls.sh .devdata/link-tls

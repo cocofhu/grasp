@@ -3,7 +3,7 @@
 
 Read a `go test -coverprofile` file of the server module, attribute every
 package to its explicit owner or nearest module root, and compare each module's statement coverage with
-server/coverage-floors.json. A module below its floor fails. A registered
+internal/archguard/coverage-floors.json. A module below its floor fails. A registered
 module that has Go statements but no floor also fails, so new modules start
 with an explicit floor. `--update` rewrites the floors to the current values
 rounded down to whole percent, minus one point of headroom for
@@ -61,7 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--root", default=".")
-    parser.add_argument("--floors", default="server/coverage-floors.json")
+    parser.add_argument("--floors", default="internal/archguard/coverage-floors.json")
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()
 

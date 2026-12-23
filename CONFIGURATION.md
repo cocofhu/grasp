@@ -8,7 +8,7 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 
 | 文件 | 配置什么 | 示例 |
 | --- | --- | --- |
-| `grasp.yaml` | 平台地址、数据库、鉴权、网关连接、会话保留策略 | [Grasp 完整示例](server/config.example.yaml)；[E2B Compose 配套示例](sandbox-gateway/deploy/e2b/grasp.example.yaml) |
+| `grasp.yaml` | 平台地址、数据库、鉴权、网关连接、会话保留策略 | [Grasp 完整示例](deploy/grasp/config.example.yaml)；[E2B Compose 配套示例](sandbox-gateway/deploy/e2b/grasp.example.yaml) |
 | `gateway.docker.yaml` | Docker 镜像、网络、资源 | [Docker 示例](sandbox-gateway/gateway/config.docker.example.yaml) |
 | `gateway.kubernetes.yaml` | K8s 镜像、集群、PVC、资源与调度 | [Kubernetes 示例](sandbox-gateway/gateway/config.kubernetes.example.yaml) |
 | `gateway.e2b.yaml` | E2B API、沙箱代理地址、准备好的模板 | [E2B 示例](sandbox-gateway/deploy/e2b/gateway.example.yaml) |
@@ -40,7 +40,7 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 
 ## 可直接复制的默认示例
 
-下面是同机运行 Grasp 与 Docker gateway 的两份最小 YAML。完整部署还需准备 runtime bundle、登录账号及稳定加密密钥，见 [开发指南](CONTRIBUTING.md) 与 [Grasp 完整示例](server/config.example.yaml)。
+下面是同机运行 Grasp 与 Docker gateway 的两份最小 YAML。完整部署还需准备 runtime bundle、登录账号及稳定加密密钥，见 [开发指南](CONTRIBUTING.md) 与 [Grasp 完整示例](deploy/grasp/config.example.yaml)。
 
 `grasp.yaml`：
 
@@ -87,11 +87,11 @@ SBGW_DB_DSN='postgresql://gateway:PASSWORD@db.example.com:5432/grasp_gateway?ssl
 
 YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支持 URI 或 `host=… dbname=…` 形式。Grasp 使用 PostgreSQL 时通过 `GRASP_SECRETS_KEY` 或 `security.secrets_key` 提供稳定的凭据加密密钥。
 
-首次启动时，两个服务各自在空库中创建当前表和索引。后续启动校验数据库结构与安装状态，发现不匹配时停止启动。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](server/FILE_STORAGE.md)
+首次启动时，两个服务各自在空库中创建当前表和索引。后续启动校验数据库结构与安装状态，发现不匹配时停止启动。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](plugins/storage/FILE_STORAGE.md)
 
 ## Grasp 平台配置
 
-以下是常用部署项。全部已登记的环境变量、YAML 路径与类型见由代码生成的 [server/CONFIGURATION.md](server/CONFIGURATION.md)；配置示例见 [server/config.example.yaml](server/config.example.yaml)。
+以下是常用部署项。全部已登记的环境变量、YAML 路径与类型见由代码生成的 [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md)；配置示例见 [deploy/grasp/config.example.yaml](deploy/grasp/config.example.yaml)。
 
 ### 插件私有配置
 
@@ -183,7 +183,7 @@ Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行
 | `browser.container_idle_ttl_seconds` | `600 秒` | 没有 tab 时清理缓存的 CDP 连接，不销毁沙箱 |
 | `browser.desktop_idle_ttl_seconds` | `0` | 没人观看时释放预览页面的时限；平台打开的页面关闭，Agent 自己的页面只断开连接；`0` 表示随沙箱保留 |
 
-GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和附件和沙箱归档用的 S3 存储（`storage.s3`）的字段与默认值见 [完整环境变量表](server/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
+GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和附件和沙箱归档用的 S3 存储（`storage.s3`）的字段与默认值见 [完整环境变量表](docs/reference/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
 
 ## Runner 公共配置
 

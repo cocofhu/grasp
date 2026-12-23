@@ -9,8 +9,8 @@ on:
     paths:
       - "docs/**"
       - "CONFIGURATION.md"
-      - "server/CONFIGURATION.md"
-      - "media/screenshots/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "docs/media/screenshots/**"
       - "web/src/assets/provider-logos/**"
       - "web/public/fonts/**"
       - ".github/workflows/ci-docs.yml"
@@ -21,8 +21,8 @@ on:
     paths:
       - "docs/**"
       - "CONFIGURATION.md"
-      - "server/CONFIGURATION.md"
-      - "media/screenshots/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "docs/media/screenshots/**"
       - "web/src/assets/provider-logos/**"
       - "web/public/fonts/**"
       - ".github/workflows/ci-docs.yml"

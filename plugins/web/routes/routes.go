@@ -17,7 +17,7 @@ type Handlers interface{ WorkspaceFrameAncestors() []string }
 func Mount(g mount.Groups, h Handlers) {
 	r := g.Public
 	// Vite-built SPA assets and self-hosted fonts, baked into the image at
-	// ./web/dist (see server/Dockerfile). Served from the filesystem, not
+	// ./web/dist (see deploy/grasp/Dockerfile). Served from the filesystem, not
 	// embedded. /fonts must be mounted (and excluded from SPA NoRoute below)
 	// so woff2 is not swallowed as index.html (OTS / Failed to decode).
 	r.Static("/assets", "./web/dist/assets")

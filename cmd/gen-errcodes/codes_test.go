@@ -172,7 +172,7 @@ func inspectServerCalls(t *testing.T, visit func(fset *token.FileSet, call *ast.
 	t.Helper()
 	root := filepath.Join("..", "..")
 	roots := []string{}
-	for _, dir := range []string{"cmd", "internal", "plugins", "kernel", "server"} {
+	for _, dir := range []string{"cmd", "internal", "plugins", "kernel"} {
 		roots = append(roots, filepath.Join(root, dir))
 	}
 	fset := token.NewFileSet()

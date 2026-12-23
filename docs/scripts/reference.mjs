@@ -58,7 +58,7 @@ function translateTable(lines, descriptions, section) {
 
 export async function appendReference(root, page) {
   if (page.reference === "server") {
-    const source = await fs.readFile(path.join(root, "../server/CONFIGURATION.md"), "utf8");
+    const source = await fs.readFile(path.join(root, "reference/CONFIGURATION.md"), "utf8");
     // Use the generated table for authoritative option names, types and defaults.
     const table = source.indexOf("| Environment variable |");
     if (table < 0) throw new Error("Missing server configuration table");

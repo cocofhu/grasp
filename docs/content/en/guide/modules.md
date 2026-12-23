@@ -125,7 +125,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | `cmd/doctor` | Health check, used by the release stack's container health check |
 | `cmd/gen-errcodes` | Generates Go error codes and the Web manifest from each plugin’s `errors.yaml` |
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
-| `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `codingtools/` |
+| `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `plugins/agent/codingtools/` |
 | `cmd/gen-plugins` | Generates server and front-end registration code from a product profile in `profiles/` |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |
 
@@ -136,7 +136,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add a table or field | Update the owning plugin's module. Register tables through the schema provider declared in `schemas`, update snapshots and ask a maintainer for the `schema-change` label. |
 | Add an HTTP operation | Update the owning handler and `plugins/<name>/openapi/paths/<module>.yaml`. |
 | Add a cross-module atomic operation | Register the app-layer unit of work under `unitsOfWork` in the root `architecture.json`. |
-| Add a coding tool | Add one description in `codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
+| Add a coding tool | Add one description in `plugins/agent/codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
 | Add a built-in tool | Declare the tool in the owning plugin’s `plugin.yaml`, implement `Bind` in `tools/`, register the `mcp-tools` provider and regenerate the wiring. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
 | Add an @ reference source | Add the source under `plugins/reference/parts/` and `plugins/reference/web/parts/` and enable the part in the plugin and product manifests. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | Add a feature-level plugin | Add `README.md`, `plugin.go`, `plugin.yaml` and `architecture.json` under `plugins/<name>/`, update the product profiles and run `go run ./cmd/gen-plugins`. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |

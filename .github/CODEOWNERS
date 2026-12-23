@@ -12,8 +12,8 @@
 /internal/enumguard/ @cocofhu
 /internal/i18nguard/ @cocofhu
 /plugins/http/router/route_allowlist.json @cocofhu
-/server/coverage-floors.json @cocofhu
-/server/scripts/cover-check-server.sh @cocofhu
+/internal/archguard/coverage-floors.json @cocofhu
+/scripts/cover-check-server.sh @cocofhu
 
 # Database schema snapshots
 /plugins/storage/database/testdata/schema/ @cocofhu

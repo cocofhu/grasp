@@ -169,7 +169,7 @@ type Outputs struct {
 
 - 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../cmd/grasp/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap` 只共享 `Context`。其他字段用 `plugin:"名称"` 限定接收者，插件只取得所属配置、指定的值或读取本分区的函数。生成器会拒绝跨插件读取和从插件导入宿主配置。例如 [Preview Expose](../../plugins/preview-expose/plugin.go) 用启动快照生成策略，修改后重启生效。
 - 可裁剪插件可以在 `Register` 中设置默认值，再用 [`env.DecodeConfig`](../../kernel/registry/feature.go) 严格读取 `plugins.<插件名>`，最后检查业务约束。插件未入选时无需加载该段。示例见[工作区改动的清理间隔](../../plugins/workspace-changes/README.md)。
-- [配置文档生成器](../../cmd/gen-configdoc/options.go) 汇总 `cmd/grasp/config/options.json` 和各插件的 `settings/options.json`。修改配置说明后执行 `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md`。
+- [配置文档生成器](../../cmd/gen-configdoc/options.go) 汇总 `cmd/grasp/config/options.json` 和各插件的 `settings/options.json`。修改配置说明后执行 `go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md`。
 
 ### 启动和关闭
 

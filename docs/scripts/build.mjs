@@ -369,7 +369,7 @@ async function main() {
   const { sheets, complete } = await restoreComicEditions();
   const captures = [["conversation", "home-conversation"], ["visual-clarify", "home-preview"]];
   await Promise.all(captures.map(([source, target]) => fs.copyFile(
-    path.join(root, "..", "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
+    path.join(root, "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
   )));
   const toolIcons = path.join(out, "assets", "coding-tools");
   await fs.mkdir(toolIcons, { recursive: true });

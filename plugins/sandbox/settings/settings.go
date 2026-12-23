@@ -67,7 +67,7 @@ type SandboxConfig struct {
 	RuntimeBundle string `yaml:"runtime_bundle"`
 }
 
-// DefaultSandboxRuntimeBundle is where server/Dockerfile places the bundle.
+// DefaultSandboxRuntimeBundle is where deploy/grasp/Dockerfile places the bundle.
 const DefaultSandboxRuntimeBundle = "/app/sandbox-runtime/sandbox-runtime.tgz"
 
 // SandboxRuntimeBundle is the configured runtime bundle path, or the default.

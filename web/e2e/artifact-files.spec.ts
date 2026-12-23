@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const media = (path: string) => readFileSync(fileURLToPath(new URL(`../../media/${path}`, import.meta.url)))
+const media = (path: string) => readFileSync(fileURLToPath(new URL(`../../docs/media/${path}`, import.meta.url)))
 const video = readFileSync(new URL('../../docs/site/assets/help/video/deploy-docker-en.mp4', import.meta.url))
 const image = media('yume-mark.png')
 const wide = media('screenshots/artifacts.webp')

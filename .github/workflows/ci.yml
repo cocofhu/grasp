@@ -39,7 +39,7 @@ jobs:
       - name: Gate
         run: |
           echo "Branch protection gate OK."
-          echo "server/ → ci-server; web/ → ci-web; sandbox-gateway/sandbox|scripts → ci-sandbox; sandbox-gateway/gateway → ci-gateway; docs/ → ci-docs."
+          echo "Go application → ci-server; web/ → ci-web; sandbox-gateway/sandbox|scripts → ci-sandbox; sandbox-gateway/gateway → ci-gateway; docs/ → ci-docs."
       - name: Assert no Approving brand remnants
         run: node scripts/assert-no-approving-brand.mjs
       - name: CI tool download regressions
@@ -99,7 +99,9 @@ jobs:
           filters: |
             server:
               - "sandbox-gateway/link/**"
-              - "server/**"
+              - "deploy/grasp/**"
+              - "scripts/**"
+              - "docs/reference/CONFIGURATION.md"
               - "cmd/**"
               - "internal/**"
               - "kernel/**"
@@ -117,7 +119,6 @@ jobs:
               - "deploy/**"
               - "scripts/check-postgres-ha.py"
               - "scripts/check-object-store.py"
-              - "codingtools/**"
               - "web/src/data/**"
               - ".github/workflows/ci.yml"
             gateway:
@@ -130,7 +131,9 @@ jobs:
               - ".github/workflows/ci.yml"
             server_image:
               - "sandbox-gateway/link/**"
-              - "server/**"
+              - "deploy/grasp/**"
+              - "scripts/**"
+              - "docs/reference/CONFIGURATION.md"
               - "cmd/**"
               - "internal/**"
               - "kernel/**"
@@ -148,7 +151,6 @@ jobs:
               - "deploy/**"
               - "scripts/check-postgres-ha.py"
               - "scripts/check-object-store.py"
-              - "codingtools/**"
               - "web/**"
               - "sandbox-gateway/sandbox/**"
               - "scripts/build-sandbox-runtime.sh"
@@ -285,11 +287,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - name: Build server/Dockerfile (no push)
+      - name: Build deploy/grasp/Dockerfile (no push)
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: server/Dockerfile
+          file: deploy/grasp/Dockerfile
           push: false
           load: true
           tags: grasp-server:ci

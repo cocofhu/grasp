@@ -40,6 +40,7 @@ server/data/
 *.db-wal
 
 # 本地配置(从 config.example.yaml 拷贝而来,可能填了 cursor_api_key 等密钥)
+deploy/grasp/config.yaml
 server/config.yaml
 
 # --- local docker-compose dev env (see start.sh) ---
@@ -64,7 +65,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# restart-reattach e2e (server/e2e)
+# restart-reattach e2e (internal/e2e)
 /.localdata-e2e/
 /e2e-artifacts/
 

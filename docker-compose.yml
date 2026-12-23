@@ -7,12 +7,13 @@
 services:
   server:
     build:
-      context: ./server
+      context: ./deploy/grasp
       dockerfile: Dockerfile.dev
     network_mode: host
     working_dir: /app
     environment:
       GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
+      CONFIG_PATH: /etc/grasp/config.yaml
       GRASP_LINK_TLS_DIR: /link-tls
       GRASP_LINK_TLS_ADDR: ":${GRASP_LINK_TLS_PORT:-18443}"
       GRASP_PORT: ${GRASP_PORT:-8080}
@@ -25,7 +26,7 @@ services:
       # 在 .env 里设 GRASP_GATEWAY_SANDBOX_IMAGE。
       GRASP_SANDBOX_WORK_DIR: ${HOST_REPO_DIR}/.devdata/sandbox-home
       GRASP_DEPLOYMENT_MODE: ${GRASP_DEPLOYMENT_MODE:-local-demo}
-      # 平台凭据 AES 主密钥(也可写在 server/config.yaml 的 security.secrets_key)。
+      # 平台凭据 AES 主密钥(也可写在 deploy/grasp/config.yaml 的 security.secrets_key)。
       # .env 里设了就会覆盖 YAML;未设则走配置文件。
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:-}
       # 可选:GitHub OAuth App 的 Client ID(勾选 Enable Device Flow),开启「用 GitHub 登录」。
@@ -43,7 +44,7 @@ services:
       GRASP_SANDBOX_RUNTIME_BUNDLE: /sandbox-runtime/sandbox-runtime.tgz
     volumes:
       - "./.devdata/link-tls:/link-tls:ro"
-      - ./server:/app
+      - ./deploy/grasp:/etc/grasp:ro
       - ./go.mod:/app/go.mod:ro
       - ./go.sum:/app/go.sum:ro
       - ./cmd:/app/cmd:ro
@@ -113,6 +114,7 @@ services:
     volumes:
       - ./web:/web
       - ./plugins:/plugins:ro
+      - ./kernel/errors/locales:/kernel/errors/locales:ro
       - web-node-modules:/web/node_modules
       # Same catalog the Go server embeds. The dev image only mounts web/, so
       # the relative import would otherwise resolve to a missing /internal path.

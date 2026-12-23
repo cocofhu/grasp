@@ -192,7 +192,7 @@ func TestMCPSpaProxyPath(t *testing.T) {
 	}
 }
 
-// TestRepoScriptMatchesEmbeddedProxy keeps server/scripts/… in sync with the
+// TestRepoScriptMatchesEmbeddedProxy keeps scripts/… in sync with the
 // embedded seed helper so agents can bootstrap from the cloned workspace when
 // seedHelpers did not run (old control plane).
 func TestRepoScriptMatchesEmbeddedProxy(t *testing.T) {
@@ -203,15 +203,15 @@ func TestRepoScriptMatchesEmbeddedProxy(t *testing.T) {
 	}
 	// plugins/sandbox/gateway/artifactcli_test.go is three directories below the root.
 	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
-	scriptPath := filepath.Join(repoRoot, "server", "scripts", "grasp-mcp-spa-proxy.py")
+	scriptPath := filepath.Join(repoRoot, "scripts", "grasp-mcp-spa-proxy.py")
 	raw, err := os.ReadFile(scriptPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", scriptPath, err)
 	}
 	got := string(raw)
 	if got != mcpSpaProxyScript {
-		t.Fatalf("server/scripts/grasp-mcp-spa-proxy.py diverged from embedded seedhelpers copy\n"+
-			"script len=%d embed len=%d — copy seedhelpers/grasp-mcp-spa-proxy.py → server/scripts/",
+		t.Fatalf("scripts/grasp-mcp-spa-proxy.py diverged from embedded seedhelpers copy\n"+
+			"script len=%d embed len=%d — copy seedhelpers/grasp-mcp-spa-proxy.py → scripts/",
 			len(got), len(mcpSpaProxyScript))
 	}
 }

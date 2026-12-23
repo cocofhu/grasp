@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg">
-  <img src="media/logo-light.svg" alt="Grasp" width="420" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
+  <img src="docs/media/logo-light.svg" alt="Grasp" width="420" />
 </picture>
 
 <h3>从一句需求，到可供审查的拉取请求。</h3>
@@ -110,7 +110,7 @@ cd grasp
 - API Key 与 Git 凭据只在平台凭据设置中配置，切勿提交到代码仓库。
 - 通过 digest 固定镜像版本，参见 [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke)。
 - 使用反向代理时保留原始 Host 请求头及非默认端口（nginx 设置见 [SECURITY.md](SECURITY.md)）。登录与预览抽屉的来源校验会使用它。
-- 工作区页面默认禁止被 iframe 嵌入。需要嵌入门户时，把门户来源写进 `GRASP_FRAME_ANCESTORS`，详见 [server/CONFIGURATION.md](server/CONFIGURATION.md)。
+- 工作区页面默认禁止被 iframe 嵌入。需要嵌入门户时，把门户来源写进 `GRASP_FRAME_ANCESTORS`，详见 [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md)。
 - 成套备份 SQLite（`./.localdata/db`）、附件（`./.localdata/app-data`）、gateway 状态（`./.localdata/gateway`）和原 `GRASP_SECRETS_KEY` / 部署配置。`start.sh` 部署的密钥在 `.env` 中。沙箱工作目录不在这些目录内，需单独备份。
 
 </details>
@@ -126,9 +126,9 @@ cd grasp
 | 我想… | 从这里开始 |
 | --- | --- |
 | 了解核心概念、跑起来 | [核心概念](docs/content/guide/concepts.md) · [快速开始](docs/content/guide/quick-start.md) |
-| 配置 Grasp 和沙箱 | [配置与默认值](CONFIGURATION.md) · [完整环境变量表](server/CONFIGURATION.md) |
+| 配置 Grasp 和沙箱 | [配置与默认值](CONFIGURATION.md) · [完整环境变量表](docs/reference/CONFIGURATION.md) |
 | 了解沙箱生命周期和 Gateway | [沙箱生命周期](docs/content/help/sandbox-lifecycle.md) · [Gateway 契约](GATEWAY.md) |
-| 开发后端 | [后端说明](server/README.md) |
+| 开发后端 | [后端说明](deploy/grasp/README.md) |
 | 获取帮助、关注版本 | [支持渠道](SUPPORT.md) · [更新日志](CHANGELOG.md) · [安全策略](SECURITY.md) |
 
 ## 参与贡献

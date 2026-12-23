@@ -1,4 +1,4 @@
-# 构建上下文 = 仓库根(server/Dockerfile 需要 server/ + web/)。
+# 构建上下文 = 仓库根(deploy/grasp/Dockerfile 使用仓库根目录)。
 # 只保留构建二进制与前端产物所需内容,其余排除以缩小上下文。
 .git
 .gitignore
@@ -6,7 +6,9 @@
 # 依赖与构建产物(镜像内会重新拉取/构建)
 **/node_modules/
 web/dist/
-server/.cache/
+deploy/grasp/config.yaml
+server/config.yaml
+docs/media/
 **/*_test.go
 
 # 运行期数据 / 二进制

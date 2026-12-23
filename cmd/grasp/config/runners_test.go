@@ -62,7 +62,7 @@ func TestGatewayConfigUsesOneStrictDocument(t *testing.T) {
 }
 
 func TestPublishedConfigurationExample(t *testing.T) {
-	raw, err := os.ReadFile("../../../server/config.example.yaml")
+	raw, err := os.ReadFile("../../../deploy/grasp/config.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

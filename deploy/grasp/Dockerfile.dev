@@ -2,7 +2,7 @@
 # 生产镜像见 Dockerfile(多阶段构建 + 打进前端产物)。
 #
 # 后端不再直连 Docker:沙箱由 sandbox-gateway 经 REST 创建、数据面走 SSH
-# (server/plugins/sandbox/gateway/manager.go),因此本镜像不需要 docker CLI / docker.sock。
+# (plugins/sandbox/gateway/manager.go),因此本镜像不需要 docker CLI / docker.sock。
 FROM golang:1.26-bookworm
 
 # 国内环境直连 proxy.golang.org 经常超时,换成七牛 goproxy.cn;GOSUMDB 换成 Google

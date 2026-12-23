@@ -50,5 +50,5 @@ Grasp 只有一套标识：**幽灵猫 + Fredoka 墨色「Grasp」字标**。本
 
 - [ ] 猫身体与尾巴的 `path d`、画布与 `BrandCharacterMark.vue` 完全一致
 - [ ] 字标为 `<path>`，SVG 中没有 `<text>`、外链字体或外部图片
-- [ ] `media/` 与 `web/src/assets/brand/` 同名文件一致，横幅 PNG 已重新导出
+- [ ] `docs/media/` 与 `web/src/assets/brand/` 同名文件一致，横幅 PNG 已重新导出
 - [ ] 浅色与深色背景下均检查过侧边栏、登录页与 README 头图

@@ -36,7 +36,7 @@ services:
   server:
     build:
       context: .
-      dockerfile: server/Dockerfile
+      dockerfile: deploy/grasp/Dockerfile
     network_mode: host
     environment:
       CONFIG_PATH: /etc/grasp/grasp.yaml

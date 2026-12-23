@@ -17,7 +17,7 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
 - Web and plugin front ends: `cd web && npm ci && npm run lint && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)
 - Docs site: `cd docs && npm ci && npm run build` (preview: `BASE_PATH=/ npm run server`)
-- Configuration doc: `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check`
+- Configuration doc: `go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check`
 - Full local development stack: `./start.sh dev -d` (source/HMR; gateway
   sources live in `sandbox-gateway/`). Default `./start.sh -d` pulls published
   GHCR images via `compose.release.yaml`.
@@ -63,7 +63,7 @@ failures up to three times, extract only after a complete download, and remove
 temporary files on failure. Lint failures are never retried.
 
 `actionlint` checks every file under `.github/workflows`. `shellcheck-error.sh`
-runs shellcheck `--severity=error` on repo-root `*.sh`, `server/scripts`,
+runs shellcheck `--severity=error` on repo-root `*.sh`,
 `scripts`, `sandbox-gateway`, and `.github/scripts`. Warnings do not fail.
 An exemption is a `# shellcheck` directive with a reason comment, and it must
 not change the script's behavior. A workflow syntax or expression error, or a
@@ -141,9 +141,9 @@ grasp/
 ├── profiles/               Product selections for full, development, headless and minimal
 ├── plugins/                Plugin-owned APIs, implementations, messages and Web contributions
 ├── internal/               Process infrastructure, generated assembly, guards and test helpers
-├── server/                 Deployment resources, OpenAPI and restart tests
+├── deploy/grasp/           Image definitions and server configuration
 ├── web/                    Vue 3 application and dependencies for plugin front ends
-├── codingtools/            One description per coding tool; generated into server, web and sandbox manifests
+├── scripts/                Build, packaging and end-to-end checks
 ├── sandbox-gateway/        Vendored gateway + universal sandbox image
 ├── docs/                   Project site (static HTML) + help (Markdown)
 ├── docker-compose.yml      Dev/source stack (./start.sh dev)
@@ -303,7 +303,7 @@ cd docs && npm_config_registry=https://registry.npmjs.org npm run audit:check
   for maintainers).
 - Easy residual patterns: incomplete multi-character sanitization (e.g. strip
   tags with `/<[^>]+>/g` then re-interpret HTML — see
-  `web/src/lib/highlightJson.test.ts`); boolean / flag “sanitizers” that do not
+  `web/src/plugins/api/shared/highlightJson.test.ts`); boolean / flag “sanitizers” that do not
   break taint for CodeQL; DOM reinterpret after encode. Prefer sink hardening
   and fixture tests over dismissing alerts.
 - CodeQL is **not** currently a branch-protection required check; treat
@@ -401,7 +401,7 @@ Pull requests from forks:
 
 1. Create a focused branch from the current default branch.
 2. Add tests for behavior changes and update `README.md` /
-   `server/README.md` / `GATEWAY.md` / `server/CONFIGURATION.md` when public
+   `deploy/grasp/README.md` / `GATEWAY.md` / `docs/reference/CONFIGURATION.md` when public
    behavior, commands, configuration, or links change.
 3. Run the relevant checks above. Generated configuration docs must be current
    (`go run ./cmd/gen-configdoc`).

@@ -110,7 +110,7 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
     media.add(path)
     if (path.endsWith('/result')) {
       await slowImage
-      return route.fulfill({ path: fileURLToPath(new URL('../../media/screenshots/artifacts.webp', import.meta.url)) })
+      return route.fulfill({ path: fileURLToPath(new URL('../../docs/media/screenshots/artifacts.webp', import.meta.url)) })
     }
     if (path.includes('/film/')) return route.fulfill({ status: 404 })
     await route.fulfill({

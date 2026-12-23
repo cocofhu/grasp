@@ -35,7 +35,7 @@ func TestNoChineseComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dirs = append(dirs, "internal", "cmd", "kernel", "server", "sandbox-gateway/gateway", "sandbox-gateway/sandbox")
+	dirs = append(dirs, "internal", "cmd", "kernel", "sandbox-gateway/gateway", "sandbox-gateway/sandbox")
 	comments := map[string][]token.Position{}
 	for _, dir := range dirs {
 		if err := collectChineseComments(repository, dir, comments); err != nil {

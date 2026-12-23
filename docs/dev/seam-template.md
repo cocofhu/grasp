@@ -42,7 +42,7 @@ cases describe guarantees the existing providers already meet.
    module's `module.go` with the definition's `Registry.Register` method.
    Add the provider package to the seam's `providers` in
    `architecture.json`, keeping `definition` and `providers` directories
-   relative to `server/` and `config` aligned with the existing selection key.
+   relative to the repository root and `config` aligned with the existing selection key.
 3. Run the shared contract from the provider's test and include its registered
    key in the coverage test. Use the same cases for all providers.
 4. Update the provider table above. Verify the shared contract, registration

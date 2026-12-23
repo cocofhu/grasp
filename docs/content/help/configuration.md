@@ -64,7 +64,7 @@ Runner 管理沙箱镜像与模板。发布版 Compose 将 `SANDBOX_IMAGE` 传�
 | `github.oauth_client_id` / `GRASP_GITHUB_OAUTH_CLIENT_ID` | 空 | 已启用 Device Flow 的 GitHub OAuth App Client ID，用于开启「用 GitHub 登录」，见[仓库与 Git 授权](/help/repositories/#github-login) |
 | `codex_login.refresh_lead` / `codex_login.check_interval` | `96h` / `10m` | Codex ChatGPT 登录令牌提前续期时间与检查周期；刷新令牌仅由平台持有，沙箱只获取剥离刷新令牌后的副本 |
 | `codex_login.auth_base_url` | `https://auth.openai.com` | Codex 登录续期与设备码登录的认证服务地址，请求遵循 `HTTPS_PROXY` |
-| `browser.max_tabs` 等 | `16` | 沙箱桌面预览的并发标签页上限与空闲回收参数，见 [Grasp 完整示例配置](https://github.com/cocofhu/grasp/blob/main/server/config.example.yaml) |
+| `browser.max_tabs` 等 | `16` | 沙箱桌面预览的并发标签页上限与空闲回收参数，见 [Grasp 完整示例配置](https://github.com/cocofhu/grasp/blob/main/deploy/grasp/config.example.yaml) |
 
 完整服务端字段列表见[配置项索引](/help/configuration-reference/)。
 

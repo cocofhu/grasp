@@ -142,7 +142,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | `cmd/doctor` | 健康检查，发布栈的容器健康检查调用它 |
 | `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
 | `cmd/gen-errcodes` | 从各插件的 `errors.yaml` 生成 Go 错误码和 Web 清单 |
-| `cmd/gen-codingtools` | 从 `codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
+| `cmd/gen-codingtools` | 从 `plugins/agent/codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
 | `cmd/gen-plugins` | 从 `profiles/` 下的产品清单生成服务端与前端插件注册表 |
 | `cmd/acpsmoke` | 手动测试沙箱 ACP 客户端 |
 
@@ -153,7 +153,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | 加一张表或一个字段 | 在所属插件的模块中修改，新增的表通过清单中 `schemas` 声明的提供者注册。同步更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。同时更新 `plugins/<插件>/openapi/paths/<模块>.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `architecture.json` 的 `unitsOfWork`。 |
-| 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
+| 加一种编码工具 | 在 `plugins/agent/codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
 | 加一个内置工具 | 在所属插件的 `plugin.yaml` 声明，在 `tools/` 实现 `Bind`，登记 `mcp-tools` 提供者并重新生成装配代码。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
 | 加一种 @ 引用来源 | 在 `plugins/reference/parts/` 和 `plugins/reference/web/parts/` 增加实现，在插件清单和产品清单中启用该部件。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/<name>/` 添加 `README.md`、`plugin.go`、`plugin.yaml` 和 `architecture.json`，更新产品清单，运行 `go run ./cmd/gen-plugins`。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |

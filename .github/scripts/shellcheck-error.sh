@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Error-level shellcheck for managed scripts.
-# Paths: repo-root *.sh, server/scripts, scripts, sandbox-gateway, .github/scripts.
+# Paths: repo-root *.sh, scripts, sandbox-gateway, .github/scripts.
 # Local command matches the always-on job in .github/workflows/ci.yml.
 # Warnings and style notes do not fail. Inline exemptions must say why.
 set -euo pipefail
@@ -41,7 +41,7 @@ while IFS= read -r path; do
 done < <(
   {
     find . -maxdepth 1 -type f -name '*.sh'
-    find server/scripts scripts sandbox-gateway .github/scripts -type f -name '*.sh'
+    find scripts sandbox-gateway .github/scripts -type f -name '*.sh'
   } | sed 's#^\./##' | LC_ALL=C sort
 )
 

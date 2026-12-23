@@ -295,7 +295,7 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` / `E2B_DIALECT` 覆盖文件中的对应值；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`GRASP_RUNNER_SECRET` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../server/config.example.yaml)。不要提交部署文件或密钥。
+在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` / `E2B_DIALECT` 覆盖文件中的对应值；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`GRASP_RUNNER_SECRET` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../deploy/grasp/config.example.yaml)。不要提交部署文件或密钥。
 
 示例使用资源池 `local`。Server 从 `GRASP_RUNNER_SECRET` 读取共享密钥，Compose 将同一密钥交给 Runner 的 `SBGW_API_KEYS`。每个资源池使用独立生成的至少 32 字节随机密钥。
 

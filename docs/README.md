@@ -121,7 +121,7 @@ for cross-page links. The build also resolves relative links to Markdown
 source files.
 
 The configuration indexes import keys and defaults from the repository's
-`CONFIGURATION.md` and `server/CONFIGURATION.md`. When adding an option or changing
+`CONFIGURATION.md` and `docs/reference/CONFIGURATION.md`. When adding an option or changing
 its effect, update the corresponding translated description in `reference/`.
 The build checks that each imported option has a translation.
 

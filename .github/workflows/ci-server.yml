@@ -4,7 +4,9 @@ on:
   push:
     branches: [main, "release/modules"]
     paths:
-      - "server/**"
+      - "deploy/grasp/**"
+      - "scripts/**"
+      - "docs/reference/CONFIGURATION.md"
       - "cmd/**"
       - "internal/**"
       - "kernel/**"
@@ -17,6 +19,10 @@ on:
       - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
       - "plugins/*/messages/**"
+      - "plugins/*/locales/**"
+      - "plugins/*/openapi/**"
+      - "plugins/agent/codingtools/**"
+      - "plugins/page-harness/assets/**"
       - "plugins/*/errors.yaml"
       - "plugins/*/settings/options.json"
       - "scripts/build-profile.py"
@@ -37,7 +43,9 @@ on:
       - ".github/scripts/pr_policy.py"
   pull_request:
     paths:
-      - "server/**"
+      - "deploy/grasp/**"
+      - "scripts/**"
+      - "docs/reference/CONFIGURATION.md"
       - "cmd/**"
       - "internal/**"
       - "kernel/**"
@@ -50,6 +58,10 @@ on:
       - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
       - "plugins/*/messages/**"
+      - "plugins/*/locales/**"
+      - "plugins/*/openapi/**"
+      - "plugins/agent/codingtools/**"
+      - "plugins/page-harness/assets/**"
       - "plugins/*/errors.yaml"
       - "plugins/*/settings/options.json"
       - "scripts/build-profile.py"
@@ -138,7 +150,7 @@ jobs:
         run: ./.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
       - run: go vet ./...
       - run: go run ./cmd/gen-errcodes -check
-      - run: go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
+      - run: go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check
       - name: Go tests with SQLite, MySQL and PostgreSQL
         env:
           TEST_REDIS_ADDR: 127.0.0.1:${{ job.services.redis.ports['6379'] }}
@@ -155,12 +167,12 @@ jobs:
           "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
           "$RUNNER_TEMP/s3-test/bin/python" scripts/check-object-store.py
       - name: Module coverage floors
-        run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --floors server/coverage-floors.json
+        run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --floors internal/archguard/coverage-floors.json
       - name: Report architecture allowlist counts
         run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate
         id: cover
-        run: ./server/scripts/cover-check-server.sh 90
+        run: ./scripts/cover-check-server.sh 90
       - name: Publish coverage-server badge
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
         continue-on-error: true

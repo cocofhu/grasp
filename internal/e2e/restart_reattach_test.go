@@ -9,8 +9,8 @@
 //
 //	docker build -t universal-sandbox:e2e-restart sandbox-gateway/sandbox
 //	docker build -t sandbox-gateway:e2e sandbox-gateway
-//	docker build -f server/Dockerfile -t grasp:e2e .
-//	cd server
+//	docker build -f deploy/grasp/Dockerfile -t grasp:e2e .
+//	cd internal
 //	DEEPSEEK_API_KEY=... SANDBOX_GATEWAY_IMAGE=sandbox-gateway:e2e SANDBOX_IMAGE=universal-sandbox:e2e-restart go test -tags e2ereal ./e2e -run TestRestartReattach -v -timeout 30m
 package e2e
 
@@ -188,7 +188,7 @@ func newStack(t *testing.T) *stack {
 
 func (s *stack) compose(args ...string) string {
 	s.t.Helper()
-	full := append([]string{"compose", "-f", "compose.release.yaml", "-f", "server/e2e/compose.e2e.yaml"}, args...)
+	full := append([]string{"compose", "-f", "compose.release.yaml", "-f", "internal/e2e/compose.e2e.yaml"}, args...)
 	cmd := exec.Command("docker", full...)
 	cmd.Dir = s.root
 	cmd.Env = s.env
@@ -248,7 +248,7 @@ func (s *stack) login() {
 }
 
 func (s *stack) down() {
-	cmd := exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "server/e2e/compose.e2e.yaml", "logs", "--no-color", "--timestamps")
+	cmd := exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "internal/e2e/compose.e2e.yaml", "logs", "--no-color", "--timestamps")
 	cmd.Dir, cmd.Env = s.root, s.env
 	if out, err := cmd.CombinedOutput(); err == nil {
 		_ = os.WriteFile(filepath.Join(s.artifact, "compose.log"), out, 0o644)
@@ -270,7 +270,7 @@ func (s *stack) down() {
 			_ = exec.Command("docker", "rm", "-f", c).Run()
 		}
 	}
-	cmd = exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "server/e2e/compose.e2e.yaml", "down", "--volumes", "--remove-orphans", "-t", "5")
+	cmd = exec.Command("docker", "compose", "-f", "compose.release.yaml", "-f", "internal/e2e/compose.e2e.yaml", "down", "--volumes", "--remove-orphans", "-t", "5")
 	cmd.Dir, cmd.Env = s.root, s.env
 	_ = cmd.Run()
 }
