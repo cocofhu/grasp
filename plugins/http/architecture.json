@@ -1,0 +1,41 @@
+{
+  "modules": {
+    "http": {
+      "dir": ".",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "HTTP 路由与 REST、WebSocket 协议适配",
+      "routes": [
+        "/",
+        "/api/blobs",
+        "/assets",
+        "/favicon.ico",
+        "/fonts"
+      ],
+      "deps": [
+        "projects",
+        "agentcatalog",
+        "artifact",
+        "audit",
+        "browser",
+        "turnqueue",
+        "credential",
+        "identity",
+        "mcp",
+        "modelconfig",
+        "notification",
+        "onboarding",
+        "preview",
+        "repositories",
+        "reporting",
+        "sandbox",
+        "sandboxops",
+        "share",
+        "conversation",
+        "conversationops",
+        "installation",
+        "changes"
+      ]
+    }
+  }
+}

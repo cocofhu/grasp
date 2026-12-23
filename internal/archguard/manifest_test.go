@@ -19,29 +19,9 @@ const packageLineBudget = 6000
 
 var layers = []string{"platform", "domain", "app", "entry", "root"}
 
-type module struct {
-	Doc     string   `json:"doc"`
-	Layer   string   `json:"layer"`
-	Context string   `json:"context"`
-	Summary string   `json:"summary"`
-	Paths   []string `json:"paths"`
-	Routes  []string `json:"routes,omitempty"`
-	Tables  []string `json:"tables"`
-	Deps    []string `json:"deps"`
-}
-
-type seam struct {
-	Definition string   `json:"definition"`
-	Providers  []string `json:"providers"`
-	Config     string   `json:"config"`
-}
-
-type manifest struct {
-	Layers      []string          `json:"layers"`
-	UnitsOfWork []string          `json:"unitsOfWork"`
-	Seams       map[string]seam   `json:"seams"`
-	Modules     map[string]module `json:"modules"`
-}
+type module = buildmanifest.Module
+type seam = buildmanifest.Seam
+type manifest buildmanifest.Architecture
 
 func readJSON(fsys fs.FS, filename string, out any) error {
 	data, err := fs.ReadFile(fsys, filename)
@@ -51,13 +31,28 @@ func readJSON(fsys fs.FS, filename string, out any) error {
 	return decodeJSON(filename, data, out)
 }
 
-// readManifest decodes the merged module manifest of the server directory fsys.
-func readManifest(fsys fs.FS, out any) error {
-	data, err := buildmanifest.ModulesJSON(fsys, ".")
-	if err != nil {
-		return err
+func readManifest(fsys fs.FS, out *manifest) error {
+	a, err := buildmanifest.ReadArchitecture(fsys)
+	*out = manifest(a)
+	return err
+}
+
+// Keep one explicit owner for every source file checked by the boundary rules.
+func (m manifest) includePackages(files []sourceFile) {
+	a := buildmanifest.Architecture(m)
+	seen := make(map[string]bool)
+	for _, file := range files {
+		dir := path.Dir(file.path)
+		if seen[dir] || a.Packages[dir] != "" {
+			continue
+		}
+		seen[dir] = true
+		if name := a.PackageOwner(dir); name != "" {
+			mod := m.Modules[name]
+			mod.Paths = append(mod.Paths, dir)
+			m.Modules[name] = mod
+		}
 	}
-	return decodeJSON("modules.json", data, out)
 }
 
 func decodeJSON(filename string, data []byte, out any) error {
@@ -160,16 +155,16 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 		findings = append(findings, finding{rule: coverageRule, location: location, detail: detail})
 	}
 	if !slices.Equal(m.Layers, layers) {
-		add("modules.json", fmt.Sprintf("layers must be %v in this order", layers))
+		add("architecture.json", fmt.Sprintf("layers must be %v in this order", layers))
 	}
 	if m.UnitsOfWork == nil {
-		add("modules.json", "declare unitsOfWork as an array")
+		add("architecture.json", "declare unitsOfWork as an array")
 	}
 	var rules []pathRule
 	routeOwners := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(m.Modules)) {
 		mod := m.Modules[name]
-		location := "modules.json#" + name
+		location := "architecture.json#" + name
 		if mod.Layer != "testkit" && !slices.Contains(layers, mod.Layer) {
 			add(location, "unknown layer "+mod.Layer)
 		}
@@ -194,7 +189,7 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 	}
 	for _, table := range knownTables {
 		if owners.tables[table.name] == "" {
-			add("modules.json", "assign table "+table.name+" to its owning module")
+			add("architecture.json", "assign table "+table.name+" to its owning module")
 		}
 	}
 	assignSourceOwners(sources, rules, owners.files, add)
@@ -202,7 +197,7 @@ func (m manifest) resolve(fsys fs.FS, sources []sourceFile, knownTables []tableI
 }
 
 func recordTableOwners(name string, tables []string, known map[string]bool, owners map[string]string, add func(string, string)) {
-	location := "modules.json#" + name
+	location := "architecture.json#" + name
 	for _, table := range tables {
 		if !known[table] {
 			add(location, "unknown table "+table)
@@ -215,7 +210,7 @@ func recordTableOwners(name string, tables []string, known map[string]bool, owne
 }
 
 func recordRouteOwners(name string, prefixes []string, routeOwners map[string]string, add func(string, string)) {
-	location := "modules.json#" + name
+	location := "architecture.json#" + name
 	for _, prefix := range prefixes {
 		shape, err := routePrefixShape(prefix)
 		if err != nil {
@@ -246,7 +241,7 @@ func assignSourceOwners(sources []sourceFile, rules []pathRule, owners map[strin
 		}
 		switch len(matches) {
 		case 0:
-			add(source.path, "assign this file to one module in modules.json")
+			add(source.path, "assign this file to one module in architecture.json")
 		case 1:
 			owners[source.path] = matches[0].owner
 		default:

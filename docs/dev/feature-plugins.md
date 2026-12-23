@@ -29,12 +29,14 @@ plugins/
   http/   mcp/   web/             接入、工具协议和 Web 资源
   redis/                          可选通知加速
 internal/                         共享数据类型、配置、生成器支持和工程检查
-modules/                          代码所有权、依赖与覆盖率清单
+architecture.json                 全局分层、共享包、跨模块事务及扩展点
 web/                              前端应用、公共组件和测试
 sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协议
 ```
 
-根模块覆盖 Grasp 应用。网关、沙箱内部程序和连接协议有独立的构建、镜像和测试流程。目录中的一个 Go 包只要承担了具体职责就有保留价值，只有文档的空业务包无需存在。模块清单用于标出负责人、表、路由和覆盖率范围，插件清单用于装配一项可发布能力。
+根模块覆盖 Grasp 应用。网关、沙箱内部程序和连接协议有独立的构建、镜像和测试流程。目录中的一个 Go 包只要承担了具体职责就有保留价值，只有文档的空业务包无需存在。`plugin.yaml` 描述可编译的功能和构造依赖。插件目录下的 `architecture.json` 记录模块职责、允许的依赖和 HTTP 路由前缀，供开发检查和覆盖率统计使用。
+
+模块的 `dir` 相对当前清单目录解析，子包归最近的模块。只有归属不同的包才需要写入 `packages`，例外仅对该包生效。比如 `plugins/conversation/queue` 下新增的存储子包自动归入 `turnqueue`。各表的归属取自插件注册的 Schema，检查时还会核对模型定义所在的包。裁剪构建只装配入选插件，仓库级检查仍覆盖全部模块。
 
 ## 选定产品
 
@@ -77,7 +79,8 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 | `extension` / `parts` | 加载功能入口及选定来源。Go 和 Web 由同一选择产生。 |
 | `schemas` / `seeds` | 由数据所有者提供模型与首次初始化函数。Storage 按驱动执行建库并校验快照。 |
 | `tools` / `routes` / `mount` | 生成工具、授权清单和 HTTP 挂载表。对应的路由实现、说明和测试随插件维护。 |
-| `platform` / `coreModules` / `provides` | 限定平台依赖、共享接口和扩展点。禁止用平台清单绕开插件间的依赖检查。 |
+| `shared` | 逐包声明生产代码实际引用的共享包。跨插件引用必须通过 `imports` 和对方的 `public` 校验。 |
+| `provides` | 声明插件实现的扩展点，由全局清单核对提供者。 |
 
 遇到依赖环，先区分构造依赖和消费端接口。由调用方定义接口，在组合根把提供者传进去。两个方向都需要同一数据结构时，将稳定的数据结构放入共同的协议包。MCP 和预览共用 `internal/models/preview`，工具绑定则由生成器汇总。
 

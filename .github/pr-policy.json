@@ -19,13 +19,11 @@
     "AGENTS.md"
   ],
   "manifest": {
-    "path": "modules.json",
     "architecture": "architecture.json",
-    "modules": "modules",
+    "plugins": "plugins/*/architecture.json",
     "registrations": [
       "paths",
-      "routes",
-      "tables"
+      "routes"
     ]
   },
   "allowlists": [

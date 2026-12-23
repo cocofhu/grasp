@@ -22,7 +22,6 @@ COPY ${GRASP_PLUGINS} /src/${GRASP_PLUGINS}
 COPY plugins/ /src/plugins/
 COPY codingtools/ /src/codingtools/
 COPY go.mod go.sum architecture.json ./
-COPY modules/ ./modules/
 COPY cmd/gen-plugins/ ./cmd/gen-plugins/
 COPY cmd/gen-codingtools/ ./cmd/gen-codingtools/
 COPY internal/buildmanifest/ ./internal/buildmanifest/

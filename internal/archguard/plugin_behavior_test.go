@@ -15,7 +15,7 @@ func TestPluginImportBoundaries(t *testing.T) {
 		},
 		Seams: map[string]seam{"tools": {Definition: "internal/tools/registry/api"}},
 	}
-	plugins := map[string]buildmanifest.Plugin{"reference": {CoreModules: []string{"reference"}, Provides: []string{"tools"}}}
+	plugins := map[string]buildmanifest.Plugin{"reference": {Shared: []string{"internal/reference/api"}, Provides: []string{"tools"}}}
 	for _, tt := range []struct {
 		file, plugin, target string
 		allowed              bool
@@ -46,18 +46,14 @@ func TestPluginImportBoundaries(t *testing.T) {
 	}
 }
 
-func TestPluginDeclaresOnlyUsedCoreModules(t *testing.T) {
-	m := manifest{Modules: map[string]module{
-		"reference":    {Paths: []string{"internal/reference", "internal/reference/api"}},
-		"installation": {Paths: []string{"internal/installation/api"}},
-	}}
-	plugins := map[string]buildmanifest.Plugin{"reference": {CoreModules: []string{"reference", "installation"}}}
+func TestPluginDeclaresOnlyUsedSharedPackages(t *testing.T) {
+	plugins := map[string]buildmanifest.Plugin{"reference": {Shared: []string{"internal/reference/api", "internal/installation/api"}}}
 	used := map[string]map[string]bool{"reference": {"internal/reference/api": true, "kernel/registry": true}}
-	assertFindings(t, m.unusedPluginModules(plugins, used), []string{
-		"plugins/reference/plugin.yaml: plugin reference declares core module installation but imports none of its api packages; remove it from coreModules",
+	assertFindings(t, unusedSharedImports(plugins, used), []string{
+		"plugins/reference/plugin.yaml: remove redundant shared import internal/installation/api",
 	})
 	used["reference"]["internal/installation/api"] = true
-	assertFindings(t, m.unusedPluginModules(plugins, used), nil)
+	assertFindings(t, unusedSharedImports(plugins, used), nil)
 }
 
 func TestToolProviderImportsRequireGeneratedHostAndDeclaredTools(t *testing.T) {
@@ -78,17 +74,17 @@ func TestToolProviderImportsRequireGeneratedHostAndDeclaredTools(t *testing.T) {
 	}
 }
 
-func TestPlatformCannotBypassPluginGraph(t *testing.T) {
+func TestSharedCannotBypassPluginGraph(t *testing.T) {
 	var m manifest
 	files := map[string]buildmanifest.Plugin{
-		"consumer": {Platform: []string{"plugins/other/api"}},
+		"consumer": {Shared: []string{"plugins/other/api"}},
 		"other":    {Public: []string{"api"}},
 	}
 	check := func() string {
 		return m.checkPluginImport("plugins/consumer/service.go", "consumer", true, "other/api", files)
 	}
 	if check() == "" {
-		t.Fatal("unexpected cross-plugin import through the platform")
+		t.Fatal("unexpected cross-plugin import through shared")
 	}
 	files["consumer"] = buildmanifest.Plugin{Imports: []string{"other"}}
 	if err := check(); err != "" {

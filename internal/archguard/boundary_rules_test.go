@@ -7,6 +7,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
 const (
@@ -84,10 +86,8 @@ func (m manifest) unusedDependencies(used usedDependencies) []finding {
 			continue
 		}
 		for _, dep := range mod.Deps {
-			// Whether a module with feature plugin code is used depends on
-			// the plugins selected for the build.
-			if !used[name][dep] && !m.ownsPluginCode(dep) {
-				findings = append(findings, finding{rule: depRule, location: "modules.json",
+			if !used[name][dep] && !m.omittedProvider(dep) {
+				findings = append(findings, finding{rule: depRule, location: "architecture.json",
 					detail: fmt.Sprintf("module %s declares dependency %s but does not use it; remove it", name, dep)})
 			}
 		}
@@ -95,8 +95,11 @@ func (m manifest) unusedDependencies(used usedDependencies) []finding {
 	return findings
 }
 
-func (m manifest) ownsPluginCode(mod string) bool {
-	return slices.ContainsFunc(m.Modules[mod].Paths, func(p string) bool { return strings.HasPrefix(p, "plugins/") })
+// Generated registrations omit only the providers outside the active build.
+func (m manifest) omittedProvider(name string) bool {
+	dir, ok := strings.CutPrefix(m.Modules[name].Dir, "plugins/")
+	plugin, _, _ := strings.Cut(dir, "/")
+	return ok && !plugintest.Selected(plugin)
 }
 
 // cycles reports dependency cycles among modules of the same domain or app layer.

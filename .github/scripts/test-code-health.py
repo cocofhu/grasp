@@ -28,7 +28,7 @@ class CodeHealthTests(unittest.TestCase):
         self.modules = {
             "alpha": {"paths": ["internal/services/alpha*.go"]},
             "alpha-tools": {"paths": ["internal/services/alpha_tools*.go"]},
-            "beta": {"paths": ["internal/services/alpha_tools_exact.go"], "tables": ["BetaRecord"]},
+            "beta": {"paths": ["internal/services/beta/exact.go"], "tables": ["BetaRecord"]},
             "common": {"paths": ["internal/services"]},
         }
         self.allowlist = {
@@ -37,7 +37,12 @@ class CodeHealthTests(unittest.TestCase):
             "cycle: alpha, beta": "legacy cycle",
             "internal/services": "6010: legacy package cap",
         }
-        self.write(MANIFEST, json.dumps({"modules": self.modules}))
+        self.write("architecture.json", json.dumps({"modules": {
+            "common": {"dir": "internal/services"},
+            "alpha": {"dir": "internal/services/alpha"},
+            "alpha-tools": {"dir": "internal/services/alpha/tools"},
+            "beta": {"dir": "internal/services/beta"},
+        }}))
         self.write(ALLOWLIST, json.dumps(self.allowlist))
         self.write("old.txt", "Outside the window\n")
         self.commit("2026-07-01", "baseline")
@@ -46,6 +51,9 @@ class CodeHealthTests(unittest.TestCase):
         sys.path.insert(0, str(SCRIPT.parent))
         import code_health
 
+        (self.root / "architecture.json").unlink()
+        self.write(MANIFEST, json.dumps({"modules": self.modules}))
+        self.commit("2026-11-01", "archive of single manifest")
         legacy = self.git("rev-parse", "HEAD")
         (self.root / MANIFEST).unlink()
         self.write("architecture.json", json.dumps({"layers": []}))
@@ -54,7 +62,12 @@ class CodeHealthTests(unittest.TestCase):
         self.commit("2026-12-01", "split the manifest")
         self.assertEqual(code_health.manifest_modules(self.root, legacy), self.modules)
         self.assertEqual(code_health.manifest_modules(self.root, "HEAD"), self.modules)
-        self.assertEqual(code_health.manifest_modules(self.root), self.modules)
+        self.write("architecture.json", json.dumps({"modules": {"core": {"dir": "internal"}}}))
+        self.write("plugins/alpha/architecture.json", json.dumps({"modules": {"alpha": {"dir": "records"}}}))
+        self.commit("2026-12-02", "plugin declarations")
+        current = code_health.manifest_modules(self.root)
+        self.assertEqual(current, code_health.manifest_modules(self.root, "HEAD"))
+        self.assertEqual(code_health.owner_of("plugins/alpha/records/api/x.go", current), "alpha")
 
     def git(self, *args, on_date="2026-12-07"):
         timestamp = f"{on_date}T12:00:00Z"
@@ -81,9 +94,9 @@ class CodeHealthTests(unittest.TestCase):
         )
 
     def test_hotspots_coupling_and_allowlist_trend(self):
-        # Exact path wins over the longest wildcard, which wins over the directory.
-        self.write("internal/services/alpha_ordinary.go", "first\nsecond\n")
-        self.write("internal/services/alpha_tools_exact.go", "one\n")
+        # Nested module roots override broader ones.
+        self.write("internal/services/alpha/ordinary.go", "first\nsecond\n")
+        self.write("internal/services/beta/exact.go", "one\n")
         self.write("a|b\nname.md", "escaped\n")
         self.write("remove.txt", "deleted later\n")
         self.write("logo.bin", "binary\0data")
@@ -93,9 +106,9 @@ class CodeHealthTests(unittest.TestCase):
         self.write("topic.txt", "single change\n")
         self.commit("2026-10-03", "topic branch")
         self.git("checkout", "-q", "main")
-        self.write("internal/services/alpha_ordinary.go", "first\nsecond\nthird")
-        self.write("internal/services/alpha_tools_exact.go", "one\ntwo\n")
-        self.write("internal/services/alpha_tools_detail.go", "a tool\n")
+        self.write("internal/services/alpha/ordinary.go", "first\nsecond\nthird")
+        self.write("internal/services/beta/exact.go", "one\ntwo\n")
+        self.write("internal/services/alpha/tools/detail.go", "a tool\n")
         self.write("internal/services/unclaimed.go", "directory fallback\n")
         (self.root / "remove.txt").unlink()
         self.allowlist.pop("cycle: alpha, beta")
@@ -113,8 +126,8 @@ class CodeHealthTests(unittest.TestCase):
         result = self.run_report()
         self.assertEqual(result.returncode, 0, result.stderr)
         text = result.stdout
-        self.assertIn("| internal/services/alpha_ordinary.go | 2 | 3 | 6 |", text)
-        self.assertIn("| internal/services/alpha_tools_exact.go | 2 | 2 | 4 |", text)
+        self.assertIn("| internal/services/alpha/ordinary.go | 2 | 3 | 6 |", text)
+        self.assertIn("| internal/services/beta/exact.go | 2 | 2 | 4 |", text)
         self.assertIn("| topic.txt | 1 | 1 | 1 |", text)
         self.assertIn("| a&#124;b\\nname.md | 1 | 1 | 1 |", text)
         for omitted in ("old.txt", "remove.txt", "logo.bin"):

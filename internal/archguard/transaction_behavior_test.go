@@ -18,6 +18,12 @@ func TestTransactionRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	const rows = "github.com/cocofhu/grasp/internal/archguard/testdata/transactions/internal/rows"
+	orders := m.Modules["orders"]
+	orders.Tables = []string{"Order"}
+	m.Modules["orders"] = orders
+	artifacts := m.Modules["artifacts"]
+	artifacts.Tables = []string{"Artifact"}
+	m.Modules["artifacts"] = artifacts
 	tables := []tableInfo{
 		{name: "Order", sql: "orders", typeID: rows + ".Order"},
 		{name: "Artifact", sql: "artifacts", typeID: rows + ".Artifact"},

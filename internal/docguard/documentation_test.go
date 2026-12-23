@@ -3,7 +3,6 @@ package docguard
 
 import (
 	"bytes"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -26,10 +25,11 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
+	"github.com/cocofhu/grasp/internal/databasetest"
 )
 
 // manifestPath names the module manifests in messages.
-const manifestPath = "modules"
+const manifestPath = "architecture.json"
 
 var updateModuleDocs = flag.Bool("update-module-docs", false, "refresh manifest blocks in MODULE.md files")
 
@@ -45,23 +45,19 @@ var markdown = goldmark.New(
 	goldmark.WithRendererOptions(markdownhtml.WithUnsafe()),
 )
 
-type moduleEntry struct {
-	Doc    string   `json:"doc"`
-	Tables []string `json:"tables"`
-	Deps   []string `json:"deps"`
-}
-
-type documentationManifest struct {
-	Modules map[string]moduleEntry `json:"modules"`
-	Seams   map[string]struct {
-		Definition string `json:"definition"`
-	} `json:"seams"`
-}
+type moduleEntry = buildmanifest.Module
 
 func TestModuleDocumentation(t *testing.T) {
 	root := filepath.Join("..", "..")
 	repo := os.DirFS(root)
-	files, err := documentationFiles(repo)
+	a, err := buildmanifest.ReadArchitecture(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := databasetest.AssignTables(a); err != nil {
+		t.Fatal(err)
+	}
+	files, err := documentationFiles(repo, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,15 +94,7 @@ func TestModuleDocumentation(t *testing.T) {
 	}
 }
 
-func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
-	data, err := buildmanifest.ModulesJSON(repo, ".")
-	if err != nil {
-		return nil, err
-	}
-	var manifest documentationManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		return nil, fmt.Errorf("%s: %w", manifestPath, err)
-	}
+func documentationFiles(repo fs.FS, manifest buildmanifest.Architecture) (map[string]*moduleEntry, error) {
 	if len(manifest.Modules) == 0 || manifest.Seams == nil {
 		return nil, fmt.Errorf("%s must declare modules and seams", manifestPath)
 	}
@@ -116,8 +104,8 @@ func documentationFiles(repo fs.FS) (map[string]*moduleEntry, error) {
 		if path.Base(name) != name || name == "." || name == ".." || name == "" {
 			return nil, fmt.Errorf("%s: invalid module name %q", manifestPath, name)
 		}
-		filename := module.Doc
-		if !fs.ValidPath(filename) || path.Base(filename) != "MODULE.md" {
+		filename := path.Join(module.Dir, "MODULE.md")
+		if module.Dir == "" || !fs.ValidPath(module.Dir) || module.Dir == "." {
 			return nil, fmt.Errorf("module %s requires a MODULE.md path inside the repository", name)
 		}
 		if files[filename] != nil {
@@ -289,8 +277,8 @@ func checkLink(repo fs.FS, filename, destination string) error {
 	}
 
 	resolved := path.Join(path.Dir(filename), target.Path)
-	if strings.HasPrefix(target.Path, "/") {
-		resolved = path.Clean(strings.TrimPrefix(target.Path, "/"))
+	if rootPath, absolute := strings.CutPrefix(target.Path, "/"); absolute {
+		resolved = path.Clean(rootPath)
 	}
 	// Package-directory links are navigable in GitHub as well as file links.
 	if _, err := fs.Stat(repo, resolved); err != nil {

@@ -1,8 +1,0 @@
-{
-  "layer": "platform",
-  "context": "Fixture",
-  "summary": "Foundational helpers and legacy table definitions",
-  "paths": [
-    "internal/base"
-  ]
-}

@@ -7,4 +7,7 @@ service: true
 inputs: true
 ownsResources: true
 public: [database, blob, filestore, objectstore]
-platform: [internal/tenant, internal/config, internal/models]
+shared:
+  - internal/config
+  - internal/models
+  - internal/tenant

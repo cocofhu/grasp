@@ -4,19 +4,24 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
 
 func TestDocumentationFilesFollowManifest(t *testing.T) {
 	repo := fstest.MapFS{
-		"cmd/fixture.go":        {},
-		"architecture.json":     {Data: []byte(`{"seams":{"extension":{"definition":"internal/book/api"}}}`)},
-		"modules/book.json":     {Data: []byte(`{"doc":"internal/book/MODULE.md"}`)},
-		"modules/foo.json":      {Data: []byte(`{"doc":"plugins/foo/MODULE.md","paths":["plugins/foo"]}`)},
-		"plugins/foo/MODULE.md": {},
+		"cmd/fixture.go":                                  {},
+		"architecture.json":                               {Data: []byte(`{"seams":{"extension":{"definition":"internal/book/api"}},"modules":{"book":{"dir":"internal/book"}}}`)},
+		"plugins/foo/architecture.json":                   {Data: []byte(`{"modules":{"foo":{"dir":"."}}}`)},
+		"plugins/foo/MODULE.md":                           {},
 		"sandbox-gateway/gateway/internal/driver/SEAM.md": {},
 		"internal/fixtures/testdata/invalid/SEAM.md":      {},
 	}
-	files, err := documentationFiles(repo)
+	a, err := buildmanifest.ReadArchitecture(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := documentationFiles(repo, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,14 +138,12 @@ Text.
 `
 
 func TestModuleDocIsUniqueAndLocal(t *testing.T) {
-	for _, doc := range []string{"", "../MODULE.md", "/tmp/MODULE.md", "cmd/readme.md", "cmd/grasp/MODULE.md"} {
-		repo := fstest.MapFS{
-			"architecture.json": {Data: []byte(`{"seams":{}}`)},
-			"modules/app.json":  {Data: []byte(`{"doc":"cmd/grasp/MODULE.md"}`)},
-			"modules/peer.json": {Data: []byte(`{"doc":"` + doc + `"}`)},
-		}
-		if _, err := documentationFiles(repo); err == nil || !strings.Contains(err.Error(), "MODULE.md") {
-			t.Errorf("invalid document %q: %v", doc, err)
+	for _, dir := range []string{"", "../outside", "/tmp", ".", "cmd/grasp"} {
+		a := buildmanifest.Architecture{Seams: map[string]buildmanifest.Seam{}, Modules: map[string]buildmanifest.Module{
+			"app": {Dir: "cmd/grasp"}, "peer": {Dir: dir},
+		}}
+		if _, err := documentationFiles(fstest.MapFS{}, a); err == nil || !strings.Contains(err.Error(), "MODULE.md") {
+			t.Errorf("invalid module directory %q: %v", dir, err)
 		}
 	}
 }

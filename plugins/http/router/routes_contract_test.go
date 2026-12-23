@@ -34,18 +34,9 @@ func TestRoutesContract(t *testing.T) {
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
 	routes := newPlatform(h, func() *config.Config { return nil }).Routes()
 
-	var manifest struct {
-		Modules map[string]struct {
-			Paths  []string `json:"paths"`
-			Routes []string `json:"routes"`
-		} `json:"modules"`
-	}
-	modules, err := buildmanifest.ModulesJSON(os.DirFS("../../.."), ".")
+	manifest, err := buildmanifest.ReadArchitecture(os.DirFS("../../.."))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if err := json.Unmarshal(modules, &manifest); err != nil {
-		t.Fatalf("module manifests: %v", err)
 	}
 	prefixes := make(map[string]string)
 	for _, owner := range slices.Sorted(maps.Keys(manifest.Modules)) {
@@ -123,7 +114,7 @@ func bundleOpenAPI(t *testing.T, dir string) []byte {
 	}
 	indent := func(data []byte) string {
 		var b strings.Builder
-		for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+		for line := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n") {
 			if line != "" {
 				b.WriteString("  ")
 			}
@@ -131,7 +122,9 @@ func bundleOpenAPI(t *testing.T, dir string) []byte {
 		}
 		return b.String()
 	}
-	out := string(readContractFile(t, filepath.Join(dir, "document.yaml"))) + "paths:\n"
+	var out strings.Builder
+	out.Write(readContractFile(t, filepath.Join(dir, "document.yaml")))
+	out.WriteString("paths:\n")
 	files, err := filepath.Glob(filepath.Join(dir, "paths", "*.yaml"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("OpenAPI path files: %v", err)
@@ -140,9 +133,11 @@ func bundleOpenAPI(t *testing.T, dir string) []byte {
 	for _, file := range files {
 		data := readContractFile(t, file)
 		checkOpenAPIPathFile(t, file, data)
-		out += indent(data)
+		out.WriteString(indent(data))
 	}
-	return []byte(out + "components:\n" + indent(readContractFile(t, filepath.Join(dir, "components.yaml"))))
+	out.WriteString("components:\n")
+	out.WriteString(indent(readContractFile(t, filepath.Join(dir, "components.yaml"))))
+	return []byte(out.String())
 }
 
 // checkOpenAPIPathFile requires every operation in paths/<module>.yaml to be
@@ -385,7 +380,7 @@ func routeContractProblems(routes gin.RoutesInfo, prefixes map[string]string, op
 
 		owner := routeOwner(shape, prefixes)
 		if owner == "" {
-			problems = append(problems, fmt.Sprintf("%s: assign a route prefix in modules.json", key))
+			problems = append(problems, fmt.Sprintf("%s: assign a route prefix in architecture.json", key))
 		}
 		tags, documented := operations[key]
 		if documented {
@@ -484,7 +479,7 @@ func TestRouteContractReportsDrift(t *testing.T) {
 	}
 	want := []string{
 		"GET /: remove stale route_allowlist.json entry",
-		"GET /api/sessions-extra: assign a route prefix in modules.json",
+		"GET /api/sessions-extra: assign a route prefix in architecture.json",
 		`GET /api/sessions/{id}/artifacts: OpenAPI tags ["conversation"] must be ["artifact"] for its module`,
 		"GET /missing: remove stale route_allowlist.json entry",
 		"GET /orphan: OpenAPI operation has no Gin route",

@@ -8,7 +8,7 @@ on:
       - "cmd/**"
       - "internal/**"
       - "kernel/**"
-      - "modules/**"
+      - "plugins/*/architecture.json"
       - "profiles/**"
       - "architecture.json"
       - "go.mod"
@@ -31,13 +31,14 @@ on:
       - ".github/scripts/complexity-ratchet.sh"
       - ".github/scripts/complexity_ratchet.py"
       - ".github/scripts/module_coverage.py"
+      - ".github/scripts/pr_policy.py"
   pull_request:
     paths:
       - "server/**"
       - "cmd/**"
       - "internal/**"
       - "kernel/**"
-      - "modules/**"
+      - "plugins/*/architecture.json"
       - "profiles/**"
       - "architecture.json"
       - "go.mod"
@@ -60,6 +61,7 @@ on:
       - ".github/scripts/complexity-ratchet.sh"
       - ".github/scripts/complexity_ratchet.py"
       - ".github/scripts/module_coverage.py"
+      - ".github/scripts/pr_policy.py"
 
 permissions:
   contents: read
@@ -146,7 +148,7 @@ jobs:
           "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
           "$RUNNER_TEMP/s3-test/bin/python" scripts/check-object-store.py
       - name: Module coverage floors
-        run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors server/coverage-floors.json
+        run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --floors server/coverage-floors.json
       - name: Report architecture allowlist counts
         run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate

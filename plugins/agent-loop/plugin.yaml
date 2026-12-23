@@ -9,5 +9,15 @@ tools:
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [plugins/agent-loop/preview]
 public: [browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api]
-coreModules: [artifact, changes]
-platform: [internal/models, internal/models/preview, internal/acpchunk, internal/clicatalog, internal/codehosting, internal/codehosting/api, internal/codexoauth, internal/envauth, internal/shutdown]
+shared:
+  - internal/acpchunk
+  - internal/clicatalog
+  - internal/codehosting
+  - internal/codehosting/api
+  - internal/codexoauth
+  - internal/conversationwire/artifact/api
+  - internal/envauth
+  - internal/models
+  - internal/models/preview
+  - internal/shutdown
+  - internal/worktree/api/capture

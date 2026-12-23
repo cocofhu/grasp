@@ -19,6 +19,9 @@ func TestArchitectureSample(t *testing.T) {
 		t.Fatal(err)
 	}
 	const basePath = "github.com/cocofhu/grasp/internal/archguard/testdata/project/internal/base"
+	beta := m.Modules["beta"]
+	beta.Tables = []string{"ForeignRow", "ForeignLog"}
+	m.Modules["beta"] = beta
 	tables := []tableInfo{
 		{name: "ForeignRow", sql: "foreign_rows", typeID: basePath + ".ForeignRow"},
 		{name: "ForeignLog", sql: "foreign_logs", typeID: basePath + ".ForeignLog"},
@@ -26,12 +29,12 @@ func TestArchitectureSample(t *testing.T) {
 	got := inspect(t, root, m, tables, "./internal/...")
 	want := []string{
 		"internal/base/model.go: module foundation uses table ForeignLog owned by beta; go through that module's API [tables: foundation -> ForeignLog]",
-		"internal/services/alpha.go: declare dependency alpha -> beta in modules.json",
-		"internal/services/alpha.go: declare dependency alpha -> flow in modules.json",
+		"internal/services/alpha.go: declare dependency alpha -> beta in architecture.json",
+		"internal/services/alpha.go: declare dependency alpha -> flow in architecture.json",
 		"internal/services/alpha.go: module alpha (domain) uses flow (app); move the orchestration to the higher layer [layers: alpha -> flow]",
 		"internal/services/alpha.go: module alpha uses table ForeignLog owned by beta; go through that module's API [tables: alpha -> ForeignLog]",
 		"internal/services/alpha.go: module alpha uses table ForeignRow owned by beta; go through that module's API [tables: alpha -> ForeignRow]",
-		"modules.json: domain modules form a cycle; break dependencies among left, right [cycles: cycle: left, right]",
+		"architecture.json: domain modules form a cycle; break dependencies among left, right [cycles: cycle: left, right]",
 	}
 	assertFindings(t, got, want)
 }
@@ -66,8 +69,8 @@ func TestManifestPathPriorities(t *testing.T) {
 		t.Error("the longest matching wildcard must win")
 	}
 	assertFindings(t, got, []string{
-		"internal/stray/file.go: assign this file to one module in modules.json",
-		"modules.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
+		"internal/stray/file.go: assign this file to one module in architecture.json",
+		"architecture.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
 	})
 
 	delete(m.Modules, "exact")
@@ -78,8 +81,8 @@ func TestManifestPathPriorities(t *testing.T) {
 	assertFindings(t, got, []string{
 		"internal/services/conversation_turn.go: paths \"internal/services/conversation_turn*.go\" (narrow) and \"internal/services/conversation_?urn*.go\" (tie) have equal precedence; choose one owner",
 		"internal/services/conversation_turn_old.go: paths \"internal/services/conversation_turn*.go\" (narrow) and \"internal/services/conversation_?urn*.go\" (tie) have equal precedence; choose one owner",
-		"internal/stray/file.go: assign this file to one module in modules.json",
-		"modules.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
+		"internal/stray/file.go: assign this file to one module in architecture.json",
+		"architecture.json#invalid: wildcard \"internal/stray/*.go\" is allowed only for Go files under internal/services",
 	})
 }
 
@@ -95,13 +98,13 @@ func TestManifestRoutePrefixes(t *testing.T) {
 	}}
 	_, got := m.resolve(fstest.MapFS{}, nil, nil)
 	want := []string{
-		`modules.json#session: catch-all in route prefix "/api/search/:term/*rest/invalid" must be its last segment`,
-		`modules.json#session: invalid route prefix "/./", use an absolute Gin path`,
-		`modules.json#session: route prefix "/api/sessions/:id/artifacts" duplicates a prefix in session`,
-		`modules.json#store: invalid route parameter in "/api/*"`,
-		`modules.json#store: invalid route prefix "/api/sessions/:id/?page", use an absolute Gin path`,
-		`modules.json#store: invalid route prefix "api/sessions", use an absolute Gin path`,
-		`modules.json#store: route prefix "/api/sessions/:sessionID/artifacts" duplicates a prefix in session`,
+		`architecture.json#session: catch-all in route prefix "/api/search/:term/*rest/invalid" must be its last segment`,
+		`architecture.json#session: invalid route prefix "/./", use an absolute Gin path`,
+		`architecture.json#session: route prefix "/api/sessions/:id/artifacts" duplicates a prefix in session`,
+		`architecture.json#store: invalid route parameter in "/api/*"`,
+		`architecture.json#store: invalid route prefix "/api/sessions/:id/?page", use an absolute Gin path`,
+		`architecture.json#store: invalid route prefix "api/sessions", use an absolute Gin path`,
+		`architecture.json#store: route prefix "/api/sessions/:sessionID/artifacts" duplicates a prefix in session`,
 	}
 	assertFindings(t, got, want)
 }
@@ -137,6 +140,7 @@ func assertFindings(t *testing.T, got []finding, want []string) {
 		messages = append(messages, f.String())
 	}
 	slices.Sort(messages)
+	slices.Sort(want)
 	if !slices.Equal(messages, want) {
 		t.Errorf("got:\n%s\n\nwant:\n%s", strings.Join(messages, "\n"), strings.Join(want, "\n"))
 	}

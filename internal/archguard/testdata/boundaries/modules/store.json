@@ -1,9 +1,0 @@
-{
-  "layer": "domain",
-  "context": "Fixture",
-  "summary": "Domain module with an api package",
-  "paths": [
-    "internal/store",
-    "internal/store/api"
-  ]
-}

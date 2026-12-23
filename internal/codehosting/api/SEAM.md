@@ -43,6 +43,6 @@ selection, credential-specific caching, quota and errors.
 1. Add an implementation in its own provider directory. Keep origin matching
    and discovery rules inside the existing credential boundary.
 2. Register its name, token key and compatible aliases in `codehosting/module.go`.
-   Add the package to the platform paths in `modules/platform.json` and to the seam in `architecture.json`.
+   The package inherits the platform module. Add the provider to the seam in `architecture.json`.
 3. Run the shared contract and extend the production registry coverage.
 4. Verify the original catalog contracts and run archguard.

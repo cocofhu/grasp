@@ -8,4 +8,11 @@ requires: [storage]
 schemas: [plugins/agent/credentials, plugins/agent/modelconfig]
 service: true
 public: [credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog]
-platform: [internal/codehosting, internal/codexoauth, internal/crypto, internal/config, internal/models, internal/envauth, internal/clicatalog]
+shared:
+  - internal/clicatalog
+  - internal/codehosting
+  - internal/codexoauth
+  - internal/config
+  - internal/crypto
+  - internal/envauth
+  - internal/models

@@ -4,63 +4,145 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"path"
-	"regexp"
+	"slices"
 	"strings"
 )
 
-// The module manifest is split so that changes to different modules touch
-// different files: ArchitectureFile holds layers, units of work and seams,
-// and ModulesDir holds one <name>.json per module. Paths are relative to the
-// server directory.
-const (
-	ArchitectureFile = "architecture.json"
-	ModulesDir       = "modules"
-)
+// Architecture is shared by product selection, architecture and documentation
+// checks. Only the repository can define global policy and extension points.
+type Architecture struct {
+	Layers      []string          `json:"layers"`
+	UnitsOfWork []string          `json:"unitsOfWork"`
+	Seams       map[string]Seam   `json:"seams"`
+	Modules     map[string]Module `json:"modules"`
+	Packages    map[string]string `json:"packages"`
+}
 
-var moduleName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+type Seam struct {
+	Definition string   `json:"definition"`
+	Providers  []string `json:"providers"`
+	Config     string   `json:"config"`
+}
 
-// ModulesJSON returns the merged manifest of the server directory dir in
-// fsys, as one JSON object with the global keys and a "modules" object keyed
-// by module name.
-func ModulesJSON(fsys fs.FS, dir string) ([]byte, error) {
-	global, err := fs.ReadFile(fsys, path.Join(dir, ArchitectureFile))
+type Module struct {
+	Dir     string   `json:"dir"`
+	Layer   string   `json:"layer"`
+	Context string   `json:"context"`
+	Summary string   `json:"summary"`
+	Routes  []string `json:"routes"`
+	Deps    []string `json:"deps"`
+
+	// Computed by the checks from source packages and registered Go types.
+	Paths  []string `json:"-"`
+	Tables []string `json:"-"`
+}
+
+func readDeclaration(repo fs.FS, filename string, out any) error {
+	data, err := fs.ReadFile(repo, filename)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if _, err := fs.Stat(fsys, path.Join(dir, "modules.json")); err == nil {
-		return nil, fmt.Errorf("modules.json: module manifests must live in %s/ and %s", ModulesDir, ArchitectureFile)
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(out); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
 	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(global, &top); err != nil {
-		return nil, fmt.Errorf("decode %s: %w", ArchitectureFile, err)
+	if _, err := d.Token(); err != io.EOF {
+		return fmt.Errorf("%s: expected a single JSON object", filename)
 	}
-	if _, ok := top["modules"]; ok {
-		return nil, fmt.Errorf("%s: declare each module in %s/<name>.json", ArchitectureFile, ModulesDir)
+	return nil
+}
+
+// ReadArchitecture resolves paths against the file that declares them.
+// Load all plugins before resolving cross-plugin owners, even in a minimal build.
+func ReadArchitecture(repo fs.FS) (Architecture, error) {
+	var a Architecture
+	if err := readDeclaration(repo, "architecture.json", &a); err != nil {
+		return Architecture{}, err
 	}
-	entries, err := fs.ReadDir(fsys, path.Join(dir, ModulesDir))
+	modules, packages := a.Modules, a.Packages
+	a.Modules = make(map[string]Module)
+	a.Packages = make(map[string]string)
+	if err := a.add(".", modules, packages); err != nil {
+		return Architecture{}, err
+	}
+	files, err := fs.Glob(repo, "plugins/*/architecture.json")
 	if err != nil {
-		return nil, err
+		return Architecture{}, err
 	}
-	modules := make(map[string]json.RawMessage, len(entries))
-	for _, entry := range entries {
-		name, ok := strings.CutSuffix(entry.Name(), ".json")
-		if entry.IsDir() || !ok || !moduleName.MatchString(name) {
-			return nil, fmt.Errorf("%s/%s: expected only <name>.json module manifests", ModulesDir, entry.Name())
+	for _, file := range files {
+		var local struct {
+			Modules  map[string]Module `json:"modules"`
+			Packages map[string]string `json:"packages"`
 		}
-		data, err := fs.ReadFile(fsys, path.Join(dir, ModulesDir, entry.Name()))
-		if err != nil {
-			return nil, err
+		if err := readDeclaration(repo, file, &local); err != nil {
+			return Architecture{}, err
 		}
-		if !json.Valid(data) || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-			return nil, fmt.Errorf("%s/%s: expected a JSON object", ModulesDir, entry.Name())
+		if err := a.add(path.Dir(file), local.Modules, local.Packages); err != nil {
+			return Architecture{}, err
 		}
-		modules[name] = json.RawMessage(data)
 	}
-	top["modules"], err = json.Marshal(modules)
-	if err != nil {
-		return nil, err
+	for _, dir := range slices.Sorted(maps.Keys(a.Packages)) {
+		name := a.Packages[dir]
+		mod, ok := a.Modules[name]
+		if !ok {
+			return Architecture{}, fmt.Errorf("%s: unknown module %q", dir, name)
+		}
+		mod.Paths = append(mod.Paths, dir)
+		a.Modules[name] = mod
 	}
-	return json.Marshal(top)
+	return a, nil
+}
+
+func (a Architecture) add(base string, modules map[string]Module, packages map[string]string) error {
+	for name, mod := range modules {
+		if _, ok := a.Modules[name]; ok || !pluginName.MatchString(name) {
+			return fmt.Errorf("%s/architecture.json: invalid or duplicate module %q", base, name)
+		}
+		if mod.Dir != "" {
+			if !fs.ValidPath(mod.Dir) || strings.ContainsAny(mod.Dir, "\\*?[") {
+				return fmt.Errorf("%s: invalid module directory %q", name, mod.Dir)
+			}
+			mod.Dir = path.Join(base, mod.Dir)
+			if err := a.assign(mod.Dir, name); err != nil {
+				return err
+			}
+		}
+		a.Modules[name] = mod
+	}
+	for local, name := range packages {
+		if !fs.ValidPath(local) || strings.Contains(local, "\\") {
+			return fmt.Errorf("%s: invalid package %q", base, local)
+		}
+		if err := a.assign(path.Join(base, local), name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a Architecture) assign(dir, name string) error {
+	if prev, ok := a.Packages[dir]; ok {
+		return fmt.Errorf("duplicate ownership of %s by %s and %s", dir, prev, name)
+	}
+	a.Packages[dir] = name
+	return nil
+}
+
+// PackageOwner returns the exact package override or the nearest enclosing module.
+// A package assigned to the composition root does not grant that privilege to its children.
+func (a Architecture) PackageOwner(dir string) string {
+	if name, ok := a.Packages[dir]; ok {
+		return name
+	}
+	for parent := path.Dir(dir); parent != "." && parent != "/"; parent = path.Dir(parent) {
+		if name, ok := a.Packages[parent]; ok && a.Modules[name].Dir == parent {
+			return name
+		}
+	}
+	return ""
 }

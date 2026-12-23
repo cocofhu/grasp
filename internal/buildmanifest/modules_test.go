@@ -1,47 +1,47 @@
 package buildmanifest
 
 import (
-	"encoding/json"
 	"os"
-	"reflect"
 	"testing"
 	"testing/fstest"
 )
 
-func TestModulesJSONMergesTheSplitManifests(t *testing.T) {
-	fsys := fstest.MapFS{
-		"server/architecture.json":    {Data: []byte(`{"layers":["platform"],"seams":{}}`)},
-		"server/modules/alpha.json":   {Data: []byte(`{"layer":"platform","deps":[]}`)},
-		"server/modules/beta2.json":   {Data: []byte(`{"layer":"platform"}`)},
-		"legacy/modules.json":         {Data: []byte(`{"modules":{"old":{}}}`)},
-		"both/architecture.json":      {Data: []byte(`{}`)},
-		"both/modules.json":           {Data: []byte(`{}`)},
-		"stray/architecture.json":     {Data: []byte(`{}`)},
-		"stray/modules/Bad-Name.json": {Data: []byte(`{}`)},
-		"nested/architecture.json":    {Data: []byte(`{"modules":{}}`)},
+func TestArchitectureLocalRootsAndOverrides(t *testing.T) {
+	repo := fstest.MapFS{
+		"architecture.json":               {Data: []byte(`{"modules":{"root":{"dir":"cmd/app"}},"seams":{}}`)},
+		"plugins/alpha/architecture.json": {Data: []byte(`{"modules":{"a":{"dir":"records"},"sub":{"dir":"records/work"}},"packages":{".":"root","records/extra":"b"}}`)},
+		"plugins/beta/architecture.json":  {Data: []byte(`{"modules":{"b":{"dir":"."}}}`)},
 	}
-	data, err := ModulesJSON(fsys, "server")
+	a, err := ReadArchitecture(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got, want any
-	_ = json.Unmarshal(data, &got)
-	_ = json.Unmarshal([]byte(`{"layers":["platform"],"seams":{},"modules":{"alpha":{"layer":"platform","deps":[]},"beta2":{"layer":"platform"}}}`), &want)
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("merged = %s", data)
-	}
-	for _, dir := range []string{"legacy", "both", "stray", "nested", "absent"} {
-		if _, err := ModulesJSON(fsys, dir); err == nil {
-			t.Errorf("%s: expected an error", dir)
+	for dir, want := range map[string]string{"plugins/alpha": "root", "plugins/alpha/other": "", "plugins/alpha/records/api": "a", "plugins/alpha/records/work/api": "sub", "plugins/alpha/records/extra": "b", "plugins/alpha/records-old": "", "plugins/beta": "b"} {
+		if got := a.PackageOwner(dir); got != want {
+			t.Errorf("owner of %s=%s, want %s", dir, got, want)
 		}
 	}
 }
 
-func TestRepositoryManifestHasNoLegacyFile(t *testing.T) {
-	if _, err := os.Stat("../../modules.json"); err == nil {
-		t.Fatalf("server/%s is no longer used; edit server/%s/<name>.json and server/%s", "modules.json", ModulesDir, ArchitectureFile)
+func TestArchitectureRejectsConflictingOwnership(t *testing.T) {
+	for _, local := range []string{
+		`{"modules":{"root":{"dir":"."}}}`, `{"packages":{"../other":"root"}}`, `{"modules":{"bad":{"dir":"/outside"}}}`,
+		`{"packages":{"a":"unknown"}}`, `{"modules":{"Bad-Name":{}}}`,
+		`{"modules":{"a":{"dir":"child"}}, "packages":{"child":"root"}}`, `{"layers":[]}`, `{"modules":{"a":{"tables":["Claim"]}}}`, `{}{}`, `{`,
+	} {
+		repo := fstest.MapFS{"architecture.json": {Data: []byte(`{"modules":{"root":{"dir":"cmd/app"}}}`)}, "plugins/a/architecture.json": {Data: []byte(local)}}
+		if _, err := ReadArchitecture(repo); err == nil {
+			t.Errorf("accepted %s", local)
+		}
 	}
-	if _, err := ModulesJSON(os.DirFS("../.."), "."); err != nil {
+}
+func TestRepositoryArchitecture(t *testing.T) {
+	for _, name := range []string{"modules.json", "modules"} {
+		if _, err := os.Stat("../../" + name); err == nil {
+			t.Errorf("%s is obsolete", name)
+		}
+	}
+	if _, err := ReadArchitecture(os.DirFS("../..")); err != nil {
 		t.Fatal(err)
 	}
 }

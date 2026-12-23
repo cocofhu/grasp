@@ -2,7 +2,6 @@
 package buildmanifest
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +16,9 @@ import (
 )
 
 const Default = "profiles/full.yaml"
+
+// GatewayLinkPackage is the shared protocol module outside the server tree.
+const GatewayLinkPackage = "link"
 
 // ServerPluginDirs lists repository-relative Go plugin directories, including
 // plugins omitted from a particular build selection.
@@ -96,7 +98,7 @@ type Plugin struct {
 	OwnsResources  bool     `yaml:"ownsResources"`
 	Inputs         bool     `yaml:"inputs"`
 	Public         []string `yaml:"public"`
-	Platform       []string `yaml:"platform"`
+	Shared         []string `yaml:"shared"`
 	Service        bool     `yaml:"service"`
 
 	Seeds       []string `yaml:"seeds"`
@@ -113,7 +115,6 @@ type Plugin struct {
 	Name        string   `yaml:"name"`
 	Version     string   `yaml:"version"`
 	Description string   `yaml:"description"`
-	CoreModules []string `yaml:"coreModules"`
 	Provides    []string `yaml:"provides"`
 	Server      bool     `yaml:"server"`
 	Web         bool     `yaml:"web"`
@@ -159,9 +160,6 @@ func ReadPlugin(root, name string) (Plugin, error) {
 	if plugin.Name != name || strings.TrimSpace(plugin.Version) == "" || strings.TrimSpace(plugin.Description) == "" || (!plugin.Server && !plugin.Web) {
 		return Plugin{}, fmt.Errorf("%s requires its directory name, version, description and at least one implementation", file)
 	}
-	if err := checkNames("core module", plugin.CoreModules, pluginName.MatchString); err != nil {
-		return Plugin{}, err
-	}
 	if err := checkNames("extension point", plugin.Provides, pluginName.MatchString); err != nil {
 		return Plugin{}, err
 	}
@@ -171,34 +169,26 @@ func ReadPlugin(root, name string) (Plugin, error) {
 	if err := checkNames("public package", plugin.Public, valid); err != nil {
 		return Plugin{}, err
 	}
-	if err := checkNames("platform package", plugin.Platform, func(name string) bool { return valid(name) && !strings.HasPrefix(name, "plugins/") }); err != nil {
+	if err := checkNames("shared package", plugin.Shared, func(name string) bool {
+		return valid(name) && (strings.HasPrefix(name, "internal/") || strings.HasPrefix(name, "kernel/") || name == GatewayLinkPackage)
+	}); err != nil {
 		return Plugin{}, err
 	}
 	return plugin, nil
 }
 
 func (s Selection) LoadPlugins(root string) ([]Plugin, error) {
-	var contract struct {
-		Modules map[string]json.RawMessage `json:"modules"`
-		Seams   map[string]json.RawMessage `json:"seams"`
-	}
-	data, err := ModulesJSON(os.DirFS(root), ".")
-	if err != nil {
+	// Product generation also runs after optional plugin sources are removed.
+	// Only the root extension points are needed to select a build.
+	var contract Architecture
+	if err := readDeclaration(os.DirFS(root), "architecture.json", &contract); err != nil {
 		return nil, err
-	}
-	if err := json.Unmarshal(data, &contract); err != nil {
-		return nil, fmt.Errorf("decode the module manifests: %w", err)
 	}
 	plugins := make([]Plugin, 0, len(s.Plugins))
 	for _, name := range s.Plugins {
 		p, err := ReadPlugin(root, name)
 		if err != nil {
 			return nil, err
-		}
-		for _, module := range p.CoreModules {
-			if _, ok := contract.Modules[module]; !ok {
-				return nil, fmt.Errorf("plugin %q names unknown core module %q", name, module)
-			}
 		}
 		for _, seam := range p.Provides {
 			if _, ok := contract.Seams[seam]; !ok {

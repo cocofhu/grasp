@@ -6,7 +6,7 @@
 
 - [项目和工作区](../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
 - [内置工具](../docs/content/help/grasp-tool.md)说明工具授权。创建工作区和交接任务分别授权。授权后助手可以直接调用，无需用户再次确认。
-- [模块边界](../docs/content/guide/modules.md)及 `modules/` 定义运行时服务和持久化职责。
+- [模块边界](../docs/content/guide/modules.md)及各插件的 `architecture.json` 定义运行时服务和持久化职责。
 
 ## ACP 后端怎么用
 

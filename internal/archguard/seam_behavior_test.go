@@ -228,7 +228,7 @@ func TestSeamManifestPackagePaths(t *testing.T) {
 		t.Run(fixture.name, func(t *testing.T) {
 			m := loadSeamFixture(t, root)
 			m.Seams["formatter"] = seam{Definition: fixture.definition, Providers: []string{fixture.provider}}
-			assertFindings(t, inspectSeamFixture(t, root, m), []string{"modules.json#seams.formatter: " + fixture.problem})
+			assertFindings(t, inspectSeamFixture(t, root, m), []string{"architecture.json#seams.formatter: " + fixture.problem})
 		})
 	}
 }
@@ -241,7 +241,7 @@ func TestSeamDefinitionRequiresOnePackageOwner(t *testing.T) {
 	consumer.Paths = append(consumer.Paths, filename)
 	m.Modules["consumer"] = consumer
 	assertFindings(t, inspectSeamFixture(t, root, m), []string{
-		`modules.json#seams.formatter: definition package "internal/formatter/api" must belong to exactly one module`,
+		`architecture.json#seams.formatter: definition package "internal/formatter/api" must belong to exactly one module`,
 	})
 }
 
@@ -252,6 +252,6 @@ func TestSeamProviderCannotBeListedTwice(t *testing.T) {
 	entry.Providers = append(entry.Providers, seamFixtureProvider)
 	m.Seams["formatter"] = entry
 	assertFindings(t, inspectSeamFixture(t, root, m), []string{
-		`modules.json#seams.formatter: provider package "internal/formatter/uppercase" is already registered by seam formatter`,
+		`architecture.json#seams.formatter: provider package "internal/formatter/uppercase" is already registered by seam formatter`,
 	})
 }

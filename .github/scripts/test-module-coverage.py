@@ -18,15 +18,12 @@ class ModuleCoverageTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory(prefix="grasp-module-coverage-")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.modules = self.root / "modules"
-        self.modules.mkdir()
-        self.manifest("artifact", ["plugins/artifact", "plugins/artifact/internal/app"])
-        self.manifest("platform", ["internal"])
+        (self.root / "architecture.json").write_text(json.dumps({"modules": {"platform": {"dir": "internal"}}}))
+        self.plugin = self.root / "plugins/artifact"
+        self.plugin.mkdir(parents=True)
+        (self.plugin / "architecture.json").write_text(json.dumps({"modules": {"artifact": {"dir": "."}}}))
         self.profile = self.root / "cover.out"
         self.floors = self.root / "floors.json"
-
-    def manifest(self, name, paths):
-        (self.modules / f"{name}.json").write_text(json.dumps({"paths": paths}))
 
     def write_profile(self, *blocks):
         lines = ["mode: set"]
@@ -36,7 +33,7 @@ class ModuleCoverageTests(unittest.TestCase):
 
     def run_coverage(self, *args):
         return subprocess.run(
-            [sys.executable, SCRIPT, "--profile", self.profile, "--modules", self.modules, "--floors", self.floors, *args],
+            [sys.executable, SCRIPT, "--profile", self.profile, "--root", self.root, "--floors", self.floors, *args],
             capture_output=True, text=True, check=False, env={"PATH": "/usr/bin:/bin"},
         )
 
@@ -51,6 +48,26 @@ class ModuleCoverageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("| artifact | 4 | 75.0% | 75% |", result.stdout)
         self.assertIn("| platform | 4 | 0.0% | 0% |", result.stdout)
+
+    def test_separate_gateway_module_is_outside_server_coverage(self):
+        self.write_profile(("link/identity.go", 5, 0), ("internal/config/c.go", 1, 1))
+        self.floors.write_text(json.dumps({"platform": 100}))
+        self.assertEqual(self.run_coverage().returncode, 0)
+
+    def test_unowned_package_cannot_escape_coverage(self):
+        self.write_profile(("plugins/missing/source.go", 1, 1))
+        result = self.run_coverage()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unowned Go package", result.stderr)
+
+    def test_exact_package_override_wins(self):
+        (self.plugin / "architecture.json").write_text(json.dumps({
+            "modules": {"artifact": {"dir": "."}}, "packages": {"routes": "platform"},
+        }))
+        self.write_profile(("plugins/artifact/routes/a.go", 1, 0), ("plugins/artifact/routes/sub/b.go", 2, 1))
+        self.floors.write_text(json.dumps({"artifact": 100, "platform": 0}))
+        result = self.run_coverage()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_module_below_its_floor_fails(self):
         self.write_profile(("plugins/artifact/a.go", 10, 0), ("plugins/artifact/a.go", 10, 1))

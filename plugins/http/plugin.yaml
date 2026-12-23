@@ -6,14 +6,17 @@ exports: [http]
 imports: [agent-loop, mcp, sandbox]
 requires: [identity, agent, projects, conversation, storage]
 public: [router, handlers, mount, artifacts]
-coreModules: [artifact, changes, platform]
-platform:
-  - internal/models
-  - internal/config
+shared:
   - internal/clicatalog
+  - internal/config
+  - internal/conversationwire/artifact/api
   - internal/crypto
   - internal/envauth
+  - internal/models
+  - internal/previewexpose/api
   - internal/previewexpose/origin
   - internal/shutdown
   - internal/textutil
   - internal/version
+  - internal/worktree/api
+  - internal/worktree/api/capture

@@ -90,7 +90,7 @@ func (m manifest) seamRoles(byDir map[string]seamPackage) (map[string]seamRole, 
 	registered := make(map[string]string)
 	var findings []finding
 	for _, name := range slices.Sorted(maps.Keys(m.Seams)) {
-		location := "modules.json#seams." + name
+		location := "architecture.json#seams." + name
 		add := func(detail string) {
 			findings = append(findings, finding{rule: seamRule, location: location, detail: detail})
 		}

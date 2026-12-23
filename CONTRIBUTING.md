@@ -321,26 +321,29 @@ badge outage. There is no coverage SaaS.
 
 ## Contributing under the module architecture
 
-The server is a modular monolith. One manifest per module in
-[`modules/`](modules/) assigns every server Go file, table and HTTP route prefix to one module, puts
-each module in a layer (platform < domain < app < entry < root) and lists the
-modules it may use; [`architecture.json`](architecture.json)
-holds the layers, units of work and seams. [`internal/archguard`](internal/archguard)
+The server is a modular monolith. [`architecture.json`](architecture.json)
+defines shared packages, layers, units of work and seams. Each plugin keeps its
+own modules, permitted dependencies and route prefixes in
+`plugins/<name>/architecture.json`. A package belongs to the nearest module
+directory unless an exact `packages` entry assigns it elsewhere. Each table
+belongs to the module that registers its model through a schema provider.
+[`internal/archguard`](internal/archguard)
 and the other guards check these rules in CI. The full rules are item 10 to 12
 of the known pitfalls in [`AGENTS.md`](AGENTS.md).
 
 Before you open a server pull request:
 
-- **Find the owning module.** Look up the package or table in
-  `modules/` and read the module's `MODULE.md`. Put new code in the
+- **Find the owning module.** Check the nearest `architecture.json`
+  and read the module's `MODULE.md`. Put new code in the
   module that owns its tables. The
   [“Where new behavior goes”](docs/content/en/guide/modules.md#where-new-behavior-goes)
   table lists where common additions belong, such as a coding tool, a node
   type, a built-in tool, an @ reference source or a feature plugin.
 - **Call other modules through their `api` package.** Some existing code still
   imports implementation packages of other modules. Do not copy that pattern.
-- **Register what you add.** A new package, table or route prefix goes into
-  the module's `modules/<name>.json` in the same pull request. A new or changed HTTP route
+- **Register what you add.** Register tables with the owning plugin's schema
+  provider and add route prefixes to its `architecture.json`. A package
+  under a module's `dir` inherits its owner automatically. A new or changed HTTP route
   also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
   live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
   to refresh the generated types.
@@ -370,11 +373,9 @@ Pull requests from forks:
 
 - `pr-policy` fails when a protected path in
   [`.github/pr-policy.json`](.github/pr-policy.json) changes without the
-  maintainer's label. In `modules/<name>.json`, adding `paths`, `routes` or
-  `tables` entries to an existing module needs no label once #1652 is merged;
-  any other manifest change (dependencies, a new or removed module, a moved
-  entry, or anything in `architecture.json`: layers, units of work,
-  seams) does.
+  maintainer's label. You may add a new package registration or route prefix
+  to an existing module. Changes to module definitions, moved or removed
+  registrations and changes to global architecture policy need the label.
 - Workflows on fork pull requests run without repository secrets. The Agent
   connection test in `ci-sandbox` then skips the handshakes that need vendor
   credentials and only checks that those clients load. If you change an Agent

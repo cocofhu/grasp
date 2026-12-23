@@ -4,13 +4,14 @@
 import argparse
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
-from fnmatch import fnmatchcase
 from html import escape
 from itertools import combinations
 import json
 import os
 from pathlib import Path, PurePosixPath
 import subprocess
+
+from pr_policy import local_modules, package_owner, read_manifest
 
 
 MANIFEST = "modules.json"
@@ -37,25 +38,7 @@ def changed_files(repo, window):
 
 
 def owner_of(filename, modules):
-    relative = filename
-    directory = PurePosixPath(relative).parent
-    matches = []
-    for module, metadata in modules.items():
-        for pattern in metadata["paths"]:
-            if relative == pattern:
-                matches.append(((2, 0), module))
-            elif any(symbol in pattern for symbol in "*?["):
-                if directory == PurePosixPath(pattern).parent and fnmatchcase(relative, pattern):
-                    matches.append(((1, len(pattern)), module))
-            elif directory == PurePosixPath(pattern):
-                matches.append(((0, 0), module))
-    if not matches:
-        return None
-    best_rank = max(rank for rank, _ in matches)
-    owners = {module for rank, module in matches if rank == best_rank}
-    if len(owners) != 1:
-        raise ValueError(f"ambiguous module for {filename}: {', '.join(sorted(owners))}")
-    return owners.pop()
+    return package_owner(str(PurePosixPath(filename).parent), modules)
 
 
 def line_count(path):
@@ -79,13 +62,13 @@ def hotspots(repo, counts):
 
 
 def manifest_modules(repo, ref=None):
-    """Modules of the split manifests, or of the single file older commits keep."""
+    """Historical reports also read manifests from before the plugin migration."""
     if ref is None:
-        directory = Path(repo) / MODULES
-        if (Path(repo) / ARCHITECTURE).exists():
-            return {item.stem: json.loads(item.read_text()) for item in sorted(directory.glob("*.json"))}
-        return json.loads((Path(repo) / MANIFEST).read_text())["modules"]
-    if git_json(repo, ref, ARCHITECTURE) is None:
+        return local_modules(repo)
+    architecture = git_json(repo, ref, ARCHITECTURE)
+    if architecture is not None and "modules" in architecture:
+        return read_manifest(repo, ref, {"architecture": ARCHITECTURE, "plugins": "plugins/*/architecture.json"})["modules"]
+    if architecture is None:
         return (git_json(repo, ref, MANIFEST) or {}).get("modules", {})
     listing = git(repo, "ls-tree", "-z", "--name-only", ref, "--", MODULES + "/").split(b"\0")
     modules = {}
@@ -116,7 +99,7 @@ def allowlist_counts(allowlist, modules):
             category = "API imports"
         elif key.startswith("connection: "):
             category = "Connections"
-        elif arrow and target in tables:
+        elif arrow and (target in tables or target[:1].isupper()):
             category = "Tables"
         elif arrow and target in modules:
             category = "Layers"
@@ -133,7 +116,7 @@ def allowlist_counts(allowlist, modules):
 def allowlist_trend(repo, start, window):
     format_arg = "--format=%H %cI"
     baseline = git(repo, "log", "--first-parent", "-1", f"--before={start.isoformat()}", format_arg, "HEAD")
-    changes = git(repo, "log", "--first-parent", "--reverse", *window, format_arg, "HEAD", "--", MANIFEST, ARCHITECTURE, MODULES, ALLOWLIST)
+    changes = git(repo, "log", "--first-parent", "--reverse", *window, format_arg, "HEAD", "--", MANIFEST, ARCHITECTURE, MODULES, "plugins/*/architecture.json", ALLOWLIST)
     previous = None
     for item in (baseline + changes).decode().splitlines():
         ref, timestamp = item.split(" ", 1)

@@ -4,5 +4,10 @@ description: Authenticated agent tool transport.
 server: true
 exports: [mcp]
 public: [host, api]
-coreModules: [artifact, platform]
-platform: [internal/models, internal/textutil, internal/shutdown, kernel/registry, internal/models/preview]
+shared:
+  - internal/conversationwire/artifact/api
+  - internal/models
+  - internal/models/preview
+  - internal/previewexpose/api
+  - internal/shutdown
+  - internal/textutil

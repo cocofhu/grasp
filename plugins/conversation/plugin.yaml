@@ -8,8 +8,14 @@ requires: [storage]
 optional: [redis]
 service: true
 public: [reporting, reporting/httpapi, queue, records/api, records/api/avatar, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi]
-platform: [internal/config, internal/clicatalog, internal/envauth, internal/models, internal/sessionstate, internal/textutil]
-coreModules: [artifact]
+shared:
+  - internal/clicatalog
+  - internal/config
+  - internal/conversationwire/artifact/api
+  - internal/envauth
+  - internal/models
+  - internal/sessionstate
+  - internal/textutil
 tools:
   - {name: ask_question, group: conversation, preset: true}
   - {name: ask_form, group: conversation, preset: true}

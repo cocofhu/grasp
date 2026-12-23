@@ -30,7 +30,7 @@ The Agent E2E suite exercises the CLI transport and model switching paths.
 1. Add the code adapter under `plugins/sandbox/runtime/adapter`. Use the shared ACP
    construction for an Agent with the same runtime behavior.
 2. Register it in `runtime/module.go` and list its package in the module and
-   seam entries in `modules/runtime.json` and `architecture.json`. Keep declarative tool information in
+   seam entries in the repository `architecture.json`. Keep declarative tool information in
    the coding tool descriptions.
 3. Run the shared contract in the provider package and extend registry
    coverage. Verify code generation, runtime tests, archguard and Agent E2E.

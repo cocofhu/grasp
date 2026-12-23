@@ -1,9 +1,6 @@
 name: reference
 version: 1.0.0
 description: Mention sessions, code hosting items, and artifacts in conversations.
-coreModules:
-  - artifact
-  - platform
 provides:
   - reference-sources
 server: true
@@ -21,4 +18,6 @@ routes:
 tools:
   - {name: read_reference, group: conversation, preset: true}
 mount: true
-platform: []
+shared:
+  - internal/codehosting/api
+  - internal/conversationwire/artifact/api

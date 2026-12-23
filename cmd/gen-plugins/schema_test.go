@@ -51,7 +51,6 @@ func TestProductID(t *testing.T) {
 func TestRepositoryTablesRemainVisibleOutsideSelectedProduct(t *testing.T) {
 	root := t.TempDir()
 	fixture(t, root, "architecture.json", `{"seams":{}}`)
-	fixture(t, root, "modules/example.json", `{}`)
 	fixture(t, root, "profiles/minimal.yaml", "plugins: []\n")
 	fixture(t, root, "plugins/example/plugin.yaml", "name: example\nversion: 1.0.0\ndescription: An optional schema.\nserver: true\nschemas: [plugins/example]\n")
 	if err := run(root, "profiles/minimal.yaml", false); err != nil {

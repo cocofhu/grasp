@@ -6,5 +6,68 @@
     "entry",
     "root"
   ],
-  "unitsOfWork": []
+  "unitsOfWork": [],
+  "packages": {
+    "internal/caller": "caller",
+    "internal/database": "database",
+    "internal/idle": "idle",
+    "internal/pair/one.go": "one",
+    "internal/store": "store",
+    "internal/store/api": "store",
+    "internal/pair/two.go": "two",
+    "internal/wiring": "wiring"
+  },
+  "modules": {
+    "caller": {
+      "layer": "app",
+      "context": "Fixture",
+      "summary": "Calls the store through its api and around it",
+      "deps": [
+        "store"
+      ]
+    },
+    "database": {
+      "layer": "platform",
+      "context": "Fixture",
+      "summary": "Database handle"
+    },
+    "idle": {
+      "layer": "domain",
+      "context": "Fixture",
+      "summary": "Declares a dependency it never uses",
+      "deps": [
+        "store"
+      ]
+    },
+    "one": {
+      "layer": "app",
+      "context": "Fixture",
+      "summary": "One half of an app dependency cycle",
+      "deps": [
+        "two"
+      ]
+    },
+    "store": {
+      "layer": "domain",
+      "context": "Fixture",
+      "summary": "Domain module with an api package"
+    },
+    "two": {
+      "layer": "app",
+      "context": "Fixture",
+      "summary": "Other half of an app dependency cycle",
+      "deps": [
+        "one"
+      ]
+    },
+    "wiring": {
+      "layer": "root",
+      "context": "Fixture",
+      "summary": "Composition root",
+      "deps": [
+        "caller",
+        "store"
+      ]
+    }
+  }
 }

@@ -19,11 +19,11 @@ func renderRepositoryTables(root string) ([]byte, error) {
 	}
 	var code strings.Builder
 	fmt.Fprintf(&code, "%spackage databasetest\nimport (\n", generated)
-	writeProviders(&code, plugins)
+	writeProviders(&code, plugins, true)
 	return format.Source([]byte(code.String()))
 }
 
-func writeProviders(code *strings.Builder, plugins []buildmanifest.Plugin) map[string]string {
+func writeProviders(code *strings.Builder, plugins []buildmanifest.Plugin, repository bool) map[string]string {
 	var providers strings.Builder
 	aliases := make(map[string]string)
 	for _, p := range plugins {
@@ -31,10 +31,18 @@ func writeProviders(code *strings.Builder, plugins []buildmanifest.Plugin) map[s
 			alias := fmt.Sprintf("schema%d", len(aliases))
 			aliases[name] = alias
 			fmt.Fprintf(code, "%s %q\n", alias, "github.com/cocofhu/grasp/"+name+"/schema")
-			fmt.Fprintf(&providers, "tables=append(tables,%s.Tables()...)\n", alias)
+			if repository {
+				fmt.Fprintf(&providers, "visit(%q, %s.Tables())\n", name+"/schema", alias)
+			} else {
+				fmt.Fprintf(&providers, "tables=append(tables,%s.Tables()...)\n", alias)
+			}
 		}
 	}
-	fmt.Fprintf(code, ")\nfunc Tables() []any{\nvar tables []any\n%sreturn tables\n}\n", providers.String())
+	if repository {
+		fmt.Fprintf(code, ")\nfunc visitSchemas(visit func(string,[]any)){\n%s}\n", providers.String())
+	} else {
+		fmt.Fprintf(code, ")\nfunc Tables() []any{\nvar tables []any\n%sreturn tables\n}\n", providers.String())
+	}
 	return aliases
 }
 
@@ -44,7 +52,7 @@ func renderTables(plugins []buildmanifest.Plugin, codingTools []string) ([]byte,
 	var code, seeds strings.Builder
 	var tenant string
 	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n", generated, "gorm.io/gorm")
-	aliases := writeProviders(&code, plugins)
+	aliases := writeProviders(&code, plugins, false)
 	for _, p := range plugins {
 		if p.TenantProvider != "" {
 			tenant = aliases[p.TenantProvider]

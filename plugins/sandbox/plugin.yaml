@@ -5,6 +5,19 @@ server: true
 exports: [sandbox]
 requires: [storage, identity, conversation, agent, projects, mcp]
 public: [ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime]
-coreModules: [artifact, changes]
-platform: [link, internal/clicatalog, internal/codehosting, internal/codehosting/api, internal/codexoauth, internal/config, internal/envauth, internal/models, internal/shutdown, internal/textutil, internal/worktree]
+shared:
+  - internal/clicatalog
+  - internal/codehosting
+  - internal/codehosting/api
+  - internal/codexoauth
+  - internal/config
+  - internal/conversationwire/artifact/api
+  - internal/envauth
+  - internal/models
+  - internal/shutdown
+  - internal/textutil
+  - internal/worktree
+  - internal/worktree/api
+  - internal/worktree/api/capture
+  - link
 schemas: [plugins/sandbox/records]

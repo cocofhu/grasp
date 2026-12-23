@@ -21,23 +21,21 @@ import (
 	schema15 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 )
 
-func Tables() []any {
-	var tables []any
-	tables = append(tables, schema0.Tables()...)
-	tables = append(tables, schema1.Tables()...)
-	tables = append(tables, schema2.Tables()...)
-	tables = append(tables, schema3.Tables()...)
-	tables = append(tables, schema4.Tables()...)
-	tables = append(tables, schema5.Tables()...)
-	tables = append(tables, schema6.Tables()...)
-	tables = append(tables, schema7.Tables()...)
-	tables = append(tables, schema8.Tables()...)
-	tables = append(tables, schema9.Tables()...)
-	tables = append(tables, schema10.Tables()...)
-	tables = append(tables, schema11.Tables()...)
-	tables = append(tables, schema12.Tables()...)
-	tables = append(tables, schema13.Tables()...)
-	tables = append(tables, schema14.Tables()...)
-	tables = append(tables, schema15.Tables()...)
-	return tables
+func visitSchemas(visit func(string, []any)) {
+	visit("plugins/agent/credentials/schema", schema0.Tables())
+	visit("plugins/agent/modelconfig/schema", schema1.Tables())
+	visit("plugins/agent-loop/preview/schema", schema2.Tables())
+	visit("plugins/artifact/schema", schema3.Tables())
+	visit("plugins/conversation/records/schema", schema4.Tables())
+	visit("plugins/conversation/queue/schema", schema5.Tables())
+	visit("plugins/conversation/notification/schema", schema6.Tables())
+	visit("plugins/identity/usage/schema", schema7.Tables())
+	visit("plugins/identity/installation/schema", schema8.Tables())
+	visit("plugins/identity/accounts/schema", schema9.Tables())
+	visit("plugins/identity/audit/schema", schema10.Tables())
+	visit("plugins/identity/share/schema", schema11.Tables())
+	visit("plugins/projects/repositories/schema", schema12.Tables())
+	visit("plugins/projects/workspaces/schema", schema13.Tables())
+	visit("plugins/sandbox/records/schema", schema14.Tables())
+	visit("plugins/workspace-changes/schema", schema15.Tables())
 }

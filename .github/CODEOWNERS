@@ -6,7 +6,7 @@
 /.golangci.yml @cocofhu
 /.golangci.new.yml @cocofhu
 /architecture.json @cocofhu
-/modules/ @cocofhu
+/plugins/*/architecture.json @cocofhu
 /internal/archguard/ @cocofhu
 /internal/docguard/ @cocofhu
 /internal/enumguard/ @cocofhu

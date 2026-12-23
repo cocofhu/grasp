@@ -20,11 +20,8 @@ import (
 const pluginImportPrefix = "github.com/cocofhu/grasp/plugins/"
 const coreImportPrefix = "github.com/cocofhu/grasp/"
 
-// pluginPlatformPackages are the platform packages every plugin may import:
-// the plugin contract, API errors, language tags, the prompt catalog and the
-// conversation wire types. Other core packages are
-// reached through the api package of a module declared in coreModules, or the
-// definition of a seam declared in provides.
+// Small platform contracts are available to all plugins. Additional
+// shared imports must be exact package names in the plugin declaration.
 var pluginPlatformPackages = []string{
 	"kernel/registry", "internal/apperr", "internal/lang", "internal/prompts", "internal/conversationwire",
 }
@@ -116,32 +113,19 @@ func (m manifest) inspectPluginImports(root string, pkgs []*packages.Package, pl
 			}
 		}
 	}
-	return append(findings, m.unusedPluginModules(plugins, used)...)
+	return append(findings, unusedSharedImports(plugins, used)...)
 }
 
-// unusedPluginModules reports core modules a plugin declares but never
-// imports, so coreModules stays an accurate list of what the plugin uses.
-func (m manifest) unusedPluginModules(plugins map[string]buildmanifest.Plugin, used map[string]map[string]bool) []finding {
+func unusedSharedImports(plugins map[string]buildmanifest.Plugin, used map[string]map[string]bool) []finding {
 	var findings []finding
 	for _, name := range slices.Sorted(maps.Keys(plugins)) {
-		for _, mod := range plugins[name].CoreModules {
-			if !slices.ContainsFunc(m.moduleAPIs(mod), func(api string) bool { return used[name][api] }) {
-				findings = append(findings, finding{rule: pluginRule, location: "plugins/" + name + "/plugin.yaml",
-					detail: fmt.Sprintf("plugin %s declares core module %s but imports none of its api packages; remove it from coreModules", name, mod)})
+		for _, pkg := range plugins[name].Shared {
+			if !used[name][pkg] || slices.Contains(pluginPlatformPackages, pkg) {
+				findings = append(findings, finding{rule: pluginRule, location: "plugins/" + name + "/plugin.yaml", detail: "remove redundant shared import " + pkg})
 			}
 		}
 	}
 	return findings
-}
-
-func (m manifest) moduleAPIs(mod string) []string {
-	var apis []string
-	for _, p := range m.Modules[mod].Paths {
-		if apiPackage(p) {
-			apis = append(apis, p)
-		}
-	}
-	return apis
 }
 
 func (m manifest) pluginImportProblem(filename, name string, external bool, importPath string, plugins map[string]buildmanifest.Plugin) string {
@@ -155,16 +139,11 @@ func (m manifest) pluginImportProblem(filename, name string, external bool, impo
 }
 
 func (m manifest) checkCoreImport(name, core string, source buildmanifest.Plugin) string {
-	if slices.Contains(source.Platform, core) && (slices.Contains(m.Modules["platform"].Paths, core) || core == "link") {
-		return ""
-	}
 	if slices.Contains(pluginPlatformPackages, core) {
 		return ""
 	}
-	for _, mod := range source.CoreModules {
-		if slices.Contains(m.moduleAPIs(mod), core) || apiPackage(core) && slices.Contains(m.Modules[mod].Paths, core) {
-			return ""
-		}
+	if slices.Contains(source.Shared, core) && (core == buildmanifest.GatewayLinkPackage || slices.Contains(m.Modules["platform"].Paths, core) || apiPackage(core)) {
+		return ""
 	}
 	for _, seam := range source.Provides {
 		if m.Seams[seam].Definition == core {
@@ -172,7 +151,7 @@ func (m manifest) checkCoreImport(name, core string, source buildmanifest.Plugin
 		}
 	}
 	return fmt.Sprintf("plugin %s must use a declared core API to import %s; "+
-		"declare the owning module in coreModules or the seam in provides", name, core)
+		"declare the package in shared or the seam in provides", name, core)
 }
 
 func (m manifest) checkPluginImport(filename, name string, external bool, target string, plugins map[string]buildmanifest.Plugin) string {
@@ -187,7 +166,7 @@ func (m manifest) checkPluginImport(filename, name string, external bool, target
 	if filename == "cmd/grasp/services_gen.go" && !external && child == "" && targetPlugin.Service {
 		return ""
 	}
-	if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables.go") {
+	if (child == "schema" || strings.HasSuffix(child, "/schema")) && slices.Contains(targetPlugin.Schemas, strings.TrimSuffix("plugins/"+target, "/schema")) && (filename == "internal/serverschema/tables_gen.go" || filename == "internal/databasetest/tables_gen.go") {
 		return ""
 	}
 	if slices.Contains(targetPlugin.Public, child) && (!external || slices.Contains(plugins[name].Requires, imported) || slices.Contains(plugins[name].Imports, imported)) {

@@ -1,0 +1,58 @@
+{
+  "modules": {
+    "notification": {
+      "dir": "notification",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "通知的已读状态与基线",
+      "routes": [
+        "/api/notifications"
+      ],
+      "deps": [
+        "conversation"
+      ]
+    },
+    "turnqueue": {
+      "dir": "queue",
+      "layer": "app",
+      "context": "会话与消息",
+      "summary": "对话队列、取消与重连"
+    },
+    "conversation": {
+      "dir": "records",
+      "layer": "domain",
+      "context": "会话与消息",
+      "summary": "会话与消息",
+      "routes": [
+        "/api/conversations",
+        "/embed-api/conversations/:sessionId"
+      ],
+      "deps": [
+        "artifact",
+        "tokenledger"
+      ]
+    },
+    "reporting": {
+      "dir": "reporting",
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "看板、平台状态与 Token 用量查询",
+      "routes": [
+        "/api/stats"
+      ],
+      "deps": [
+        "conversation",
+        "tokenledger",
+        "installation"
+      ]
+    }
+  },
+  "packages": {
+    ".": "root",
+    "notification/httpapi": "http",
+    "notification/notificationtest": "testkit",
+    "records/conversationtest": "testkit",
+    "reporting/httpapi": "http",
+    "tools": "mcp"
+  }
+}

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/tools/go/packages"
 	"gorm.io/gorm/schema"
 
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/databasetest"
 )
 
@@ -69,6 +70,9 @@ func TestArchitecture(t *testing.T) {
 	if err := readJSON(fsys, "internal/archguard/allowlist.json", &allowlist); err != nil {
 		t.Fatal(err)
 	}
+	if err := databasetest.AssignTables(buildmanifest.Architecture(m)); err != nil {
+		t.Fatal(err)
+	}
 	findings := inspect(t, root, m, registeredTables(), "./internal/...", "./cmd/...", "./kernel/...")
 	violations, counts := applyAllowlist(findings, allowlist)
 	if report := os.Getenv("ARCHGUARD_REPORT"); report != "" {
@@ -88,10 +92,14 @@ func TestTableDeclarationsBelongToTheirModules(t *testing.T) {
 	if err := readManifest(os.DirFS("../.."), &m); err != nil {
 		t.Fatal(err)
 	}
+	a := buildmanifest.Architecture(m)
+	if err := databasetest.AssignTables(a); err != nil {
+		t.Fatal(err)
+	}
 	for _, table := range registeredTables() {
 		dir := strings.TrimSuffix(strings.TrimPrefix(table.typeID, coreImportPrefix), "."+table.name)
 		for name, mod := range m.Modules {
-			if slices.Contains(mod.Tables, table.name) && !slices.Contains(mod.Paths, dir) {
+			if slices.Contains(mod.Tables, table.name) && a.PackageOwner(dir) != name {
 				t.Errorf("table %s is declared in %s but belongs to %s", table.name, dir, name)
 			}
 		}
@@ -119,6 +127,7 @@ func inspect(t *testing.T, root string, m manifest, tables []tableInfo, patterns
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.includePackages(files)
 	owners, findings := m.resolve(fsys, files, tables)
 	mode := packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedSyntax |
 		packages.NeedTypes | packages.NeedTypesInfo
@@ -195,7 +204,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	for _, unit := range m.UnitsOfWork {
 		filename, _, _ := strings.Cut(unit, "#")
 		if !unitDecls[unit] || m.Modules[owners.files[filename]].Layer != "app" {
-			findings = append(findings, finding{rule: coverageRule, location: "modules.json",
+			findings = append(findings, finding{rule: coverageRule, location: "architecture.json",
 				detail: fmt.Sprintf("work unit %q must name an existing app-layer function or method", unit)})
 		}
 	}
@@ -336,7 +345,7 @@ func (m manifest) checkDependency(filename, from, to string) []finding {
 	}
 	if target.Layer != "platform" && !slices.Contains(source.Deps, to) {
 		result = append(result, finding{rule: depRule, location: filename,
-			detail: fmt.Sprintf("declare dependency %s in modules.json", key)})
+			detail: fmt.Sprintf("declare dependency %s in architecture.json", key)})
 	}
 	return result
 }
@@ -375,7 +384,7 @@ func (m manifest) layerCycles(layer string) []finding {
 			if layer != "domain" {
 				key = layer + " " + key
 			}
-			findings = append(findings, finding{rule: cycleRule, key: key, location: "modules.json",
+			findings = append(findings, finding{rule: cycleRule, key: key, location: "architecture.json",
 				detail: layer + " modules form a cycle; break dependencies among " + names})
 		}
 	}

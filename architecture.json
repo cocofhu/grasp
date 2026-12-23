@@ -76,5 +76,81 @@
       ],
       "config": ""
     }
+  },
+  "modules": {
+    "root": {
+      "dir": "cmd/grasp",
+      "layer": "root",
+      "context": "组合根",
+      "summary": "服务装配、诊断和代码生成命令",
+      "routes": [
+        "/_internal/doctor",
+        "/api/health",
+        "/api/live",
+        "/api/installation/maintenance"
+      ],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "audit",
+        "browser",
+        "codexlogin",
+        "conversation",
+        "conversationops",
+        "credential",
+        "history",
+        "http",
+        "identity",
+        "installation",
+        "lifecycle",
+        "mcp",
+        "modelconfig",
+        "notification",
+        "onboarding",
+        "preview",
+        "projects",
+        "reference",
+        "reporting",
+        "repositories",
+        "runtime",
+        "sandbox",
+        "sandboxops",
+        "share",
+        "sshgateway",
+        "tokenledger",
+        "turnqueue",
+        "changes"
+      ]
+    },
+    "platform": {
+      "dir": "internal",
+      "layer": "platform",
+      "context": "平台基础",
+      "summary": "配置、存储、通信协议与共享基础类型"
+    },
+    "testkit": {
+      "dir": "internal/databasetest",
+      "layer": "testkit",
+      "summary": "测试专用的数据库、认证及模块辅助代码"
+    }
+  },
+  "packages": {
+    "cmd/acpsmoke": "root",
+    "cmd/doctor": "root",
+    "cmd/gen-codingtools": "root",
+    "cmd/gen-configdoc": "root",
+    "cmd/gen-errcodes": "root",
+    "cmd/gen-plugins": "root",
+    "internal/authtest": "testkit",
+    "internal/codehosting/codehostingtest": "testkit",
+    "internal/conversationwire/artifact/api": "artifact",
+    "internal/plugintest": "testkit",
+    "internal/previewexpose/previewexposetest": "testkit",
+    "internal/serverschema": "root",
+    "internal/worktree/api": "changes",
+    "internal/worktree/api/capture": "changes",
+    "kernel/lifecycle": "platform",
+    "kernel/registry": "platform",
+    "kernel/scope": "platform"
   }
 }
