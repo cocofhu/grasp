@@ -96,6 +96,9 @@ func (s *ModelConnectionService) Update(id string, connection modelrouting.Conne
 	}
 	row := (*store.ModelConnection)(&connection)
 	if err := s.rows.SaveConnection(row); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return modelrouting.Connection{}, api.ErrModelConnectionNotFound
+		}
 		return modelrouting.Connection{}, err
 	}
 	return withModelServiceTiers(connection), nil

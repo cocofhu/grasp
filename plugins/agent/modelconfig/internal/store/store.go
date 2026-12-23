@@ -3,10 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"gorm.io/gorm"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -33,7 +35,7 @@ func (s *Store) CreateConnection(row *ModelConnection) error {
 }
 
 func (s *Store) SaveConnection(row *ModelConnection) error {
-	return s.db.For(context.Background()).Save(row).Error
+	return s.updateRevision(row, row.ID, row.Revision-1)
 }
 
 func (s *Store) DeleteConnection(id string) (int64, error) {
@@ -67,10 +69,29 @@ func (s *Store) CreateConfiguration(row *ModelConfiguration) error {
 }
 
 func (s *Store) SaveConfiguration(row *ModelConfiguration) error {
-	return s.db.For(context.Background()).Save(row).Error
+	return s.updateRevision(row, row.ID, row.Revision-1)
 }
 
 func (s *Store) DeleteConfiguration(id string) (int64, error) {
 	result := s.db.For(context.Background()).Delete(&ModelConfiguration{}, "id = ?", id)
 	return result.RowsAffected, result.Error
+}
+
+// Save would reinsert a row that was deleted between validation and update.
+// Include zero-valued fields so clearing optional settings still works.
+func (s *Store) updateRevision(row any, id string, previous uint64) error {
+	db := s.db.For(context.Background())
+	result := db.Model(row).Where("id = ? AND revision = ?", id, previous).
+		Select("*").Omit("ID", "CreatedAt").Updates(row)
+	if result.Error != nil || result.RowsAffected == 1 {
+		return result.Error
+	}
+	var count int64
+	if err := db.Model(row).Where("id = ?", id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return apperr.New(http.StatusConflict, apperr.RequestConflict, "model settings changed. Refresh and retry", nil)
 }

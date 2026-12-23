@@ -95,6 +95,9 @@ func (s *ModelConfigurationService) Update(id string, configuration modelrouting
 	}
 	row := store.ModelConfiguration(configuration)
 	if err := s.rows.SaveConfiguration(&row); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return modelrouting.Configuration{}, api.ErrModelConfigurationNotFound
+		}
 		return modelrouting.Configuration{}, err
 	}
 	return modelrouting.Configuration(row), nil
