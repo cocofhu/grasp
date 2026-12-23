@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,9 @@ const mcpSessionHeader = "Mcp-Session-Id"
 // but has only one active notification stream. Different sessions are distinct
 // clients even when they share the same session token.
 type toolSession struct {
-	stream *toolStream
+	stream       *toolStream
+	initialTools []string
+	invalidated  bool
 }
 
 type toolStream struct {
@@ -124,14 +127,27 @@ func acceptsEventStream(accept string) bool {
 	return false
 }
 
+// Read persisted capabilities outside Host.mu. Different controllers can
+// update the same session without touching this host's generation counter.
+func (h *Host) toolGrants(sessionID string) []string {
+	caps := h.ActiveCaps(sessionID)
+	if caps == nil {
+		return nil
+	}
+	names := slices.Clone(caps.Tools)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 func (h *Host) newToolSession(sessionID string) string {
+	initial := h.toolGrants(sessionID)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	id := uuid.NewString()
 	if h.toolSessions[sessionID] == nil {
 		h.toolSessions[sessionID] = map[string]*toolSession{}
 	}
-	h.toolSessions[sessionID][id] = &toolSession{}
+	h.toolSessions[sessionID][id] = &toolSession{initialTools: initial}
 	return id
 }
 
@@ -160,7 +176,7 @@ func (h *Host) adoptToolSession(sessionID, sid string) bool {
 		h.toolSessions[sessionID] = map[string]*toolSession{}
 	}
 	if h.toolSessions[sessionID][sid] == nil {
-		h.toolSessions[sessionID][sid] = &toolSession{}
+		h.toolSessions[sessionID][sid] = &toolSession{invalidated: true}
 	}
 	return true
 }
@@ -240,13 +256,18 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 		close(session.stream.done)
 	}
 	session.stream = stream
-	gen := h.toolsListGen[sessionID]
-	// Recover changes made before GET or while disconnected. Always invalidate
-	// on reconnect after a change; no event IDs or historical replay are promised.
-	if gen > 0 {
-		stream.wake <- struct{}{}
-	}
+	// Re-send a prior invalidation on reconnect. A local session that
+	// has never changed needs no synthetic notification.
+	invalidate := session.invalidated || h.toolsListGen[sessionID] > 0
+	initial := session.initialTools
 	h.mu.Unlock()
+	tools := h.toolGrants(sessionID)
+	if invalidate || !slices.Equal(initial, tools) {
+		select {
+		case stream.wake <- struct{}{}:
+		default:
+		}
+	}
 	defer func() {
 		h.mu.Lock()
 		if session.stream == stream {
@@ -267,6 +288,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 	defer heartbeat.Stop()
 	lastSent := -1
 	for {
+		heartbeatTick := false
 		select {
 		case <-r.Context().Done():
 			return
@@ -275,24 +297,31 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 		case <-heartbeat.Done():
 			return
 		case <-stream.wake:
-			gen := h.ToolsListGeneration(sessionID)
-			if gen == lastSent {
-				continue
-			}
-			if _, err := fmt.Fprint(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n"); err != nil {
-				return
-			}
-			if controller.Flush() != nil {
-				return
-			}
-			lastSent = gen
+			// Local changes wake immediately. A heartbeat also checks the
+			// authoritative session so missed peer updates converge.
 		case <-heartbeat.C:
-			if _, err := io.WriteString(w, ": keepalive\n\n"); err != nil {
-				return
-			}
-			if controller.Flush() != nil {
-				return
-			}
+			heartbeatTick = true
 		}
+		gen := h.ToolsListGeneration(sessionID)
+		current := h.toolGrants(sessionID)
+		if heartbeatTick && slices.Equal(current, tools) {
+			if _, err := io.WriteString(w, ": keepalive\n\n"); err != nil || controller.Flush() != nil {
+				return
+			}
+			continue
+		}
+		if gen == lastSent && slices.Equal(current, tools) {
+			continue
+		}
+		h.mu.Lock()
+		session.invalidated = true
+		h.mu.Unlock()
+		if _, err := fmt.Fprint(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n"); err != nil {
+			return
+		}
+		if controller.Flush() != nil {
+			return
+		}
+		lastSent, tools = gen, current
 	}
 }
