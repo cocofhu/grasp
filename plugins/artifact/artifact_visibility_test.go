@@ -3,9 +3,9 @@ package artifact_test
 import (
 	"testing"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -40,11 +40,11 @@ func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
 		t.Fatal("formal product must still be readable")
 	}
 
-	page, total := svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "feedback"}, 1, 20)
+	page, total := svc.AllPage(attachments.Filter{UserID: "alice", Q: "feedback"}, 1, 20)
 	if total != 2 || len(page) != 2 {
 		t.Fatalf("search should find feedback files: total=%d page=%d", total, len(page))
 	}
-	page, total = svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "research"}, 1, 20)
+	page, total = svc.AllPage(attachments.Filter{UserID: "alice", Q: "research"}, 1, 20)
 	if total != 1 || len(page) != 1 || page[0].Name != "research.json" {
 		t.Fatalf("formal search: total=%d page=%+v", total, page)
 	}

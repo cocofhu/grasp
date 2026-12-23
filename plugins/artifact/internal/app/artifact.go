@@ -10,12 +10,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/textutil"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // Sentinel errors for ArtifactService.DeleteByID (mapped by HTTP handlers).
@@ -52,15 +51,15 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, sessionID, name, 
 			return err
 		}
 		var err error
-		id, err = saveArtifact(ctx, tx, sessionID, name, models.ArtifactKind(kind), content)
+		id, err = saveArtifact(ctx, tx, sessionID, name, attachments.ArtifactKind(kind), content)
 		return err
 	})
 	return id, err
 }
 
-func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind models.ArtifactKind, content string) (string, error) {
+func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind attachments.ArtifactKind, content string) (string, error) {
 	now := time.Now()
-	turnID := api.TurnID(ctx)
+	turnID := attachments.TurnID(ctx)
 	// Replace an existing same-named artifact within the session (idempotent writes).
 	var existing artifactschema.Artifact
 	err := db.Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
@@ -143,12 +142,12 @@ func (s *ArtifactService) Get(sessionID, name string) (string, bool) {
 }
 
 // List returns the session's artifact metadata (scoped to the session only).
-func (s *ArtifactService) List(sessionID string) []api.Info {
+func (s *ArtifactService) List(sessionID string) []attachments.Info {
 	var arts []artifactschema.Artifact
 	s.db.For(context.Background()).Where("session_id = ?", sessionID).Find(&arts)
-	out := make([]api.Info, 0, len(arts))
+	out := make([]attachments.Info, 0, len(arts))
 	for _, a := range arts {
-		out = append(out, api.Info{Name: a.Name, Size: a.SizeBytes})
+		out = append(out, attachments.Info{Name: a.Name, Size: a.SizeBytes})
 	}
 	return out
 }
@@ -186,7 +185,7 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 }
 
 // ArtifactFilter selects a user catalog.
-type ArtifactFilter = api.Filter
+type ArtifactFilter = attachments.Filter
 
 func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.DB {
 	db := s.db.For(ctx)
@@ -201,7 +200,7 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 		query = query.Where("artifacts.session_id = ?", f.SessionID)
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
-		pattern := "%" + strings.ToLower(textutil.EscapeLikePattern(q)) + "%"
+		pattern := "%" + strings.ToLower(sqlutil.EscapeLikePattern(q)) + "%"
 		like := " LIKE ? ESCAPE ?"
 		collation := ""
 		if db.Name() == string(config.DatabaseDriverPostgres) {
@@ -302,7 +301,7 @@ func (s *ArtifactService) GetByID(id string) (artifactschema.Artifact, bool) {
 func (s *ArtifactService) DeleteByID(id string) error {
 	a, ok := s.GetByID(id)
 	if !ok {
-		return api.ErrNotFound
+		return attachments.ErrNotFound
 	}
 	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockArtifactNamespace(context.Background(), tx, a.SessionID); err != nil {

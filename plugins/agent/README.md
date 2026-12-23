@@ -2,7 +2,7 @@
 
 [Agent](plugin.yaml) 负责保存 Agent 定义、解析模型绑定、管理凭据和工具授权。所有构建配置都包含它。若 Agent 在目录里可见但无法选择模型，从绑定和连接状态查起。任务开始后的执行过程见 [Agent Loop](../agent-loop/README.md)。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、配置和 `storage` 能力。`Outputs` 对外提供 `agent` 服务、凭据和 `agent.catalog` 目录。Projects 只声明自己需要的 Git 凭据接口，Agent Loop 通过目录查询和解析模型。
+[Register](plugin.go) 在基础服务阶段接收上下文、配置和 `storage` 能力。`Outputs` 对外提供 `agent` 服务、凭据和 `agent.catalog` 目录。设备登录由本插件创建。GitHub 登录通过 `Inputs.CurrentConfig` 读取当前客户端 ID，Codex 登录使用启动配置。Projects 只声明自己需要的 Git 凭据接口，Agent Loop 通过目录查询和解析模型。
 
 ## 服务如何装配
 

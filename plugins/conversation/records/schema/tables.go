@@ -6,8 +6,14 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // ConversationCreationKey binds an owner-scoped request digest to a random session ID.
@@ -21,12 +27,12 @@ type ConversationCreationKey struct {
 // Conversation is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type Conversation struct {
-	WorkspaceDeleted bool                 `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
-	ProjectID        string               `gorm:"size:64;not null;index" json:"projectId"`
-	TaskID           string               `gorm:"size:36;index" json:"taskId"`
-	WorkspaceKind    models.WorkspaceKind `gorm:"size:16" json:"workspaceKind"`
-	SpaceID          string               `gorm:"size:64;not null;index" json:"spaceId"`
-	SourceSessionID  string               `json:"sourceSessionId,omitempty"`
+	WorkspaceDeleted bool                       `gorm:"not null;default:false" json:"workspaceDeleted,omitempty"`
+	ProjectID        string                     `gorm:"size:64;not null;index" json:"projectId"`
+	TaskID           string                     `gorm:"size:36;index" json:"taskId"`
+	WorkspaceKind    workspaceapi.WorkspaceKind `gorm:"size:16" json:"workspaceKind"`
+	SpaceID          string                     `gorm:"size:64;not null;index" json:"spaceId"`
+	SourceSessionID  string                     `json:"sourceSessionId,omitempty"`
 	// A sandbox is shared, but every conversation owns its bridge and grants.
 	ChatID    string `gorm:"size:64" json:"-"`
 	ToolToken string `json:"-"`
@@ -72,10 +78,10 @@ type Conversation struct {
 	// ContextResetTurnID identifies the only turn allowed to consume this reset.
 	ContextResetTurnID string `json:"-"`
 	// Repos lists the repositories available when the session opened.
-	Repos     []reporef.SessionRepo     `gorm:"serializer:json" json:"repos,omitempty"`
-	SandboxID uint                      `gorm:"index" json:"sandboxId,omitempty"`
-	Status    models.ConversationStatus `gorm:"index" json:"status"`
-	Error     string                    `json:"error,omitempty"`
+	Repos     []reporef.SessionRepo `gorm:"serializer:json" json:"repos,omitempty"`
+	SandboxID uint                  `gorm:"index" json:"sandboxId,omitempty"`
+	Status    sessionstate.Status   `gorm:"index" json:"status"`
+	Error     string                `json:"error,omitempty"`
 
 	// EnvSources maps each injected env key to where it came from
 	// (platform | agent | repository | credential | system). Values are never stored.
@@ -94,36 +100,36 @@ type Conversation struct {
 type ConversationMessage struct {
 	// Transcript writes serialize on the session. Database order is stable
 	// across controllers, including when their wall clocks disagree.
-	Sequence  uint64                      `gorm:"primaryKey;autoIncrement" json:"-"`
-	TurnID    string                      `gorm:"index" json:"turnId,omitempty"`
-	Files     []models.ArtifactAttachment `gorm:"serializer:json" json:"files,omitempty"`
-	ID        string                      `gorm:"size:191;uniqueIndex:uidx_message_id;not null" json:"id"`
-	SessionID string                      `gorm:"index" json:"sessionId"`
-	ContextID string                      `json:"-"`
+	Sequence  uint64                           `gorm:"primaryKey;autoIncrement" json:"-"`
+	TurnID    string                           `gorm:"index" json:"turnId,omitempty"`
+	Files     []attachments.ArtifactAttachment `gorm:"serializer:json" json:"files,omitempty"`
+	ID        string                           `gorm:"size:191;uniqueIndex:uidx_message_id;not null" json:"id"`
+	SessionID string                           `gorm:"index" json:"sessionId"`
+	ContextID string                           `json:"-"`
 	// Role: user | assistant | system (system marks restarts).
-	Role        models.ConversationMessageRole `json:"role"`
-	Content     string                         `gorm:"serializer:filetext" json:"content"`
-	Images      []models.PromptImage           `gorm:"serializer:filejson" json:"images,omitempty"`
-	Annotations []models.ReactAnnotation       `gorm:"serializer:filejson" json:"annotations,omitempty"`
-	Events      []json.RawMessage              `gorm:"serializer:filejson" json:"events,omitempty"`
+	Role        message.ConversationMessageRole `json:"role"`
+	Content     string                          `gorm:"serializer:filetext" json:"content"`
+	Images      []blob.PromptImage              `gorm:"serializer:filejson" json:"images,omitempty"`
+	Annotations []message.ReactAnnotation       `gorm:"serializer:filejson" json:"annotations,omitempty"`
+	Events      []json.RawMessage               `gorm:"serializer:filejson" json:"events,omitempty"`
 	// References are the contexts the user explicitly picked for this turn.
 	// They are the only authority read_reference accepts.
-	References []models.MessageReference `gorm:"column:message_references;serializer:json" json:"references,omitempty"`
+	References []chatref.Reference `gorm:"column:message_references;serializer:json" json:"references,omitempty"`
 	// Questions and Forms are what the assistant raised this turn through
 	// ask_question / ask_form; the user answers them with the next message.
-	Questions []models.ReactQuestion `gorm:"serializer:json" json:"questions,omitempty"`
-	Forms     []models.ReactForm     `gorm:"serializer:json" json:"forms,omitempty"`
+	Questions []message.ReactQuestion `gorm:"serializer:json" json:"questions,omitempty"`
+	Forms     []message.ReactForm     `gorm:"serializer:json" json:"forms,omitempty"`
 	// Status: ok | failed | stopped for turns, or context_new | context_compact for system commands.
-	Status       models.ConversationMessageStatus `json:"status,omitempty"`
-	Error        string                           `json:"error,omitempty"`
-	Usage        *models.TokenUsage               `gorm:"serializer:json" json:"usage,omitempty"`
-	UsageByModel models.TokenUsageByModel         `gorm:"serializer:json" json:"usageByModel,omitempty"`
+	Status       message.ConversationMessageStatus `json:"status,omitempty"`
+	Error        string                            `json:"error,omitempty"`
+	Usage        *tokens.TokenUsage                `gorm:"serializer:json" json:"usage,omitempty"`
+	UsageByModel tokens.TokenUsageByModel          `gorm:"serializer:json" json:"usageByModel,omitempty"`
 	// Execution freezes the route applied when this assistant turn started.
 	// A turn that failed before selection has no execution snapshot.
-	Execution  *models.ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
-	DurationMs int64                 `json:"durationMs,omitempty"`
-	CreatedAt  time.Time             `json:"createdAt"`
-	TenantID   string                `gorm:"uniqueIndex:uidx_message_id;size:32;not null;<-:create" json:"-"`
+	Execution  *message.ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
+	DurationMs int64                  `json:"durationMs,omitempty"`
+	CreatedAt  time.Time              `json:"createdAt"`
+	TenantID   string                 `gorm:"uniqueIndex:uidx_message_id;size:32;not null;<-:create" json:"-"`
 }
 
 // ConversationAttachment pins a managed upload for a queued or recorded input.

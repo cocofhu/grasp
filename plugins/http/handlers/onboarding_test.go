@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/crypto"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"

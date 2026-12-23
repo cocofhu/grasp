@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -66,7 +66,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 	id := opened.ID
 	waitFor(t, "worker ready", func() bool {
 		row, err := s.Load(id)
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	if _, err := s.Close(ctx, id, "alice"); err == nil {
 		t.Fatal("reported success after failed worker release")
@@ -84,7 +84,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 		t.Fatal(err)
 	}
 	row, err := s.Load(id)
-	if err != nil || row.Status != models.ConversationStatusClosed || row.ToolToken != "" || row.Error != "" || row.ClosedAt == nil {
+	if err != nil || row.Status != sessionstate.Closed || row.ToolToken != "" || row.Error != "" || row.ClosedAt == nil {
 		t.Fatalf("release did not settle: %v", err)
 	}
 	if err := s.finishClose(ctx, pending); err == nil {
@@ -96,7 +96,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 func assertReleasePending(t *testing.T, s *Service, id string) *conversationapi.Session {
 	t.Helper()
 	pending, err := s.Load(id)
-	if err != nil || pending.Status != models.ConversationStatusClosing || pending.ToolToken != "" || pending.ClosedAt != nil || pending.Error == "" {
+	if err != nil || pending.Status != sessionstate.Closing || pending.ToolToken != "" || pending.ClosedAt != nil || pending.Error == "" {
 		t.Fatalf("cleanup was not retained and revoked: %v", err)
 	}
 	if err := s.Delete(t.Context(), id, "alice"); err == nil {
@@ -126,7 +126,7 @@ func TestOldCloseCannotReleaseRestartedConversation(t *testing.T) {
 		t.Fatalf("unexpected restart: %v", err)
 	}
 	closed := *old
-	closed.ToolToken, closed.Status = "", models.ConversationStatusClosed
+	closed.ToolToken, closed.Status = "", sessionstate.Closed
 	if changed, err := s.TransitionChat(ctx, old, &closed); err != nil || changed {
 		t.Fatalf("old close won against new grant: %t %v", changed, err)
 	}
@@ -137,7 +137,7 @@ func TestOldCloseCannotReleaseRestartedConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh, err := s.Require(old.ID, old.UserID)
-	if err != nil || fresh.ToolToken != restarted.ToolToken || fresh.Status != models.ConversationStatusRunning {
+	if err != nil || fresh.ToolToken != restarted.ToolToken || fresh.Status != sessionstate.Running {
 		t.Fatalf("restarted worker lost its grant: %v", err)
 	}
 }
@@ -151,7 +151,7 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasArtifact := func() bool { return false }
-	if caps, enabled := artifactapi.Provider.Get(plugintest.Host(t, s.db)); enabled {
+	if caps, enabled := attachments.Provider.Get(plugintest.Host(t, s.db)); enabled {
 		artifactID, err := caps.Service.Save(ctx, opened.ID, "report", "text", "private")
 		hasArtifact = func() bool { return caps.Service.Owned(ctx, artifactID, source.UserID) }
 		if err != nil || !hasArtifact() {
@@ -182,7 +182,7 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 func TestCleanupCompletesWhenResidentAlreadyGone(t *testing.T) {
 	s, row := readySource(t)
 	pending := *row
-	pending.Status, pending.ToolToken = models.ConversationStatusClosing, ""
+	pending.Status, pending.ToolToken = sessionstate.Closing, ""
 	if err := s.changeChat(t.Context(), row, &pending); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestCleanupCompletesWhenResidentAlreadyGone(t *testing.T) {
 	}
 	s.RecoverSessions(t.Context())
 	current, err := s.Load(row.ID)
-	if err != nil || current.Status != models.ConversationStatusClosed {
+	if err != nil || current.Status != sessionstate.Closed {
 		t.Fatalf("release remained pending after guest deletion: %v", err)
 	}
 }

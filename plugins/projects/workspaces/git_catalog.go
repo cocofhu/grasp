@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/codehosting"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/worktree"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 

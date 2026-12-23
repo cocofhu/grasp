@@ -10,9 +10,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"

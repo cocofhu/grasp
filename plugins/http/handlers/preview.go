@@ -18,10 +18,10 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 const (
@@ -155,7 +155,7 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (str
 		return "", false
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	if h.Sbx.Manager().Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
+	if h.Sbx.Manager().Status(ctx, sandboxName) != string(sandboxstate.SandboxObservationRunning) {
 		cancel()
 		// Restoration can exceed the short upstream health-probe budget.
 		if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {

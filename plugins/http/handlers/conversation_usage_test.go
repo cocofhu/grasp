@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -23,8 +23,8 @@ func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {
 		}
 	}
 	for _, row := range []conversationschema.Conversation{
-		{ID: "own-usage", UserID: "admin", Status: models.ConversationStatusRunning},
-		{ID: "other-usage", UserID: "someone-else", Status: models.ConversationStatusRunning},
+		{ID: "own-usage", UserID: "admin", Status: sessionstate.Running},
+		{ID: "other-usage", UserID: "someone-else", Status: sessionstate.Running},
 	} {
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)

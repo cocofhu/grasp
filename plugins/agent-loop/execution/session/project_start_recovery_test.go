@@ -5,28 +5,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-func seedWaitingChats(t *testing.T, s *Service, sandboxID uint) func(string, models.ConversationStatus) {
+func seedWaitingChats(t *testing.T, s *Service, sandboxID uint) func(string, sessionstate.Status) {
 	t.Helper()
 	for _, id := range []string{"a", "b", "closed"} {
-		row := conversationapi.Session{ID: id, ChatID: id, UserID: "alice", AgentName: "agentA", ProjectID: "shop", SandboxID: sandboxID, Status: models.ConversationStatusStarting}
+		row := conversationapi.Session{ID: id, ChatID: id, UserID: "alice", AgentName: "agentA", ProjectID: "shop", SandboxID: sandboxID, Status: sessionstate.Starting}
 		if id == "closed" {
-			row.Status = models.ConversationStatusClosed
+			row.Status = sessionstate.Closed
 		}
 		if err := s.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return func(id string, want models.ConversationStatus) {
+	return func(id string, want sessionstate.Status) {
 		t.Helper()
 		got, err := s.Require(id, "alice")
-		if err != nil || got.Status != want || got.SandboxID != sandboxID || (want == models.ConversationStatusError && got.Error == "") {
+		if err != nil || got.Status != want || got.SandboxID != sandboxID || (want == sessionstate.Error && got.Error == "") {
 			t.Fatalf("chat %s want %s, got %+v, %v", id, want, got, err)
 		}
 	}
@@ -43,7 +44,7 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, svc, testGateway, db := newConversationFixture(t, 0, 1)
-			reservation := sandboxschema.Sandbox{ProjectID: "shop", ProjectOwner: "alice", Name: "reservation", Status: models.SandboxStatusPulling}
+			reservation := sandboxschema.Sandbox{ProjectID: "shop", ProjectOwner: "alice", Name: "reservation", Status: sandboxstate.SandboxStatusPulling}
 			if err := db.Create(&reservation).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -55,22 +56,22 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 			testGateway.FailStatus = tc.transient
 			svc.ReconcileOnStartup(t.Context())
 			if tc.transient {
-				check("a", models.ConversationStatusStarting)
+				check("a", sessionstate.Starting)
 				testGateway.FailStatus = false
 				testGateway.FailGet = true
 				svc.RecoverProjectSandboxes(t.Context())
-				check("b", models.ConversationStatusStarting)
+				check("b", sessionstate.Starting)
 				testGateway.FailGet = false
 				svc.RecoverProjectSandboxes(t.Context())
 			}
-			check("closed", models.ConversationStatusClosed)
+			check("closed", sessionstate.Closed)
 			if tc.missing {
-				check("a", models.ConversationStatusError)
-				check("b", models.ConversationStatusError)
+				check("a", sessionstate.Error)
+				check("b", sessionstate.Error)
 				return
 			}
-			check("a", models.ConversationStatusRunning)
-			check("b", models.ConversationStatusRunning)
+			check("a", sessionstate.Running)
+			check("b", sessionstate.Running)
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
 			id, _, err := (&conversationChat{svc: s, id: "b"}).waitSandbox(ctx)
@@ -83,16 +84,16 @@ func TestInterruptedAllocationSettlesEveryStartingChat(t *testing.T) {
 
 func TestRestartAfterResidentCommitBeforeSessionNotification(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 1)
-	reservation := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "alice", Name: "allocated", Status: models.SandboxStatusRunning}
+	reservation := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "alice", Name: "allocated", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&reservation).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "first", UserID: "alice", AgentName: "agentA", SandboxID: reservation.ID, Status: models.ConversationStatusStarting}
+	row := conversationschema.Conversation{ID: "first", UserID: "alice", AgentName: "agentA", SandboxID: reservation.ID, Status: sessionstate.Starting}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	s.ReconcileSandboxReferences()
-	if current, err := s.Require(row.ID, row.UserID); err != nil || current.Status != models.ConversationStatusRunning {
+	if current, err := s.Require(row.ID, row.UserID); err != nil || current.Status != sessionstate.Running {
 		t.Fatalf("did not apply pre-crash resident result: %+v, %v", current, err)
 	}
 }

@@ -10,18 +10,16 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 // IngestPromptImages externalizes any image with inline Data into store,
 // clears Data, and fills Ref / SizeBytes. Images that already have Ref are
 // left alone (Data still stripped). Nil store with inline Data is an error.
-func IngestPromptImages(ctx context.Context, store Store, images []models.PromptImage) ([]models.PromptImage, error) {
+func IngestPromptImages(ctx context.Context, store Store, images []PromptImage) ([]PromptImage, error) {
 	if len(images) == 0 {
 		return images, nil
 	}
-	out := make([]models.PromptImage, len(images))
+	out := make([]PromptImage, len(images))
 	complete := false
 	defer func() {
 		if !complete {
@@ -70,11 +68,11 @@ func IngestPromptImages(ctx context.Context, store Store, images []models.Prompt
 // ResolveForWire returns copies with Data loaded from store for ACP/LLM transport.
 // History attachments are best-effort: one that can no longer be read is
 // dropped instead of failing the turn.
-func ResolveForWire(ctx context.Context, store Store, images []models.PromptImage) ([]models.PromptImage, error) {
+func ResolveForWire(ctx context.Context, store Store, images []PromptImage) ([]PromptImage, error) {
 	if len(images) == 0 {
 		return images, nil
 	}
-	out := make([]models.PromptImage, 0, len(images))
+	out := make([]PromptImage, 0, len(images))
 	for i, im := range images {
 		ref := strings.TrimSpace(im.Ref)
 		if ref == "" {
@@ -92,22 +90,22 @@ func ResolveForWire(ctx context.Context, store Store, images []models.PromptImag
 	return out, nil
 }
 
-func resolveOne(ctx context.Context, store Store, ref string, im models.PromptImage) (models.PromptImage, error) {
+func resolveOne(ctx context.Context, store Store, ref string, im PromptImage) (PromptImage, error) {
 	if store == nil {
-		return models.PromptImage{}, fmt.Errorf("blob store not configured to resolve %s", ref)
+		return PromptImage{}, fmt.Errorf("blob store not configured to resolve %s", ref)
 	}
 	parsed, err := ParseRef(ref)
 	if err != nil {
-		return models.PromptImage{}, err
+		return PromptImage{}, err
 	}
 	rc, meta, err := store.Open(ctx, parsed)
 	if err != nil {
-		return models.PromptImage{}, fmt.Errorf("open %s: %w", ref, err)
+		return PromptImage{}, fmt.Errorf("open %s: %w", ref, err)
 	}
 	raw, err := io.ReadAll(rc)
 	_ = rc.Close()
 	if err != nil {
-		return models.PromptImage{}, fmt.Errorf("read %s: %w", ref, err)
+		return PromptImage{}, fmt.Errorf("read %s: %w", ref, err)
 	}
 	mime := im.MimeType
 	if mime == "" {
@@ -117,7 +115,7 @@ func resolveOne(ctx context.Context, store Store, ref string, im models.PromptIm
 	if name == "" {
 		name = meta.Name
 	}
-	return models.PromptImage{
+	return PromptImage{
 		Data:      base64.StdEncoding.EncodeToString(raw),
 		MimeType:  mime,
 		Name:      name,
@@ -129,7 +127,7 @@ func resolveOne(ctx context.Context, store Store, ref string, im models.PromptIm
 
 // DiscardIngested removes only fresh uploads from a known losing admission.
 // A reference supplied by the caller may already belong to another message.
-func DiscardIngested(store Store, input, stored []models.PromptImage) {
+func DiscardIngested(store Store, input, stored []PromptImage) {
 	if store == nil {
 		return
 	}

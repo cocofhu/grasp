@@ -5,7 +5,7 @@ package plugintest
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/featurewire"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
@@ -15,83 +15,80 @@ import (
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
-func loadFeatures(host *registry.Host, core featurewire.Outputs) error {
-	feature_artifactIn := feature_artifact.Inputs{
-		DB:           core.DB,
-		MaxFileBytes: core.MaxFileBytes,
-		LockSession:  core.LockSession,
-	}
-	feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
-	if err != nil {
-		return err
-	}
-	if feature_artifactOut.References == nil {
-		return fmt.Errorf("artifact.Outputs.References is nil")
-	}
-	if feature_artifactOut.Provider == nil {
-		return fmt.Errorf("artifact.Outputs.Provider is nil")
-	}
-	feature_referenceIn := feature_reference.Inputs{}
-	part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
-		Sessions: core.Conversations,
-		History:  core.History,
+func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {
+	return host.Assemble(func() error {
+		feature_artifactIn := feature_artifact.Inputs{
+			DB:           out.Storage.DB,
+			MaxFileBytes: out.Storage.MaxFileBytes,
+			LockSession:  out.Conversation.LockSession,
+		}
+		feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
+		if err != nil {
+			return err
+		}
+		if feature_artifactOut.References == nil {
+			return fmt.Errorf("artifact.Outputs.References is nil")
+		}
+		if feature_artifactOut.Provider == nil {
+			return fmt.Errorf("artifact.Outputs.Provider is nil")
+		}
+		feature_referenceIn := feature_reference.Inputs{}
+		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
+			Sessions: out.Conversation.Conversations,
+			History:  result.AgentLoop.History,
+		})
+		if err != nil {
+			return fmt.Errorf("install reference/conversation: %w", err)
+		}
+		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
+		part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
+			Client: result.AgentLoop.GitHub,
+		})
+		if err != nil {
+			return fmt.Errorf("install reference/github: %w", err)
+		}
+		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_1_githubItems...)
+		part_reference_2_artifactItems, err := part_reference_2_artifact.Install(part_reference_2_artifact.Inputs{
+			Artifacts: feature_artifactOut.References,
+		})
+		if err != nil {
+			return fmt.Errorf("install reference/artifact: %w", err)
+		}
+		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_2_artifactItems...)
+		feature_referenceOut, err := registry.Register(host, "reference", feature_referenceIn, feature_reference.Register)
+		if err != nil {
+			return err
+		}
+		if feature_referenceOut.References == nil {
+			return fmt.Errorf("reference.Outputs.References is nil")
+		}
+		feature_workspace_changesIn := feature_workspace_changes.Inputs{
+			DB:        out.Storage.DB,
+			MaxBytes:  out.Storage.MaxFileBytes,
+			LockSpace: out.Projects.LockSpace,
+			Members:   out.Projects.Members,
+		}
+		feature_workspace_changesOut, err := registry.Register(host, "workspace-changes", feature_workspace_changesIn, feature_workspace_changes.Register)
+		if err != nil {
+			return err
+		}
+		if feature_workspace_changesOut.Observers == nil {
+			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
+		}
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("install reference/conversation: %w", err)
-	}
-	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
-	part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
-		Client: core.GitHub,
-	})
-	if err != nil {
-		return fmt.Errorf("install reference/github: %w", err)
-	}
-	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_1_githubItems...)
-	part_reference_2_artifactItems, err := part_reference_2_artifact.Install(part_reference_2_artifact.Inputs{
-		Artifacts: feature_artifactOut.References,
-	})
-	if err != nil {
-		return fmt.Errorf("install reference/artifact: %w", err)
-	}
-	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_2_artifactItems...)
-	feature_referenceOut, err := registry.Register(host, "reference", feature_referenceIn, feature_reference.Register)
-	if err != nil {
-		return err
-	}
-	if feature_referenceOut.References == nil {
-		return fmt.Errorf("reference.Outputs.References is nil")
-	}
-	feature_workspace_changesIn := feature_workspace_changes.Inputs{
-		DB:        core.DB,
-		MaxBytes:  core.MaxFileBytes,
-		LockSpace: core.LockSpace,
-		Members:   core.Members,
-	}
-	feature_workspace_changesOut, err := registry.Register(host, "workspace-changes", feature_workspace_changesIn, feature_workspace_changes.Register)
-	if err != nil {
-		return err
-	}
-	if feature_workspace_changesOut.Observers == nil {
-		return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
-	}
-	if err := featurewire.Connect(host, featurewire.Inputs{
-		Artifacts:  feature_artifactOut.Provider,
-		Changes:    feature_workspace_changesOut.Observers,
-		References: feature_referenceOut.References,
-	}); err != nil {
-		return fmt.Errorf("connect feature outputs: %w", err)
-	}
-	return nil
 }
 
 var selectedPlugins = map[string]bool{
 	"storage":                true,
+	"code-hosting":           true,
 	"identity":               true,
 	"redis":                  true,
 	"agent":                  true,
-	"mcp":                    true,
 	"projects":               true,
 	"conversation":           true,
+	"preview-expose":         true,
+	"mcp":                    true,
 	"sandbox":                true,
 	"agent-loop":             true,
 	"http":                   true,

@@ -6,7 +6,7 @@ Sandbox and execution.
 
 ## Responsibilities
 
-Provide gateway, SSH, browser and ACP clients for project environments. The leased [worktree](worktree.go) and [snapshot](workspace_changes.go) adapters implement the Git operations defined in [worktree](../../../internal/worktree/worktree.go). Build private Agent configuration trees from explicit settings.
+Provide gateway, SSH, browser and ACP clients for project environments. The leased [worktree](worktree.go) and [snapshot](workspace_changes.go) adapters implement the Git operations defined in [worktree](../../projects/workspaces/api/worktree/worktree.go). Build private Agent configuration trees from explicit settings.
 
 ## Owned tables
 
@@ -29,7 +29,10 @@ None.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-None.
+- `conversation`
+- `projects`
+- `sandbox`
+- `tokenledger`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

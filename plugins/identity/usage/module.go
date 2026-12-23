@@ -5,8 +5,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/app"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -45,21 +45,21 @@ func (m *Module) Record(_ context.Context, entry api.Entry) {
 }
 
 func usageReportFromEntry(entry api.Entry) app.UsageReport {
-	var buckets models.TokenUsageByModel
+	var buckets tokens.TokenUsageByModel
 	if entry.ByModel != nil {
-		buckets = make(models.TokenUsageByModel, len(entry.ByModel))
+		buckets = make(tokens.TokenUsageByModel, len(entry.ByModel))
 		for key, value := range entry.ByModel {
-			buckets[key] = models.ModelTokenUsage{
+			buckets[key] = tokens.ModelTokenUsage{
 				InputTokens: value.InputTokens, OutputTokens: value.OutputTokens,
 				CacheReadTokens: value.CacheReadTokens, CacheWriteTokens: value.CacheWriteTokens,
-				Source: models.ModelTokenUsageSource(value.Source), Filled: value.Filled,
+				Source: tokens.ModelTokenUsageSource(value.Source), Filled: value.Filled,
 			}
 		}
 	}
 	return app.UsageReport{
 		ID: entry.ID, Partial: entry.Partial, At: entry.At,
-		Source: models.TokenLedgerSource(entry.Source), Phase: models.TokenLedgerPhase(entry.Phase), Status: models.TokenLedgerStatus(entry.Status),
+		Source: tokens.TokenLedgerSource(entry.Source), Phase: tokens.TokenLedgerPhase(entry.Phase), Status: tokens.TokenLedgerStatus(entry.Status),
 		SessionID: entry.SessionID, SandboxID: entry.SandboxID,
-		Usage: (*models.TokenUsage)(entry.Usage), ByModel: buckets,
+		Usage: (*tokens.TokenUsage)(entry.Usage), ByModel: buckets,
 	}
 }

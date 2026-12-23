@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/codexoauth"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 const (
@@ -29,7 +30,7 @@ var (
 	ErrCodexLoginFileNoRefreshToken = codexoauth.ErrCodexLoginFileNoRefreshToken
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the installation
 	// has no Codex login file.
-	ErrCodexLoginFileMissing = prompts.NewError(prompts.RuntimeCodexLoginMissing, nil)
+	ErrCodexLoginFileMissing = prompts.NewError(sandboxmsg.RuntimeCodexLoginMissing, nil)
 	// ErrCodexLoginRejected marks a turn whose Codex login was refused
 	// and could not be renewed by the platform. Retrying cannot help until the
 	// user signs in again, so callers must not auto-retry it.
@@ -42,7 +43,7 @@ func CodexLoginRejected(detail error) error {
 	if detail == nil {
 		return ErrCodexLoginRejected
 	}
-	return prompts.NewError(prompts.RuntimeCodexLoginRejectedDetail, prompts.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
+	return prompts.NewError(sandboxmsg.RuntimeCodexLoginRejectedDetail, prompts.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
 }
 
 // ValidateCodexLoginFile validates a platform-managed Codex login.
@@ -132,14 +133,14 @@ func IsCodexAuthRejectionText(text string) bool {
 
 // codexFailureEvent is a turn that ended in failure. Narration, thoughts, and
 // tool output are not login failures even when they mention a refresh token.
-func codexFailureEvent(ev models.AcpEvent) bool {
-	return ev.Kind == models.AcpKindTurnEnd && strings.EqualFold(strings.TrimSpace(string(ev.Status)), string(models.ToolCallStatusFailed))
+func codexFailureEvent(ev message.AcpEvent) bool {
+	return ev.Kind == message.AcpKindTurnEnd && strings.EqualFold(strings.TrimSpace(string(ev.Status)), string(message.ToolCallStatusFailed))
 }
 
 // CodexAuthRejected reports whether the run error or a failed turn says the
 // login was refused or could not be refreshed. Tool output and ordinary
 // message text are ignored.
-func CodexAuthRejected(err error, events []models.AcpEvent) bool {
+func CodexAuthRejected(err error, events []message.AcpEvent) bool {
 	if err != nil && IsCodexAuthRejectionText(err.Error()) {
 		return true
 	}
@@ -157,11 +158,11 @@ func CodexAuthRejected(err error, events []models.AcpEvent) bool {
 // CodexTurnAuthRejected is CodexAuthRejected for a live sandbox turn, using
 // the CLI error body (ChatResult.ErrorText) rather than narration or tool output.
 func CodexTurnAuthRejected(err error, errorText string, failed bool) bool {
-	events := []models.AcpEvent(nil)
+	events := []message.AcpEvent(nil)
 	if failed || strings.TrimSpace(errorText) != "" {
-		events = []models.AcpEvent{{
-			Kind:   models.AcpKindTurnEnd,
-			Status: models.ToolCallStatusFailed,
+		events = []message.AcpEvent{{
+			Kind:   message.AcpKindTurnEnd,
+			Status: message.ToolCallStatusFailed,
 			Text:   errorText,
 		}}
 	}

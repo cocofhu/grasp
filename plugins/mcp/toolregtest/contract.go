@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/plugins/mcp/api"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 type callContextKey struct{}
 
-func Action(t *testing.T, name string) api.Handler {
-	return func(ctx context.Context, call api.Invocation) (string, bool) {
+func Action(t *testing.T, name string) toolapi.Handler {
+	return func(ctx context.Context, call toolapi.Invocation) (string, bool) {
 		t.Helper()
 		if ctx.Value(callContextKey{}) != name || call.SessionID != "fixture-session" || call.Token != "fixture-scope" || call.Arguments["item"] != "sample" {
 			t.Errorf("wrong invocation for %s", name)
@@ -21,13 +21,13 @@ func Action(t *testing.T, name string) api.Handler {
 	}
 }
 
-func RunContractTests(t *testing.T, newProvider func() []api.Tool) {
+func RunContractTests(t *testing.T, newProvider func() []toolapi.Tool) {
 	t.Helper()
 	entries := newProvider()
 	CheckDeclarations(t, entries)
 	for _, tool := range entries {
 		ctx := context.WithValue(t.Context(), callContextKey{}, string(tool.Name))
-		call := api.Invocation{SessionID: "fixture-session", Token: "fixture-scope", Arguments: map[string]any{"item": "sample"}}
+		call := toolapi.Invocation{SessionID: "fixture-session", Token: "fixture-scope", Arguments: map[string]any{"item": "sample"}}
 		text, isError := tool.Call(ctx, call)
 		if text != string(tool.Name) || !isError {
 			t.Fatalf("%q action returned %q, %v", tool.Name, text, isError)
@@ -35,12 +35,12 @@ func RunContractTests(t *testing.T, newProvider func() []api.Tool) {
 	}
 }
 
-func CheckDeclarations(t *testing.T, entries []api.Tool) {
+func CheckDeclarations(t *testing.T, entries []toolapi.Tool) {
 	t.Helper()
 	if len(entries) == 0 {
 		t.Fatal("provider registered no tools")
 	}
-	seen := make(map[api.ToolName]bool)
+	seen := make(map[toolapi.ToolName]bool)
 	for _, tool := range entries {
 		if tool.Name == "" || seen[tool.Name] || tool.Call == nil {
 			t.Fatalf("invalid or duplicate tool registration %q", tool.Name)

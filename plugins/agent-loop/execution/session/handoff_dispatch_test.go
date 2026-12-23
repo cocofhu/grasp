@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // Hold the old worker after the FIFO has activated the turn but before the
@@ -69,7 +69,7 @@ func TestCancelIsDurableBeforeOldWorkerExits(t *testing.T) {
 	restarted.SetChatterForTest(after)
 	restarted.RestoreQueuedTurns()
 	rows, err := restarted.Messages(id, source.UserID)
-	if err != nil || len(rows) == 0 || rows[0].Status != models.ConversationMessageStatusStopped ||
+	if err != nil || len(rows) == 0 || rows[0].Status != messageapi.ConversationMessageStatusStopped ||
 		restarted.findQueue(id) != nil || len(after.seen()) != 0 || queue.Ready() {
 		t.Fatalf("cancelled request was replayed or not settled: %+v, %v", rows, err)
 	}
@@ -157,8 +157,8 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 	}
 	assertSettledHandoffRows(t, s.db, 1, 1)
 	rows, err := restarted.Messages(id, source.UserID)
-	if err != nil || len(rows) != 2 || rows[0].ID != turn.ID || rows[0].Status != models.ConversationMessageStatusStopped ||
-		rows[1].TurnID != turn.ID || rows[1].Status != models.ConversationMessageStatusStopped || len(after.seen()) != 0 {
+	if err != nil || len(rows) != 2 || rows[0].ID != turn.ID || rows[0].Status != messageapi.ConversationMessageStatusStopped ||
+		rows[1].TurnID != turn.ID || rows[1].Status != messageapi.ConversationMessageStatusStopped || len(after.seen()) != 0 {
 		t.Fatalf("replayed a stopped or dispatched turn: %v, %+v, %v", after.seen(), rows, err)
 	}
 }
@@ -278,7 +278,7 @@ func checkOtherControllerCancel(t *testing.T, mode string) {
 		finish()
 		waitFor(t, "owner finished", owner.findQueue(id).Idle)
 		rows, err := other.Messages(id, source.UserID)
-		if err != nil || len(rows) != 2 || rows[1].Status != models.ConversationMessageStatusStopped || len(chat.seen()) != 1 {
+		if err != nil || len(rows) != 2 || rows[1].Status != messageapi.ConversationMessageStatusStopped || len(chat.seen()) != 1 {
 			t.Fatalf("remote cancellation was not settled: %+v, %v", rows, err)
 		}
 		return
@@ -293,7 +293,7 @@ func checkOtherControllerCancel(t *testing.T, mode string) {
 	finish()
 	waitFor(t, "stale owner retired", owner.findQueue(id).Idle)
 	rows, err := other.Messages(id, source.UserID)
-	if err != nil || len(rows) == 0 || rows[0].Status != models.ConversationMessageStatusStopped || len(chat.seen()) != 0 {
+	if err != nil || len(rows) == 0 || rows[0].Status != messageapi.ConversationMessageStatusStopped || len(chat.seen()) != 0 {
 		t.Fatalf("cancelled input was dispatched or not stopped: %v, %+v, %v", chat.seen(), rows, err)
 	}
 	if _, err := owner.SendWithReferences(id, source.UserID, "follow up", nil, nil); err != nil {
@@ -319,7 +319,7 @@ func checkRejectedCancel(t *testing.T, other *Service, id, user string) {
 		t.Fatal("acknowledged an uncommitted cancellation")
 	}
 	rows, err := other.Messages(id, user)
-	if err != nil || len(rows) == 0 || rows[0].Status == models.ConversationMessageStatusStopped {
+	if err != nil || len(rows) == 0 || rows[0].Status == messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("failed cancellation changed the transcript: %+v, %v", rows, err)
 	}
 }

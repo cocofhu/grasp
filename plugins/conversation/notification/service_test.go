@@ -9,10 +9,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -33,7 +33,7 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func seedTerminalSession(t *testing.T, db *gorm.DB, id string, status models.ConversationStatus, title string, started time.Time, durSec int) {
+func seedTerminalSession(t *testing.T, db *gorm.DB, id string, status sessionstate.Status, title string, started time.Time, durSec int) {
 	t.Helper()
 	if err := db.Create(&conversationschema.Conversation{
 		ID: id, UserID: "alice", Title: title, Status: status, CreatedAt: started, UpdatedAt: started.Add(time.Duration(durSec) * time.Second),
@@ -222,7 +222,7 @@ func TestNotificationSurviveReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc1 := notification.New(db1, conversation.NewRecords(db1))
-	seedTerminalSession(t, db1, "persist-me", models.ConversationStatusClosed, "Persistent", time.Now(), 1)
+	seedTerminalSession(t, db1, "persist-me", sessionstate.Closed, "Persistent", time.Now(), 1)
 	if err := svc1.MarkRead("alice", "persist-me"); err != nil {
 		t.Fatal(err)
 	}

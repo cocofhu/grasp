@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/notificationtest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -34,7 +34,7 @@ func TestNotificationServiceContract(t *testing.T) {
 						return err
 					}
 					return db.Create(&conversationschema.Conversation{UserID: "alice",
-						ID: item.SessionID, Status: models.ConversationStatus(item.Status),
+						ID: item.SessionID, Status: sessionstate.Status(item.Status),
 						Title:     item.Title,
 						CreatedAt: startedAt, UpdatedAt: finishedAt,
 					}).Error

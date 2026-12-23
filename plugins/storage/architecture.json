@@ -1,5 +1,6 @@
 {
   "packages": {
+    "settings": "platform",
     ".": "platform",
     "blob": "platform",
     "database": "platform",
@@ -8,6 +9,8 @@
     "filestore/filestoretest": "testkit",
     "filestore/internal/readctx": "platform",
     "filestore/local": "platform",
-    "objectstore": "platform"
+    "objectstore": "platform",
+    "sqlutil": "platform",
+    "tenant": "platform"
   }
 }

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
@@ -15,6 +14,7 @@ import (
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
@@ -39,7 +39,7 @@ func serviceTierFixture(t *testing.T) *Service {
 
 func TestServiceTierPreservesEffortAndAppliesOnlyAtNextTurn(t *testing.T) {
 	conversation := serviceTierFixture(t)
-	row := conversationschema.Conversation{ID: "fast-settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
+	row := conversationschema.Conversation{ID: "fast-settings", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running,
 		CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 		CurrentReasoningEffort: "high", AppliedReasoningEffort: "high"}
 	if err := conversation.db.Create(&row).Error; err != nil {
@@ -112,7 +112,7 @@ func TestServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	if err := conversation.db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "api-fast-settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
+	row := conversationschema.Conversation{ID: "api-fast-settings", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running,
 		CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID,
 		CurrentReasoningEffort: "high", AppliedReasoningEffort: "high"}
 	if err := conversation.db.Create(&row).Error; err != nil {

@@ -34,7 +34,7 @@ COPY web/src/assets/provider-logos/ /src/web/src/assets/provider-logos/
 COPY sandbox-gateway/sandbox/Dockerfile sandbox-gateway/sandbox/IMAGE_LEVEL /src/sandbox-gateway/sandbox/
 COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandbox/scripts/install-agent.sh
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
-RUN mkdir -p internal/envauth plugins/agent/modelconfig/api/toolpolicy plugins/sandbox/runtime \
+RUN mkdir -p plugins/agent/credentials/api/envauth plugins/agent/modelconfig/api/toolpolicy plugins/sandbox/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
     && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" -product /product \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"

@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 type transactionKey struct{}

@@ -17,7 +17,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	sharestore "github.com/cocofhu/grasp/plugins/identity/share/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -38,7 +37,7 @@ var (
 
 // Claims is what a ticket or session is bound to.
 type Claims struct {
-	Kind        models.EmbedKind
+	Kind        shareapi.EmbedKind
 	SessionID   string
 	Username    string
 	GraspOrigin string
@@ -85,7 +84,7 @@ func IsSessionToken(s string) bool {
 }
 
 func validClaims(c Claims) bool {
-	return c.Kind == models.EmbedKindConversation && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
+	return c.Kind == shareapi.EmbedConversation && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
 }
 
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing

@@ -9,9 +9,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/tenant"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 func TestTenantBoundaries(t *testing.T) {

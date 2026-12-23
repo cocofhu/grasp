@@ -1,8 +1,8 @@
 package resident
 
 import (
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )

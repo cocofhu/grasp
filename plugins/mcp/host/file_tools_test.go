@@ -6,10 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 type testFileTools struct {
@@ -18,35 +17,35 @@ type testFileTools struct {
 	session string
 }
 
-func (f *testFileTools) result(tool, session string) (models.ArtifactAttachment, error) {
+func (f *testFileTools) result(tool, session string) (attachments.ArtifactAttachment, error) {
 	f.called, f.session = tool, session
-	return models.ArtifactAttachment{ArtifactID: "file-1", Revision: 3, Name: "report.pdf", Kind: "pdf", SizeBytes: 20}, f.err
+	return attachments.ArtifactAttachment{ArtifactID: "file-1", Revision: 3, Name: "report.pdf", Kind: "pdf", SizeBytes: 20}, f.err
 }
-func (f *testFileTools) Import(_ context.Context, session, _, _ string) (models.ArtifactAttachment, error) {
+func (f *testFileTools) Import(_ context.Context, session, _, _ string) (attachments.ArtifactAttachment, error) {
 	return f.result("import", session)
 }
-func (f *testFileTools) SendFile(_ context.Context, session, _, _, _ string) (models.ArtifactAttachment, error) {
+func (f *testFileTools) SendFile(_ context.Context, session, _, _, _ string) (attachments.ArtifactAttachment, error) {
 	return f.result("send", session)
 }
-func (f *testFileTools) SendExisting(_ context.Context, session, _ string, _ int, _ string) (models.ArtifactAttachment, error) {
+func (f *testFileTools) SendExisting(_ context.Context, session, _ string, _ int, _ string) (attachments.ArtifactAttachment, error) {
 	return f.result("existing", session)
 }
 
 type fileMetadataStore struct {
 	memStore
-	row artifactapi.Artifact
+	row attachments.Artifact
 }
 
-func (s *fileMetadataStore) LookupArtifactByID(id string) (artifactapi.Artifact, bool) {
+func (s *fileMetadataStore) LookupArtifactByID(id string) (attachments.Artifact, bool) {
 	return s.row, id == s.row.ID
 }
-func (s *fileMetadataStore) LookupArtifact(session, name string) (artifactapi.Artifact, bool) {
+func (s *fileMetadataStore) LookupArtifact(session, name string) (attachments.Artifact, bool) {
 	return s.row, session == s.row.SessionID && name == s.row.Name
 }
 
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	store := &fileMetadataStore{row: artifactapi.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
+	store := &fileMetadataStore{row: attachments.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
 	h := NewHost(store)
 	token := grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)

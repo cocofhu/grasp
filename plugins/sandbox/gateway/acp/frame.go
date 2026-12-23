@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // Live and recorded events use the same operation envelope.
@@ -66,8 +66,8 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 		r.UsagePartial = ev.UsagePartial
 		r.EndedAt = ev.ReportedAt
 		if u, byModel := parsePromptDoneUsage(ev.Usage, usageModel); u != nil {
-			r.Usage = models.AddTokenUsage(r.Usage, u)
-			r.UsageByModel = models.AddTokenUsageByModel(r.UsageByModel, byModel)
+			r.Usage = tokens.AddTokenUsage(r.Usage, u)
+			r.UsageByModel = tokens.AddTokenUsageByModel(r.UsageByModel, byModel)
 		}
 		r.StopReason = ACPStopReason(strings.ToLower(strings.TrimSpace(ev.StopReason)))
 		switch r.StopReason {

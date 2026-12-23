@@ -8,12 +8,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 )
 
 type Handlers interface {
-	ResolveReferenceSearch(*gin.Context) (string, conversationwire.ReferenceSearcher, func(*gin.Context, error))
+	ResolveReferenceSearch(*gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error))
 	MCPReferenceArtifact(*gin.Context)
 }
 
@@ -34,7 +34,7 @@ func search(h Handlers, launch bool) gin.HandlerFunc {
 		}
 		ctx := c.Request.Context()
 		query := searchQuery(c.Request)
-		var result conversationwire.SearchResult
+		var result chatref.SearchResult
 		var err error
 		if launch {
 			var repos []string
@@ -53,10 +53,10 @@ func search(h Handlers, launch bool) gin.HandlerFunc {
 	}
 }
 
-func searchQuery(r *http.Request) conversationwire.ReferenceSearchQuery {
+func searchQuery(r *http.Request) chatref.ReferenceSearchQuery {
 	values := r.URL.Query()
 	page, _ := strconv.Atoi(values.Get("page"))
-	q := conversationwire.ReferenceSearchQuery{Lane: conversationwire.SearchLane(values.Get("lane")), Query: values.Get("q"), State: values.Get("state"), Page: page}
+	q := chatref.ReferenceSearchQuery{Lane: chatref.SearchLane(values.Get("lane")), Query: values.Get("q"), State: values.Get("state"), Page: page}
 	if kind := values.Get("kind"); kind != "" {
 		q.Kinds = []string{kind}
 	}

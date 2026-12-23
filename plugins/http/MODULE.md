@@ -22,13 +22,12 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `artifact`
 - `audit`
 - `browser`
-- `changes`
 - `conversation`
 - `conversationops`
 - `credential`
+- `gateway`
 - `identity`
 - `installation`
 - `mcp`

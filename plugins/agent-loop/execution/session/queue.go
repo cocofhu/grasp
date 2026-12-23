@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -25,8 +25,8 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 		NewChat:       s.newChat,
 		QueueOf:       func(c *conversationChat) *turnqueue.Session[*conversationTurn] { return c.sess },
 		ChatReady:     func() bool { return s.chat != nil || s.env != nil },
-		DiscardImages: func(original, stored []models.PromptImage) { blob.DiscardIngested(s.blobs, original, stored) },
-		IngestImages: func(ctx context.Context, images []models.PromptImage) ([]models.PromptImage, error) {
+		DiscardImages: func(original, stored []blob.PromptImage) { blob.DiscardIngested(s.blobs, original, stored) },
+		IngestImages: func(ctx context.Context, images []blob.PromptImage) ([]blob.PromptImage, error) {
 			return blob.IngestPromptImages(ctx, s.blobs, images)
 		},
 		LoadSession: func(id string) (conversationops.RestoreTarget, error) {
@@ -45,10 +45,10 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 		CanResume:   func() bool { return s.env != nil && s.chat == nil },
 	}
 	if s.sbx != nil {
-		ports.SandboxState = func(id uint) (models.SandboxStatus, error) {
+		ports.SandboxState = func(id uint) (sandboxstate.SandboxStatus, error) {
 			row, err := s.sbx.Get(id)
 			if err != nil {
-				var status models.SandboxStatus
+				var status sandboxstate.SandboxStatus
 				return status, err
 			}
 			return row.Status, nil
@@ -248,7 +248,7 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 	return s.PinAttachments(ctx, id, b.TurnID, b.Attachments)
 }
 
-func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []conversationwire.ReferenceInput) (int, error) {
+func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput) (int, error) {
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id := row.ID
 	b := conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
@@ -256,7 +256,7 @@ func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conve
 	turn.CheckAdmission = func(ctx context.Context) error { return s.checkAdmission(ctx, id, b) }
 	submitter := conversationops.Submitter{
 		PrepareCommand: s.prepareConversationCommand,
-		PrepareReferences: func(ctx context.Context, inputs []conversationwire.ReferenceInput) ([]models.MessageReference, error) {
+		PrepareReferences: func(ctx context.Context, inputs []chatref.ReferenceInput) ([]chatref.Reference, error) {
 			return s.References.Prepare(ctx, row, inputs)
 		},
 		Enqueue: s.runtime.Enqueue,
@@ -377,7 +377,7 @@ func (s *Service) MessageReceipt(ctx context.Context, id, user, requestID string
 
 type sessionSteerer struct{ client *gateway.ACPClient }
 
-func (s sessionSteerer) Steer(ctx context.Context, _ uint, text string, images []models.PromptImage) (gateway.SteerStatus, error) {
+func (s sessionSteerer) Steer(ctx context.Context, _ uint, text string, images []blob.PromptImage) (gateway.SteerStatus, error) {
 	return s.client.Steer(ctx, text, images)
 }
 func (s *Service) steerable(id string) bool {

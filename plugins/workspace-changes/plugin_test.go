@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/worktree/api"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"github.com/cocofhu/grasp/kernel/registry"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 )
 
 func TestPluginEnablesWorkspaceChanges(t *testing.T) {
@@ -31,7 +31,7 @@ func TestPluginEnablesWorkspaceChanges(t *testing.T) {
 	if _, err := registry.Register(registry.NewHost(), "workspace-changes", input, Register); err == nil {
 		t.Fatal("missing membership reader")
 	}
-	input.Members = func(*gorm.DB, string) ([]api.Repo, error) { return nil, nil }
+	input.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) { return nil, nil }
 	out, err := registry.Register(host, "workspace-changes", input, Register)
 	if err != nil {
 		t.Fatal(err)

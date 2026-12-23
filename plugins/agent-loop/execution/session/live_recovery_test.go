@@ -15,16 +15,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
-	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
@@ -50,10 +51,10 @@ func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
 func TestSteerDuringBaselinePreservesFirstPrompt(t *testing.T) {
 	t.Run("text", func(t *testing.T) { verifySteerBeforeDispatch(t, true, nil) })
 	t.Run("annotated", func(t *testing.T) {
-		verifySteerBeforeDispatch(t, true, []models.ReactAnnotation{{Selector: "#heading", Label: "heading", URL: "http://localhost/"}})
+		verifySteerBeforeDispatch(t, true, []messageapi.ReactAnnotation{{Selector: "#heading", Label: "heading", URL: "http://localhost/"}})
 	})
 }
-func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []models.ReactAnnotation) {
+func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messageapi.ReactAnnotation) {
 	t.Helper()
 	var mu sync.Mutex
 	var ops []string
@@ -85,11 +86,11 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []models
 		if err := s.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Select("Repos").Updates((*conversationschema.Conversation)(row)).Error; err != nil {
 			t.Fatal(err)
 		}
-		s.sbx.(interface{ SetWorkspaceChanges(capture.BindCapture) }).SetWorkspaceChanges(func(worktree.Snapshots) changesapi.Capture {
+		s.sbx.(interface{ SetWorkspaceChanges(captureapi.BindCapture) }).SetWorkspaceChanges(func(worktree.Snapshots) changesapi.Capture {
 			return blockingBaseline{entered: &entered, release: proceed}
 		})
 	}
-	send := func(text string, picks []models.ReactAnnotation) string {
+	send := func(text string, picks []messageapi.ReactAnnotation) string {
 		t.Helper()
 		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Annotations: picks})
 		if err != nil {
@@ -108,8 +109,8 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []models
 	messages, err := s.Messages(row.ID, row.UserID)
 	mu.Lock()
 	defer mu.Unlock()
-	if err != nil || len(messages) != 4 || messages[1].Status != models.ConversationMessageStatusOK ||
-		messages[3].Status != models.ConversationMessageStatusOK || !slices.Equal(ops, []string{first, second}) {
+	if err != nil || len(messages) != 4 || messages[1].Status != messageapi.ConversationMessageStatusOK ||
+		messages[3].Status != messageapi.ConversationMessageStatusOK || !slices.Equal(ops, []string{first, second}) {
 		t.Fatalf("delivered %v, want [%s %s], history length=%d err=%v", ops, first, second, len(messages), err)
 	}
 }
@@ -177,7 +178,7 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 		t.Fatalf("messages %v %v", msgs, err)
 	}
 	t.Logf("cancel returns success, cancels=%d, observers=%d, running=%d, pending=%d/%d, message=%v", cancels.Load(), observers.Load(), running.Load(), n, active, msgs[1].Status)
-	if prompts.Load() != 1 || observers.Load() != 1 || running.Load() != 0 || n != 0 || msgs[1].Status != models.ConversationMessageStatusStopped {
+	if prompts.Load() != 1 || observers.Load() != 1 || running.Load() != 0 || n != 0 || msgs[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatal("did not confirm cancellation of the original operation")
 	}
 }
@@ -226,7 +227,7 @@ func TestNextModelChangeDuringBindKeepsCurrentPrompt(t *testing.T) {
 		t.Fatalf("messages: %v, error: %v", rows, e)
 	}
 	t.Logf("next model=%s sends=%d releases=%d messages=%d, last status=%s", changed.CurrentModelID, sends.Load(), releases.Load(), len(rows), rows[len(rows)-1].Status)
-	if sends.Load() != 1 || releases.Load() != 0 || rows[len(rows)-1].Status != models.ConversationMessageStatusOK {
+	if sends.Load() != 1 || releases.Load() != 0 || rows[len(rows)-1].Status != messageapi.ConversationMessageStatusOK {
 		t.Fatal("changing next model aborted active turn")
 	}
 	current, err := s.Load(src.ID)
@@ -289,7 +290,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if err := peer.StoreInteraction(srcID, []models.ReactQuestion{{ID: "q1", Prompt: "Which one?"}}, []models.ReactForm{{Fields: []models.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
+		if err := peer.StoreInteraction(srcID, []messageapi.ReactQuestion{{ID: "q1", Prompt: "Which one?"}}, []messageapi.ReactForm{{Fields: []messageapi.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
 			t.Error(err)
 		}
 		opID.Store(turn.OpID)
@@ -329,7 +330,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 	setGrants(t, s, "ask_question", "ask_form")
 	waitFor(t, "running", func() bool {
 		v, err := s.Load(srcID)
-		return err == nil && v.Status == models.ConversationStatusRunning
+		return err == nil && v.Status == sessionstate.Running
 	})
 	_, err = s.QueueTurn(srcID, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "ask"})
 	if err != nil {
@@ -347,7 +348,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 	}
 	reply := rows[1]
 	t.Logf("status=%v text=%q questions=%v forms=%v observers=%d", reply.Status, reply.Content, reply.Questions, reply.Forms, observers.Load())
-	if observers.Load() != 1 || reply.Content != "choose" || reply.Status != models.ConversationMessageStatusOK {
+	if observers.Load() != 1 || reply.Content != "choose" || reply.Status != messageapi.ConversationMessageStatusOK {
 		t.Fatal("reply did not recover")
 	}
 	if len(reply.Questions) != 1 || reply.Questions[0].ID != "q1" || len(reply.Forms) != 1 || len(reply.Forms[0].Fields) != 1 || reply.Forms[0].Fields[0].Name != "url" {

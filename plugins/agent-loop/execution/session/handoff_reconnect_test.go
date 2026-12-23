@@ -11,7 +11,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
@@ -98,7 +98,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 	release()
 	waitFor(t, "recovered reply", s.findQueue(id).Idle)
 	rows, err := s.Messages(id, source.UserID)
-	if err != nil || len(rows) != 2 || rows[1].Status != models.ConversationMessageStatusOK || rows[1].Content != "finished" || rows[1].TurnID != rows[0].ID || opID.Load() != "g-"+rows[0].ID {
+	if err != nil || len(rows) != 2 || rows[1].Status != messageapi.ConversationMessageStatusOK || rows[1].Content != "finished" || rows[1].TurnID != rows[0].ID || opID.Load() != "g-"+rows[0].ID {
 		t.Fatalf("recovered transcript: %+v, %v", rows, err)
 	}
 	if sends.Load() != 1 || observers.Load() != 1 {

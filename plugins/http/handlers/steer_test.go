@@ -16,11 +16,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
@@ -31,7 +31,7 @@ import (
 func TestConversationSteerEndpoints(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
-	if err := hn.db.Create(&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: models.ConversationStatusClosed}).Error; err != nil {
+	if err := hn.db.Create(&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/api/conversations/missing/queue/t1/steer", "/api/conversations/closed/queue/t1/steer"} {

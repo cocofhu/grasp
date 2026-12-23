@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
 

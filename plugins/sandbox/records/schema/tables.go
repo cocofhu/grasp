@@ -4,9 +4,9 @@ package schema
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // Sandbox tracks one durable project allocation across guest replacements.
@@ -22,8 +22,8 @@ type Sandbox struct {
 	ID                     uint   `gorm:"primaryKey" json:"id"`
 	Name                   string `gorm:"size:191;uniqueIndex" json:"name"` // gateway allocation ID or start reservation
 
-	Status     models.SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
-	StartState models.SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
+	Status     sandboxstate.SandboxStatus     `json:"status"` // pulling|creating|running|stopped|error
+	StartState sandboxstate.SandboxStartState `gorm:"size:16;not null;default:''" json:"-"`
 	// Service availability survives a pause. Each controller resolves its own adapters.
 	SupportsACP bool `gorm:"not null;default:false" json:"-"`
 	SupportsIDE bool `gorm:"column:supports_ide;not null;default:false" json:"-"`
@@ -42,12 +42,12 @@ type Sandbox struct {
 	ModelActiveAt *time.Time `json:"modelActiveAt,omitempty"`
 	// RecoveryKind is "files" or "snapshot". RecoveryPoints are committed
 	// archives; pending object deletions remain durable until they succeed.
-	RecoveryKind models.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
+	RecoveryKind sandboxstate.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
 	// RecoveryPhase distinguishes an unfinished archive from a verified save
 	// whose workload release must be retried idempotently after a restart.
-	RecoveryPhase   models.SandboxRecoveryPhase   `json:"-"`
-	RecoveryPoints  []sandboxrecord.RecoveryPoint `gorm:"serializer:json" json:"-"`
-	WorkspaceLeases sandboxrecord.WorkspaceLeases `gorm:"serializer:json" json:"-"`
+	RecoveryPhase   sandboxstate.SandboxRecoveryPhase `json:"-"`
+	RecoveryPoints  []sandboxrecord.RecoveryPoint     `gorm:"serializer:json" json:"-"`
+	WorkspaceLeases sandboxrecord.WorkspaceLeases     `gorm:"serializer:json" json:"-"`
 	// A snapshot retains workers even if their conversations are deleted.
 	PendingChatReleases []string   `gorm:"serializer:json" json:"-"`
 	CleanupPending      bool       `gorm:"index;not null;default:false" json:"cleanupPending,omitempty"`

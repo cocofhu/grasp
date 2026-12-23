@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 func toolNames(defs []map[string]any) []string {

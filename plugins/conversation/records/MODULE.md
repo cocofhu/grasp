@@ -21,10 +21,11 @@ The record store owns session identity, membership in a project and workspace, e
 
 [Storage operations](api/storage/records.go) expose session reads, writes and idempotent creation. [Turn data](api/turn/data.go) records prompt inputs and results. [Transcript queries](api/transcript/history.go) scope history and reference reads to an authorized session. Conversation flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
 
+Conversation owns the [history payload](api/message/history.go), [delivered file snapshot](api/attachments/snapshot.go) and [reference lookup contract](api/chatref/reference_service.go). These records and their JSON shapes remain available when the Artifact or Reference plugin is omitted.
+
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `artifact`
 - `tokenledger`
 <!-- END GENERATED: allowed dependencies -->
 

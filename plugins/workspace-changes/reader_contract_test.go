@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/changestest"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
 func TestSQLiteReaderContract(t *testing.T) {
-	changestest.TestReaderContract(t, func(t *testing.T, fixture changestest.ReaderFixture) api.Reader {
+	changestest.TestReaderContract(t, func(t *testing.T, fixture changestest.ReaderFixture) changesapi.Reader {
 		t.Helper()
 		db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "workspace_changes.db"))
 		if err != nil {

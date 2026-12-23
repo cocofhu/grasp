@@ -10,8 +10,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // Supported pricing currencies.
@@ -117,7 +117,7 @@ func (p TokenPricing) price(modelKey string) (TokenModelPrice, bool) {
 }
 
 // Cost prices one usage slice. ok=false means the model has no price.
-func (p TokenPricing) Cost(modelKey string, u models.TokenUsage) (float64, bool) {
+func (p TokenPricing) Cost(modelKey string, u tokens.TokenUsage) (float64, bool) {
 	pr, ok := p.price(modelKey)
 	if !ok {
 		return 0, false

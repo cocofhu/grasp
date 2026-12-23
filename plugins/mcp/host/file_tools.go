@@ -6,15 +6,14 @@ import (
 	"errors"
 	"time"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.
 type ArtifactFiles interface {
-	Import(context.Context, string, string, string) (models.ArtifactAttachment, error)
-	SendFile(context.Context, string, string, string, string) (models.ArtifactAttachment, error)
-	SendExisting(context.Context, string, string, int, string) (models.ArtifactAttachment, error)
+	Import(context.Context, string, string, string) (attachments.ArtifactAttachment, error)
+	SendFile(context.Context, string, string, string, string) (attachments.ArtifactAttachment, error)
+	SendExisting(context.Context, string, string, int, string) (attachments.ArtifactAttachment, error)
 }
 
 func (h *Host) SetArtifactFiles(files ArtifactFiles) {
@@ -38,7 +37,7 @@ func (h *Host) RunFileTool(sessionID, token, name string, args map[string]any) (
 			return "revision must be positive", true
 		}
 		metadata, ok := h.store.(interface {
-			LookupArtifactByID(string) (artifactapi.Artifact, bool)
+			LookupArtifactByID(string) (attachments.Artifact, bool)
 		})
 		if !ok {
 			return "artifact metadata is unavailable", true
@@ -50,7 +49,7 @@ func (h *Host) RunFileTool(sessionID, token, name string, args map[string]any) (
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	var attachment models.ArtifactAttachment
+	var attachment attachments.ArtifactAttachment
 	var err error
 	switch name {
 	case string(toolNameUploadFileArtifact):

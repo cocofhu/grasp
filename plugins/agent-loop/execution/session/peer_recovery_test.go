@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -59,7 +59,7 @@ func TestPeerDispatchesOrdinaryInputOnceAfterWake(t *testing.T) {
 	}
 	rows, err := peer.Messages(row.ID, row.UserID)
 	if err != nil || sent.Load() != 1 || len(rows) != 2 || rows[0].ID != first.UserMsgID ||
-		rows[1].TurnID != first.UserMsgID || rows[1].Status != models.ConversationMessageStatusOK || rows[1].Content != "done" {
+		rows[1].TurnID != first.UserMsgID || rows[1].Status != messageapi.ConversationMessageStatusOK || rows[1].Content != "done" {
 		t.Fatalf("sends=%d messages=%+v err=%v", sent.Load(), rows, err)
 	}
 }

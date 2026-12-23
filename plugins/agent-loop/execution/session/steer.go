@@ -3,11 +3,11 @@ package session
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // SubmitSteer handles an inline steer. The standalone queue action still
@@ -29,10 +29,10 @@ func (s *Service) SubmitSteer(ctx context.Context, id, user string, input conver
 // turnSteerer is a chat backend that can add input to a sandbox's running
 // turn. Backends without it steer by interrupting.
 type turnSteerer interface {
-	Steer(ctx context.Context, id uint, text string, images []models.PromptImage) (gateway.SteerStatus, error)
+	Steer(ctx context.Context, id uint, text string, images []blob.PromptImage) (gateway.SteerStatus, error)
 }
 
-func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uint, text string, images []models.PromptImage, claim func() bool) turnqueue.SteerResult {
+func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uint, text string, images []blob.PromptImage, claim func() bool) turnqueue.SteerResult {
 	st, _ := s.chat.(turnSteerer)
 	if s.env != nil && s.chat == nil {
 		client := s.env.SessionClient(sessionID)

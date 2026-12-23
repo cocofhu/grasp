@@ -10,10 +10,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -21,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
@@ -365,7 +365,7 @@ func TestSandboxReconcileRetainsStoppedRecovery(t *testing.T) {
 	ctx := context.Background()
 
 	const name = "gw-stopped-project"
-	row := sandboxschema.Sandbox{Name: name, ProjectID: "saved-project", ProjectOwner: "alice", Status: models.SandboxStatusStopped}
+	row := sandboxschema.Sandbox{Name: name, ProjectID: "saved-project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusStopped}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

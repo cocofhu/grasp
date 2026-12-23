@@ -14,13 +14,15 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -31,7 +33,7 @@ func TestRetryFirstUserInsertWithSameReceipt(t *testing.T) {
 	s.SetChatterForTest(agent)
 	var attempts atomic.Int32
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:fail_user_once", func(tx *gorm.DB) {
-		if m, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && m.Role == models.ConversationMessageRoleUser && attempts.Add(1) == 1 {
+		if m, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && m.Role == messageapi.ConversationMessageRoleUser && attempts.Add(1) == 1 {
 			_ = tx.AddError(errors.New("one transient user write failure"))
 		}
 	}); err != nil {
@@ -141,7 +143,7 @@ func TestRejectOldSubmissionAfterRestart(t *testing.T) {
 	defer release()
 	// Yield after Submitter.Send has completed ReloadSession on the original chat.
 	if err := owner.db.Callback().Query().After("gorm:query").Register("test:pause_submit", func(tx *gorm.DB) {
-		if m, ok := tx.Statement.Dest.(*conversationschema.Conversation); ok && m.ID == row.ID && m.Status == models.ConversationStatusRunning && queries.Add(1) == 2 {
+		if m, ok := tx.Statement.Dest.(*conversationschema.Conversation); ok && m.ID == row.ID && m.Status == sessionstate.Running && queries.Add(1) == 2 {
 			close(observed)
 			<-proceed
 		}
@@ -149,7 +151,7 @@ func TestRejectOldSubmissionAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_, err := a.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "old-request", Text: "belongs to the old worker", Images: []models.PromptImage{{Data: "aGVsbG8=", Name: "note.txt", MimeType: "text/plain"}}})
+		_, err := a.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "old-request", Text: "belongs to the old worker", Images: []blob.PromptImage{{Data: "aGVsbG8=", Name: "note.txt", MimeType: "text/plain"}}})
 		done <- err
 	}()
 	select {
@@ -188,7 +190,7 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 	s.SetChatterForTest(agent)
 	var attempts atomic.Int32
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:observe", func(tx *gorm.DB) {
-		if m, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && m.Role == models.ConversationMessageRoleAssistant {
+		if m, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && m.Role == messageapi.ConversationMessageRoleAssistant {
 			attempts.Add(1)
 		}
 	}); err != nil {
@@ -296,7 +298,7 @@ func TestRemotePendingBlocksIdleCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("pending=%d started=%d cleanup=%+v sandbox=%s", n, started, result, stored.Status)
-	if result.Skipped != 1 || result.Stopped != 0 || stored.Status != models.SandboxStatusRunning {
+	if result.Skipped != 1 || result.Stopped != 0 || stored.Status != sandboxstate.SandboxStatusRunning {
 		t.Error("other controller reclaimed a busy sandbox")
 	}
 }
@@ -318,7 +320,7 @@ func TestTakeoverRetriesOnlyCompletedReply(t *testing.T) {
 	}()
 	var writable atomic.Bool
 	if err := owner.db.Callback().Create().Before("gorm:create").Register("test:reject_until_takeover", func(tx *gorm.DB) {
-		if m, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && m.Role == models.ConversationMessageRoleAssistant && !writable.Load() {
+		if m, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && m.Role == messageapi.ConversationMessageRoleAssistant && !writable.Load() {
 			_ = tx.AddError(errors.New("reply storage temporarily unavailable"))
 		}
 	}); err != nil {
@@ -375,7 +377,7 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetBlobStore(objects)
-	input := conversationopsapi.TurnInput{ClientMessageID: "waiting-on-save", Text: "run when ready", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
+	input := conversationopsapi.TurnInput{ClientMessageID: "waiting-on-save", Text: "run when ready", Images: []blob.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
 	for range 2 {
 		_, err := s.QueueTurn(row.ID, row.UserID, input)
 		var conflict *apperr.Error

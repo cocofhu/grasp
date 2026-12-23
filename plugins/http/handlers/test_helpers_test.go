@@ -5,9 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 )
@@ -32,7 +32,7 @@ func seedAgent(t *testing.T, hn *harness, name string) {
 
 func seedArtifactOwner(t *testing.T, db *gorm.DB, id string) {
 	t.Helper()
-	row := conversationschema.Conversation{ID: id, UserID: "admin", Title: "fixture", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: id, UserID: "admin", Title: "fixture", Status: sessionstate.Running}
 	if err := db.FirstOrCreate(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}

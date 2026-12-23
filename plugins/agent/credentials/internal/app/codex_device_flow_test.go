@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 )
 
 type fakeDeviceClient struct {

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -50,7 +50,7 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 				unblock()
 				waitFor(t, "new sandbox startup finished", func() bool {
 					row, err := conversation.Require(view.ID, "alice")
-					return err == nil && row.Status == models.ConversationStatusRunning
+					return err == nil && row.Status == sessionstate.Running
 				})
 				_ = conversation.Cancel(view.ID, "alice")
 				waitFor(t, "startup turn settled", func() bool { return !conversation.lookup(view.ID).sess.Snapshot().Busy })
@@ -89,11 +89,11 @@ func TestConversationPreparationFailurePersistsReply(t *testing.T) {
 	for _, status := range []string{"failed", "stopped"} {
 		t.Run(status, func(t *testing.T) {
 			conversation, _, _, db := newConversationFixture(t, 0, 3)
-			row := conversationschema.Conversation{ID: "preparing", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusError, Error: "sandbox startup failed"}
+			row := conversationschema.Conversation{ID: "preparing", UserID: "alice", AgentName: "agentA", Status: sessionstate.Error, Error: "sandbox startup failed"}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if status == "stopped" {
-				row.Status, row.Error = models.ConversationStatusStarting, ""
+				row.Status, row.Error = sessionstate.Starting, ""
 				cancel()
 			}
 			if err := db.Create(&row).Error; err != nil {

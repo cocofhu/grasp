@@ -3,7 +3,8 @@ package resident
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func TestMaintenanceSavesSharedWorkspaceAndPreservesChats(t *testing.T) {
@@ -18,10 +19,10 @@ func TestMaintenanceSavesSharedWorkspaceAndPreservesChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := f.recovery(t)
-	if saved.ID != original.ID || saved.Status != models.SandboxStatusStopped || len(saved.RecoveryPoints) != 1 {
+	if saved.ID != original.ID || saved.Status != sandboxstate.SandboxStatusStopped || len(saved.RecoveryPoints) != 1 {
 		t.Fatalf("missing save %+v", saved)
 	}
-	if f.row(t).Status != models.ConversationStatusRunning {
+	if f.row(t).Status != sessionstate.Running {
 		t.Fatal("maintenance closed a chat")
 	}
 	f.resume(t)

@@ -34,23 +34,28 @@ linters:
         foundation-stays-down:
           list-mode: lax
           files:
-            - "${config-path}/internal/acpchunk/*.go"
+            - "${config-path}/plugins/agent-loop/internal/acpchunk/*.go"
             - "${config-path}/plugins/agent/api/grants/*.go"
             - "${config-path}/internal/apperr/*.go"
             - "${config-path}/plugins/storage/blob/*.go"
-            - "${config-path}/internal/clicatalog/*.go"
-            - "${config-path}/internal/codexoauth/*.go"
+            - "${config-path}/plugins/agent/catalog/api/clicatalog/*.go"
+            - "${config-path}/plugins/agent/credentials/api/codexoauth/*.go"
             - "${config-path}/internal/config/*.go"
-            - "${config-path}/internal/crypto/*.go"
+            - "${config-path}/plugins/agent/credentials/api/crypto/*.go"
             - "${config-path}/plugins/storage/database/*.go"
-            - "${config-path}/internal/envauth/*.go"
+            - "${config-path}/plugins/agent/credentials/api/envauth/*.go"
             - "${config-path}/plugins/storage/filestore/*.go"
             - "${config-path}/internal/lang/*.go"
             - "${config-path}/internal/logging/*.go"
-            - "${config-path}/internal/models/*.go"
-            - "${config-path}/internal/models/**/*.go"
+            - "${config-path}/plugins/agent/api/tool/*.go"
+            - "${config-path}/plugins/conversation/records/api/message/*.go"
+            - "${config-path}/plugins/conversation/records/api/chatref/*.go"
+            - "${config-path}/plugins/conversation/records/api/attachments/*.go"
+            - "${config-path}/plugins/identity/usage/api/tokens/*.go"
+            - "${config-path}/plugins/mcp/api/preview/*.go"
+            - "${config-path}/plugins/sandbox/records/api/sandboxstate/*.go"
             - "${config-path}/plugins/agent/opencodecatalog/*.go"
-            - "${config-path}/internal/previewexpose/*.go"
+            - "${config-path}/plugins/preview-expose/*.go"
             - "${config-path}/internal/prompts/*.go"
             - "${config-path}/plugins/projects/repositories/api/reporef/*.go"
             - "${config-path}/plugins/sandbox/gateway/*.go"
@@ -61,7 +66,9 @@ linters:
             - "${config-path}/plugins/storage/objectstore/*.go"
             - "${config-path}/internal/textutil/*.go"
             - "${config-path}/internal/version/*.go"
-            - "${config-path}/internal/worktree/*.go"
+            - "${config-path}/plugins/projects/workspaces/api/worktree/*.go"
+          allow:
+            - github.com/cocofhu/grasp/plugins/identity/usage/api/tokens$
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.

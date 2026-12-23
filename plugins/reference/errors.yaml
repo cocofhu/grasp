@@ -1,0 +1,10 @@
+ReferenceArtifactNotFound: reference_artifact_not_found
+ReferenceGitHubInvalid: reference_github_invalid
+ReferenceKindInvalid: reference_kind_invalid
+ReferenceLaneInvalid: reference_lane_invalid
+ReferenceLimit: reference_limit
+ReferenceRevisionInvalid: reference_revision_invalid
+ReferenceRevisionNotFound: reference_revision_not_found
+ReferenceScopeUnavailable: reference_scope_unavailable
+ReferenceSessionNotFound: reference_session_not_found
+SelfReference: self_reference

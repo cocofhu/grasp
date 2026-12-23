@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/codehosting"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 

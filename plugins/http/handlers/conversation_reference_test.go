@@ -8,9 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
@@ -23,9 +23,9 @@ func TestConversationReferenceEndpoints(t *testing.T) {
 	hn.h.ConversationRefs = conversation.References
 	hn.h.Conversation = conversation
 	for _, row := range []conversationschema.Conversation{
-		{ID: "cur", UserID: "admin", Title: "当前", Status: models.ConversationStatusRunning},
-		{ID: "old", UserID: "admin", Title: "登录重构", Status: models.ConversationStatusClosed},
-		{ID: "bob", UserID: "bob", Title: "登录 bob", Status: models.ConversationStatusClosed},
+		{ID: "cur", UserID: "admin", Title: "当前", Status: sessionstate.Running},
+		{ID: "old", UserID: "admin", Title: "登录重构", Status: sessionstate.Closed},
+		{ID: "bob", UserID: "bob", Title: "登录 bob", Status: sessionstate.Closed},
 	} {
 		if err := hn.db.Create(&row).Error; err != nil {
 			t.Fatal(err)

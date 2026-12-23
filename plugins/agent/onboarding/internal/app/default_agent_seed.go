@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -17,7 +16,7 @@ func ensureDefaultAgent(agentCatalog agentapi.Provisioning, configuration modelr
 
 			AcpBackend:   configuration.Backend,
 			ModelBinding: &modelrouting.AgentBinding{Kind: modelrouting.BindingConfiguration, ConfigurationID: configuration.ID, ConfigurationIDs: append([]string(nil), ids...)},
-			Capabilities: &models.AgentCapabilities{Tools: grants.PresetTools()},
+			Capabilities: &grants.AgentCapabilities{Tools: grants.PresetTools()},
 			Files:        []agentapi.AgentFile{{Path: "AGENTS.md", Content: defaultInstructions}},
 			MCP:          defaultAgentMCP(),
 			Env:          map[string]string{},

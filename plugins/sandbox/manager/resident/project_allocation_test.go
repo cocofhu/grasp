@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -39,7 +39,7 @@ func checkInFlightAllocation(t *testing.T, retry bool) {
 	var confirmed []reporef.SessionRepo
 	if retry {
 		repo := reporef.SessionRepo{RepositoryID: "web", RepoDirName: "web", RepoURL: "https://example.invalid/web.git", Branch: "typo"}
-		row := sandboxrecord.Resident{Name: "failed", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusError, StartState: models.SandboxStartReleased, Repos: []reporef.SessionRepo{repo}}
+		row := sandboxrecord.Resident{Name: "failed", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusError, StartState: sandboxstate.SandboxStartReleased, Repos: []reporef.SessionRepo{repo}}
 		repo.Branch = "main"
 		confirmed = []reporef.SessionRepo{repo}
 		if err := creator.createSandboxRow(&row); err != nil {
@@ -76,7 +76,7 @@ func checkInFlightAllocation(t *testing.T, retry bool) {
 		t.Fatal("retry used stale repository selection")
 	}
 	same, err := other.ProjectSandbox(ctx, "alice", "shop", nil)
-	if err != nil || !slices.Equal(same.Repos, confirmed) || same.ID != row.ID || same.Token != row.Token || same.Status != models.SandboxStatusRunning {
+	if err != nil || !slices.Equal(same.Repos, confirmed) || same.ID != row.ID || same.Token != row.Token || same.Status != sandboxstate.SandboxStatusRunning {
 		t.Fatalf("replaced allocation: %+v %v", same, err)
 	}
 	if _, err = other.ProjectSandbox(ctx, "bob", "other", nil); !errors.Is(err, sandboxapi.ErrCapacity) {
@@ -97,7 +97,7 @@ func TestLateAllocationChecksGatewayOwnership(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			db := newTestDB(t)
 			svc := newSandboxService(t, db, &dockerState{})
-			row := sandboxrecord.Resident{Name: "late", ProjectID: "shop", ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "first"}
+			row := sandboxrecord.Resident{Name: "late", ProjectID: "shop", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusCreating, Token: "first"}
 			if err := svc.createSandboxRow(&row); err != nil {
 				t.Fatal(err)
 			}
@@ -132,11 +132,11 @@ func TestExpiredProjectAllocationReturnsToReconciliation(t *testing.T) {
 	svc := newSandboxService(t, db, &dockerState{})
 	records := sandboxrecords.NewRecords(db)
 	old := time.Now().Add(-time.Hour)
-	row := sandboxrecord.Resident{Name: "abandoned", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating, UpdatedAt: old}
+	row := sandboxrecord.Resident{Name: "abandoned", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating, UpdatedAt: old}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
-	live := sandboxrecord.Resident{Name: "live", ProjectOwner: "alice", ProjectID: "live", Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating, UpdatedAt: old}
+	live := sandboxrecord.Resident{Name: "live", ProjectOwner: "alice", ProjectID: "live", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating, UpdatedAt: old}
 	if err := svc.createSandboxRow(&live); err != nil {
 		t.Fatal(err)
 	}
@@ -147,10 +147,10 @@ func TestExpiredProjectAllocationReturnsToReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.RecoverProjectSandboxes(t.Context())
-	if got, err := svc.Get(row.ID); err != nil || got.StartState != models.SandboxStartReleased {
+	if got, err := svc.Get(row.ID); err != nil || got.StartState != sandboxstate.SandboxStartReleased {
 		t.Fatalf("expired reservation: %+v %v", got, err)
 	}
-	if got, err := svc.Get(live.ID); err != nil || got.StartState != models.SandboxStartAllocating {
+	if got, err := svc.Get(live.ID); err != nil || got.StartState != sandboxstate.SandboxStartAllocating {
 		t.Fatalf("renewed reservation: %+v %v", got, err)
 	}
 }

@@ -11,10 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
@@ -43,7 +43,7 @@ func TestCatalogIsolation(t *testing.T) {
 			}
 		}
 	}
-	if _, err := refs.ArtifactReferenceRecord(ctx, "alice", otherID); !errors.Is(err, api.ErrReferenceNotFound) {
+	if _, err := refs.ArtifactReferenceRecord(ctx, "alice", otherID); !errors.Is(err, attachments.ErrReferenceNotFound) {
 		t.Fatalf("foreign reference = %v", err)
 	}
 	if page, err := refs.SearchArtifactReferences(ctx, "alice", "", 1); err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].SessionID != "chat-alice" {
@@ -51,7 +51,7 @@ func TestCatalogIsolation(t *testing.T) {
 	}
 	engine := gin.New()
 	cfg := transport.Config{
-		Artifacts: func() api.Service { return service }, User: func(*gin.Context) (string, bool) { return "alice", true },
+		Artifacts: func() attachments.Service { return service }, User: func(*gin.Context) (string, bool) { return "alice", true },
 		Session: func(c *gin.Context, id string) (string, time.Time, bool) {
 			if id != "chat-alice" {
 				c.AbortWithStatus(http.StatusNotFound)
@@ -60,7 +60,7 @@ func TestCatalogIsolation(t *testing.T) {
 			return "alice", time.Now(), true
 		},
 		WriteError:       func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
-		ArtifactNotFound: api.ErrNotFound,
+		ArtifactNotFound: attachments.ErrNotFound,
 		ServeFile:        func(*gin.Context, bool) { t.Fatal("opened unauthorized stream") },
 		Attachment:       func(name string) string { return name },
 	}

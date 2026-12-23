@@ -3,8 +3,8 @@ package references
 import (
 	"net/http"
 
-	"github.com/cocofhu/grasp/internal/codehosting"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
@@ -37,9 +37,14 @@ func (s *Service) githubClient() hostingapi.GitHubReferences {
 	return s.github
 }
 
+// UseGitHubClient installs the reference client supplied by the code host.
+func (s *Service) UseGitHubClient(client hostingapi.GitHubReferences) {
+	s.mu.Lock()
+	s.github = client
+	s.mu.Unlock()
+}
+
 // SetGitHubAPIForTest points reference lookups at a fake GitHub API.
 func (s *Service) SetGitHubAPIForTest(base string, client *http.Client) {
-	s.mu.Lock()
-	s.github = codehosting.NewGitHubReferences(base, client)
-	s.mu.Unlock()
+	s.UseGitHubClient(codehosting.NewGitHubReferences(base, client))
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 // sharedAgentDisk mirrors agent.json under data/shared-agent/.

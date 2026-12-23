@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 )
 
@@ -29,15 +29,15 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	first := time.Date(2025, 2, 3, 4, 5, 6, 0, time.UTC)
 	latest := first.Add(time.Hour)
 	seedM4HTTPRows(t, hn,
-		&auditschema.AuditEvent{ID: "aud-a", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
-			Action: "session.start", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: models.AuditOutcomeOK, Summary: "started"},
-		&auditschema.AuditEvent{ID: "aud-b", OccurredAt: latest, Actor: "remote", CallerKind: models.CallerKindExternal,
-			Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "read_file", SessionID: "chat-a", Outcome: models.AuditOutcomeFail,
+		&auditschema.AuditEvent{ID: "aud-a", OccurredAt: first, Actor: "member", CallerKind: auditapi.CallerKindMember,
+			Action: "session.start", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: auditapi.AuditOutcomeOK, Summary: "started"},
+		&auditschema.AuditEvent{ID: "aud-b", OccurredAt: latest, Actor: "remote", CallerKind: auditapi.CallerKindExternal,
+			Action: auditapi.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "read_file", SessionID: "chat-a", Outcome: auditapi.AuditOutcomeFail,
 			Summary: "read audit fixture", Payload: map[string]any{"token": "****", "details": map[string]any{"n": 2}}},
-		&auditschema.AuditEvent{ID: "aud-c", OccurredAt: latest, Actor: "system", Unattributable: true, CallerKind: models.CallerKindSystem,
-			Action: "session.cancelled", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: models.AuditOutcomeOK},
-		&auditschema.AuditEvent{ID: "aud-d", OccurredAt: first, Actor: "member", CallerKind: models.CallerKindMember,
-			Action: models.AuditActionInstallationConfig, ResourceID: "unclassified", Outcome: models.AuditOutcomeOK, Payload: map[string]any{}},
+		&auditschema.AuditEvent{ID: "aud-c", OccurredAt: latest, Actor: "system", Unattributable: true, CallerKind: auditapi.CallerKindSystem,
+			Action: "session.cancelled", ResourceType: "session", ResourceID: "chat-a", SessionID: "chat-a", Outcome: auditapi.AuditOutcomeOK},
+		&auditschema.AuditEvent{ID: "aud-d", OccurredAt: first, Actor: "member", CallerKind: auditapi.CallerKindMember,
+			Action: auditapi.AuditActionInstallationConfig, ResourceID: "unclassified", Outcome: auditapi.AuditOutcomeOK, Payload: map[string]any{}},
 	)
 	contract.request("first_page", http.MethodGet, audit+"?time=all&pageSize=2", nil, 200)
 	contract.request("second_page", http.MethodGet, audit+"?time=all&page=2&pageSize=2", nil, 200)
@@ -82,7 +82,7 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	hn.h.CanViewAudit = nil
 
 	var exported []auditschema.AuditEvent
-	if err := hn.db.Where("action = ?", models.AuditActionAuditExport).Order("occurred_at asc, id asc").Find(&exported).Error; err != nil {
+	if err := hn.db.Where("action = ?", auditapi.AuditActionAuditExport).Order("occurred_at asc, id asc").Find(&exported).Error; err != nil {
 		t.Fatal(err)
 	}
 	if len(exported) != 2 {
@@ -90,7 +90,7 @@ func TestM4AuditHTTPContract(t *testing.T) {
 	}
 	for i, format := range []string{"json", "text"} {
 		entry := exported[i]
-		if entry.Actor != "admin" || entry.Outcome != models.AuditOutcomeOK || entry.ResourceType != "audit" || entry.ResourceID != "export" || entry.Payload["format"] != format || entry.Payload["count"] != float64(3) {
+		if entry.Actor != "admin" || entry.Outcome != auditapi.AuditOutcomeOK || entry.ResourceType != "audit" || entry.ResourceID != "export" || entry.Payload["format"] != format || entry.Payload["count"] != float64(3) {
 			t.Fatalf("%s export audit event = %#v", format, entry)
 		}
 	}

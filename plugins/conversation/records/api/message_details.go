@@ -3,7 +3,7 @@ package api
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 // Image identifies an attachment on a saved message.

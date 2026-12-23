@@ -8,13 +8,15 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -22,14 +24,14 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 	db, r := historyFixture(t)
 	ctx := t.Context()
 	delivery := store.NewFileDeliveryReplies(db)
-	target := artifactapi.DeliveryTarget{SessionID: "chat", TurnID: "first"}
+	target := attachments.DeliveryTarget{SessionID: "chat", TurnID: "first"}
 	appendFile := func(id string) error {
 		return db.Transaction(func(tx *gorm.DB) error {
 			c := database.WithTx(ctx, tx)
 			if err := delivery.LockReply(c, target); err != nil {
 				return err
 			}
-			return delivery.AppendDeliveryToReply(c, "chat", "first", "", artifactapi.Attachment{ArtifactID: id, Name: id})
+			return delivery.AppendDeliveryToReply(c, "chat", "first", "", attachments.Attachment{ArtifactID: id, Name: id})
 		})
 	}
 	if err := appendFile("one"); err != nil {
@@ -41,7 +43,7 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 	// Steering can persist a user message before the pending tool result settles.
 	addMessage := func(id string) {
 		t.Helper()
-		if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: "chat", Role: models.ConversationMessageRoleUser, Content: id, CreatedAt: time.Unix(1, 0)}).Error; err != nil {
+		if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: "chat", Role: messageapi.ConversationMessageRoleUser, Content: id, CreatedAt: time.Unix(1, 0)}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,8 +52,8 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 	if err != nil || count != 2 || anchor != "steer" {
 		t.Fatalf("anchor: %q %d %v", anchor, count, err)
 	}
-	out := conversationturn.TurnResult{Text: "settled", Status: models.ConversationMessageStatusOK}
-	err = r.SaveTurnResult("chat", "first", time.Now(), out, func(context.Context, string, string) ([]models.ArtifactAttachment, error) {
+	out := conversationturn.TurnResult{Text: "settled", Status: messageapi.ConversationMessageStatusOK}
+	err = r.SaveTurnResult("chat", "first", time.Now(), out, func(context.Context, string, string) ([]attachments.ArtifactAttachment, error) {
 		// The initial receipt query races another controller's delivery.
 		return nil, appendFile("two")
 	})
@@ -75,7 +77,7 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 func TestInlineAttachmentsSurviveUntilLastSessionAndRetryCollection(t *testing.T) {
 	_, r := historyFixture(t)
 	ctx := t.Context()
-	other := api.Session{ID: "second", UserID: "alice", Status: models.ConversationStatusClosed}
+	other := api.Session{ID: "second", UserID: "alice", Status: sessionstate.Closed}
 	if err := r.CreateSessionWithKey(ctx, "other", &other); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +93,7 @@ func TestInlineAttachmentsSurviveUntilLastSessionAndRetryCollection(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	remove(&api.Session{ID: "chat", UserID: "alice", Status: models.ConversationStatusRunning})
+	remove(&api.Session{ID: "chat", UserID: "alice", Status: sessionstate.Running})
 	if err := r.CollectAttachments(ctx, func(string) error { t.Fatal("removed shared or external file"); return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -151,5 +153,24 @@ func TestDraftExpiryKeepsHistoryAndResubmittedAttachments(t *testing.T) {
 		return nil
 	}); err != nil || len(dropped) != 1 || dropped[0] != "expired" {
 		t.Fatalf("dropped %v, want [expired]: %v", dropped, err)
+	}
+}
+
+func TestMessageAttachmentRequiresExactSessionMessageAndBlob(t *testing.T) {
+	db, records := historyFixture(t)
+	row := conversationschema.ConversationMessage{
+		ID: "upload", SessionID: "chat", Role: messageapi.ConversationMessageRoleUser,
+		Images: []blob.PromptImage{{Ref: "blob:first"}, {Ref: "blob:second"}},
+	}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !records.MessageHasAttachment("chat", "upload", "blob:second") {
+		t.Fatal("second image missing from its message")
+	}
+	if records.MessageHasAttachment("other", "upload", "blob:second") ||
+		records.MessageHasAttachment("chat", "first", "blob:second") ||
+		records.MessageHasAttachment("chat", "upload", "blob:sec") {
+		t.Fatal("attachment visible outside its exact binding")
 	}
 }

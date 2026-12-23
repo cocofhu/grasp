@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -34,8 +34,8 @@ func TestConversationMessagePageWalksBackByTurn(t *testing.T) {
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
 	at := time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC)
 	// u1 a1 u2 a2 u3 a3 s4: three turns and a system row.
-	u, a := models.ConversationMessageRoleUser, models.ConversationMessageRoleAssistant
-	for i, role := range []models.ConversationMessageRole{u, a, u, a, u, a, models.ConversationMessageRoleSystem} {
+	u, a := messageapi.ConversationMessageRoleUser, messageapi.ConversationMessageRoleAssistant
+	for i, role := range []messageapi.ConversationMessageRole{u, a, u, a, u, a, messageapi.ConversationMessageRoleSystem} {
 		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("m%d", i), SessionID: view.ID, Role: role, Content: string(role), CreatedAt: at.Add(time.Duration(i) * time.Minute)}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
@@ -82,7 +82,7 @@ func TestConversationReadsPreserveSavedTimeline(t *testing.T) {
 	}
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
 	events := []json.RawMessage{conversationChunk("g2", "agent_message_chunk", "Hel"), conversationChunk("g2", "agent_message_chunk", "lo")}
-	row := conversationschema.ConversationMessage{ID: "reply:g2", SessionID: view.ID, TurnID: "g2", Role: models.ConversationMessageRoleAssistant, Content: "Hello", Events: events}
+	row := conversationschema.ConversationMessage{ID: "reply:g2", SessionID: view.ID, TurnID: "g2", Role: messageapi.ConversationMessageRoleAssistant, Content: "Hello", Events: events}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

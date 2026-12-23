@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 func TestInstallationSeededOnEmptyDB(t *testing.T) {
@@ -37,8 +37,8 @@ func TestNormalizeUnknownModelDisplayName(t *testing.T) {
 	}{
 		{"", "", false},
 		{"  ", "", false},
-		{models.TokenUsageModelUnknown, "", false},
-		{models.TokenUsageModelUnknownDisplay, "", false},
+		{tokens.TokenUsageModelUnknown, "", false},
+		{tokens.TokenUsageModelUnknownDisplay, "", false},
 		{" gpt-5 ", "gpt-5", false},
 		{strings.Repeat("a", 65), "", true},
 		{strings.Repeat("中", 64), strings.Repeat("中", 64), false},
@@ -79,7 +79,7 @@ func TestInstallationUpdateUnknownModelDisplayName(t *testing.T) {
 	if p.UnknownModelDisplayName != "gpt-5" {
 		t.Fatalf("alias=%q", p.UnknownModelDisplayName)
 	}
-	sameAsDefault := models.TokenUsageModelUnknownDisplay
+	sameAsDefault := tokens.TokenUsageModelUnknownDisplay
 	p, err = s.Update(installationapi.InstallationPatch{UnknownModelDisplayName: &sameAsDefault})
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestInstallationUpdateUnknownModelDisplayName(t *testing.T) {
 	if p.UnknownModelDisplayName != "" {
 		t.Fatalf("new default name should clear, got %q", p.UnknownModelDisplayName)
 	}
-	bucketKey := models.TokenUsageModelUnknown
+	bucketKey := tokens.TokenUsageModelUnknown
 	p, err = s.Update(installationapi.InstallationPatch{UnknownModelDisplayName: &bucketKey})
 	if err != nil {
 		t.Fatal(err)

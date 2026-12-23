@@ -13,11 +13,11 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
@@ -53,9 +53,9 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	r, db := setupNotificationHandler(t)
 	start := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	for i, session := range []conversationschema.Conversation{
-		{ID: "r1", UserID: "alice", Title: "one", Status: models.ConversationStatusClosed},
-		{ID: "r2", UserID: "alice", Title: "two", Status: models.ConversationStatusError},
-		{ID: "r3", UserID: "bob", Title: "private", Status: models.ConversationStatusClosed},
+		{ID: "r1", UserID: "alice", Title: "one", Status: sessionstate.Closed},
+		{ID: "r2", UserID: "alice", Title: "two", Status: sessionstate.Error},
+		{ID: "r3", UserID: "bob", Title: "private", Status: sessionstate.Closed},
 	} {
 		session.CreatedAt, session.UpdatedAt = start, start.Add(time.Duration(i+1)*time.Minute)
 		if err := db.Create(&session).Error; err != nil {

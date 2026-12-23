@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/cocofhu/grasp/internal/models"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	sharestore "github.com/cocofhu/grasp/plugins/identity/share/internal/store"
 )
@@ -32,7 +31,7 @@ func newTestStore(t *testing.T) *Store {
 
 func sessionClaims() Claims {
 	return Claims{
-		Kind:        models.EmbedKindConversation,
+		Kind:        shareapi.EmbedConversation,
 		SessionID:   "session-1",
 		Username:    "admin",
 		GraspOrigin: "http://grasp.example/",
@@ -108,10 +107,10 @@ func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 func TestIssueRejectsIncompleteClaims(t *testing.T) {
 	s := newTestStore(t)
 	bad := []Claims{
-		{Kind: models.EmbedKindConversation, SessionID: "r", GraspOrigin: "http://g"},
+		{Kind: shareapi.EmbedConversation, SessionID: "r", GraspOrigin: "http://g"},
 		{Kind: "share", SessionID: "r", GraspOrigin: "http://g"},
 		{Kind: "other", SessionID: "r", Username: "u", GraspOrigin: "http://g"},
-		{Kind: models.EmbedKindConversation, SessionID: "r", Username: "u"},
+		{Kind: shareapi.EmbedConversation, SessionID: "r", Username: "u"},
 	}
 	for i, c := range bad {
 		if _, _, err := s.IssueTicket(c); err == nil {
@@ -130,7 +129,7 @@ func TestSessionLookup(t *testing.T) {
 		t.Fatalf("token shape %q", token)
 	}
 	c, ok := s.LookupSession(token)
-	if !ok || c.Username != "admin" || c.Kind != models.EmbedKindConversation {
+	if !ok || c.Username != "admin" || c.Kind != shareapi.EmbedConversation {
 		t.Fatalf("lookup ok=%v %+v", ok, c)
 	}
 	if _, ok := s.LookupSession(strings.TrimPrefix(token, SessionPrefix)); ok {
@@ -139,7 +138,7 @@ func TestSessionLookup(t *testing.T) {
 }
 
 func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
-	for _, kind := range []models.EmbedKind{"share", "app-preview", "session"} {
+	for _, kind := range []shareapi.EmbedKind{"share", "app-preview", "session"} {
 		t.Run(string(kind), func(t *testing.T) {
 			s := newTestStore(t)
 			db := s.db.For(t.Context())

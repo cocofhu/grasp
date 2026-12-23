@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // Token-stats window presets and errors.
@@ -288,7 +288,7 @@ func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (com
 			total:  a.total,
 			filled: a.filled,
 			source: a.source,
-			unk:    k == models.TokenUsageModelUnknown,
+			unk:    k == tokens.TokenUsageModelUnknown,
 		})
 	}
 	sort.Slice(list, func(i, j int) bool {

@@ -27,6 +27,8 @@
     "lifecycle": "lifecycle",
     "repositories/api/reporef": "platform",
     "repositories/repositorytest": "testkit",
-    "tools": "mcp"
+    "tools": "mcp",
+    "workspaces/api/workspace": "platform",
+    "messages": "platform"
   }
 }

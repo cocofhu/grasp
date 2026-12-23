@@ -67,9 +67,9 @@ func render(tools, active []tool) ([]output, error) {
 	}
 	files := []struct{ template, path string }{
 		{"capabilities", "plugins/agent/modelconfig/api/toolpolicy/codingtools_gen.go"},
-		{"auth", "internal/envauth/codingtools_gen.go"},
+		{"auth", "plugins/agent/credentials/api/envauth/codingtools_gen.go"},
 		{"runtime", "plugins/sandbox/runtime/codingtools_gen.go"},
-		{"catalog", "internal/clicatalog/codingtools_gen.go"},
+		{"catalog", "plugins/agent/catalog/api/clicatalog/codingtools_gen.go"},
 		{"sandbox", "sandbox-gateway/sandbox/internal/provider/codingtools_gen.go"},
 	}
 	results := make([]output, 0, len(files)+1)

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 )
 
@@ -18,7 +18,7 @@ func TestCredentialToolPlatformCapabilityMatchesRouting(t *testing.T) {
 	}
 	for _, id := range ids {
 		capability, found := toolpolicy.CapabilityFor(id)
-		want := found && slices.Contains(capability.Modes, string(models.AgentModelModePlatform))
+		want := found && slices.Contains(capability.Modes, string(grants.AgentModelModePlatform))
 		if got := envauth.AllowsPlatformToolAuth(id); got != want {
 			t.Errorf("platform capability %q = %v, want %v", id, got, want)
 		}

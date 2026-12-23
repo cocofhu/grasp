@@ -10,9 +10,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/prompts"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -21,7 +22,7 @@ func historyFixture(t *testing.T) (*gorm.DB, *store.Records) {
 	t.Helper()
 	db := databasetest.TemporarySQLite(t)
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
-	row := api.Session{ID: "chat", UserID: "alice", Status: models.ConversationStatusRunning}
+	row := api.Session{ID: "chat", UserID: "alice", Status: sessionstate.Running}
 	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func checkUnchangedHistory(t *testing.T, reader *store.Records) {
 		t.Fatalf("uncommitted revision visible: %+v %v", version, err)
 	}
 	messages, err := reader.Messages("chat", "alice")
-	if err != nil || len(messages) != 1 || messages[0].ID != "first" || messages[0].Status != models.ConversationMessageStatusUnset {
+	if err != nil || len(messages) != 1 || messages[0].ID != "first" || messages[0].Status != messageapi.ConversationMessageStatusUnset {
 		t.Fatalf("uncommitted recovery visible: %+v %v", messages, err)
 	}
 }
@@ -66,7 +67,7 @@ func TestRecoveryRequiresHistoryRevision(t *testing.T) {
 	check(db.Transaction(func(tx *gorm.DB) error {
 		return r.StopDiscardedInputs(database.WithTx(t.Context(), tx), "chat", []string{"first"})
 	}))
-	r.AppendSystem("chat", prompts.StatusRestartStopped, nil)
+	r.AppendSystem("chat", conversationmsg.StatusRestartStopped, nil)
 	checkUnchangedHistory(t, reader)
 }
 
@@ -95,7 +96,7 @@ func TestHistoryRevisionRollsBackWithInterruptedReply(t *testing.T) {
 		t.Fatalf("expected one committed revision: %+v %v", version, err)
 	}
 	rows, err := reader.Messages("chat", "alice")
-	if err != nil || len(rows) != 2 || rows[1].TurnID != "first" || rows[1].Status != models.ConversationMessageStatusStopped {
+	if err != nil || len(rows) != 2 || rows[1].TurnID != "first" || rows[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("terminal reply: %+v %v", rows, err)
 	}
 }

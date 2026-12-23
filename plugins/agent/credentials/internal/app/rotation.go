@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 

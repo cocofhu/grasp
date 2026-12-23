@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func conversationChunk(opID, kind, text string) json.RawMessage {
@@ -117,11 +119,11 @@ func TestConversationEventLogFoldsOnlyTheExactChunkShape(t *testing.T) {
 // streamChat plays frames through a turn's event callback.
 type streamChat struct{ frames []json.RawMessage }
 
-func (s streamChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (s streamChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	for _, f := range s.frames {
 		onEvent(f)
 	}
-	return &models.TokenUsage{}, nil, nil
+	return &tokens.TokenUsage{}, nil, nil
 }
 
 func (streamChat) Cancel(uint) {}
@@ -142,7 +144,7 @@ func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 	sandboxtest.WaitForWithin(t, "assistant reply", 30*time.Second, func() bool {
 		msgs, _ := conversation.Messages(view.ID, "alice")
 		for _, m := range msgs {
-			if m.Role == models.ConversationMessageRoleAssistant {
+			if m.Role == messageapi.ConversationMessageRoleAssistant {
 				reply = m
 				return true
 			}

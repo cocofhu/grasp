@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
@@ -13,9 +13,9 @@ func BindingFor(row *api.Session) api.ChatBinding {
 	return api.ChatBinding{
 		ID: row.ID, ProjectID: row.ProjectID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
 		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
-		ChatVersion: row.ChatVersion, Closing: row.Status == models.ConversationStatusClosing,
+		ChatVersion: row.ChatVersion, Closing: row.Status == sessionstate.Closing,
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
-		ContextResetPending: row.ContextResetPending, Running: row.Status == models.ConversationStatusRunning,
+		ContextResetPending: row.ContextResetPending, Running: row.Status == sessionstate.Running,
 	}
 }
 

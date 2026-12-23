@@ -21,7 +21,7 @@ The command types and parser are defined in `command.go`.
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-None.
+- `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

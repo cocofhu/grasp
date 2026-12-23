@@ -21,12 +21,12 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/logging"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -163,14 +163,14 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	defer func() { result = errors.Join(result, core.close(context.WithoutCancel(process))) }()
 	sweeperCtx, stopSweeper := context.WithCancel(context.Background())
 	defer stopSweeper()
-	project, err := startProjectServices(sweeperCtx, cfg, node.Storage.DB, core, node.gateway, node.Identity.Service.TenantID())
+	project, err := startProjectServices(sweeperCtx, cfg, core, node.gateway, node.Identity.Service.TenantID())
 	if err != nil {
 		return err
 	}
 	defer project.close()
 	coord := shutdown.New(shutdownHTTPTimeout)
-	h, authHTTP := newHTTPHandlers(cfg, node.Storage.DB, node.Identity.Service.Auth, core, project, coord)
-	defer authHTTP.Stop()
+	bindProjectHandlers(cfg, core, project, coord)
+	h := core.Http.Handlers
 	sshKeys := node.Identity.Service.SSHKeys
 	h.SSHKeys = sshKeys
 	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Service.Audit))
@@ -181,9 +181,7 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		defer func() { _ = sshGateway.Stop() }()
 	}
 	h.SSHGateway = sshGatewayInfo
-	h.Start()
-	defer h.Stop()
-	r := core.Http.Router(h)
+	r := core.Http.Router()
 	stopBackground, err := startBackground(sweeperCtx, project)
 	if err != nil {
 		return fmt.Errorf("start background services: %w", err)

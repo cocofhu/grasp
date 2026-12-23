@@ -159,7 +159,12 @@ func checkPeerFrame(t *testing.T, frames <-chan turnqueue.Event, active, clientI
 			}
 			items, ok := e.Payload["items"].([]map[string]any)
 			head, _ := e.Payload["activeItem"].(map[string]any)
-			if e.Event != turnqueue.EventQueueState || !ok || len(items) != len(waiting) ||
+			// A peer can poll between enqueue and claim. Validate that the
+			// pending turn matches, then still require its active snapshot.
+			if active != "" && len(waiting) == 0 && pendingPeerTurn(e, items, active, clientID) {
+				continue
+			}
+			if !ok || len(items) != len(waiting) ||
 				e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
 				(active != "" && (head["id"] != active || head["clientMessageId"] != clientID)) {
 				t.Fatalf("unexpected peer snapshot: %v", e.Payload)
@@ -174,6 +179,12 @@ func checkPeerFrame(t *testing.T, frames <-chan turnqueue.Event, active, clientI
 			t.Fatal("timed out waiting for peer snapshot")
 		}
 	}
+}
+
+func pendingPeerTurn(e turnqueue.Event, items []map[string]any, id, clientID string) bool {
+	return e.Payload["busy"] == false && e.Payload["activeItem"] == nil &&
+		e.Payload["waiting"] == 1 && len(items) == 1 && items[0]["id"] == id &&
+		items[0]["clientMessageId"] == clientID && items[0]["text"] != ""
 }
 
 // A peer polls storage and can observe the worker between any two turns.
@@ -237,7 +248,9 @@ func TestPeerSubscriptionSurvivesIdleAndDrain(t *testing.T) {
 			t.Fatal("observation started a worker")
 		}
 		drain()
-		checkQueueFrame(t, frames, "")
+		// The peer may observe the persisted reply before the worker releases
+		// its active turn. Only the same turn followed by an empty queue is valid.
+		checkPeerDrain(t, frames, ack.UserMsgID)
 	}
 }
 

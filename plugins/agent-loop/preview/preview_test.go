@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -181,7 +181,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&conversationschema.Conversation{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "session", UserID: "user", ProjectID: project, SandboxID: row.ID, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
 	name, ok := svc.SandboxForSession("session")

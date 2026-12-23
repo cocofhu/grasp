@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func saveBundleAgent(t *testing.T, s *AgentService, a Agent) {

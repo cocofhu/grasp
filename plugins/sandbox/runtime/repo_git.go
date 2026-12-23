@@ -3,10 +3,11 @@ package runtime
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/codehosting"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 // RepoCredential is the authorization a repository grants for its own clone
@@ -29,7 +30,7 @@ func ResolveRepoCredentials(repos []RepoCredential, resolve envauth.GitCredentia
 		}
 		credential, err := codehosting.ResolveRepositoryCredential(repo.Repo, repo.URL, id, resolve)
 		if err != nil {
-			return nil, prompts.NewError(prompts.RuntimeRepoCredentialUnusable, prompts.Args{"Repo": repo.Repo, "Detail": err})
+			return nil, prompts.NewError(sandboxmsg.RuntimeRepoCredentialUnusable, prompts.Args{"Repo": repo.Repo, "Detail": err})
 		}
 		out = append(out, credential)
 	}

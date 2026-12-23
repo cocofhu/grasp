@@ -21,8 +21,8 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -70,7 +70,7 @@ func newIdleWatch(idle time.Duration) (<-chan time.Time, func(), func()) {
 // chatMessage builds the {op:"chat"} frame, attaching images only when present
 // so the bridge's text-only path stays unchanged. When Name is set it is
 // forwarded so MaterializeAttachments can keep the original filename.
-func chatMessage(text string, images []models.PromptImage, opID string) map[string]any {
+func chatMessage(text string, images []blob.PromptImage, opID string) map[string]any {
 	msg := map[string]any{"op": "chat", "text": text, "opId": opID}
 	attachImages(msg, images)
 	return msg
@@ -88,7 +88,7 @@ func turnLimitFields(msg map[string]any, ctx context.Context, idle time.Duration
 	}
 }
 
-func attachImages(msg map[string]any, images []models.PromptImage) {
+func attachImages(msg map[string]any, images []blob.PromptImage) {
 	if len(images) > 0 {
 		imgs := make([]map[string]any, 0, len(images))
 		for _, im := range images {
@@ -147,7 +147,7 @@ type ACPClient struct {
 	bridgeModel string
 	// execution is the nonsecret route captured when this connection opened.
 	// It is independent of later edits to the Agent or its default group.
-	execution *models.ChatExecution
+	execution *messageapi.ChatExecution
 
 	mu        sync.Mutex
 	conn      *websocket.Conn
@@ -236,7 +236,7 @@ func (c *ACPClient) WithBridgeModel(model string) *ACPClient {
 }
 
 // WithExecution sets immutable launch metadata before the connection is used.
-func (c *ACPClient) WithExecution(execution *models.ChatExecution) *ACPClient {
+func (c *ACPClient) WithExecution(execution *messageapi.ChatExecution) *ACPClient {
 	if execution != nil {
 		cp := *execution
 		c.execution = &cp
@@ -245,7 +245,7 @@ func (c *ACPClient) WithExecution(execution *models.ChatExecution) *ACPClient {
 }
 
 // Execution returns a copy so callers can add per-turn timestamps safely.
-func (c *ACPClient) Execution() *models.ChatExecution {
+func (c *ACPClient) Execution() *messageapi.ChatExecution {
 	if c.execution == nil {
 		return nil
 	}
@@ -259,7 +259,7 @@ func (c *ACPClient) WithBlobs(store blob.Store) *ACPClient {
 	return c
 }
 
-func (c *ACPClient) prepareImages(ctx context.Context, images []models.PromptImage) ([]models.PromptImage, error) {
+func (c *ACPClient) prepareImages(ctx context.Context, images []blob.PromptImage) ([]blob.PromptImage, error) {
 	return blob.ResolveForWire(ctx, c.blobs, images)
 }
 
@@ -526,7 +526,7 @@ func isAuthWarmupErr(err error) bool {
 // ChatStructured sends one prompt (with optional image attachments) and
 // aggregates the whole turn's session_update stream into a ChatResult. ctx
 // controls the deadline.
-func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []models.PromptImage) (*ChatResult, error) {
+func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []blob.PromptImage) (*ChatResult, error) {
 	return c.ChatStream(ctx, text, images, nil)
 }
 
@@ -536,7 +536,7 @@ func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []mo
 // streaming of thoughts/messages/tool calls to a connected client. onEvent
 // receives the full WS frame ({op:"event", data:{...}}). It returns when the
 // turn completes (prompt_done) or errors.
-func (c *ACPClient) ChatStream(ctx context.Context, text string, images []models.PromptImage, onEvent func(json.RawMessage)) (*ChatResult, error) {
+func (c *ACPClient) ChatStream(ctx context.Context, text string, images []blob.PromptImage, onEvent func(json.RawMessage)) (*ChatResult, error) {
 	return c.runTurn(ctx, text, images, onEvent)
 }
 

@@ -3,13 +3,13 @@ package session
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // ConversationResidents are the shared Sandbox operations used by a Conversation.
@@ -27,7 +27,7 @@ type conversationResidentLookup interface {
 	Get(uint) (*sandboxrecord.Resident, error)
 	GetView(context.Context, uint) (*sandboxops.ResidentView, error)
 	EffectiveAgent(agentapi.Agent) agentapi.Agent
-	RecoveryKindForView(*sandboxrecord.Resident) models.SandboxRecoveryKind
+	RecoveryKindForView(*sandboxrecord.Resident) sandboxstate.SandboxRecoveryKind
 	ExternalSessions(uint) int
 	WaitReady(context.Context, uint, func(string)) error
 }
@@ -46,7 +46,7 @@ type conversationResidentHooks interface {
 }
 
 type conversationResidentWorkspace interface {
-	WorkspaceCaptureBinder() capture.BindCapture
+	WorkspaceCaptureBinder() captureapi.BindCapture
 	GitCredentialResolver() envauth.GitCredentialFunc
 	RepositoryCommitLookup() envauth.RepositoryLookup
 }

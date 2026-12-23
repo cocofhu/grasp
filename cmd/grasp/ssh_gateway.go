@@ -9,11 +9,10 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sshkey"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -67,9 +66,9 @@ func projectSSHAudit(sandbox func(uint) (*sandboxrecord.Resident, error), record
 			return
 		}
 		recorder.Record(auditapi.Record{
-			Actor: auditapi.ActorFromUsername(who.Username), Action: models.AuditActionSandboxSSH,
+			Actor: auditapi.ActorFromUsername(who.Username), Action: auditapi.AuditActionSandboxSSH,
 			ResourceType: "sandbox", ResourceID: strconv.FormatUint(uint64(id), 10),
-			Outcome: string(models.AuditOutcomeOK),
+			Outcome: string(auditapi.AuditOutcomeOK),
 		})
 	}
 }

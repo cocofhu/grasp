@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/version"
 )
 
@@ -47,12 +46,12 @@ func bearer(h string) string {
 }
 
 type serverProbeResponse struct {
-	Status                models.ServerProbeStatus `json:"status"`
-	Ready                 *bool                    `json:"ready,omitempty"`
-	VNCPreview            *bool                    `json:"vnc_preview,omitempty"`
-	Commit                string                   `json:"commit,omitempty"`
-	Message               string                   `json:"message,omitempty"`
-	GraceRemainingSeconds *int                     `json:"grace_remaining_seconds,omitempty"`
+	Status                ServerProbeStatus `json:"status"`
+	Ready                 *bool             `json:"ready,omitempty"`
+	VNCPreview            *bool             `json:"vnc_preview,omitempty"`
+	Commit                string            `json:"commit,omitempty"`
+	Message               string            `json:"message,omitempty"`
+	GraceRemainingSeconds *int              `json:"grace_remaining_seconds,omitempty"`
 }
 
 // Health is the readiness probe. During shutdown it returns 503 with grace info;
@@ -62,7 +61,7 @@ func (h *Handlers) Health(c *gin.Context) {
 	response := serverProbeResponse{Ready: &ready}
 	if h.Shutdown != nil && h.Shutdown.IsDraining() {
 		grace := h.Shutdown.GraceRemainingSeconds()
-		response.Status = models.ServerProbeStatusShuttingDown
+		response.Status = ServerProbeStatusShuttingDown
 		response.Message = "server is shutting down and not accepting new requests"
 		response.GraceRemainingSeconds = &grace
 		c.JSON(http.StatusServiceUnavailable, response)
@@ -74,7 +73,7 @@ func (h *Handlers) Health(c *gin.Context) {
 		cancel()
 		if err != nil {
 			_ = c.Error(err)
-			response.Status = models.ServerProbeStatusDatabaseError
+			response.Status = ServerProbeStatusDatabaseError
 			response.Message = "database unavailable: " + err.Error()
 			c.JSON(http.StatusServiceUnavailable, response)
 			return
@@ -82,7 +81,7 @@ func (h *Handlers) Health(c *gin.Context) {
 	}
 	ready = true
 	vncPreview := h.Browser != nil
-	response.Status = models.ServerProbeStatusReady
+	response.Status = ServerProbeStatusReady
 	response.VNCPreview = &vncPreview
 	response.Commit = version.ShortSHA()
 	c.JSON(http.StatusOK, response)
@@ -90,5 +89,5 @@ func (h *Handlers) Health(c *gin.Context) {
 
 // Live is the liveness probe: always 200 while the process is up.
 func (h *Handlers) Live(c *gin.Context) {
-	c.JSON(http.StatusOK, serverProbeResponse{Status: models.ServerProbeStatusAlive})
+	c.JSON(http.StatusOK, serverProbeResponse{Status: ServerProbeStatusAlive})
 }

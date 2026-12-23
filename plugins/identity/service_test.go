@@ -8,11 +8,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/tenant"
 	"github.com/cocofhu/grasp/plugins/identity"
 	accountapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 type storage struct{ db *gorm.DB }

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 // CredentialInput is the write shape used by the credential API.

@@ -12,10 +12,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
@@ -76,7 +76,7 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 		if existing.Digest != signature {
 			return api.Space{}, conflict("request ID reused for a different workspace")
 		}
-		if existing.Kind == models.WorkspaceIsolated && !existing.Ready {
+		if existing.Kind == workspaceapi.WorkspaceIsolated && !existing.Ready {
 			source, err := s.checkoutSource(ctx, project, existing)
 			if err != nil {
 				return api.Space{}, err
@@ -92,12 +92,12 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 	if !source.Ready {
 		return api.Space{}, conflict("source workspace is not ready")
 	}
-	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: models.WorkspaceDefault, Name: in.Name, SourceSpaceID: in.SourceSpaceID}
+	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: workspaceapi.WorkspaceDefault, Name: in.Name, SourceSpaceID: in.SourceSpaceID}
 	if in.Isolated {
 		if source.TaskID == "" || in.SourceSpaceID == "" || in.Repos != nil || in.Branch != "" {
 			return api.Space{}, invalid("invalid snapshot source")
 		}
-		t.TaskID, t.Kind = source.TaskID, models.WorkspaceIsolated
+		t.TaskID, t.Kind = source.TaskID, workspaceapi.WorkspaceIsolated
 	}
 	t.Repos, err = s.members(&project, source, in)
 	if err != nil {
@@ -199,7 +199,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 	if t.Ready && len(in.Repos) == 0 && len(in.Exclude) == 0 && !slices.ContainsFunc(t.Repos, func(r api.Repo) bool { return !r.Ready }) {
 		return spaceView(t), nil
 	}
-	if t.Kind == models.WorkspaceIsolated && (len(in.Repos) > 0 || len(in.Exclude) > 0) {
+	if t.Kind == workspaceapi.WorkspaceIsolated && (len(in.Repos) > 0 || len(in.Exclude) > 0) {
 		return api.Space{}, invalid("retry the complete snapshot")
 	}
 	if err := s.excludeFailedRepos(ctx, project, &t, in.Exclude); err != nil {
@@ -410,7 +410,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			return api.Space{}, err
 		}
 	}
-	if t.Kind == models.WorkspaceIsolated {
+	if t.Kind == workspaceapi.WorkspaceIsolated {
 		return s.prepareSnapshot(ctx, project, parent, t, sb)
 	}
 	if len(t.Repos) == 0 {

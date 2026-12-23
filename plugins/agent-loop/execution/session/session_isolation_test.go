@@ -12,12 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func sameWorkspacePair(t *testing.T, interceptor func(http.ResponseWriter, *http.Request) bool) (*Service, *conversationapi.Session, *conversationapi.Session) {
@@ -39,7 +43,7 @@ func sameWorkspacePair(t *testing.T, interceptor func(http.ResponseWriter, *http
 	var b *conversationapi.Session
 	waitFor(t, "both sessions running", func() bool {
 		b, err = s.Load(created.ID)
-		return err == nil && b.Status == models.ConversationStatusRunning
+		return err == nil && b.Status == sessionstate.Running
 	})
 	if a.ProjectID == "" || a.ProjectID != b.ProjectID || a.SpaceID == "" || a.SpaceID != b.SpaceID || a.WorkDir != b.WorkDir ||
 		a.SandboxID == 0 || a.SandboxID != b.SandboxID || a.ChatID == b.ChatID || a.ID == b.ID {
@@ -67,7 +71,7 @@ func assertSiblingReplies(t *testing.T, s *Service, b *conversationapi.Session, 
 	}
 	row := rows[len(rows)-1]
 	t.Logf("B messages=%d last status=%s content=%q", len(rows), row.Status, row.Content)
-	if len(rows) != 2*want || row.Status != models.ConversationMessageStatusOK || row.Content != "hi" {
+	if len(rows) != 2*want || row.Status != messageapi.ConversationMessageStatusOK || row.Content != "hi" {
 		t.Error("session B did not receive all expected replies")
 	}
 }
@@ -130,13 +134,13 @@ func TestSiblingTurnDoesNotDependOnPendingRelease(t *testing.T) {
 	})
 	target.Store("/api/chat-bindings/" + a.ChatID)
 	// Reproduce a reconciled running sandbox whose old guest release has yet to succeed.
-	status := func(st models.SandboxStatus) {
+	status := func(st sandboxstate.SandboxStatus) {
 		t.Helper()
 		if err := s.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", a.SandboxID).Update("status", st).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	status(models.SandboxStatusStopped)
+	status(sandboxstate.SandboxStatusStopped)
 	if _, err := s.Close(t.Context(), a.ID, a.UserID); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +148,7 @@ func TestSiblingTurnDoesNotDependOnPendingRelease(t *testing.T) {
 	if err := s.db.First(&pending, a.SandboxID).Error; err != nil || len(pending.PendingChatReleases) != 1 || pending.PendingChatReleases[0] != a.ChatID {
 		t.Fatalf("no deferred release: err=%v", err)
 	}
-	status(models.SandboxStatusRunning)
+	status(sandboxstate.SandboxStatusRunning)
 	_, err := s.SendWithReferences(b.ID, b.UserID, "B only", nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +170,7 @@ type gatedSessionPair struct {
 	holdA, holdB           atomic.Bool
 }
 
-func (p *gatedSessionPair) RunChat(ctx context.Context, r conversationapi.ChatBinding, text string, imgs []models.PromptImage, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (p *gatedSessionPair) RunChat(ctx context.Context, r conversationapi.ChatBinding, text string, imgs []blob.PromptImage, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	switch r.ID {
 	case p.a:
 		if p.holdA.CompareAndSwap(false, true) {
@@ -243,7 +247,7 @@ func TestIndependentTurnsInOneWorkspace(t *testing.T) {
 			release := holdSiblingTurns(t, s, a, b)
 			interruptFirstSession(t, s, a, action)
 			current, err := s.Load(b.ID)
-			if err != nil || current.Status != models.ConversationStatusRunning || current.ChatID != b.ChatID ||
+			if err != nil || current.Status != sessionstate.Running || current.ChatID != b.ChatID ||
 				current.ChatVersion != b.ChatVersion || current.ContextID != b.ContextID || current.ToolToken != b.ToolToken {
 				t.Fatal("B's binding changed", err)
 			}
@@ -254,7 +258,7 @@ func TestIndependentTurnsInOneWorkspace(t *testing.T) {
 			release()
 			assertSiblingReplies(t, s, b, 2)
 			rows, err := s.Messages(b.ID, b.UserID)
-			if err != nil || len(rows) != 4 || rows[0].Content != "first-"+b.ID || rows[1].Status != models.ConversationMessageStatusOK || rows[2].Content != "second-B" {
+			if err != nil || len(rows) != 4 || rows[0].Content != "first-"+b.ID || rows[1].Status != messageapi.ConversationMessageStatusOK || rows[2].Content != "second-B" {
 				t.Fatal("crossed histories or invalid order")
 			}
 		})
@@ -262,11 +266,11 @@ func TestIndependentTurnsInOneWorkspace(t *testing.T) {
 }
 
 type gatedSessionReferences struct {
-	conversationwire.ReferenceService
+	chatref.ReferenceService
 	entered, release chan struct{}
 }
 
-func (g gatedSessionReferences) Prepare(_ context.Context, _ conversationwire.ReferenceScope, _ []conversationwire.ReferenceInput) ([]conversationwire.Reference, error) {
+func (g gatedSessionReferences) Prepare(_ context.Context, _ chatref.ReferenceScope, _ []chatref.ReferenceInput) ([]chatref.Reference, error) {
 	close(g.entered)
 	<-g.release
 	return nil, nil
@@ -276,13 +280,13 @@ func (g gatedSessionReferences) Prepare(_ context.Context, _ conversationwire.Re
 // session during that lookup must invalidate the old submission.
 func TestSiblingAdmissionDuringReferenceLookup(t *testing.T) {
 	s, a, b := sameWorkspacePair(t, nil)
-	g := gatedSessionReferences{conversationwire.BindReferences(nil), make(chan struct{}), make(chan struct{})}
+	g := gatedSessionReferences{chatref.BindReferences(nil), make(chan struct{}), make(chan struct{})}
 	s.References.UseReferences(g)
 	release := sync.OnceFunc(func() { close(g.release) })
 	defer release()
 	old, other := make(chan error, 1), make(chan error, 1)
 	go func() {
-		_, err := s.SendWithReferences(a.ID, a.UserID, "old request", nil, []conversationwire.ReferenceInput{{Kind: "github", Target: "example/project#1"}})
+		_, err := s.SendWithReferences(a.ID, a.UserID, "old request", nil, []chatref.ReferenceInput{{Kind: "github", Target: "example/project#1"}})
 		old <- err
 	}()
 	select {

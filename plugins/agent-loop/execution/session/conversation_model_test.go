@@ -9,11 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestChatRoutesAreIndependentOfOpeningSelection(t *testing.T) {
@@ -40,7 +43,7 @@ func TestConversationSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := &conversationschema.Conversation{
-		ID: "s-model", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
+		ID: "s-model", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running,
 		InitialModelID: "aux", CurrentModelID: "aux",
 	}
 	if err := db.Create(row).Error; err != nil {
@@ -73,7 +76,7 @@ func TestConversationSetCurrentModelRejectsOutsideConfiguration(t *testing.T) {
 	if got.CurrentModelID != "aux2" || got.InitialModelID != "aux" {
 		t.Fatalf("stored current: current=%q initial=%q", got.CurrentModelID, got.InitialModelID)
 	}
-	if err := db.Model(row).Update("status", models.ConversationStatusClosed).Error; err != nil {
+	if err := db.Model(row).Update("status", sessionstate.Closed).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conversation.SetCurrentModelRouteSettings(context.Background(), row.ID, "alice", nil, new("aux"), nil, nil); err == nil {
@@ -94,7 +97,7 @@ func newGateChat(block bool) *gateChat {
 	return &gateChat{start: make(chan struct{}), goOn: make(chan struct{}), block: block}
 }
 
-func (g *gateChat) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (g *gateChat) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, _ func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	g.mu.Lock()
 	first := len(g.prompts) == 0
 	g.prompts = append(g.prompts, text)
@@ -107,7 +110,7 @@ func (g *gateChat) ChatWithTimeout(ctx context.Context, _ uint, text string, _ [
 			return nil, nil, ctx.Err()
 		}
 	}
-	return &models.TokenUsage{}, nil, nil
+	return &tokens.TokenUsage{}, nil, nil
 }
 
 func (g *gateChat) Cancel(uint) {}
@@ -146,14 +149,14 @@ func (g *gateChat) snapshot() []string {
 func TestConversationResumeSnapshotKeepsKeepNoneSessionFields(t *testing.T) {
 	qs := map[string]any{"busy": false, "waiting": 0}
 	applyConversationResumeSnapshot(qs, &conversationapi.Session{
-		Status:                 models.ConversationStatusClosed,
+		Status:                 sessionstate.Closed,
 		Error:                  "会话已关闭",
 		SandboxID:              9,
 		CurrentModelID:         "model-b",
 		CurrentReasoningEffort: "high",
 		ModelNotice:            "rolled",
 	})
-	if qs["status"] != string(models.ConversationStatusClosed) || qs["error"] != "会话已关闭" || qs["sandboxId"] != uint(9) {
+	if qs["status"] != string(sessionstate.Closed) || qs["error"] != "会话已关闭" || qs["sandboxId"] != uint(9) {
 		t.Fatalf("session snapshot = %#v", qs)
 	}
 	if qs["currentModelId"] != "model-b" || qs["reasoningEffort"] != "high" || qs["modelNotice"] != "rolled" {

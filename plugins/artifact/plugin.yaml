@@ -3,14 +3,11 @@ version: 1.0.0
 description: Artifact versions and file delivery.
 server: true
 exports: [artifact]
-imports: [mcp]
+imports: [agent]
 requires: [storage, http, conversation]
 extension: true
 shared:
   - internal/config
-  - internal/conversationwire/artifact/api
-  - internal/models
-  - internal/textutil
 tools:
   - {name: set_artifact_preview, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}

@@ -3,8 +3,8 @@ package record
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // Resident is the persisted input to a guest lifecycle operation.
@@ -20,26 +20,26 @@ type Resident struct {
 	ID                     uint   `json:"id"`
 	Name                   string `json:"name"`
 
-	Status     models.SandboxStatus     `json:"status"`
-	StartState models.SandboxStartState `json:"-"`
+	Status     sandboxstate.SandboxStatus     `json:"status"`
+	StartState sandboxstate.SandboxStartState `json:"-"`
 	// Service availability survives a pause. Each controller resolves its own adapters.
 	SupportsACP bool `json:"-"`
 	SupportsIDE bool `json:"-"`
 
-	Repos               []reporef.SessionRepo       `json:"-"`
-	Token               string                      `json:"-"`
-	Error               string                      `json:"error,omitempty"`
-	LastActiveAt        *time.Time                  `json:"lastActiveAt,omitempty"`
-	ModelActiveAt       *time.Time                  `json:"modelActiveAt,omitempty"`
-	RecoveryKind        models.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
-	RecoveryPhase       models.SandboxRecoveryPhase `json:"-"`
-	RecoveryPoints      []RecoveryPoint             `json:"-"`
-	WorkspaceLeases     WorkspaceLeases             `json:"-"`
-	PendingChatReleases []string                    `json:"-"`
-	CleanupPending      bool                        `json:"cleanupPending,omitempty"`
-	DestroyAt           *time.Time                  `json:"destroyAt,omitempty"`
-	CreatedAt           time.Time                   `json:"createdAt"`
-	UpdatedAt           time.Time                   `json:"updatedAt"`
+	Repos               []reporef.SessionRepo             `json:"-"`
+	Token               string                            `json:"-"`
+	Error               string                            `json:"error,omitempty"`
+	LastActiveAt        *time.Time                        `json:"lastActiveAt,omitempty"`
+	ModelActiveAt       *time.Time                        `json:"modelActiveAt,omitempty"`
+	RecoveryKind        sandboxstate.SandboxRecoveryKind  `json:"recoveryKind,omitempty"`
+	RecoveryPhase       sandboxstate.SandboxRecoveryPhase `json:"-"`
+	RecoveryPoints      []RecoveryPoint                   `json:"-"`
+	WorkspaceLeases     WorkspaceLeases                   `json:"-"`
+	PendingChatReleases []string                          `json:"-"`
+	CleanupPending      bool                              `json:"cleanupPending,omitempty"`
+	DestroyAt           *time.Time                        `json:"destroyAt,omitempty"`
+	CreatedAt           time.Time                         `json:"createdAt"`
+	UpdatedAt           time.Time                         `json:"updatedAt"`
 }
 
 // HasProject requires both pieces of the persistent project binding.

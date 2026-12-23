@@ -7,10 +7,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -22,7 +22,7 @@ func TestArtifactAllPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, total := arts.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
+	page, total := arts.AllPage(attachments.Filter{UserID: "alice"}, 1, 10)
 	if total < 1 || len(page) < 1 {
 		t.Fatalf("AllPage: total=%d n=%d", total, len(page))
 	}
@@ -41,10 +41,10 @@ func TestArtifactAllPage(t *testing.T) {
 	if !ok || rec.Content != "hi" {
 		t.Fatalf("GetByID should include Content: %+v ok=%v", rec, ok)
 	}
-	if _, total = arts.AllPage(artifactapi.Filter{UserID: "alice", Q: "a_"}, 1, 10); total != 0 {
+	if _, total = arts.AllPage(attachments.Filter{UserID: "alice", Q: "a_"}, 1, 10); total != 0 {
 		t.Fatalf("LIKE wildcard must be escaped, total=%d", total)
 	}
-	if _, total = arts.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10); total != 1 {
+	if _, total = arts.AllPage(attachments.Filter{UserID: "alice"}, 1, 10); total != 1 {
 		t.Fatalf("unfiltered page total=%d", total)
 	}
 }
@@ -69,7 +69,7 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	db.Create(&artifactschema.Artifact{ID: "a-loose", SessionID: "chat-loose", Name: "loose.md", CreatedAt: now})
 
 	// Page size 2 sessions: newest two are chat-new + chat-mid; total session count = 3 for Alice.
-	page1, total := arts.AllPageBySession(artifactapi.Filter{UserID: "alice"}, 1, 2)
+	page1, total := arts.AllPageBySession(attachments.Filter{UserID: "alice"}, 1, 2)
 	if total != 3 {
 		t.Fatalf("AllPageBySession total want 3 Runs, got %d", total)
 	}
@@ -91,7 +91,7 @@ func TestArtifactAllPageBySession(t *testing.T) {
 		t.Fatalf("chat-new whole session want 2 arts on page1, got %d", newCount)
 	}
 
-	page2, total2 := arts.AllPageBySession(artifactapi.Filter{UserID: "alice"}, 2, 2)
+	page2, total2 := arts.AllPageBySession(attachments.Filter{UserID: "alice"}, 2, 2)
 	if total2 != 3 {
 		t.Fatalf("page2 total want 3, got %d", total2)
 	}
@@ -107,7 +107,7 @@ func TestArtifactAllPageBySession(t *testing.T) {
 	}
 
 	// Search hits research.json only → still returns whole chat-new (plan.json too).
-	hit, hitTotal := arts.AllPageBySession(artifactapi.Filter{UserID: "alice", Q: "research"}, 1, 20)
+	hit, hitTotal := arts.AllPageBySession(attachments.Filter{UserID: "alice", Q: "research"}, 1, 20)
 	if hitTotal != 1 {
 		t.Fatalf("search total want 1 Run, got %d", hitTotal)
 	}
@@ -129,17 +129,17 @@ func TestArtifactAllPageBySession(t *testing.T) {
 		t.Fatalf("search whole session missing files: %v", names)
 	}
 
-	other, n := arts.AllPageBySession(artifactapi.Filter{UserID: "bob", SessionID: "chat-other"}, 1, 20)
+	other, n := arts.AllPageBySession(attachments.Filter{UserID: "bob", SessionID: "chat-other"}, 1, 20)
 	if n != 1 || len(other) != 1 || other[0].Name != "other.md" {
 		t.Fatalf("wrong owner: %+v total=%d", other, n)
 	}
-	if _, n = arts.AllPageBySession(artifactapi.Filter{UserID: "alice", SessionID: "chat-other"}, 1, 20); n != 0 {
+	if _, n = arts.AllPageBySession(attachments.Filter{UserID: "alice", SessionID: "chat-other"}, 1, 20); n != 0 {
 		t.Fatal("foreign session exposed")
 	}
-	if _, n = arts.AllPageBySession(artifactapi.Filter{}, 1, 20); n != 0 {
+	if _, n = arts.AllPageBySession(attachments.Filter{}, 1, 20); n != 0 {
 		t.Fatal("anonymous catalog exposed")
 	}
-	empty, eTotal := arts.AllPageBySession(artifactapi.Filter{UserID: "alice", Q: "zzznomatch999"}, 1, 20)
+	empty, eTotal := arts.AllPageBySession(attachments.Filter{UserID: "alice", Q: "zzznomatch999"}, 1, 20)
 	if eTotal != 0 || len(empty) != 0 {
 		t.Fatalf("no match want 0, got total=%d n=%d", eTotal, len(empty))
 	}
@@ -186,9 +186,9 @@ func TestArtifactSessionSearch(t *testing.T) {
 	})
 }
 
-func checkArtifactSearch(t *testing.T, catalog artifactapi.Service, term string, want int) {
+func checkArtifactSearch(t *testing.T, catalog attachments.Service, term string, want int) {
 	t.Helper()
-	filter := artifactapi.Filter{UserID: "alice", Q: term}
+	filter := attachments.Filter{UserID: "alice", Q: term}
 	rows, n := catalog.AllPage(t.Context(), filter, 1, 10)
 	if int(n) != want || len(rows) != want {
 		t.Fatalf("query %q: count=%d rows=%+v", term, n, rows)

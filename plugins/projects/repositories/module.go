@@ -4,7 +4,7 @@ package repositories
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/internal/app"

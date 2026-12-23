@@ -34,10 +34,10 @@
       "config": "acpBackend"
     },
     "code-hosting": {
-      "definition": "internal/codehosting/api",
+      "definition": "plugins/code-hosting/api",
       "providers": [
-        "internal/codehosting/provider/github",
-        "internal/codehosting/provider/gitlab"
+        "plugins/code-hosting/provider/github",
+        "plugins/code-hosting/provider/gitlab"
       ],
       "config": ""
     },
@@ -60,10 +60,10 @@
       "config": ""
     },
     "previewexpose": {
-      "definition": "internal/previewexpose/api",
+      "definition": "plugins/preview-expose/api",
       "providers": [
-        "internal/previewexpose/provider/none",
-        "internal/previewexpose/provider/subdomain"
+        "plugins/preview-expose/provider/none",
+        "plugins/preview-expose/provider/subdomain"
       ],
       "config": "preview.expose.strategy"
     },
@@ -119,14 +119,15 @@
         "sshgateway",
         "tokenledger",
         "turnqueue",
-        "changes"
+        "changes",
+        "gateway"
       ]
     },
     "platform": {
       "dir": "internal",
       "layer": "platform",
       "context": "平台基础",
-      "summary": "配置、存储、通信协议与共享基础类型"
+      "summary": "进程配置与日志、错误和本地化协议、插件生命周期支持"
     },
     "testkit": {
       "dir": "internal/databasetest",
@@ -142,14 +143,8 @@
     "cmd/gen-errcodes": "root",
     "cmd/gen-plugins": "root",
     "internal/authtest": "testkit",
-    "internal/codehosting/codehostingtest": "testkit",
-    "internal/conversationwire/artifact/api": "artifact",
     "internal/plugintest": "testkit",
-    "internal/previewexpose/previewexposetest": "testkit",
-    "internal/featurewire": "root",
     "internal/serverschema": "root",
-    "internal/worktree/api": "changes",
-    "internal/worktree/api/capture": "changes",
     "kernel/lifecycle": "platform",
     "kernel/registry": "platform",
     "kernel/scope": "platform"

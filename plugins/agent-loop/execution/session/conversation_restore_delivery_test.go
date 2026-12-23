@@ -8,10 +8,11 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -32,7 +33,7 @@ func TestConversationRestorePreservesDeliveredFiles(t *testing.T) {
 func checkRestoredDelivery(t *testing.T, finished bool) {
 	t.Helper()
 	old, _, _, db := newConversationFixture(t, 0, 2)
-	row := conversationschema.Conversation{ID: "delivery", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "delivery", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -49,12 +50,12 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: id, Claim: "owner", Text: "report"}, start, nil); err != nil {
 		t.Fatal(err)
 	}
-	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 3}
+	file := attachments.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 3}
 	if err := conversationrecords.NewFileDeliveryReplies(db).AppendDeliveryToReply(t.Context(), row.ID, id, row.ContextID, file); err != nil {
 		t.Fatal(err)
 	}
 	if finished {
-		result := conversationturn.TurnResult{Claim: "owner", Status: models.ConversationMessageStatusOK, Text: "ready"}
+		result := conversationturn.TurnResult{Claim: "owner", Status: messageapi.ConversationMessageStatusOK, Text: "ready"}
 		if err := old.SaveTurnResult(row.ID, id, start, result, old.deliveredTurnFiles); err != nil {
 			t.Fatal(err)
 		}
@@ -83,10 +84,10 @@ func checkRestoredDelivery(t *testing.T, finished bool) {
 		t.Fatal(err)
 	}
 	if finished {
-		if states[id] != conversationapi.TurnSucceeded || reply.Status != models.ConversationMessageStatusOK || reply.Content != "ready" {
+		if states[id] != conversationapi.TurnSucceeded || reply.Status != messageapi.ConversationMessageStatusOK || reply.Content != "ready" {
 			t.Fatal("recovery overwrote a completed reply")
 		}
-	} else if states[id] != conversationapi.TurnStopped || messages[0].Status != models.ConversationMessageStatusStopped || reply.Status != models.ConversationMessageStatusStopped || reply.Error == "" {
+	} else if states[id] != conversationapi.TurnStopped || messages[0].Status != messageapi.ConversationMessageStatusStopped || reply.Status != messageapi.ConversationMessageStatusStopped || reply.Error == "" {
 		t.Fatalf("interrupted file delivery did not settle: %v", states)
 	}
 }

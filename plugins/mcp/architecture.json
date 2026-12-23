@@ -9,7 +9,7 @@
         "/mcp/sessions/:sessionId"
       ],
       "deps": [
-        "artifact"
+        "conversation"
       ]
     }
   },
@@ -17,6 +17,8 @@
     ".": "root",
     "api": "mcp",
     "host/mcptest": "testkit",
-    "toolregtest": "testkit"
+    "toolregtest": "testkit",
+    "api/preview": "platform",
+    "messages": "platform"
   }
 }

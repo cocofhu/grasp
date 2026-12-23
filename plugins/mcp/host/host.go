@@ -19,19 +19,21 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
-	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
+	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
 // ErrUnauthorized is returned when a token does not match the session scope.
 var ErrUnauthorized = errors.New("mcp: token not bound to session")
 
 // ArtifactInfo is the listing entry returned by list_artifacts.
-type ArtifactInfo = artifactapi.Info
+type ArtifactInfo = attachments.Info
 
 // Store is the persistence backend for MCP artifacts.
 type Store interface {
@@ -46,11 +48,11 @@ type ArtifactDeleter interface {
 
 // Host manages per-session scoped endpoints and tokens.
 type Host struct {
-	StoreInteraction func(string, []models.ReactQuestion, []models.ReactForm) error
+	StoreInteraction func(string, []message.ReactQuestion, []message.ReactForm) error
 	workspaceTool    WorkspaceTool
-	tools            *toolapi.Registry
+	tools            *toolregistry.Registry
 	mu               sync.RWMutex
-	activeCaps       map[string]*models.AgentCapabilities // sessionID -> tool grants
+	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
 	store            Store
 	artifactFiles    ArtifactFiles
 	// conversationHistory reads the current conversation from its original
@@ -93,12 +95,12 @@ type AuditHook func(sessionID, tool string, args map[string]any, resultText stri
 type ScopeSource func(sessionID string) (token string, live, owned bool)
 
 // SessionSource resolves current session grants from storage.
-type SessionSource func(sessionID string) (*models.AgentCapabilities, bool)
+type SessionSource func(sessionID string) (*grantsapi.AgentCapabilities, bool)
 
 // NewHost builds a host backed by the given store.
 func NewHost(store Store) *Host {
 	host := &Host{
-		activeCaps:   map[string]*models.AgentCapabilities{},
+		activeCaps:   map[string]*grantsapi.AgentCapabilities{},
 		previewMem:   map[string]PreviewPort{},
 		toolsListGen: map[string]int{},
 		toolSessions: map[string]map[string]*toolSession{},
@@ -138,7 +140,7 @@ func (h *Host) SetAuditHook(fn AuditHook) {
 }
 
 // SetActiveSession updates grants and signals tool list changes.
-func (h *Host) SetActiveSession(sessionID string, caps *models.AgentCapabilities) {
+func (h *Host) SetActiveSession(sessionID string, caps *grantsapi.AgentCapabilities) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	previous := h.activeCaps[sessionID]
@@ -152,7 +154,7 @@ func (h *Host) SetActiveSession(sessionID string, caps *models.AgentCapabilities
 
 // ActiveCaps returns the capabilities of the current session,
 // or nil when unknown (nil grants nothing).
-func (h *Host) ActiveCaps(sessionID string) *models.AgentCapabilities {
+func (h *Host) ActiveCaps(sessionID string) *grantsapi.AgentCapabilities {
 	h.mu.RLock()
 	caps, src := h.activeCaps[sessionID], h.activeSrc
 	h.mu.RUnlock()
@@ -244,7 +246,7 @@ func (h *Host) WriteArtifact(sessionID, token, name, content, kind string) (stri
 		return "", ErrUnauthorized
 	}
 	if h.store == nil {
-		return "", artifactapi.ErrNotFound
+		return "", attachments.ErrNotFound
 	}
 	resolved, err := ResolveWriteArtifactKind(name, kind)
 	if err != nil {
@@ -262,7 +264,7 @@ func (h *Host) UploadImageArtifact(sessionID, token, name, content string) (stri
 		return "", ErrUnauthorized
 	}
 	if h.store == nil {
-		return "", artifactapi.ErrNotFound
+		return "", attachments.ErrNotFound
 	}
 	name = strings.TrimSpace(name)
 	content = strings.TrimSpace(content)
@@ -270,14 +272,14 @@ func (h *Host) UploadImageArtifact(sessionID, token, name, content string) (stri
 		return "", err
 	}
 	if content == "" {
-		return "", prompts.NewError(prompts.McpImageUploadEmpty, nil)
+		return "", prompts.NewError(mcpmsg.McpImageUploadEmpty, nil)
 	}
 	raw, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
-		return "", prompts.NewError(prompts.McpImageUploadNotBase64, nil)
+		return "", prompts.NewError(mcpmsg.McpImageUploadNotBase64, nil)
 	}
 	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
-		return "", prompts.NewError(prompts.McpImageUploadNotImage, prompts.Args{"MIME": mime})
+		return "", prompts.NewError(mcpmsg.McpImageUploadNotImage, prompts.Args{"MIME": mime})
 	}
 	return h.store.Save(sessionID, name, "image", content)
 }
@@ -288,15 +290,15 @@ func (h *Host) ReadArtifact(sessionID, token, name string) (string, error) {
 		return "", ErrUnauthorized
 	}
 	if h.store == nil {
-		return "", artifactapi.ErrNotFound
+		return "", attachments.ErrNotFound
 	}
 	if records, ok := h.store.(interface {
-		LookupArtifact(string, string) (artifactapi.Artifact, bool)
+		LookupArtifact(string, string) (attachments.Artifact, bool)
 	}); ok {
 		a, found := records.LookupArtifact(sessionID, name)
-		kind := models.ArtifactKind(a.Kind)
-		if found && (kind == models.ArtifactKindImage || kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile) {
-			encoded, err := json.Marshal(artifactapi.Attachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
+		kind := attachments.ArtifactKind(a.Kind)
+		if found && (kind == attachments.ArtifactKindImage || kind == attachments.ArtifactKindVideo || kind == attachments.ArtifactKindAudio || kind == attachments.ArtifactKindPDF || kind == attachments.ArtifactKindFile) {
+			encoded, err := json.Marshal(attachments.Attachment{ArtifactID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes})
 			return string(encoded), err
 		}
 	}
@@ -313,7 +315,7 @@ func (h *Host) ListArtifacts(sessionID, token string) ([]ArtifactInfo, error) {
 		return nil, ErrUnauthorized
 	}
 	if h.store == nil {
-		return nil, artifactapi.ErrNotFound
+		return nil, attachments.ErrNotFound
 	}
 	return h.store.List(sessionID), nil
 }

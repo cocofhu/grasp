@@ -23,7 +23,7 @@ const (
 // One Load gives all contracts the same Go type identity, including aliases.
 // Neither generated composition root is needed to bootstrap this pass.
 func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*packages.Package, error) {
-	paths := []string{"internal/featurewire", "kernel/registry"}
+	paths := []string{"internal/config", "kernel/registry"}
 	for _, p := range plugins {
 		if !p.Server {
 			continue
@@ -75,7 +75,6 @@ type entry struct {
 }
 
 type featurePlan struct {
-	core      *entry
 	bootstrap []field
 	runtime   map[string]*entry
 	selected  map[string]*entry
@@ -208,17 +207,7 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 	if env == nil {
 		return nil, fmt.Errorf("kernel/registry: missing Env")
 	}
-	core := pkgs["internal/featurewire"]
-	plan.bootstrap, err = readFields(core, "Bootstrap")
-	if err != nil {
-		return nil, err
-	}
-	plan.core = &entry{path: core.PkgPath, alias: "core"}
-	plan.core.inputs, err = readFields(core, "Inputs")
-	if err != nil {
-		return nil, err
-	}
-	plan.core.outputs, err = readFields(core, "Outputs")
+	plan.bootstrap, err = readFields(pkgs["internal/config"], "Bootstrap")
 	if err != nil {
 		return nil, err
 	}

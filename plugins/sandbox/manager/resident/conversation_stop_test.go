@@ -10,13 +10,15 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -97,12 +99,12 @@ func newStopFixture(t *testing.T) *stopFixture {
 	exec.install(t)
 	ds.fg.Busy = func() bool { exec.mu.Lock(); defer exec.mu.Unlock(); return exec.guestBusy }
 	projectID := "project"
-	row := sandboxschema.Sandbox{ProjectID: projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, Token: "project-token", SupportsACP: true}
+	row := sandboxschema.Sandbox{ProjectID: projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: sandboxstate.SandboxStatusRunning, Token: "project-token", SupportsACP: true}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	chat := conversationschema.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: models.ConversationStatusRunning}
+	chat := conversationschema.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: sessionstate.Running}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func (f *stopFixture) row(t *testing.T) conversationschema.Conversation {
 	return row
 }
 
-func (f *stopFixture) waitStatus(t *testing.T, status models.ConversationStatus) conversationschema.Conversation {
+func (f *stopFixture) waitStatus(t *testing.T, status sessionstate.Status) conversationschema.Conversation {
 	t.Helper()
 	waitFor(t, "session "+string(status), func() bool { return f.row(t).Status == status })
 	return f.row(t)
@@ -129,10 +131,10 @@ func (f *stopFixture) stop(t *testing.T) conversationschema.Conversation {
 	if err := f.sbx.Stop(t.Context(), f.row(t).SandboxID); err != nil {
 		t.Fatal(err)
 	}
-	if f.recovery(t).Status != models.SandboxStatusStopped {
+	if f.recovery(t).Status != sandboxstate.SandboxStatusStopped {
 		t.Fatal("project was not saved")
 	}
-	return f.waitStatus(t, models.ConversationStatusRunning)
+	return f.waitStatus(t, sessionstate.Running)
 }
 
 func (f *stopFixture) resume(t *testing.T) {
@@ -140,7 +142,7 @@ func (f *stopFixture) resume(t *testing.T) {
 	if err := f.sbx.Wake(t.Context(), f.row(t).SandboxID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", sessionstate.Running).Error; err != nil {
 		t.Fatal(err)
 	}
 }
@@ -196,13 +198,13 @@ func TestRestoreProjectRetainsDirtyWorkspaceAndUsesNoAgent(t *testing.T) {
 		t.Fatalf("bad save: %+v", saved)
 	}
 	f.resume(t)
-	if got := f.row(t).ContextResetPending; got != models.ContextRestore {
+	if got := f.row(t).ContextResetPending; got != message.ContextRestore {
 		t.Fatalf("restored context=%q", got)
 	}
 	if restored := f.exec.restoredArchives(); len(restored) != 1 || restored[0] != f.exec.archive {
 		t.Fatalf("restored=%v", restored)
 	}
-	if got := f.recovery(t); got.Status != models.SandboxStatusRunning || got.ID != saved.ID || got.Token != saved.Token {
+	if got := f.recovery(t); got.Status != sandboxstate.SandboxStatusRunning || got.ID != saved.ID || got.Token != saved.Token {
 		t.Fatal("project identity changed on resume")
 	}
 }
@@ -213,7 +215,7 @@ func TestFailedProjectSaveLeavesWorkspaceLive(t *testing.T) {
 	if err := f.sbx.Stop(t.Context(), f.recovery(t).ID); err == nil {
 		t.Fatal("save failure ignored")
 	}
-	if row := f.recovery(t); row.Status != models.SandboxStatusRunning || len(row.RecoveryPoints) != 1 || !row.RecoveryPoints[0].Deleting {
+	if row := f.recovery(t); row.Status != sandboxstate.SandboxStatusRunning || len(row.RecoveryPoints) != 1 || !row.RecoveryPoints[0].Deleting {
 		t.Fatalf("bad state %+v", row)
 	}
 }
@@ -229,7 +231,7 @@ func TestCorruptProjectArchiveNeverStartsOrDeletesTheSavedPoint(t *testing.T) {
 	if _, _, err := f.sbx.EnsureRunning(t.Context(), before.ID); err == nil {
 		t.Fatal("missing archive accepted")
 	}
-	if after := f.recovery(t); after.Status != models.SandboxStatusStopped || len(after.RecoveryPoints) != 1 || after.RecoveryPoints[0].Key != key {
+	if after := f.recovery(t); after.Status != sandboxstate.SandboxStatusStopped || len(after.RecoveryPoints) != 1 || after.RecoveryPoints[0].Key != key {
 		t.Fatalf("lost recovery point %+v", after)
 	}
 }

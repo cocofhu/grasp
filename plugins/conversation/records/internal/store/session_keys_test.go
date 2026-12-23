@@ -7,14 +7,14 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
 
 func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 	ctx := t.Context()
 	store := projectRecords(t)
-	row := api.Session{ID: "a", UserID: "u", Status: models.ConversationStatusClosed}
+	row := api.Session{ID: "a", UserID: "u", Status: sessionstate.Closed}
 	if err := store.CreateSessionWithKey(ctx, "key", &row); err == nil {
 		t.Fatal("duplicate session ID committed")
 	}
@@ -45,7 +45,7 @@ func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := *row
-	next.Status = models.ConversationStatusClosed
+	next.Status = sessionstate.Closed
 	row.ToolToken = "different"
 	if changed, err := store.TransitionChat(t.Context(), row, &next); err != nil || changed {
 		t.Fatalf("wrong tool grant changed the session: %t %v", changed, err)

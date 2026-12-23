@@ -158,3 +158,119 @@ func TestLifecycleRegistrationRequiresAnOwner(t *testing.T) {
 	}()
 	NewHost().OnStart(nil)
 }
+
+func TestAssemblePublishesHostSlotsTogether(t *testing.T) {
+	h := NewHost()
+	slot := NewSlot[int]("answer")
+	var saved Env
+	if err := h.Assemble(func() error {
+		_, err := Register(h, "provider", 42, func(env Env, n int) (int, error) {
+			saved = env
+			return n, slot.Publish(env, n)
+		})
+		if err != nil {
+			return err
+		}
+		if _, ok := slot.Get(h); ok {
+			t.Fatal("consumer observed a partial batch")
+		}
+		if !errors.Is(h.Start(t.Context()), ErrFrozen) || !errors.Is(h.Assemble(nil), ErrFrozen) {
+			t.Fatal("assembly was reentered")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := slot.Get(h); !ok || n != 42 {
+		t.Fatalf("published value = %d, %v", n, ok)
+	}
+	if err := slot.Publish(saved, 0); !errors.Is(err, ErrFrozen) {
+		t.Fatalf("late publication: %v", err)
+	}
+}
+
+func TestAssembleDiscardsUncommittedSlots(t *testing.T) {
+	for _, duplicate := range []bool{true, false} {
+		h := NewHost()
+		preexisting, staged := NewSlot[string]("old"), NewSlot[string]("new")
+		if err := preexisting.Provide(h, "keep"); err != nil {
+			t.Fatal(err)
+		}
+		err := h.Assemble(func() error {
+			if err := staged.Provide(h, "hidden"); err != nil {
+				return err
+			}
+			if duplicate {
+				return staged.Provide(h, "duplicate")
+			}
+			return errors.New("part installation failed")
+		})
+		if err == nil || h.Start(t.Context()) == nil {
+			t.Fatal("invalid assembly started")
+		}
+		if _, ok := staged.Get(h); ok {
+			t.Fatal("uncommitted slot escaped")
+		}
+		if got, ok := preexisting.Get(h); !ok || got != "keep" {
+			t.Fatal("preexisting slot lost")
+		}
+	}
+}
+
+func TestPanickingRegistrationCannotBeStarted(t *testing.T) {
+	h := NewHost()
+	slot := NewSlot[int]("test")
+	failure := errors.New("constructor panic")
+	defer func() {
+		if recover() != failure {
+			t.Fatal("lost constructor panic")
+		}
+		if _, ok := slot.Get(h); ok || !errors.Is(h.Start(t.Context()), ErrFrozen) {
+			t.Fatal("panicking assembly published outputs or remained open")
+		}
+	}()
+	if err := h.Assemble(func() error {
+		if err := slot.Provide(h, 42); err != nil {
+			return err
+		}
+		panic(failure)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCanceledStartupRollsBackPublishedBatch(t *testing.T) {
+	h := NewHost()
+	slot := NewSlot[string]("value")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := 0
+	err := h.Assemble(func() error {
+		_, err := Register(h, "worker", "installed", func(env Env, value string) (string, error) {
+			env.OnStart(func(context.Context) (lifecycle.Stop, error) {
+				if got, ok := slot.Get(h); !ok || got != value {
+					t.Fatal("startup observed an incomplete batch")
+				}
+				cancel()
+				return func(cleanup context.Context) error {
+					stopped++
+					if err := cleanup.Err(); err != nil {
+						t.Errorf("cleanup inherited cancellation: %v", err)
+					}
+					return nil
+				}, nil
+			})
+			return value, slot.Publish(env, value)
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Start(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("startup error: %v", err)
+	}
+	if err := h.Stop(t.Context()); err != nil || stopped != 1 {
+		t.Fatalf("cleanup called %d times: %v", stopped, err)
+	}
+}

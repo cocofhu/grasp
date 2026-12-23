@@ -2,7 +2,7 @@
 
 所有构建配置都通过 [Storage](plugin.yaml) 打开当前安装的数据库连接池，管理消息负载、附件和沙箱恢复点。业务插件通过各自的 `schemas` 声明表模型，Storage 负责执行所选产品的数据库初始化。
 
-[Register](plugin.go) 是基础服务的第一个入口。`Inputs` 接收上下文、全局配置和建库选项。`Outputs` 暴露 `storage` 服务、共享数据库、附件与备份存储。拿到服务后立即用 `env.OnStop` 登记关闭动作，下游启动失败也会回收连接池。
+[Register](plugin.go) 是基础服务的第一个入口。`Inputs` 接收上下文、全局配置和建库选项。`Outputs` 暴露 `storage` 服务、数据库连接池、附件与备份存储。HTTP 使用 `storage.ping` 检查连接，产物和工作区改动通过 `storage.max-file-bytes` 接收大小上限。拿到服务后立即用 `env.OnStop` 登记关闭动作，下游启动失败也会回收连接池。
 
 ## 启动与资源归属
 

@@ -12,14 +12,14 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
-	"github.com/cocofhu/grasp/internal/previewexpose/origin"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
+	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -54,7 +54,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&conversationschema.Conversation{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&conversationschema.Conversation{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
 	hn.fg.Seed(row.Name)

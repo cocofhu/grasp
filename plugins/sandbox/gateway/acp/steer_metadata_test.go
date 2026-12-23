@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestSteerAttachmentMetadataUsesTheDeliveredLocalRequest(t *testing.T) {
 	ref := "blob:" + strings.Repeat("a", 64)
 	client := &ACPClient{steerWaits: map[string]pendingSteer{
-		"local": {opID: "turn", attachments: steerImageMetadata([]models.PromptImage{
+		"local": {opID: "turn", attachments: steerImageMetadata([]blob.PromptImage{
 			{Ref: ref, Name: "diagram.png", MimeType: "image/png", SizeBytes: 24, Data: "synthetic"},
 		})},
 	}}

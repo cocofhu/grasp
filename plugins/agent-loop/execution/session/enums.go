@@ -1,6 +1,6 @@
 package session
 
-import "github.com/cocofhu/grasp/internal/conversationwire"
+import "github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 
 // ConversationPhase tracks a live Conversation turn's progress.
 //
@@ -26,7 +26,7 @@ const (
 	ConversationEventWorkspaceChanged ConversationEvent = "workspace_changed"
 )
 
-const referenceHintNoRepo = conversationwire.NoRepository
+const referenceHintNoRepo = gitref.NoRepository
 
 const (
 	// ConversationListFilter selects which Conversation statuses to list.

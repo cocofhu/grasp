@@ -2,7 +2,7 @@
 
 [MCP](plugin.yaml) 为所有构建配置提供工具发现、会话授权和调用入口。业务插件提供工具描述与实现，MCP 负责将调用交给当前会话有权使用的工具。
 
-[Register](plugin.go) 在节点就绪后创建 MCP 宿主。`Inputs` 为空，`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
+[Register](plugin.go) 在节点就绪后创建 MCP 宿主。`Inputs.Audit` 通过 `identity.audit` 接收审计记录接口，`Inputs.PreviewExpose` 通过 `preview-expose.selector` 接收预览策略。`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
 
 ## 一个工具如何进入列表
 

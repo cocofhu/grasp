@@ -4,8 +4,8 @@ package artifact
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 const MaxFileBytes = app.MaxArtifactFileBytes
@@ -21,4 +21,4 @@ func New(db *gorm.DB, maxFileBytes int64) *Module {
 	return &Module{Store: store}
 }
 
-func (m *Module) API() api.Service { return serviceAdapter{store: m.Store} }
+func (m *Module) API() attachments.Service { return serviceAdapter{store: m.Store} }

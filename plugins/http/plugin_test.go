@@ -10,7 +10,7 @@ import (
 func TestPageHarnessOwnership(t *testing.T) {
 	harness := mount.PageHarness{Head: "<script></script>", Script: []byte("app()")}
 	for range 2 {
-		http, err := Register(registry.Env{}, Inputs{})
+		http, err := registry.Register(registry.NewHost(), "http", Inputs{}, Register)
 		if err != nil {
 			t.Fatal(err)
 		}

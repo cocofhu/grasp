@@ -4,9 +4,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // SecretMask is the placeholder returned for secret values on read and accepted
@@ -20,7 +20,7 @@ const UnknownModelDisplayNameMaxLen = 64
 // the unknown bucket key or its default label become "" (unset). Over-length rejects.
 func NormalizeUnknownModelDisplayName(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
-	if v == "" || v == models.TokenUsageModelUnknown || v == models.TokenUsageModelUnknownDisplay {
+	if v == "" || v == tokens.TokenUsageModelUnknown || v == tokens.TokenUsageModelUnknownDisplay {
 		return "", nil
 	}
 	if utf8.RuneCountInString(v) > UnknownModelDisplayNameMaxLen {

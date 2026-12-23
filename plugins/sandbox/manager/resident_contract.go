@@ -2,20 +2,21 @@ package sandboxops
 
 import (
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // ResidentView combines a project sandbox record with live observations.
 type ResidentView struct {
 	sandboxrecord.Resident
-	ContainerStatus models.SandboxObservationStatus `json:"containerStatus"`
-	Busy            bool                            `json:"busy"`
-	Connected       bool                            `json:"connected"`
-	HasCodeServer   bool                            `json:"hasCodeServer"`
-	HasACP          bool                            `json:"hasAcp"`
+	ContainerStatus sandboxstate.SandboxObservationStatus `json:"containerStatus"`
+	Busy            bool                                  `json:"busy"`
+	Connected       bool                                  `json:"connected"`
+	HasCodeServer   bool                                  `json:"hasCodeServer"`
+	HasACP          bool                                  `json:"hasAcp"`
 }
 
 // PublicView projects the public fields of the sandbox record and its live status.
@@ -38,7 +39,7 @@ func (e ErrSandboxLimit) Error() string { return e.Text(lang.Default) }
 
 // Text renders the limit in language l.
 func (e ErrSandboxLimit) Text(l lang.Tag) string {
-	return prompts.Text(l, prompts.ErrorsSandboxLimit, prompts.Args{"Max": e.Max})
+	return prompts.Text(l, sandboxmsg.ErrorsSandboxLimit, prompts.Args{"Max": e.Max})
 }
 
 func (e ErrSandboxLimit) Is(target error) bool { return target == sandboxapi.ErrCapacity }

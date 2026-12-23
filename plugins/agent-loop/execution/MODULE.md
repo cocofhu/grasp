@@ -38,10 +38,9 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `artifact`
-- `changes`
 - `chatcmd`
 - `conversation`
+- `gateway`
 - `history`
 - `modelconfig`
 - `projects`
@@ -50,6 +49,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 - `runtime`
 - `sandbox`
 - `sandboxops`
+- `tokenledger`
 - `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 

@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
 // DefaultRequest identifies the project baseline.
@@ -41,9 +41,9 @@ type TaskSpace struct {
 	// Only this member may need credentials before its checkout is confirmed.
 	CheckoutRepoID string `gorm:"size:191;not null;default:''"`
 	// CheckoutUntil bounds a checkout reservation after a controller crash.
-	CheckoutUntil int64                `gorm:"not null;default:0"`
-	TaskID        string               `gorm:"size:36;not null;index"`
-	Kind          models.WorkspaceKind `gorm:"size:16;not null"`
+	CheckoutUntil int64                      `gorm:"not null;default:0"`
+	TaskID        string                     `gorm:"size:36;not null;index"`
+	Kind          workspaceapi.WorkspaceKind `gorm:"size:16;not null"`
 	// RemovalID pins the exact workspaces and choices across interrupted cleanup.
 	RemovalID string `gorm:"size:64;not null;default:''"`
 	// A tombstone reserves the create request key after removal.

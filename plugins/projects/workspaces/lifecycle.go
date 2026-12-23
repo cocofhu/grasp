@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
@@ -80,7 +80,7 @@ func removalSelection(project store.Project, rows []store.TaskSpace, id string, 
 	plan.retry = selected.RemovalID != ""
 	for _, t := range rows {
 		if t.ID != id {
-			if selected.Kind == models.WorkspaceIsolated || t.TaskID != selected.TaskID {
+			if selected.Kind == workspaceapi.WorkspaceIsolated || t.TaskID != selected.TaskID {
 				continue
 			}
 			if !whole {

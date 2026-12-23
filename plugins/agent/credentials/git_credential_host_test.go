@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
@@ -89,14 +89,14 @@ func TestGitCredentialHostRejectsInvalidEditsAndHidesStandaloneURL(t *testing.T)
 		t.Fatalf("default GitHub host: %s, %v", key.Host, err)
 	}
 	for _, host := range []string{"https://", "https://gitlab.com/path", "https://user:token@gitlab.com", "https://gitlab.com?token=x"} {
-		if _, err := s.Update(key.ID, credentialapi.CredentialInput{Host: host, Value: "should-not-save"}); !errors.Is(err, models.ErrGitCredentialHost) {
+		if _, err := s.Update(key.ID, credentialapi.CredentialInput{Host: host, Value: "should-not-save"}); !errors.Is(err, gitref.ErrGitCredentialHost) {
 			t.Fatalf("invalid host edit accepted: %v", err)
 		}
 		if value, ok := s.ResolveGitValue(key.ID); !ok || value.Host != key.Host || value.Secret != "private-token" {
 			t.Fatal("failed metadata edit changed a stored credential")
 		}
 	}
-	if _, err := s.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Host: "https://gitlab.com", Name: "Wrong host", Value: "value"}); !errors.Is(err, models.ErrGitCredentialHost) {
+	if _, err := s.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Host: "https://gitlab.com", Name: "Wrong host", Value: "value"}); !errors.Is(err, gitref.ErrGitCredentialHost) {
 		t.Fatal("non-Git credential accepted a Git host")
 	}
 	if err := db.Create(&credentialtest.Record{ID: "old-url", Type: "git", Provider: "gitlab_url", EnvKey: "GITLAB_URL", Name: "GitLab URL", ValueEnc: "untouched-ciphertext"}).Error; err != nil {

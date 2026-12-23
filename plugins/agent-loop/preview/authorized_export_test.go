@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -36,7 +36,7 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	chat := conversationschema.Conversation{ID: "chat", ProjectID: project, UserID: "owner", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	chat := conversationschema.Conversation{ID: "chat", ProjectID: project, UserID: "owner", SandboxID: sb.ID, Status: sessionstate.Running}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}

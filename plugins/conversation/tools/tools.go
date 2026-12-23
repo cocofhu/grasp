@@ -4,7 +4,8 @@ package tools
 import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/plugins/mcp/api"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
 
 type Host interface {
@@ -13,56 +14,56 @@ type Host interface {
 	GetConversationHistory(string, string, map[string]any) (string, bool)
 }
 type actions struct {
-	AskQuestion api.Handler
-	AskForm     api.Handler
-	GetHistory  api.Handler
+	AskQuestion toolapi.Handler
+	AskForm     toolapi.Handler
+	GetHistory  toolapi.Handler
 }
 
-func Bind(host Host) []api.Tool {
+func Bind(host Host) []toolapi.Tool {
 	return declarations(actions{
-		AskQuestion: api.Bind(host.ToolAskQuestion),
-		AskForm:     api.Bind(host.ToolAskForm),
-		GetHistory:  api.Bind(host.GetConversationHistory),
+		AskQuestion: toolapi.Bind(host.ToolAskQuestion),
+		AskForm:     toolapi.Bind(host.ToolAskForm),
+		GetHistory:  toolapi.Bind(host.GetConversationHistory),
 	})
 }
 
-func declarations(actions actions) []api.Tool {
-	return []api.Tool{
-		{Name: "ask_question", Group: api.Base, Call: actions.AskQuestion, Metadata: declareAskQuestion},
-		{Name: "ask_form", Group: api.Base, Call: actions.AskForm, Metadata: declareAskForm},
-		{Name: "get_history", OmitBody: "conversation", Group: api.Conversation, Call: actions.GetHistory, Metadata: declareGetHistory},
+func declarations(actions actions) []toolapi.Tool {
+	return []toolapi.Tool{
+		{Name: "ask_question", Group: toolapi.Base, Call: actions.AskQuestion, Metadata: declareAskQuestion},
+		{Name: "ask_form", Group: toolapi.Base, Call: actions.AskForm, Metadata: declareAskForm},
+		{Name: "get_history", OmitBody: "conversation", Group: toolapi.Conversation, Call: actions.GetHistory, Metadata: declareGetHistory},
 	}
 }
 func declareAskQuestion(l lang.Tag) map[string]any {
 	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
 	return map[string]any{
 
-		"description": d(prompts.ToolSpecAskQuestion),
+		"description": d(conversationmsg.ToolSpecAskQuestion),
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"questions": map[string]any{
 					"type":        "array",
-					"description": d(prompts.ToolSpecAskQuestionQuestions),
+					"description": d(conversationmsg.ToolSpecAskQuestionQuestions),
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"id":     api.StringProperty(d(prompts.ToolSpecAskQuestionQuestionsItemID)),
-							"prompt": api.StringProperty(d(prompts.ToolSpecAskQuestionQuestionsItemPrompt)),
+							"id":     toolapi.StringProperty(d(conversationmsg.ToolSpecAskQuestionQuestionsItemID)),
+							"prompt": toolapi.StringProperty(d(conversationmsg.ToolSpecAskQuestionQuestionsItemPrompt)),
 							"options": map[string]any{
 								"type":        "array",
-								"description": d(prompts.ToolSpecAskQuestionQuestionsItemOptions),
+								"description": d(conversationmsg.ToolSpecAskQuestionQuestionsItemOptions),
 								"items": map[string]any{
 									"type": "object",
 									"properties": map[string]any{
-										"id":          api.StringProperty(d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemID)),
-										"label":       api.StringProperty(d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemLabel)),
-										"recommended": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemRecommended)},
-										"demoHtml":    api.StringProperty(d(prompts.ToolSpecAskQuestionQuestionsItemOptionsItemDemoHtml)),
+										"id":          toolapi.StringProperty(d(conversationmsg.ToolSpecAskQuestionQuestionsItemOptionsItemID)),
+										"label":       toolapi.StringProperty(d(conversationmsg.ToolSpecAskQuestionQuestionsItemOptionsItemLabel)),
+										"recommended": map[string]any{"type": "boolean", "description": d(conversationmsg.ToolSpecAskQuestionQuestionsItemOptionsItemRecommended)},
+										"demoHtml":    toolapi.StringProperty(d(conversationmsg.ToolSpecAskQuestionQuestionsItemOptionsItemDemoHtml)),
 									},
 								},
 							},
-							"allowMultiple": map[string]any{"type": "boolean", "description": d(prompts.ToolSpecAskQuestionQuestionsItemAllowMultiple)},
+							"allowMultiple": map[string]any{"type": "boolean", "description": d(conversationmsg.ToolSpecAskQuestionQuestionsItemAllowMultiple)},
 						},
 						"required": []string{"prompt", "options"},
 					},
@@ -77,24 +78,24 @@ func declareAskForm(l lang.Tag) map[string]any {
 	d := func(k prompts.Key) string { return prompts.Text(l, k, nil) }
 	return map[string]any{
 
-		"description": d(prompts.ToolSpecAskForm),
+		"description": d(conversationmsg.ToolSpecAskForm),
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"title": api.StringProperty(d(prompts.ToolSpecAskFormTitle)),
+				"title": toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormTitle)),
 				"fields": map[string]any{
 					"type":        "array",
-					"description": d(prompts.ToolSpecAskFormFields),
+					"description": d(conversationmsg.ToolSpecAskFormFields),
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"name":        api.StringProperty(d(prompts.ToolSpecAskFormFieldsItemName)),
-							"label":       api.StringProperty(d(prompts.ToolSpecAskFormFieldsItemLabel)),
-							"type":        api.StringProperty(d(prompts.ToolSpecAskFormFieldsItemType)),
-							"required":    map[string]any{"type": "boolean", "description": d(prompts.ToolSpecAskFormFieldsItemRequired)},
-							"placeholder": api.StringProperty(d(prompts.ToolSpecAskFormFieldsItemPlaceholder)),
-							"value":       api.StringProperty(d(prompts.ToolSpecAskFormFieldsItemValue)),
-							"why":         api.StringProperty(d(prompts.ToolSpecAskFormFieldsItemWhy)),
+							"name":        toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormFieldsItemName)),
+							"label":       toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormFieldsItemLabel)),
+							"type":        toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormFieldsItemType)),
+							"required":    map[string]any{"type": "boolean", "description": d(conversationmsg.ToolSpecAskFormFieldsItemRequired)},
+							"placeholder": toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormFieldsItemPlaceholder)),
+							"value":       toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormFieldsItemValue)),
+							"why":         toolapi.StringProperty(d(conversationmsg.ToolSpecAskFormFieldsItemWhy)),
 						},
 						"required": []string{"name", "label"},
 					},
@@ -108,13 +109,13 @@ func declareAskForm(l lang.Tag) map[string]any {
 func declareGetHistory(l lang.Tag) map[string]any {
 	return map[string]any{
 
-		"description": prompts.Text(l, prompts.ToolGetHistoryDescription, nil),
+		"description": prompts.Text(l, conversationmsg.ToolGetHistoryDescription, nil),
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		"inputSchema": map[string]any{
 			"type": "object", "additionalProperties": false,
 			"properties": map[string]any{
 				"view":   map[string]any{"type": "string", "enum": []string{"summary", "messages"}, "default": "summary"},
-				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, prompts.ToolGetHistoryCursor, nil)},
+				"cursor": map[string]any{"type": "string", "description": prompts.Text(l, conversationmsg.ToolGetHistoryCursor, nil)},
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
 			},
 		},

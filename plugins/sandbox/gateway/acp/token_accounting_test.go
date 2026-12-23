@@ -7,12 +7,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 func TestRetryUsageRetainsAllAttemptsWithoutLeakingOldErrors(t *testing.T) {
-	first := &ChatResult{OpID: "first", Failed: true, ErrorText: "old auth error", Usage: &models.TokenUsage{InputTokens: 7, LedgerRecorded: true}}
-	last := &ChatResult{OpID: "last", Narration: "success", Usage: &models.TokenUsage{OutputTokens: 3, LedgerRecorded: true}}
+	first := &ChatResult{OpID: "first", Failed: true, ErrorText: "old auth error", Usage: &tokens.TokenUsage{InputTokens: 7, LedgerRecorded: true}}
+	last := &ChatResult{OpID: "last", Narration: "success", Usage: &tokens.TokenUsage{OutputTokens: 3, LedgerRecorded: true}}
 	merged := MergeAttemptUsage(first, last)
 	if merged.Usage.Total() != 10 || !merged.Usage.LedgerRecorded || merged.Failed || merged.ErrorText != "" || merged.Narration != "success" {
 		t.Fatalf("merged attempts=%+v", merged)

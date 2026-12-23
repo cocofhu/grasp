@@ -16,10 +16,14 @@ import (
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestM4ConversationSocketContract(t *testing.T) {
@@ -374,7 +378,7 @@ func (c m4ConversationSocketCall) chunk(text string) {
 
 type m4ConversationSocketChatter struct{ begin chan m4ConversationSocketCall }
 
-func (c *m4ConversationSocketChatter) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *m4ConversationSocketChatter) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.begin <- m4ConversationSocketCall{ctx: ctx, send: onEvent}
 	<-ctx.Done()
 	return nil, nil, ctx.Err()
@@ -389,12 +393,12 @@ func seedSocketProject(t *testing.T, hn *harness) conversationschema.Conversatio
 	project := "project-m4-conversation-socket-session"
 	sandbox := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-socket"), ProjectID: project, ProjectOwner: "admin", Token: "test-password", SupportsACP: true,
-		Status: models.SandboxStatusRunning,
+		Status: sandboxstate.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
-	session := conversationschema.Conversation{ID: "m4-conversation-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.ConversationStatusRunning}
-	seedM4HTTPRows(t, hn, &session, &conversationschema.Conversation{ID: "wrong-owner", UserID: "different-user", Status: models.ConversationStatusRunning})
+	session := conversationschema.Conversation{ID: "m4-conversation-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: sessionstate.Running}
+	seedM4HTTPRows(t, hn, &session, &conversationschema.Conversation{ID: "wrong-owner", UserID: "different-user", Status: sessionstate.Running})
 	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
 	return session
 }

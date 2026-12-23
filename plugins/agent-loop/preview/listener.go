@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
 // listenerFns defines listeners(), which prints "<local-addr> <pid>" for each

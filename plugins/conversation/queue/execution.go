@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type executionToken struct {
@@ -209,7 +209,7 @@ func (s *Session[T]) detachOwner(ctx context.Context, claim string, owner func(T
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ctx.Err() == nil && s.hasActive && owner(s.active) == claim && s.cancelFn != nil {
-		s.cancelFn(models.ErrExecutionLost)
+		s.cancelFn(message.ErrExecutionLost)
 	}
 }
 

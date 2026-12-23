@@ -4,8 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // ReferenceCandidate is a session a user may reference. It never carries message text.
@@ -32,8 +33,8 @@ type ReferenceIndex interface {
 type ReferenceReader interface {
 	// ReadConversationReference reads the referenced session up to its pinned anchor
 	// for read_reference. The reference's sender must still own the session.
-	ReadConversationReference(ctx context.Context, sessionID string, ref conversationwire.Reference, page conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
+	ReadConversationReference(ctx context.Context, sessionID string, ref chatref.Reference, page message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
 	// ConversationReferenceSummary renders the saved user instructions of a pinned
 	// session within budget runes. It is empty when they cannot be read.
-	ConversationReferenceSummary(l lang.Tag, ref conversationwire.Reference, budget int) string
+	ConversationReferenceSummary(l lang.Tag, ref chatref.Reference, budget int) string
 }

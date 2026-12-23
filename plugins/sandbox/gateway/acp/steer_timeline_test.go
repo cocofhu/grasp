@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
-func steerTexts(parts []models.AcpPart) []string {
+func steerTexts(parts []messageapi.AcpPart) []string {
 	var out []string
 	for _, p := range parts {
-		if p.Kind == models.AcpPartSteer && strings.TrimSpace(p.Text) != "" {
+		if p.Kind == messageapi.AcpPartSteer && strings.TrimSpace(p.Text) != "" {
 			out = append(out, strings.TrimSpace(p.Text))
 		}
 	}
@@ -29,10 +29,10 @@ func steerFrames(raw ...string) []json.RawMessage {
 	return out
 }
 
-func timelineParts(t *testing.T, events []models.AcpEvent) []models.AcpPart {
+func timelineParts(t *testing.T, events []messageapi.AcpEvent) []messageapi.AcpPart {
 	t.Helper()
 	for _, ev := range events {
-		if ev.Kind == models.AcpKindTimeline {
+		if ev.Kind == messageapi.AcpKindTimeline {
 			return ev.Parts
 		}
 	}
@@ -49,10 +49,10 @@ func TestUserSteerIsATimelineStep(t *testing.T) {
 	}
 	events := AggregateFrames(steerFrames(chunk("first"), steer("also this"), steer("and that"), steer(" "), chunk(" done")))
 	got := timelineParts(t, events)
-	want := []models.AcpPart{
+	want := []messageapi.AcpPart{
 		{Kind: "message", Text: "first"},
-		{Kind: models.AcpPartSteer, Text: "also this"},
-		{Kind: models.AcpPartSteer, Text: "and that"},
+		{Kind: messageapi.AcpPartSteer, Text: "also this"},
+		{Kind: messageapi.AcpPartSteer, Text: "and that"},
 		{Kind: "message", Text: " done"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -123,7 +123,7 @@ func TestSteerTextNamesItsAttachments(t *testing.T) {
 	for _, c := range cases {
 		e := c.Event
 		l := lang.OrDefault(c.Lang)
-		if got := models.SteerText(l, e.Text, e.FileNames, len(e.ImageURLs)); got != c.Want {
+		if got := messageapi.SteerText(l, e.Text, e.FileNames, len(e.ImageURLs)); got != c.Want {
 			t.Errorf("SteerText(%s, %q, %v, %d) = %q, want %q", l, e.Text, e.FileNames, len(e.ImageURLs), got, c.Want)
 		}
 	}

@@ -18,12 +18,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -101,7 +101,7 @@ func TestProjectIntegration(t *testing.T) {
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: models.ConversationStatusRunning, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
+		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}

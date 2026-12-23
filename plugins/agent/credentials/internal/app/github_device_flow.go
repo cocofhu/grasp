@@ -15,8 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 const (
@@ -310,7 +309,7 @@ func (s *GitHubDeviceFlowService) reloginTarget(ctx context.Context, id string) 
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != models.CredentialPurposeGit || !strings.EqualFold(v.Provider, "github") || v.Host != GitHubDeviceHost || v.RevokedAt != nil {
+	if v.Purpose != envauth.CredentialPurposeGit || !strings.EqualFold(v.Provider, "github") || v.Host != GitHubDeviceHost || v.RevokedAt != nil {
 		return CredentialView{}, ErrGitHubDeviceTarget
 	}
 	return v, nil
@@ -339,11 +338,11 @@ func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *githubDeviceSe
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(ctx, sess.credentialID); err == nil {
-			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeGit, Value: token}, metadata)
+			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: envauth.CredentialPurposeGit, Value: token}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(ctx, CredentialInput{
-			Purpose: models.CredentialPurposeGit, Type: models.CredentialTypeGit, Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
+			Purpose: envauth.CredentialPurposeGit, Type: envauth.CredentialTypeGit, Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
 			EnvKey: envauth.EnvGitHubToken, Name: sess.name, Value: token,
 		}, metadata)
 	}

@@ -6,7 +6,7 @@ Platform foundations.
 
 ## Responsibilities
 
-Provide shared configuration, storage, schema, logging, and transport-neutral primitives used by server modules.
+Load process configuration from plugin settings, log events, coordinate shutdown, and render plugin-owned messages. Generated code assembles the selected database schemas and the API error vocabulary. Plugins own their storage, models and business logic.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The manifest lists the platform packages. [Worktree contracts](worktree/worktree.go) describe checkout operations, and [snapshot contracts](worktree/snapshots.go) describe Git captures. The shared models package provides value types. Each business module registers its own database tables.
+The manifest lists the platform packages. Plugins publish their own data contracts and register their own tables. Projects defines the [worktree operations](../plugins/projects/workspaces/api/worktree/worktree.go) and [snapshot contracts](../plugins/projects/workspaces/api/worktree/snapshots.go). Conversation defines the [attachment contract](../plugins/conversation/records/api/attachments/service.go) and [history messages](../plugins/conversation/records/api/message/history.go).
 
 ## Allowed dependencies
 

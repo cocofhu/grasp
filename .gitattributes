@@ -3,20 +3,22 @@
 
 # Golden snapshots (go test -update / -update-tools)
 plugins/mcp/host/testdata/** linguist-generated=true
-internal/models/testdata/** linguist-generated=true
+plugins/conversation/records/api/message/testdata/** linguist-generated=true
 plugins/sandbox/runtime/testdata/** linguist-generated=true
-internal/prompts/locales/en/.source-hashes.json linguist-generated=true
+plugins/*/messages/locales/en/.source-hashes.json linguist-generated=true
 
 # Database schema snapshots (go test ./plugins/storage/database -run TestSchemaSnapshot -update)
 plugins/storage/database/testdata/schema/*.golden linguist-generated=true
 
 # Manifests written by cmd/gen-errcodes, gen-nodereg and gen-codingtools
 web/src/data/*.generated.json linguist-generated=true
+internal/apperr/codes.go linguist-generated=true
 
 # Registrations written by cmd/gen-codingtools and cmd/gen-plugins
 server/**/codingtools_gen.go linguist-generated=true
 sandbox-gateway/**/codingtools_gen.go linguist-generated=true
 cmd/grasp/plugins_gen.go linguist-generated=true
+cmd/grasp/services_gen.go linguist-generated=true
 internal/plugintest/registry_gen.go linguist-generated=true
 web/src/plugins/registry.generated.ts linguist-generated=true
 

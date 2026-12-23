@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
@@ -35,14 +35,14 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	svc.SetMaxSandboxes(3)
 	row := sandboxrecord.Resident{
 		Name: "reserve-original", ProjectOwner: "alice", ProjectID: "shop",
-		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
+		Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartChecking,
 	}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
 	unconfirmed := sandboxrecord.Resident{
 		Name: "reserve-unknown", ProjectOwner: "alice", ProjectID: "other",
-		Status: models.SandboxStatusCreating, StartState: models.SandboxStartChecking,
+		Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartChecking,
 	}
 	if err := svc.createSandboxRow(&unconfirmed); err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	// List returns the last recorded state until someone calls /status.
 	var stopped atomic.Bool
 	guest := gateway.GWSandbox{
-		ID: "original", RuntimeBinding: "binding", Status: models.SandboxGatewayRunning,
+		ID: "original", RuntimeBinding: "binding", Status: sandboxstate.SandboxGatewayRunning,
 		Labels: map[string]string{
 			"grasp.gateway.id": "p", "grasp.managed": "test", gateway.CorrelationNameKey(): row.Name,
 		},
@@ -64,9 +64,9 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 		case "/api/v1/sandboxes":
 			response = map[string]any{"sandboxes": []gateway.GWSandbox{guest}}
 		case "/api/v1/sandboxes/original/status":
-			status := models.SandboxObservationRunning
+			status := sandboxstate.SandboxObservationRunning
 			if stopped.Load() {
-				status = models.SandboxObservationStopped
+				status = sandboxstate.SandboxObservationStopped
 			}
 			response = map[string]string{"status": string(status)}
 		case "/api/v1/sandboxes/original":
@@ -96,7 +96,7 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	}
 	svc.ReconcileOnStartup(ctx)
 	pending, err := svc.Get(row.ID)
-	if err != nil || pending.StartState != models.SandboxStartChecking {
+	if err != nil || pending.StartState != sandboxstate.SandboxStartChecking {
 		t.Fatalf("temporary disconnect released reservation: %+v %v", pending, err)
 	}
 	stopped.Store(true)
@@ -110,10 +110,10 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	unknown, err := svc.Get(unconfirmed.ID)
-	if err != nil || unknown.StartState != models.SandboxStartChecking || unknown.Name != unconfirmed.Name {
+	if err != nil || unknown.StartState != sandboxstate.SandboxStartChecking || unknown.Name != unconfirmed.Name {
 		t.Fatalf("partial inventory lost reservation: %+v %v", unknown, err)
 	}
-	if capacity.Used != 1 || got.Status != models.SandboxStatusStopped || got.StartState != models.SandboxStartNormal || got.Name == row.Name {
+	if capacity.Used != 1 || got.Status != sandboxstate.SandboxStatusStopped || got.StartState != sandboxstate.SandboxStartNormal || got.Name == row.Name {
 		t.Fatalf("stopped instance not adopted: status=%s start=%s name=%s used=%d", got.Status, got.StartState, got.Name, capacity.Used)
 	}
 }

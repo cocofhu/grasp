@@ -5,17 +5,17 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 type SandboxCapacity = sandboxapi.Capacity
 
 func workloadReleasedStatus(status string) bool {
-	return status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) || status == string(models.SandboxObservationNotFound)
+	return status == string(sandboxstate.SandboxObservationStopped) || status == string(sandboxstate.SandboxObservationExited) || status == string(sandboxstate.SandboxObservationNotFound)
 }
 
 func (s *Service) Capacity() (SandboxCapacity, error) {

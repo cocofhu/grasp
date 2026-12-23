@@ -8,14 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -83,7 +84,7 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolAgentHandoff}}}
 	makeChat := func(name string) conversationschema.Conversation {
 		t.Helper()
-		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: models.ConversationStatusRunning}
+		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: sessionstate.Running}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -209,10 +210,10 @@ func TestInvalidCheckoutKeepsProjectRunning(t *testing.T) {
 				t.Fatalf("expected preflight rejection, got %v", err)
 			}
 			row := f.recovery(t)
-			if checks != tc.failAt || row.Status != models.SandboxStatusRunning || f.exec.archives != tc.failAt-1 {
+			if checks != tc.failAt || row.Status != sandboxstate.SandboxStatusRunning || f.exec.archives != tc.failAt-1 {
 				t.Fatalf("checks=%d state=%v archives=%d", checks, row.Status, f.exec.archives)
 			}
-			if err := f.sbx.Stop(t.Context(), id); err != nil || f.recovery(t).Status != models.SandboxStatusStopped {
+			if err := f.sbx.Stop(t.Context(), id); err != nil || f.recovery(t).Status != sandboxstate.SandboxStatusStopped {
 				t.Fatalf("stop after repair: %v", err)
 			}
 		})
@@ -231,7 +232,7 @@ func TestProjectValidatorRunsBeforePublishingRecovery(t *testing.T) {
 	if err := f.sbx.Wake(t.Context(), saved.SandboxID); err == nil {
 		t.Fatal("failed validation was ignored")
 	}
-	if row := f.recovery(t); row.Status == models.SandboxStatusRunning || len(row.RecoveryPoints) != 1 {
+	if row := f.recovery(t); row.Status == sandboxstate.SandboxStatusRunning || len(row.RecoveryPoints) != 1 {
 		t.Fatal("invalid recovery was published or archive dropped")
 	}
 }
@@ -242,7 +243,7 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	db := newTestDB(t)
 	ds := &dockerState{}
 	svc := newSandboxService(t, db, ds)
-	seed := func(name string, status models.SandboxStatus) uint {
+	seed := func(name string, status sandboxstate.SandboxStatus) uint {
 		t.Helper()
 		row := sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "alice", Status: status}
 		if err := db.Create(&row).Error; err != nil {
@@ -250,23 +251,23 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 		}
 		return row.ID
 	}
-	reserved := seed("reservation", models.SandboxStatusCreating)
-	paused := seed(sandboxtest.LocalID("paused"), models.SandboxStatusStopped)
-	failed := seed("failed", models.SandboxStatusCreating)
+	reserved := seed("reservation", sandboxstate.SandboxStatusCreating)
+	paused := seed(sandboxtest.LocalID("paused"), sandboxstate.SandboxStatusStopped)
+	failed := seed("failed", sandboxstate.SandboxStatusCreating)
 	ds.setStatus("guest", "running")
 	ds.fg.SetLabel("guest", gateway.CorrelationNameKey(), "reservation")
 	ds.setStatus("paused", "exited")
 	svc.ReconcileOnStartup(t.Context())
 	row, err := svc.Get(reserved)
-	if err != nil || row.Name != sandboxtest.LocalID("guest") || !row.SupportsACP || row.Status != models.SandboxStatusRunning {
+	if err != nil || row.Name != sandboxtest.LocalID("guest") || !row.SupportsACP || row.Status != sandboxstate.SandboxStatusRunning {
 		t.Fatalf("lost guest after restart: %v %v", row, err)
 	}
 	row, err = svc.Get(paused)
-	if err != nil || row.Status != models.SandboxStatusStopped {
+	if err != nil || row.Status != sandboxstate.SandboxStatusStopped {
 		t.Fatal("saved workspace was disturbed on startup")
 	}
 	row, err = svc.Get(failed)
-	if err != nil || row.Status != models.SandboxStatusError {
+	if err != nil || row.Status != sandboxstate.SandboxStatusError {
 		t.Fatal("failed allocation left permanently pending")
 	}
 	held, err := svc.AttachResident(t.Context(), reserved)
@@ -297,7 +298,7 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 		t.Fatalf("restored %d archives", len(restored))
 	}
 	live := f.recovery(t)
-	if live.Status != models.SandboxStatusRunning || len(live.RecoveryPoints) != 1 {
+	if live.Status != sandboxstate.SandboxStatusRunning || len(live.RecoveryPoints) != 1 {
 		t.Fatal("lost completed restore")
 	}
 	f.sbx.conversationBridgeReady = bridgeAlwaysReady

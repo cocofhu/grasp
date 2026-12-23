@@ -10,7 +10,7 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // ResumePrepared rebuilds only application inputs for a released workload.
@@ -182,36 +182,36 @@ func (m *Manager) Stop(ctx context.Context, id string, keep int) error {
 
 // RecoveryKind resolves the driver's persistence contract. An unavailable
 // gateway is an error, never permission to destroy a possibly stateful guest.
-func (m *Manager) RecoveryKind(ctx context.Context, id string) (models.SandboxRecoveryKind, error) {
+func (m *Manager) RecoveryKind(ctx context.Context, id string) (sandboxstate.SandboxRecoveryKind, error) {
 	if m.gw == nil {
-		return models.SandboxRecoveryKindUnset, fmt.Errorf("no gateway client")
+		return sandboxstate.SandboxRecoveryKindUnset, fmt.Errorf("no gateway client")
 	}
 	driver, err := m.gw.Driver(ctx, id)
 	if err != nil {
-		return models.SandboxRecoveryKindUnset, err
+		return sandboxstate.SandboxRecoveryKindUnset, err
 	}
 	kind := recoveryKindForDriver(Driver(driver))
-	if kind == models.SandboxRecoveryKindUnset {
+	if kind == sandboxstate.SandboxRecoveryKindUnset {
 		return kind, fmt.Errorf("unsupported sandbox recovery driver %q", driver)
 	}
 	return kind, nil
 }
 
 // KnownRecoveryKind returns the recovery kind from observed gateway metadata.
-func (m *Manager) KnownRecoveryKind(id string) models.SandboxRecoveryKind {
+func (m *Manager) KnownRecoveryKind(id string) sandboxstate.SandboxRecoveryKind {
 	if m == nil || m.gw == nil {
-		return models.SandboxRecoveryKindUnset
+		return sandboxstate.SandboxRecoveryKindUnset
 	}
 	return recoveryKindForDriver(m.gw.knownDriver(id))
 }
 
-func recoveryKindForDriver(driver Driver) models.SandboxRecoveryKind {
+func recoveryKindForDriver(driver Driver) sandboxstate.SandboxRecoveryKind {
 	switch driver {
 	case DriverE2B:
-		return models.SandboxRecoveryKindSnapshot
+		return sandboxstate.SandboxRecoveryKindSnapshot
 	case DriverDocker, DriverKubernetes:
-		return models.SandboxRecoveryKindFiles
+		return sandboxstate.SandboxRecoveryKindFiles
 	default:
-		return models.SandboxRecoveryKindUnset
+		return sandboxstate.SandboxRecoveryKindUnset
 	}
 }

@@ -14,9 +14,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
@@ -37,7 +37,7 @@ func New(db *gorm.DB, maxPackBytes int64, owners Owners) *Service {
 	return &Service{db: database.NewHandle(db), owners: owners, slots: make(chan struct{}, 4), maxPackBytes: maxPackBytes}
 }
 
-func directory(repo api.Repo) string {
+func directory(repo changesapi.Repo) string {
 	if repo.RepoDirName != "" {
 		return repo.RepoDirName
 	}
@@ -53,17 +53,17 @@ func (s *Service) acquire(ctx context.Context) (func(), error) {
 	}
 }
 
-func (s *Service) scoped(db *gorm.DB, scope api.Scope) *gorm.DB {
+func (s *Service) scoped(db *gorm.DB, scope changesapi.Scope) *gorm.DB {
 	return db.Where("space_id = ? AND generation = ?", scope.SpaceID, scope.Generation)
 }
 
-func (s *Service) ownerMutex(scope api.Scope) *sync.Mutex {
+func (s *Service) ownerMutex(scope changesapi.Scope) *sync.Mutex {
 	return &s.locks[sha256.Sum256([]byte(scope.SpaceID))[0]%uint8(len(s.locks))]
 }
 
 // Initialize reserves the baseline before reading Git. A failed first read
 // stays unavailable, since a later successful read can already include edits.
-func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope api.Scope) {
+func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope) {
 	if s == nil || sb == nil || len(scope.Repos) == 0 {
 		return
 	}
@@ -121,7 +121,7 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope a
 	s.report(scope, s.archiveBaseline(ctx, sb, scope, &row))
 }
 
-func (s *Service) capture(ctx context.Context, sb worktree.Snapshots, queries []worktree.Query) (api.Trees, error) {
+func (s *Service) capture(ctx context.Context, sb worktree.Snapshots, queries []worktree.Query) (changesapi.Trees, error) {
 	release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -131,17 +131,17 @@ func (s *Service) capture(ctx context.Context, sb worktree.Snapshots, queries []
 	if err != nil {
 		return nil, err
 	}
-	out := make(api.Trees, len(trees))
+	out := make(changesapi.Trees, len(trees))
 	for i, tree := range trees {
 		if !tree.Unavailable && tree.Ref != "" {
-			out[queries[i].Directory] = api.Tree{Ref: tree.Ref, Head: tree.Head, Branch: tree.Branch}
+			out[queries[i].Directory] = changesapi.Tree{Ref: tree.Ref, Head: tree.Head, Branch: tree.Branch}
 		}
 	}
 	return out, nil
 }
 
 // Finish records the shared checkout after a chat settles or before the project sleeps.
-func (s *Service) Finish(ctx context.Context, sb worktree.Snapshots, scope api.Scope) {
+func (s *Service) Finish(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope) {
 	if s == nil || sb == nil || len(scope.Repos) == 0 {
 		return
 	}
@@ -151,7 +151,7 @@ func (s *Service) Finish(ctx context.Context, sb worktree.Snapshots, scope api.S
 	s.report(scope, err)
 }
 
-func (s *Service) Refresh(ctx context.Context, sb worktree.Snapshots, scope api.Scope) error {
+func (s *Service) Refresh(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope) error {
 	if s == nil || sb == nil || len(scope.Repos) == 0 {
 		return nil
 	}
@@ -161,7 +161,7 @@ func (s *Service) Refresh(ctx context.Context, sb worktree.Snapshots, scope api.
 	return archiveError(err)
 }
 
-func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope api.Scope) (*store.WorkspaceChangeSnapshot, error) {
+func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope) (*store.WorkspaceChangeSnapshot, error) {
 	lock := s.ownerMutex(scope)
 	lock.Lock()
 	defer lock.Unlock()
@@ -191,7 +191,7 @@ func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope api.S
 		}
 	}
 	if len(queries) != len(baseline.Trees) {
-		return nil, api.ErrUnavailable
+		return nil, changesapi.ErrUnavailable
 	}
 	revision, err := s.reserveCapture(ctx, scope)
 	if err != nil {
@@ -204,7 +204,7 @@ func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope api.S
 	return s.compare(ctx, sb, scope, baseline.Trees, after, revision)
 }
 
-func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.Scope, before, after api.Trees, revision int64) (*store.WorkspaceChangeSnapshot, error) {
+func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, before, after changesapi.Trees, revision int64) (*store.WorkspaceChangeSnapshot, error) {
 	release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -236,7 +236,7 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 		indexes = append(indexes, i)
 	}
 	if len(queries) == 0 {
-		return nil, api.ErrUnavailable
+		return nil, changesapi.ErrUnavailable
 	}
 	last, readErr := selectLatest(s.comparisons(s.db.For(ctx).WithContext(ctx), scope, scope.Workspace))
 	if readErr == nil && sameComparison(last, item) {
@@ -249,12 +249,12 @@ func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope api.
 	s.recoverBaseline(ctx, sb, scope, before, queries, raw)
 	content, available := collectWorkspaceComparison(item, indexes, raw)
 	if !available {
-		return nil, api.ErrUnavailable
+		return nil, changesapi.ErrUnavailable
 	}
 	return s.publishComparison(ctx, scope, item, content)
 }
 
-func (s *Service) publishComparison(ctx context.Context, scope api.Scope, item *store.WorkspaceChangeSnapshot, content []store.WorkspaceChangeContent) (*store.WorkspaceChangeSnapshot, error) {
+func (s *Service) publishComparison(ctx context.Context, scope changesapi.Scope, item *store.WorkspaceChangeSnapshot, content []store.WorkspaceChangeContent) (*store.WorkspaceChangeSnapshot, error) {
 	archiveCtx, err := s.stageArchive(ctx, item.ID)
 	if err != nil {
 		return nil, err
@@ -268,14 +268,14 @@ func (s *Service) publishComparison(ctx context.Context, scope api.Scope, item *
 			return err
 		}
 		if !slices.Equal(scope.Repos, latest.Repos) {
-			return api.ErrUnavailable
+			return changesapi.ErrUnavailable
 		}
 		var baseline store.WorkspaceChangeBaseline
 		if err := s.scoped(tx, scope).Select("revision").Take(&baseline).Error; err != nil {
 			return err
 		}
 		if baseline.Revision != item.Revision {
-			return api.ErrUnavailable
+			return changesapi.ErrUnavailable
 		}
 		if err := tx.Create(item).Error; err != nil {
 			return err
@@ -353,7 +353,7 @@ func sameComparison(last, next *store.WorkspaceChangeSnapshot) bool {
 	return true
 }
 
-func (s *Service) report(scope api.Scope, err error) {
+func (s *Service) report(scope changesapi.Scope, err error) {
 	if err != nil {
 		log.Debug().Str("spaceId", scope.SpaceID).Msg("workspace change snapshot unavailable")
 	}

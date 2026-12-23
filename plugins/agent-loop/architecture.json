@@ -14,7 +14,10 @@
       "dir": "chatcmd",
       "layer": "app",
       "context": "会话与消息",
-      "summary": "对话命令解析及执行约定"
+      "summary": "对话命令解析及执行约定",
+      "deps": [
+        "conversation"
+      ]
     },
     "codexlogin": {
       "dir": "codexlogin",
@@ -47,7 +50,6 @@
       "deps": [
         "projects",
         "agentcatalog",
-        "artifact",
         "chatcmd",
         "turnqueue",
         "history",
@@ -58,7 +60,8 @@
         "sandbox",
         "sandboxops",
         "conversation",
-        "changes"
+        "tokenledger",
+        "gateway"
       ]
     },
     "history": {
@@ -69,7 +72,8 @@
       "deps": [
         "mcp",
         "sandbox",
-        "conversation"
+        "conversation",
+        "gateway"
       ]
     },
     "preview": {
@@ -91,10 +95,13 @@
     }
   },
   "packages": {
+    "settings": "platform",
     ".": "root",
     "codexlogin/codexlogintest": "testkit",
     "history/historytest": "testkit",
     "preview/previewtest": "testkit",
-    "tools": "mcp"
+    "tools": "mcp",
+    "messages": "platform",
+    "internal/acpchunk": "conversationops"
   }
 }

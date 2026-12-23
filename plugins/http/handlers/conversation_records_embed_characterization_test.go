@@ -8,11 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -31,34 +36,34 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 	now := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	sb := &sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("record-embed-box"), ProjectID: project, ProjectOwner: "admin",
-		Status: models.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
+		Status: sandboxstate.SandboxStatusRunning, CreatedAt: now, UpdatedAt: now,
 	}
 	seedM4HTTPRows(t, hn, sb)
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
 		ID: sessionID, UserID: "admin", SandboxID: sb.ID, AgentName: "saved-agent", ProjectID: project, SpaceID: "root",
-		Status: models.ConversationStatusRunning, Title: "Embedded",
+		Status: sessionstate.Running, Title: "Embedded",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	seedM4HTTPRows(t, hn, &conversationschema.ConversationMessage{
-		ID: "saved-user", SessionID: sessionID, Role: models.ConversationMessageRoleUser,
+		ID: "saved-user", SessionID: sessionID, Role: message.ConversationMessageRoleUser,
 		Content: "Original prompt", CreatedAt: now,
 	}, &conversationschema.ConversationMessage{
 		ID: "saved-reply", SessionID: sessionID, TurnID: "saved-user",
-		Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK,
+		Role: message.ConversationMessageRoleAssistant, Status: message.ConversationMessageStatusOK,
 		Content: "Original reply", CreatedAt: now.Add(time.Second), DurationMs: 45,
-		Images:      []models.PromptImage{{Ref: ref.String(), MimeType: "text/plain", Name: "notes.txt", SizeBytes: 16}},
-		Files:       []models.ArtifactAttachment{{ArtifactID: "saved-file", Revision: 2, Name: "note.txt", Kind: models.ArtifactKindText, SizeBytes: 5}},
-		Annotations: []models.ReactAnnotation{{Quote: "section", TagName: "H2", Note: "Keep"}},
-		References: []models.MessageReference{{
-			ID: "saved-ref", Kind: models.ReferenceKindConversation, Target: "other-session", Title: "Pinned",
-			Anchor: "other-reply", Messages: 3, Access: models.ReferenceAccessOK, CreatedAt: now,
+		Images:      []blob.PromptImage{{Ref: ref.String(), MimeType: "text/plain", Name: "notes.txt", SizeBytes: 16}},
+		Files:       []attachments.ArtifactAttachment{{ArtifactID: "saved-file", Revision: 2, Name: "note.txt", Kind: attachments.ArtifactKindText, SizeBytes: 5}},
+		Annotations: []message.ReactAnnotation{{Quote: "section", TagName: "H2", Note: "Keep"}},
+		References: []chatref.Reference{{
+			ID: "saved-ref", Kind: chatref.ReferenceKindConversation, Target: "other-session", Title: "Pinned",
+			Anchor: "other-reply", Messages: 3, Access: chatref.ReferenceAccessOK, CreatedAt: now,
 		}},
-		Questions:    []models.ReactQuestion{{ID: "follow-up", Prompt: "Proceed?", Options: []models.ReactOption{{ID: "yes", Label: "Yes", Recommended: true}}}},
-		Forms:        []models.ReactForm{{Title: "Details", Fields: []models.ReactFormField{{Name: "remarks", Label: "Remarks", Required: true}}}},
+		Questions:    []message.ReactQuestion{{ID: "follow-up", Prompt: "Proceed?", Options: []message.ReactOption{{ID: "yes", Label: "Yes", Recommended: true}}}},
+		Forms:        []message.ReactForm{{Title: "Details", Fields: []message.ReactFormField{{Name: "remarks", Label: "Remarks", Required: true}}}},
 		Events:       []json.RawMessage{json.RawMessage([]byte("{\"kind\":\"provider_extension\",\"output\":{\"saved\":true}}"))},
-		Usage:        &models.TokenUsage{InputTokens: 4, OutputTokens: 3, CacheReadTokens: 2},
-		UsageByModel: models.TokenUsageByModel{"test-model": {InputTokens: 4, Source: models.TokenUsageSourceBridge, Filled: true}},
-		Execution: &models.ChatExecution{
+		Usage:        &tokens.TokenUsage{InputTokens: 4, OutputTokens: 3, CacheReadTokens: 2},
+		UsageByModel: tokens.TokenUsageByModel{"test-model": {InputTokens: 4, Source: tokens.TokenUsageSourceBridge, Filled: true}},
+		Execution: &message.ChatExecution{
 			AgentName: "saved-agent", Backend: clicatalog.BackendCursor, ModelID: "test-model",
 			ConfigurationID: "saved-configuration", StartedAt: now,
 		},

@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 func TestStreamAcrossNodes(t *testing.T) {
@@ -318,7 +318,7 @@ func TestDeliveryCursorBeforeLocalAppendAndCompaction(t *testing.T) {
 		<-ch
 		deliver := func(claim string) error {
 			return db.Transaction(func(tx *gorm.DB) error {
-				return AppendDeliveryFrame(tx, key, "turn", claim, models.ArtifactAttachment{ArtifactID: "file", Revision: 1})
+				return AppendDeliveryFrame(tx, key, "turn", claim, attachments.ArtifactAttachment{ArtifactID: "file", Revision: 1})
 			})
 		}
 		if err := deliver("lost"); !errors.Is(err, ErrQueueReplaced) {
@@ -358,7 +358,7 @@ func TestCommittedBodySurvivesFailedLocalCatchUp(t *testing.T) {
 	stream.Bind(writer, key)
 	stream.Session(EventTurnBegin, nil, KeepBegin)
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		return AppendDeliveryFrame(tx, key, "turn", "owner", models.ArtifactAttachment{ArtifactID: "report", Revision: 1})
+		return AppendDeliveryFrame(tx, key, "turn", "owner", attachments.ArtifactAttachment{ArtifactID: "report", Revision: 1})
 	}); err != nil {
 		t.Fatal(err)
 	}

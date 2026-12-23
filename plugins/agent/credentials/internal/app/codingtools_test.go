@@ -4,31 +4,31 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 func TestCodingToolCredentialDefaultsAndKinds(t *testing.T) {
-	key, token, file := models.CredentialSecretKindAPIKey, models.CredentialSecretKindToken, models.CredentialSecretKindLoginFile
+	key, token, file := envauth.CredentialSecretKindAPIKey, envauth.CredentialSecretKindToken, envauth.CredentialSecretKindLoginFile
 	tests := []struct {
 		id, envKey  string
-		defaultKind models.CredentialSecretKind
-		allowed     []models.CredentialSecretKind
+		defaultKind envauth.CredentialSecretKind
+		allowed     []envauth.CredentialSecretKind
 	}{
-		{"cursor", "GRASP_CURSOR_API_KEY", key, []models.CredentialSecretKind{key, token}},
-		{"claude_code", "GRASP_CLAUDE_API_KEY", key, []models.CredentialSecretKind{key, token}},
-		{"codebuddy", "GRASP_CODEBUDDY_API_KEY", key, []models.CredentialSecretKind{key, token}},
-		{"trae", "GRASP_TRAE_API_KEY", token, []models.CredentialSecretKind{key, token}},
-		{"opencode", "GRASP_OPENCODE_API_KEY", key, []models.CredentialSecretKind{key}},
-		{"codex", "GRASP_CODEX_AUTH_JSON", file, []models.CredentialSecretKind{file}},
-		{"deepseek_harness", "GRASP_DEEPSEEK_API_KEY", key, []models.CredentialSecretKind{key}},
-		{"kimi_code", "GRASP_KIMI_CODE_API_KEY", key, []models.CredentialSecretKind{key}},
+		{"cursor", "GRASP_CURSOR_API_KEY", key, []envauth.CredentialSecretKind{key, token}},
+		{"claude_code", "GRASP_CLAUDE_API_KEY", key, []envauth.CredentialSecretKind{key, token}},
+		{"codebuddy", "GRASP_CODEBUDDY_API_KEY", key, []envauth.CredentialSecretKind{key, token}},
+		{"trae", "GRASP_TRAE_API_KEY", token, []envauth.CredentialSecretKind{key, token}},
+		{"opencode", "GRASP_OPENCODE_API_KEY", key, []envauth.CredentialSecretKind{key}},
+		{"codex", "GRASP_CODEX_AUTH_JSON", file, []envauth.CredentialSecretKind{file}},
+		{"deepseek_harness", "GRASP_DEEPSEEK_API_KEY", key, []envauth.CredentialSecretKind{key}},
+		{"kimi_code", "GRASP_KIMI_CODE_API_KEY", key, []envauth.CredentialSecretKind{key}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.id, func(t *testing.T) {
-			for _, kind := range []models.CredentialSecretKind{models.CredentialSecretKindUnset, key, token, file, "unsupported"} {
-				in := CredentialInput{Purpose: models.CredentialPurposeToolAuth, ToolID: tt.id, SecretKind: kind}
+			for _, kind := range []envauth.CredentialSecretKind{envauth.CredentialSecretKindUnset, key, token, file, "unsupported"} {
+				in := CredentialInput{Purpose: envauth.CredentialPurposeToolAuth, ToolID: tt.id, SecretKind: kind}
 				want := kind
-				if kind == models.CredentialSecretKindUnset {
+				if kind == envauth.CredentialSecretKindUnset {
 					want = tt.defaultKind
 				}
 				allowed := false

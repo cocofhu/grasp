@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -18,9 +18,9 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 	c.request("list_empty", http.MethodGet, sandboxes, nil, http.StatusOK)
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
-		&sandboxschema.Sandbox{ID: 101, ProjectID: "project-101", ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-live"), Status: models.SandboxStatusRunning,
+		&sandboxschema.Sandbox{ID: 101, ProjectID: "project-101", ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-live"), Status: sandboxstate.SandboxStatusRunning,
 			SupportsACP: true, SupportsIDE: true, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&sandboxschema.Sandbox{ID: 102, ProjectID: "project-102", ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-archived"), Status: models.SandboxStatusStopped,
+		&sandboxschema.Sandbox{ID: 102, ProjectID: "project-102", ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-archived"), Status: sandboxstate.SandboxStatusStopped,
 			CreatedAt: stamp.Add(time.Hour), UpdatedAt: stamp.Add(time.Hour)},
 		&sandboxschema.SandboxLog{Name: sandboxtest.LocalID("m4-archived"), Content: "archived line\n", CreatedAt: stamp, UpdatedAt: stamp},
 	)
@@ -46,7 +46,7 @@ func TestM4SandboxHTTPContract(t *testing.T) {
 func TestSandboxLogDistinguishesEmptyAndUnavailable(t *testing.T) {
 	hn := newHarness(t)
 	name := sandboxtest.LocalID("no-archive")
-	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{ID: 103, Name: name, ProjectID: "log-test", ProjectOwner: "admin", Status: models.SandboxStatusStopped})
+	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{ID: 103, Name: name, ProjectID: "log-test", ProjectOwner: "admin", Status: sandboxstate.SandboxStatusStopped})
 	fetch := func(status int) map[string]any {
 		t.Helper()
 		w := hn.do(http.MethodGet, "/api/sandboxes/103/log", nil)

@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -48,7 +48,7 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandb
 	if err != nil {
 		return err
 	}
-	if observed != nil && row.Status != models.SandboxStatusStopped && (observed.Name != row.Name || !observed.UpdatedAt.Equal(row.UpdatedAt)) {
+	if observed != nil && row.Status != sandboxstate.SandboxStatusStopped && (observed.Name != row.Name || !observed.UpdatedAt.Equal(row.UpdatedAt)) {
 		return sandboxapi.ErrWorkspaceBusy
 	}
 	if row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now()) {
@@ -57,13 +57,13 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandb
 	if row.CleanupPending {
 		return fmt.Errorf("sandbox is not available for idle recovery")
 	}
-	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+	if row.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseReleasing {
 		return s.finishSavedRelease(ctx, row)
 	}
-	if row.Status == models.SandboxStatusStopped {
+	if row.Status == sandboxstate.SandboxStatusStopped {
 		return nil
 	}
-	if row.Status != models.SandboxStatusRunning {
+	if row.Status != sandboxstate.SandboxStatusRunning {
 		return fmt.Errorf("sandbox is not available for idle recovery")
 	}
 	if s.modelBusy(row) {
@@ -89,7 +89,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 		if err := records.StopAfterSave(id, owner, row.RecoveryKind, time.Now()); err != nil {
 			return err
 		}
-		row.Status = models.SandboxStatusStopped
+		row.Status = sandboxstate.SandboxStatusStopped
 		return nil
 	}
 	return sandboxops.ReclaimTarget{
@@ -100,25 +100,25 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 		},
 		HasBackup: func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
-			kind := models.SandboxRecoveryKind(value)
+			kind := sandboxstate.SandboxRecoveryKind(value)
 			// The exclusive workspace lease excludes new connections. A live
 			// SSH editor on any controller can still write during a file copy.
-			if kind == models.SandboxRecoveryKindFiles && s.externalInUse(row) {
+			if kind == sandboxstate.SandboxRecoveryKindFiles && s.externalInUse(row) {
 				return workspaceWriteConflict()
 			}
 			if err := records.BeginSave(id, owner, kind); err != nil {
 				return err
 			}
-			row.RecoveryKind, row.RecoveryPhase = kind, models.SandboxRecoveryPhaseArchiving
+			row.RecoveryKind, row.RecoveryPhase = kind, sandboxstate.SandboxRecoveryPhaseArchiving
 			return nil
 		},
 		MarkReleasing: func() error {
-			if row.RecoveryKind == models.SandboxRecoveryKindFiles {
+			if row.RecoveryKind == sandboxstate.SandboxRecoveryKindFiles {
 				row.RecoveryPoints[0].Deleting = false
 			}
 			err := records.MarkReleasing(id, owner, row.RecoveryPoints)
 			if err == nil {
-				row.RecoveryPhase = models.SandboxRecoveryPhaseReleasing
+				row.RecoveryPhase = sandboxstate.SandboxRecoveryPhaseReleasing
 			}
 			return err
 		},
@@ -135,7 +135,7 @@ func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandbo
 	}
 	var stamp string
 	return sandboxops.ReclaimWorkspace{
-		CheckActivity: func(ctx context.Context, kind models.SandboxRecoveryKind) error {
+		CheckActivity: func(ctx context.Context, kind sandboxstate.SandboxRecoveryKind) error {
 			return s.checkGuestActivity(ctx, id, sb, kind)
 		},
 		Preflight: func(ctx context.Context) error {
@@ -193,7 +193,7 @@ func (s *Service) checkWriter(ctx context.Context, row *sandboxrecord.Resident) 
 }
 
 func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxops.ReclaimRelease {
-	retry := row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing
+	retry := row.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseReleasing
 	return sandboxops.ReclaimRelease{
 		Name: row.Name,
 		Stop: func(ctx context.Context, keep int) error {
@@ -201,16 +201,16 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxop
 				return err
 			}
 			switch row.RecoveryKind {
-			case models.SandboxRecoveryKindFiles:
+			case sandboxstate.SandboxRecoveryKindFiles:
 				return s.stopFileGuest(ctx, row, keep, retry)
-			case models.SandboxRecoveryKindSnapshot:
+			case sandboxstate.SandboxRecoveryKindSnapshot:
 				return s.mgr.Stop(ctx, row.Name, keep)
 			default:
 				return errors.New("release recovery kind is missing")
 			}
 		},
 		RecordFailure: func(ctx context.Context, err error) {
-			if row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+			if row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
 				s.recordReclaimFailure(ctx, row, err)
 			}
 		},
@@ -225,7 +225,7 @@ func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Res
 		if err := sandboxrecords.NewRecords(s.db).StopAfterRelease(row.ID, row.WorkspaceLeases.Writer); err != nil {
 			return err
 		}
-		row.Status, row.RecoveryPhase = models.SandboxStatusStopped, models.SandboxRecoveryPhaseUnset
+		row.Status, row.RecoveryPhase = sandboxstate.SandboxStatusStopped, sandboxstate.SandboxRecoveryPhaseUnset
 		return nil
 	}
 	return s.finishSavedGuestRelease(ctx, release)
@@ -243,7 +243,7 @@ func (s *Service) stopFileGuest(ctx context.Context, row *sandboxrecord.Resident
 		if err != nil {
 			return err
 		}
-		if status != string(models.SandboxObservationRunning) && !workloadReleasedStatus(status) && status != string(models.SandboxObservationPending) {
+		if status != string(sandboxstate.SandboxObservationRunning) && !workloadReleasedStatus(status) && status != string(sandboxstate.SandboxObservationPending) {
 			return errors.New("cannot confirm workspace status before release")
 		}
 	}
@@ -255,7 +255,7 @@ func (s *Service) stopFileGuest(ctx context.Context, row *sandboxrecord.Resident
 	// have neither sealed the guest nor issued a confirmation.
 	if !retry && errors.Is(err, gateway.ErrFileStopUnsupported) {
 		status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
-		if probeErr == nil && status == string(models.SandboxObservationRunning) {
+		if probeErr == nil && status == string(sandboxstate.SandboxObservationRunning) {
 			return s.withdrawFileRelease(row, err)
 		}
 	}
@@ -323,6 +323,6 @@ func (s *Service) withdrawFileRelease(row *sandboxrecord.Resident, cause error) 
 	if err := records.WithdrawFileRelease(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPoints); err != nil {
 		return errors.Join(cause, err)
 	}
-	row.Status, row.RecoveryPhase = models.SandboxStatusRunning, models.SandboxRecoveryPhaseUnset
+	row.Status, row.RecoveryPhase = sandboxstate.SandboxStatusRunning, sandboxstate.SandboxRecoveryPhaseUnset
 	return cause
 }

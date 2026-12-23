@@ -4,8 +4,8 @@ package previewrouting
 import (
 	"context"
 
-	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
-	"github.com/cocofhu/grasp/internal/previewexpose/origin"
+	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
+	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
 )
 
 // MatchHost includes retired preview ticket hosts in the preview trust boundary.

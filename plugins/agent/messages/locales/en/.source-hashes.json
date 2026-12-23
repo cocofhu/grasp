@@ -1,0 +1,8 @@
+{
+  "agent.tool_ungrantable": "924adde4fa34b47b",
+  "crypto.decrypt_failed": "1ae5e931bc9f0d7d",
+  "crypto.secrets_key_invalid": "3953bc402e110ac8",
+  "crypto.secrets_key_missing": "f822b0aa4106d354",
+  "errors.agent_model_configuration_invalid": "09ec747c7b73006d",
+  "runtime.codex_login_rejected": "dda181d150aeae70"
+}

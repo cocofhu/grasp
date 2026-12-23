@@ -9,10 +9,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 )
 
-func Serve(c *gin.Context, opts *api.Access, writeError func(*gin.Context, error)) {
+func Serve(c *gin.Context, opts *changesapi.Access, writeError func(*gin.Context, error)) {
 	scope, live := opts.Scope, opts.Live
 	if opts.Reader == nil {
 		writeError(c, unavailable())
@@ -30,7 +30,7 @@ func Serve(c *gin.Context, opts *api.Access, writeError func(*gin.Context, error
 		return
 	}
 	if c.Query("scope") != "" || c.Query("turnId") != "" {
-		writeError(c, api.ErrUnavailable)
+		writeError(c, changesapi.ErrUnavailable)
 		return
 	}
 	workspace := c.Query("workspace")
@@ -41,7 +41,7 @@ func Serve(c *gin.Context, opts *api.Access, writeError func(*gin.Context, error
 	}
 	if c.Request.Method == http.MethodPost {
 		if !canRefresh {
-			writeError(c, api.ErrUnavailable)
+			writeError(c, changesapi.ErrUnavailable)
 			return
 		}
 		if err := opts.Refresh(ctx, scope, current); err != nil {
@@ -58,7 +58,7 @@ func Serve(c *gin.Context, opts *api.Access, writeError func(*gin.Context, error
 		return
 	}
 	c.JSON(http.StatusOK, struct {
-		api.View
+		changesapi.View
 		CanRefresh bool `json:"canRefresh"`
 	}{view, canRefresh})
 }

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
 func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {

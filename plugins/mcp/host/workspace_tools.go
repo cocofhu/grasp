@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 type WorkspaceTool func(context.Context, string, string, string, map[string]any) (string, error)
@@ -25,11 +25,11 @@ func (h *Host) WorkspaceHandler(name string) toolapi.Handler {
 		if workspaceTool == nil || !h.authorize(call.SessionID, call.Token) || !h.sessionToolAllowed(call.SessionID, name) {
 			return h.toolDeniedMsg(call.SessionID, name), true
 		}
-		if name == string(models.WorkspaceToolHandoff) {
+		if name == string(grantsapi.WorkspaceToolHandoff) {
 			// Match the decoder's case-insensitive struct field handling.
 			for key, value := range call.Arguments {
-				if value != nil && strings.EqualFold(key, "workspace") && !h.sessionToolAllowed(call.SessionID, string(models.WorkspaceToolCreate)) {
-					return h.toolDeniedMsg(call.SessionID, string(models.WorkspaceToolCreate)), true
+				if value != nil && strings.EqualFold(key, "workspace") && !h.sessionToolAllowed(call.SessionID, string(grantsapi.WorkspaceToolCreate)) {
+					return h.toolDeniedMsg(call.SessionID, string(grantsapi.WorkspaceToolCreate)), true
 				}
 			}
 		}

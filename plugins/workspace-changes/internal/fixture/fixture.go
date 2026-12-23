@@ -3,12 +3,12 @@ package fixture
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
 type Baseline store.WorkspaceChangeBaseline
-type Tree = api.Tree
+type Tree = changesapi.Tree
 type Snapshot store.WorkspaceChangeSnapshot
 type Repository = store.WorkspaceChangeRepository
 type Path = store.WorkspaceChangePath

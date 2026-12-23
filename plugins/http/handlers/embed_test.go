@@ -9,14 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -93,13 +95,13 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	preview.SetAgentsForTest(hn.h.Agents)
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{Tools: []string{models.ToolSetPreview}}}); err != nil {
+	if err := hn.h.Agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolSetPreview}}}); err != nil {
 		t.Fatal(err)
 	}
 	project := "embed-page"
-	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-" + sessionID), ProjectID: project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-" + sessionID), ProjectID: project, ProjectOwner: "admin", Status: sandboxstate.SandboxStatusRunning}
 	seedM4HTTPRows(t, hn, &sb)
-	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning})
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: sessionstate.Running})
 	if err := preview.ReplacePreview(mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
 		Healthy: true, RegisteredAt: time.Now(),

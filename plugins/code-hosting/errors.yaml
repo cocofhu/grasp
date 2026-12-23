@@ -1,0 +1,15 @@
+GitHubDiscussionFailed: github_discussion_failed
+GitHubDiscussionForbidden: github_discussion_forbidden
+GitHubDiscussionNotFound: github_discussion_not_found
+GitHubFailed: github_failed
+GitHubForbidden: github_forbidden
+GitHubNotFound: github_not_found
+GitHubPageLimit: github_page_limit
+GitHubQualifierScoped: github_qualifier_scoped
+GitHubQualifierUnsupported: github_qualifier_unsupported
+GitHubRateLimited: github_rate_limited
+GitHubRequestInvalid: github_request_invalid
+GitHubResponseInvalid: github_response_invalid
+GitHubStatus: github_status
+GitHubTimeout: github_timeout
+GitHubUnauthorized: github_unauthorized

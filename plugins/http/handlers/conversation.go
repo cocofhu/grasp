@@ -10,11 +10,11 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationopshttp "github.com/cocofhu/grasp/plugins/agent-loop/execution/httpapi"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -125,7 +125,7 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	artifacts := []artifactapi.Artifact{}
+	artifacts := []attachments.Artifact{}
 	if h.Arts != nil {
 		artifacts = h.Arts.BySession(c.Request.Context(), sessionID)
 	}
@@ -257,7 +257,7 @@ func (h *Handlers) GetConversationEnv(c *gin.Context) {
 }
 
 // ResolveReferenceSearch provides the authenticated subject and scoped reader.
-func (h *Handlers) ResolveReferenceSearch(c *gin.Context) (string, conversationwire.ReferenceSearcher, func(*gin.Context, error)) {
+func (h *Handlers) ResolveReferenceSearch(c *gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error)) {
 	user, ok := h.conversationReady(c)
 	if !ok {
 		return "", nil, nil

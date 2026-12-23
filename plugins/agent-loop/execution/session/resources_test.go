@@ -10,9 +10,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -44,7 +45,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 				}
 			})
 			ids := seedResourceProjects(t, db)
-			row := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: "spec.md", SandboxID: ids[scenario.selected], Status: models.ConversationStatusRunning}
+			row := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: "spec.md", SandboxID: ids[scenario.selected], Status: sessionstate.Running}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -69,7 +70,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 func seedResourceProjects(t *testing.T, db *gorm.DB) map[string]uint {
 	t.Helper()
 	residents := []sandboxschema.Sandbox{
-		{ID: 101, Name: "current", Status: models.SandboxStatusRunning, ProjectID: "project", ProjectOwner: "owner"},
+		{ID: 101, Name: "current", Status: sandboxstate.SandboxStatusRunning, ProjectID: "project", ProjectOwner: "owner"},
 		{ID: 102, Name: "other", ProjectID: "elsewhere", ProjectOwner: "owner"},
 		{ID: 103, Name: "unowned"},
 		{ID: 104, Name: "foreign", ProjectID: "foreign", ProjectOwner: "other"},

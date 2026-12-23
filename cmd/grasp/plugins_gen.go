@@ -5,13 +5,14 @@ package main
 import (
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/featurewire"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 	pluginAgentLoop "github.com/cocofhu/grasp/plugins/agent-loop"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	pluginHttp "github.com/cocofhu/grasp/plugins/http"
 	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
 	pluginPageHarness "github.com/cocofhu/grasp/plugins/page-harness"
+	pluginPreviewExpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
@@ -22,162 +23,230 @@ import (
 )
 
 type runtimePlugins struct {
-	Mcp         pluginMcp.Outputs
-	Sandbox     pluginSandbox.Outputs
-	AgentLoop   pluginAgentLoop.Outputs
-	Http        pluginHttp.Outputs
-	PageHarness pluginPageHarness.Outputs
-	Web         pluginWeb.Outputs
+	PreviewExpose pluginPreviewExpose.Outputs
+	Mcp           pluginMcp.Outputs
+	Sandbox       pluginSandbox.Outputs
+	AgentLoop     pluginAgentLoop.Outputs
+	Http          pluginHttp.Outputs
+	PageHarness   pluginPageHarness.Outputs
+	Web           pluginWeb.Outputs
 }
 
-func loadRuntime(host *registry.Host, boot featurewire.Bootstrap, out services) (runtimePlugins, error) {
+func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runtimePlugins, error) {
 	var result runtimePlugins
-	var err error
-	result.Mcp, err = registry.Register(host, "mcp", pluginMcp.Inputs{}, pluginMcp.Register)
-	if err != nil {
-		return runtimePlugins{}, err
-	}
-	if result.Mcp.Host == nil {
-		return runtimePlugins{}, fmt.Errorf("mcp.Outputs.Host is nil")
-	}
-	result.Sandbox, err = registry.Register(host, "sandbox", pluginSandbox.Inputs{
-		Config: boot.Config,
-		DB:     out.Storage.DB,
-		Blobs:  out.Storage.Blobs,
-	}, pluginSandbox.Register)
-	if err != nil {
-		return runtimePlugins{}, err
-	}
-	if result.Sandbox.Bundles == nil {
-		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Bundles is nil")
-	}
-	if result.Sandbox.Runtime == nil {
-		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Runtime is nil")
-	}
-	if result.Sandbox.Logins == nil {
-		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Logins is nil")
-	}
-	if result.Sandbox.Manager == nil {
-		return runtimePlugins{}, fmt.Errorf("sandbox.Outputs.Manager is nil")
-	}
-	result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
-		Config:          boot.Config,
-		DB:              out.Storage.DB,
-		Blobs:           out.Storage.Blobs,
-		Credentials:     out.Agent.Credentials,
-		Logins:          result.Sandbox.Logins,
-		Catalog:         out.Agent.Catalog,
-		Queues:          out.Conversation.Queues,
-		Repositories:    out.Projects.Repositories,
-		CheckMembership: out.Identity.CheckMembership,
-	}, pluginAgentLoop.Register)
-	if err != nil {
-		return runtimePlugins{}, err
-	}
-	if result.AgentLoop.StartLogins == nil {
-		return runtimePlugins{}, fmt.Errorf("agent-loop.Outputs.StartLogins is nil")
-	}
-	if result.AgentLoop.Issues == nil {
-		return runtimePlugins{}, fmt.Errorf("agent-loop.Outputs.Issues is nil")
-	}
-	if result.AgentLoop.Sessions == nil {
-		return runtimePlugins{}, fmt.Errorf("agent-loop.Outputs.Sessions is nil")
-	}
-	result.Http, err = registry.Register(host, "http", pluginHttp.Inputs{
-		CurrentConfig: boot.CurrentConfig,
-	}, pluginHttp.Register)
-	if err != nil {
-		return runtimePlugins{}, err
-	}
-	if result.Http.InstallPageHarness == nil {
-		return runtimePlugins{}, fmt.Errorf("http.Outputs.InstallPageHarness is nil")
-	}
-	if result.Http.Router == nil {
-		return runtimePlugins{}, fmt.Errorf("http.Outputs.Router is nil")
-	}
-	if result.Http.SetFrameAncestors == nil {
-		return runtimePlugins{}, fmt.Errorf("http.Outputs.SetFrameAncestors is nil")
-	}
-	result.PageHarness, err = registry.Register(host, "page-harness", pluginPageHarness.Inputs{
-		Install: result.Http.InstallPageHarness,
-	}, pluginPageHarness.Register)
-	if err != nil {
-		return runtimePlugins{}, err
-	}
-	result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
-		Config:            boot.Config,
-		SetFrameAncestors: result.Http.SetFrameAncestors,
-	}, pluginWeb.Register)
+	err := host.Assemble(func() error {
+		var err error
+		result.PreviewExpose, err = registry.Register(host, "preview-expose", pluginPreviewExpose.Inputs{
+			Config: boot.Config,
+		}, pluginPreviewExpose.Register)
+		if err != nil {
+			return err
+		}
+		if result.PreviewExpose.Selector == nil {
+			return fmt.Errorf("preview-expose.Outputs.Selector is nil")
+		}
+		result.Mcp, err = registry.Register(host, "mcp", pluginMcp.Inputs{
+			PreviewExpose: result.PreviewExpose.Selector,
+			Audit:         out.Identity.Audit,
+		}, pluginMcp.Register)
+		if err != nil {
+			return err
+		}
+		if result.Mcp.Host == nil {
+			return fmt.Errorf("mcp.Outputs.Host is nil")
+		}
+		result.Sandbox, err = registry.Register(host, "sandbox", pluginSandbox.Inputs{
+			Config:      boot.Config,
+			DB:          out.Storage.DB,
+			Blobs:       out.Storage.Blobs,
+			Backups:     out.Storage.Backups,
+			Settings:    out.Identity.Settings,
+			Usage:       out.Identity.Usage,
+			Catalog:     out.Agent.Catalog,
+			Models:      out.Agent.Service,
+			Credentials: out.Agent.Credentials,
+			Lookup:      out.Projects.Lookup,
+			MCP:         result.Mcp.Host,
+		}, pluginSandbox.Register)
+		if err != nil {
+			return err
+		}
+		if result.Sandbox.Bundles == nil {
+			return fmt.Errorf("sandbox.Outputs.Bundles is nil")
+		}
+		if result.Sandbox.Logins == nil {
+			return fmt.Errorf("sandbox.Outputs.Logins is nil")
+		}
+		if result.Sandbox.ConfigureGateway == nil {
+			return fmt.Errorf("sandbox.Outputs.ConfigureGateway is nil")
+		}
+		if result.Sandbox.OpenResidents == nil {
+			return fmt.Errorf("sandbox.Outputs.OpenResidents is nil")
+		}
+		if result.Sandbox.Reconcile == nil {
+			return fmt.Errorf("sandbox.Outputs.Reconcile is nil")
+		}
+		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
+			Config:          boot.Config,
+			DB:              out.Storage.DB,
+			MCP:             result.Mcp.Host,
+			Blobs:           out.Storage.Blobs,
+			Credentials:     out.Agent.Credentials,
+			Logins:          result.Sandbox.Logins,
+			Catalog:         out.Agent.Catalog,
+			Queues:          out.Conversation.Queues,
+			Repositories:    out.Projects.Repositories,
+			Lookup:          out.Projects.Lookup,
+			Records:         out.Conversation.Records,
+			GitHubClient:    out.CodeHosting.GitHubClient,
+			CheckMembership: out.Identity.CheckMembership,
+		}, pluginAgentLoop.Register)
+		if err != nil {
+			return err
+		}
+		if result.AgentLoop.StartLogins == nil {
+			return fmt.Errorf("agent-loop.Outputs.StartLogins is nil")
+		}
+		if result.AgentLoop.GitHub == nil {
+			return fmt.Errorf("agent-loop.Outputs.GitHub is nil")
+		}
+		if result.AgentLoop.History == nil {
+			return fmt.Errorf("agent-loop.Outputs.History is nil")
+		}
+		if result.AgentLoop.StartPreview == nil {
+			return fmt.Errorf("agent-loop.Outputs.StartPreview is nil")
+		}
+		if result.AgentLoop.BindReferences == nil {
+			return fmt.Errorf("agent-loop.Outputs.BindReferences is nil")
+		}
+		if result.AgentLoop.Issues == nil {
+			return fmt.Errorf("agent-loop.Outputs.Issues is nil")
+		}
+		if result.AgentLoop.Sessions == nil {
+			return fmt.Errorf("agent-loop.Outputs.Sessions is nil")
+		}
+		result.Http, err = registry.Register(host, "http", pluginHttp.Inputs{
+			Notifications:       out.Conversation.Notifications,
+			Issues:              result.AgentLoop.Issues,
+			Ping:                out.Storage.Ping,
+			Auth:                out.Identity.Auth,
+			Settings:            out.Identity.Settings,
+			Audit:               out.Identity.Audit,
+			Installation:        out.Identity.Installation,
+			Embedding:           out.Identity.Embedding,
+			Catalog:             out.Agent.Catalog,
+			Credentials:         out.Agent.Credentials,
+			GitHubDevice:        out.Agent.GitHubDevice,
+			CodexDevice:         out.Agent.CodexDevice,
+			Shared:              out.Agent.Shared,
+			ModelConnections:    out.Agent.ModelConnections,
+			ModelConfigurations: out.Agent.ModelConfigurations,
+			Onboarding:          out.Agent.Onboarding,
+			OpenCode:            out.Agent.OpenCode,
+			Reporting:           out.Conversation.Reporting,
+			Dashboard:           out.Conversation.Dashboard,
+			MCP:                 result.Mcp.Host,
+			Repositories:        out.Projects.Repositories,
+			Blobs:               out.Storage.Blobs,
+			Bundles:             result.Sandbox.Bundles,
+			CurrentConfig:       boot.CurrentConfig,
+			PreviewExpose:       result.PreviewExpose.Selector,
+		}, pluginHttp.Register)
+		if err != nil {
+			return err
+		}
+		if result.Http.Handlers == nil {
+			return fmt.Errorf("http.Outputs.Handlers is nil")
+		}
+		if result.Http.InstallPageHarness == nil {
+			return fmt.Errorf("http.Outputs.InstallPageHarness is nil")
+		}
+		if result.Http.Router == nil {
+			return fmt.Errorf("http.Outputs.Router is nil")
+		}
+		if result.Http.SetFrameAncestors == nil {
+			return fmt.Errorf("http.Outputs.SetFrameAncestors is nil")
+		}
+		result.PageHarness, err = registry.Register(host, "page-harness", pluginPageHarness.Inputs{
+			Install: result.Http.InstallPageHarness,
+		}, pluginPageHarness.Register)
+		if err != nil {
+			return err
+		}
+		result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
+			Config:            boot.Config,
+			SetFrameAncestors: result.Http.SetFrameAncestors,
+		}, pluginWeb.Register)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
 	if err != nil {
 		return runtimePlugins{}, err
 	}
 	return result, nil
 }
-func loadFeatures(host *registry.Host, core featurewire.Outputs) error {
-	feature_artifactIn := feature_artifact.Inputs{
-		DB:           core.DB,
-		MaxFileBytes: core.MaxFileBytes,
-		LockSession:  core.LockSession,
-	}
-	feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
-	if err != nil {
-		return err
-	}
-	if feature_artifactOut.References == nil {
-		return fmt.Errorf("artifact.Outputs.References is nil")
-	}
-	if feature_artifactOut.Provider == nil {
-		return fmt.Errorf("artifact.Outputs.Provider is nil")
-	}
-	feature_referenceIn := feature_reference.Inputs{}
-	part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
-		Sessions: core.Conversations,
-		History:  core.History,
+func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {
+	return host.Assemble(func() error {
+		feature_artifactIn := feature_artifact.Inputs{
+			DB:           out.Storage.DB,
+			MaxFileBytes: out.Storage.MaxFileBytes,
+			LockSession:  out.Conversation.LockSession,
+		}
+		feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
+		if err != nil {
+			return err
+		}
+		if feature_artifactOut.References == nil {
+			return fmt.Errorf("artifact.Outputs.References is nil")
+		}
+		if feature_artifactOut.Provider == nil {
+			return fmt.Errorf("artifact.Outputs.Provider is nil")
+		}
+		feature_referenceIn := feature_reference.Inputs{}
+		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
+			Sessions: out.Conversation.Conversations,
+			History:  result.AgentLoop.History,
+		})
+		if err != nil {
+			return fmt.Errorf("install reference/conversation: %w", err)
+		}
+		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
+		part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
+			Client: result.AgentLoop.GitHub,
+		})
+		if err != nil {
+			return fmt.Errorf("install reference/github: %w", err)
+		}
+		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_1_githubItems...)
+		part_reference_2_artifactItems, err := part_reference_2_artifact.Install(part_reference_2_artifact.Inputs{
+			Artifacts: feature_artifactOut.References,
+		})
+		if err != nil {
+			return fmt.Errorf("install reference/artifact: %w", err)
+		}
+		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_2_artifactItems...)
+		feature_referenceOut, err := registry.Register(host, "reference", feature_referenceIn, feature_reference.Register)
+		if err != nil {
+			return err
+		}
+		if feature_referenceOut.References == nil {
+			return fmt.Errorf("reference.Outputs.References is nil")
+		}
+		feature_workspace_changesIn := feature_workspace_changes.Inputs{
+			DB:        out.Storage.DB,
+			MaxBytes:  out.Storage.MaxFileBytes,
+			LockSpace: out.Projects.LockSpace,
+			Members:   out.Projects.Members,
+		}
+		feature_workspace_changesOut, err := registry.Register(host, "workspace-changes", feature_workspace_changesIn, feature_workspace_changes.Register)
+		if err != nil {
+			return err
+		}
+		if feature_workspace_changesOut.Observers == nil {
+			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
+		}
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("install reference/conversation: %w", err)
-	}
-	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
-	part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
-		Client: core.GitHub,
-	})
-	if err != nil {
-		return fmt.Errorf("install reference/github: %w", err)
-	}
-	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_1_githubItems...)
-	part_reference_2_artifactItems, err := part_reference_2_artifact.Install(part_reference_2_artifact.Inputs{
-		Artifacts: feature_artifactOut.References,
-	})
-	if err != nil {
-		return fmt.Errorf("install reference/artifact: %w", err)
-	}
-	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_2_artifactItems...)
-	feature_referenceOut, err := registry.Register(host, "reference", feature_referenceIn, feature_reference.Register)
-	if err != nil {
-		return err
-	}
-	if feature_referenceOut.References == nil {
-		return fmt.Errorf("reference.Outputs.References is nil")
-	}
-	feature_workspace_changesIn := feature_workspace_changes.Inputs{
-		DB:        core.DB,
-		MaxBytes:  core.MaxFileBytes,
-		LockSpace: core.LockSpace,
-		Members:   core.Members,
-	}
-	feature_workspace_changesOut, err := registry.Register(host, "workspace-changes", feature_workspace_changesIn, feature_workspace_changes.Register)
-	if err != nil {
-		return err
-	}
-	if feature_workspace_changesOut.Observers == nil {
-		return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
-	}
-	if err := featurewire.Connect(host, featurewire.Inputs{
-		Artifacts:  feature_artifactOut.Provider,
-		Changes:    feature_workspace_changesOut.Observers,
-		References: feature_referenceOut.References,
-	}); err != nil {
-		return fmt.Errorf("connect feature outputs: %w", err)
-	}
-	return nil
 }

@@ -3,8 +3,8 @@ package sandboxops
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 type logRecords interface {
@@ -24,7 +24,7 @@ func ReadSandboxLog(ctx context.Context, id uint, records logRecords, workloads 
 		return "", false, err
 	}
 	status, probeErr := workloads.ProbeStatus(ctx, name)
-	if probeErr == nil && status == string(models.SandboxObservationRunning) {
+	if probeErr == nil && status == string(sandboxstate.SandboxObservationRunning) {
 		content, err = workloads.Logs(ctx, name, 5000)
 		return content, err == nil, err
 	}

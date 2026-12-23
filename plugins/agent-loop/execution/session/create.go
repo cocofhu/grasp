@@ -11,15 +11,18 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
+	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func conversationTitle(in conversationopsapi.CreateInput, agent string) string {
@@ -116,7 +119,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	}
 	row.SandboxID = sb.ID
 	if !starting(sb.Status) {
-		row.Status = models.ConversationStatusRunning
+		row.Status = sessionstate.Running
 	}
 	if first == nil {
 		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
@@ -140,7 +143,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 		}
 	}
 	// A very fast launch can finish between reservation and insertion.
-	if row.Status == models.ConversationStatusStarting {
+	if row.Status == sessionstate.Starting {
 		s.syncStartup(row)
 	}
 	return row, nil
@@ -149,13 +152,13 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 // Manual chats may only select the task default. Handoffs have already
 // resolved their source or reserved their own copy before reaching this point.
 func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
-	if loc.WorkspaceKind == models.WorkspaceIsolated {
+	if loc.WorkspaceKind == workspaceapi.WorkspaceIsolated {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
 	}
-	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == models.WorkspaceInherit {
+	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == workspaceapi.WorkspaceInherit {
 		return loc, nil
 	}
-	if in.WorkspaceMode != models.WorkspaceIsolate {
+	if in.WorkspaceMode != workspaceapi.WorkspaceIsolate {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "unknown workspace mode")
 	}
 	if in.RequestID == "" {
@@ -185,8 +188,8 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 	return s.resolveSessionLocation(ctx, user, in)
 }
 
-func starting(status models.SandboxStatus) bool {
-	return status == models.SandboxStatusCreating || status == models.SandboxStatusPulling
+func starting(status sandboxstate.SandboxStatus) bool {
+	return status == sandboxstate.SandboxStatusCreating || status == sandboxstate.SandboxStatusPulling
 }
 
 func (s *Service) syncStartup(row *conversationapi.Session) {
@@ -199,7 +202,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 	agentName := strings.TrimSpace(in.AgentName)
 	agent, ok := s.agents.Get(agentName)
 	if !ok {
-		return nil, apperr.NewAgentNotFound(agentName)
+		return nil, agenterr.NewAgentNotFound(agentName)
 	}
 	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
 		return nil, conversationErrParams(http.StatusBadRequest, apperr.AgentNoBackend, "agent %q has no coding CLI configured",
@@ -215,8 +218,8 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 
 	now := time.Now()
 	return &conversationapi.Session{
-		ID: conversationwire.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
-		InitialModelID: route.ModelID, Status: models.ConversationStatusStarting, LastActiveAt: &now,
+		ID: messageapi.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
+		InitialModelID: route.ModelID, Status: sessionstate.Starting, LastActiveAt: &now,
 		InitialConfigurationID: route.ConfigurationID, CurrentConfigurationID: route.ConfigurationID, AppliedConfigurationID: route.ConfigurationID,
 		CurrentModelID: route.ModelID, AppliedModelID: route.ModelID,
 		CurrentReasoningEffort: route.ReasoningEffort, AppliedReasoningEffort: route.ReasoningEffort,

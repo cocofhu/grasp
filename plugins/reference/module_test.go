@@ -3,8 +3,8 @@ package reference
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
@@ -44,10 +44,10 @@ func TestBrokenSourceStopsRegistration(t *testing.T) {
 
 func TestUnknownSourceCannotFallBackToAnotherProvider(t *testing.T) {
 	m := &module{}
-	if _, err := m.Read(t.Context(), conversationwire.ReferenceReadRequest{}); err == nil {
+	if _, err := m.Read(t.Context(), chatref.ReferenceReadRequest{}); err == nil {
 		t.Fatal("accepted unknown source")
 	}
-	if d := m.Describe(t.Context(), conversationwire.ReferenceDisplayRequest{}); d.Text != "" || d.GitHubGuide {
+	if d := m.Describe(t.Context(), chatref.ReferenceDisplayRequest{}); d.Text != "" || d.GitHubGuide {
 		t.Fatal(d)
 	}
 }

@@ -11,11 +11,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestConversationCommandValidation(t *testing.T) {
@@ -27,7 +28,7 @@ func TestConversationCommandValidation(t *testing.T) {
 	}{
 		{conversationTurn{Text: "/skill"}, "skill_required", chatcmd.ErrSkillRequired},
 		{conversationTurn{Text: "/skill ../private"}, "skill_not_found", nil},
-		{conversationTurn{Text: "/new", Images: []models.PromptImage{{Name: "draft"}}}, "command_has_attachments", chatcmd.ErrAttachments},
+		{conversationTurn{Text: "/new", Images: []blob.PromptImage{{Name: "draft"}}}, "command_has_attachments", chatcmd.ErrAttachments},
 	} {
 		var rejection *ConversationError
 		err := conversation.prepareConversationCommand("agent", &tc.turn, false)
@@ -114,8 +115,8 @@ func TestRestartRestoresOnlyCurrentContextOnce(t *testing.T) {
 		history                bool
 	}{
 		{"empty", "", "", false},
-		{"ordinary", "", models.ContextRestore, true},
-		{"after new", "/new", models.ContextRestore, true},
+		{"ordinary", "", messageapi.ContextRestore, true},
+		{"after new", "/new", messageapi.ContextRestore, true},
 		{"pending new", "/new", chatcmd.New, false},
 		{"pending compact", "/compact", chatcmd.Compact, false},
 	} {
@@ -179,7 +180,7 @@ func TestCancelledRestartKeepsContextForRetry(t *testing.T) {
 	}
 	waitFor(t, "cancelled", s.findQueue(row.ID).Idle)
 	current, err := s.Load(row.ID)
-	if err != nil || current.ContextResetPending != models.ContextRestore {
+	if err != nil || current.ContextResetPending != messageapi.ContextRestore {
 		t.Fatal("cancelled turn consumed the reset", err)
 	}
 	next := newRestoreChat(false)

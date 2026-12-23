@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func hasHan(s string) bool {
@@ -21,7 +21,7 @@ func hasHan(s string) bool {
 // argument errors, product validation errors and successes alike.
 func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	h := NewHost(&memStore{})
-	h.StoreInteraction = func(string, []models.ReactQuestion, []models.ReactForm) error { return nil }
+	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error { return nil }
 	sessionID := "r-en"
 	tok := grantScope(h, sessionID)
 	tc := func(name, argsJSON string) string {

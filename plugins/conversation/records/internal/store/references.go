@@ -7,11 +7,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 const postgresDialectName = "postgres"
@@ -25,7 +25,7 @@ func (s *Records) ReadReferenceTarget(ctx context.Context, userID, target string
 // In-progress tool deliveries share a row with the eventual reply. They
 // must not become an anchor whose contents change after it was pinned.
 func frozenMessages(db *gorm.DB) *gorm.DB {
-	return db.Where("role <> ? OR turn_id = ? OR status <> ?", models.ConversationMessageRoleAssistant, "", models.ConversationMessageStatusUnset)
+	return db.Where("role <> ? OR turn_id = ? OR status <> ?", messageapi.ConversationMessageRoleAssistant, "", messageapi.ConversationMessageStatusUnset)
 }
 
 func (s *Records) ReadPinnedReferenceAnchor(sessionID string) (string, int, error) {
@@ -59,7 +59,7 @@ func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conver
 	var rows []conversationschema.ConversationMessage
 	if err := s.connection().Select("id", "content", "annotations").
 		Where("session_id = ? AND role = ? AND (sequence <= ?)",
-			targetID, models.ConversationMessageRoleUser, anchor.Sequence).
+			targetID, messageapi.ConversationMessageRoleUser, anchor.Sequence).
 		Order("sequence asc").Find(&rows).Error; err != nil {
 		return nil, false
 	}
@@ -74,7 +74,7 @@ func (s *Records) ReadReferenceCandidatePage(userID, skipID, term string, page i
 		if db.Name() == postgresDialectName {
 			match = `title COLLATE "C" ILIKE ? ESCAPE ?`
 		}
-		db = db.Where(match, "%"+textutil.EscapeLikePattern(term)+"%", `\`)
+		db = db.Where(match, "%"+sqlutil.EscapeLikePattern(term)+"%", `\`)
 	}
 	var rows []conversationschema.Conversation
 	err := db.Order("COALESCE(last_active_at, updated_at) desc, id desc").

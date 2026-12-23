@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/config/source"
 )
 
 func TestRunnerValidation(t *testing.T) {
@@ -31,87 +33,6 @@ func TestRunnerValidation(t *testing.T) {
 		})
 	}
 }
-func TestPreviewExposeConfigAndEnv(t *testing.T) {
-	t.Run("subdomain base url from env; retired alias ignored", func(t *testing.T) {
-		t.Setenv("GRASP_SANDBOX_RUNNERS", `[{id: test, api_key: fixture}]`)
-		t.Setenv("GRASP_PUBLIC_ADVERTISE", "http://grasp.example.com")
-		t.Setenv("GRASP_PREVIEW_ADVERTISE", "http://alias.other-site.com")
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		cfg, err := parse(path)
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		if cfg.Preview.Expose.Subdomain.BaseURL != "" || cfg.PreviewExposePolicy().For(t.Context(), "test", true).Name() != "none" {
-			t.Fatalf("retired alias applied: base=%q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, cfg.PreviewExposePolicy().For(t.Context(), "test", true).Name())
-		}
-		t.Setenv("GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL", "http://primary.other-site.com")
-		cfg, err = parse(path)
-		if err != nil {
-			t.Fatalf("parse override: %v", err)
-		}
-		if cfg.Preview.Expose.Subdomain.BaseURL != "http://primary.other-site.com" || cfg.PreviewExposePolicy().For(t.Context(), "test", true).Name() != "subdomain" {
-			t.Fatalf("env base = %q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, cfg.PreviewExposePolicy().For(t.Context(), "test", true).Name())
-		}
-	})
-
-	t.Run("per-runner preview_expose and validation", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		yamlBody := `
-server:
-  public_advertise: https://grasp.example.com
-  deployment_mode: production
-preview:
-  expose:
-    strategy: auto
-    subdomain:
-      base_url: https://shared.other-site.com
-sandbox:
-  default_runner: test
-  runners:
-    - id: test
-      api_key_env: K8S_KEY
-    - id: e2b
-      api_key_env: E2B_KEY
-      preview_expose:
-        strategy: subdomain
-        subdomain:
-          base_url: https://e2b.third-site.com
-`
-		if err := os.WriteFile(path, []byte(yamlBody), 0600); err != nil {
-			t.Fatal(err)
-		}
-		cfg, err := parse(path)
-		if err != nil {
-			t.Fatalf("parse valid multi-runner: %v", err)
-		}
-		pol := cfg.PreviewExposePolicy()
-		if pol.For(t.Context(), "test", true).Name() != "subdomain" {
-			t.Fatalf("test = %s, want subdomain", pol.For(t.Context(), "test", true).Name())
-		}
-		if pol.For(t.Context(), "e2b", true).Name() != "subdomain" {
-			t.Fatalf("e2b = %s, want subdomain", pol.For(t.Context(), "e2b", true).Name())
-		}
-
-		// Reject direct exposure for a Runner.
-		badYAML := `
-server:
-  public_advertise: http://grasp.example.com
-sandbox:
-  runners:
-    - id: e2b
-      api_key: secret
-      preview_expose:
-        strategy: direct
-`
-		if err := os.WriteFile(path, []byte(badYAML), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := parse(path); err == nil {
-			t.Fatal("expected direct exposure for a Runner to fail")
-		}
-	})
-}
-
 func TestGatewayConfigUsesOneStrictDocument(t *testing.T) {
 	t.Setenv("GRASP_SANDBOX_RUNNERS", "")
 	t.Setenv("GRASP_SANDBOX_DEFAULT_RUNNER", "")
@@ -148,7 +69,7 @@ func TestPublishedConfigurationExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cfg Config
-	if err := decodeConfig(raw, &cfg); err != nil {
+	if err := source.Decode(raw, &cfg); err != nil {
 		t.Fatal(err)
 	}
 	setDefaults(&cfg)

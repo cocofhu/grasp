@@ -6,8 +6,7 @@ exports: [storage]
 service: true
 inputs: true
 ownsResources: true
-public: [database, blob, filestore, objectstore]
+public: [database, blob, filestore, objectstore, settings, sqlutil, tenant]
 shared:
   - internal/config
-  - internal/models
-  - internal/tenant
+  - internal/config/source

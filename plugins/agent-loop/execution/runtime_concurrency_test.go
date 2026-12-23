@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func admissionStore(t *testing.T) *turnqueue.PendingStore {
@@ -47,9 +48,9 @@ func blockedAdmissionRuntime(pending *turnqueue.PendingStore, op string, block f
 		QueueOf:   func(q *admissionQueue) *admissionQueue { return q },
 		LoadSession: func(id string) (RestoreTarget, error) {
 			block()
-			return RestoreTarget{Status: models.ConversationStatusClosed}, nil
+			return RestoreTarget{Status: sessionstate.Closed}, nil
 		},
-		IngestImages: func(_ context.Context, images []models.PromptImage) ([]models.PromptImage, error) {
+		IngestImages: func(_ context.Context, images []blob.PromptImage) ([]blob.PromptImage, error) {
 			if len(images) > 0 {
 				block()
 			}
@@ -86,7 +87,7 @@ func checkIndependentAdmission(t *testing.T, op string) {
 		var err error
 		switch op {
 		case "attachment":
-			_, err = rt.Enqueue("slow", &Turn{Images: []models.PromptImage{{Data: "eA=="}}})
+			_, err = rt.Enqueue("slow", &Turn{Images: []blob.PromptImage{{Data: "eA=="}}})
 		case "handoff":
 			err = rt.AdmitFirst("slow", &Turn{Text: "task"}, func(save func(context.Context) error) error {
 				block()

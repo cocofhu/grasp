@@ -5,9 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/models"
-	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func (h *Handlers) ResolveWorkspaceChanges(c *gin.Context) (*changesapi.Access, func(*gin.Context, error)) {
@@ -28,7 +28,7 @@ func (h *Handlers) ResolveWorkspaceChanges(c *gin.Context) (*changesapi.Access, 
 			if current == nil {
 				return "", false
 			}
-			return scope.SpaceID, current.Status == models.SandboxStatusRunning && !current.CleanupPending
+			return scope.SpaceID, current.Status == sandboxstate.SandboxStatusRunning && !current.CleanupPending
 		}
 	}
 	return opts, writeError

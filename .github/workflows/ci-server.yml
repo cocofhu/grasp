@@ -16,6 +16,9 @@ on:
       - "sandbox-gateway/link/**"
       - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
+      - "plugins/*/messages/**"
+      - "plugins/*/errors.yaml"
+      - "plugins/*/settings/options.json"
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
       - "scripts/backend_probe.py"
@@ -46,6 +49,9 @@ on:
       - "sandbox-gateway/link/**"
       - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
+      - "plugins/*/messages/**"
+      - "plugins/*/errors.yaml"
+      - "plugins/*/settings/options.json"
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
       - "scripts/backend_probe.py"
@@ -131,6 +137,7 @@ jobs:
           PR_BASE_REF: ${{ github.base_ref }}
         run: ./.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
       - run: go vet ./...
+      - run: go run ./cmd/gen-errcodes -check
       - run: go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check
       - name: Go tests with SQLite, MySQL and PostgreSQL
         env:

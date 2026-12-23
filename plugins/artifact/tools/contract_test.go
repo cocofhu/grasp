@@ -3,12 +3,12 @@ package tools
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/mcp/api"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
 func TestProviderContract(t *testing.T) {
-	toolregtest.RunContractTests(t, func() []api.Tool {
+	toolregtest.RunContractTests(t, func() []toolapi.Tool {
 		return declarations(actions{
 			SetArtifactPreview:  toolregtest.Action(t, "set_artifact_preview"),
 			ListArtifacts:       toolregtest.Action(t, "list_artifacts"),

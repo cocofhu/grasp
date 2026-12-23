@@ -5,9 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 type ConversationTaskInfo struct {
@@ -15,11 +15,11 @@ type ConversationTaskInfo struct {
 }
 
 type ConversationTaskUsage struct {
-	models.TokenUsage
+	tokens.TokenUsage
 	Total         int64                    `json:"total"`
 	Reported      bool                     `json:"reported"`
 	Incomplete    bool                     `json:"incomplete"`
-	ByModel       models.TokenUsageByModel `json:"byModel,omitempty"`
+	ByModel       tokens.TokenUsageByModel `json:"byModel,omitempty"`
 	Cost          *float64                 `json:"cost,omitempty"`
 	Currency      string                   `json:"currency"`
 	UnpricedTotal int64                    `json:"unpricedTotal,omitempty"`
@@ -42,26 +42,26 @@ func conversationTaskUsage(db *gorm.DB, id string) (ConversationTaskUsage, error
 	usage := ConversationTaskUsage{Currency: pricing.Currency, Incomplete: ledgerUsage.Incomplete > 0}
 	var cost float64
 	for _, model := range ledgerUsage.Buckets {
-		bucket := models.ModelTokenUsage{
+		bucket := tokens.ModelTokenUsage{
 			InputTokens: model.InputTokens, OutputTokens: model.OutputTokens,
 			CacheReadTokens: model.CacheReadTokens, CacheWriteTokens: model.CacheWriteTokens,
-			Source: models.ModelTokenUsageSource(model.Source), Filled: model.Filled,
+			Source: tokens.ModelTokenUsageSource(model.Source), Filled: model.Filled,
 		}
 		part := bucket.AsTokenUsage()
-		models.AddTokenUsage(&usage.TokenUsage, &part)
+		tokens.AddTokenUsage(&usage.TokenUsage, &part)
 		total := part.Total()
 		if total == 0 {
 			continue
 		}
 		key := model.ModelKey
 		switch {
-		case models.IsWeakModelKey(key) || key == models.TokenUsageModelUnknown:
-			key = models.TokenUsageModelUnknown
-			bucket.Source, bucket.Filled = models.TokenUsageSourceUnknown, false
+		case tokens.IsWeakModelKey(key) || key == tokens.TokenUsageModelUnknown:
+			key = tokens.TokenUsageModelUnknown
+			bucket.Source, bucket.Filled = tokens.TokenUsageSourceUnknown, false
 		case bucket.Filled:
-			bucket.Source = models.TokenUsageSourceBridge
+			bucket.Source = tokens.TokenUsageSourceBridge
 		}
-		usage.ByModel = models.AddTokenUsageByModel(usage.ByModel, models.TokenUsageByModel{key: bucket})
+		usage.ByModel = tokens.AddTokenUsageByModel(usage.ByModel, tokens.TokenUsageByModel{key: bucket})
 		amount, priced := pricing.Cost(rebucketGlobalModelKey(key, alias), part)
 		if !priced {
 			usage.UnpricedTotal += total

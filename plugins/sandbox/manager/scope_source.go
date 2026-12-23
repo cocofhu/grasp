@@ -3,10 +3,11 @@ package sandboxops
 import (
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -18,11 +19,11 @@ func SessionScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
 		if err != nil {
 			return "", false, false
 		}
-		if row.Status != models.ConversationStatusRunning || row.ToolToken == "" || row.ChatID == "" {
+		if row.Status != sessionstate.Running || row.ToolToken == "" || row.ChatID == "" {
 			return "", false, true
 		}
 		sb, err := residents.Get(row.SandboxID)
-		if err != nil || sb.Status != models.SandboxStatusRunning || sb.CleanupPending || !sb.OwnedBy(row.UserID) || sb.ProjectID != row.ProjectID {
+		if err != nil || sb.Status != sandboxstate.SandboxStatusRunning || sb.CleanupPending || !sb.OwnedBy(row.UserID) || sb.ProjectID != row.ProjectID {
 			return "", false, true
 		}
 		if agents != nil {

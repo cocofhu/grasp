@@ -8,9 +8,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -27,11 +27,11 @@ func NewIssues(db *gorm.DB, blobs blob.Store) *Issues {
 
 // Create records feedback within the session authorized by the HTTP handler.
 func (s *Issues) Create(sessionID, body, selector string, port int, images []previewapi.IssueImage) (previewapi.Issue, error) {
-	var attachments []models.PromptImage
+	var attachments []blob.PromptImage
 	if images != nil {
-		attachments = make([]models.PromptImage, len(images))
+		attachments = make([]blob.PromptImage, len(images))
 		for i, image := range images {
-			attachments[i] = models.PromptImage(image)
+			attachments[i] = blob.PromptImage(image)
 		}
 	}
 	attachments, err := blob.IngestPromptImages(context.Background(), s.blobs, attachments)
@@ -43,7 +43,7 @@ func (s *Issues) Create(sessionID, body, selector string, port int, images []pre
 		ID: "iss-" + uuid.NewString()[:8], SessionID: sessionID,
 
 		Body: body, Selector: selector, Port: port, Images: attachments,
-		Status: models.PreviewIssueStatusOpen, CreatedAt: time.Now(),
+		Status: previewtypes.PreviewIssueStatusOpen, CreatedAt: time.Now(),
 	}
 	if err := s.db.Create(&issue).Error; err != nil {
 		return previewapi.Issue{}, err

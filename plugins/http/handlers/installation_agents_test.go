@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 

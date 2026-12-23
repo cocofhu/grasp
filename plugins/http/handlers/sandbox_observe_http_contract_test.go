@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -41,7 +41,7 @@ func m4DesktopBridge(t *testing.T, statusResponse string) string {
 	return bridge.Listener.Addr().String()
 }
 
-func seedM4Desktop(t *testing.T, hn *harness, id uint, state models.SandboxStatus, address string) {
+func seedM4Desktop(t *testing.T, hn *harness, id uint, state sandboxstate.SandboxStatus, address string) {
 	t.Helper()
 	hn.fg.SeedSession("m4-desktop-"+strconv.FormatUint(uint64(id), 10), address)
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
@@ -54,10 +54,10 @@ func TestM4SandboxDesktopHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	c := newM4HTTPContract(t, hn)
 	bridge := m4DesktopBridge(t, `{"mode":"desktop","shellReady":true,"agentActive":true,"holder":"agent","apps":null}`)
-	seedM4Desktop(t, hn, 511, models.SandboxStatusRunning, bridge)
-	seedM4Desktop(t, hn, 512, models.SandboxStatusRunning, m4DesktopBridge(t, ""))
-	seedM4Desktop(t, hn, 513, models.SandboxStatusStopped, bridge)
-	seedM4Desktop(t, hn, 514, models.SandboxStatusRunning, m4DesktopBridge(t, `{`))
+	seedM4Desktop(t, hn, 511, sandboxstate.SandboxStatusRunning, bridge)
+	seedM4Desktop(t, hn, 512, sandboxstate.SandboxStatusRunning, m4DesktopBridge(t, ""))
+	seedM4Desktop(t, hn, 513, sandboxstate.SandboxStatusStopped, bridge)
+	seedM4Desktop(t, hn, 514, sandboxstate.SandboxStatusRunning, m4DesktopBridge(t, `{`))
 	c.request("status", http.MethodGet, "/api/sandboxes/511/desktop", nil, http.StatusOK)
 	c.request("control", http.MethodPut, "/api/sandboxes/511/desktop/control", map[string]any{"holder": " user ", "client": " tab1 "}, http.StatusOK)
 	c.request("missing_status_endpoint", http.MethodGet, "/api/sandboxes/512/desktop", nil, http.StatusBadGateway)

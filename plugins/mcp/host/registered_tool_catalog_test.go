@@ -6,8 +6,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
@@ -58,7 +58,7 @@ func TestProductionToolRegistry(t *testing.T) {
 			}
 		})
 	}
-	want := grants.GrantableTools()
+	want := grantsapi.GrantableTools()
 	for _, name := range want {
 		if _, ok := registry.Lookup(toolapi.ToolName(name)); !ok {
 			t.Errorf("grant %q has no registered handler", name)
@@ -83,9 +83,9 @@ func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
 		"artifact":  {"read_artifact", "list_artifacts", "write_artifact", "set_artifact_preview", "send_artifact", "upload_file_artifact", "upload_image_artifact", "send_file"},
 	} {
 		for _, name := range names {
-			grant := &grants.AgentCapabilities{Tools: []string{name}}
+			grant := &grantsapi.AgentCapabilities{Tools: []string{name}}
 			_, bound := h.tools.Lookup(toolapi.ToolName(name))
-			if enabled := plugintest.Selected(owner); bound != enabled || (grants.Validate("profile", grant) == nil) != enabled {
+			if enabled := plugintest.Selected(owner); bound != enabled || (grantsapi.Validate("profile", grant) == nil) != enabled {
 				t.Fatalf("tool %s bound=%v selected=%v", name, bound, enabled)
 			}
 			if bound {

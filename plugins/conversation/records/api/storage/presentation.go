@@ -1,12 +1,14 @@
 package storage
 
 import (
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // PresentSession selects the saved fields that can be returned to the client.
@@ -36,8 +38,8 @@ func PresentMessages(rows []conversationschema.ConversationMessage) []api.Messag
 			TurnID: row.TurnID, ID: row.ID, SessionID: row.SessionID,
 			Role: string(row.Role), Content: row.Content, Events: row.Events,
 			Files:       projectSlice(row.Files, attachment),
-			Images:      projectSlice(row.Images, func(image models.PromptImage) api.Image { return api.Image(image) }),
-			Annotations: projectSlice(row.Annotations, func(mark models.ReactAnnotation) api.Annotation { return api.Annotation(mark) }),
+			Images:      projectSlice(row.Images, func(image blob.PromptImage) api.Image { return api.Image(image) }),
+			Annotations: projectSlice(row.Annotations, func(mark message.ReactAnnotation) api.Annotation { return api.Annotation(mark) }),
 			References:  projectSlice(row.References, pinnedReference),
 			Questions:   projectSlice(row.Questions, savedQuestion), Forms: projectSlice(row.Forms, savedForm),
 			Status: string(row.Status), Error: row.Error, Usage: usage, UsageByModel: byModel,
@@ -59,14 +61,14 @@ func projectSlice[T, U any](items []T, project func(T) U) []U {
 	return out
 }
 
-func attachment(file models.ArtifactAttachment) artifactapi.Attachment {
-	return artifactapi.Attachment{
+func attachment(file attachments.ArtifactAttachment) attachments.Attachment {
+	return attachments.Attachment{
 		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name,
 		Kind: string(file.Kind), MimeType: file.MimeType, SizeBytes: file.SizeBytes, Caption: file.Caption,
 	}
 }
 
-func pinnedReference(ref models.MessageReference) api.Reference {
+func pinnedReference(ref chatref.Reference) api.Reference {
 	return api.Reference{
 		ID: ref.ID, Kind: string(ref.Kind), Target: ref.Target, Title: ref.Title, URL: ref.URL,
 		Anchor: ref.Anchor, Messages: ref.Messages, State: string(ref.State), Access: string(ref.Access),
@@ -74,15 +76,15 @@ func pinnedReference(ref models.MessageReference) api.Reference {
 	}
 }
 
-func savedQuestion(question models.ReactQuestion) api.Question {
+func savedQuestion(question message.ReactQuestion) api.Question {
 	return api.Question{
 		ID: question.ID, Prompt: question.Prompt, AllowMultiple: question.AllowMultiple,
-		Options: projectSlice(question.Options, func(option models.ReactOption) api.Option { return api.Option(option) }),
+		Options: projectSlice(question.Options, func(option message.ReactOption) api.Option { return api.Option(option) }),
 	}
 }
 
-func savedForm(form models.ReactForm) api.Form {
-	return api.Form{Title: form.Title, Fields: projectSlice(form.Fields, func(field models.ReactFormField) api.FormField {
+func savedForm(form message.ReactForm) api.Form {
+	return api.Form{Title: form.Title, Fields: projectSlice(form.Fields, func(field message.ReactFormField) api.FormField {
 		return api.FormField{
 			Name: field.Name, Label: field.Label, Type: string(field.Type),
 			Placeholder: field.Placeholder, Value: field.Value, Required: field.Required, Why: field.Why,
@@ -91,9 +93,9 @@ func savedForm(form models.ReactForm) api.Form {
 }
 
 // MessageAttachment converts a delivered file to a persisted chat attachment.
-func MessageAttachment(file artifactapi.Attachment) models.ArtifactAttachment {
-	return models.ArtifactAttachment{
-		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name, Kind: models.ArtifactKind(file.Kind),
+func MessageAttachment(file attachments.Attachment) attachments.ArtifactAttachment {
+	return attachments.ArtifactAttachment{
+		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name, Kind: attachments.ArtifactKind(file.Kind),
 		MimeType: file.MimeType, SizeBytes: file.SizeBytes, Caption: file.Caption,
 	}
 }

@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 // Execution events and committed deliveries share the same ordered log.
@@ -90,7 +90,7 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 
 // AppendDeliveryFrame runs after OwnsTurn in the receipt transaction. Its
 // cursor, file, and transcript are committed together or all rolled back.
-func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file models.ArtifactAttachment) error {
+func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file attachments.ArtifactAttachment) error {
 	var row turnqueueschema.ChatExecution
 	err := execution(tx, key).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("turn_id = ? AND claim = ?", turn, claim).Take(&row).Error

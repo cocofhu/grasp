@@ -3,23 +3,14 @@ version: 1.0.0
 description: Runner dispatch, handoff and reconciliation.
 server: true
 exports: [agent-loop]
-requires: [storage, identity, conversation, agent, projects, sandbox, mcp]
+requires: [storage, identity, conversation, agent, projects, sandbox, mcp, code-hosting]
 tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [plugins/agent-loop/preview]
-public: [browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api]
+public: [browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
 shared:
-  - internal/acpchunk
-  - internal/clicatalog
-  - internal/codehosting
-  - internal/codehosting/api
-  - internal/codexoauth
   - internal/config
-  - internal/conversationwire/artifact/api
-  - internal/envauth
-  - internal/models
-  - internal/models/preview
+  - internal/config/source
   - internal/shutdown
-  - internal/worktree/api/capture
   - kernel/lifecycle

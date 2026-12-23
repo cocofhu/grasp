@@ -4,7 +4,8 @@ package schema
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // SessionPreviewPort records a preview keyed by its chat MCP namespace.
@@ -12,13 +13,13 @@ type SessionPreviewPort struct {
 	ID        uint   `gorm:"primaryKey" json:"id"`
 	SessionID string `gorm:"index:idx_preview_session,unique" json:"sessionId"`
 
-	Kind        models.PreviewPortKind `gorm:"default:port" json:"kind"`
-	Port        int                    `json:"port"`
-	ExternalURL string                 `json:"externalUrl,omitempty"`
-	Label       string                 `json:"label,omitempty"`
-	ProxyURL    string                 `json:"proxyUrl"`
-	SandboxName string                 `json:"-"`
-	Healthy     bool                   `json:"healthy"`
+	Kind        previewtypes.PreviewPortKind `gorm:"default:port" json:"kind"`
+	Port        int                          `json:"port"`
+	ExternalURL string                       `json:"externalUrl,omitempty"`
+	Label       string                       `json:"label,omitempty"`
+	ProxyURL    string                       `json:"proxyUrl"`
+	SandboxName string                       `json:"-"`
+	Healthy     bool                         `json:"healthy"`
 	// ExposeStrategy records the resolved preview exposure strategy (subdomain or none).
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the unique opaque route key for inbound strategies (NULL when unused).
@@ -35,12 +36,12 @@ type PreviewIssue struct {
 	ID        string `gorm:"primaryKey" json:"id"`
 	SessionID string `gorm:"index" json:"sessionId"`
 
-	Body      string                    `json:"body"`
-	Selector  string                    `json:"selector,omitempty"`
-	Port      int                       `json:"port,omitempty"`
-	Images    []models.PromptImage      `gorm:"serializer:filejson" json:"images,omitempty"`
-	Status    models.PreviewIssueStatus `json:"status"` // open | resolved
-	CreatedAt time.Time                 `json:"createdAt"`
+	Body      string                          `json:"body"`
+	Selector  string                          `json:"selector,omitempty"`
+	Port      int                             `json:"port,omitempty"`
+	Images    []blob.PromptImage              `gorm:"serializer:filejson" json:"images,omitempty"`
+	Status    previewtypes.PreviewIssueStatus `json:"status"` // open | resolved
+	CreatedAt time.Time                       `json:"createdAt"`
 }
 
 func Tables() []any { return []any{&SessionPreviewPort{}, &PreviewIssue{}} }

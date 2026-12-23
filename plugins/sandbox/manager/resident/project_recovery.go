@@ -7,9 +7,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -22,13 +23,13 @@ func (s *Service) Wake(ctx context.Context, id uint) error {
 		if errors.Is(err, gateway.ErrPausePending) {
 			return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.PausePending, "sandbox is saving a snapshot", nil)
 		}
-		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
+		return prompts.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxRecoveryFailed, prompts.Args{"Detail": err})
 	}
 	defer use.release()
 	// Readiness is per caller. A slow handshake must not hold the project
 	// lock, and a failed or cancelled probe must not overwrite shared state.
 	if err := s.waitProjectBridge(ctx, use.guest); err != nil {
-		return prompts.APIError(http.StatusServiceUnavailable, prompts.ErrorsSandboxBridgeNotReady, prompts.Args{"Detail": err})
+		return prompts.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxBridgeNotReady, prompts.Args{"Detail": err})
 	}
 	if err := sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, id, use.owner); err != nil {
 		return err
@@ -63,7 +64,7 @@ func (s *Service) RecoverProjectSandboxes(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.CleanupPending || row.ProjectID == "" || !s.conversationBusy(row.ID) || row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming {
+		if row.CleanupPending || row.ProjectID == "" || !s.conversationBusy(row.ID) || row.Status == sandboxstate.SandboxStatusSaving || row.Status == sandboxstate.SandboxStatusResuming {
 			continue
 		}
 		if s.Wake(ctx, row.ID) == nil {
@@ -106,11 +107,11 @@ func (s *Service) observeProjectPauses(ctx context.Context) {
 			continue
 		}
 		status, err := s.mgr.ProbeStatus(ctx, row.Name)
-		if err == nil && status == string(models.SandboxObservationRunning) && len(row.PendingChatReleases) > 0 {
+		if err == nil && status == string(sandboxstate.SandboxObservationRunning) && len(row.PendingChatReleases) > 0 {
 			s.retryChatReleases(ctx, &row)
 			continue
 		}
-		if err != nil || (status != string(models.SandboxObservationStopped) && status != string(models.SandboxObservationExited)) {
+		if err != nil || (status != string(sandboxstate.SandboxObservationStopped) && status != string(sandboxstate.SandboxObservationExited)) {
 			continue
 		}
 		release, err := s.lockSandboxRecovery(ctx, row.ID)

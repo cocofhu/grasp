@@ -183,7 +183,9 @@ func TestResolveMCPAdvertiseFallsBack(t *testing.T) {
 func TestApplyEnvOverrides(t *testing.T) {
 	c := &Config{}
 	t.Setenv("GRASP_PORT", "7000")
-	applyEnvOverrides(c)
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
 
 	if c.Server.Port != 7000 {
 		t.Errorf("GRASP_PORT not applied: %d", c.Server.Port)
@@ -216,7 +218,9 @@ func TestGitHubOAuthClientIDFromYAMLAndEnv(t *testing.T) {
 func TestApplyEnvOverridesEmptyDoesNotOverwrite(t *testing.T) {
 	c := &Config{Sandbox: SandboxConfig{DefaultRunner: "keep"}}
 	t.Setenv("GRASP_SANDBOX_DEFAULT_RUNNER", "")
-	applyEnvOverrides(c)
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
 	if c.Sandbox.DefaultRunner != "keep" {
 		t.Errorf("empty env overwrote default: %q", c.Sandbox.DefaultRunner)
 	}

@@ -13,10 +13,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestConversationSteerRequiresDurableIntent(t *testing.T) {
@@ -44,7 +44,7 @@ type heldSteerChat struct {
 	reply   chan gateway.SteerStatus
 }
 
-func (c *heldSteerChat) Steer(ctx context.Context, _ uint, text string, _ []models.PromptImage) (gateway.SteerStatus, error) {
+func (c *heldSteerChat) Steer(ctx context.Context, _ uint, text string, _ []blob.PromptImage) (gateway.SteerStatus, error) {
 	c.offered <- text
 	select {
 	case result := <-c.reply:

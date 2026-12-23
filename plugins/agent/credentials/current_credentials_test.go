@@ -5,12 +5,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/crypto"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
@@ -131,7 +130,7 @@ func TestCredentialCreateRequiresPurposeWithoutInferringType(t *testing.T) {
 	credentialtest.SetKey(t)
 	s := lifecycletest.NewCredentialService(databasetest.TemporarySQLite(t), modelconfig.DeleteConnectionsForCredential)
 	for _, kind := range []string{"", "ai", "git", "ssh", "mcp", "custom"} {
-		if _, err := s.Create(credentialapi.CredentialInput{Type: models.CredentialType(kind), Provider: "github", Name: "Old input", Value: "synthetic"}); !errors.Is(err, credentialapi.ErrCredentialPurpose) {
+		if _, err := s.Create(credentialapi.CredentialInput{Type: envauth.CredentialType(kind), Provider: "github", Name: "Old input", Value: "synthetic"}); !errors.Is(err, credentialapi.ErrCredentialPurpose) {
 			t.Fatalf("type-only %q input did not require purpose", kind)
 		}
 	}

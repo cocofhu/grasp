@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
@@ -73,8 +72,8 @@ func (h *deviceHandlers) pollGitHubDevice(c *gin.Context) {
 			summary, verb = "update credential (github device flow)", "update"
 		}
 		h.RecordAudit(c, auditapi.Record{
-			Action:       models.AuditActionInstallationConfig,
-			ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: summary,
+			Action:       auditapi.AuditActionInstallationConfig,
+			ResourceType: "credential", ResourceID: v.ID, Outcome: string(auditapi.AuditOutcomeOK), Summary: summary,
 			Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "host": v.Host, "githubLogin": out.GitHubLogin, "scopes": out.Scopes, "authMethod": "device_flow", "operation": verb},
 		})
 	}

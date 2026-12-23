@@ -12,10 +12,13 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
 )
 
@@ -23,97 +26,97 @@ import (
 const artifactExcerptBytes = 8 << 10
 
 type artifactCandidate struct {
-	Kind     conversationwire.ReferenceKind `json:"kind"`
-	Target   string                         `json:"target"`
-	Title    string                         `json:"title"`
-	FileKind string                         `json:"fileKind"`
-	Source   string                         `json:"source,omitempty"`
+	Kind     chatref.ReferenceKind `json:"kind"`
+	Target   string                `json:"target"`
+	Title    string                `json:"title"`
+	FileKind string                `json:"fileKind"`
+	Source   string                `json:"source,omitempty"`
 }
 
 // artifactActions implements artifact references on top of the artifact module.
-func artifactActions(artifacts artifactapi.ReferenceAccess) api.Actions {
+func artifactActions(artifacts attachments.ReferenceAccess) api.Actions {
 	return api.Actions{
-		SearchPage: func(ctx context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
+		SearchPage: func(ctx context.Context, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 			return searchArtifacts(ctx, artifacts, scope.UserID, q)
 		},
-		PrepareReference: func(ctx context.Context, scope conversationwire.ReferenceScope, in conversationwire.ReferenceInput) (conversationwire.Reference, error) {
+		PrepareReference: func(ctx context.Context, scope chatref.ReferenceScope, in chatref.ReferenceInput) (chatref.Reference, error) {
 			return prepareArtifact(ctx, artifacts, scope.UserID, in.Target, in.Revision)
 		},
-		ReadPage: func(ctx context.Context, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
+		ReadPage: func(ctx context.Context, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
 			return readArtifact(ctx, artifacts, req)
 		},
-		PinReference: func(ctx context.Context, scope conversationwire.ReferenceScope, ref conversationwire.Reference) conversationwire.Reference {
-			if _, err := artifacts.ArtifactReferenceRecord(ctx, scope.UserID, ref.Target); errors.Is(err, artifactapi.ErrReferenceNotFound) {
-				ref.Error = conversationwire.ReferenceErrorDeleted
+		PinReference: func(ctx context.Context, scope chatref.ReferenceScope, ref chatref.Reference) chatref.Reference {
+			if _, err := artifacts.ArtifactReferenceRecord(ctx, scope.UserID, ref.Target); errors.Is(err, attachments.ErrReferenceNotFound) {
+				ref.Error = chatref.ReferenceErrorDeleted
 			}
 			return ref
 		},
 	}
 }
 
-func searchArtifacts(ctx context.Context, artifacts artifactapi.ReferenceReader, userID string, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
+func searchArtifacts(ctx context.Context, artifacts attachments.ReferenceReader, userID string, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 	page, err := artifacts.SearchArtifactReferences(ctx, userID, q.Query, q.Page)
 	if err != nil {
-		return conversationwire.SearchResult{}, err
+		return chatref.SearchResult{}, err
 	}
 	items := make([]artifactCandidate, 0, len(page.Items))
 	for _, a := range page.Items {
-		items = append(items, artifactCandidate{Kind: conversationwire.ArtifactReference, Target: a.ID, Title: a.Name, FileKind: a.Kind,
+		items = append(items, artifactCandidate{Kind: chatref.ReferenceKindArtifact, Target: a.ID, Title: a.Name, FileKind: a.Kind,
 			Source: cmp.Or(a.SessionTitle, a.SessionID)})
 	}
-	return conversationwire.SearchResult{Lane: string(conversationwire.ArtifactLane), Items: items, Total: &page.Total, NextPage: page.NextPage,
-		Source: string(conversationwire.ReferenceSearchSourceSearch)}, nil
+	return chatref.SearchResult{Lane: string(chatref.SearchLaneArtifact), Items: items, Total: &page.Total, NextPage: page.NextPage,
+		Source: string(gitref.ReferenceSearchSourceSearch)}, nil
 }
 
 // prepareArtifact pins the requested revision, or the current one when revision is 0.
-func prepareArtifact(ctx context.Context, artifacts artifactapi.ReferenceReader, userID, id string, revision int) (conversationwire.Reference, error) {
+func prepareArtifact(ctx context.Context, artifacts attachments.ReferenceReader, userID, id string, revision int) (chatref.Reference, error) {
 	if revision < 0 {
-		return conversationwire.Reference{}, apperr.New(http.StatusBadRequest, apperr.ReferenceRevisionInvalid,
+		return chatref.Reference{}, apperr.New(http.StatusBadRequest, apperr.ReferenceRevisionInvalid,
 			fmt.Sprintf("invalid artifact revision %d", revision), map[string]any{"revision": revision})
 	}
 	a, err := artifacts.ArtifactReferenceRecord(ctx, userID, id)
-	if errors.Is(err, artifactapi.ErrReferenceNotFound) {
-		return conversationwire.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceArtifactNotFound, "referenced artifact not found", nil)
+	if errors.Is(err, attachments.ErrReferenceNotFound) {
+		return chatref.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceArtifactNotFound, "referenced artifact not found", nil)
 	}
 	if err != nil {
-		return conversationwire.Reference{}, err
+		return chatref.Reference{}, err
 	}
 	current := max(a.Revision, 1)
 	if revision > 0 && revision != current {
 		exists, err := artifacts.HasArtifactRevision(ctx, a.ID, revision)
 		if err != nil {
-			return conversationwire.Reference{}, err
+			return chatref.Reference{}, err
 		}
 		if !exists {
-			return conversationwire.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceRevisionNotFound,
+			return chatref.Reference{}, apperr.New(http.StatusNotFound, apperr.ReferenceRevisionNotFound,
 				fmt.Sprintf("referenced artifact revision v%d not found", revision), map[string]any{"revision": revision})
 		}
 		current = revision
 	}
-	return conversationwire.Reference{Kind: conversationwire.ArtifactReference, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
+	return chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
-func readArtifact(ctx context.Context, artifacts artifactapi.ReferenceAccess, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
+func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
 	l, ref := req.Page.Language, req.Reference
-	page := conversationwire.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []conversationwire.ConversationHistoryMessage{}}
-	revision, err := conversationwire.ArtifactRevision(l, ref)
+	page := message.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []message.ConversationHistoryMessage{}}
+	revision, err := chatref.ArtifactRevision(l, ref)
 	if err != nil {
 		return page, err
 	}
 	if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.UserID, ref.Target); err != nil {
-		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
+		return page, errors.New(prompts.Text(l, referencemsg.ReferenceArtifactMissing, nil))
 	}
-	file, err := artifacts.OpenFile(ctx, artifactapi.FileRef{ID: ref.Target, Revision: revision})
+	file, err := artifacts.OpenFile(ctx, attachments.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
-		return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactMissing, nil))
+		return page, errors.New(prompts.Text(l, referencemsg.ReferenceArtifactMissing, nil))
 	}
 	defer func() { _ = file.Reader.Close() }()
-	page.Artifact = &conversationwire.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType,
+	page.Artifact = &message.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType,
 		Revision: revision, Download: artifactDownload(ref.ID)}
-	if conversationwire.InlinesArtifactExcerpt(file.Artifact.Kind) {
+	if chatref.InlinesArtifactExcerpt(file.Artifact.Kind) {
 		data, err := io.ReadAll(io.LimitReader(file.Reader, artifactExcerptBytes+1))
 		if err != nil {
-			return page, errors.New(prompts.Text(l, prompts.ReferenceArtifactUnreadable, nil))
+			return page, errors.New(prompts.Text(l, referencemsg.ReferenceArtifactUnreadable, nil))
 		}
 		page.Artifact.Truncated = len(data) > artifactExcerptBytes
 		page.Artifact.Content = strings.ToValidUTF8(string(data[:min(len(data), artifactExcerptBytes)]), "�")
@@ -143,12 +146,12 @@ with urllib.request.urlopen(request, timeout=60) as response:
 PY`, "/references/"+url.PathEscape(refID))
 }
 
-type Inputs struct{ Artifacts artifactapi.ReferenceAccess }
+type Inputs struct{ Artifacts attachments.ReferenceAccess }
 
 func Install(in Inputs) ([]api.Contribution, error) {
 	artifacts := in.Artifacts
 	if artifacts == nil {
 		return nil, errors.New("missing artifact reader")
 	}
-	return []api.Contribution{{Kind: conversationwire.ArtifactReference, Entry: source.New(artifactActions(artifacts))}}, nil
+	return []api.Contribution{{Kind: chatref.ReferenceKindArtifact, Entry: source.New(artifactActions(artifacts))}}, nil
 }

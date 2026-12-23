@@ -7,9 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 type Inputs struct {
@@ -19,26 +19,27 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	References api.ReferenceAccess
-	Provider   *api.Capabilities
+	References attachments.ReferenceAccess
+	Provider   *attachments.Capabilities
 }
 
-func Register(_ registry.Env, in Inputs) (Outputs, error) {
+func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if in.DB == nil || in.LockSession == nil {
 		return Outputs{}, errors.New("artifact requires storage and a session lock")
 	}
 	m := New(in.DB, in.MaxFileBytes)
 	m.Store.LockSession = in.LockSession
 	service := m.API()
-	return Outputs{
+	out := Outputs{
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
-		Provider:   &api.Capabilities{Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
-	}, nil
+		Provider:   &attachments.Capabilities{Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
+	}
+	return out, attachments.Provider.Publish(env, *out.Provider)
 }
 
-func ConversationReads(db *gorm.DB) api.ConversationReads { return app.NewReads(db) }
+func ConversationReads(db *gorm.DB) attachments.ConversationReads { return app.NewReads(db) }
 
-func (m *Module) delivery(options api.DeliveryOptions) api.Delivery {
+func (m *Module) delivery(options attachments.DeliveryOptions) attachments.Delivery {
 	files := m.Store.NewDelivery(options.Open, options.Commit)
 	files.CurrentTurn = options.CurrentTurn
 	files.Published = options.Published

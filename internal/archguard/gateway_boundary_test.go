@@ -16,7 +16,7 @@ const (
 	opsPackage      = coreImportPrefix + "plugins/agent-loop/execution"
 	projectsPackage = coreImportPrefix + "plugins/projects/workspaces"
 	queuePackage    = coreImportPrefix + "plugins/conversation/queue"
-	wirePackage     = coreImportPrefix + "internal/conversationwire"
+	wirePackage     = coreImportPrefix + "plugins/conversation/records/api/chatref"
 	gatewayPackage  = coreImportPrefix + "plugins/sandbox/gateway"
 )
 
@@ -85,8 +85,8 @@ func TestGatewayBoundary(t *testing.T) {
 		imports map[string][]string
 		want    []string
 	}{
-		{"capture adapter", changesPackage, map[string][]string{changesPackage: {coreImportPrefix + "internal/worktree/api/capture"}, coreImportPrefix + "internal/worktree/api/capture": {gatewayPackage + "/acp"}},
-			[]string{"plugins/workspace-changes", "internal/worktree/api/capture", "plugins/sandbox/gateway/acp"}},
+		{"capture adapter", changesPackage, map[string][]string{changesPackage: {coreImportPrefix + "plugins/projects/workspaces/api/changes/capture"}, coreImportPrefix + "plugins/projects/workspaces/api/changes/capture": {gatewayPackage + "/acp"}},
+			[]string{"plugins/workspace-changes", "plugins/projects/workspaces/api/changes/capture", "plugins/sandbox/gateway/acp"}},
 		{"project API", projectsPackage, map[string][]string{projectsPackage: {projectsPackage + "/api"}, projectsPackage + "/api": {gatewayPackage}},
 			[]string{"plugins/projects/workspaces", "plugins/projects/workspaces/api", "plugins/sandbox/gateway"}},
 		{"queue through runtime", queuePackage, map[string][]string{queuePackage: {runtime}, runtime: {gatewayPackage}},

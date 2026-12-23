@@ -23,7 +23,7 @@ const coreImportPrefix = "github.com/cocofhu/grasp/"
 // Small platform contracts are available to all plugins. Additional
 // shared imports must be exact package names in the plugin declaration.
 var pluginPlatformPackages = []string{
-	"kernel/registry", "internal/apperr", "internal/lang", "internal/prompts", "internal/conversationwire",
+	"kernel/registry", "internal/apperr", "internal/lang", "internal/prompts",
 }
 
 func architectureSources(root string) (fs.FS, []sourceFile, []string, map[string]buildmanifest.Plugin, error) {

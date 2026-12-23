@@ -10,8 +10,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
@@ -64,7 +64,7 @@ func checkWorkspaceCaptures(t *testing.T, db *gorm.DB) {
 func exerciseCaptures(t *testing.T, db *gorm.DB, name string, initial bool) {
 	t.Helper()
 	a, b := New(db, 0, testOwners(db)), New(db, 0, testOwners(db))
-	scope := api.Scope{SpaceID: name, Workspace: name, Repos: []api.Repo{{RepoDirName: "repo"}}}
+	scope := changesapi.Scope{SpaceID: name, Workspace: name, Repos: []changesapi.Repo{{RepoDirName: "repo"}}}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	fixture := func(ref string) reviewGitFixture { return reviewGitFixture{after: worktree.Snapshot{Ref: ref}} }
@@ -126,7 +126,7 @@ func TestBaselinePinsBelongToOneWorktree(t *testing.T) {
 	git(root, "init", "-b", "main", base)
 	git(base, "commit", "--allow-empty", "-m", "start")
 	git(base, "worktree", "add", "-b", "topic", filepath.Join(root, "repo"))
-	scope := api.Scope{SpaceID: "child"}
+	scope := changesapi.Scope{SpaceID: "child"}
 	query := baselineQuery(scope, "repo", "")
 	sb := &gateway.Sandbox{WorkspaceDir: root}
 	trees, err := sb.CaptureWorkspaceTrees(t.Context(), []worktree.Query{query})
@@ -148,7 +148,7 @@ func TestBaselinePinsBelongToOneWorktree(t *testing.T) {
 func TestLostInitialWriterCannotPublishAfterAbandonment(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := New(db, 0, testOwners(db))
-	scope := api.Scope{SpaceID: "abandoned"}
+	scope := changesapi.Scope{SpaceID: "abandoned"}
 	row := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Capturing: true, Revision: 1}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestLostInitialWriterCannotPublishAfterAbandonment(t *testing.T) {
 		t.Fatal("expected timeout waiting for dead owner")
 	}
 	row.Capturing = false
-	row.Trees = api.Trees{"repo": {Ref: "late"}}
+	row.Trees = changesapi.Trees{"repo": {Ref: "late"}}
 	if saved, err := svc.finishInitial(t.Context(), scope, &row); saved || err != nil {
 		t.Fatalf("late write accepted: %t, %v", saved, err)
 	}

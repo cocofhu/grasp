@@ -3,7 +3,7 @@ package store
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // TokenUsageEvent stores one model bucket of a conversation turn.
@@ -11,13 +11,13 @@ type TokenUsageEvent struct {
 	ID          uint                         `gorm:"primaryKey" json:"id"`
 	ReportID    string                       `gorm:"index;size:64" json:"-"`
 	CreatedAt   time.Time                    `gorm:"index" json:"createdAt"`
-	Source      models.TokenLedgerSource     `gorm:"index;size:16" json:"source"`
-	Phase       models.TokenLedgerPhase      `gorm:"size:32" json:"phase,omitempty"`
-	Status      models.TokenLedgerStatus     `gorm:"index;size:16" json:"status"`
+	Source      tokens.TokenLedgerSource     `gorm:"index;size:16" json:"source"`
+	Phase       tokens.TokenLedgerPhase      `gorm:"size:32" json:"phase,omitempty"`
+	Status      tokens.TokenLedgerStatus     `gorm:"index;size:16" json:"status"`
 	SessionID   string                       `gorm:"index" json:"sessionId,omitempty"`
 	SandboxID   uint                         `json:"sandboxId,omitempty"`
 	ModelKey    string                       `gorm:"index" json:"modelKey"`
-	ModelSource models.ModelTokenUsageSource `gorm:"size:32" json:"modelSource,omitempty"`
+	ModelSource tokens.ModelTokenUsageSource `gorm:"size:32" json:"modelSource,omitempty"`
 	ModelFilled bool                         `json:"modelFilled,omitempty"`
 
 	InputTokens      int64 `json:"inputTokens"`
@@ -38,9 +38,9 @@ type TokenUsageReport struct {
 	Committed bool                     `gorm:"not null;default:false" json:"-"`
 	ID        string                   `gorm:"primaryKey;size:64" json:"id"`
 	CreatedAt time.Time                `gorm:"index" json:"createdAt"`
-	Source    models.TokenLedgerSource `gorm:"index;size:16" json:"source"`
-	Phase     models.TokenLedgerPhase  `gorm:"size:32" json:"phase"`
-	Status    models.TokenLedgerStatus `gorm:"size:16" json:"status"`
+	Source    tokens.TokenLedgerSource `gorm:"index;size:16" json:"source"`
+	Phase     tokens.TokenLedgerPhase  `gorm:"size:32" json:"phase"`
+	Status    tokens.TokenLedgerStatus `gorm:"size:16" json:"status"`
 	SessionID string                   `gorm:"index" json:"sessionId,omitempty"`
 	Reported  bool                     `gorm:"index" json:"reported"`
 	Partial   bool                     `json:"partial"`

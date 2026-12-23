@@ -10,9 +10,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
@@ -66,9 +66,9 @@ func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
 	repo := reporef.SessionRepo{Name: "Project", RepoDirName: "project"}
-	scope := api.Scope{SpaceID: "run-review", Workspace: "workspace-a", SessionID: "first-chat",
-		Repos: []api.Repo{{Name: repo.Name, RepoDirName: repo.RepoDirName}}}
-	initial := api.Trees{"project": {Ref: "initial", Head: "initial", Branch: "main"}}
+	scope := changesapi.Scope{SpaceID: "run-review", Workspace: "workspace-a", SessionID: "first-chat",
+		Repos: []changesapi.Repo{{Name: repo.Name, RepoDirName: repo.RepoDirName}}}
+	initial := changesapi.Trees{"project": {Ref: "initial", Head: "initial", Branch: "main"}}
 	if err := db.Create(&store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: initial}).Error; err != nil {
 		t.Fatal(err)
 	}

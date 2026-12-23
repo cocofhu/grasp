@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func poolClient(t *testing.T) *GatewayClient {
@@ -101,7 +101,7 @@ func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
 		case "/api/v1/sandboxes/guest":
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: guest.Binding(), ID: "guest", Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning, Endpoints: map[string]string{"ssh": "stale:22"}})
+			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: guest.Binding(), ID: "guest", Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning, Endpoints: map[string]string{"ssh": "stale:22"}})
 		default:
 			http.NotFound(w, r)
 		}

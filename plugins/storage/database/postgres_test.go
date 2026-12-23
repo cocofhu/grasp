@@ -11,14 +11,14 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
@@ -102,11 +102,11 @@ func checkReferenceSearch(t *testing.T, db *gorm.DB) {
 	plugintest.UseReferences(t, db, conversation.References)
 	scope := references.Scope("alice", "", nil)
 	results, err := conversation.References.SearchScopedReferences(t.Context(), scope,
-		conversationwire.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
+		chatref.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	items := results.Items.([]conversationwire.ConversationCandidate)
+	items := results.Items.([]chatref.ConversationCandidate)
 	if len(items) != 1 || items[0].Target != "wanted" {
 		t.Fatalf("Conversation reference search returned %+v", items)
 	}
@@ -145,7 +145,7 @@ func checkArtifactSearch(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	svc := artifact.New(db, 0).Store
-	items, total := svc.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
+	items, total := svc.AllPage(attachments.Filter{UserID: "alice"}, 1, 10)
 	if total != 1 || len(items) != 1 || items[0].ID != "report" {
 		t.Errorf("artifact list: total=%d items=%+v", total, items)
 	}
@@ -156,7 +156,7 @@ func checkArtifactSearch(t *testing.T, db *gorm.DB) {
 	if err := db.Create(&localized).Error; err != nil {
 		t.Fatal(err)
 	}
-	items, total = svc.AllPage(artifactapi.Filter{UserID: "alice", Q: "Ébauche"}, 1, 10)
+	items, total = svc.AllPage(attachments.Filter{UserID: "alice", Q: "Ébauche"}, 1, 10)
 	if total != 1 || len(items) != 1 || items[0].ID != "lower" {
 		t.Errorf("localized artifact search: total=%d items=%+v", total, items)
 	}

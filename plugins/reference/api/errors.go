@@ -5,15 +5,15 @@ import (
 	"net/http"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 )
 
-func UnsupportedLane(q conversationwire.ReferenceSearchQuery) error {
+func UnsupportedLane(q chatref.ReferenceSearchQuery) error {
 	return apperr.New(http.StatusBadRequest, apperr.ReferenceLaneInvalid,
 		fmt.Sprintf("unsupported reference search lane %q", q.Lane), map[string]any{"lane": string(q.Lane)})
 }
 
-func UnsupportedKind(kind conversationwire.ReferenceKind) error {
+func UnsupportedKind(kind chatref.ReferenceKind) error {
 	return apperr.New(http.StatusBadRequest, apperr.ReferenceKindInvalid,
 		fmt.Sprintf("unsupported reference kind %q", kind), map[string]any{"kind": kind})
 }

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -104,32 +104,32 @@ func (s *Service) idleReclaimExempt(ctx context.Context, row *sandboxrecord.Resi
 		kind = k
 		s.mu.Lock()
 		if s.recoveryKinds == nil {
-			s.recoveryKinds = map[uint]models.SandboxRecoveryKind{}
+			s.recoveryKinds = map[uint]sandboxstate.SandboxRecoveryKind{}
 		}
 		s.recoveryKinds[row.ID] = kind
 		s.mu.Unlock()
 	}
-	return kind != models.SandboxRecoveryKindSnapshot
+	return kind != sandboxstate.SandboxRecoveryKindSnapshot
 }
 
 // RecoveryKindForView describes a resident using saved state or gateway metadata.
 // A session without a resident, or a provisioning placeholder, uses the
 // creation gateway.
-func (s *Service) RecoveryKindForView(row *sandboxrecord.Resident) models.SandboxRecoveryKind {
+func (s *Service) RecoveryKindForView(row *sandboxrecord.Resident) sandboxstate.SandboxRecoveryKind {
 	if row == nil {
 		return s.mgr.KnownRecoveryKind("")
 	}
 	if kind, ok := s.cachedRecoveryKind(row); ok {
 		return kind
 	}
-	if row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling {
+	if row.Status == sandboxstate.SandboxStatusCreating || row.Status == sandboxstate.SandboxStatusPulling {
 		return s.mgr.KnownRecoveryKind("")
 	}
 	return s.mgr.KnownRecoveryKind(row.Name)
 }
 
-func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (models.SandboxRecoveryKind, bool) {
-	if row.RecoveryKind != models.SandboxRecoveryKindUnset {
+func (s *Service) cachedRecoveryKind(row *sandboxrecord.Resident) (sandboxstate.SandboxRecoveryKind, bool) {
+	if row.RecoveryKind != sandboxstate.SandboxRecoveryKindUnset {
 		return row.RecoveryKind, true
 	}
 	s.mu.Lock()
@@ -150,7 +150,7 @@ func (s *Service) SetKeepAlive(ctx context.Context, id uint, on bool) error {
 	if err != nil {
 		return err
 	}
-	if !row.HasProject() || row.CleanupPending || row.Status == models.SandboxStatusDeleting {
+	if !row.HasProject() || row.CleanupPending || row.Status == sandboxstate.SandboxStatusDeleting {
 		return apperr.New(http.StatusNotFound, apperr.SandboxNotFound, "sandbox not found", nil)
 	}
 	if row.KeepAlive == on {

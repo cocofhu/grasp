@@ -16,9 +16,9 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // vncClientMsg is the JSON control envelope over the VNC preview socket.
@@ -86,7 +86,7 @@ func (h *Handlers) resolveDesktopSandbox(ctx context.Context, sandboxName string
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if status := mgr.Status(rctx, sandboxName); status != string(models.SandboxObservationRunning) {
+	if status := mgr.Status(rctx, sandboxName); status != string(sandboxstate.SandboxObservationRunning) {
 		return "", http.StatusGone, "sandbox recycled"
 	}
 	host, err := mgr.SessionHost(rctx, sandboxName)

@@ -1,0 +1,8 @@
+ArtifactFileUnavailable: artifact_file_unavailable
+ArtifactNotFound: artifact_not_found
+ArtifactPackUnavailable: artifact_pack_unavailable
+ArtifactRecordNotFound: artifact_record_not_found
+ArtifactRevisionInvalid: artifact_revision_invalid
+ArtifactServiceUnavailable: artifact_service_unavailable
+ArtifactVersionNotFound: artifact_version_not_found
+AttachmentNotFound: attachment_not_found

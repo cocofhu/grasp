@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/config"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
 func TestPackConfigHomeTarGz(t *testing.T) {

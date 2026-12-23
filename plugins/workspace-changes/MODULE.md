@@ -21,12 +21,12 @@ This module owns `workspace_change_baselines`, `workspace_change_snapshots`, `wo
 
 ## Public API
 
-The [feature plugin](README.md) enables the reader and capture services. The server authorizes the conversation, maps it to a stable workspace ID and resolves the current directory. Each capture receives a [Git snapshot reader](../../internal/worktree/snapshots.go) bound to that directory. It can transfer Git objects and compare snapshots without managing a sandbox. Metadata reads and file content requests use the same workspace ID.
+The [feature plugin](README.md) enables the reader and capture services. The server authorizes the conversation, maps it to a stable workspace ID and resolves the current directory. Each capture receives a [Git snapshot reader](../projects/workspaces/api/worktree/snapshots.go) bound to that directory. It can transfer Git objects and compare snapshots without managing a sandbox. Metadata reads and file content requests use the same workspace ID.
 
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-None.
+- `projects`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

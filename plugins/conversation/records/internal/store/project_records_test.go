@@ -11,8 +11,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -27,7 +30,7 @@ func projectRecords(t *testing.T) *store.Records {
 		t.Fatal(err)
 	}
 	for _, entry := range []struct{ id, user, project, space string }{{"a", "u", "project", "parent"}, {"b", "u", "project", "parent"}, {"c", "u", "project", "child"}, {"other", "v", "project", "foreign"}, {"unrelated", "u", "another", "outside"}} {
-		row := conversationschema.Conversation{ID: entry.id, UserID: entry.user, Status: models.ConversationStatusRunning, ProjectID: entry.project, SpaceID: entry.space, WorkDir: "/workspace/" + entry.space, SandboxID: 7, Repos: []reporef.SessionRepo{{}}}
+		row := conversationschema.Conversation{ID: entry.id, UserID: entry.user, Status: sessionstate.Running, ProjectID: entry.project, SpaceID: entry.space, WorkDir: "/workspace/" + entry.space, SandboxID: 7, Repos: []reporef.SessionRepo{{}}}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +74,7 @@ func TestContextMarkerAndNativeResetAreAtomic(t *testing.T) {
 		return nil
 	})
 	ctx := t.Context()
-	change := api.ContextChange{TurnID: "new-context", NewContext: true, Pending: models.ContextCommandNew, Text: "reset"}
+	change := api.ContextChange{TurnID: "new-context", NewContext: true, Pending: messageapi.ContextCommandNew, Text: "reset"}
 	if err := r.WriteContextChange(ctx, "a", change, time.Now()); !errors.Is(err, stale) {
 		t.Fatalf("unguarded command: %v", err)
 	}
@@ -89,7 +92,7 @@ func TestContextMarkerAndNativeResetAreAtomic(t *testing.T) {
 	if err != nil || peer.ContextResetPending != "" {
 		t.Fatal("peer reset despite failed transcript write", err)
 	}
-	compact := api.ContextChange{TurnID: "compact", Claim: "owner-compact", Pending: models.ContextCommandCompact}
+	compact := api.ContextChange{TurnID: "compact", Claim: "owner-compact", Pending: messageapi.ContextCommandCompact}
 	if err := r.WriteContextChange(ctx, "a", compact, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +101,7 @@ func TestContextMarkerAndNativeResetAreAtomic(t *testing.T) {
 		t.Fatalf("markers: %v %v", rows, err)
 	}
 	for _, row := range rows {
-		if row.ContextID != change.TurnID || row.Role != models.ConversationMessageRoleSystem {
+		if row.ContextID != change.TurnID || row.Role != messageapi.ConversationMessageRoleSystem {
 			t.Fatalf("marker %+v", row)
 		}
 	}
@@ -116,7 +119,7 @@ func TestStaleResidentCallbacksCannotDetachReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	complete := func(observed *api.Session, status models.ConversationStatus) bool {
+	complete := func(observed *api.Session, status sessionstate.Status) bool {
 		t.Helper()
 		changed, err := r.CompleteStartup(t.Context(), observed, status, "")
 		if err != nil {
@@ -127,14 +130,14 @@ func TestStaleResidentCallbacksCannotDetachReplacement(t *testing.T) {
 	for _, modify := range []func(*api.Session){func(stale *api.Session) { stale.SandboxID = 7 }, func(stale *api.Session) { stale.ChatID = "old" }, func(stale *api.Session) { stale.ChatVersion++ }} {
 		stale := *row
 		modify(&stale)
-		if complete(&stale, models.ConversationStatusRunning) || complete(&stale, models.ConversationStatusError) || r.MarkResidentGone(&stale, "gone") {
+		if complete(&stale, sessionstate.Running) || complete(&stale, sessionstate.Error) || r.MarkResidentGone(&stale, "gone") {
 			t.Fatal("accepted stale callback")
 		}
 	}
-	if !complete(row, models.ConversationStatusRunning) || complete(row, models.ConversationStatusRunning) || complete(row, models.ConversationStatusError) {
+	if !complete(row, sessionstate.Running) || complete(row, sessionstate.Running) || complete(row, sessionstate.Error) {
 		t.Fatal("non-idempotent recovery")
 	}
-	if len(r.StartingOrRunningWithResident()) != 5 || len(r.SessionsWithResidentStatus(8, models.ConversationStatusRunning)) != 1 {
+	if len(r.StartingOrRunningWithResident()) != 5 || len(r.SessionsWithResidentStatus(8, sessionstate.Running)) != 1 {
 		t.Fatal("incorrect running sessions")
 	}
 	if !r.MarkResidentGone(row, "gone") {
@@ -156,9 +159,9 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []conversationschema.ConversationMessage{
-		{ID: "turn", SessionID: "a", Role: models.ConversationMessageRoleUser, CreatedAt: now},
-		{ID: "attachment", SessionID: "a", TurnID: "turn", Role: models.ConversationMessageRoleAssistant},
-		{ID: "peer", SessionID: "b", TurnID: "turn", Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK},
+		{ID: "turn", SessionID: "a", Role: messageapi.ConversationMessageRoleUser, CreatedAt: now},
+		{ID: "attachment", SessionID: "a", TurnID: "turn", Role: messageapi.ConversationMessageRoleAssistant},
+		{ID: "peer", SessionID: "b", TurnID: "turn", Role: messageapi.ConversationMessageRoleAssistant, Status: messageapi.ConversationMessageStatusOK},
 	}
 	if err := db.Create(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -183,7 +186,7 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 	r := projectRecords(t)
 	ctx := t.Context()
-	row := api.Session{ID: "closed", UserID: "alice", Status: models.ConversationStatusClosed}
+	row := api.Session{ID: "closed", UserID: "alice", Status: sessionstate.Closed}
 	if err := r.CreateSessionWithKey(ctx, "key", &row); err != nil {
 		t.Fatal(err)
 	}
@@ -193,8 +196,8 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 
 	// Reference pinning happens after loading the session but before the
 	// input transaction. Let deletion commit in that exact interval.
-	input := conversationturn.UserTurn{ID: "next", Text: "follow up", References: []models.MessageReference{{}}}
-	_, err := r.SaveUserMessage(row.ID, input, time.Now(), func(session *api.Session, refs []models.MessageReference) []models.MessageReference {
+	input := conversationturn.UserTurn{ID: "next", Text: "follow up", References: []chatref.Reference{{}}}
+	_, err := r.SaveUserMessage(row.ID, input, time.Now(), func(session *api.Session, refs []chatref.Reference) []chatref.Reference {
 		if err := r.DeleteSessionRows(ctx, session, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
@@ -221,12 +224,12 @@ func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := store.NewRecords(db)
-	row := conversationschema.Conversation{ID: "gone", UserID: "alice", Status: models.ConversationStatusClosed}
+	row := conversationschema.Conversation{ID: "gone", UserID: "alice", Status: sessionstate.Closed}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	saved := r.SaveTurnResult(row.ID, "first", time.Now(), conversationturn.TurnResult{Text: "late output"},
-		func(context.Context, string, string) ([]models.ArtifactAttachment, error) {
+		func(context.Context, string, string) ([]attachments.ArtifactAttachment, error) {
 			// The other controller commits deletion while the worker collects files.
 			return nil, db.Delete(&row).Error
 		})
@@ -247,8 +250,8 @@ func TestRecoverySettlesOnlyMatchingTurnIDs(t *testing.T) {
 	}
 	at := time.Now()
 	rows := []conversationschema.ConversationMessage{
-		{ID: "pending", SessionID: "s", Role: models.ConversationMessageRoleUser, CreatedAt: at},
-		{ID: "unrelated", SessionID: "s", Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK, CreatedAt: at},
+		{ID: "pending", SessionID: "s", Role: messageapi.ConversationMessageRoleUser, CreatedAt: at},
+		{ID: "unrelated", SessionID: "s", Role: messageapi.ConversationMessageRoleAssistant, Status: messageapi.ConversationMessageStatusOK, CreatedAt: at},
 	}
 	if err := db.Create(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -291,7 +294,7 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 		t.Fatalf("missing terminal reply: got %d messages, err=%v", len(messages), err)
 	}
 	for _, message := range messages {
-		if message.Status != models.ConversationMessageStatusStopped || message.Error != string(lang.EN) {
+		if message.Status != messageapi.ConversationMessageStatusStopped || message.Error != string(lang.EN) {
 			t.Errorf("unexpected terminal state status=%q language=%q", message.Status, message.Error)
 		}
 	}
@@ -314,10 +317,10 @@ func TestReferenceInstructionsRequireAnchorFromTargetSession(t *testing.T) {
 
 func TestRetryCommittedInputPreservesOriginalReferences(t *testing.T) {
 	r := projectRecords(t).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
-	input := conversationturn.UserTurn{ID: "ack", Text: "check the attached revision", References: []models.MessageReference{{ID: "item"}}}
+	input := conversationturn.UserTurn{ID: "ack", Text: "check the attached revision", References: []chatref.Reference{{ID: "item"}}}
 	save := func(anchor string) (conversationturn.SavedUser, error) {
-		return r.SaveUserMessage("a", input, time.Now(), func(_ *api.Session, _ []models.MessageReference) []models.MessageReference {
-			return []models.MessageReference{{ID: "item", Anchor: anchor}}
+		return r.SaveUserMessage("a", input, time.Now(), func(_ *api.Session, _ []chatref.Reference) []chatref.Reference {
+			return []chatref.Reference{{ID: "item", Anchor: anchor}}
 		})
 	}
 	if _, err := save("first"); err != nil {

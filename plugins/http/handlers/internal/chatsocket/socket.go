@@ -8,9 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
 
 const (
@@ -54,7 +54,7 @@ func (s Socket) Serve(c *gin.Context) {
 		s.Pump(conn, s.Events, func(v any) error {
 			if s.SandboxID != 0 {
 				frame, _ := v.(map[string]any)
-				if id, ok := frame["sandboxId"].(uint); ok && (id != s.SandboxID || frame["status"] != string(models.ConversationStatusRunning)) {
+				if id, ok := frame["sandboxId"].(uint); ok && (id != s.SandboxID || frame["status"] != string(sessionstate.Running)) {
 					return errors.New("conversation preview sandbox changed")
 				}
 			}

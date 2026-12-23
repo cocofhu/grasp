@@ -1,0 +1,60 @@
+// Package attachments defines the file and delivery contracts needed by conversation consumers.
+package attachments
+
+import (
+	"context"
+	"io"
+)
+
+// Reader reads live artifacts and historical revisions.
+type Reader interface {
+	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool)
+	Get(ctx context.Context, sessionID, name string) (string, bool)
+	BySession(ctx context.Context, id string) []Artifact
+	GetByID(ctx context.Context, id string) (Artifact, bool)
+	ListVersions(ctx context.Context, artifactID string) []Version
+	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool)
+}
+
+// Catalog lists artifacts across sessions and summarizes the catalog.
+type Catalog interface {
+	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64)
+	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64)
+	Owned(ctx context.Context, id, userID string) bool
+}
+
+// Writer creates and removes artifacts and their revisions.
+type Writer interface {
+	Save(ctx context.Context, sessionID, name, kind, content string) (string, error)
+	SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (Artifact, error)
+	Delete(ctx context.Context, sessionID, name string) error
+	DeleteByID(ctx context.Context, id string) error
+	DeleteForSessions(ctx context.Context, sessionIDs ...string) error
+}
+
+// Files opens a seekable stream for an artifact revision.
+type Files interface {
+	OpenFile(ctx context.Context, ref FileRef) (File, error)
+}
+
+// Listing exposes the per-session metadata needed by the MCP store adapter.
+type Listing interface {
+	List(ctx context.Context, sessionID string) []Info
+}
+
+// Service groups artifact operations for callers that compose the module.
+type Service interface {
+	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
+	Reader
+	Catalog
+	Writer
+	Files
+	Listing
+}
+
+// Delivery imports and attaches a revision to its originating turn.
+type Delivery interface {
+	Import(ctx context.Context, sessionID, path, name string) (Attachment, error)
+	SendFile(ctx context.Context, sessionID, path, name, caption string) (Attachment, error)
+	SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (Attachment, error)
+}

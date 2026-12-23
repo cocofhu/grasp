@@ -13,8 +13,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
@@ -242,7 +243,7 @@ func readAgentMetadata(f *zip.File, budget *agentZIPBudget) (agentExportJSON, er
 		return agentExportJSON{}, apperr.Wrap(err, http.StatusBadRequest, apperr.AgentJSONInvalid, "agent.json is invalid: "+err.Error(), map[string]any{"detail": err.Error()})
 	}
 	if export.SchemaVersion != AgentExportSchemaVersion {
-		return agentExportJSON{}, apperr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
+		return agentExportJSON{}, agenterr.UnsupportedImportSchema(export.SchemaVersion, AgentExportSchemaVersion)
 	}
 	return export, nil
 }

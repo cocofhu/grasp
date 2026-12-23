@@ -3,7 +3,6 @@ package prompts
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"testing"
 	"testing/fstest"
 
@@ -11,20 +10,15 @@ import (
 )
 
 func TestErrorRendersPerLanguage(t *testing.T) {
-	restore := catalogs
-	t.Cleanup(func() { catalogs = restore })
+
 	fsys := fstest.MapFS{
 		"locales/zh-CN/e.json": {Data: []byte(`{"outer": "解析失败: {{.Err}}", "inner": "{{.Field}} 不能为空"}`)},
 		"locales/en/e.json":    {Data: []byte(`{"outer": "parse failed: {{.Err}}", "inner": "{{.Field}} must not be empty"}`)},
 	}
-	var err error
-	catalogs, err = load(fs.FS(fsys))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cat := MustLoad(fsys)
 
-	inner := NewError("e.inner", Args{"Field": "summary"})
-	outer := NewError("e.outer", Args{"Err": inner})
+	inner := NewError(cat.Key("e.inner"), Args{"Field": "summary"})
+	outer := NewError(cat.Key("e.outer"), Args{"Err": inner})
 	if got, want := outer.Error(), "解析失败: summary 不能为空"; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
@@ -36,7 +30,7 @@ func TestErrorRendersPerLanguage(t *testing.T) {
 	}
 
 	cause := errors.New("unexpected EOF")
-	wrapped := NewError("e.outer", Args{"Err": cause})
+	wrapped := NewError(cat.Key("e.outer"), Args{"Err": cause})
 	if got, want := wrapped.Error(), fmt.Sprintf("解析失败: %v", cause); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
@@ -51,9 +45,9 @@ func TestErrorRendersPerLanguage(t *testing.T) {
 	}{
 		{context, "validate: summary must not be empty (field 1)"},
 		{fmt.Errorf("save: %w", context), "save: validate: summary must not be empty (field 1)"},
-		{NewError("e.outer", Args{"Err": context}), "parse failed: validate: summary must not be empty (field 1)"},
+		{NewError(cat.Key("e.outer"), Args{"Err": context}), "parse failed: validate: summary must not be empty (field 1)"},
 		{errors.Join(context, cause), "validate: summary must not be empty (field 1)\nunexpected EOF"},
-		{fmt.Errorf("%w / %w", inner, NewError("e.inner", Args{"Field": "name"})), "summary must not be empty / name must not be empty"},
+		{fmt.Errorf("%w / %w", inner, NewError(cat.Key("e.inner"), Args{"Field": "name"})), "summary must not be empty / name must not be empty"},
 		{fmt.Errorf("%[2]w / %[1]w", inner, cause), "unexpected EOF / summary must not be empty"},
 		{errors.Join(errors.New(inner.Error()), inner), inner.Error() + "\nsummary must not be empty"},
 		{fmt.Errorf("original %s: %w", inner, inner), "original " + inner.Error() + ": summary must not be empty"},

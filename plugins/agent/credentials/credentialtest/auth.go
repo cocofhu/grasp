@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/codexoauth"
-	"github.com/cocofhu/grasp/internal/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 )
 
 func SetKey(t *testing.T) {

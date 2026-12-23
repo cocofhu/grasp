@@ -7,8 +7,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -69,7 +69,7 @@ func (a *Admission) Reserve(id uint, owner string) (func(bool), error) {
 		if err != nil {
 			return err
 		}
-		if status != models.SandboxStatusStopped {
+		if status != sandboxstate.SandboxStatusStopped {
 			return nil // The existing resource already owns a slot.
 		}
 		if err := a.checkCapacity(ctx); err != nil {

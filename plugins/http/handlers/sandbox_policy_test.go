@@ -6,16 +6,16 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 	h := newHarness(t)
-	for _, status := range []models.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
+	for _, status := range []sandboxstate.SandboxStatus{"creating", "running", "saving", "error", "stopped"} {
 		row := sandboxschema.Sandbox{Name: string(status), Status: status, ProjectID: string(status), ProjectOwner: "admin"}
 		if err := h.db.Create(&row).Error; err != nil {
 			t.Fatal(err)

@@ -3,7 +3,7 @@ package session
 import (
 	"testing"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
 func TestPickGitHubToken(t *testing.T) {

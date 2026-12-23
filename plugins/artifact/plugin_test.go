@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 func TestProviderRequiresSessionOwner(t *testing.T) {
@@ -25,7 +25,7 @@ func TestProviderRequiresSessionOwner(t *testing.T) {
 		t.Fatal("reference access missing")
 	}
 	provider := out.Provider
-	if provider == nil || provider.Reads == nil || provider.Service == nil || provider.Delivery(api.DeliveryOptions{}) == nil {
+	if provider == nil || provider.Reads == nil || provider.Service == nil || provider.Delivery(attachments.DeliveryOptions{}) == nil {
 		t.Fatal("incomplete attachment provider")
 	}
 }

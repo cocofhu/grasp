@@ -7,9 +7,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -63,7 +63,7 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 			t.Errorf("table missing for %T", m)
 		}
 	}
-	if err := db.Create(&conversationschema.Conversation{ID: "cloned", ProjectID: "project", UserID: "alice", Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: "cloned", ProjectID: "project", UserID: "alice", Status: sessionstate.Running}).Error; err != nil {
 		t.Fatalf("insert into cloned schema: %v", err)
 	}
 }

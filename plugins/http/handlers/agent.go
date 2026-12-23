@@ -9,11 +9,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
@@ -39,7 +39,7 @@ type agentBody struct {
 	MCP                []agentapi.MCPServer       `json:"mcp"`
 	Env                map[string]string          `json:"env"`
 	Layout             agentapi.AgentLayout       `json:"layout"`
-	Capabilities       *models.AgentCapabilities  `json:"capabilities"`
+	Capabilities       *grants.AgentCapabilities  `json:"capabilities"`
 	Icon               *agentapi.AgentIcon        `json:"icon,omitempty"`
 	Reason             string                     `json:"reason,omitempty"`
 }

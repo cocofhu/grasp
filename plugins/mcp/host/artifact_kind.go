@@ -3,14 +3,14 @@ package mcp
 import (
 	"strings"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // InferWriteArtifactKind picks a kind using the artifact contract.
 func InferWriteArtifactKind(name string) string {
-	return artifactapi.InferWriteArtifactKind(name)
+	return attachments.InferWriteArtifactKind(name)
 }
 
 // ResolveWriteArtifactKind infers text formats and rejects binary uploads.
@@ -21,8 +21,8 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 	if kind == "" {
 		kind = InferWriteArtifactKind(name)
 	}
-	if kind == string(models.ArtifactKindImage) {
-		return "", prompts.NewError(prompts.McpArtifactKindImageForbidden, prompts.Args{"Name": name})
+	if kind == string(attachments.ArtifactKindImage) {
+		return "", prompts.NewError(mcpmsg.McpArtifactKindImageForbidden, prompts.Args{"Name": name})
 	}
 	return kind, nil
 }
@@ -31,7 +31,7 @@ func ResolveWriteArtifactKind(name, kind string) (string, error) {
 func ValidateImageArtifactUpload(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return prompts.NewError(prompts.McpArtifactNameEmpty, nil)
+		return prompts.NewError(mcpmsg.McpArtifactNameEmpty, nil)
 	}
 	return nil
 }

@@ -4,9 +4,9 @@ package mcp
 
 import (
 	toolsAgentLoop "github.com/cocofhu/grasp/plugins/agent-loop/tools"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	toolsArtifact "github.com/cocofhu/grasp/plugins/artifact/tools"
 	toolsConversation "github.com/cocofhu/grasp/plugins/conversation/tools"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
 	toolsProjects "github.com/cocofhu/grasp/plugins/projects/tools"
 	toolsReference "github.com/cocofhu/grasp/plugins/reference/tools"
 )

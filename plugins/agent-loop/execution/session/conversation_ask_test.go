@@ -6,9 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // askChat raises a question and a form the way the ask_question / ask_form
@@ -18,11 +21,11 @@ type askChat struct {
 	sessionID string
 }
 
-func (c *askChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
-	if err := c.peer.StoreInteraction(c.sessionID, []models.ReactQuestion{{ID: "q1", Prompt: "Which database?", Options: []models.ReactOption{{ID: "pg", Label: "Postgres", Recommended: true}, {ID: "my", Label: "MySQL"}}}}, nil); err != nil {
+func (c *askChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+	if err := c.peer.StoreInteraction(c.sessionID, []messageapi.ReactQuestion{{ID: "q1", Prompt: "Which database?", Options: []messageapi.ReactOption{{ID: "pg", Label: "Postgres", Recommended: true}, {ID: "my", Label: "MySQL"}}}}, nil); err != nil {
 		return nil, nil, err
 	}
-	if err := c.peer.StoreInteraction(c.sessionID, nil, []models.ReactForm{{Fields: []models.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
+	if err := c.peer.StoreInteraction(c.sessionID, nil, []messageapi.ReactForm{{Fields: []messageapi.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
 		return nil, nil, err
 	}
 	onEvent(conversationChunk("ask", "agent_message_chunk", "Pick one"))
@@ -47,10 +50,10 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 			return false
 		}
 		sessionID = v.ID
-		return v.Status == models.ConversationStatusRunning && sessionID != ""
+		return v.Status == sessionstate.Running && sessionID != ""
 	})
 	peer, _ := newSiblingController(t, conversation)
-	if err := peer.StoreInteraction(sessionID, []models.ReactQuestion{{ID: "stale"}}, nil); err == nil {
+	if err := peer.StoreInteraction(sessionID, []messageapi.ReactQuestion{{ID: "stale"}}, nil); err == nil {
 		t.Fatal("accepted a question outside an active turn")
 	}
 	conversation.SetChatterForTest(&askChat{peer: peer, sessionID: sessionID})
@@ -61,7 +64,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	waitFor(t, "persisted reply", func() bool {
 		messages, _ := conversation.Messages(view.ID, "alice")
 		for _, m := range messages {
-			if m.Role == "assistant" && m.Status == models.ConversationMessageStatusOK {
+			if m.Role == "assistant" && m.Status == messageapi.ConversationMessageStatusOK {
 				reply = m
 				return true
 			}
@@ -77,7 +80,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	if reply.Content != "Pick one" {
 		t.Fatal("tool delivery replaced the final reply")
 	}
-	if err := peer.StoreInteraction(sessionID, nil, []models.ReactForm{{}}); err == nil {
+	if err := peer.StoreInteraction(sessionID, nil, []messageapi.ReactForm{{}}); err == nil {
 		t.Fatal("accepted forms after the reply settled")
 	}
 }

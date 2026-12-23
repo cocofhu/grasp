@@ -151,3 +151,86 @@ func TestServiceContracts(t *testing.T) {
 		}
 	}
 }
+
+func TestFeatureConsumesAllEarlierPhases(t *testing.T) {
+	root := featureFixture(t)
+	fixture(t, root, "internal/config/io.go", "package config\ntype Bootstrap struct{ Debug bool }")
+	service := buildmanifest.Plugin{Name: "storage", Server: true, Service: true}
+	server := buildmanifest.Plugin{Name: "backend", Server: true}
+	feature := selectedFeature("consumer")
+	featureSource(t, root, "storage", "", "Capacity int")
+	featureSource(t, root, "backend", "Limit int", "Read func()string")
+	featureSource(t, root, "consumer", "Debug bool; Limit int; Read func()string", "")
+	plan, err := planFeatures(root, []buildmanifest.Plugin{feature, server, service})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.order[0].Name != service.Name || plan.order[1].Name != server.Name {
+		t.Fatalf("wrong cross-phase order: %v", plan.order)
+	}
+	for _, pkg := range []string{"main", pluginTestPackage} {
+		code, err := renderGo(pkg, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, expr := range []string{"Debug: boot.Debug", "Limit: out.Storage.Capacity", "Read:  result.Backend.Read"} {
+			if !strings.Contains(string(code), expr) {
+				t.Errorf("missing %q in %s", expr, code)
+			}
+		}
+	}
+	featureSource(t, root, "consumer", "", "Duplicate int")
+	_, err = planFeatures(root, []buildmanifest.Plugin{feature, service})
+	if err == nil || !strings.Contains(err.Error(), "duplicate providers") {
+		t.Fatalf("accepted conflicting outputs: %v", err)
+	}
+}
+
+func TestFeatureCannotConsumePrivateServiceOption(t *testing.T) {
+	root := featureFixture(t)
+	service := buildmanifest.Plugin{Name: "base", Server: true, Service: true, Inputs: true}
+	fixture(t, root, "plugins/base/options.go", "package example\ntype Options = string")
+	featureSource(t, root, "base", "Settings Options", "")
+	featureSource(t, root, "reader", "Leaked string", "")
+	_, err := planFeatures(root, []buildmanifest.Plugin{service, selectedFeature("reader")})
+	if err == nil || !strings.Contains(err.Error(), "missing provider") {
+		t.Fatalf("exposed a service option to a feature: %v", err)
+	}
+}
+
+func TestManifestDependenciesRespectRegistrationPhases(t *testing.T) {
+	root := featureFixture(t)
+	for _, name := range []string{"storage", "runtime", "feature"} {
+		featureSource(t, root, name, "", "")
+	}
+	base := buildmanifest.Plugin{Name: "storage", Server: true, Service: true, Requires: []string{"runtime-service"}}
+	runtime := buildmanifest.Plugin{Name: "runtime", Server: true, Exports: []string{"runtime-service"}}
+	feature := selectedFeature("feature")
+	requireLaterError := func(declarations ...buildmanifest.Plugin) {
+		t.Helper()
+		_, err := planFeatures(root, declarations)
+		if err == nil || !strings.Contains(err.Error(), "later registration phase") {
+			t.Fatalf("expected phase conflict, got %v", err)
+		}
+	}
+	requireLaterError(base, runtime)
+	runtime.Optional = []string{"feature"}
+	requireLaterError(runtime, feature)
+	base.Requires = nil
+	base.Imports = []string{"runtime"}
+	if _, err := planFeatures(root, []buildmanifest.Plugin{base, runtime}); err != nil {
+		t.Fatalf("an import or absent optional capability blocked assembly: %v", err)
+	}
+}
+
+func TestRegistrationFieldCollision(t *testing.T) {
+	root := featureFixture(t)
+	first := buildmanifest.Plugin{Name: "client2", Server: true}
+	second := buildmanifest.Plugin{Name: "client-2", Server: true, Service: true}
+	featureSource(t, root, first.Name, "", "")
+	featureSource(t, root, second.Name, "", "")
+	_, err := planFeatures(root, []buildmanifest.Plugin{first, second})
+	if err == nil || !strings.Contains(err.Error(), "same field Client2") {
+		t.Fatalf("ambiguous generated selector: %v", err)
+	}
+}

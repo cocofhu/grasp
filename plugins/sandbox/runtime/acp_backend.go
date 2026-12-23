@@ -10,9 +10,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 // Region / site env keys written by Agent Studio or set manually.
@@ -272,14 +273,14 @@ func mergeAuthEnv(backend clicatalog.Backend, env map[string]string, requireAuth
 	val := strings.TrimSpace(out[spec.credKey])
 	if val == "" {
 		if requireAuth {
-			missing := prompts.RuntimeAuthMissing
+			missing := sandboxmsg.RuntimeAuthMissing
 			switch backend {
 			case clicatalog.BackendDeepSeekHarness:
-				missing = prompts.RuntimeAuthMissingDeepseek
+				missing = sandboxmsg.RuntimeAuthMissingDeepseek
 			case clicatalog.BackendKimiCode:
-				missing = prompts.RuntimeAuthMissingKimi
+				missing = sandboxmsg.RuntimeAuthMissingKimi
 			case clicatalog.BackendOpenCode:
-				missing = prompts.RuntimeAuthMissingOpencode
+				missing = sandboxmsg.RuntimeAuthMissingOpencode
 			case clicatalog.BackendUnset, clicatalog.BackendCursor, clicatalog.BackendClaudeCode,
 				clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendCodex:
 				// These tools use the generic missing-credential message.
@@ -322,7 +323,7 @@ func mergeKimiCodeRegion(env map[string]string) error {
 	case kimiRegionUnset, kimiRegionIntl, kimiRegionInternational, kimiRegionPublic, kimiRegionGlobal, kimiRegionAI:
 		env[EnvKimiCodeRegion] = string(kimiRegionIntl)
 	default:
-		return prompts.NewError(prompts.RuntimeKimiRegionUnknown, nil)
+		return prompts.NewError(sandboxmsg.RuntimeKimiRegionUnknown, nil)
 	}
 	return nil
 }

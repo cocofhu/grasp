@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {

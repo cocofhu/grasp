@@ -13,10 +13,10 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -90,8 +90,8 @@ type deliveryFixture struct {
 	db           *gorm.DB
 	trace        *deliveryTrace
 	service      *ArtifactDeliveryService
-	turn         api.Turn
-	attachment   models.ArtifactAttachment
+	turn         attachments.Turn
+	attachment   attachments.ArtifactAttachment
 	publications int
 }
 
@@ -104,10 +104,10 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	trace := &deliveryTrace{Interface: logger.Discard, request: ctx, t: t}
 	stored := db.WithContext(context.WithValue(t.Context(), deliveryRequestKey{}, "stored")).Session(&gorm.Session{Logger: trace})
 	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewArtifactService(stored).NewDelivery(nil, sandboxops.NewFileDelivery(stored)),
-		attachment: models.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: models.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
+		attachment: attachments.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: attachments.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
-	f.service.CurrentTurn = func(string) (api.Turn, error) { return f.turn, nil }
-	f.service.Published = func(turn api.Turn, attachment models.ArtifactAttachment) {
+	f.service.CurrentTurn = func(string) (attachments.Turn, error) { return f.turn, nil }
+	f.service.Published = func(turn attachments.Turn, attachment attachments.ArtifactAttachment) {
 		f.publications++
 		if turn != f.turn || attachment != f.withCaption("original") {
 			t.Errorf("published (%+v, %+v)", turn, attachment)
@@ -118,7 +118,7 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	return f
 }
 
-func (f *deliveryFixture) withCaption(caption string) models.ArtifactAttachment {
+func (f *deliveryFixture) withCaption(caption string) attachments.ArtifactAttachment {
 	attachment := f.attachment
 	attachment.Caption = caption
 	return attachment
@@ -167,9 +167,9 @@ func (f *deliveryFixture) assertReceipts(db *gorm.DB, turnID string, want int64)
 
 func (f *deliveryFixture) checkConversationDelivery() {
 	f.t.Helper()
-	oldFile := models.ArtifactAttachment{ArtifactID: "old-artifact", Revision: 1, Name: "old.txt", Kind: models.ArtifactKindText}
+	oldFile := attachments.ArtifactAttachment{ArtifactID: "old-artifact", Revision: 1, Name: "old.txt", Kind: attachments.ArtifactKindText}
 	old := conversationschema.ConversationMessage{ID: "reply:conversation-existing", SessionID: "conversation-session", TurnID: "conversation-existing", ContextID: "old-context",
-		Role: models.ConversationMessageRoleAssistant, Content: "existing reply", Files: []models.ArtifactAttachment{oldFile}}
+		Role: message.ConversationMessageRoleAssistant, Content: "existing reply", Files: []attachments.ArtifactAttachment{oldFile}}
 	if err := f.db.Create(&old).Error; err != nil {
 		f.t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func (f *deliveryFixture) checkConversationDelivery() {
 	}); err != nil {
 		f.t.Fatal(err)
 	}
-	f.turn = api.Turn{SessionID: old.SessionID, TurnID: "conversation-new", ContextID: "new-context"}
+	f.turn = attachments.Turn{SessionID: old.SessionID, TurnID: "conversation-new", ContextID: "new-context"}
 	f.send("conversation-new-rollback", "original", failure, false, insertReceipt, selectReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
 	var reply conversationschema.ConversationMessage
@@ -208,7 +208,7 @@ func (f *deliveryFixture) checkConversationDelivery() {
 	f.assertReceipts(f.db, f.turn.TurnID, 1)
 	f.assertReply("reply:"+f.turn.TurnID, f.turn.ContextID, "", f.withCaption("original"))
 
-	f.turn = api.Turn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: old.ContextID}
+	f.turn = attachments.Turn{SessionID: old.SessionID, TurnID: old.TurnID, ContextID: old.ContextID}
 	rejectUpdate = true
 	f.send("conversation-existing-rollback", "original", failure, false, insertReceipt, selectReply)
 	f.assertReceipts(f.db, f.turn.TurnID, 0)
@@ -218,13 +218,13 @@ func (f *deliveryFixture) checkConversationDelivery() {
 	f.assertReply(old.ID, old.ContextID, old.Content, oldFile, f.withCaption("original"))
 }
 
-func (f *deliveryFixture) assertReply(id, contextID, content string, files ...models.ArtifactAttachment) {
+func (f *deliveryFixture) assertReply(id, contextID, content string, files ...attachments.ArtifactAttachment) {
 	f.t.Helper()
 	var row conversationschema.ConversationMessage
 	if err := f.db.First(&row, "id = ?", id).Error; err != nil {
 		f.t.Fatal(err)
 	}
-	if row.SessionID != f.turn.SessionID || row.TurnID != f.turn.TurnID || row.Role != models.ConversationMessageRoleAssistant ||
+	if row.SessionID != f.turn.SessionID || row.TurnID != f.turn.TurnID || row.Role != message.ConversationMessageRoleAssistant ||
 		row.ContextID != contextID || row.Content != content || !slices.Equal(row.Files, files) {
 		f.t.Errorf("reply %q = %+v, want the saved context %q, content %q, files %v", id, row, contextID, content, files)
 	}

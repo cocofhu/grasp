@@ -6,9 +6,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
@@ -21,7 +21,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	}
 	release := sync.OnceFunc(unlock)
 	defer release()
-	in := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []conversationwire.ReferenceInput{}}
+	in := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "review", References: []chatref.ReferenceInput{}}
 	read := func(s *Service) conversationopsapi.Receipt {
 		got, err := s.MessageReceipt(t.Context(), row.ID, row.UserID, in.ClientMessageID)
 		if err != nil {
@@ -57,7 +57,7 @@ func TestReceiptDuringResidentLockAndIdenticalRetry(t *testing.T) {
 	}
 	waitFor(t, "one response", s.findQueue(row.ID).Idle)
 	msgs, err := s.Messages(row.ID, row.UserID)
-	if err != nil || len(msgs) != 2 || msgs[0].Role != models.ConversationMessageRoleUser {
+	if err != nil || len(msgs) != 2 || msgs[0].Role != messageapi.ConversationMessageRoleUser {
 		t.Fatalf("unexpected transcript: %d %v", len(msgs), err)
 	}
 	in.ClientMessageID = uuid.NewString()

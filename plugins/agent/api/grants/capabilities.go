@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/cocofhu/grasp/internal/prompts"
+	agentmsg "github.com/cocofhu/grasp/plugins/agent/messages"
 )
 
 const (
@@ -28,7 +29,7 @@ func Validate(agent string, caps *AgentCapabilities) error {
 	}
 	for _, name := range caps.Tools {
 		if !IsGrantable(name) {
-			return prompts.NewError(prompts.AgentToolUngrantable, prompts.Args{"Tool": name})
+			return prompts.NewError(agentmsg.AgentToolUngrantable, prompts.Args{"Tool": name})
 		}
 	}
 	return nil

@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // ErrChatSelectionChanged permits resolving the route again before any
@@ -24,6 +26,6 @@ type ProjectRuntime interface {
 	BindChat(context.Context, conversationapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
 	CloseChat(context.Context, conversationapi.ChatBinding) error
 	SessionClient(sessionID string) *gateway.ACPClient
-	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
-	RunChat(context.Context, conversationapi.ChatBinding, string, []models.PromptImage, *models.ChatExecution, func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
+	RunChat(context.Context, conversationapi.ChatBinding, string, []blob.PromptImage, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
 }

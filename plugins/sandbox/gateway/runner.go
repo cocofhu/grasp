@@ -15,8 +15,8 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func (g *GatewayClient) configureRunner(clients map[string]*GatewayClient) error {
@@ -89,7 +89,7 @@ func (g *GatewayClient) verifyInstance(ctx context.Context, id, key string) (str
 		return "", err
 	}
 	want := identity.Binding()
-	if want == "" || sb.ID != id || sb.Labels[gatewayBindingLabel] != g.id || sb.Status != models.SandboxGatewayRunning || subtle.ConstantTimeCompare([]byte(sb.RuntimeBinding), []byte(want)) != 1 {
+	if want == "" || sb.ID != id || sb.Labels[gatewayBindingLabel] != g.id || sb.Status != sandboxstate.SandboxGatewayRunning || subtle.ConstantTimeCompare([]byte(sb.RuntimeBinding), []byte(want)) != 1 {
 		return "", errors.New("runtime allocation is not current")
 	}
 	return want, nil
@@ -108,15 +108,15 @@ func (g *GatewayClient) observeRuntime(sb *GWSandbox) error {
 	if sb.Labels[gatewayBindingLabel] != g.id || sb.RuntimeBinding == "" {
 		return errors.New("missing runtime allocation")
 	}
-	if sb.Status == models.SandboxGatewayRunning && !g.guests.Connected(sb.RuntimeBinding) {
+	if sb.Status == sandboxstate.SandboxGatewayRunning && !g.guests.Connected(sb.RuntimeBinding) {
 		sb.RuntimeOffline = true
-		sb.Status = models.SandboxGatewayCreating
+		sb.Status = sandboxstate.SandboxGatewayCreating
 	}
 	return nil
 }
 
 func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error) {
-	if sb.Status != models.SandboxGatewayRunning {
+	if sb.Status != sandboxstate.SandboxGatewayRunning {
 		return sb, nil
 	}
 	g.bridge.retireOffline(native, sb.RuntimeBinding)
@@ -136,7 +136,7 @@ func (g *GatewayClient) Application(_ context.Context, sb *GWSandbox, port int) 
 	if err != nil {
 		return "", err
 	}
-	if port <= 0 || port > 65535 || sb.Status != models.SandboxGatewayRunning || !client.guests.Connected(sb.RuntimeBinding) {
+	if port <= 0 || port > 65535 || sb.Status != sandboxstate.SandboxGatewayRunning || !client.guests.Connected(sb.RuntimeBinding) {
 		return "", link.ErrService
 	}
 	target := link.Target{Service: link.Application, Port: uint16(port)}

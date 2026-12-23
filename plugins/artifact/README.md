@@ -4,12 +4,12 @@
 
 ## 注册时有哪些输入和输出
 
-[宿主](../../cmd/grasp/services.go) 把共享数据库、`storage.max_file_bytes` 和会话锁函数交给[生成的装配代码](../../cmd/grasp/plugins_gen.go)。[plugin.go](plugin.go) 在 `Inputs` 中声明这些依赖。数据库按类型匹配，大小和锁分别通过 `storage.max-file-bytes` 和 `conversation.lock-session` 匹配。`Register` 检查数据库和锁，构造一次服务，返回以下两个 `Outputs` 字段。
+[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁。[plugin.go](plugin.go) 在 `Inputs` 中声明这些依赖。数据库按类型匹配，大小和锁分别通过 `storage.max-file-bytes` 和 `conversation.lock-session` 匹配。`Register` 检查数据库和锁，构造一次服务，返回以下两个 `Outputs` 字段。
 
 | 输出 | 谁使用 |
 | --- | --- |
-| [Outputs.References](../../internal/conversationwire/artifact/api/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
-| [Outputs.Provider](../../internal/conversationwire/artifact/api/plugin.go) | 宿主把文件服务、会话读取和交付能力接入会话与 MCP |
+| [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
+| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | 宿主把文件服务、会话读取和交付能力接入会话与 MCP |
 
 ## 追踪文件版本
 
@@ -19,7 +19,7 @@
 
 ## 验证
 
-在仓库根目录验证缺少宿主输入时注册失败，提供数据库和会话锁后两组能力都可用。
+在仓库根目录验证缺少必要输入时注册失败，提供数据库和会话锁后两组能力都可用。
 
 ```bash
 go test ./plugins/artifact -run '^TestProviderRequiresSessionOwner$' -count=1

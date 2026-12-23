@@ -17,13 +17,15 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // RestoreTarget is the stored state needed to decide when to restore a queue.
 type RestoreTarget struct {
-	Status    models.ConversationStatus
+	Status    sessionstate.Status
 	SandboxID uint
 }
 
@@ -32,11 +34,11 @@ type RuntimePorts[C any] struct {
 	NewChat       func(id string) *C
 	QueueOf       func(*C) *turnqueue.Session[*Turn]
 	ChatReady     func() bool
-	IngestImages  func(context.Context, []models.PromptImage) ([]models.PromptImage, error)
-	DiscardImages func([]models.PromptImage, []models.PromptImage)
+	IngestImages  func(context.Context, []blob.PromptImage) ([]blob.PromptImage, error)
+	DiscardImages func([]blob.PromptImage, []blob.PromptImage)
 	LoadSession   func(string) (RestoreTarget, error)
 	SessionIDs    func(uint) []string
-	SandboxState  func(uint) (models.SandboxStatus, error)
+	SandboxState  func(uint) (sandboxstate.SandboxStatus, error)
 	Settle        func(sessionID, turnID, claim string) (bool, error)
 	ResumeStart   func(sessionID, turnID string) (time.Time, error)
 	CanResume     func() bool
@@ -508,14 +510,14 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 			return
 		}
 	}
-	if err != nil || target.Status == models.ConversationStatusClosing || target.Status == models.ConversationStatusClosed || target.Status == models.ConversationStatusError {
+	if err != nil || target.Status == sessionstate.Closing || target.Status == sessionstate.Closed || target.Status == sessionstate.Error {
 		// A started head passed the process exit check above. The fenced
 		// clear applies only to this exact snapshot.
 		_ = r.clearDeferredLocked(id, stopUnfinished, stored)
 		return
 	}
 	if r.ports.SandboxState != nil && target.SandboxID != 0 {
-		if state, err := r.ports.SandboxState(target.SandboxID); err != nil || state != models.SandboxStatusRunning {
+		if state, err := r.ports.SandboxState(target.SandboxID); err != nil || state != sandboxstate.SandboxStatusRunning {
 			return
 		}
 	}

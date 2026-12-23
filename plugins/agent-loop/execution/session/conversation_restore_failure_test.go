@@ -8,10 +8,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -26,7 +27,7 @@ func TestConversationRestoreKeepsUnreadableWork(t *testing.T) {
 func checkConversationRestoreFailure(t *testing.T, failure string) {
 	t.Helper()
 	old, _, _, db := newConversationFixture(t, 0, 3)
-	row := conversationschema.Conversation{ID: "conversation-failure", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "conversation-failure", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +37,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 		t.Fatal(err)
 	}
 	leaveAbandonedHead(t, old, row.ID)
-	if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: row.ID, Role: models.ConversationMessageRoleUser, Content: "first"}).Error; err != nil {
+	if err := db.Create(&conversationschema.ConversationMessage{ID: id, SessionID: row.ID, Role: messageapi.ConversationMessageRoleUser, Content: "first"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	recoverStorage := injectConversationRestoreFailure(t, db, failure)

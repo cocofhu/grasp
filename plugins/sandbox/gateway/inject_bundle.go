@@ -16,7 +16,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
 // DefaultInjectBundleTTL is how long a published ConfigHome .tgz stays downloadable.

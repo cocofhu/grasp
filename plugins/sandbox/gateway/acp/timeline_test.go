@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // The former limit is a regression boundary, not a runtime restriction.
@@ -20,10 +20,10 @@ func thoughtChunk(r *ChatResult, s string) {
 	dispatchSessionUpdate("agent_thought_chunk", map[string]any{"content": s}, r)
 }
 
-func timelineOf(t *testing.T, r *ChatResult) []models.AcpPart {
+func timelineOf(t *testing.T, r *ChatResult) []messageapi.AcpPart {
 	t.Helper()
 	ev := r.AcpEvents()
-	if len(ev) == 0 || ev[len(ev)-1].Kind != models.AcpKindTimeline {
+	if len(ev) == 0 || ev[len(ev)-1].Kind != messageapi.AcpKindTimeline {
 		t.Fatalf("last event is not a timeline: %+v", ev)
 	}
 	return ev[len(ev)-1].Parts
@@ -168,7 +168,7 @@ func checkTimelineToolBudget(t *testing.T) {
 		dispatchSessionUpdate("tool_call", map[string]any{"title": "Read", "rawInput": map[string]any{"path": strings.Repeat("p", 3000)}}, budget)
 	}
 	prose := 0
-	var lastTool models.AcpPart
+	var lastTool messageapi.AcpPart
 	for _, p := range timelineOf(t, budget) {
 		if p.Kind == "message" {
 			if p.Text != chunk || strings.Contains(p.Text, "truncated") {

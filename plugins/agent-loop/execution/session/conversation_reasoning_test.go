@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -72,7 +72,7 @@ func TestConversationFixedModelUsesNegotiatedDSHEffortsWithoutMetadata(t *testin
 	if err := conversation.db.Create(&sandboxRow).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "live-reasoning", ChatID: "live-dsh-chat", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: sandboxRow.ID,
+	row := conversationschema.Conversation{ID: "live-reasoning", ChatID: "live-dsh-chat", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running, SandboxID: sandboxRow.ID,
 		InitialConfigurationID: configuration.ID, CurrentConfigurationID: configuration.ID, AppliedConfigurationID: configuration.ID}
 	if err := conversation.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 			if err := db.Create(&sandboxRow).Error; err != nil {
 				t.Fatal(err)
 			}
-			row := conversationschema.Conversation{ID: "target-reasoning", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: sandboxRow.ID,
+			row := conversationschema.Conversation{ID: "target-reasoning", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running, SandboxID: sandboxRow.ID,
 				InitialConfigurationID: current.ID, CurrentConfigurationID: current.ID, AppliedConfigurationID: current.ID}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
@@ -201,7 +201,7 @@ func TestConversationReasoningChoicesValidateWithoutChangingAgent(t *testing.T) 
 	conversation, _, _, _ := newConversationFixture(t, 0, 3)
 	prepareConversationEfforts(t, conversation)
 	before, _ := conversation.agents.Get("agentA")
-	row := &conversationschema.Conversation{ID: "settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, CurrentModelID: "aux", CurrentReasoningEffort: "high"}
+	row := &conversationschema.Conversation{ID: "settings", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running, CurrentModelID: "aux", CurrentReasoningEffort: "high"}
 	if err := conversation.db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestConversationCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *
 	}
 	waitFor(t, "opening effort", func() bool {
 		row, _ := conversation.Require(view.ID, "alice")
-		return row.Status == models.ConversationStatusRunning && row.CurrentReasoningEffort == "ultra" && gateway.LastCreateEnv()[runtime.EnvACPBridgeReasoningEffort] == ""
+		return row.Status == sessionstate.Running && row.CurrentReasoningEffort == "ultra" && gateway.LastCreateEnv()[runtime.EnvACPBridgeReasoningEffort] == ""
 	})
 	if _, err := conversation.Close(ctx, view.ID, "alice"); err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestConversationCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *
 	}
 	waitFor(t, "restarted effort", func() bool {
 		row, _ := conversation.Require(view.ID, "alice")
-		return row.Status == models.ConversationStatusRunning && row.CurrentReasoningEffort == "ultra" && gateway.LastCreateEnv()[runtime.EnvACPBridgeReasoningEffort] == ""
+		return row.Status == sessionstate.Running && row.CurrentReasoningEffort == "ultra" && gateway.LastCreateEnv()[runtime.EnvACPBridgeReasoningEffort] == ""
 	})
 	if _, err := conversation.Close(ctx, view.ID, "alice"); err != nil {
 		t.Fatal(err)
@@ -283,7 +283,7 @@ func TestConversationCreateReasoningRejectsBeforeWritingAndRestoresOnRestart(t *
 	}
 	waitFor(t, "default effort clears inherited env", func() bool {
 		row, _ := conversation.Require(reset.ID, "alice")
-		return row.Status == models.ConversationStatusRunning && gateway.LastCreateEnv()[runtime.EnvACPBridgeReasoningEffort] == ""
+		return row.Status == sessionstate.Running && gateway.LastCreateEnv()[runtime.EnvACPBridgeReasoningEffort] == ""
 	})
 }
 
@@ -297,7 +297,7 @@ func TestConversationCursorEffortDefaultsToCursorsOwnLevel(t *testing.T) {
 	if err := conversation.db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := &conversationapi.Session{ID: "cursor-default", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := &conversationapi.Session{ID: "cursor-default", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running}
 	if err := conversation.CreateSession(row); err != nil {
 		t.Fatal(err)
 	}

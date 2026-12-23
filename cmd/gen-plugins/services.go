@@ -37,7 +37,6 @@ func renderServices(plan *featurePlan) ([]byte, error) {
 	}
 	src.WriteString(`
  "github.com/cocofhu/grasp/internal/config"
- "github.com/cocofhu/grasp/internal/featurewire"
  "github.com/cocofhu/grasp/kernel/lifecycle"
  `)
 	if steps.Len() > 0 {
@@ -46,7 +45,7 @@ func renderServices(plan *featurePlan) ([]byte, error) {
 	fmt.Fprintf(&src, "%s)\ntype serviceInputs struct{\n%s}\ntype services struct{\n%s}\n", imports.String(), options.String(), fields.String())
 	src.WriteString(`func openServices(ctx context.Context,cfg *config.Config,in serviceInputs)(services,lifecycle.Stop,error){
  var out services
- boot:=featurewire.NewBootstrap(ctx,cfg)
+ boot:=config.NewBootstrap(ctx,cfg)
  closeAll,err:=lifecycle.Start(boot.Context,
  `)
 	fmt.Fprintf(&src, "%s)\nif err!=nil{return services{},nil,err}\nreturn out,closeAll,nil\n}\n", steps.String())
@@ -71,9 +70,13 @@ func (plan *featurePlan) renderRuntime(src *strings.Builder) {
 			fmt.Fprintf(src, "%s %s.Outputs\n", serviceName(p.Name), e.alias)
 		}
 	}
-	src.WriteString(`}
- func loadRuntime(host *registry.Host, boot featurewire.Bootstrap, out services)(runtimePlugins,error){
+	src.WriteString("}\n")
+	if len(plan.runtime) == 0 {
+		return
+	}
+	src.WriteString(`func loadRuntime(host *registry.Host, boot config.Bootstrap, out services)(runtimePlugins,error){
  var result runtimePlugins
+ err := host.Assemble(func()error{
  var err error
  `)
 	for _, p := range plan.order {
@@ -83,8 +86,8 @@ func (plan *featurePlan) renderRuntime(src *strings.Builder) {
 		}
 		dst := "result." + serviceName(p.Name)
 		fmt.Fprintf(src, "%s,err=registry.Register(host,%q,%s.Inputs{%s},%s.Register)\n", dst, p.Name, e.alias, e.arguments(), e.alias)
-		src.WriteString("if err!=nil{return runtimePlugins{},err}\n")
-		e.renderChecks(src, p.Name, dst, "runtimePlugins{},")
+		src.WriteString("if err!=nil{return err}\n")
+		e.renderChecks(src, p.Name, dst, "")
 	}
-	src.WriteString("return result,nil\n}\n")
+	src.WriteString("return nil\n})\nif err!=nil{return runtimePlugins{},err}\nreturn result,nil\n}\n")
 }

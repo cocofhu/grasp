@@ -5,10 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/prompts"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type referenceFake struct {
@@ -110,7 +111,7 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 
 func TestHistoryToolsUseEnglish(t *testing.T) {
 	h := NewHost(&memStore{})
-	sessionID := conversationwire.IDPrefix + "en"
+	sessionID := message.IDPrefix + "en"
 	token := grantScope(h, sessionID)
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)
@@ -129,9 +130,16 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 		name, _ := tool["name"].(string)
 		described[name], _ = tool["description"].(string)
 	}
-	if described["get_history"] != prompts.Text(lang.EN, prompts.ToolGetHistoryDescription, nil) ||
-		plugintest.Selected("reference") && described["read_reference"] != prompts.Text(lang.EN, prompts.ToolReadReferenceDescription, nil) {
+	if described["get_history"] != prompts.Text(lang.EN, conversationmsg.ToolGetHistoryDescription, nil) {
 		t.Fatalf("tools/list descriptions = %v", described)
+	}
+	tool, registered := h.tools.Lookup("read_reference")
+	description, listed := described["read_reference"]
+	if registered != plugintest.Selected("reference") || listed != registered {
+		t.Fatalf("read_reference registered=%v, listed=%v", registered, listed)
+	}
+	if listed && (description == "" || hasHan(description) || description != tool.Describe(lang.EN)["description"]) {
+		t.Fatalf("read_reference description = %q", description)
 	}
 }
 
@@ -164,4 +172,45 @@ func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 			}
 		}
 	}
+}
+
+type pinnedArtifactReader struct {
+	referenceFake
+	language lang.Tag
+}
+
+func (r *pinnedArtifactReader) ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error) {
+	r.calls++
+	r.language, r.sessionID, r.refID = l, sessionID, refID
+	return "artifact-id", 4, nil
+}
+
+func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing.T) {
+	h := NewHost(&memStore{})
+	token := grantScope(h, "destination")
+	h.SetConversationHistoryProvider(&referenceFake{})
+	if id, revision, err := h.ResolveArtifactReference("destination", token, "ref-1"); err == nil || id != "" || revision != 0 {
+		t.Fatalf("reader without artifact support returned %q, %d, %v", id, revision, err)
+	}
+
+	reader := &pinnedArtifactReader{}
+	h.SetConversationHistoryProvider(reader)
+	assertDenied := func(callToken string) {
+		t.Helper()
+		calls := reader.calls
+		id, revision, err := h.ResolveArtifactReference("destination", callToken, "ref-1")
+		if !errors.Is(err, ErrUnauthorized) || id != "" || revision != 0 || reader.calls != calls {
+			t.Fatalf("unauthorized resolution returned %q, %d, %v, provider calls=%d", id, revision, err, reader.calls)
+		}
+	}
+	assertDenied(grantScope(h, "other"))
+	id, revision, err := h.ResolveArtifactReference("destination", token, "ref-1")
+	if err != nil || id != "artifact-id" || revision != 4 {
+		t.Fatalf("pinned revision: %q, %d, %v", id, revision, err)
+	}
+	if reader.calls != 1 || reader.sessionID != "destination" || reader.refID != "ref-1" || reader.language != lang.EN {
+		t.Fatalf("unexpected request: %+v", reader)
+	}
+	endScope(h, "destination")
+	assertDenied(token)
 }

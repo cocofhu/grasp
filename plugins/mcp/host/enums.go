@@ -1,6 +1,6 @@
 package mcp
 
-import previewtypes "github.com/cocofhu/grasp/internal/models/preview"
+import previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 
 type PreviewMode = previewtypes.PreviewMode
 

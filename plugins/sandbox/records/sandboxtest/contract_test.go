@@ -8,10 +8,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 const absentID = 50_000
@@ -20,14 +20,14 @@ var epoch = time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 
 func checkResidentCRUD(t *testing.T, store records) {
 	older := record.Resident{
-		Name: "older", Status: models.SandboxStatusRunning,
+		Name: "older", Status: sandboxstate.SandboxStatusRunning,
 		CreatedAt: epoch, UpdatedAt: epoch.Add(time.Hour),
 		Repos: []reporef.SessionRepo{{RepositoryID: "docs"}},
 	}
 	insertResident(t, store, &older)
 	newer := record.Resident{
 		Name: "newer", CreatedAt: epoch.Add(time.Minute), UpdatedAt: epoch.Add(time.Minute),
-		Status: models.SandboxStatusStopped,
+		Status: sandboxstate.SandboxStatusStopped,
 	}
 	insertResident(t, store, &newer)
 	if older.ID == newer.ID {
@@ -79,15 +79,15 @@ func checkResidentCRUD(t *testing.T, store records) {
 func checkStart(t *testing.T, store records) {
 	row := record.Resident{
 		Name:   "placeholder",
-		Status: models.SandboxStatusCreating, Error: "earlier attempt",
+		Status: sandboxstate.SandboxStatusCreating, Error: "earlier attempt",
 	}
 	insertResident(t, store, &row)
 	requireOK(t, store.UpdatePulling(row.ID))
-	requireStatus(t, store, row.ID, models.SandboxStatusPulling)
+	requireStatus(t, store, row.ID, sandboxstate.SandboxStatusPulling)
 	requireOK(t, store.UpdatePulling(row.ID))
-	requireStatus(t, store, row.ID, models.SandboxStatusPulling)
+	requireStatus(t, store, row.ID, sandboxstate.SandboxStatusPulling)
 	requireOK(t, store.UpdateCreating(row.ID))
-	requireStatus(t, store, row.ID, models.SandboxStatusCreating)
+	requireStatus(t, store, row.ID, sandboxstate.SandboxStatusCreating)
 
 	services := api.ResidentServices{ACP: true, IDE: true}
 	now := epoch.Add(time.Hour)
@@ -100,7 +100,7 @@ func checkStart(t *testing.T, store records) {
 		requireOK(t, update(absentID))
 	}
 	got := getResident(t, store, row.ID)
-	if got.Name != "running-box" || got.Status != models.SandboxStatusRunning ||
+	if got.Name != "running-box" || got.Status != sandboxstate.SandboxStatusRunning ||
 		got.SupportsACP != services.ACP || got.SupportsIDE != services.IDE ||
 		got.GitBindingsFingerprint != "git-binding" || got.Error != "" ||
 		got.LastActiveAt == nil || !got.LastActiveAt.Equal(now) || got.ModelActiveAt == nil || !got.ModelActiveAt.Equal(now) ||
@@ -116,13 +116,13 @@ func checkStart(t *testing.T, store records) {
 }
 
 func checkCapacityAndRemoval(t *testing.T, store records) {
-	live := record.Resident{Name: "live", Status: models.SandboxStatusRunning}
-	idle := record.Resident{Name: "idle", Status: models.SandboxStatusStopped}
+	live := record.Resident{Name: "live", Status: sandboxstate.SandboxStatusRunning}
+	idle := record.Resident{Name: "idle", Status: sandboxstate.SandboxStatusStopped}
 	insertResident(t, store, &live)
 	insertResident(t, store, &idle)
 	for _, row := range []record.Resident{
-		{Name: "incomplete-start", Status: models.SandboxStatusError, CleanupPending: true},
-		{Name: "saving", Status: models.SandboxStatusSaving},
+		{Name: "incomplete-start", Status: sandboxstate.SandboxStatusError, CleanupPending: true},
+		{Name: "saving", Status: sandboxstate.SandboxStatusSaving},
 	} {
 		insertResident(t, store, &row)
 	}
@@ -131,27 +131,27 @@ func checkCapacityAndRemoval(t *testing.T, store records) {
 	for _, id := range []uint{live.ID, absentID} {
 		requireReservationMismatch(t, store.ReserveRecovery(id))
 	}
-	requireStatus(t, store, live.ID, models.SandboxStatusRunning)
+	requireStatus(t, store, live.ID, sandboxstate.SandboxStatusRunning)
 	requireOK(t, store.ReserveRecovery(idle.ID))
-	requireStatus(t, store, idle.ID, models.SandboxStatusResuming)
+	requireStatus(t, store, idle.ID, sandboxstate.SandboxStatusResuming)
 	requireReservationMismatch(t, store.ReserveRecovery(idle.ID))
 	assertOccupied(t, store, 4)
 	requireOK(t, store.ReleaseRecovery(live.ID))
 	requireOK(t, store.ReleaseRecovery(idle.ID))
 	requireOK(t, store.ReleaseRecovery(idle.ID))
-	requireStatus(t, store, live.ID, models.SandboxStatusRunning)
-	requireStatus(t, store, idle.ID, models.SandboxStatusStopped)
+	requireStatus(t, store, live.ID, sandboxstate.SandboxStatusRunning)
+	requireStatus(t, store, idle.ID, sandboxstate.SandboxStatusStopped)
 	assertOccupied(t, store, 3)
 
 	requireOK(t, store.BeginRemoval(live.ID))
 	requireOK(t, store.BeginRemoval(live.ID))
-	removing := requireStatus(t, store, live.ID, models.SandboxStatusDeleting)
+	removing := requireStatus(t, store, live.ID, sandboxstate.SandboxStatusDeleting)
 	if !removing.CleanupPending {
 		t.Fatal("removal did not record cleanup intent")
 	}
 	assertOccupied(t, store, 3)
 	requireOK(t, store.MarkReleased(live.ID))
-	released := requireStatus(t, store, live.ID, models.SandboxStatusStopped)
+	released := requireStatus(t, store, live.ID, sandboxstate.SandboxStatusStopped)
 	if !released.CleanupPending {
 		t.Fatal("provider release cleared cleanup intent")
 	}
@@ -161,7 +161,7 @@ func checkCapacityAndRemoval(t *testing.T, store records) {
 }
 
 func checkArchives(t *testing.T, store records) {
-	row := record.Resident{Name: "project-box", Status: models.SandboxStatusRunning}
+	row := record.Resident{Name: "project-box", Status: sandboxstate.SandboxStatusRunning}
 	insertResident(t, store, &row)
 	requireOK(t, store.SaveArchive(row.Name, "initial"))
 	requireOK(t, store.SaveArchive("another-project", "foreign output"))
@@ -220,7 +220,7 @@ func requireNotFound(t *testing.T, err error) {
 	}
 }
 
-func requireStatus(t *testing.T, store records, id uint, want models.SandboxStatus) *record.Resident {
+func requireStatus(t *testing.T, store records, id uint, want sandboxstate.SandboxStatus) *record.Resident {
 	t.Helper()
 	row := getResident(t, store, id)
 	if row.Status != want {

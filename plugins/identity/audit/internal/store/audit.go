@@ -9,8 +9,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -25,9 +23,9 @@ func New(db *gorm.DB) *Store { return &Store{db: database.NewHandle(db)} }
 func (s *Store) Insert(ctx context.Context, event api.Event, createdAt time.Time) error {
 	row := auditschema.AuditEvent{
 		ID: event.ID, OccurredAt: event.OccurredAt, Actor: event.Actor,
-		Unattributable: event.Unattributable, CallerKind: models.CallerKind(event.CallerKind),
+		Unattributable: event.Unattributable, CallerKind: api.CallerKind(event.CallerKind),
 		Action: event.Action, ResourceType: event.ResourceType, ResourceID: event.ResourceID,
-		SessionID: event.SessionID, Outcome: models.AuditOutcome(event.Outcome),
+		SessionID: event.SessionID, Outcome: api.AuditOutcome(event.Outcome),
 		Summary: event.Summary, Payload: event.Payload, CreatedAt: createdAt,
 	}
 	return s.db.For(ctx).WithContext(ctx).Create(&row).Error
@@ -105,13 +103,13 @@ func (s *Store) CountStats(f api.Filter) (api.Stats, error) {
 	}
 	var mcp int64
 	if err := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
-		Where("action = ? OR action"+auditLikeClause(db), models.AuditActionMCPCall, "mcp.%").
+		Where("action = ? OR action"+auditLikeClause(db), api.AuditActionMCPCall, "mcp.%").
 		Count(&mcp).Error; err != nil {
 		return empty, err
 	}
 	var fail int64
 	if err := s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
-		Where("outcome = ?", models.AuditOutcomeFail).
+		Where("outcome = ?", api.AuditOutcomeFail).
 		Count(&fail).Error; err != nil {
 		return empty, err
 	}
@@ -193,7 +191,8 @@ func (s *Store) listFacetSessions(base api.Filter) ([]api.FacetSession, error) {
 }
 
 func shortSessionID(id string) string {
-	id = strings.TrimPrefix(id, conversationwire.IDPrefix)
+	// The audit trail also contains session IDs from older clients.
+	id = strings.TrimPrefix(id, "conversation-")
 	return id[:min(len(id), 8)]
 }
 
@@ -203,10 +202,10 @@ func (s *Store) sessionFacetOutcome(base api.Filter, sessionID string) (failed, 
 	var mcp, fail int64
 	db := s.db.For(context.Background())
 	_ = s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
-		Where("action = ? OR action"+auditLikeClause(db), models.AuditActionMCPCall, "mcp.%").
+		Where("action = ? OR action"+auditLikeClause(db), api.AuditActionMCPCall, "mcp.%").
 		Count(&mcp).Error
 	_ = s.applyFilter(db.Model(&auditschema.AuditEvent{}), f).
-		Where("outcome = ?", models.AuditOutcomeFail).
+		Where("outcome = ?", api.AuditOutcomeFail).
 		Count(&fail).Error
 	return fail > 0, mcp > 0
 }

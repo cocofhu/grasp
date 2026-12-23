@@ -2,9 +2,9 @@
 package historytest
 
 import (
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/internal/app"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 )
 
@@ -14,7 +14,7 @@ func RenderSummary(l lang.Tag, title string, instructions []conversationturn.Ins
 	return app.RenderContextBrief(l, title, instructions, app.OwnHistoryTool)
 }
 
-func ArtifactRevision(l lang.Tag, ref conversationwire.Reference) (int, error) {
+func ArtifactRevision(l lang.Tag, ref chatref.Reference) (int, error) {
 	return app.ArtifactReferenceRevision(l, ref)
 }
 

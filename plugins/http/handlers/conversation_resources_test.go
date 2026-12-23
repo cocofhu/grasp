@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -31,12 +32,12 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	}
 	const sessionID = "current"
 	token := mcp.NewToken()
-	hn.host.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{models.ToolSetArtifactPreview, models.ToolSetPreview}})
+	hn.host.SetActiveSession(sessionID, &grants.AgentCapabilities{Tools: []string{grants.ToolSetArtifactPreview, grants.ToolSetPreview}})
 	sb := sandboxschema.Sandbox{Name: "current-sandbox", ProjectID: "current-project", ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: sessionID, UserID: "admin", ProjectID: sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: sessionID, UserID: "admin", ProjectID: sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: sessionstate.Running}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

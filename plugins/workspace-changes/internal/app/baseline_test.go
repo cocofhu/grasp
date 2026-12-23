@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
@@ -73,8 +73,8 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
-	scope := api.Scope{SpaceID: "run-baseline", Workspace: "workspace",
-		Repos: []api.Repo{{RepoDirName: repoName}}}
+	scope := changesapi.Scope{SpaceID: "run-baseline", Workspace: "workspace",
+		Repos: []changesapi.Repo{{RepoDirName: repoName}}}
 	service := New(db, 0, testOwners(db))
 	service.Initialize(ctx, &gateway.Sandbox{WorkspaceDir: first}, scope)
 	var baseline store.WorkspaceChangeBaseline
@@ -133,7 +133,7 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()
 	git := localWorkspaceGit(t)
-	setup := func(name string) api.Repo {
+	setup := func(name string) changesapi.Repo {
 		dir := filepath.Join(root, name)
 		git(root, "init", "-b", "main", name)
 		if err := os.WriteFile(filepath.Join(dir, "file"), []byte("start"), 0600); err != nil {
@@ -141,13 +141,13 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 		}
 		git(dir, "add", "file")
 		git(dir, "commit", "-m", "start")
-		return api.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
+		return changesapi.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
 	}
 	db := databasetest.TemporarySQLite(t)
-	members := []api.Repo{setup("web")}
-	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: members}
+	members := []changesapi.Repo{setup("web")}
+	scope := changesapi.Scope{SpaceID: "space", Workspace: "space", Repos: members}
 	owners := testOwners(db)
-	owners.Members = func(*gorm.DB, string) ([]api.Repo, error) { return members, nil }
+	owners.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) { return members, nil }
 	service := New(db, 0, owners)
 	sb := &gateway.Sandbox{WorkspaceDir: root}
 	service.Initialize(ctx, sb, scope)
@@ -190,11 +190,11 @@ func TestPrunedLateCheckoutDoesNotBlockOtherRepositories(t *testing.T) {
 	ctx := t.Context()
 	git := localWorkspaceGit(t)
 	root := t.TempDir()
-	setup := func(name string) api.Repo {
+	setup := func(name string) changesapi.Repo {
 		dir := filepath.Join(root, name)
 		git(root, "init", "-b", "main", name)
 		git(dir, "commit", "--allow-empty", "-m", "initial")
-		return api.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
+		return changesapi.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
 	}
 	write := func(repo, name, value string) {
 		t.Helper()
@@ -203,10 +203,10 @@ func TestPrunedLateCheckoutDoesNotBlockOtherRepositories(t *testing.T) {
 		}
 	}
 	db := databasetest.TemporarySQLite(t)
-	members := []api.Repo{setup("web")}
-	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: members}
+	members := []changesapi.Repo{setup("web")}
+	scope := changesapi.Scope{SpaceID: "space", Workspace: "space", Repos: members}
 	owners := testOwners(db)
-	owners.Members = func(*gorm.DB, string) ([]api.Repo, error) { return members, nil }
+	owners.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) { return members, nil }
 	service := New(db, 0, owners)
 	sb := &gateway.Sandbox{WorkspaceDir: root}
 	service.Initialize(ctx, sb, scope)
@@ -294,29 +294,29 @@ func TestStaleComparisonCannotReplaceExpandedBaseline(t *testing.T) {
 	ctx := t.Context()
 	owners := testOwners(db)
 	svc := New(db, 0, owners)
-	scope := api.Scope{SpaceID: "space", Workspace: "space", Repos: []api.Repo{{RepoDirName: "web"}}}
-	baseline := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: api.Trees{"web": {Ref: "original", Pack: "one"}, "api": {Ref: "retry"}}}
+	scope := changesapi.Scope{SpaceID: "space", Workspace: "space", Repos: []changesapi.Repo{{RepoDirName: "web"}}}
+	baseline := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: changesapi.Trees{"web": {Ref: "original", Pack: "one"}, "api": {Ref: "retry"}}}
 	if err := db.Create(&baseline).Error; err != nil {
 		t.Fatal(err)
 	}
 	stale := baseline
-	stale.Trees = api.Trees{"web": {Ref: "original", Pack: "one"}}
-	if err := svc.saveBaseline(ctx, scope, &stale); !errors.Is(err, api.ErrUnavailable) {
+	stale.Trees = changesapi.Trees{"web": {Ref: "original", Pack: "one"}}
+	if err := svc.saveBaseline(ctx, scope, &stale); !errors.Is(err, changesapi.ErrUnavailable) {
 		t.Fatalf("stale baseline: %v", err)
 	}
 	fixture := &reviewGitFixture{after: worktree.Snapshot{Ref: "current"}}
-	if err := svc.Refresh(ctx, fixture, scope); !errors.Is(err, api.ErrUnavailable) {
+	if err := svc.Refresh(ctx, fixture, scope); !errors.Is(err, changesapi.ErrUnavailable) {
 		t.Fatalf("stale member list: %v", err)
 	}
-	svc.owners.Members = func(*gorm.DB, string) ([]api.Repo, error) { return nil, api.ErrUnavailable }
-	if err := svc.Refresh(ctx, fixture, scope); !errors.Is(err, api.ErrUnavailable) {
+	svc.owners.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) { return nil, changesapi.ErrUnavailable }
+	if err := svc.Refresh(ctx, fixture, scope); !errors.Is(err, changesapi.ErrUnavailable) {
 		t.Fatalf("lookup failure: %v", err)
 	}
 	svc.Initialize(ctx, fixture, scope)
-	svc.owners.Members = func(*gorm.DB, string) ([]api.Repo, error) {
-		return []api.Repo{{RepoDirName: "web"}, {RepoDirName: "api"}}, nil
+	svc.owners.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) {
+		return []changesapi.Repo{{RepoDirName: "web"}, {RepoDirName: "api"}}, nil
 	}
-	if _, err := svc.compare(ctx, fixture, scope, stale.Trees, api.Trees{"web": {Ref: "changed"}}, 1); !errors.Is(err, api.ErrUnavailable) {
+	if _, err := svc.compare(ctx, fixture, scope, stale.Trees, changesapi.Trees{"web": {Ref: "changed"}}, 1); !errors.Is(err, changesapi.ErrUnavailable) {
 		t.Fatalf("stale comparison: %v", err)
 	}
 	if err := db.Delete(&baseline).Error; err != nil {

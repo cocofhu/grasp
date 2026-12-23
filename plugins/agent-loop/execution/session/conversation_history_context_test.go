@@ -10,22 +10,24 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.PreviewBinding) {
 	t.Helper()
 	db := newTestDB(t)
 	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
-	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
+	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: sessionstate.Running, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -74,9 +76,9 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	_, db, sb := conversationHistoryFixture(t)
 	at := time.Date(2026, 11, 6, 1, 0, 0, 0, time.UTC)
 	rows := []conversationschema.ConversationMessage{
-		{ID: "old", Role: "user", Content: "组织下语言 给我一段类似这样的", Images: []models.PromptImage{{Ref: "blob:892fe2a4", Name: "IMG_6293.png", MimeType: "image/png", SizeBytes: 10}}},
-		{ID: "big", Role: "user", Content: "大文件", Images: []models.PromptImage{{Ref: "blob:huge", Name: "huge.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
-		{ID: "now", Role: "user", Content: "你看看图片内容啊", Images: []models.PromptImage{{Ref: "blob:current", Name: "now.png", MimeType: "image/png"}}},
+		{ID: "old", Role: "user", Content: "组织下语言 给我一段类似这样的", Images: []blob.PromptImage{{Ref: "blob:892fe2a4", Name: "IMG_6293.png", MimeType: "image/png", SizeBytes: 10}}},
+		{ID: "big", Role: "user", Content: "大文件", Images: []blob.PromptImage{{Ref: "blob:huge", Name: "huge.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
+		{ID: "now", Role: "user", Content: "你看看图片内容啊", Images: []blob.PromptImage{{Ref: "blob:current", Name: "now.png", MimeType: "image/png"}}},
 	}
 	for i := range rows {
 		rows[i].SessionID, rows[i].CreatedAt = sb.SessionID, at.Add(time.Duration(i)*time.Second)
@@ -98,7 +100,7 @@ func TestContextPreambleResendsRecentAttachments(t *testing.T) {
 	if strings.Contains(pre, "blob:current") {
 		t.Fatalf("current turn's attachment leaked into history: %s", pre)
 	}
-	if err := db.Model(&conversationschema.ConversationMessage{}).Where("id = ?", "big").Update("images", []models.PromptImage{}).Error; err != nil {
+	if err := db.Model(&conversationschema.ConversationMessage{}).Where("id = ?", "big").Update("images", []blob.PromptImage{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, history, _ = conversation.contextPreambleChecked(lang.ZH, sb.SessionID, "now", "handoff\n", "", false)
@@ -183,8 +185,8 @@ func TestRestoredContextIsScopedAndHonorsExplicitResets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, reset := range []string{models.ContextCommandNew, models.ContextCommandCompact} {
-		row := conversationschema.Conversation{ID: reset, SandboxID: sb.ID, Status: models.ConversationStatusRunning, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
+	for _, reset := range []string{messageapi.ContextCommandNew, messageapi.ContextCommandCompact} {
+		row := conversationschema.Conversation{ID: reset, SandboxID: sb.ID, Status: sessionstate.Running, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -206,7 +208,7 @@ func TestRestoredContextIsScopedAndHonorsExplicitResets(t *testing.T) {
 	if in.Err != nil || !in.ResetContext || !strings.Contains(in.Prompt, "saved-answer") || strings.Count(in.Prompt, "only-once") != 1 || strings.Contains(in.Prompt, "other-chat") || strings.Contains(in.Prompt, "before-new") {
 		t.Fatalf("restored input %q, error %v", in.Prompt, in.Err)
 	}
-	for _, reset := range []string{models.ContextCommandNew, models.ContextCommandCompact} {
+	for _, reset := range []string{messageapi.ContextCommandNew, messageapi.ContextCommandCompact} {
 		if r, err := svc.Load(reset); err != nil || r.ContextResetPending != reset || r.ContextResetTurnID != "owner-"+reset {
 			t.Fatalf("lost pending %s", reset)
 		}

@@ -22,6 +22,7 @@ None.
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `conversation`
+- `gateway`
 - `mcp`
 - `sandbox`
 <!-- END GENERATED: allowed dependencies -->

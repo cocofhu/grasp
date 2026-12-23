@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -41,7 +41,7 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, r
 			change := tx.Model(&conversationschema.Conversation{}).
 				Where("id = ? AND status = ? AND chat_version = ?", row.ID, row.Status, row.ChatVersion).
 				UpdateColumns(map[string]any{
-					"workspace_deleted": true, "status": models.ConversationStatusClosed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", time.Now()),
+					"workspace_deleted": true, "status": sessionstate.Closed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", time.Now()),
 					"chat_version": row.ChatVersion + 1, "sandbox_id": 0,
 					"chat_id": "", "tool_token": "", "work_dir": "",
 				})

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"

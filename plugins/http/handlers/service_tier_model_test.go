@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
@@ -25,7 +25,7 @@ func TestConversationTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "conversation-fast", UserID: "admin", AgentName: "Conversation", Status: models.ConversationStatusRunning, CurrentConfigurationID: configuration.ID, CurrentReasoningEffort: "high"}
+	row := conversationschema.Conversation{ID: "conversation-fast", UserID: "admin", AgentName: "Conversation", Status: sessionstate.Running, CurrentConfigurationID: configuration.ID, CurrentReasoningEffort: "high"}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

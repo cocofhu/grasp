@@ -10,9 +10,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/textutil"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/http/download"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
@@ -41,7 +41,7 @@ func (h *Handlers) ExportInstallationAgents(c *gin.Context) {
 		writeInstallationAgentsError(c, err)
 		return
 	}
-	name := textutil.SanitizeDownloadFilename(p.Name)
+	name := download.SanitizeDownloadFilename(p.Name)
 	if name == "" {
 		name = "installation"
 	}

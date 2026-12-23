@@ -7,31 +7,30 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 // Store is the subset of the artifact API exercised by RunContract.
 type Store interface {
 	readStore
 	writeStore
-	api.Files
+	attachments.Files
 }
 
 type readStore interface {
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
-	GetRecord(ctx context.Context, sessionID, name string) (api.Artifact, bool)
+	GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool)
 	Get(ctx context.Context, sessionID, name string) (string, bool)
-	GetByID(ctx context.Context, id string) (api.Artifact, bool)
-	BySession(ctx context.Context, sessionID string) []api.Artifact
-	List(ctx context.Context, sessionID string) []api.Info
-	ListVersions(ctx context.Context, id string) []api.Version
-	GetVersion(ctx context.Context, id string, revision int) (api.Version, bool)
+	GetByID(ctx context.Context, id string) (attachments.Artifact, bool)
+	BySession(ctx context.Context, sessionID string) []attachments.Artifact
+	List(ctx context.Context, sessionID string) []attachments.Info
+	ListVersions(ctx context.Context, id string) []attachments.Version
+	GetVersion(ctx context.Context, id string, revision int) (attachments.Version, bool)
 }
 
 type writeStore interface {
 	Save(ctx context.Context, sessionID, name, kind, content string) (string, error)
-	SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (api.Artifact, error)
+	SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (attachments.Artifact, error)
 	Delete(ctx context.Context, sessionID, name string) error
 	DeleteByID(ctx context.Context, id string) error
 }
@@ -130,7 +129,7 @@ func checkRevisions(t *testing.T, store Store) {
 func checkMissing(t *testing.T, store Store) {
 	ctx := t.Context()
 	const unknown = "absent"
-	if record, ok := store.GetRecord(ctx, activeSession, unknown); ok || record != (api.Artifact{}) {
+	if record, ok := store.GetRecord(ctx, activeSession, unknown); ok || record != (attachments.Artifact{}) {
 		t.Errorf("missing GetRecord = %+v, found=%v", record, ok)
 	}
 	if got, found, err := store.LookupContent(ctx, activeSession, unknown); err != nil || found || got != "" {
@@ -139,10 +138,10 @@ func checkMissing(t *testing.T, store Store) {
 	if content, ok := store.Get(ctx, activeSession, unknown); ok || content != "" {
 		t.Errorf("missing Get = %q, found=%v", content, ok)
 	}
-	if record, ok := store.GetByID(ctx, unknown); ok || record != (api.Artifact{}) {
+	if record, ok := store.GetByID(ctx, unknown); ok || record != (attachments.Artifact{}) {
 		t.Errorf("missing GetByID = %+v, found=%v", record, ok)
 	}
-	if version, ok := store.GetVersion(ctx, unknown, 1); ok || version != (api.Version{}) {
+	if version, ok := store.GetVersion(ctx, unknown, 1); ok || version != (attachments.Version{}) {
 		t.Errorf("missing GetVersion = %+v, found=%v", version, ok)
 	}
 	if list := store.List(ctx, activeSession); list == nil || len(list) != 0 {
@@ -154,7 +153,7 @@ func checkMissing(t *testing.T, store Store) {
 	if versions := store.ListVersions(ctx, unknown); versions == nil || len(versions) != 0 {
 		t.Errorf("empty ListVersions = %#v", versions)
 	}
-	requireMissingFile(t, store, api.FileRef{ID: unknown})
+	requireMissingFile(t, store, attachments.FileRef{ID: unknown})
 	if err := store.Delete(ctx, activeSession, unknown); err != nil {
 		t.Errorf("Delete missing name: %v", err)
 	}
@@ -192,11 +191,11 @@ func checkFileRevisions(t *testing.T, store Store) {
 		first  = "%PDF-1.7\noriginal report\n"
 		second = "%PDF-1.7\nupdated report\n"
 	)
-	importFile := func(content string, revision int) api.Artifact {
+	importFile := func(content string, revision int) attachments.Artifact {
 		t.Helper()
 		row, err := store.SaveFile(ctx, activeSession, name, strings.NewReader(content))
 		if err != nil || row.ID == "" || row.Content != "" || row.Revision != revision ||
-			models.ArtifactKind(row.Kind) != models.ArtifactKindPDF || row.MimeType != "application/pdf" || row.SizeBytes != len(content) {
+			attachments.ArtifactKind(row.Kind) != attachments.ArtifactKindPDF || row.MimeType != "application/pdf" || row.SizeBytes != len(content) {
 			t.Fatalf("SaveFile revision %d = %+v, %v", revision, row, err)
 		}
 		return row
@@ -225,12 +224,12 @@ func checkFileRevisions(t *testing.T, store Store) {
 	if versions := store.ListVersions(ctx, initial.ID); len(versions) != 1 || versions[0].Revision != 1 {
 		t.Fatalf("failed imports changed the archive: %+v", versions)
 	}
-	checkFile(t, store, api.FileRef{ID: initial.ID, Revision: 1}, 1, first)
-	checkFile(t, store, api.FileRef{ID: initial.ID}, 2, second)
-	requireMissingFile(t, store, api.FileRef{ID: initial.ID, Revision: 3})
+	checkFile(t, store, attachments.FileRef{ID: initial.ID, Revision: 1}, 1, first)
+	checkFile(t, store, attachments.FileRef{ID: initial.ID}, 2, second)
+	requireMissingFile(t, store, attachments.FileRef{ID: initial.ID, Revision: 3})
 }
 
-func checkFile(t *testing.T, store Store, ref api.FileRef, revision int, content string) {
+func checkFile(t *testing.T, store Store, ref attachments.FileRef, revision int, content string) {
 	t.Helper()
 	file, err := store.OpenFile(t.Context(), ref)
 	if err != nil || file.Reader == nil {
@@ -261,7 +260,7 @@ func checkFile(t *testing.T, store Store, ref api.FileRef, revision int, content
 	}
 }
 
-func requireMissingFile(t *testing.T, store Store, ref api.FileRef) {
+func requireMissingFile(t *testing.T, store Store, ref attachments.FileRef) {
 	t.Helper()
 	file, err := store.OpenFile(t.Context(), ref)
 	if file.Reader != nil {
@@ -277,14 +276,14 @@ func checkFailedSave(t *testing.T, store Store) {
 	const (
 		name            = "photo.png"
 		originalContent = "unchanged"
-		textKind        = string(models.ArtifactKindText)
+		textKind        = string(attachments.ArtifactKindText)
 	)
 	id := save(t, store, activeSession, name, textKind, originalContent)
 	if _, err := store.Save(ctx, activeSession, name, "image", "not-base64%%%"); err == nil {
 		t.Error("Save accepted invalid image bytes")
 	}
 	row, ok := store.GetByID(ctx, id)
-	if !ok || row.Revision != 1 || models.ArtifactKind(row.Kind) != models.ArtifactKindText || row.Content != originalContent {
+	if !ok || row.Revision != 1 || attachments.ArtifactKind(row.Kind) != attachments.ArtifactKindText || row.Content != originalContent {
 		t.Fatalf("failed save changed the live row: %+v, found=%v", row, ok)
 	}
 	if archived := store.ListVersions(ctx, id); len(archived) != 0 {

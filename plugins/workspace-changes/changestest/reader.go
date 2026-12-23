@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 )
 
 // ReaderFixture describes stored comparisons and baseline claims.
@@ -20,16 +20,16 @@ type ReaderFixture struct {
 // BaselineFixture uses the owner and generation from Scope. An empty Trees
 // map represents a baseline claimed before a successful first capture.
 type BaselineFixture struct {
-	Scope api.Scope
-	Trees api.Trees
+	Scope changesapi.Scope
+	Trees changesapi.Trees
 }
 
 // SnapshotFixture uses the owner and generation from Scope. Files contains
 // only persisted content rows, keyed by the file ID inside Snapshot.
 type SnapshotFixture struct {
-	Scope    api.Scope
-	Snapshot api.Snapshot
-	Files    map[string]api.File
+	Scope    changesapi.Scope
+	Snapshot changesapi.Snapshot
+	Files    map[string]changesapi.File
 }
 
 type scopeKey struct {
@@ -37,7 +37,7 @@ type scopeKey struct {
 	generation int
 }
 
-func key(scope api.Scope) scopeKey {
+func key(scope changesapi.Scope) scopeKey {
 	return scopeKey{scope.SpaceID, scope.Generation}
 }
 
@@ -47,16 +47,16 @@ type fileKey struct {
 
 type reader struct {
 	captured  map[scopeKey]bool
-	snapshots map[scopeKey][]api.Snapshot
-	files     map[fileKey]api.File
+	snapshots map[scopeKey][]changesapi.Snapshot
+	files     map[fileKey]changesapi.File
 }
 
 // NewReader returns a read-only in-memory implementation bound to fixture.
-func NewReader(fixture ReaderFixture) api.Reader {
+func NewReader(fixture ReaderFixture) changesapi.Reader {
 	r := &reader{
 		captured:  make(map[scopeKey]bool),
-		snapshots: make(map[scopeKey][]api.Snapshot),
-		files:     make(map[fileKey]api.File),
+		snapshots: make(map[scopeKey][]changesapi.Snapshot),
+		files:     make(map[fileKey]changesapi.File),
 	}
 	for _, baseline := range fixture.Baselines {
 		r.captured[key(baseline.Scope)] = len(baseline.Trees) > 0
@@ -67,12 +67,12 @@ func NewReader(fixture ReaderFixture) api.Reader {
 		for _, repository := range entry.Snapshot.Repos {
 			for _, path := range repository.Files {
 				body, exists := entry.Files[path.ID]
-				var file api.File
+				var file changesapi.File
 				if path.HasPatch || path.HasBefore || path.HasAfter {
 					if !exists {
 						continue
 					}
-					file = api.File{
+					file = changesapi.File{
 						Patch:  presentContent(path.HasPatch, body.Patch),
 						Before: presentContent(path.HasBefore, body.Before),
 						After:  presentContent(path.HasAfter, body.After),
@@ -83,7 +83,7 @@ func NewReader(fixture ReaderFixture) api.Reader {
 		}
 	}
 	for _, snapshots := range r.snapshots {
-		slices.SortFunc(snapshots, func(a, b api.Snapshot) int {
+		slices.SortFunc(snapshots, func(a, b changesapi.Snapshot) int {
 			if byTime := b.CapturedAt.Compare(a.CapturedAt); byTime != 0 {
 				return byTime
 			}
@@ -93,11 +93,11 @@ func NewReader(fixture ReaderFixture) api.Reader {
 	return r
 }
 
-func (r *reader) List(ctx context.Context, scope api.Scope, workspace string) (api.View, error) {
+func (r *reader) List(ctx context.Context, scope changesapi.Scope, workspace string) (changesapi.View, error) {
 	if len(scope.Repos) == 0 {
-		return api.View{Status: api.ViewNoRepositories}, nil
+		return changesapi.View{Status: changesapi.ViewNoRepositories}, nil
 	}
-	view := api.View{Status: api.ViewUnavailable}
+	view := changesapi.View{Status: changesapi.ViewUnavailable}
 	if err := ctx.Err(); err != nil {
 		return view, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
@@ -107,24 +107,24 @@ func (r *reader) List(ctx context.Context, scope api.Scope, workspace string) (a
 			continue
 		}
 		copy := cloneSnapshot(snapshot)
-		view.Status, view.Snapshot = api.ViewReady, &copy
+		view.Status, view.Snapshot = changesapi.ViewReady, &copy
 		return view, nil
 	}
 	if r.captured[key(scope)] {
-		view.Status = api.ViewPending
+		view.Status = changesapi.ViewPending
 	}
 	return view, nil
 }
 
-func (r *reader) File(ctx context.Context, spaceID, snapshotID, fileID string) (api.File, error) {
+func (r *reader) File(ctx context.Context, spaceID, snapshotID, fileID string) (changesapi.File, error) {
 	if err := ctx.Err(); err != nil {
-		return api.File{}, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
+		return changesapi.File{}, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.WorkspaceChangesUnavailable, "workspace changes unavailable", nil)
 	}
 	file, ok := r.files[fileKey{spaceID, snapshotID, fileID}]
 	if !ok {
-		return api.File{}, apperr.New(http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil)
+		return changesapi.File{}, apperr.New(http.StatusNotFound, apperr.WorkspaceChangeNotFound, "workspace change not found", nil)
 	}
-	return api.File{Patch: clonePointer(file.Patch), Before: clonePointer(file.Before), After: clonePointer(file.After)}, nil
+	return changesapi.File{Patch: clonePointer(file.Patch), Before: clonePointer(file.Before), After: clonePointer(file.After)}, nil
 }
 
 func presentContent(has bool, data *string) *string {
@@ -137,7 +137,7 @@ func presentContent(has bool, data *string) *string {
 	return clonePointer(data)
 }
 
-func cloneSnapshot(snapshot api.Snapshot) api.Snapshot {
+func cloneSnapshot(snapshot changesapi.Snapshot) changesapi.Snapshot {
 	snapshot.Repos = slices.Clone(snapshot.Repos)
 	for i := range snapshot.Repos {
 		repo := &snapshot.Repos[i]

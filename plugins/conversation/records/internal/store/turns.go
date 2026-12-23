@@ -10,8 +10,10 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -48,9 +50,9 @@ func (s *Records) checkTurn(tx *gorm.DB, sessionID, turnID, claim string) error 
 // RecordPreparationFailure leaves a reply even when the CLI never starts. The
 // transcript renders failures on assistant rows, including after a reload.
 func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(lang.Tag, error) string, claim string) error {
-	status := models.ConversationMessageStatusFailed
+	status := messageapi.ConversationMessageStatusFailed
 	if ctx.Err() != nil {
-		status = models.ConversationMessageStatusStopped
+		status = messageapi.ConversationMessageStatusStopped
 	}
 	// A cancelled worker must still commit its terminal reply independently.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(database.WithTx(ctx, nil)), 10*time.Second)
@@ -69,7 +71,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 		}
 		errText := render(lang.EN, err)
 		reply := conversationschema.ConversationMessage{
-			ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: models.ConversationMessageRoleAssistant,
+			ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: contextID, Role: messageapi.ConversationMessageRoleAssistant,
 			Status: status, Error: errText, DurationMs: time.Since(started).Milliseconds(),
 		}
 		if err := tx.Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND id = ?", sessionID, turnID).
@@ -87,7 +89,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error {
 	result := s.db.For(ctx).WithContext(ctx).Create(&conversationschema.ConversationMessage{
 		ID: turnID, SessionID: row.ID, ContextID: row.ContextID,
-		Role: models.ConversationMessageRoleUser, Content: text,
+		Role: messageapi.ConversationMessageRoleUser, Content: text,
 	})
 	if result.Error != nil {
 		return result.Error
@@ -101,13 +103,13 @@ func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turn
 
 // SaveUserMessage persists the user row, pinning its references first.
 func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
-	pin func(*api.Session, []models.MessageReference) []models.MessageReference,
+	pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 ) (conversationturn.SavedUser, error) {
 	row, err := s.Load(sessionID)
 	if err != nil {
 		return conversationturn.SavedUser{}, err
 	}
-	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: models.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations}
+	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: messageapi.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations}
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}
@@ -128,11 +130,11 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		}
 		if created.RowsAffected == 0 {
 			var stored conversationschema.ConversationMessage
-			if err := tx.Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, models.ConversationMessageRoleUser).
+			if err := tx.Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, messageapi.ConversationMessageRoleUser).
 				Take(&stored).Error; err != nil {
 				return err
 			}
-			if stored.ContextID != row.ContextID || stored.Content != input.Text || stored.Status != models.ConversationMessageStatusUnset {
+			if stored.ContextID != row.ContextID || stored.Content != input.Text || stored.Status != messageapi.ConversationMessageStatusUnset {
 				return gorm.ErrInvalidData
 			}
 			userMsg = stored
@@ -160,13 +162,13 @@ func (s *Records) ClaimRestoredContext(sessionID, contextID, turnID, claim strin
 			return err
 		}
 		return tx.Model(&conversationschema.Conversation{}).
-			Where("id = ? AND context_id = ? AND context_reset_pending = ?", sessionID, contextID, models.ContextRestore).
+			Where("id = ? AND context_id = ? AND context_reset_pending = ?", sessionID, contextID, messageapi.ContextRestore).
 			UpdateColumn("context_reset_turn_id", turnID).Error
 	})
 }
 
 func (s *Records) RecordConversationPromptFailure(turnID, message string) {
-	s.connection().Model(&conversationschema.ConversationMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": models.ConversationMessageStatusFailed, "error": message})
+	s.connection().Model(&conversationschema.ConversationMessage{}).Where("id = ?", turnID).Updates(map[string]any{"status": messageapi.ConversationMessageStatusFailed, "error": message})
 }
 
 // settleReply runs under the session and claim locks. The boolean reports
@@ -182,7 +184,7 @@ func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, fail
 		if tools.TurnID != reply.TurnID || tools.ContextID != reply.ContextID {
 			return false, errors.New("reply belongs to another turn")
 		}
-		if tools.Status != models.ConversationMessageStatusUnset {
+		if tools.Status != messageapi.ConversationMessageStatusUnset {
 			return true, nil
 		}
 		// A steer might already have pinned a later message. Publish the
@@ -204,10 +206,10 @@ func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, fail
 // SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
 func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
-	readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
+	readFiles func(context.Context, string, string) ([]attachments.ArtifactAttachment, error),
 ) error {
 	reply := conversationschema.ConversationMessage{
-		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: out.ContextID, Role: models.ConversationMessageRoleAssistant, Content: out.Text, Events: out.Events,
+		ID: "reply:" + turnID, TurnID: turnID, SessionID: sessionID, ContextID: out.ContextID, Role: messageapi.ConversationMessageRoleAssistant, Content: out.Text, Events: out.Events,
 		Status: out.Status, Error: out.ErrorText, Usage: out.Usage, UsageByModel: out.ByModel,
 		Execution:  out.Execution,
 		DurationMs: time.Since(started).Milliseconds(),
@@ -228,12 +230,12 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
 			return err
 		}
-		if out.Status != models.ConversationMessageStatusOK {
+		if out.Status != messageapi.ConversationMessageStatusOK {
 			if err := tx.Model(&conversationschema.ConversationMessage{}).Where("id = ?", turnID).Update("status", out.Status).Error; err != nil {
 				return err
 			}
 		}
-		if out.ResetContext && out.Status == models.ConversationMessageStatusOK {
+		if out.ResetContext && out.Status == messageapi.ConversationMessageStatusOK {
 			if err := tx.Model(&conversationschema.Conversation{}).
 				Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, out.ContextID, turnID).
 				Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""}).Error; err != nil {
@@ -243,7 +245,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		// A switch that failed on an earlier turn leaves model_notice set. Once a
 		// later turn succeeds on the model that is already applied, the banner is
 		// stale. A failure from this turn's own alignment never reaches here.
-		if out.Status == models.ConversationMessageStatusOK && out.NoticeBefore != "" {
+		if out.Status == messageapi.ConversationMessageStatusOK && out.NoticeBefore != "" {
 			if err := tx.Model(&conversationschema.Conversation{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "").Error; err != nil {
 				return err
 			}

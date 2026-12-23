@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -134,7 +135,7 @@ func TestManualStopSucceedsWhenTheLastIDEDisconnectsDuringSave(t *testing.T) {
 func TestSSHProjectOwnerIgnoresSessionStatus(t *testing.T) {
 	f := newStopFixture(t)
 	id := f.recovery(t).ID
-	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosed).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", sessionstate.Closed).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.AuthorizeSSH("alice", id); err != nil {
@@ -173,7 +174,7 @@ func TestConnectionRequiresProjectBinding(t *testing.T) {
 		{Name: "missing-owner", ProjectID: "shop"},
 		{Name: "cleanup", ProjectID: "other", ProjectOwner: "alice", CleanupPending: true},
 	} {
-		row.Status = models.SandboxStatusRunning
+		row.Status = sandboxstate.SandboxStatusRunning
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

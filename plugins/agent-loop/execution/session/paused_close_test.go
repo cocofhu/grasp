@@ -11,10 +11,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // A suspended guest retains exactly one worker slot across controller restarts.
@@ -78,7 +80,7 @@ func checkPausedChatRelease(t *testing.T, retry bool) {
 		t.Fatal(err)
 	}
 	id := view.ID
-	waitFor(t, "ready", func() bool { row, e := s.Load(id); return e == nil && row.Status == models.ConversationStatusRunning })
+	waitFor(t, "ready", func() bool { row, e := s.Load(id); return e == nil && row.Status == sessionstate.Running })
 	send := func(controller *Service, text string) {
 		t.Helper()
 		if _, err := controller.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text}); err != nil {
@@ -86,7 +88,7 @@ func checkPausedChatRelease(t *testing.T, retry bool) {
 		}
 		waitFor(t, "drain", controller.findQueue(id).Idle)
 		rows, err := controller.Messages(id, "alice")
-		if err != nil || len(rows) == 0 || rows[len(rows)-1].Status != models.ConversationMessageStatusOK {
+		if err != nil || len(rows) == 0 || rows[len(rows)-1].Status != messageapi.ConversationMessageStatusOK {
 			t.Fatalf("prompt %s failed: %v messages=%+v", text, err, rows)
 		}
 	}
@@ -101,7 +103,7 @@ func checkPausedChatRelease(t *testing.T, retry bool) {
 	if _, err := s.Close(ctx, id, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if paused, err := sb.Get(row.SandboxID); err != nil || paused.Status != models.SandboxStatusStopped {
+	if paused, err := sb.Get(row.SandboxID); err != nil || paused.Status != sandboxstate.SandboxStatusStopped {
 		t.Fatalf("close woke guest: %v", err)
 	}
 	guest.mu.Lock()

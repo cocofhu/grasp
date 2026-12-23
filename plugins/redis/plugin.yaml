@@ -6,5 +6,3 @@ exports: [redis]
 service: true
 requires: [identity]
 ownsResources: true
-shared:
-  - internal/config

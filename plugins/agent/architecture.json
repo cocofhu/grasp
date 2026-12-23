@@ -71,6 +71,7 @@
     }
   },
   "packages": {
+    "settings": "platform",
     ".": "root",
     "api/grants": "platform",
     "catalog/agentcatalogtest": "testkit",
@@ -78,6 +79,13 @@
     "credentials/httpapi": "http",
     "lifecycle/lifecycletest": "testkit",
     "modelconfig/httpapi": "http",
-    "opencodecatalog": "platform"
+    "opencodecatalog": "platform",
+    "api/tool": "platform",
+    "messages": "platform",
+    "api/agenterr": "platform",
+    "catalog/api/clicatalog": "platform",
+    "credentials/api/crypto": "platform",
+    "credentials/api/envauth": "platform",
+    "credentials/api/codexoauth": "platform"
   }
 }

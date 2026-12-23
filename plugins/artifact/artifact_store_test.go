@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -49,7 +49,7 @@ func TestArtifactService(t *testing.T) {
 			t.Fatalf("BySession meta incomplete: %+v", a)
 		}
 	}
-	all, total := s.AllPage(artifactapi.Filter{UserID: "alice"}, 1, 10)
+	all, total := s.AllPage(attachments.Filter{UserID: "alice"}, 1, 10)
 	if total != 2 || len(all) != 2 {
 		t.Fatal("all")
 	}
@@ -77,7 +77,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	s := artifact.New(db, 0).Store
 
-	if err := s.DeleteByID("ghost"); !errors.Is(err, artifactapi.ErrNotFound) {
+	if err := s.DeleteByID("ghost"); !errors.Is(err, attachments.ErrNotFound) {
 		t.Fatalf("missing id: %v", err)
 	}
 

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 const (
@@ -134,11 +134,11 @@ type GlobalTokenStatsResult struct {
 type globalTokenUsageRow struct {
 	id        uint
 	ts        time.Time
-	usage     models.TokenUsage
-	byModel   models.TokenUsageByModel
+	usage     tokens.TokenUsage
+	byModel   tokens.TokenUsageByModel
 	sessionID string
-	source    models.TokenLedgerSource
-	status    models.TokenLedgerStatus
+	source    tokens.TokenLedgerSource
+	status    tokens.TokenLedgerStatus
 	phase     string
 	// cost is filled after model rebucketing; priced=false when unpriced.
 	cost   float64
@@ -422,11 +422,11 @@ func buildPrevWindowSlice(cur windowSlice, spec tokenStatsWindowSpec) windowSlic
 	return windowSlice{start: prevStart, end: prevEnd, hasStart: true}
 }
 
-func globalModelFilterUsage(row globalTokenUsageRow, modelKey string, unknownAlias string) (models.TokenUsage, bool) {
+func globalModelFilterUsage(row globalTokenUsageRow, modelKey string, unknownAlias string) (tokens.TokenUsage, bool) {
 	if row.byModel == nil {
-		return models.TokenUsage{}, false
+		return tokens.TokenUsage{}, false
 	}
-	var usage models.TokenUsage
+	var usage tokens.TokenUsage
 	matched := false
 	if b, ok := row.byModel[modelKey]; ok {
 		usage.InputTokens += b.InputTokens
@@ -435,8 +435,8 @@ func globalModelFilterUsage(row globalTokenUsageRow, modelKey string, unknownAli
 		usage.CacheWriteTokens += b.CacheWriteTokens
 		matched = true
 	}
-	if b, ok := row.byModel[models.TokenUsageModelUnknown]; ok && modelKey != models.TokenUsageModelUnknown {
-		if rebucketGlobalModelKey(models.TokenUsageModelUnknown, unknownAlias) == modelKey {
+	if b, ok := row.byModel[tokens.TokenUsageModelUnknown]; ok && modelKey != tokens.TokenUsageModelUnknown {
+		if rebucketGlobalModelKey(tokens.TokenUsageModelUnknown, unknownAlias) == modelKey {
 			usage.InputTokens += b.InputTokens
 			usage.OutputTokens += b.OutputTokens
 			usage.CacheReadTokens += b.CacheReadTokens
@@ -445,7 +445,7 @@ func globalModelFilterUsage(row globalTokenUsageRow, modelKey string, unknownAli
 		}
 	}
 	if !matched {
-		return models.TokenUsage{}, false
+		return tokens.TokenUsage{}, false
 	}
 	return usage, true
 }
@@ -455,31 +455,31 @@ func narrowGlobalRowByModel(row *globalTokenUsageRow, modelKey string, unknownAl
 	if !ok {
 		return
 	}
-	var merged models.ModelTokenUsage
+	var merged tokens.ModelTokenUsage
 	if b, ok := row.byModel[modelKey]; ok {
 		merged = b
-	} else if b, ok := row.byModel[models.TokenUsageModelUnknown]; ok {
+	} else if b, ok := row.byModel[tokens.TokenUsageModelUnknown]; ok {
 		merged = b
 	}
 	merged.InputTokens = u.InputTokens
 	merged.OutputTokens = u.OutputTokens
 	merged.CacheReadTokens = u.CacheReadTokens
 	merged.CacheWriteTokens = u.CacheWriteTokens
-	row.byModel = models.TokenUsageByModel{modelKey: merged}
+	row.byModel = tokens.TokenUsageByModel{modelKey: merged}
 }
 
-func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, source GlobalTokenStatsSource, modelKey, unknownAlias string) (models.TokenUsage, bool) {
-	if source != GlobalTokenStatsSourceAll && row.source != models.TokenLedgerSource(source) {
-		return models.TokenUsage{}, false
+func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, source GlobalTokenStatsSource, modelKey, unknownAlias string) (tokens.TokenUsage, bool) {
+	if source != GlobalTokenStatsSourceAll && row.source != tokens.TokenLedgerSource(source) {
+		return tokens.TokenUsage{}, false
 	}
-	if st := strings.TrimSpace(q.Status); st != "" && row.status != models.TokenLedgerStatus(st) {
-		return models.TokenUsage{}, false
+	if st := strings.TrimSpace(q.Status); st != "" && row.status != tokens.TokenLedgerStatus(st) {
+		return tokens.TokenUsage{}, false
 	}
-	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(models.TokenLedgerPhaseChat)) != ph {
-		return models.TokenUsage{}, false
+	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(tokens.TokenLedgerPhaseChat)) != ph {
+		return tokens.TokenUsage{}, false
 	}
 	if rid := strings.TrimSpace(q.SessionID); rid != "" && row.sessionID != rid {
-		return models.TokenUsage{}, false
+		return tokens.TokenUsage{}, false
 	}
 	if modelKey != "" {
 		return globalModelFilterUsage(row, modelKey, unknownAlias)
@@ -534,7 +534,7 @@ type namedAgg struct {
 	count                                int
 }
 
-func (n *namedAgg) add(u models.TokenUsage, cost float64) {
+func (n *namedAgg) add(u tokens.TokenUsage, cost float64) {
 	n.total += u.Total()
 	n.input += u.InputTokens
 	n.output += u.OutputTokens
@@ -569,7 +569,7 @@ func (t *treeAgg) child(key, name, kind string) *treeAgg {
 
 // rebucketGlobalModelKey merges unknown usage into the configured default model.
 func rebucketGlobalModelKey(mk string, unknownAlias string) string {
-	if mk != models.TokenUsageModelUnknown {
+	if mk != tokens.TokenUsageModelUnknown {
 		return mk
 	}
 	alias := strings.TrimSpace(unknownAlias)
@@ -641,9 +641,9 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			agg.sessionSet[row.sessionID] = struct{}{}
 		}
 
-		namedAddTo(agg.sources, orDefault(string(row.source), string(models.TokenLedgerSourceConversation)), row)
-		namedAddTo(agg.statuses, orDefault(string(row.status), string(models.TokenLedgerStatusOK)), row)
-		namedAddTo(agg.phases, orDefault(row.phase, string(models.TokenLedgerPhaseChat)), row)
+		namedAddTo(agg.sources, orDefault(string(row.source), string(tokens.TokenLedgerSourceConversation)), row)
+		namedAddTo(agg.statuses, orDefault(string(row.status), string(tokens.TokenLedgerStatusOK)), row)
+		namedAddTo(agg.phases, orDefault(row.phase, string(tokens.TokenLedgerPhaseChat)), row)
 
 		addTreeRow(agg.tree, row)
 
@@ -668,7 +668,7 @@ func (agg *globalAgg) addModelUsage(row globalTokenUsageRow, key, unknownAlias s
 		if bu.Filled {
 			ma.filled = true
 		}
-		if bu.Source != models.TokenUsageSourceUnset {
+		if bu.Source != tokens.TokenUsageSourceUnset {
 			ma.source = string(bu.Source)
 		}
 		if row.usage.Total() > 0 {
@@ -700,8 +700,8 @@ func orDefault(v, def string) string {
 	return v
 }
 
-func isFailedStatus(s models.TokenLedgerStatus) bool {
-	return s == models.TokenLedgerStatusFailed || s == models.TokenLedgerStatusCancelled
+func isFailedStatus(s tokens.TokenLedgerStatus) bool {
+	return s == tokens.TokenLedgerStatusFailed || s == tokens.TokenLedgerStatusCancelled
 }
 
 func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
@@ -770,7 +770,7 @@ func namedBucketsFromAgg(m map[string]*namedAgg, names map[string]string) []Glob
 	return out
 }
 
-func addUsageToBucket(b *tokenBucketAgg, u models.TokenUsage) {
+func addUsageToBucket(b *tokenBucketAgg, u tokens.TokenUsage) {
 	b.input += u.InputTokens
 	b.output += u.OutputTokens
 	b.cacheRead += u.CacheReadTokens

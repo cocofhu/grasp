@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 // A shared volume belongs to one installation. Publish the complete marker

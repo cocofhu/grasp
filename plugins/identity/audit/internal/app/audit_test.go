@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
@@ -40,10 +39,10 @@ func TestAuditMaskAndRecord(t *testing.T) {
 
 	s.Record(api.Record{
 		Actor:        api.ActorFromUsername("alice"),
-		Action:       models.AuditActionInstallationConfig,
+		Action:       api.AuditActionInstallationConfig,
 		ResourceType: "installation",
 		ResourceID:   "installation",
-		Outcome:      string(models.AuditOutcomeOK),
+		Outcome:      string(api.AuditOutcomeOK),
 		Summary:      "update vars",
 		Payload: map[string]any{
 			"token": "should-mask",
@@ -55,7 +54,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		Action:       "session.start",
 		ResourceType: "session",
 		ResourceID:   "run-1",
-		Outcome:      string(models.AuditOutcomeOK),
+		Outcome:      string(api.AuditOutcomeOK),
 		Summary:      "api start",
 		Payload:      map[string]any{"trigger": "api"},
 	})
@@ -75,7 +74,7 @@ func TestAuditMaskAndRecord(t *testing.T) {
 		if ev.Action == "session.start" && !ev.Unattributable {
 			t.Fatalf("system actor should be unattributable: %#v", ev)
 		}
-		if ev.Action == models.AuditActionInstallationConfig && (ev.Actor != "alice" || ev.Unattributable) {
+		if ev.Action == api.AuditActionInstallationConfig && (ev.Actor != "alice" || ev.Unattributable) {
 			t.Fatalf("alice attribution: %#v", ev)
 		}
 	}

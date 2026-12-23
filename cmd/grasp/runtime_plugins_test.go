@@ -11,11 +11,12 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/serverschema"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // Exercise the generated server root in the physically pruned product as well
@@ -39,9 +40,15 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		}
 	})
 	host := registry.NewConfiguredHost(cfg.DecodePlugin)
-	components, err := loadRuntime(host, featurewire.Bootstrap{Context: t.Context(), Config: cfg, CurrentConfig: func() *config.Config { return cfg }}, services)
+	components, err := loadRuntime(host, config.Bootstrap{Context: t.Context(), Config: cfg, CurrentConfig: func() *config.Config { return cfg }}, services)
 	if err != nil {
 		t.Fatal(err)
+	}
+	components.Mcp.Host.AddScopeSource(func(id string) (string, bool, bool) {
+		return "test-token", id == "unbound", id == "unbound"
+	})
+	if _, failed := components.Mcp.Host.GetConversationHistory("unbound", "test-token", nil); !failed {
+		t.Fatal("history authorized a session before preview bindings were installed")
 	}
 	if err := host.Start(t.Context()); err != nil {
 		t.Fatal(err)
@@ -52,10 +59,15 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		}
 	})
 	components.AgentLoop.StartLogins(t.Context())
-	h := &handlers.Handlers{}
-	router := components.Http.Router(h)
+	checkPreviewBindings(t, components)
+	h := components.Http.Handlers
+	checkHTTPBindings(t, h, services)
+	router := components.Http.Router()
 	if router == nil {
 		t.Fatal("no HTTP router")
+	}
+	if h.PreviewExpose == nil || h.PreviewExpose != components.PreviewExpose.Selector {
+		t.Fatal("HTTP did not receive the selected preview policy")
 	}
 	checkPageHarness(t, router, h)
 	var want []string
@@ -67,6 +79,22 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	if err := host.Start(t.Context()); err == nil {
 		t.Fatal("runtime started twice")
+	}
+}
+
+func checkPreviewBindings(t *testing.T, components runtimePlugins) {
+	t.Helper()
+	desktop, previews := components.AgentLoop.StartPreview(&gateway.Manager{})
+	if desktop == nil || previews == nil {
+		t.Fatal("no preview runtime")
+	}
+	t.Cleanup(desktop.Stop)
+	port := mcp.PreviewPort{SessionID: "compiled-preview", URL: "https://app.example.test"}
+	if err := previews.ReplacePreview(port); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := components.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {
+		t.Fatalf("MCP did not receive the Agent Loop preview store, got %+v", got)
 	}
 }
 
@@ -102,5 +130,18 @@ func checkPageHarness(t *testing.T, router http.Handler, h *handlers.Handlers) {
 		if got := w.Header().Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
+	t.Helper()
+	if h == nil || h.Auth == nil || h.Settings != s.Identity.Settings || h.Embed != s.Identity.Embedding || h.Audit != s.Identity.Audit {
+		t.Fatal("HTTP did not receive the registered identity services")
+	}
+	if h.GitHubDevice != s.Agent.GitHubDevice || h.CodexDevice != s.Agent.CodexDevice || h.Agents != s.Agent.Catalog || h.Dash != s.Conversation.Dashboard || h.Reporting != s.Conversation.Reporting {
+		t.Fatal("HTTP did not receive the registered device, agent and reporting services")
+	}
+	if err := h.Ping(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

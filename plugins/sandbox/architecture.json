@@ -2,9 +2,15 @@
   "modules": {
     "gateway": {
       "dir": "gateway",
-      "layer": "platform",
+      "layer": "app",
       "context": "沙箱与执行",
-      "summary": "沙箱网关、SSH 与 WSP 客户端"
+      "summary": "沙箱网关、SSH 与 WSP 客户端",
+      "deps": [
+        "conversation",
+        "tokenledger",
+        "sandbox",
+        "projects"
+      ]
     },
     "sandboxops": {
       "dir": "manager",
@@ -13,7 +19,6 @@
       "summary": "共用沙箱生命周期的编排与接线",
       "deps": [
         "agentcatalog",
-        "artifact",
         "mcp",
         "modelconfig",
         "runtime",
@@ -22,7 +27,8 @@
         "turnqueue",
         "tokenledger",
         "installation",
-        "changes"
+        "projects",
+        "gateway"
       ]
     },
     "sandbox": {
@@ -43,7 +49,9 @@
       "summary": "Agent 启动配置、提示词与凭据绑定",
       "deps": [
         "turnqueue",
-        "modelconfig"
+        "modelconfig",
+        "conversation",
+        "gateway"
       ]
     },
     "sshgateway": {
@@ -57,8 +65,10 @@
     }
   },
   "packages": {
+    "settings": "platform",
     ".": "root",
     "gateway/sandboxtest": "testkit",
-    "runtime/adaptertest": "testkit"
+    "runtime/adaptertest": "testkit",
+    "messages": "platform"
   }
 }

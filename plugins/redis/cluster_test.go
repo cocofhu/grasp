@@ -140,7 +140,7 @@ func loadServices(t *testing.T, driver config.DatabaseDriver, dsn string) (*turn
 
 func notificationNode(t *testing.T, addr string, id tenant) *Service {
 	t.Helper()
-	svc, err := New(t.Context(), &config.Config{RedisURL: "redis://" + addr + "/0"}, id)
+	svc, err := New(t.Context(), "redis://"+addr+"/0", id)
 	if err != nil {
 		t.Fatal(err)
 	}

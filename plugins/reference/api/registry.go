@@ -5,35 +5,35 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 )
 
 type Contribution struct {
-	Kind  conversationwire.ReferenceKind
+	Kind  chatref.ReferenceKind
 	Entry Entry
 }
 
 type Entry struct {
-	Lane   conversationwire.SearchLane
+	Lane   chatref.SearchLane
 	Source Source
-	Key    func(conversationwire.Reference) string
+	Key    func(chatref.Reference) string
 }
 
 // Registry retains registration order. A shared lane takes the search action
 // of the first source registered for that lane.
 type Registry struct {
-	sources map[conversationwire.ReferenceKind]Entry
-	lanes   map[conversationwire.SearchLane]Source
-	order   []conversationwire.ReferenceKind
+	sources map[chatref.ReferenceKind]Entry
+	lanes   map[chatref.SearchLane]Source
+	order   []chatref.ReferenceKind
 }
 
-func (r *Registry) Register(kind conversationwire.ReferenceKind, entry Entry) error {
+func (r *Registry) Register(kind chatref.ReferenceKind, entry Entry) error {
 	if r.sources == nil {
-		r.sources = make(map[conversationwire.ReferenceKind]Entry)
-		r.lanes = make(map[conversationwire.SearchLane]Source)
+		r.sources = make(map[chatref.ReferenceKind]Entry)
+		r.lanes = make(map[chatref.SearchLane]Source)
 	}
-	var unsetLane conversationwire.SearchLane
-	if _, duplicate := r.sources[kind]; duplicate || kind == conversationwire.UnsetReference || entry.Source == nil || entry.Key == nil || entry.Lane == unsetLane {
+	var unsetLane chatref.SearchLane
+	if _, duplicate := r.sources[kind]; duplicate || kind == chatref.ReferenceKindUnset || entry.Source == nil || entry.Key == nil || entry.Lane == unsetLane {
 		return fmt.Errorf("invalid or duplicate reference source: %q", kind)
 	}
 	r.sources[kind] = entry
@@ -44,28 +44,28 @@ func (r *Registry) Register(kind conversationwire.ReferenceKind, entry Entry) er
 	return nil
 }
 
-func (r *Registry) Lookup(kind conversationwire.ReferenceKind) (Entry, bool) {
+func (r *Registry) Lookup(kind chatref.ReferenceKind) (Entry, bool) {
 	entry, ok := r.sources[kind]
 	return entry, ok
 }
 
-func (r *Registry) Lane(lane conversationwire.SearchLane) (Source, bool) {
+func (r *Registry) Lane(lane chatref.SearchLane) (Source, bool) {
 	source, ok := r.lanes[lane]
 	return source, ok
 }
 
-func (r *Registry) Kinds() []conversationwire.ReferenceKind {
+func (r *Registry) Kinds() []chatref.ReferenceKind {
 	return slices.Clone(r.order)
 }
 
-func ScopedKey(ref conversationwire.Reference) string {
+func ScopedKey(ref chatref.Reference) string {
 	return string(ref.Kind) + "|" + ref.Target
 }
 
-func GitHubKey(ref conversationwire.Reference) string {
+func GitHubKey(ref chatref.Reference) string {
 	return "github|" + strings.ToLower(ref.Target)
 }
 
-func DiscussionKey(ref conversationwire.Reference) string {
+func DiscussionKey(ref chatref.Reference) string {
 	return strings.ToLower(ScopedKey(ref))
 }

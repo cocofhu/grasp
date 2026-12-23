@@ -12,11 +12,11 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -169,7 +169,7 @@ func (s *Service) ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error
 	}
 	return &sandboxapi.ConnectionRecord{
 		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),
-		Running:     row.Status == models.SandboxStatusRunning,
+		Running:     row.Status == sandboxstate.SandboxStatusRunning,
 		SupportsIDE: row.SupportsIDE, SupportsACP: row.SupportsACP, Token: row.Token,
 	}, nil
 }
@@ -197,16 +197,16 @@ func (s *Service) WaitReady(ctx context.Context, id uint, onStatus func(string))
 			onStatus(string(v.Status))
 		}
 		switch v.Status {
-		case models.SandboxStatusRunning:
+		case sandboxstate.SandboxStatusRunning:
 			return nil
-		case models.SandboxStatusError:
+		case sandboxstate.SandboxStatusError:
 			if v.Error != "" {
 				return errors.New(v.Error)
 			}
 			return errors.New("sandbox error")
 		} //exhaustive:ignore Running and error settle readiness. Other statuses continue polling.
 		wait := time.Second
-		if v.Status == models.SandboxStatusPulling {
+		if v.Status == sandboxstate.SandboxStatusPulling {
 			wait = 2 * time.Second
 		}
 		select {
@@ -235,18 +235,18 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 	}
 	s.mu.Unlock()
 
-	var containerStatus models.SandboxObservationStatus
+	var containerStatus sandboxstate.SandboxObservationStatus
 	switch {
 	case listFailed:
-		containerStatus = models.SandboxObservationUnknown
+		containerStatus = sandboxstate.SandboxObservationUnknown
 	case statusMap != nil:
 		if st, ok := statusMap[row.Name]; ok {
-			containerStatus = models.SandboxObservationStatus(st)
+			containerStatus = sandboxstate.SandboxObservationStatus(st)
 		} else {
-			containerStatus = models.SandboxObservationNotFound
+			containerStatus = sandboxstate.SandboxObservationNotFound
 		}
 	default:
-		containerStatus = models.SandboxObservationStatus(s.mgr.Status(ctx, row.Name))
+		containerStatus = sandboxstate.SandboxObservationStatus(s.mgr.Status(ctx, row.Name))
 	}
 
 	v := sandboxops.ResidentView{
@@ -258,7 +258,7 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 		HasACP:          row.SupportsACP,
 	}
 	v.DestroyAt = nil
-	if kind, ok := s.cachedRecoveryKind(row); ok && kind == models.SandboxRecoveryKindSnapshot && row.Status == models.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalInUse(row) {
+	if kind, ok := s.cachedRecoveryKind(row); ok && kind == sandboxstate.SandboxRecoveryKindSnapshot && row.Status == sandboxstate.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalInUse(row) {
 		deadline := s.reclaimIdleSince(row).Add(s.IdleTTL())
 		v.DestroyAt = &deadline
 	}
@@ -274,24 +274,24 @@ func (s *Service) applyGatewayLifecycle(ctx context.Context, row *sandboxrecord.
 	if row == nil || v == nil {
 		return
 	}
-	local := models.SandboxStatus(strings.TrimSpace(string(row.Status)))
-	if local != models.SandboxStatusCreating && local != models.SandboxStatusPulling {
+	local := sandboxstate.SandboxStatus(strings.TrimSpace(string(row.Status)))
+	if local != sandboxstate.SandboxStatusCreating && local != sandboxstate.SandboxStatusPulling {
 		return
 	}
 	gwStatus := s.lookupGatewayLifecycleStatus(ctx, row.Name)
 	switch gwStatus {
-	case string(models.SandboxGatewayPulling):
-		v.Status = models.SandboxStatusPulling
+	case string(sandboxstate.SandboxGatewayPulling):
+		v.Status = sandboxstate.SandboxStatusPulling
 		// Best-effort persist so list badges stay aligned without waiting for Register.
-		if local != models.SandboxStatusPulling {
+		if local != sandboxstate.SandboxStatusPulling {
 			_ = sandboxrecords.NewRecords(s.db).UpdatePulling(row.ID)
 		}
-	case string(models.SandboxGatewayCreating):
-		if local == models.SandboxStatusPulling {
-			v.Status = models.SandboxStatusCreating
+	case string(sandboxstate.SandboxGatewayCreating):
+		if local == sandboxstate.SandboxStatusPulling {
+			v.Status = sandboxstate.SandboxStatusCreating
 			_ = sandboxrecords.NewRecords(s.db).UpdateCreating(row.ID)
 		}
-	case string(models.SandboxGatewayError):
+	case string(sandboxstate.SandboxGatewayError):
 		// Leave local status; startContainer / WaitRunning will fail the row.
 	}
 }

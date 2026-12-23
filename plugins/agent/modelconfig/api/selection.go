@@ -6,7 +6,8 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 )
@@ -32,16 +33,16 @@ func (v Selection) Accept(binding *modelrouting.AgentBinding, configurationID, m
 	}
 	configuration, err := v.Configuration(id)
 	if err != nil || configuration.State != modelrouting.RoutingActive {
-		return "", "", "", clicatalog.BackendUnset, apperr.NewConfigurationUnavailable()
+		return "", "", "", clicatalog.BackendUnset, agenterr.NewConfigurationUnavailable()
 	}
 	modelID = strings.TrimSpace(modelID)
 	if modelID != "" && !modelrouting.AcceptsConfiguredModel(configuration.Binding, modelID) {
-		return "", "", "", clicatalog.BackendUnset, apperr.NewModelNotInConfiguration()
+		return "", "", "", clicatalog.BackendUnset, agenterr.NewModelNotInConfiguration()
 	}
 	if modelID != "" && configuration.Binding.Kind == modelrouting.BindingConnection {
 		connection, connErr := v.Connection(configuration.Binding.ConnectionID)
 		if connErr != nil || connection.State != modelrouting.RoutingActive || !modelrouting.ModelInCatalog(connection, modelID) {
-			return "", "", "", clicatalog.BackendUnset, apperr.NewModelUnavailable()
+			return "", "", "", clicatalog.BackendUnset, agenterr.NewModelUnavailable()
 		}
 	}
 	if modelID == strings.TrimSpace(configuration.Binding.ModelID) {
@@ -66,7 +67,7 @@ func (v Selection) acceptEffort(configuration modelrouting.Configuration, modelI
 	if configuration.Binding.Kind == modelrouting.BindingConnection {
 		loaded, err := v.Connection(configuration.Binding.ConnectionID)
 		if err != nil || loaded.State != modelrouting.RoutingActive {
-			return apperr.NewReasoningEffortUnavailable()
+			return agenterr.NewReasoningEffortUnavailable()
 		}
 		connection = &loaded
 	}
@@ -75,7 +76,7 @@ func (v Selection) acceptEffort(configuration modelrouting.Configuration, modelI
 			return nil
 		}
 	}
-	return apperr.NewReasoningEffortUnavailable()
+	return agenterr.NewReasoningEffortUnavailable()
 }
 
 func serviceTierUnavailable() error {

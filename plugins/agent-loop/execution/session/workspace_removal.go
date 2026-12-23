@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -54,7 +54,7 @@ func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID
 	sessionIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		switch row.Status {
-		case models.ConversationStatusClosed, models.ConversationStatusError:
+		case sessionstate.Closed, sessionstate.Error:
 		default:
 			return nil, conversationErr(http.StatusConflict, apperr.SessionCloseRequired, "close sessions before workspace removal")
 		}

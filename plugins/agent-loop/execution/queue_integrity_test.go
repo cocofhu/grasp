@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
@@ -49,7 +49,7 @@ func verifyCorruptSnapshot(t *testing.T, bad turnqueue.PendingTurn) {
 			return q
 		},
 		LoadSession: func(string) (RestoreTarget, error) {
-			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+			return RestoreTarget{Status: sessionstate.Running}, nil
 		},
 		Settle: func(string, string, string) (bool, error) { settlements++; return true, nil },
 	})

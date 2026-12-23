@@ -12,14 +12,14 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
@@ -46,8 +46,8 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 	if err != nil {
 		return nil, err
 	}
-	if row != nil && row.StartState != models.SandboxStartReleased {
-		if row.CleanupPending || row.Status == models.SandboxStatusDeleting || (row.Status == models.SandboxStatusError && row.StartState != models.SandboxStartNormal) {
+	if row != nil && row.StartState != sandboxstate.SandboxStartReleased {
+		if row.CleanupPending || row.Status == sandboxstate.SandboxStatusDeleting || (row.Status == sandboxstate.SandboxStatusError && row.StartState != sandboxstate.SandboxStartNormal) {
 			return nil, errors.New("project environment unavailable")
 		}
 		return row, nil
@@ -56,7 +56,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return nil, apperr.New(http.StatusServiceUnavailable, apperr.SandboxServiceUnavailable, "default Runner is offline", nil)
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: models.SandboxStatusCreating, StartState: models.SandboxStartAllocating}
+		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
 				return existing, nil
@@ -65,8 +65,8 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		}
 	} else {
 		previous := row.Name
-		row.Name, row.Token, row.Status = gateway.NewContainerName(), mcp.NewToken(), models.SandboxStatusCreating
-		row.StartState, row.Error, row.Repos = models.SandboxStartAllocating, "", repos
+		row.Name, row.Token, row.Status = gateway.NewContainerName(), mcp.NewToken(), sandboxstate.SandboxStatusCreating
+		row.StartState, row.Error, row.Repos = sandboxstate.SandboxStartAllocating, "", repos
 		if err := s.admitSandbox(func(txCtx context.Context) error {
 			return records.RetryProjectStart(txCtx, previous, row)
 		}); err != nil {
@@ -101,7 +101,7 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	records := sandboxrecords.NewRecords(s.db)
-	if row.StartState == models.SandboxStartAllocating {
+	if row.StartState == sandboxstate.SandboxStartAllocating {
 		go renewAllocation(ctx, records, row.ID, row.Name)
 	}
 	fail := func(cause error) {
@@ -212,7 +212,7 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	if err != nil {
 		return nil, nil, err
 	}
-	if row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling {
+	if row.Status == sandboxstate.SandboxStatusCreating || row.Status == sandboxstate.SandboxStatusPulling {
 		if err := s.WaitReady(ctx, row.ID, nil); err != nil {
 			return nil, nil, err
 		}
@@ -254,8 +254,8 @@ type projectReader struct {
 }
 
 func canAttachProject(row *sandboxrecord.Resident) bool {
-	return row.HasProject() && !row.CleanupPending && row.Status == models.SandboxStatusRunning &&
-		row.StartState == models.SandboxStartNormal && row.RecoveryPhase == models.SandboxRecoveryPhaseUnset
+	return row.HasProject() && !row.CleanupPending && row.Status == sandboxstate.SandboxStatusRunning &&
+		row.StartState == sandboxstate.SandboxStartNormal && row.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseUnset
 }
 
 // Probe before acquiring a reader. If the provider has paused the guest,
@@ -267,7 +267,7 @@ func (s *Service) probeRunningProject(ctx context.Context, id uint) (*sandboxrec
 		return row, false, err
 	}
 	status, err := s.mgr.ProbeStatus(ctx, row.Name)
-	return row, status == string(models.SandboxObservationRunning), err
+	return row, status == string(sandboxstate.SandboxObservationRunning), err
 }
 
 // Lock only for the transition to a shared lease. Another controller may

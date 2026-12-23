@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // Run recovery cleanup between reserving the last slot and starting the guest.
@@ -33,7 +33,7 @@ func TestRecoverySweepPreservesRemoteReservation(t *testing.T) {
 				return release, err
 			}
 			b.RetryRecoveryCleanup(ctx)
-			if f.recovery(t).Status != models.SandboxStatusResuming {
+			if f.recovery(t).Status != sandboxstate.SandboxStatusResuming {
 				t.Error("sweeper released a live reservation")
 			}
 			_, unpin, err := b.AcquireProject(ctx, "alice", "project2", nil)
@@ -59,7 +59,7 @@ func TestRecoverySweepPreservesRemoteReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !checked || caps.Used != 1 || caps.Limit != 1 || len(live) != 1 || live[0].Status != models.SandboxGatewayRunning {
+	if !checked || caps.Used != 1 || caps.Limit != 1 || len(live) != 1 || live[0].Status != sandboxstate.SandboxGatewayRunning {
 		t.Fatalf("reservation checked=%v capacity=%+v guests=%+v", checked, caps, live)
 	}
 }
@@ -80,13 +80,13 @@ func TestRemoteExternalSessionsProtectAutomaticReclaim(t *testing.T) {
 	}
 	defer release()
 	b.sweepOnce(ctx)
-	if row := f.recovery(t); row.Status != models.SandboxStatusRunning || row.WorkspaceLeases.ExternalCount(time.Now()) != 1 {
+	if row := f.recovery(t); row.Status != sandboxstate.SandboxStatusRunning || row.WorkspaceLeases.ExternalCount(time.Now()) != 1 {
 		t.Fatal("remote idle sweep ignored an open IDE connection")
 	}
 	release()
 	b.sweepOnce(ctx)
 	row := residentRecord(f.recovery(t))
-	if row.Status != models.SandboxStatusRunning || !b.reclaimIdleSince(row).After(old) || !b.modelIdleSince(row).Equal(old) {
+	if row.Status != sandboxstate.SandboxStatusRunning || !b.reclaimIdleSince(row).After(old) || !b.modelIdleSince(row).Equal(old) {
 		t.Fatal("disconnect must restart the shared idle countdown without changing model activity")
 	}
 	again, err := a.acquireExternalSession(ctx, id)
@@ -98,7 +98,7 @@ func TestRemoteExternalSessionsProtectAutomaticReclaim(t *testing.T) {
 	if err := b.Stop(ctx, id); err != nil {
 		t.Fatalf("manual stop with an IDE open: %v", err)
 	}
-	if f.recovery(t).Status != models.SandboxStatusStopped {
+	if f.recovery(t).Status != sandboxstate.SandboxStatusStopped {
 		t.Fatal("manual stop did not release the guest")
 	}
 	if release, err := a.acquireExternalSession(ctx, id); err == nil {
@@ -121,14 +121,14 @@ func TestFileArchiveRequiresDisconnectedSSHOnEveryController(t *testing.T) {
 	if err := peer.Stop(t.Context(), id); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
 		t.Fatalf("expected a busy workspace with a remote IDE, got %v", err)
 	}
-	if row := f.recovery(t); row.Status != models.SandboxStatusRunning || len(row.RecoveryPoints) != 0 || f.exec.archives != 0 {
+	if row := f.recovery(t); row.Status != sandboxstate.SandboxStatusRunning || len(row.RecoveryPoints) != 0 || f.exec.archives != 0 {
 		t.Fatal("started a file backup while a remote IDE could still write")
 	}
 	release()
 	if err := peer.Stop(t.Context(), id); err != nil {
 		t.Fatalf("stop after disconnect: %v", err)
 	}
-	if f.recovery(t).Status != models.SandboxStatusStopped || f.exec.archives != 1 {
+	if f.recovery(t).Status != sandboxstate.SandboxStatusStopped || f.exec.archives != 1 {
 		t.Fatal("stop did not archive exactly once")
 	}
 }

@@ -3,10 +3,10 @@ package app
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/codehosting"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
 )
 
 // Credential domains are stored explicitly. Reading a credential never infers
@@ -28,23 +28,23 @@ func currentCredential(row store.Credential) bool {
 	if !validCredentialEnvKey(row.EnvKey) {
 		return false
 	}
-	if row.Purpose == models.CredentialPurposeMCP || row.Purpose == models.CredentialPurposeCustom {
+	if row.Purpose == envauth.CredentialPurposeMCP || row.Purpose == envauth.CredentialPurposeCustom {
 		if envauth.IsSecretEnvKey(row.EnvKey) || envauth.IsGitAuthorizationEnvKey(row.EnvKey) {
 			return false
 		}
-		return row.Purpose != models.CredentialPurposeCustom || row.EnvKey != "" || row.Target != ""
+		return row.Purpose != envauth.CredentialPurposeCustom || row.EnvKey != "" || row.Target != ""
 	}
-	return row.Purpose == models.CredentialPurposeModelAPI && row.EnvKey == "" || row.Purpose != models.CredentialPurposeModelAPI && row.EnvKey == defaultCredentialEnvKey(in)
+	return row.Purpose == envauth.CredentialPurposeModelAPI && row.EnvKey == "" || row.Purpose != envauth.CredentialPurposeModelAPI && row.EnvKey == defaultCredentialEnvKey(in)
 }
 
 func normalizeCredentialDomainInput(in *CredentialInput) error {
-	in.Purpose = models.CredentialPurpose(strings.ToLower(strings.TrimSpace(string(in.Purpose))))
-	in.Type = models.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
+	in.Purpose = envauth.CredentialPurpose(strings.ToLower(strings.TrimSpace(string(in.Purpose))))
+	in.Type = envauth.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
 	in.Provider = strings.TrimSpace(in.Provider)
 	in.Issuer = strings.TrimSpace(in.Issuer)
 	in.ToolID = strings.TrimSpace(in.ToolID)
-	in.SecretKind = models.CredentialSecretKind(strings.TrimSpace(string(in.SecretKind)))
-	if in.Purpose == models.CredentialPurposeUnset {
+	in.SecretKind = envauth.CredentialSecretKind(strings.TrimSpace(string(in.SecretKind)))
+	if in.Purpose == envauth.CredentialPurposeUnset {
 		return ErrCredentialPurpose
 	}
 	if err := normalizeCredentialKind(in); err != nil {
@@ -53,69 +53,69 @@ func normalizeCredentialDomainInput(in *CredentialInput) error {
 	if in.Issuer == "" {
 		in.Issuer = in.Provider
 	}
-	if in.Purpose == models.CredentialPurposeGit {
+	if in.Purpose == envauth.CredentialPurposeGit {
 		var err error
 		in.Host, err = codehosting.CredentialOrigin(in.Provider, in.Host)
 		if err != nil {
 			return err
 		}
 	} else if strings.TrimSpace(in.Host) != "" {
-		return models.ErrGitCredentialHost
+		return gitref.ErrGitCredentialHost
 	}
 	return nil
 }
 
 func normalizeCredentialKind(in *CredentialInput) error {
 	switch in.Purpose {
-	case models.CredentialPurposeModelAPI:
+	case envauth.CredentialPurposeModelAPI:
 		if in.ToolID != "" || in.EnvKey != "" || len(in.Metadata) != 0 {
 			return ErrCredentialPurpose
 		}
-		in.Type = models.CredentialTypeAI
+		in.Type = envauth.CredentialTypeAI
 		if in.Provider == "" {
 			in.Provider = in.Issuer
 		}
-		if in.SecretKind == models.CredentialSecretKindUnset {
-			in.SecretKind = models.CredentialSecretKindAPIKey
+		if in.SecretKind == envauth.CredentialSecretKindUnset {
+			in.SecretKind = envauth.CredentialSecretKindAPIKey
 		}
-		if in.SecretKind != models.CredentialSecretKindAPIKey && in.SecretKind != models.CredentialSecretKindToken {
+		if in.SecretKind != envauth.CredentialSecretKindAPIKey && in.SecretKind != envauth.CredentialSecretKindToken {
 			return ErrCredentialPurpose
 		}
-	case models.CredentialPurposeToolAuth:
+	case envauth.CredentialPurposeToolAuth:
 		if !envauth.AllowsPlatformToolAuth(in.ToolID) {
 			return ErrCredentialPurpose
 		}
-		in.Type, in.Provider = models.CredentialTypeAI, in.ToolID
+		in.Type, in.Provider = envauth.CredentialTypeAI, in.ToolID
 		if in.Issuer == "" {
 			in.Issuer = in.ToolID
 		}
 		auth, _ := envauth.ToolAuthFor(in.ToolID)
-		if in.SecretKind == models.CredentialSecretKindUnset {
-			in.SecretKind = models.CredentialSecretKind(auth.DefaultKind)
+		if in.SecretKind == envauth.CredentialSecretKindUnset {
+			in.SecretKind = envauth.CredentialSecretKind(auth.DefaultKind)
 		}
 		if !auth.AllowsSecretKind(string(in.SecretKind)) {
 			return ErrCredentialPurpose
 		}
-	case models.CredentialPurposeGit:
-		in.Type = models.CredentialTypeGit
-		if in.SecretKind == models.CredentialSecretKindUnset {
-			in.SecretKind = models.CredentialSecretKindToken
+	case envauth.CredentialPurposeGit:
+		in.Type = envauth.CredentialTypeGit
+		if in.SecretKind == envauth.CredentialSecretKindUnset {
+			in.SecretKind = envauth.CredentialSecretKindToken
 		}
-		if in.SecretKind != models.CredentialSecretKindToken && in.SecretKind != models.CredentialSecretKindAPIKey {
+		if in.SecretKind != envauth.CredentialSecretKindToken && in.SecretKind != envauth.CredentialSecretKindAPIKey {
 			return ErrCredentialPurpose
 		}
-	case models.CredentialPurposeSSH:
-		in.Type = models.CredentialTypeSSH
-		if in.SecretKind == models.CredentialSecretKindUnset {
-			in.SecretKind = models.CredentialSecretKindSSHPrivateKey
+	case envauth.CredentialPurposeSSH:
+		in.Type = envauth.CredentialTypeSSH
+		if in.SecretKind == envauth.CredentialSecretKindUnset {
+			in.SecretKind = envauth.CredentialSecretKindSSHPrivateKey
 		}
-		if in.SecretKind != models.CredentialSecretKindSSHPrivateKey {
+		if in.SecretKind != envauth.CredentialSecretKindSSHPrivateKey {
 			return ErrCredentialPurpose
 		}
-	case models.CredentialPurposeMCP, models.CredentialPurposeCustom:
-		in.Type = models.CredentialType(in.Purpose)
-		if in.SecretKind == models.CredentialSecretKindUnset {
-			in.SecretKind = models.CredentialSecretKindToken
+	case envauth.CredentialPurposeMCP, envauth.CredentialPurposeCustom:
+		in.Type = envauth.CredentialType(in.Purpose)
+		if in.SecretKind == envauth.CredentialSecretKindUnset {
+			in.SecretKind = envauth.CredentialSecretKindToken
 		}
 	default:
 		return ErrCredentialPurpose

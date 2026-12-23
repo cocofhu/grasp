@@ -69,7 +69,7 @@ func renderMCP(plugins []buildmanifest.Plugin) ([]byte, error) {
 		calls.WriteString(")\n")
 	}
 	var source strings.Builder
-	fmt.Fprintf(&source, "%spackage mcp\nimport (\ntoolapi %q\n%s)\n", generated, "github.com/cocofhu/grasp/plugins/mcp/api", imports.String())
+	fmt.Fprintf(&source, "%spackage mcp\nimport (\ntoolapi %q\n%s)\n", generated, "github.com/cocofhu/grasp/plugins/agent/api/tool", imports.String())
 	fmt.Fprintf(&source, "func selectedTools(host *Host,register func(toolapi.ProviderName,[]toolapi.Tool,...toolapi.ToolName)){\n%s}\n", calls.String())
 	return format.Source([]byte(source.String()))
 }

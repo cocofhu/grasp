@@ -7,7 +7,7 @@ server: true
 web: true
 extension: true
 exports: [reference]
-imports: [mcp]
+imports: [agent, code-hosting]
 requires: [conversation, http]
 parts: [conversation, github, artifact]
 routes:
@@ -18,6 +18,3 @@ routes:
 tools:
   - {name: read_reference, group: conversation, preset: true}
 mount: true
-shared:
-  - internal/codehosting/api
-  - internal/conversationwire/artifact/api

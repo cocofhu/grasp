@@ -13,8 +13,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
@@ -31,8 +31,8 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := api.Scope{SpaceID: "cleanup-run", Workspace: "sandbox", Repos: []api.Repo{{RepoDirName: "project"}}}
-	base := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: api.Trees{"project": {Ref: "initial"}}}
+	scope := changesapi.Scope{SpaceID: "cleanup-run", Workspace: "sandbox", Repos: []changesapi.Repo{{RepoDirName: "project"}}}
+	base := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Trees: changesapi.Trees{"project": {Ref: "initial"}}}
 	if err := db.Create(&base).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +141,9 @@ func TestRetireSpaceArchivesOnCommit(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 	ctx := t.Context()
 	service := New(db, 0, testOwners(db))
-	scope := api.Scope{SpaceID: "retired", Workspace: "retired", Repos: []api.Repo{{RepoDirName: "web"}}}
+	scope := changesapi.Scope{SpaceID: "retired", Workspace: "retired", Repos: []changesapi.Repo{{RepoDirName: "web"}}}
 	packID := uuid.NewString()
-	base := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, ArchiveID: packID, Trees: api.Trees{"web": {Ref: "before", ArchiveID: uuid.NewString()}}}
+	base := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, ArchiveID: packID, Trees: changesapi.Trees{"web": {Ref: "before", ArchiveID: uuid.NewString()}}}
 	if err := db.Create(&base).Error; err != nil {
 		t.Fatal(err)
 	}

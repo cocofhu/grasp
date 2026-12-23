@@ -7,7 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 const jsonNull = "null"
@@ -49,11 +50,11 @@ type ChatResult struct {
 	// Usage is the turn's token accounting from prompt_done.usage (components
 	// summed across model buckets). nil = capabilities omitted usage / not
 	// reported; non-nil (incl. all zeros) = explicitly reported for this turn.
-	Usage        *models.TokenUsage `json:"usage,omitempty"`
+	Usage        *tokens.TokenUsage `json:"usage,omitempty"`
 	UsagePartial bool               `json:"usagePartial,omitempty"`
 	// UsageByModel is the per-model breakdown after weak-key merge / optional
 	// ACP_BRIDGE_MODEL backfill. Non-nil whenever Usage is non-nil.
-	UsageByModel models.TokenUsageByModel `json:"usageByModel,omitempty"`
+	UsageByModel tokens.TokenUsageByModel `json:"usageByModel,omitempty"`
 
 	// Busy carries the latest authoritative queue_state.busy flag from the
 	// acp-bridge (true while a session/prompt is in flight). BusySet
@@ -96,8 +97,8 @@ type ChatResult struct {
 	Timeline []ChatStep `json:"-"`
 	// Steers is every input the turn took mid-flight, in order. Unlike the
 	// Timeline it is never capped or reset at a segment boundary.
-	Steers     []string           `json:"-"`
-	SteerItems []models.SteerItem `json:"-"`
+	Steers     []string               `json:"-"`
+	SteerItems []messageapi.SteerItem `json:"-"`
 	// paragraph marks that a tool, thought or steer event arrived since the
 	// last reply text, so the next text starts a new paragraph. A tool update
 	// changes its row in place, so the Timeline alone cannot tell.
@@ -133,7 +134,7 @@ func (r *ChatResult) sealSegment() {
 	// input survives the boundary.
 	var steers []ChatStep
 	for _, st := range r.Timeline {
-		if st.Kind == models.AcpPartSteer {
+		if st.Kind == messageapi.AcpPartSteer {
 			steers = append(steers, st)
 		}
 	}
@@ -187,11 +188,11 @@ type ACPPlanEntry struct {
 }
 
 type ACPToolCall struct {
-	ID        string                `json:"id,omitempty"`
-	Title     string                `json:"title,omitempty"`
-	Status    models.ToolCallStatus `json:"status,omitempty"`
-	RawInput  json.RawMessage       `json:"raw_input,omitempty"`
-	RawOutput json.RawMessage       `json:"raw_output,omitempty"`
+	ID        string                    `json:"id,omitempty"`
+	Title     string                    `json:"title,omitempty"`
+	Status    messageapi.ToolCallStatus `json:"status,omitempty"`
+	RawInput  json.RawMessage           `json:"raw_input,omitempty"`
+	RawOutput json.RawMessage           `json:"raw_output,omitempty"`
 	// DurationMs is how long the finished tool ran, when the agent reports it.
 	DurationMs int64 `json:"duration_ms,omitempty"`
 }
@@ -299,28 +300,28 @@ func isToolKind(k ACPSessionUpdate) bool {
 // kind=timeline steps of the open row) the session and sandbox UIs render. Single conversion shared by the live turn, the sandbox event-log
 // reader, and the interactive console — there is one source of truth for the
 // event log: the sandbox itself.
-func (r *ChatResult) AcpEvents() []models.AcpEvent {
+func (r *ChatResult) AcpEvents() []messageapi.AcpEvent {
 	if r == nil {
 		return nil
 	}
-	var ev []models.AcpEvent
+	var ev []messageapi.AcpEvent
 	t := 0
 	for _, seg := range r.Segments {
 		if seg.Thought != "" {
-			ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindThought, Text: seg.Thought})
+			ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindThought, Text: seg.Thought})
 			t++
 		}
 		if seg.Narration != "" {
-			ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindMessage, Text: seg.Narration})
+			ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindMessage, Text: seg.Narration})
 			t++
 		}
-		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindSegment})
+		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindSegment})
 		t++
 	}
 	if r.Thought != "" {
 		// ReAct chat, the timeline, and hard-refresh seed all consume this
 		// event: keep the full Thought so UIs never see …(truncated).
-		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindThought, Text: r.Thought})
+		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindThought, Text: r.Thought})
 		t++
 	}
 	if r.Plan != nil && len(r.Plan.Entries) > 0 {
@@ -328,7 +329,7 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 		for _, e := range r.Plan.Entries {
 			lines = append(lines, "- ["+string(e.Status)+"] "+e.Content)
 		}
-		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindPlan, Text: strings.Join(lines, "\n")})
+		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindPlan, Text: strings.Join(lines, "\n")})
 		t++
 	}
 	for _, tc := range r.ToolCalls {
@@ -336,13 +337,13 @@ func (r *ChatResult) AcpEvents() []models.AcpEvent {
 		if title == "" {
 			title = tc.ID
 		}
-		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindToolCall, Title: title, Status: tc.Status})
+		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindToolCall, Title: title, Status: tc.Status})
 		t++
 	}
 	if r.Narration != "" {
 		// Same as Thought: the visible reply is the full narration, including
 		// text longer than the old 8000-byte cap.
-		ev = append(ev, models.AcpEvent{T: t, Kind: models.AcpKindMessage, Text: r.Narration})
+		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindMessage, Text: r.Narration})
 		t++
 	}
 	if tl := r.timelineEvent(t); tl != nil {
@@ -363,7 +364,7 @@ func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *C
 	case kind == acpUpdateThought:
 		if t := extractContentText(flat["content"]); t != "" {
 			result.Thought += t
-			result.addText(models.AcpPartThought, t)
+			result.addText(messageapi.AcpPartThought, t)
 			result.paragraph = true
 		}
 	case kind == acpUpdatePlan:
@@ -387,7 +388,7 @@ func applyToolCall(flat map[string]any, result *ChatResult) {
 	title := stringField(flat, "title", "name", "toolName", "tool_name")
 	// Providers can supply their own status strings. Preserve the wire value
 	// after stringField checks its type, including statuses from older providers.
-	status := models.ToolCallStatus(stringField(flat, "status", "state"))
+	status := messageapi.ToolCallStatus(stringField(flat, "status", "state"))
 	rawIn := rawField(flat, "rawInput", "raw_input", "input", "arguments", "args")
 	rawOut := rawField(flat, "rawOutput", "raw_output", "output", "result", "content")
 	duration := msField(flat, "durationMs", "duration_ms")
@@ -415,7 +416,7 @@ func applyToolCall(flat map[string]any, result *ChatResult) {
 			if title != "" {
 				tc.Title = title
 			}
-			if status != models.ToolCallStatusUnset {
+			if status != messageapi.ToolCallStatusUnset {
 				tc.Status = status
 			}
 			if len(rawIn) > 0 {

@@ -7,9 +7,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
@@ -29,7 +30,7 @@ func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
 	rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[admissionQueue]{
 		ChatReady:    func() bool { return true },
 		QueueOf:      func(q *admissionQueue) *admissionQueue { return q },
-		IngestImages: func(context.Context, []models.PromptImage) ([]models.PromptImage, error) { return nil, nil },
+		IngestImages: func(context.Context, []blob.PromptImage) ([]blob.PromptImage, error) { return nil, nil },
 		LoadSession: func(id string) (RestoreTarget, error) {
 			first.Do(func() {
 				// Previous controller activates the queued item between scan and takeover, then stops before preparing it.
@@ -42,7 +43,7 @@ func TestRecoveryRetriesActivationChangedAfterScan(t *testing.T) {
 				}
 				abandonClaim(t, a, key, input.Claim)
 			})
-			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+			return RestoreTarget{Status: sessionstate.Running}, nil
 		},
 		NewChat: func(id string) *admissionQueue {
 			q, _ := NewQueue(key, store, QueueHooks{
@@ -94,7 +95,7 @@ func TestWaitingDiscoveryLeavesPeerActivationAlone(t *testing.T) {
 	rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[admissionQueue]{
 		ChatReady:    func() bool { return true },
 		QueueOf:      func(q *admissionQueue) *admissionQueue { return q },
-		IngestImages: func(context.Context, []models.PromptImage) ([]models.PromptImage, error) { return nil, nil },
+		IngestImages: func(context.Context, []blob.PromptImage) ([]blob.PromptImage, error) { return nil, nil },
 		LoadSession: func(id string) (RestoreTarget, error) {
 			// A peer activates the newly discovered queue after the recovery
 			// snapshot, but before this process can claim it.
@@ -103,7 +104,7 @@ func TestWaitingDiscoveryLeavesPeerActivationAlone(t *testing.T) {
 			if err := store.Save(id, []turnqueue.PendingTurn{head, waiter}); err != nil {
 				t.Fatal(err)
 			}
-			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+			return RestoreTarget{Status: sessionstate.Running}, nil
 		},
 		NewChat: func(id string) *admissionQueue {
 			q, _ := NewQueue(id, store, QueueHooks{

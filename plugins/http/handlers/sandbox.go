@@ -21,10 +21,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	httpmsg "github.com/cocofhu/grasp/plugins/http/messages"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 var errSandboxIDInvalid = apperr.New(http.StatusBadRequest, apperr.SandboxIDInvalid, "bad id", nil)
@@ -155,7 +156,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, sandboxapi.StopResult{Status: string(models.SandboxStatusStopped)})
+	c.JSON(http.StatusOK, sandboxapi.StopResult{Status: string(sandboxstate.SandboxStatusStopped)})
 }
 
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
@@ -378,7 +379,7 @@ func sandboxProxyErrorHTML(l lang.Tag, channel, dialAddr string, err error) stri
 	why := html.EscapeString(reason)
 	return `<!DOCTYPE html><html lang="` + string(l) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1">` +
-		`<title>` + text(prompts.PageProxyUnreachableTitle) + `</title>` +
+		`<title>` + text(httpmsg.PageProxyUnreachableTitle) + `</title>` +
 		`<style>
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 background:#0f1419;color:#e7ecf3;font:14px/1.55 ui-sans-serif,system-ui,sans-serif}
@@ -387,8 +388,8 @@ h1{font-size:1.05rem;font-weight:600;margin:0 0 .6rem;color:#f3f6fb}
 code{background:#1a2332;color:#9ecbff;padding:.12rem .4rem;border-radius:4px;font-size:12px}
 .muted{color:#8b9bb4;margin-top:.85rem;font-size:12px;word-break:break-word}
 </style></head><body><div class="card">` +
-		`<h1>` + text(prompts.PageProxyUnreachableHeading) + `</h1>` +
-		`<p>` + text(prompts.PageProxyUnreachableBody) + `</p>` +
+		`<h1>` + text(httpmsg.PageProxyUnreachableHeading) + `</h1>` +
+		`<p>` + text(httpmsg.PageProxyUnreachableBody) + `</p>` +
 		`<p class="muted">` + why + `</p>` +
 		`</div></body></html>`
 }

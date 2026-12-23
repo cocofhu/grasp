@@ -24,7 +24,7 @@ func TestDistinctOwnersCanUseTheSameDirectoryName(t *testing.T) {
 	}
 }
 
-func TestPageHarnessInstallationCompatibility(t *testing.T) {
+func TestProductIDIncludesPageHarness(t *testing.T) {
 	id := func(plugins ...buildmanifest.Plugin) string {
 		t.Helper()
 		result, err := productID(plugins, nil)
@@ -36,13 +36,9 @@ func TestPageHarnessInstallationCompatibility(t *testing.T) {
 	old := buildmanifest.Plugin{Name: "http", Version: "1.0.0"}
 	http := buildmanifest.Plugin{Name: "http", Version: "1.1.0"}
 	picker := buildmanifest.Plugin{Name: "page-harness", Version: "1.0.0", Routes: []string{"GET /preview-pick.js"}}
-	existing := id(old)
-	pair := []buildmanifest.Plugin{http, picker}
-	if id(pair...) != existing || pair[0].Version != http.Version || pair[1].Name != picker.Name {
-		t.Fatal("unchanged public contract lost its installation identity or mutated the selection")
-	}
-	if id(http) == existing {
-		t.Fatal("omitting Page Harness must change the product ID")
+	existing := id(http, picker)
+	if existing == id(old) || existing == id(http) {
+		t.Fatal("plugin selection was ignored")
 	}
 	changed := picker
 	changed.Version = "1.0.1"

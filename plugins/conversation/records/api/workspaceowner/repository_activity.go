@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -15,7 +15,7 @@ import (
 func ActiveRepositorySessions(db *gorm.DB, id string) ([]conversationschema.Conversation, error) {
 	id = strings.TrimSpace(id)
 	var rows []conversationschema.Conversation
-	err := db.Where("status IN ?", []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
+	err := db.Where("status IN ?", []sessionstate.Status{sessionstate.Starting, sessionstate.Running}).
 		Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return nil, err

@@ -7,9 +7,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
@@ -21,7 +21,7 @@ type LaunchAgent struct {
 	ModelBinding             *modelrouting.AgentBinding
 	Env                      map[string]string
 	CredentialBindings       map[string]*string
-	Capabilities             *models.AgentCapabilities
+	Capabilities             *grants.AgentCapabilities
 	MCP                      []gateway.MCPServerSpec
 	ConfigRoot, WorkspaceDir string
 }

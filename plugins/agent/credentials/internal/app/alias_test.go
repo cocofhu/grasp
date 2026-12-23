@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 func TestCredentialAliasLookupFailureIsNotAvailable(t *testing.T) {

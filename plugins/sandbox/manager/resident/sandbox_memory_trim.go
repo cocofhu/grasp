@@ -6,8 +6,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // MemoryTrimPolicy controls page-cache trims of idle E2B guests. IdleAfter <= 0
@@ -22,7 +22,7 @@ type memoryTrimState struct {
 	last    time.Time
 	running bool
 	// kind caches the gateway driver's recovery kind; only "snapshot" (E2B) is a VM.
-	kind models.SandboxRecoveryKind
+	kind sandboxstate.SandboxRecoveryKind
 }
 
 const memoryTrimTimeout = 3 * time.Minute
@@ -41,7 +41,7 @@ func (s *Service) maybeTrimMemory(ctx context.Context, row sandboxrecord.Residen
 		st = &memoryTrimState{kind: kind}
 		s.memoryTrims[row.ID] = st
 	}
-	if st.running || !st.last.IsZero() && now.Sub(st.last) < p.Interval || st.kind != models.SandboxRecoveryKindUnset && st.kind != models.SandboxRecoveryKindSnapshot {
+	if st.running || !st.last.IsZero() && now.Sub(st.last) < p.Interval || st.kind != sandboxstate.SandboxRecoveryKindUnset && st.kind != sandboxstate.SandboxRecoveryKindSnapshot {
 		s.mu.Unlock()
 		return
 	}
@@ -61,7 +61,7 @@ func (s *Service) trimMemory(ctx context.Context, row sandboxrecord.Resident, st
 	s.mu.Lock()
 	kind := st.kind
 	s.mu.Unlock()
-	if kind == models.SandboxRecoveryKindUnset {
+	if kind == sandboxstate.SandboxRecoveryKindUnset {
 		k, err := s.mgr.RecoveryKind(ctx, row.Name)
 		if err != nil {
 			return
@@ -69,7 +69,7 @@ func (s *Service) trimMemory(ctx context.Context, row sandboxrecord.Resident, st
 		s.mu.Lock()
 		st.kind = k
 		s.mu.Unlock()
-		if k != models.SandboxRecoveryKindSnapshot {
+		if k != sandboxstate.SandboxRecoveryKindSnapshot {
 			return
 		}
 	}

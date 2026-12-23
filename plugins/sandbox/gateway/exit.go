@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 // ExitInfo is the gateway's account of the sandbox container's last exit.
@@ -26,13 +27,13 @@ type ExitInfo struct {
 func (e *ExitInfo) Describe(l lang.Tag) string {
 	switch {
 	case e.OOMKilled && e.MemoryMB > 0:
-		return prompts.Text(l, prompts.TurnExitOomLimit, prompts.Args{"MB": e.MemoryMB})
+		return prompts.Text(l, sandboxmsg.TurnExitOomLimit, prompts.Args{"MB": e.MemoryMB})
 	case e.OOMKilled:
-		return prompts.Text(l, prompts.TurnExitOom, nil)
+		return prompts.Text(l, sandboxmsg.TurnExitOom, nil)
 	case e.Reason == "Evicted":
-		return strings.TrimSpace(prompts.Text(l, prompts.TurnExitEvicted, prompts.Args{"Message": e.Message}))
+		return strings.TrimSpace(prompts.Text(l, sandboxmsg.TurnExitEvicted, prompts.Args{"Message": e.Message}))
 	}
-	return prompts.Text(l, prompts.TurnExitCode, prompts.Args{"Reason": e.Reason, "Code": e.ExitCode})
+	return prompts.Text(l, sandboxmsg.TurnExitCode, prompts.Args{"Reason": e.Reason, "Code": e.ExitCode})
 }
 
 // LastExit asks the gateway why sandbox id's container last exited; nil when

@@ -12,12 +12,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
@@ -25,10 +23,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -253,11 +254,11 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	t.Cleanup(bridge.Close)
 	hn.fg.SeedSession("catalog-conversation-sandbox", bridge.Listener.Addr().String())
 	sandbox := sandboxschema.Sandbox{Name: sandboxtest.LocalID("catalog-conversation-sandbox"), ProjectID: project, ProjectOwner: "admin",
-		Status:      models.SandboxStatusRunning,
+		Status:      sandboxstate.SandboxStatusRunning,
 		SupportsACP: true, Token: bridgePassword}
 	seedM4HTTPRows(t, hn, &sandbox)
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: conversationID, ProjectID: project, SpaceID: "root", UserID: "admin", AgentName: visitWireAgent,
-		SandboxID: sandbox.ID, Status: models.ConversationStatusRunning})
+		SandboxID: sandbox.ID, Status: sessionstate.Running})
 
 	preview := hn.h.Preview.(*preview.Service)
 	preview.SetAgentsForTest(hn.h.Agents)

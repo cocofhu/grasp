@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 代码托管和预览策略拆成独立插件，四个内置产品均使用新的产品标识。部署时请用目标版本的 `grasp init` 初始化空数据库，已有安装不会自动迁移。
+
 - 工作区改动支持通过 `plugins.workspace-changes.cleanup_interval` 设置归档清理检查间隔，默认一分钟，重启后生效。
 
 - 修复执行节点接管、事件补读重试时正文重复的问题。会话执行期间也能收到其他节点保存的模型设置。确认未投递的跨节点追加请求会释放内联附件。

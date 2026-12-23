@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // Fake keeps operation receipts and their event projections in memory.
@@ -78,36 +78,36 @@ func (f *Fake) Record(_ context.Context, entry api.Entry) {
 }
 
 func projectEvents(entry api.Entry, reportID string) []api.Event {
-	buckets := make(models.TokenUsageByModel, len(entry.ByModel))
-	var covered models.TokenUsage
+	buckets := make(tokens.TokenUsageByModel, len(entry.ByModel))
+	var covered tokens.TokenUsage
 	for key, usage := range entry.ByModel {
-		bucket := models.ModelTokenUsage{
+		bucket := tokens.ModelTokenUsage{
 			InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
 			CacheReadTokens: usage.CacheReadTokens, CacheWriteTokens: usage.CacheWriteTokens,
-			Source: models.ModelTokenUsageSource(usage.Source), Filled: usage.Filled,
+			Source: tokens.ModelTokenUsageSource(usage.Source), Filled: usage.Filled,
 		}
 		part := bucket.AsTokenUsage()
 		if !part.Valid() {
 			return nil
 		}
 		buckets[key] = bucket
-		models.AddTokenUsage(&covered, &part)
+		tokens.AddTokenUsage(&covered, &part)
 	}
 	if entry.Usage != nil {
-		usage := models.TokenUsage(*entry.Usage)
+		usage := tokens.TokenUsage(*entry.Usage)
 		if !usage.Valid() {
 			return nil
 		}
-		remainder := models.ModelTokenUsage{
+		remainder := tokens.ModelTokenUsage{
 			InputTokens:      max(usage.InputTokens-covered.InputTokens, 0),
 			OutputTokens:     max(usage.OutputTokens-covered.OutputTokens, 0),
 			CacheReadTokens:  max(usage.CacheReadTokens-covered.CacheReadTokens, 0),
 			CacheWriteTokens: max(usage.CacheWriteTokens-covered.CacheWriteTokens, 0),
-			Source:           models.TokenUsageSourceUnknown,
+			Source:           tokens.TokenUsageSourceUnknown,
 		}
 		if remainder.Total() > 0 {
-			buckets = models.AddTokenUsageByModel(buckets,
-				models.TokenUsageByModel{models.TokenUsageModelUnknown: remainder})
+			buckets = tokens.AddTokenUsageByModel(buckets,
+				tokens.TokenUsageByModel{tokens.TokenUsageModelUnknown: remainder})
 		}
 	}
 	status := entry.Status
@@ -125,7 +125,7 @@ func projectEvents(entry api.Entry, reportID string) []api.Event {
 		}
 		key = strings.TrimSpace(key)
 		if key == "" {
-			key = models.TokenUsageModelUnknown
+			key = tokens.TokenUsageModelUnknown
 		}
 		event := base
 		event.ModelKey, event.ModelSource, event.ModelFilled = key, api.ModelSource(bucket.Source), bucket.Filled
@@ -134,7 +134,7 @@ func projectEvents(entry api.Entry, reportID string) []api.Event {
 		events = append(events, event)
 	}
 	if len(events) == 0 && (entry.Usage != nil || len(entry.ByModel) > 0) {
-		base.ModelKey, base.ModelSource = models.TokenUsageModelUnknown, api.ModelSourceUnknown
+		base.ModelKey, base.ModelSource = tokens.TokenUsageModelUnknown, api.ModelSourceUnknown
 		events = append(events, base)
 	}
 	return events

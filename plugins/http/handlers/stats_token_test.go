@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
@@ -15,7 +15,7 @@ func TestTokenStatsLedgerEndpoints(t *testing.T) {
 	hn := newHarness(t)
 	now := time.Now().UTC()
 	if err := ledgertest.CreateEvent(hn.db, &ledgertest.Event{
-		CreatedAt: now.Add(-time.Hour), Source: models.TokenLedgerSourceConversation, Status: models.TokenLedgerStatusOK,
+		CreatedAt: now.Add(-time.Hour), Source: tokens.TokenLedgerSourceConversation, Status: tokens.TokenLedgerStatusOK,
 		ModelKey: "m1", InputTokens: 2_000_000,
 	}); err != nil {
 		t.Fatal(err)

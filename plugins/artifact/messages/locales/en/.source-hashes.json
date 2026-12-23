@@ -1,0 +1,22 @@
+{
+  "tool_spec.list_artifacts": "281e4e9831587474",
+  "tool_spec.read_artifact": "a2a01d04dc306cb2",
+  "tool_spec.read_artifact_name": "c55fa1742fba0691",
+  "tool_spec.send_artifact": "e8d47c172ee88abe",
+  "tool_spec.send_artifact_artifact_id": "094e4ab7e49477da",
+  "tool_spec.send_artifact_caption": "9ad5244a4b672e33",
+  "tool_spec.send_artifact_revision": "26b342b7370c93c9",
+  "tool_spec.send_file": "c42340f2397e3be9",
+  "tool_spec.send_file_caption": "df95b1b27ea42cf5",
+  "tool_spec.send_file_name": "53e0e32b572edb45",
+  "tool_spec.send_file_path": "bc0609792652c992",
+  "tool_spec.set_artifact_preview": "84e291033f0240ee",
+  "tool_spec.set_artifact_preview_name": "6660b1c28e059b08",
+  "tool_spec.upload_file_artifact": "d9ae4cb1a03195b8",
+  "tool_spec.upload_file_artifact_name": "8157f2d3ee59ae92",
+  "tool_spec.upload_file_artifact_path": "9323e99fa9f21bd2",
+  "tool_spec.write_artifact": "bebffef6d5299a9e",
+  "tool_spec.write_artifact_content": "f766144ad8480453",
+  "tool_spec.write_artifact_kind": "5634287b7e084b1e",
+  "tool_spec.write_artifact_name": "4d87bdbc60764a73"
+}

@@ -10,11 +10,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // steerChat is a gateChat whose running turn answers steers with status. A
@@ -27,7 +30,7 @@ type steerChat struct {
 	steers []string
 }
 
-func (c *steerChat) Steer(_ context.Context, _ uint, text string, _ []models.PromptImage) (gateway.SteerStatus, error) {
+func (c *steerChat) Steer(_ context.Context, _ uint, text string, _ []blob.PromptImage) (gateway.SteerStatus, error) {
 	c.mu.Lock()
 	c.steers = append(c.steers, text)
 	c.mu.Unlock()
@@ -54,14 +57,14 @@ func startSteerConversation(t *testing.T, chat conversationChatter) (*Service, s
 	}
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	conversation.SetChatterForTest(chat)
 	return conversation, v.ID
 }
 
 // queueBehindRunningTurn starts "one" and queues "two"; it returns two's id.
-func queueBehindRunningTurn(t *testing.T, conversation *Service, id string, gate *gateChat, picks ...models.ReactAnnotation) string {
+func queueBehindRunningTurn(t *testing.T, conversation *Service, id string, gate *gateChat, picks ...messageapi.ReactAnnotation) string {
 	t.Helper()
 	if _, err := conversation.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
 		t.Fatal(err)
@@ -153,7 +156,7 @@ func TestConversationSteerDeclinedWaitsForTheRunningTurn(t *testing.T) {
 func TestConversationSteerKeepsPreparedInputAsOwnTurn(t *testing.T) {
 	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	conversation, id := startSteerConversation(t, chat)
-	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat, models.ReactAnnotation{Selector: "#a", Label: "button", URL: "http://localhost/"})
+	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat, messageapi.ReactAnnotation{Selector: "#a", Label: "button", URL: "http://localhost/"})
 	if out, err := conversation.SteerQueued(context.Background(), id, "alice", two); err != nil || out != turnqueue.SteerOutcomeNext {
 		t.Fatalf("steer = %q %v", out, err)
 	}
@@ -191,11 +194,11 @@ func TestConversationSteerWaitsForAPreparingTurn(t *testing.T) {
 // bridge client does for an interrupted turn that already has output.
 type partialChat struct{ started chan struct{} }
 
-func (c *partialChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *partialChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	onEvent(json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"working on it"}}}}`))
 	close(c.started)
 	<-ctx.Done()
-	return &models.TokenUsage{}, nil, nil
+	return &tokens.TokenUsage{}, nil, nil
 }
 
 func (c *partialChat) Cancel(uint) {}

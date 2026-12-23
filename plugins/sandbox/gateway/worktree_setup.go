@@ -5,7 +5,7 @@ import (
 	_ "embed"
 	"errors"
 
-	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 //go:embed worktree_setup.py

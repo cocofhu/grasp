@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+
+	"github.com/cocofhu/grasp/internal/config/source"
 )
 
 func TestTTLAndDurationGetters(t *testing.T) {
@@ -23,7 +25,9 @@ func TestTTLAndDurationGetters(t *testing.T) {
 func TestMergeEnvListViaEnv(t *testing.T) {
 	c := &Config{}
 	t.Setenv("GRASP_SANDBOX_ENV", "A=1, B=2 , =skip, C , D=3")
-	applyEnvOverrides(c)
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
 	if c.Sandbox.Env["A"] != "1" || c.Sandbox.Env["B"] != "2" || c.Sandbox.Env["D"] != "3" {
 		t.Fatalf("env merge: %+v", c.Sandbox.Env)
 	}
@@ -37,7 +41,7 @@ func TestMergeEnvListViaEnv(t *testing.T) {
 
 func TestEnvIntInvalid(t *testing.T) {
 	t.Setenv("GRASP_PORT", "not-a-number")
-	if v := envInt("GRASP_PORT"); v != 0 {
+	if v := source.Env(os.Getenv).Int("GRASP_PORT"); v != 0 {
 		t.Errorf("invalid int should be 0, got %d", v)
 	}
 }
@@ -50,7 +54,9 @@ func TestApplyAllEnvOverrides(t *testing.T) {
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "12")
 	t.Setenv("GRASP_SANDBOX_WORK_DIR", "/wd")
 	t.Setenv("GRASP_BLOBS_ROOT", "/blobs")
-	applyEnvOverrides(c)
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
 	if c.Server.MCPAdvertise != "http://adv" || c.Database.Path != "/db" ||
 		c.Engine.ProfilesRoot != "/pr" ||
 		c.Sandbox.ChatIdleTimeoutSeconds != 12 ||
@@ -165,7 +171,9 @@ func TestFrameAncestorOrigins(t *testing.T) {
 	}
 	t.Setenv("GRASP_FRAME_ANCESTORS", "https://env.example")
 	c := &Config{}
-	applyEnvOverrides(c)
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
 	if c.Server.FrameAncestors != "https://env.example" {
 		t.Fatalf("env override: %q", c.Server.FrameAncestors)
 	}
@@ -183,7 +191,9 @@ func TestSandboxLifecycleDefaultsAndOverrides(t *testing.T) {
 	t.Setenv("GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN", "-1")
 	t.Setenv("GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN", "45")
 	t.Setenv("GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB", "2048")
-	applyEnvOverrides(c)
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
 	setDefaults(c)
 	idle, every, cache = c.SandboxMemoryTrim()
 	if idle >= 0 || every != 45*time.Minute || cache != 2048 {

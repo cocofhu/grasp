@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/app"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 )
@@ -20,10 +20,10 @@ func sumRows(rows []store.TokenUsageEvent) int64 {
 
 func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 	rows := app.Rows(app.UsageReport{
-		Source: models.TokenLedgerSourceConversation,
-		Usage:  &models.TokenUsage{InputTokens: 100, OutputTokens: 40},
-		ByModel: models.TokenUsageByModel{
-			"gpt-x": {InputTokens: 70, OutputTokens: 40, Source: models.TokenUsageSourceUpstream},
+		Source: tokens.TokenLedgerSourceConversation,
+		Usage:  &tokens.TokenUsage{InputTokens: 100, OutputTokens: 40},
+		ByModel: tokens.TokenUsageByModel{
+			"gpt-x": {InputTokens: 70, OutputTokens: 40, Source: tokens.TokenUsageSourceUpstream},
 		},
 	})
 	if len(rows) != 2 {
@@ -33,21 +33,21 @@ func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 		t.Fatalf("sum=%d want 140", sumRows(rows))
 	}
 	for _, r := range rows {
-		if r.ModelKey == models.TokenUsageModelUnknown && r.InputTokens != 30 {
+		if r.ModelKey == tokens.TokenUsageModelUnknown && r.InputTokens != 30 {
 			t.Fatalf("unknown remainder input=%d want 30", r.InputTokens)
 		}
-		if r.Status != models.TokenLedgerStatusOK {
+		if r.Status != tokens.TokenLedgerStatusOK {
 			t.Fatalf("default status=%q", r.Status)
 		}
 	}
 }
 
 func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
-	rows := app.Rows(app.UsageReport{Usage: &models.TokenUsage{InputTokens: 5}})
-	if len(rows) != 1 || rows[0].ModelKey != models.TokenUsageModelUnknown || rows[0].Total() != 5 {
+	rows := app.Rows(app.UsageReport{Usage: &tokens.TokenUsage{InputTokens: 5}})
+	if len(rows) != 1 || rows[0].ModelKey != tokens.TokenUsageModelUnknown || rows[0].Total() != 5 {
 		t.Fatalf("legacy rows=%+v", rows)
 	}
-	zero := app.Rows(app.UsageReport{Usage: &models.TokenUsage{}})
+	zero := app.Rows(app.UsageReport{Usage: &tokens.TokenUsage{}})
 	if len(zero) != 1 || zero[0].Total() != 0 {
 		t.Fatalf("explicit zero should keep one marker row, got %+v", zero)
 	}
@@ -61,13 +61,13 @@ func TestRecordThreadEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app.Record(db, app.UsageReport{Source: models.TokenLedgerSourceConversation, SessionID: "th1",
-		Status: models.TokenLedgerStatusCancelled, Usage: &models.TokenUsage{OutputTokens: 9}})
+	app.Record(db, app.UsageReport{Source: tokens.TokenLedgerSourceConversation, SessionID: "th1",
+		Status: tokens.TokenLedgerStatusCancelled, Usage: &tokens.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {
 		t.Fatal(err)
 	}
-	if r.SessionID != "th1" || r.Status != models.TokenLedgerStatusCancelled {
+	if r.SessionID != "th1" || r.Status != tokens.TokenLedgerStatusCancelled {
 		t.Fatalf("row=%+v", r)
 	}
 }

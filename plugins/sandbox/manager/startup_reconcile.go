@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -35,12 +35,12 @@ func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
 	// strand an interrupted allocation or include a later, live create.
 	for i := range rows {
 		row := &rows[i]
-		if row.StartState == models.SandboxStartAllocating || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		if row.StartState == sandboxstate.SandboxStartAllocating || row.CleanupPending || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
 			continue
 		}
-		if row.Status == models.SandboxStatusCreating || row.Status == models.SandboxStatusPulling {
+		if row.Status == sandboxstate.SandboxStatusCreating || row.Status == sandboxstate.SandboxStatusPulling {
 			if err := s.Records.CheckStart(row.ID, row.Name, row.Error); err == nil {
-				row.StartState = models.SandboxStartChecking
+				row.StartState = sandboxstate.SandboxStartChecking
 			}
 		}
 	}
@@ -53,7 +53,7 @@ func (s StartupReconciler) CheckAllocation(ctx context.Context, row sandboxrecor
 	if err := s.Records.CheckStart(row.ID, row.Name, cause); err != nil {
 		return
 	}
-	row.StartState, row.Error = models.SandboxStartChecking, cause
+	row.StartState, row.Error = sandboxstate.SandboxStartChecking, cause
 	s.reconcile(ctx, []sandboxrecord.Resident{row})
 }
 
@@ -90,14 +90,14 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 		if ctx.Err() != nil {
 			return
 		}
-		if row.ProjectID == "" || row.CleanupPending || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+		if row.ProjectID == "" || row.CleanupPending || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
 			continue
 		}
-		if row.StartState == models.SandboxStartDiscarding {
+		if row.StartState == sandboxstate.SandboxStartDiscarding {
 			s.DiscardRejected(ctx, row.ID, row.Name)
 			continue
 		}
-		if row.StartState != models.SandboxStartChecking && row.Status != models.SandboxStatusRunning {
+		if row.StartState != sandboxstate.SandboxStartChecking && row.Status != sandboxstate.SandboxStatusRunning {
 			continue
 		}
 		// A missing pool may still own an unacknowledged reservation.
@@ -123,7 +123,7 @@ func (s StartupReconciler) DiscardRejected(ctx context.Context, id uint, name st
 }
 
 func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, row *sandboxrecord.Resident, guest *gateway.GWSandbox) bool {
-	checking := row.StartState == models.SandboxStartChecking
+	checking := row.StartState == sandboxstate.SandboxStartChecking
 	if guest == nil {
 		if !checking {
 			return false
@@ -137,7 +137,7 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, ro
 	}
 	// A disconnected Runtime also appears to be starting. The provider
 	// may have stopped since the Runner last refreshed its inventory.
-	if guest.Status == models.SandboxGatewayPulling || (guest.Status == models.SandboxGatewayCreating && !guest.RuntimeOffline) {
+	if guest.Status == sandboxstate.SandboxGatewayPulling || (guest.Status == sandboxstate.SandboxGatewayCreating && !guest.RuntimeOffline) {
 		return false
 	}
 	status, err := mgr.ProbeStatus(ctx, guest.ID)
@@ -145,21 +145,21 @@ func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, ro
 		return false
 	}
 	switch status {
-	case string(models.SandboxObservationRunning):
+	case string(sandboxstate.SandboxObservationRunning):
 		return s.attach(ctx, mgr, row, guest.ID)
-	case string(models.SandboxObservationStopped), string(models.SandboxObservationExited):
+	case string(sandboxstate.SandboxObservationStopped), string(sandboxstate.SandboxObservationExited):
 		if checking {
 			return s.Records.AdoptPausedStart(row.ID, row.Name, guest.ID)
 		}
 		return s.Records.RecordPaused(row)
-	case string(models.SandboxObservationNotFound), string(models.SandboxObservationError):
+	case string(sandboxstate.SandboxObservationNotFound), string(sandboxstate.SandboxObservationError):
 		reason := "guest status: " + status
 		if !checking {
 			changed, err := s.Records.FailReconnect(row, reason)
 			return err == nil && changed
 		}
-		released := status == string(models.SandboxObservationNotFound)
-		if !released && row.Status == models.SandboxStatusError {
+		released := status == string(sandboxstate.SandboxObservationNotFound)
+		if !released && row.Status == sandboxstate.SandboxStatusError {
 			return false
 		}
 		changed, err := s.Records.FailStart(row.ID, row.Name, reason, released)
@@ -174,7 +174,7 @@ func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row
 		return false
 	}
 	services := ServicesFor(sb)
-	if row.StartState != models.SandboxStartChecking {
+	if row.StartState != sandboxstate.SandboxStartChecking {
 		changed, err := s.Records.ReconnectResident(row, name, services)
 		return err == nil && changed
 	}

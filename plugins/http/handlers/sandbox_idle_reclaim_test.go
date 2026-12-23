@@ -6,23 +6,24 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 	for _, tc := range []struct {
 		driver gateway.Driver
-		kind   models.SandboxRecoveryKind
+		kind   sandboxstate.SandboxRecoveryKind
 		exempt bool
 	}{
-		{gateway.DriverDocker, models.SandboxRecoveryKindFiles, true},
-		{gateway.DriverKubernetes, models.SandboxRecoveryKindFiles, true},
-		{gateway.DriverE2B, models.SandboxRecoveryKindSnapshot, false},
+		{gateway.DriverDocker, sandboxstate.SandboxRecoveryKindFiles, true},
+		{gateway.DriverKubernetes, sandboxstate.SandboxRecoveryKindFiles, true},
+		{gateway.DriverE2B, sandboxstate.SandboxRecoveryKindSnapshot, false},
 	} {
 		t.Run(string(tc.driver), func(t *testing.T) {
 			h := newHarness(t)
@@ -31,20 +32,20 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 			h.fg.Driver = tc.driver
 
 			residents := []sandboxschema.Sandbox{
-				{Name: sandboxtest.LocalID("project-sandbox"), Status: models.SandboxStatusRunning, ProjectID: "notes", ProjectOwner: "admin"},
+				{Name: sandboxtest.LocalID("project-sandbox"), Status: sandboxstate.SandboxStatusRunning, ProjectID: "notes", ProjectOwner: "admin"},
 			}
 			if err := h.db.Create(&residents).Error; err != nil {
 				t.Fatal(err)
 			}
 			sessions := []conversationschema.Conversation{
-				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: models.ConversationStatusStarting},
-				{ID: "active", UserID: "admin", Status: models.ConversationStatusRunning, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
+				{ID: "starting", UserID: "admin", ProjectID: "notes", SpaceID: "default", Status: sessionstate.Starting},
+				{ID: "active", UserID: "admin", Status: sessionstate.Running, ProjectID: "notes", SpaceID: "default", SandboxID: residents[0].ID},
 			}
 			if err := h.db.Create(&sessions).Error; err != nil {
 				t.Fatal(err)
 			}
 
-			assertIdleReclaimLists(t, h, "", models.SandboxRecoveryKindUnset)
+			assertIdleReclaimLists(t, h, "", sandboxstate.SandboxRecoveryKindUnset)
 			if _, err := h.mgr.RecoveryKind(t.Context(), ""); err != nil {
 				t.Fatal(err)
 			}
@@ -53,12 +54,14 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 	}
 }
 
-func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind models.SandboxRecoveryKind) {
+func assertIdleReclaimLists(t *testing.T, h *harness, want string, kind sandboxstate.SandboxRecoveryKind) {
 	t.Helper()
 	type item struct {
 		ID                string
 		IdleReclaimExempt json.RawMessage
-		Sandbox           *struct{ RecoveryKind models.SandboxRecoveryKind }
+		Sandbox           *struct {
+			RecoveryKind sandboxstate.SandboxRecoveryKind
+		}
 	}
 	type list struct {
 		Sessions []item

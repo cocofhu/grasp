@@ -66,10 +66,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 15, 15, true, true, true},
-		{"minimal", 10, 6, false, false, false},
-		{"headless", 14, 15, false, true, true},
-		{"development", 14, 15, true, false, false},
+		{"full", 17, 15, true, true, true},
+		{"minimal", 12, 6, false, false, false},
+		{"headless", 16, 15, false, true, true},
+		{"development", 16, 15, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
@@ -80,17 +80,11 @@ func TestRepositoryProfiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tools := 0
-			for _, p := range plugins {
-				tools += len(p.Tools)
-				for _, tool := range p.Tools {
-					if tool.Preset && (tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
-						t.Fatalf("unsafe default grant %s", tool.Name)
-					}
+			tools := profileToolCount(t, plugins)
+			for _, required := range []string{"code-hosting", "preview-expose", "page-harness"} {
+				if !slices.Contains(profile.Plugins, required) {
+					t.Fatalf("missing default plugin %s", required)
 				}
-			}
-			if !slices.Contains(profile.Plugins, "page-harness") {
-				t.Fatal("default product lost Page Harness")
 			}
 			if len(plugins) != tc.count || tools != tc.tools || slices.Contains(profile.Plugins, "web") != tc.web || slices.Contains(profile.Plugins, "redis") != tc.redis || slices.Contains(profile.Parts["reference"], "github") != tc.github {
 				t.Fatalf("invalid profile %+v, tools=%d", profile, tools)
@@ -126,4 +120,18 @@ func TestImportedPluginPrecedesCallerWithoutServiceInjection(t *testing.T) {
 	if err != nil || len(resolved) != 2 || resolved[0].Name != "port" || resolved[1].Name != "application" {
 		t.Fatalf("import order %v %v", resolved, err)
 	}
+}
+
+func profileToolCount(t *testing.T, plugins []Plugin) int {
+	t.Helper()
+	total := 0
+	for _, p := range plugins {
+		total += len(p.Tools)
+		for _, tool := range p.Tools {
+			if tool.Preset && (tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
+				t.Fatalf("unsafe default grant %s", tool.Name)
+			}
+		}
+	}
+	return total
 }

@@ -7,11 +7,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 )
 
@@ -22,7 +21,7 @@ func (s *CredentialService) SetCodexLoginHooks(h CodexLoginHooks) {
 
 // codexLoginRow reports whether row is an installation Codex ChatGPT login.
 func codexLoginRow(row store.Credential) bool {
-	return currentCredential(row) && row.Purpose == models.CredentialPurposeToolAuth && row.ToolID == string(clicatalog.BackendCodex) && row.EnvKey == envauth.EnvCodexAuthFile
+	return currentCredential(row) && row.Purpose == envauth.CredentialPurposeToolAuth && row.ToolID == string(clicatalog.BackendCodex) && row.EnvKey == envauth.EnvCodexAuthFile
 }
 
 func codexLoginUsable(row store.Credential) bool {

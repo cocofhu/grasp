@@ -10,17 +10,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
@@ -28,16 +30,16 @@ import (
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
-	caps := &models.AgentCapabilities{Tools: []string{"send_file", "send_artifact"}}
+	caps := &grants.AgentCapabilities{Tools: []string{"send_file", "send_artifact"}}
 	if err := h.h.Agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
 		t.Fatal(err)
 	}
 	project := "deliveries"
-	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: project, ProjectOwner: "admin", Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: project, ProjectOwner: "admin", Status: sandboxstate.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
 	token := mcp.NewToken()
 	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
-		ProjectID: project, SpaceID: "root", Status: models.ConversationStatusRunning, SandboxID: sb.ID})
+		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
 	arts := artifact.New(h.db, 0).Store
 	arts.LockSession = conversation.NewRecords(h.db).LockSession
 	var source *preview.Service
@@ -49,12 +51,12 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		}
 		return io.NopCloser(bytes.NewReader(body)), "conversation-files", nil
 	}
-	delivery.CurrentTurn = func(string) (artifactapi.Turn, error) {
-		return artifactapi.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}, nil
+	delivery.CurrentTurn = func(string) (attachments.Turn, error) {
+		return attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
 	h.host.SetArtifactFiles(delivery)
 	h.host.SetActiveSession("conversation-files", caps)
-	call := func(tool string, args map[string]any, credential string) (models.ArtifactAttachment, bool, int) {
+	call := func(tool string, args map[string]any, credential string) (attachments.ArtifactAttachment, bool, int) {
 		t.Helper()
 		request, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
 		r := httptest.NewRequest("POST", "/mcp/sessions/conversation-files", bytes.NewReader(request))
@@ -71,18 +73,18 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 			} `json:"result"`
 		}
 		if w.Code != 200 {
-			return models.ArtifactAttachment{}, true, w.Code
+			return attachments.ArtifactAttachment{}, true, w.Code
 		}
 		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 			t.Fatal(err)
 		}
 		if response.Result.IsError {
-			return models.ArtifactAttachment{}, true, w.Code
+			return attachments.ArtifactAttachment{}, true, w.Code
 		}
 		if len(response.Result.Content) != 1 {
 			t.Fatalf("response=%s", w.Body.String())
 		}
-		var attachment models.ArtifactAttachment
+		var attachment attachments.ArtifactAttachment
 		if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &attachment); err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +125,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	}
 }
 
-func requireArtifactRanges(t *testing.T, h *harness, file models.ArtifactAttachment, body []byte) {
+func requireArtifactRanges(t *testing.T, h *harness, file attachments.ArtifactAttachment, body []byte) {
 	t.Helper()
 	var raw string
 	if err := h.db.Table("artifacts").Select("content").Where("id = ?", file.ArtifactID).Row().Scan(&raw); err != nil || !filestore.IsRef(raw) {

@@ -28,3 +28,38 @@ func TestKernelDependencies(t *testing.T) {
 		t.Errorf("missing kernel package %s", missing)
 	}
 }
+
+// TestServerInternalImports prevents a new business service entering the server
+// through a transitive import. Configuration may compose plugin settings. The
+// generated schema root separately connects the selected table providers.
+func TestServerInternalImports(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/grasp")
+	cmd.Dir = "../.."
+	data, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		row, ok := strings.CutPrefix(line, coreImportPrefix+"internal/")
+		if !ok {
+			continue
+		}
+		pkg, imports, _ := strings.Cut(row, " ")
+		switch pkg {
+		case "serverschema":
+			continue
+		case "apperr", "config", "config/source", "lang", "logging", "prompts", "shutdown", "textutil", "version":
+		default:
+			t.Errorf("server links internal/%s, keep business code inside its plugin", pkg)
+		}
+		for dep := range strings.FieldsSeq(imports) {
+			if !strings.HasPrefix(dep, pluginImportPrefix) {
+				continue
+			}
+			if pkg == "config" && strings.HasSuffix(dep, "/settings") {
+				continue
+			}
+			t.Errorf("internal/%s depends directly on %s", pkg, dep)
+		}
+	}
+}

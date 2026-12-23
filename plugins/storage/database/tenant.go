@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 // Each pool is pinned to the tenant read from its installation. Bind the

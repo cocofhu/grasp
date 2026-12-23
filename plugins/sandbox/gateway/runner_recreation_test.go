@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // A sibling server did the stop. This server observes each new Runtime through the Runner.
@@ -30,7 +30,7 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
 		case "/api/v1/sandboxes/guest":
 			a := current.Load()
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning})
+			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning})
 		default:
 			http.NotFound(w, r)
 		}

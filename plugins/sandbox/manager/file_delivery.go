@@ -5,9 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -23,7 +23,7 @@ func NewFileDelivery(db *gorm.DB) *FileDelivery {
 	return &FileDelivery{db: database.NewHandle(db), conversation: conversationrecords.NewFileDeliveryReplies(db)}
 }
 
-func (s *FileDelivery) CommitDelivery(ctx context.Context, target artifactapi.DeliveryTarget, file artifactapi.Attachment, receipt artifactapi.DeliveryReceiptWriter) (bool, error) {
+func (s *FileDelivery) CommitDelivery(ctx context.Context, target attachments.DeliveryTarget, file attachments.Attachment, receipt attachments.DeliveryReceiptWriter) (bool, error) {
 	inserted := false
 	err := s.db.For(context.Background()).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)

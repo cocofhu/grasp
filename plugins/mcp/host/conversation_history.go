@@ -4,16 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
-type ConversationHistoryRequest = conversationwire.ConversationHistoryRequest
-type ConversationHistoryMessage = conversationwire.ConversationHistoryMessage
-type ConversationHistoryToolResult = conversationwire.ConversationHistoryToolResult
-type ConversationHistoryPage = conversationwire.ConversationHistoryPage
+type ConversationHistoryRequest = message.ConversationHistoryRequest
+type ConversationHistoryMessage = message.ConversationHistoryMessage
+type ConversationHistoryToolResult = message.ConversationHistoryToolResult
+type ConversationHistoryPage = message.ConversationHistoryPage
 
 type ConversationHistoryProvider interface {
 	ReadConversationHistory(sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
@@ -33,7 +33,7 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 	provider := h.conversationHistory
 	h.mu.RUnlock()
 	if provider == nil {
-		return "get_history failed: " + prompts.Text(lang.EN, prompts.HistoryUnavailable, nil), true
+		return "get_history failed: " + prompts.Text(lang.EN, mcpmsg.HistoryUnavailable, nil), true
 	}
 	// Reject scope arguments rather than accidentally accepting a caller's
 	// conversation ID now or after a future provider extension.
@@ -42,12 +42,12 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 			return fmt.Sprintf("get_history failed: unsupported argument %q", key), true
 		}
 	}
-	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
 		Language: lang.EN}
-	if req.View == models.ConversationHistoryViewUnset {
-		req.View = models.ConversationHistoryViewSummary
+	if req.View == message.ConversationHistoryViewUnset {
+		req.View = message.ConversationHistoryViewSummary
 	}
-	if req.View != models.ConversationHistoryViewSummary && req.View != models.ConversationHistoryViewMessages {
+	if req.View != message.ConversationHistoryViewSummary && req.View != message.ConversationHistoryViewMessages {
 		return "get_history failed: view must be summary or messages", true
 	}
 	if req.Limit == 0 {

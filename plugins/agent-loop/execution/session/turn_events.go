@@ -8,10 +8,11 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -148,45 +149,45 @@ func (s *Service) publishStatus(id string) {
 	}, turnqueue.KeepNone)
 }
 
-func (s *Service) CurrentArtifactTurn(sessionID string) (artifactapi.Turn, error) {
+func (s *Service) CurrentArtifactTurn(sessionID string) (attachments.Turn, error) {
 	session, err := s.Load(sessionID)
 	if err != nil {
-		return artifactapi.Turn{}, err
+		return attachments.Turn{}, err
 	}
-	if session.Status != models.ConversationStatusRunning {
-		return artifactapi.Turn{}, errors.New("inactive session")
+	if session.Status != sessionstate.Running {
+		return attachments.Turn{}, errors.New("inactive session")
 	}
 	running, err := s.sessionSandboxRunning(session)
 	if err != nil {
-		return artifactapi.Turn{}, err
+		return attachments.Turn{}, err
 	}
 	if !running {
-		return artifactapi.Turn{}, errors.New("inactive sandbox")
+		return attachments.Turn{}, errors.New("inactive sandbox")
 	}
 	ctx := context.Background()
 	store := s.runtime.PendingStore()
 	rows, err := store.ReadQueue(ctx, sessionID, true)
 	if err != nil {
-		return artifactapi.Turn{}, err
+		return attachments.Turn{}, err
 	}
 	var active conversationTurn
 	if len(rows) == 0 || !rows[0].Started || json.Unmarshal(rows[0].Payload, &active) != nil || active.ID != rows[0].ID || active.Command.ChangesContext() || active.PendingResult != nil {
-		return artifactapi.Turn{}, errors.New("there is no active Conversation turn")
+		return attachments.Turn{}, errors.New("there is no active Conversation turn")
 	}
 	if _, err := store.ActiveEpoch(ctx, sessionID, active.ID, active.Claim); err != nil {
-		return artifactapi.Turn{}, err
+		return attachments.Turn{}, err
 	}
-	return artifactapi.Turn{SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
+	return attachments.Turn{SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
 }
 
 // StoreInteraction binds MCP calls routed to any controller to the current
 // activation. The terminal transcript write consumes the same locked reply.
-func (s *Service) StoreInteraction(sessionID string, questions []models.ReactQuestion, forms []models.ReactForm) error {
+func (s *Service) StoreInteraction(sessionID string, questions []messageapi.ReactQuestion, forms []messageapi.ReactForm) error {
 	turn, err := s.CurrentArtifactTurn(sessionID)
 	if err != nil {
 		return err
 	}
-	target := artifactapi.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID, ContextID: turn.ContextID, Claim: turn.Claim, SandboxID: turn.SandboxID}
+	target := attachments.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID, ContextID: turn.ContextID, Claim: turn.Claim, SandboxID: turn.SandboxID}
 	replies := conversationrecords.NewFileDeliveryReplies(s.db)
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
@@ -205,7 +206,7 @@ func (s *Service) StoreInteraction(sessionID string, questions []models.ReactQue
 }
 
 // Delivery already committed the frame. Waking observers never appends a second copy.
-func (s *Service) ArtifactDelivered(turn artifactapi.Turn, _ models.ArtifactAttachment) {
+func (s *Service) ArtifactDelivered(turn attachments.Turn, _ attachments.ArtifactAttachment) {
 	s.runtime.PendingStore().Notify(turn.SessionID)
 	if c := s.lookup(turn.SessionID); c != nil {
 		if err := c.stream.CatchUpQueue(context.Background(), c.sess.Snapshot); err != nil {
@@ -214,6 +215,6 @@ func (s *Service) ArtifactDelivered(turn artifactapi.Turn, _ models.ArtifactAtta
 	}
 }
 
-func (c *conversationChat) publishExecution(turnID string, execution *models.ChatExecution) {
+func (c *conversationChat) publishExecution(turnID string, execution *messageapi.ChatExecution) {
 	c.stream.Session(string(ConversationEventExecution), map[string]any{"userMsgId": turnID, "execution": execution}, turnqueue.KeepAppend)
 }

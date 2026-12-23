@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 func sumModelTotals(rows []TokenStatsModel) int64 {
@@ -44,11 +44,11 @@ func TestBuildModelStatsDemoScenes(t *testing.T) {
 func checkRankedUnknownModel(t *testing.T) {
 	totals := map[string]*tokenModelAgg{}
 	for i := range 12 {
-		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: string(models.TokenUsageSourceUpstream)}
+		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{total: int64(100 - i), source: string(tokens.TokenUsageSourceUpstream)}
 	}
 	// Unknown + filled bridge totals high enough to enter Top10 independently.
-	totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: 95, source: string(models.TokenUsageSourceUnknown)}
-	totals["bridge-m"] = &tokenModelAgg{total: 94, filled: true, source: string(models.TokenUsageSourceBridge)}
+	totals[tokens.TokenUsageModelUnknown] = &tokenModelAgg{total: 95, source: string(tokens.TokenUsageSourceUnknown)}
+	totals["bridge-m"] = &tokenModelAgg{total: 94, filled: true, source: string(tokens.TokenUsageSourceBridge)}
 
 	comp, rank := buildModelStats(totals, "")
 	if len(comp) != 14 {
@@ -75,11 +75,11 @@ func checkFoldedUnknownModel(t *testing.T) {
 	for i := range 12 {
 		totals[fmt.Sprintf("m%02d", i)] = &tokenModelAgg{
 			total:  int64(120 - i*10), // 120,110,...,10
-			source: string(models.TokenUsageSourceUpstream),
+			source: string(tokens.TokenUsageSourceUpstream),
 		}
 	}
 	unkTotal := int64(5)
-	totals[models.TokenUsageModelUnknown] = &tokenModelAgg{total: unkTotal, source: string(models.TokenUsageSourceUnknown)}
+	totals[tokens.TokenUsageModelUnknown] = &tokenModelAgg{total: unkTotal, source: string(tokens.TokenUsageSourceUnknown)}
 
 	comp, rank := buildModelStats(totals, "")
 	if len(comp) != 13 {
@@ -117,10 +117,10 @@ func checkFoldedUnknownModel(t *testing.T) {
 
 func checkSmallModelRanking(t *testing.T) {
 	totals := map[string]*tokenModelAgg{
-		"m00":                         {total: 50, source: string(models.TokenUsageSourceUpstream)},
-		"m01":                         {total: 40, source: string(models.TokenUsageSourceUpstream)},
-		"m02":                         {total: 30, source: string(models.TokenUsageSourceUpstream)},
-		models.TokenUsageModelUnknown: {total: 20, source: string(models.TokenUsageSourceUnknown)},
+		"m00":                         {total: 50, source: string(tokens.TokenUsageSourceUpstream)},
+		"m01":                         {total: 40, source: string(tokens.TokenUsageSourceUpstream)},
+		"m02":                         {total: 30, source: string(tokens.TokenUsageSourceUpstream)},
+		tokens.TokenUsageModelUnknown: {total: 20, source: string(tokens.TokenUsageSourceUnknown)},
 	}
 	comp, rank := buildModelStats(totals, "")
 	if len(comp) != 4 || len(rank) != 4 {
@@ -133,7 +133,7 @@ func checkSmallModelRanking(t *testing.T) {
 		}
 		if r.Unknown {
 			hasUnk = true
-			if r.Name != models.TokenUsageModelUnknownDisplay {
+			if r.Name != tokens.TokenUsageModelUnknownDisplay {
 				t.Fatalf("unknown name=%q", r.Name)
 			}
 		}
@@ -166,7 +166,7 @@ func checkTopTenFlags(t *testing.T, rank []TokenStatsModel) {
 				t.Fatal("duplicate unknown row")
 			}
 			unkIdx = i
-			if r.Name != models.TokenUsageModelUnknownDisplay {
+			if r.Name != tokens.TokenUsageModelUnknownDisplay {
 				t.Fatalf("unknown renamed: %q", r.Name)
 			}
 			if r.Other {
@@ -194,8 +194,8 @@ func checkTopTenFlags(t *testing.T, rank []TokenStatsModel) {
 func TestBuildModelStatsUnknownAlias(t *testing.T) {
 	t.Parallel()
 	totals := map[string]*tokenModelAgg{
-		"gpt-5":                       {total: 100, source: string(models.TokenUsageSourceUpstream)},
-		models.TokenUsageModelUnknown: {total: 50, source: string(models.TokenUsageSourceUnknown)},
+		"gpt-5":                       {total: 100, source: string(tokens.TokenUsageSourceUpstream)},
+		tokens.TokenUsageModelUnknown: {total: 50, source: string(tokens.TokenUsageSourceUnknown)},
 	}
 
 	t.Run("alias_replaces_name_keeps_key_and_unknown", func(t *testing.T) {
@@ -206,7 +206,7 @@ func TestBuildModelStatsUnknownAlias(t *testing.T) {
 	t.Run("empty_alias_keeps_default_name", func(t *testing.T) {
 		comp, _ := buildModelStats(totals, "  ")
 		for _, r := range comp {
-			if r.Unknown && r.Name != models.TokenUsageModelUnknownDisplay {
+			if r.Unknown && r.Name != tokens.TokenUsageModelUnknownDisplay {
 				t.Fatalf("empty alias Name=%q", r.Name)
 			}
 		}
@@ -229,7 +229,7 @@ func checkUnknownAlias(t *testing.T, comp, rank []TokenStatsModel) {
 	if unkComp == nil || unkRank == nil {
 		t.Fatal("expected unknown row")
 	}
-	if unkComp.ModelKey != models.TokenUsageModelUnknown || unkRank.ModelKey != models.TokenUsageModelUnknown {
+	if unkComp.ModelKey != tokens.TokenUsageModelUnknown || unkRank.ModelKey != tokens.TokenUsageModelUnknown {
 		t.Fatalf("ModelKey mutated: %q / %q", unkComp.ModelKey, unkRank.ModelKey)
 	}
 	if !unkComp.Unknown || !unkRank.Unknown {

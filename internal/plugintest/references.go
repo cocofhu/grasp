@@ -7,14 +7,18 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/codehosting"
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/internal/featurewire"
+	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/kernel/registry"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 )
 
 // capabilities are the core services behind the plugin feature outputs.
@@ -25,11 +29,11 @@ type capabilities struct {
 }
 
 type conversationReads interface {
-	ReadConversationReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error)
+	ReadConversationReference(context.Context, string, chatref.Reference, message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
 }
 
 type conversationSummary interface {
-	ConversationReferenceSummary(lang.Tag, conversationwire.Reference, int) string
+	ConversationReferenceSummary(lang.Tag, chatref.Reference, int) string
 }
 
 type conversationReader struct {
@@ -48,13 +52,38 @@ func Host(t testing.TB, db *gorm.DB) *registry.Host {
 func host(t testing.TB, db *gorm.DB, c capabilities) *registry.Host {
 	t.Helper()
 	h := registry.NewHost()
-	if err := loadFeatures(h, projectOutputs(db, c)); err != nil {
+	out, runtime := projectOutputs(db, c)
+	if err := loadFeatures(h, config.NewBootstrap(t.Context(), &config.Config{}), out, runtime); err != nil {
 		t.Fatal(err)
 	}
 	return h
 }
 
-func projectOutputs(db *gorm.DB, c capabilities) featurewire.Outputs {
+// Tests supply only the earlier outputs needed by features. Importing every
+// service or runtime plugin here would create cycles in their own tests.
+type services struct {
+	Storage struct {
+		DB           *gorm.DB
+		MaxFileBytes int64
+	}
+	Projects struct {
+		LockSpace func(*gorm.DB, string) error
+		Members   func(*gorm.DB, string) ([]changesapi.Repo, error)
+	}
+	Conversation struct {
+		LockSession   func(context.Context, string) error
+		Conversations conversationapi.ReferenceIndex
+	}
+}
+
+type runtimePlugins struct {
+	AgentLoop struct {
+		GitHub  hostingapi.GitHubReferenceAccess
+		History conversationapi.ReferenceReader
+	}
+}
+
+func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	if c.github == nil {
 		c.github = anonymousGitHub{}
 	}
@@ -65,16 +94,21 @@ func projectOutputs(db *gorm.DB, c capabilities) featurewire.Outputs {
 		c.summary = unavailableHistory{}
 	}
 	records := conversation.NewRecords(db)
-	return featurewire.Outputs{
-		DB: db, LockSpace: projects.LockSpace, LockSession: records.LockSession,
-		Members: featurewire.WorkspaceChangeMembers,
-		GitHub:  c.github, Conversations: conversation.ReferenceIndex(records), History: conversationReader{c.reads, c.summary},
-	}
+	var out services
+	var runtime runtimePlugins
+	out.Storage.DB = db
+	out.Projects.LockSpace = projects.LockSpace
+	out.Projects.Members = projects.ReadyMembers
+	out.Conversation.LockSession = records.LockSession
+	out.Conversation.Conversations = conversation.ReferenceIndex(records)
+	runtime.AgentLoop.GitHub = c.github
+	runtime.AgentLoop.History = conversationReader{c.reads, c.summary}
+	return out, runtime
 }
 
 // ReferenceUser is a service that uses the shared reference service.
 type ReferenceUser interface {
-	UseReferences(conversationwire.ReferenceService)
+	UseReferences(chatref.ReferenceService)
 }
 
 // GitHubOwner supplies the GitHub capability, as the Conversation service does with
@@ -102,7 +136,7 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *registry.
 		}
 	}
 	plugins := host(t, db, c)
-	module := conversationwire.BindReferences(plugins)
+	module := chatref.BindReferences(plugins)
 	for _, user := range users {
 		user.UseReferences(module)
 	}
@@ -111,9 +145,9 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *registry.
 
 // References builds the reference service of the default plugin selection
 // from db alone.
-func References(t testing.TB, db *gorm.DB) conversationwire.ReferenceService {
+func References(t testing.TB, db *gorm.DB) chatref.ReferenceService {
 	t.Helper()
-	return conversationwire.BindReferences(Host(t, db))
+	return chatref.BindReferences(Host(t, db))
 }
 
 // Requires skips the test when the named plugin is not in this build's selection.
@@ -134,15 +168,15 @@ func (anonymousGitHub) References() hostingapi.GitHubReferences {
 	return codehosting.NewPublicGitHubReferences()
 }
 
-func (anonymousGitHub) Token([]conversationwire.Repository, string, string) string { return "" }
+func (anonymousGitHub) Token([]gitref.SessionRepo, string, string) string { return "" }
 
 // unavailableHistory stands in for services a test does not use.
 type unavailableHistory struct{}
 
-func (unavailableHistory) ReadConversationReference(context.Context, string, conversationwire.Reference, conversationwire.ConversationHistoryRequest) (conversationwire.ConversationHistoryPage, error) {
-	return conversationwire.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")
+func (unavailableHistory) ReadConversationReference(context.Context, string, chatref.Reference, message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
+	return message.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")
 }
 
-func (unavailableHistory) ConversationReferenceSummary(lang.Tag, conversationwire.Reference, int) string {
+func (unavailableHistory) ConversationReferenceSummary(lang.Tag, chatref.Reference, int) string {
 	return ""
 }

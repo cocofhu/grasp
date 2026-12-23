@@ -4,9 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -121,11 +122,11 @@ func TestReleaseIntentSurvivesErrorStatus(t *testing.T) {
 func TestRecoveryDoesNotSuspendProjectForOneClosingSession(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
-	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", sessionstate.Closing).Error; err != nil {
 		t.Fatal(err)
 	}
 	f.sbx.RetryRecoveryCleanup(t.Context())
-	if fresh := f.recovery(t); fresh.Status != models.SandboxStatusRunning || fresh.Name != row.Name {
+	if fresh := f.recovery(t); fresh.Status != sandboxstate.SandboxStatusRunning || fresh.Name != row.Name {
 		t.Fatal("session transition suspended a shared project")
 	}
 }
@@ -142,7 +143,7 @@ func TestRetryWaitsForStatusAndKeepsBusyGuest(t *testing.T) {
 	f.fg.FailStatus = true
 	f.sbx.RetryRecoveryCleanup(ctx)
 	row := f.recovery(t)
-	if row.Status != models.SandboxStatusSaving || row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
+	if row.Status != sandboxstate.SandboxStatusSaving || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing {
 		t.Fatalf("unconfirmed stop advanced: %s %s", row.Status, row.RecoveryPhase)
 	}
 	f.fg.FailStatus = false
@@ -151,8 +152,8 @@ func TestRetryWaitsForStatusAndKeepsBusyGuest(t *testing.T) {
 	f.exec.mu.Unlock()
 	f.sbx.RetryRecoveryCleanup(ctx)
 	row = f.recovery(t)
-	if row.Status != models.SandboxStatusRunning || row.RecoveryPhase != models.SandboxRecoveryPhaseUnset ||
-		f.sbx.Manager().Status(ctx, row.Name) != string(models.SandboxObservationRunning) {
+	if row.Status != sandboxstate.SandboxStatusRunning || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset ||
+		f.sbx.Manager().Status(ctx, row.Name) != string(sandboxstate.SandboxObservationRunning) {
 		t.Fatal("released the guest while a new task was running")
 	}
 }

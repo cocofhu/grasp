@@ -5,10 +5,10 @@ package references
 import (
 	"sync"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
@@ -34,7 +34,7 @@ type Service struct {
 	records      records
 	repositories repositories
 	token        TokenLookup
-	sources      conversationwire.ReferenceService
+	sources      chatref.ReferenceService
 	summary      Summary
 	mu           sync.Mutex
 	github       hostingapi.GitHubReferences
@@ -43,5 +43,5 @@ type Service struct {
 // New starts with no installed sources. The composition root provides the
 // source registry after it has registered the history and GitHub capabilities.
 func New(rows records, repos repositories, token TokenLookup, summary Summary) *Service {
-	return &Service{records: rows, repositories: repos, token: token, summary: summary, sources: conversationwire.BindReferences(nil)}
+	return &Service{records: rows, repositories: repos, token: token, summary: summary, sources: chatref.BindReferences(nil)}
 }

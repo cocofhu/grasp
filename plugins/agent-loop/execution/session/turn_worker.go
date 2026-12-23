@@ -10,19 +10,25 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
+	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
+	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is
@@ -42,7 +48,7 @@ func (c *conversationChat) waitSandbox(ctx context.Context) (uint, *conversation
 			return 0, nil, err
 		}
 		if row.SandboxID != 0 {
-			if row.Status == models.ConversationStatusRunning {
+			if row.Status == sessionstate.Running {
 				if err := s.sbx.Wake(ctx, row.SandboxID); err != nil {
 					wakeFailures++
 					if !c.retrySandboxWake(ctx, err, wakeFailures) {
@@ -54,7 +60,7 @@ func (c *conversationChat) waitSandbox(ctx context.Context) (uint, *conversation
 			if err := s.sbx.WaitReady(ctx, row.SandboxID, nil); err != nil {
 				return 0, nil, err
 			}
-			if row.Status == models.ConversationStatusRunning {
+			if row.Status == sessionstate.Running {
 				return row.SandboxID, row, nil
 			}
 		}
@@ -82,14 +88,14 @@ func (c *conversationChat) retrySandboxWake(ctx context.Context, err error, fail
 func conversationSandboxSessionError(row *conversationapi.Session) error {
 	l := lang.EN
 	switch row.Status {
-	case models.ConversationStatusClosed, models.ConversationStatusClosing:
-		return errors.New(prompts.Text(l, prompts.ConversationClosed, nil))
-	case models.ConversationStatusError:
+	case sessionstate.Closed, sessionstate.Closing:
+		return errors.New(prompts.Text(l, agentloopmsg.ConversationClosed, nil))
+	case sessionstate.Error:
 		if row.Error != "" {
 			return errors.New(row.Error)
 		}
-		return errors.New(prompts.Text(l, prompts.ConversationSandboxStartFailed, nil))
-	case models.ConversationStatusStarting, models.ConversationStatusRunning:
+		return errors.New(prompts.Text(l, agentloopmsg.ConversationSandboxStartFailed, nil))
+	case sessionstate.Starting, sessionstate.Running:
 	}
 	return nil
 }
@@ -159,12 +165,12 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			})
 		},
 		Prepare: c.prepareTurn,
-		BuildInput: func(q *conversationTurn, refs []models.MessageReference, prep conversationTurnPrep) conversationops.TurnInput {
+		BuildInput: func(q *conversationTurn, refs []chatref.Reference, prep conversationTurnPrep) conversationops.TurnInput {
 			return c.svc.buildTurnInput(c.id, q, refs, prep)
 		},
 		BeginChanges: c.svc.beginWorkspaceChanges,
 		RunAgent: func(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
-			if in.Err == nil && prep.row.ContextResetPending == models.ContextRestore && prep.row.ContextResetTurnID != q.ID {
+			if in.Err == nil && prep.row.ContextResetPending == messageapi.ContextRestore && prep.row.ContextResetTurnID != q.ID {
 				in.Err = c.svc.ClaimRestoredContext(c.id, prep.row.ContextID, q.ID, q.Claim)
 			}
 			if in.Err == nil {
@@ -246,21 +252,21 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 	const maxAttempts = 7
 	delay, cancelled := 100*time.Millisecond, ctx.Done()
 	for tries := 1; ; tries++ {
-		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return turnqueue.ErrQueueReplaced
 		}
 		err := attempt()
 		if err == nil || retiredWorker(err) {
 			return err
 		}
-		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return turnqueue.ErrQueueReplaced
 		}
 		if tries >= maxAttempts || tries >= 2 && ctx.Err() != nil {
 			failed := c.svc.FailTurnStorage(c.id, q.ID, q.Claim)
 			if failed == nil {
 				log.Error().Err(err).Str("session", c.id).Str("turn", q.ID).Msg("recorded turn storage failure")
-				return prompts.NewError(prompts.StatusTurnFailed, nil)
+				return prompts.NewError(conversationmsg.StatusTurnFailed, nil)
 			}
 			if retiredWorker(failed) {
 				return failed
@@ -295,7 +301,7 @@ func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversation
 	observer.Execution = c.execution
 	c.mu.Unlock()
 	for {
-		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return false, turnqueue.ErrQueueReplaced
 		}
 		err := c.sess.CheckpointActive(&observer)
@@ -313,7 +319,7 @@ func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversation
 // never rebuild the prompt, write another input or configure a new provider.
 func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) (bool, error) {
 	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
-		if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return false, turnqueue.ErrQueueReplaced
 		}
 		stopped, err := c.observeTurn(ctx, q)
@@ -348,7 +354,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	ctx = gateway.WithExecution(ctx, q.ID, epoch)
-	if row.Status != models.ConversationStatusRunning || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
+	if row.Status != sessionstate.Running || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
 		return true, c.settleLostTurn(ctx, q)
 	}
 	applied := *row
@@ -372,14 +378,14 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	c.mu.Unlock()
 	in := conversationops.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
 	observing := ctx
-	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 		return false, turnqueue.ErrQueueReplaced
 	}
 	if q.CancelOnResume || ctx.Err() != nil {
 		observing = gateway.WithCancelOnResume(context.WithoutCancel(ctx))
 	}
 	out := c.runAgent(observing, prep, in)
-	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 		return false, turnqueue.ErrQueueReplaced
 	}
 	if retryObservation(out.Err) {
@@ -397,13 +403,13 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	}
 	s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
 	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
-		out.Status = models.ConversationMessageStatusStopped
-		out.ErrorText = prompts.Text(lang.EN, prompts.StatusTurnStopped, nil)
+		out.Status = messageapi.ConversationMessageStatusStopped
+		out.ErrorText = prompts.Text(lang.EN, agentloopmsg.StatusTurnStopped, nil)
 	}
 	if err = c.saveResult(ctx, q, q.ResumeStartedAt, prep, in, out); err != nil {
 		return ctx.Err() != nil, err
 	}
-	return out.Status == models.ConversationMessageStatusStopped, out.Err
+	return out.Status == messageapi.ConversationMessageStatusStopped, out.Err
 }
 
 // conversationTurnPrep is what preparing a turn settled: the running sandbox, the
@@ -414,7 +420,7 @@ type conversationTurnPrep struct {
 	row       *conversationapi.Session
 	// noticeBefore is the model notice an earlier turn left in place.
 	noticeBefore string
-	execution    *models.ChatExecution
+	execution    *messageapi.ChatExecution
 }
 
 // prepareTurn waits for the sandbox, applies the session's model and publishes
@@ -482,7 +488,7 @@ func (c *conversationChat) bindTurn(ctx context.Context, sandboxID uint, started
 
 func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
 	s := c.svc
-	chat := func(ctx context.Context, id uint, prompt string, images []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error) {
+	chat := func(ctx context.Context, id uint, prompt string, images []blob.PromptImage) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 		// Input construction, baseline capture and dispatch checks still belong
 		// to preparation. An interrupting steer must not discard this prompt.
 		c.setPhase(ConversationPhaseRunning)

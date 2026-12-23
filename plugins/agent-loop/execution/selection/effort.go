@@ -5,13 +5,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/toolpolicy"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
 
 func (s *Resolver) resolveSessionEffort(ctx context.Context, row *conversationapi.Session, agent agentapi.Agent, stored string, requestedEffort *string) (string, error) {
@@ -110,14 +110,14 @@ func (s *Resolver) ValidateEffort(agent agentapi.Agent, model, effort string) er
 	if slices.Contains(s.ReasoningEfforts(agent, model), effort) {
 		return nil
 	}
-	return apperr.NewReasoningEffortUnavailable()
+	return agenterr.NewReasoningEffortUnavailable()
 }
 
 // LiveReasoningEfforts uses a running DSH session's negotiated ACP choices only
 // for that exact current model. It never assigns those choices to another model
 // or writes them into the shared model catalog.
 func (s *Resolver) LiveReasoningEfforts(ctx context.Context, row *conversationapi.Session, agent agentapi.Agent, model string) []string {
-	if s.Live == nil || row.SandboxID == 0 || row.Status != models.ConversationStatusRunning || agent.AcpBackend != clicatalog.BackendDeepSeekHarness || agent.ModelBinding == nil || ConfigurationID(row) != AppliedConfigurationID(row) || agent.ModelBinding.ConfigurationID != AppliedConfigurationID(row) {
+	if s.Live == nil || row.SandboxID == 0 || row.Status != sessionstate.Running || agent.AcpBackend != clicatalog.BackendDeepSeekHarness || agent.ModelBinding == nil || ConfigurationID(row) != AppliedConfigurationID(row) || agent.ModelBinding.ConfigurationID != AppliedConfigurationID(row) {
 		return nil
 	}
 	configuration, err := s.Catalog.Configuration(agent.ModelBinding.ConfigurationID)
@@ -175,7 +175,7 @@ func (s *Resolver) ValidateSessionEffort(ctx context.Context, row *conversationa
 		if slices.Contains(choices, effort) {
 			return nil
 		}
-		return apperr.NewReasoningEffortUnavailable()
+		return agenterr.NewReasoningEffortUnavailable()
 	}
 	return s.ValidateEffort(agent, model, effort)
 }

@@ -1,0 +1,6 @@
+{
+  "repo_credential_host": "the repository URL is not on the credential's host",
+  "repo_credential_missing": "the credential does not exist, was cleared or revoked, or is not a Git token or SSH private key",
+  "repo_credential_protocol": "an SSH private key only works with SSH URLs, and a token only with HTTP(S) URLs",
+  "repo_credential_token": "the token contains line breaks or other invalid characters"
+}

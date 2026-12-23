@@ -9,9 +9,8 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -21,19 +20,19 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 	if _, err := s.SendExisting(ctx, "source", "id", 1, ""); err == nil {
 		t.Fatal("delivery without a session")
 	}
-	s.CurrentTurn = func(string) (api.Turn, error) {
-		return api.Turn{SessionID: "sibling", TurnID: "other"}, nil
+	s.CurrentTurn = func(string) (attachments.Turn, error) {
+		return attachments.Turn{SessionID: "sibling", TurnID: "other"}, nil
 	}
 	if _, err := s.SendFile(ctx, "source", "file", "", ""); err == nil {
 		t.Fatal("another chat was allowed to send a file")
 	}
-	before := api.Turn{SessionID: "source", TurnID: "first"}
-	if _, err := s.deliver(ctx, "source", before, models.ArtifactAttachment{}, ""); err == nil {
+	before := attachments.Turn{SessionID: "source", TurnID: "first"}
+	if _, err := s.deliver(ctx, "source", before, attachments.ArtifactAttachment{}, ""); err == nil {
 		t.Fatal("an attachment crossed a turn boundary")
 	}
-	s.CurrentTurn = func(string) (api.Turn, error) { return before, nil }
+	s.CurrentTurn = func(string) (attachments.Turn, error) { return before, nil }
 	caption := strings.Repeat("x", 1001)
-	if _, err := s.deliver(ctx, "source", before, models.ArtifactAttachment{}, caption); err == nil {
+	if _, err := s.deliver(ctx, "source", before, attachments.ArtifactAttachment{}, caption); err == nil {
 		t.Fatal("oversized attachment caption")
 	}
 	if _, err := s.SendFile(ctx, "source", "file", "", caption); err == nil {
@@ -47,15 +46,15 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 func TestDeliveryImportChecksTheGuestAndSession(t *testing.T) {
 	s := &ArtifactDeliveryService{}
 	refused := errors.New("turn revoked")
-	s.CurrentTurn = func(string) (api.Turn, error) { return api.Turn{}, refused }
+	s.CurrentTurn = func(string) (attachments.Turn, error) { return attachments.Turn{}, refused }
 	if _, err := s.Import(t.Context(), "source", "file", ""); !errors.Is(err, refused) {
 		t.Fatalf("import after revocation: %v", err)
 	}
-	s.CurrentTurn = func(string) (api.Turn, error) {
-		return api.Turn{SessionID: "source", TurnID: "active"}, nil
+	s.CurrentTurn = func(string) (attachments.Turn, error) {
+		return attachments.Turn{SessionID: "source", TurnID: "active"}, nil
 	}
 	s.OpenSource = func(ctx context.Context, _, _ string) (io.ReadCloser, string, error) {
-		if api.TurnID(ctx) != "active" {
+		if attachments.TurnID(ctx) != "active" {
 			t.Error("missing turn scope")
 		}
 		return nil, "", refused
@@ -82,7 +81,7 @@ func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	s := f.service
 	s.Published = nil
 	s.Arts = NewArtifactService(db)
-	f.turn = api.Turn{SessionID: deliverySessionID, TurnID: "upload"}
+	f.turn = attachments.Turn{SessionID: deliverySessionID, TurnID: "upload"}
 	s.OpenSource = func(ctx context.Context, run, path string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("summary")), run, nil
 	}

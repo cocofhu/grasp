@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -39,7 +39,7 @@ func TestConversationGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	if err := db.Create(&box).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "overloaded", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, SandboxID: box.ID}
+	row := conversationschema.Conversation{ID: "overloaded", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running, SandboxID: box.ID}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestConversationGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Status != models.ConversationStatusRunning || view.Sandbox == nil {
+	if view.Status != sessionstate.Running || view.Sandbox == nil {
 		t.Fatalf("saved session missing: %+v", view)
 	}
 	if view.Sandbox.Status != "running" || view.Sandbox.ContainerStatus != "unknown" || !view.Sandbox.HasCodeServer {

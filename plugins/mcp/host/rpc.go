@@ -8,8 +8,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/models"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 const (
@@ -143,7 +143,7 @@ func (h *Host) callTool(sessionID, token string, req rpcRequest) (int, []byte) {
 // audit callbacks, including for rejected calls.
 func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
-	case string(models.WorkspaceToolHandoff), string(models.WorkspaceToolCreate):
+	case string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
 		return nil
 	case string(toolNameUploadImageArtifact), string(toolNameWriteArtifact):
 		if content, ok := args["content"].(string); ok {

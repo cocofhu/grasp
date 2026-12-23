@@ -10,14 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/share"
+	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -62,7 +64,7 @@ func normalizeShareContractEmbedTicket(t *testing.T, hn *harness, body map[strin
 		t.Fatal("ticket does not match the expected response scope")
 	}
 	claims, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
-	if !ok || models.EmbedKind(claims.Kind) != models.EmbedKindConversation || claims.SessionID != sessionID {
+	if !ok || shareapi.EmbedKind(claims.Kind) != shareapi.EmbedConversation || claims.SessionID != sessionID {
 		t.Fatal("ticket does not match the persisted claims")
 	}
 	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(share.EmbedTicketTTL), time.Now().Add(share.EmbedTicketTTL))
@@ -83,11 +85,11 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, sessionID stri
 	}
 	body := shareContractJSON(t, w, http.StatusOK)
 	token, _ := body["token"].(string)
-	if !share.IsEmbedSessionToken(token) || body["kind"] != string(models.EmbedKindConversation) || body["sessionId"] != sessionID {
+	if !share.IsEmbedSessionToken(token) || body["kind"] != string(shareapi.EmbedConversation) || body["sessionId"] != sessionID {
 		t.Fatal("redeemed session does not match expected response scope")
 	}
 	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)
-	if !ok || models.EmbedKind(claims.Kind) != models.EmbedKindConversation || claims.SessionID != sessionID {
+	if !ok || shareapi.EmbedKind(claims.Kind) != shareapi.EmbedConversation || claims.SessionID != sessionID {
 		t.Fatal("redeemed session does not match the persisted claims")
 	}
 	ttl := share.EmbedSessionTTL
@@ -110,12 +112,12 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 	const sessionID = "contract-conversation-session"
 	project := "contract-project"
 	sb := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("contract-share-box"), ProjectOwner: "admin", ProjectID: project, Status: models.SandboxStatusRunning,
+		Name: sandboxtest.LocalID("contract-share-box"), ProjectOwner: "admin", ProjectID: project, Status: sandboxstate.SandboxStatusRunning,
 	}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "share-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := hn.db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "share-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {

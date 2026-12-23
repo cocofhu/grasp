@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -26,14 +27,14 @@ func TestConversationTurnStates(t *testing.T) {
 	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	const id = "turn-states"
 	const url = "/api/conversations/" + id
-	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: id, UserID: "admin", Status: models.ConversationStatusRunning}, &conversationschema.Conversation{ID: "another", UserID: "someone", Status: models.ConversationStatusRunning},
-		&conversationschema.ConversationMessage{SessionID: id, ID: "a", Role: models.ConversationMessageRoleUser},
-		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:a", TurnID: "a", Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusOK},
-		&conversationschema.ConversationMessage{SessionID: id, ID: "b", Role: models.ConversationMessageRoleUser, Status: models.ConversationMessageStatusFailed},
-		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:b", TurnID: "b", Role: models.ConversationMessageRoleAssistant},
-		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:c", TurnID: "c", Role: models.ConversationMessageRoleAssistant, Status: models.ConversationMessageStatusStopped},
-		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:d", TurnID: "d", Role: models.ConversationMessageRoleAssistant},
-		&conversationschema.ConversationMessage{SessionID: "another", ID: "other", Role: models.ConversationMessageRoleUser, Status: models.ConversationMessageStatusFailed})
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: id, UserID: "admin", Status: sessionstate.Running}, &conversationschema.Conversation{ID: "another", UserID: "someone", Status: sessionstate.Running},
+		&conversationschema.ConversationMessage{SessionID: id, ID: "a", Role: message.ConversationMessageRoleUser},
+		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:a", TurnID: "a", Role: message.ConversationMessageRoleAssistant, Status: message.ConversationMessageStatusOK},
+		&conversationschema.ConversationMessage{SessionID: id, ID: "b", Role: message.ConversationMessageRoleUser, Status: message.ConversationMessageStatusFailed},
+		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:b", TurnID: "b", Role: message.ConversationMessageRoleAssistant},
+		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:c", TurnID: "c", Role: message.ConversationMessageRoleAssistant, Status: message.ConversationMessageStatusStopped},
+		&conversationschema.ConversationMessage{SessionID: id, ID: "reply:d", TurnID: "d", Role: message.ConversationMessageRoleAssistant},
+		&conversationschema.ConversationMessage{SessionID: "another", ID: "other", Role: message.ConversationMessageRoleUser, Status: message.ConversationMessageStatusFailed})
 	assertTurnStates(t, hn.do(http.MethodGet, url+"?turnId=a&turnId=b&turnId=c&turnId=d&turnId=other", nil), map[string]string{"a": "succeeded", "b": "failed", "c": "stopped", "d": "recorded", "other": "absent"})
 	if w := hn.do(http.MethodGet, "/api/conversations/another?turnId=other", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("other user: %d", w.Code)

@@ -8,7 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -48,7 +48,7 @@ func TestColdConversationBridgeRetryDoesNotOverwriteRestoredWorkspace(t *testing
 	f.stop(t)
 	row := f.recovery(t)
 	// An idle-saved Conversation stays open and wakes on its next message.
-	f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusRunning)
+	f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", sessionstate.Running)
 	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error {
 		return errors.New("bridge connection delayed")
 	}

@@ -7,9 +7,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // ServicesFor captures supported services without exporting controller-local addresses.
@@ -56,7 +56,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, p
 		return nil, false, err
 	}
 	wasRunning := target.RecordedRunning
-	if target.InterruptedSave && status == string(models.SandboxObservationRunning) {
+	if target.InterruptedSave && status == string(sandboxstate.SandboxObservationRunning) {
 		// The interrupted save left the original guest running. Its workspace
 		// may contain changes made after the archive was recorded.
 		if err := target.RecoverOriginal(); err != nil {
@@ -64,7 +64,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, p
 		}
 		wasRunning = true
 	}
-	if wasRunning && status == string(models.SandboxObservationRunning) {
+	if wasRunning && status == string(sandboxstate.SandboxObservationRunning) {
 		sb, err := r.Gateway().Attach(ctx, target.Name)
 		if err == nil {
 			sb.Password = target.Password
@@ -72,7 +72,7 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, p
 		}
 		return sb, true, err
 	}
-	if status == string(models.SandboxObservationNotFound) {
+	if status == string(sandboxstate.SandboxObservationNotFound) {
 		if _, saved := target.LatestPoint(); !target.SavedFiles || !saved {
 			if target.SavedSnapshot || target.SavedFiles {
 				target.Missing(sandboxapi.ErrConversationSandboxGone)
@@ -94,7 +94,7 @@ func verifyResumeSource(ctx context.Context, target ResumeTarget, status string,
 	} else if files && hasPoint {
 		err = point.Verify(ctx)
 	}
-	if errors.Is(err, os.ErrNotExist) && (status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) || status == string(models.SandboxObservationNotFound)) {
+	if errors.Is(err, os.ErrNotExist) && (status == string(sandboxstate.SandboxObservationStopped) || status == string(sandboxstate.SandboxObservationExited) || status == string(sandboxstate.SandboxObservationNotFound)) {
 		target.Missing(err)
 	}
 	return err
@@ -107,14 +107,14 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 		if err != nil {
 			return nil, false, err
 		}
-		files, snapshot = kind == models.SandboxRecoveryKindFiles, kind == models.SandboxRecoveryKindSnapshot
+		files, snapshot = kind == sandboxstate.SandboxRecoveryKindFiles, kind == sandboxstate.SandboxRecoveryKindSnapshot
 	}
 	point, hasPoint := target.LatestPoint()
 	if err := verifyResumeSource(ctx, target, status, point, files, hasPoint); err != nil {
 		return nil, false, err
 	}
 	var prepared *gateway.Spec
-	if files && hasPoint && status != string(models.SandboxObservationRunning) {
+	if files && hasPoint && status != string(sandboxstate.SandboxObservationRunning) {
 		spec, err := prepare()
 		if err != nil {
 			return nil, false, fmt.Errorf("prepare saved sandbox configuration: %w", err)
@@ -130,7 +130,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	if err := target.Check(ctx); err != nil {
 		return nil, false, err
 	}
-	if status == string(models.SandboxObservationStopped) || status == string(models.SandboxObservationExited) {
+	if status == string(sandboxstate.SandboxObservationStopped) || status == string(sandboxstate.SandboxObservationExited) {
 		target.NotifyPaused()
 	}
 	target.Teardown()
@@ -141,7 +141,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	// or the final record update fails.
 	keepReservation = true
 	var sb *gateway.Sandbox
-	if status == string(models.SandboxObservationRunning) {
+	if status == string(sandboxstate.SandboxObservationRunning) {
 		sb, err = r.Gateway().Attach(ctx, target.Name)
 	} else if prepared != nil {
 		sb, err = r.Gateway().ResumePreparedChecked(ctx, target.Name, *prepared, target.Check)
@@ -171,7 +171,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	}
 	if err != nil {
 		observed, probeErr := r.Gateway().ProbeStatus(ctx, target.Name)
-		stopped := probeErr == nil && (observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited) || observed == string(models.SandboxObservationNotFound))
+		stopped := probeErr == nil && (observed == string(sandboxstate.SandboxObservationStopped) || observed == string(sandboxstate.SandboxObservationExited) || observed == string(sandboxstate.SandboxObservationNotFound))
 		target.RecordFailure(err, stopped)
 		return nil, false, err
 	}

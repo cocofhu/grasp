@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -18,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
@@ -53,7 +53,7 @@ func routeSettingsFixture(t *testing.T) (*Service, conversationschema.Conversati
 	}
 	conversation := New(db, nil, base.agents, repositories.New(db, nil, nil))
 	row := conversationschema.Conversation{
-		ID: "notified-settings", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
+		ID: "notified-settings", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 		CurrentModelID: "aux", AppliedModelID: "aux",
 	}
@@ -167,7 +167,7 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 	// No sandbox is needed to exercise API selection and persisted routing.
 	conversation := New(db, nil, base.agents, repositories.New(db, nil, nil))
 	row := conversationschema.Conversation{
-		ID: "qualified-route", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning,
+		ID: "qualified-route", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running,
 		InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture",
 	}
 	if err := db.Create(&row).Error; err != nil {
@@ -220,7 +220,7 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 
 func TestConversationKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	base, _, _, db := newConversationFixture(t, 0, 3)
-	old := conversationschema.Conversation{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	old := conversationschema.Conversation{ID: "fixed-model-group", InitialConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture", AppliedConfigurationID: "sandbox-fixture", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running}
 	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}

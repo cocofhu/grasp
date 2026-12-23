@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
@@ -31,10 +31,10 @@ func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t 
 	if !u.Reported || u.Total != 1_500_050 || u.UnpricedTotal != 50 || u.Currency != "USD" || u.Cost == nil || !approxEqual(*u.Cost, 4) {
 		t.Fatalf("usage across two residents: %+v", u)
 	}
-	if bucket := u.ByModel["priced"]; !bucket.Filled || bucket.Source != models.TokenUsageSourceBridge || bucket.Total() != 1_500_000 {
+	if bucket := u.ByModel["priced"]; !bucket.Filled || bucket.Source != tokens.TokenUsageSourceBridge || bucket.Total() != 1_500_000 {
 		t.Errorf("bridge attribution: %+v", bucket)
 	}
-	if bucket := u.ByModel[models.TokenUsageModelUnknown]; bucket.Source != models.TokenUsageSourceUnknown || bucket.OutputTokens != 50 {
+	if bucket := u.ByModel[tokens.TokenUsageModelUnknown]; bucket.Source != tokens.TokenUsageSourceUnknown || bucket.OutputTokens != 50 {
 		t.Errorf("unknown attribution: %+v", bucket)
 	}
 	empty, err := ReadConversationTask(t.Context(), db, "empty", "owner")

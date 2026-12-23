@@ -13,8 +13,8 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -121,7 +121,7 @@ func TestProductionSandboxClipboardRequiresProjectOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, owner := range []string{"other-user", "admin"} {
-		session := conversationschema.Conversation{ID: "conversation-clipboard-" + owner, UserID: owner, AgentName: "a", Status: models.ConversationStatusRunning}
+		session := conversationschema.Conversation{ID: "conversation-clipboard-" + owner, UserID: owner, AgentName: "a", Status: sessionstate.Running}
 		if err := hn.db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}

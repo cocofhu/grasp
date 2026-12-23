@@ -6,19 +6,19 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
-func (s *Service) List(ctx context.Context, scope api.Scope, workspace string) (api.View, error) {
+func (s *Service) List(ctx context.Context, scope changesapi.Scope, workspace string) (changesapi.View, error) {
 	if len(scope.Repos) == 0 {
-		return api.View{Status: api.ViewNoRepositories}, nil
+		return changesapi.View{Status: changesapi.ViewNoRepositories}, nil
 	}
-	view := api.View{Status: api.ViewUnavailable}
+	view := changesapi.View{Status: changesapi.ViewUnavailable}
 	query := s.comparisons(s.db.For(ctx).WithContext(ctx), scope, workspace)
 	snapshot, err := selectLatest(query)
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		view.Status = api.ViewReady
+		view.Status = changesapi.ViewReady
 		view.Snapshot = snapshotView(snapshot)
 		return view, archiveError(err)
 	}
@@ -28,16 +28,16 @@ func (s *Service) List(ctx context.Context, scope api.Scope, workspace string) (
 		return view, archiveError(err)
 	}
 	if len(baseline.Trees) > 0 {
-		view.Status = api.ViewPending
+		view.Status = changesapi.ViewPending
 	}
 	return view, nil
 }
 
-func (s *Service) File(ctx context.Context, spaceID, snapshotID, fileID string) (api.File, error) {
+func (s *Service) File(ctx context.Context, spaceID, snapshotID, fileID string) (changesapi.File, error) {
 	var snapshot store.WorkspaceChangeSnapshot
 	err := s.db.For(ctx).WithContext(ctx).Take(&snapshot, "id = ? AND space_id = ?", snapshotID, spaceID).Error
 	if err != nil {
-		return api.File{}, archiveError(err)
+		return changesapi.File{}, archiveError(err)
 	}
 	for _, repo := range snapshot.Repos {
 		for _, path := range repo.Files {
@@ -47,18 +47,18 @@ func (s *Service) File(ctx context.Context, spaceID, snapshotID, fileID string) 
 			}
 		}
 	}
-	return api.File{}, archiveError(gorm.ErrRecordNotFound)
+	return changesapi.File{}, archiveError(gorm.ErrRecordNotFound)
 }
 
-func (s *Service) file(ctx context.Context, id string, path store.WorkspaceChangePath) (api.File, error) {
+func (s *Service) file(ctx context.Context, id string, path store.WorkspaceChangePath) (changesapi.File, error) {
 	if !path.HasPatch && !path.HasBefore && !path.HasAfter {
-		return api.File{}, nil
+		return changesapi.File{}, nil
 	}
 	var content store.WorkspaceChangeContent
 	if err := s.db.For(ctx).WithContext(ctx).Take(&content, "snapshot_id = ? AND file_id = ?", id, path.ID).Error; err != nil {
-		return api.File{}, err
+		return changesapi.File{}, err
 	}
-	file := api.File{}
+	file := changesapi.File{}
 	if path.HasPatch {
 		value := string(content.Patch)
 		file.Patch = &value
@@ -74,7 +74,7 @@ func (s *Service) file(ctx context.Context, id string, path store.WorkspaceChang
 	return file, nil
 }
 
-func (s *Service) comparisons(db *gorm.DB, scope api.Scope, workspace string) *gorm.DB {
+func (s *Service) comparisons(db *gorm.DB, scope changesapi.Scope, workspace string) *gorm.DB {
 	query := s.scoped(db.Model(&store.WorkspaceChangeSnapshot{}), scope)
 	if workspace != "" {
 		query = query.Where("workspace = ?", workspace)
@@ -90,7 +90,7 @@ func selectLatest(query *gorm.DB) (*store.WorkspaceChangeSnapshot, error) {
 	return &snapshot, nil
 }
 
-func (s *Service) prune(tx *gorm.DB, scope api.Scope) error {
+func (s *Service) prune(tx *gorm.DB, scope changesapi.Scope) error {
 	var ids []string
 	// Keep the immediately previous review readable during a refresh in
 	// another tab. Everything older in this scope can be reclaimed.

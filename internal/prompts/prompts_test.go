@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"text/template"
 	"text/template/parse"
 	"unicode"
 
@@ -50,14 +52,53 @@ func TestMarkdownCatalogEntries(t *testing.T) {
 	}
 }
 
-func TestKeysMatchCatalog(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "keys.go", nil, 0)
+// TestPluginCatalogs validates installed sources directly, including plugins
+// that the current build profile does not link.
+func TestPluginCatalogs(t *testing.T) {
+	dirs, err := filepath.Glob("../../plugins/*/messages")
+	if err != nil || len(dirs) == 0 {
+		t.Fatalf("discover plugin catalogs: %v", err)
+	}
+	seen := map[string]string{}
+	for _, dir := range dirs {
+		t.Run(filepath.Base(filepath.Dir(dir)), func(t *testing.T) {
+			localeFS := os.DirFS(dir)
+			catalogs, err := load(localeFS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for key := range catalogs[lang.ZH] {
+				if other := seen[key]; other != "" {
+					t.Errorf("duplicate key %s in %s and %s", key, other, dir)
+				}
+				seen[key] = dir
+			}
+			checkKeys(t, dir, catalogs)
+			checkParameters(t, catalogs)
+			checkEnglish(t, localeFS)
+			checkSourceHashes(t, dir, localeFS)
+			checkWebCopy(t, localeFS)
+		})
+	}
+}
+
+func checkKeys(t *testing.T, dir string, catalogs map[lang.Tag]map[string]*template.Template) {
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, "keys.go"), nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var declared []string
 	ast.Inspect(file, func(n ast.Node) bool {
-		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+		if call, ok := n.(*ast.CallExpr); ok && len(call.Args) == 1 {
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Key" {
+				return true
+			}
+			lit, ok := call.Args[0].(*ast.BasicLit)
+			if !ok {
+				t.Fatalf("prompt keys must be string literals")
+			}
+
 			key, err := strconv.Unquote(lit.Value)
 			if err != nil {
 				t.Fatal(err)
@@ -69,7 +110,7 @@ func TestKeysMatchCatalog(t *testing.T) {
 	slices.Sort(declared)
 	var catalog []string
 	for key := range catalogs[lang.ZH] {
-		catalog = append(catalog, string(key))
+		catalog = append(catalog, key)
 	}
 	slices.Sort(catalog)
 	if !slices.Equal(declared, catalog) {
@@ -77,7 +118,7 @@ func TestKeysMatchCatalog(t *testing.T) {
 	}
 }
 
-func TestCatalogsUseTheSameParameters(t *testing.T) {
+func checkParameters(t *testing.T, catalogs map[lang.Tag]map[string]*template.Template) {
 	for key, zh := range catalogs[lang.ZH] {
 		want, got := fields(zh.Tree.Root), fields(catalogs[lang.EN][key].Tree.Root)
 		if !slices.Equal(want, got) {
@@ -86,7 +127,7 @@ func TestCatalogsUseTheSameParameters(t *testing.T) {
 	}
 }
 
-func TestEnglishHasNoChinese(t *testing.T) {
+func checkEnglish(t *testing.T, localeFS fs.FS) {
 	sources, err := entries(localeFS, lang.EN)
 	if err != nil {
 		t.Fatal(err)
@@ -100,12 +141,12 @@ func TestEnglishHasNoChinese(t *testing.T) {
 
 // A Chinese edit must be followed by the English one; -update then records
 // the Chinese text the English now translates.
-func TestTranslationsTrackChineseSource(t *testing.T) {
+func checkSourceHashes(t *testing.T, dir string, localeFS fs.FS) {
 	zh, err := entries(localeFS, lang.ZH)
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := make(map[Key]string, len(zh))
+	current := make(map[string]string, len(zh))
 	for key, source := range zh {
 		sum := sha256.Sum256([]byte(source))
 		current[key] = hex.EncodeToString(sum[:8])
@@ -115,16 +156,16 @@ func TestTranslationsTrackChineseSource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.FromSlash(sourceHashesPath), append(data, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, sourceHashesPath), append(data, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	data, err := os.ReadFile(filepath.FromSlash(sourceHashesPath))
+	data, err := os.ReadFile(filepath.Join(dir, sourceHashesPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var recorded map[Key]string
+	var recorded map[string]string
 	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)
 	}
@@ -145,16 +186,18 @@ func TestTranslationsTrackChineseSource(t *testing.T) {
 }
 
 func TestTextRendersNamedArguments(t *testing.T) {
-	if got := Text(lang.EN, ConversationOlderOmitted, Args{"Count": 3}); !strings.HasPrefix(got, "(3 earlier messages") {
+	src := MustLoad(os.DirFS("../../plugins/agent-loop/messages"))
+	olderOmitted := src.Key("conversation.older_omitted")
+	roleUser := src.Key("conversation.role_user")
+	conversationMessage := src.Key("conversation.message")
+
+	if got := Text(lang.EN, olderOmitted, Args{"Count": 3}); !strings.HasPrefix(got, "(3 earlier messages") {
 		t.Fatalf("en = %q", got)
 	}
-	if got := Text("", ConversationRoleUser, nil); got != "用户" {
+	if got := Text("", roleUser, nil); got != "用户" {
 		t.Fatalf("unset language = %q", got)
 	}
-	if got := Text(lang.EN, ReferenceSessionEntry, Args{"ID": "r", "Title": "t", "Messages": 1}); !strings.HasSuffix(got, "(1 message") {
-		t.Fatalf("singular = %q", got)
-	}
-	if got := Text(lang.EN, ConversationMessage, Args{"Role": "User"}); got != string(ConversationMessage) {
+	if got := Text(lang.EN, conversationMessage, Args{"Role": "User"}); got != conversationMessage.String() {
 		t.Fatalf("missing argument rendered %q", got)
 	}
 }

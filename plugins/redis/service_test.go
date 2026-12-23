@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 )
@@ -23,16 +22,16 @@ func (id tenant) TenantID() string { return string(id) }
 func TestOptionalNotifications(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := New(ctx, nil, nil); !errors.Is(err, context.Canceled) {
+	if _, err := New(ctx, "", nil); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := New(t.Context(), &config.Config{RedisURL: "invalid"}, tenant("")); err == nil {
+	if _, err := New(t.Context(), "invalid", tenant("")); err == nil {
 		t.Fatal("missing tenant")
 	}
-	if _, err := New(t.Context(), &config.Config{RedisURL: "bad-url"}, tenant("test")); err == nil {
+	if _, err := New(t.Context(), "bad-url", tenant("test")); err == nil {
 		t.Fatal("bad config")
 	}
-	off, err := New(t.Context(), &config.Config{}, nil)
+	off, err := New(t.Context(), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,9 +115,9 @@ func testRelay(t *testing.T) *relay {
 
 func TestRedisRecovery(t *testing.T) {
 	relay := testRelay(t)
-	cfg := &config.Config{RedisURL: "redis://" + relay.Addr().String() + "/0"}
+	url := "redis://" + relay.Addr().String() + "/0"
 	newNode := func(id tenant) *Service {
-		svc, err := New(t.Context(), cfg, id)
+		svc, err := New(t.Context(), url, id)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 const auditSummaryMaxRunes = 80
@@ -45,15 +45,15 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 		return action(tool, "write artifact", whitelistArg(args, "name"))
 	case string(toolNameListArtifacts):
 		return action(tool, "list artifacts", "")
-	case models.ToolAskQuestion:
+	case grantsapi.ToolAskQuestion:
 		return action(tool, "ask question", "")
-	case models.ToolAskForm:
+	case grantsapi.ToolAskForm:
 		return action(tool, "ask form", "")
 	case string(toolNameGetHistory):
 		return action(tool, "read session history", "")
 	case string(toolNameReadReference):
 		return action(tool, "read reference", whitelistArg(args, "ref"))
-	case models.ToolSetPreview:
+	case grantsapi.ToolSetPreview:
 		if label := whitelistArg(args, "label"); label != "" {
 			return action("set_preview_label", "register preview ·", label)
 		}
@@ -61,7 +61,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 			return action("set_preview_port", "register preview · port", port)
 		}
 		return action(tool, "register preview", "")
-	case string(models.WorkspaceToolCreate), string(models.WorkspaceToolHandoff):
+	case string(grantsapi.WorkspaceToolCreate), string(grantsapi.WorkspaceToolHandoff):
 		return action(tool, tool, "")
 	}
 	return action("call", "call", tool)

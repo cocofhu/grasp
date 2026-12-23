@@ -5,8 +5,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -22,7 +23,7 @@ func (db sqliteRecords) CreateSession(record *api.SessionRecord) error {
 		InitialModelID: record.InitialModelID, InitialConfigurationID: record.InitialConfigurationID,
 		CurrentModelID: record.CurrentModelID, CurrentConfigurationID: record.CurrentConfigurationID,
 		CurrentReasoningEffort: record.ReasoningEffort, CurrentServiceTier: record.ServiceTier, ModelNotice: record.ModelNotice,
-		Repos: record.Repos, SandboxID: record.SandboxID, Status: models.ConversationStatus(record.Status), Error: record.Error,
+		Repos: record.Repos, SandboxID: record.SandboxID, Status: sessionstate.Status(record.Status), Error: record.Error,
 		Restarts: record.Restarts, LastActiveAt: record.LastActiveAt, ClosedAt: record.ClosedAt,
 		CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
 	}
@@ -92,7 +93,7 @@ func openSQLiteRecords(t *testing.T, seed Seed) Records {
 	}
 	for _, message := range seed.Messages {
 		row := conversationschema.ConversationMessage{
-			ID: message.ID, SessionID: message.SessionID, Role: models.ConversationMessageRole(message.Role),
+			ID: message.ID, SessionID: message.SessionID, Role: messageapi.ConversationMessageRole(message.Role),
 			Content: message.Content, CreatedAt: message.CreatedAt,
 		}
 		if err := db.Create(&row).Error; err != nil {

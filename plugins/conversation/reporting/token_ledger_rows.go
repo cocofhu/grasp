@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // ledgerRowFilter narrows the ledger scan before the reporting filters run.
@@ -15,22 +15,22 @@ type ledgerRowFilter struct {
 	since *time.Time
 }
 
-func ledgerUsage(ev ledgerapi.Event) models.TokenUsage {
-	return models.TokenUsage{
+func ledgerUsage(ev ledgerapi.Event) tokens.TokenUsage {
+	return tokens.TokenUsage{
 		InputTokens: ev.InputTokens, OutputTokens: ev.OutputTokens,
 		CacheReadTokens: ev.CacheReadTokens, CacheWriteTokens: ev.CacheWriteTokens,
 	}
 }
 
-func ledgerByModel(ev ledgerapi.Event) models.TokenUsageByModel {
+func ledgerByModel(ev ledgerapi.Event) tokens.TokenUsageByModel {
 	key := ev.ModelKey
 	if key == "" {
-		key = models.TokenUsageModelUnknown
+		key = tokens.TokenUsageModelUnknown
 	}
-	return models.TokenUsageByModel{key: {
+	return tokens.TokenUsageByModel{key: {
 		InputTokens: ev.InputTokens, OutputTokens: ev.OutputTokens,
 		CacheReadTokens: ev.CacheReadTokens, CacheWriteTokens: ev.CacheWriteTokens,
-		Source: models.ModelTokenUsageSource(ev.ModelSource), Filled: ev.ModelFilled,
+		Source: tokens.ModelTokenUsageSource(ev.ModelSource), Filled: ev.ModelFilled,
 	}}
 }
 
@@ -58,8 +58,8 @@ func (s *Service) loadLedgerTokenUsageRows(ctx context.Context, f ledgerRowFilte
 				usage:     ledgerUsage(ev),
 				byModel:   ledgerByModel(ev),
 				sessionID: ev.SessionID,
-				source:    models.TokenLedgerSourceConversation,
-				status:    models.TokenLedgerStatus(orDefault(string(ev.Status), string(models.TokenLedgerStatusOK))),
+				source:    tokens.TokenLedgerSourceConversation,
+				status:    tokens.TokenLedgerStatus(orDefault(string(ev.Status), string(tokens.TokenLedgerStatusOK))),
 				phase:     string(ev.Phase),
 			})
 		}

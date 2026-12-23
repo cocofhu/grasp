@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -74,7 +74,7 @@ func TestConfirmedPendingPauseKeepsConversationSaving(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.PausePending = "e2b", true
-	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", sessionstate.Closing).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.Reclaim(t.Context(), row.ID); err == nil {
@@ -91,12 +91,12 @@ func TestConfirmedPendingPauseKeepsConversationSaving(t *testing.T) {
 	if fresh := f.recovery(t); fresh.Status != "saving" || fresh.RecoveryPhase != "releasing" || fresh.Error != "" {
 		t.Fatalf("pending pause lost its save intent: status=%s phase=%s error=%q", fresh.Status, fresh.RecoveryPhase, fresh.Error)
 	}
-	if session := f.row(t); session.Status != models.ConversationStatusClosing || session.SandboxID != row.ID || session.Error != "" {
+	if session := f.row(t); session.Status != sessionstate.Closing || session.SandboxID != row.ID || session.Error != "" {
 		t.Fatalf("pending pause reported a failure or changed the session: status=%s sandbox=%d error=%q", session.Status, session.SandboxID, session.Error)
 	}
 	f.fg.SetPausePending(false)
 	f.sbx.RetryRecoveryCleanup(t.Context())
-	if session := f.row(t); session.Status != models.ConversationStatusClosing || session.SandboxID != row.ID {
+	if session := f.row(t); session.Status != sessionstate.Closing || session.SandboxID != row.ID {
 		t.Fatalf("completed pause changed the session: status=%s sandbox=%d", session.Status, session.SandboxID)
 	}
 }
@@ -106,7 +106,7 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 	row := f.recovery(t)
 	f.fg.Driver, f.fg.FailStop = "e2b", true
 	f.fg.OnStop = func() { f.fg.SetStatus(row.Name, "stopped") }
-	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", models.ConversationStatusClosing).Error; err != nil {
+	if err := f.db.Model(&conversationschema.Conversation{}).Where("id = ?", f.id).Update("status", sessionstate.Closing).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.sbx.Reclaim(t.Context(), row.ID); err == nil {
@@ -116,7 +116,7 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 		if fresh := f.recovery(t); fresh.Status != "stopped" || fresh.RecoveryPhase != "releasing" {
 			t.Fatalf("release intent lost: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)
 		}
-		if session := f.row(t); session.Status != models.ConversationStatusClosing {
+		if session := f.row(t); session.Status != sessionstate.Closing {
 			t.Fatalf("pending release announced completion: status=%s error=%q", session.Status, session.Error)
 		}
 		if capacity, err := f.sbx.Capacity(); err != nil || capacity.Used != 0 {
@@ -129,7 +129,7 @@ func TestSnapshotReleaseRetryDoesNotAnnounceSuccessfulManualStopEarly(t *testing
 	if fresh := f.recovery(t); fresh.Status != "stopped" || fresh.RecoveryPhase != "" {
 		t.Fatalf("retry did not complete release: status=%s phase=%s", fresh.Status, fresh.RecoveryPhase)
 	}
-	if session := f.row(t); session.Status != models.ConversationStatusClosing || session.Error != "" {
+	if session := f.row(t); session.Status != sessionstate.Closing || session.Error != "" {
 		t.Fatalf("completed release did not finish manual stop: status=%s error=%q", session.Status, session.Error)
 	}
 }

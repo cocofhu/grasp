@@ -2,7 +2,7 @@
 
 package toolpolicy
 
-import "github.com/cocofhu/grasp/internal/clicatalog"
+import "github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 
 func codingToolCapabilities() []Capability {
 	return []Capability{

@@ -2,12 +2,14 @@
 
 export const selectedPlugins: ReadonlySet<string> = new Set([
   'storage',
+  'code-hosting',
   'identity',
   'redis',
   'agent',
-  'mcp',
   'projects',
   'conversation',
+  'preview-expose',
+  'mcp',
   'sandbox',
   'agent-loop',
   'http',

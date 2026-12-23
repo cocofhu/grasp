@@ -3,11 +3,13 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/config/source"
 )
 
 func TestDecodePlugin(t *testing.T) {
 	var cfg Config
-	err := decodeConfig([]byte("plugins:\n  a: {limit: 3}\n  b: {unknown: 5}\n  c: [1]\n  d: {limit: bad}\n  e: {limit: 2, limit: 3}\n"), &cfg)
+	err := source.Decode([]byte("plugins:\n  a: {limit: 3}\n  b: {unknown: 5}\n  c: [1]\n  d: {limit: bad}\n  e: {limit: 2, limit: 3}\n"), &cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +28,7 @@ func TestDecodePlugin(t *testing.T) {
 			t.Errorf("plugin %s: %v", name, err)
 		}
 	}
-	if err := decodeConfig([]byte("plugnis: {}\n"), &cfg); err == nil {
+	if err := source.Decode([]byte("plugnis: {}\n"), &cfg); err == nil {
 		t.Fatal("accepted misspelled root key")
 	}
 }

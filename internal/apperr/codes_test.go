@@ -137,6 +137,7 @@ func TestErrorTextIsNotACode(t *testing.T) {
 // statusExceptions are codes returned with more than one HTTP status. Each
 // entry predates this test; give a new one a reason, or use one status.
 var statusExceptions = map[string]string{
+	"AgentNotFound":              "An unknown agent selected in a request is a 400. Looking up the agent resource itself returns 404.",
 	"EmbedTicketInvalid":         "pre-existing: 401 and 404; review",
 	"ModelCatalogUnavailable":    "pre-existing: 503 and in-band 200",
 	"OpenCodeCatalogUnavailable": "pre-existing: 503 and in-band 200",

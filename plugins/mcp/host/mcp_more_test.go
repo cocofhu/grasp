@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 // TestCallToolErrorBranches exercises the guard/error branches of callTool that
@@ -192,7 +192,7 @@ func TestAuthoritativeSessionSource(t *testing.T) {
 	}
 
 	calls := 0
-	h.SetSessionSource(func(sessionID string) (*models.AgentCapabilities, bool) {
+	h.SetSessionSource(func(sessionID string) (*grantsapi.AgentCapabilities, bool) {
 		if sessionID != "chat" {
 			return nil, false
 		}

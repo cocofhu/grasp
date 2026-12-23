@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
@@ -57,7 +57,7 @@ func TestRetentionDeleteFailureKeepsRetryKeys(t *testing.T) {
 	f.stop(t)
 	first := f.recovery(t).RecoveryPoints[0]
 	f.resume(t)
-	f.waitStatus(t, models.ConversationStatusRunning)
+	f.waitStatus(t, sessionstate.Running)
 	store := &deleteFailStore{Store: f.store, fail: true}
 	f.sbx.SetBackupStore(store)
 	if err := f.sbx.Stop(t.Context(), f.row(t).SandboxID); err == nil {

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -49,7 +49,7 @@ func checkPeerReplyDrain(t *testing.T, remote bool) {
 	finish()
 	waitFor(t, "writer drained", owner.findQueue(row.ID).Idle)
 	msgs, err := owner.Messages(row.ID, row.UserID)
-	if err != nil || len(msgs) != 2 || msgs[1].Status != models.ConversationMessageStatusStopped || msgs[1].Content != "partial answer" {
+	if err != nil || len(msgs) != 2 || msgs[1].Status != messageapi.ConversationMessageStatusStopped || msgs[1].Content != "partial answer" {
 		t.Fatalf("lost partial reply: %+v %v", msgs, err)
 	}
 	if n, _ := pendingTurnCount(t, owner, row.ID); n != 0 {

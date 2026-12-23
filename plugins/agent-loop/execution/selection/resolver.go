@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	modelapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -72,7 +72,7 @@ func (s *Resolver) Change(ctx context.Context, row *conversationapi.Session, pat
 	}
 	agent, ok := s.Agents.Get(row.AgentName)
 	if !ok {
-		return Route{}, apperr.NewAgentNotFound(row.AgentName)
+		return Route{}, agenterr.NewAgentNotFound(row.AgentName)
 	}
 	if s.Effective != nil {
 		agent = s.Effective(agent)
@@ -115,7 +115,7 @@ func (s *Resolver) Agent(row *conversationapi.Session) (agentapi.Agent, error) {
 	}
 	agent, ok := s.Agents.Get(row.AgentName)
 	if !ok {
-		return agentapi.Agent{}, apperr.NewAgentNotFound(row.AgentName)
+		return agentapi.Agent{}, agenterr.NewAgentNotFound(row.AgentName)
 	}
 	if s.Effective != nil {
 		agent = s.Effective(agent)
@@ -134,19 +134,19 @@ func (s *Resolver) acceptInitialModel(agent agentapi.Agent, requested string) (s
 		return "", nil
 	}
 	if agent.ModelBinding == nil || agent.ModelBinding.Kind != modelrouting.BindingConfiguration || strings.TrimSpace(agent.ModelBinding.ConfigurationID) == "" {
-		return "", apperr.NewModelNotInConfiguration()
+		return "", agenterr.NewModelNotInConfiguration()
 	}
 	configuration, err := s.Catalog.Configuration(agent.ModelBinding.ConfigurationID)
 	if err != nil || configuration.State != modelrouting.RoutingActive || configuration.Backend != clicatalog.Backend(strings.TrimSpace(string(agent.AcpBackend))) {
-		return "", apperr.NewModelNotInConfiguration()
+		return "", agenterr.NewModelNotInConfiguration()
 	}
 	if !modelrouting.AcceptsConfiguredModel(configuration.Binding, requested) {
-		return "", apperr.NewModelNotInConfiguration()
+		return "", agenterr.NewModelNotInConfiguration()
 	}
 	if configuration.Binding.Kind == modelrouting.BindingConnection {
 		connection, connErr := s.Catalog.Connection(configuration.Binding.ConnectionID)
 		if connErr != nil || !modelrouting.ModelInCatalog(connection, requested) {
-			return "", apperr.NewModelUnavailable()
+			return "", agenterr.NewModelUnavailable()
 		}
 	}
 	if requested == strings.TrimSpace(configuration.Binding.ModelID) {

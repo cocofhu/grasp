@@ -12,9 +12,9 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
@@ -25,13 +25,13 @@ func (s *Service) Close(ctx context.Context, id, user string) (*ConversationView
 	if err != nil {
 		return nil, err
 	}
-	if row.Status == models.ConversationStatusClosed {
+	if row.Status == sessionstate.Closed {
 		return s.Get(ctx, id, user)
 	}
-	if row.Status != models.ConversationStatusClosing {
+	if row.Status != sessionstate.Closing {
 		next := *row
 		next.ToolToken = ""
-		next.Status = models.ConversationStatusClosing
+		next.Status = sessionstate.Closing
 		if err := s.changeChat(ctx, row, &next); err != nil {
 			return nil, err
 		}
@@ -56,7 +56,7 @@ func (s *Service) changeChat(ctx context.Context, row, next *conversationapi.Ses
 			return err
 		}
 		// A competing release may already have committed this exact result.
-		if next.Status == models.ConversationStatusClosed &&
+		if next.Status == sessionstate.Closed &&
 			current.Status == next.Status && current.ChatVersion == row.ChatVersion+1 && current.ChatID == row.ChatID {
 			return nil
 		}
@@ -77,7 +77,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 	if err != nil {
 		return err
 	}
-	if row.Status != models.ConversationStatusClosing || row.ChatVersion != pending.ChatVersion {
+	if row.Status != sessionstate.Closing || row.ChatVersion != pending.ChatVersion {
 		return conversationErr(http.StatusConflict, apperr.RequestConflict, "stale cleanup request")
 	}
 	if err := s.runtime.StopClosing(row.ID, func(txCtx context.Context) error {
@@ -106,7 +106,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 		}
 	}
 	next := *row
-	next.Status = models.ConversationStatusClosed
+	next.Status = sessionstate.Closed
 	if err := s.changeChat(ctx, row, &next); err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 	if err != nil {
 		return nil, err
 	}
-	if row.Status != models.ConversationStatusClosed && row.Status != models.ConversationStatusError {
+	if row.Status != sessionstate.Closed && row.Status != sessionstate.Error {
 		return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "only closed or failed sessions can restart")
 	}
 	if c := s.lookup(id); c != nil && !c.sess.Ready() {
@@ -169,9 +169,9 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 		return nil, err
 	}
 	next := *row
-	next.Status = models.ConversationStatusRunning
+	next.Status = sessionstate.Running
 	if starting(sb.Status) {
-		next.Status = models.ConversationStatusStarting
+		next.Status = sessionstate.Starting
 	}
 	next.SandboxID = sb.ID
 	next.ToolToken = rand.Text() + rand.Text()
@@ -186,7 +186,7 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 	}); err != nil {
 		return nil, err
 	}
-	if next.Status == models.ConversationStatusStarting {
+	if next.Status == sessionstate.Starting {
 		s.syncStartup(&next)
 	}
 	s.publishStatus(row.ID)

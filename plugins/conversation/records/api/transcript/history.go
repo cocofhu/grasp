@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // Reader resolves the live session, attached references and bounded transcript
@@ -16,7 +19,7 @@ import (
 type Reader interface {
 	BoundHistorySession(ctx context.Context, sessionID string, sandboxID uint, agent string) (*Session, error)
 	ReadReferenceTarget(ctx context.Context, userID, target string) (api.ReferenceTarget, error)
-	AttachedReference(ctx context.Context, sessionID, contextID, refID string) (*models.MessageReference, error)
+	AttachedReference(ctx context.Context, sessionID, contextID, refID string) (*chatref.Reference, error)
 	HistoryPage(ctx context.Context, query Query) (Page, error)
 	HistoryPreamble(ctx context.Context, sessionID, contextID, exclude string, limit int) (Preamble, error)
 }
@@ -42,20 +45,20 @@ type Page struct {
 type Preamble struct {
 	Recent       []Message
 	Instructions []conversationturn.Instruction
-	References   []models.MessageReference
+	References   []chatref.Reference
 	Total        int64
 }
 
 // Message carries only the fields used to render history and resume prompts.
 type Message struct {
 	ID          string
-	Role        models.ConversationMessageRole
+	Role        message.ConversationMessageRole
 	Content     string
-	Annotations []models.ReactAnnotation
-	Status      models.ConversationMessageStatus
+	Annotations []message.ReactAnnotation
+	Status      message.ConversationMessageStatus
 	Error       string
-	Images      []models.PromptImage
-	Files       []models.ArtifactAttachment
+	Images      []blob.PromptImage
+	Files       []attachments.ArtifactAttachment
 	Events      []json.RawMessage
 	CreatedAt   time.Time
 }

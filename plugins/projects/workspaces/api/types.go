@@ -4,10 +4,10 @@ package api
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 // Catalog supplies authorized clone descriptors. Repositories retain ownership of
@@ -41,7 +41,7 @@ type Service interface {
 // directory and checked-out branches visible to a session.
 type Location struct {
 	TaskID        string
-	WorkspaceKind models.WorkspaceKind
+	WorkspaceKind workspaceapi.WorkspaceKind
 	ProjectID     string
 	SpaceID       string
 	Dir           string
@@ -79,16 +79,16 @@ type Project struct {
 }
 
 type Space struct {
-	TaskID         string               `json:"taskId"`
-	Kind           models.WorkspaceKind `json:"kind"`
-	Revision       int64                `json:"revision"`
-	RemovalPending bool                 `json:"removalPending,omitempty"`
-	ID             string               `json:"id"`
-	ProjectID      string               `json:"projectId"`
-	SourceSpaceID  string               `json:"sourceSpaceId,omitempty"`
-	Name           string               `json:"name"`
-	Ready          bool                 `json:"ready"`
-	Repos          []Repo               `json:"repos"`
+	TaskID         string                     `json:"taskId"`
+	Kind           workspaceapi.WorkspaceKind `json:"kind"`
+	Revision       int64                      `json:"revision"`
+	RemovalPending bool                       `json:"removalPending,omitempty"`
+	ID             string                     `json:"id"`
+	ProjectID      string                     `json:"projectId"`
+	SourceSpaceID  string                     `json:"sourceSpaceId,omitempty"`
+	Name           string                     `json:"name"`
+	Ready          bool                       `json:"ready"`
+	Repos          []Repo                     `json:"repos"`
 }
 
 const NestedRepository = "nestedRepository"

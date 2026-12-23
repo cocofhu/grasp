@@ -22,8 +22,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // DefaultCapacity caps pending (not-yet-started) turns. Aligned with the
@@ -44,9 +47,9 @@ type ItemView struct {
 	ID              string
 	ClientMessageID string
 	Text            string
-	Images          []models.PromptImage
-	Annotations     []models.ReactAnnotation
-	References      []models.MessageReference
+	Images          []blob.PromptImage
+	Annotations     []message.ReactAnnotation
+	References      []chatref.Reference
 }
 
 // Frame renders the view in the queue_state / turn_begin item shape. Nil
@@ -54,11 +57,11 @@ type ItemView struct {
 func (v ItemView) Frame() map[string]any {
 	images := v.Images
 	if images == nil {
-		images = []models.PromptImage{}
+		images = []blob.PromptImage{}
 	}
 	annotations := v.Annotations
 	if annotations == nil {
-		annotations = []models.ReactAnnotation{}
+		annotations = []message.ReactAnnotation{}
 	}
 	out := map[string]any{
 		"id":          v.ID,
@@ -199,7 +202,7 @@ type Session[T any] struct {
 	steerMarks map[string]SteerMark
 	// liveEvents is the in-flight stream kept for reconnect seeding by
 	// surfaces whose runtime does not hold one.
-	liveEvents []models.AcpEvent
+	liveEvents []message.AcpEvent
 
 	persistMu    sync.Mutex
 	persistedRev uint64
@@ -269,7 +272,7 @@ var (
 	ErrQueueFull         = apperr.New(http.StatusConflict, apperr.QueueFull, "the message queue is full; wait a moment", nil)
 )
 
-var errTurnPanicked = prompts.NewError(prompts.StatusTurnPanicked, nil)
+var errTurnPanicked = prompts.NewError(conversationmsg.StatusTurnPanicked, nil)
 
 // Enqueue appends item, publishes queue_state and starts the pump when idle.
 // It returns the pending count including item.
@@ -679,7 +682,7 @@ func (s *Session[T]) CancelRequested() bool {
 }
 
 // SetLiveEvents records the active turn's stream so far.
-func (s *Session[T]) SetLiveEvents(events []models.AcpEvent) {
+func (s *Session[T]) SetLiveEvents(events []message.AcpEvent) {
 	s.mu.Lock()
 	s.liveEvents = events
 	s.mu.Unlock()
@@ -687,7 +690,7 @@ func (s *Session[T]) SetLiveEvents(events []models.AcpEvent) {
 
 // SetLiveEventsIfActive records events as the active turn's stream and
 // reports true; with no active turn it records nothing and reports false.
-func (s *Session[T]) SetLiveEventsIfActive(events []models.AcpEvent) bool {
+func (s *Session[T]) SetLiveEventsIfActive(events []message.AcpEvent) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.hasActive {
@@ -703,7 +706,7 @@ type View[T any] struct {
 	Active     T
 	HasActive  bool
 	Pending    []T
-	LiveEvents []models.AcpEvent
+	LiveEvents []message.AcpEvent
 	Pumping    bool
 	// SteerMarks are the SteerMark* of pending items, by item id.
 	SteerMarks map[string]SteerMark
@@ -718,19 +721,19 @@ func (s *Session[T]) View() View[T] {
 		v.SteerMarks = maps.Clone(s.steerMarks)
 	}
 	if s.hasActive {
-		v.LiveEvents = append([]models.AcpEvent(nil), s.liveEvents...)
+		v.LiveEvents = append([]message.AcpEvent(nil), s.liveEvents...)
 	}
 	return v
 }
 
 // LiveEvents returns the active turn's recorded stream (nil when idle).
-func (s *Session[T]) LiveEvents() []models.AcpEvent {
+func (s *Session[T]) LiveEvents() []message.AcpEvent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.hasActive {
 		return nil
 	}
-	return append([]models.AcpEvent(nil), s.liveEvents...)
+	return append([]message.AcpEvent(nil), s.liveEvents...)
 }
 
 // PublishQueueState re-emits the current queue_state, e.g. for a new viewer.
@@ -863,7 +866,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	clear(s.steerMarks)
 	wasCancel := s.cancelRequested || interrupted
 	s.cancelRequested = false
-	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
 		// Recovery needs the exact dispatched head and all its waiters. Drop
 		// only the local snapshot and let a new observer take ownership.
 		s.queue = nil

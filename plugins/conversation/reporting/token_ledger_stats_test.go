@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
@@ -115,7 +115,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		t.Fatalf("status+sessionId filter total=%d", failed.KPI.Total)
 	}
 	chat, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
-		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Phase: string(models.TokenLedgerPhaseChat),
+		Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, Phase: string(tokens.TokenLedgerPhaseChat),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestSaveTokenPricingValidation(t *testing.T) {
 	if saved.Currency != "CNY" || len(saved.Models) != 1 || saved.UpdatedAt == nil {
 		t.Fatalf("saved=%+v", saved)
 	}
-	if c, ok := saved.Cost("kimi", models.TokenUsage{OutputTokens: 2_000_000}); !ok || !approxEqual(c, 6) {
+	if c, ok := saved.Cost("kimi", tokens.TokenUsage{OutputTokens: 2_000_000}); !ok || !approxEqual(c, 6) {
 		t.Fatalf("case-insensitive cost=%v ok=%v", c, ok)
 	}
 }

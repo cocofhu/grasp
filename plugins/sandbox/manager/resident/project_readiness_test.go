@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // Delay exactly one live request. A sibling can wake the same guest, but
@@ -98,7 +98,7 @@ func checkConcurrentReadiness(t *testing.T, stage string) {
 		t.Fatalf("unexpected first probe result: %v", err)
 	}
 	row, err := svc.Get(id)
-	if err != nil || row.Status != models.SandboxStatusRunning || row.Error != "" || len(row.WorkspaceLeases.Users) != 0 {
+	if err != nil || row.Status != sandboxstate.SandboxStatusRunning || row.Error != "" || len(row.WorkspaceLeases.Users) != 0 {
 		t.Fatalf("readiness changed the guest or leaked a lease: %v", err)
 	}
 }

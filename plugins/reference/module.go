@@ -7,7 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
@@ -25,23 +26,23 @@ func newModule(sources []api.Contribution) (*module, error) {
 	return m, nil
 }
 
-func (m *module) Search(ctx context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
+func (m *module) Search(ctx context.Context, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 	source, ok := m.registry.Lane(q.Lane)
 	if !ok {
-		return conversationwire.SearchResult{}, api.UnsupportedLane(q)
+		return chatref.SearchResult{}, api.UnsupportedLane(q)
 	}
 	return source.Search(ctx, scope, q)
 }
 
-func (m *module) Prepare(ctx context.Context, scope conversationwire.ReferenceScope, inputs []conversationwire.ReferenceInput) ([]conversationwire.Reference, error) {
+func (m *module) Prepare(ctx context.Context, scope chatref.ReferenceScope, inputs []chatref.ReferenceInput) ([]chatref.Reference, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}
 	seen := make(map[string]bool)
-	out := make([]conversationwire.Reference, 0, len(inputs))
+	out := make([]chatref.Reference, 0, len(inputs))
 	for _, input := range inputs {
 		input.Kind, input.Target = strings.TrimSpace(input.Kind), strings.TrimSpace(input.Target)
-		kind := conversationwire.ReferenceKind(input.Kind)
+		kind := chatref.ReferenceKind(input.Kind)
 		source, ok := m.registry.Lookup(kind)
 		if !ok {
 			return nil, api.UnsupportedKind(kind)
@@ -73,11 +74,11 @@ func newID() string {
 	return "ref-" + hex.EncodeToString(b[:])
 }
 
-func (m *module) Pin(ctx context.Context, scope conversationwire.ReferenceScope, refs []conversationwire.Reference) []conversationwire.Reference {
+func (m *module) Pin(ctx context.Context, scope chatref.ReferenceScope, refs []chatref.Reference) []chatref.Reference {
 	if len(refs) == 0 {
 		return nil
 	}
-	out := append([]conversationwire.Reference(nil), refs...)
+	out := append([]chatref.Reference(nil), refs...)
 	for i, ref := range out {
 		if entry, ok := m.registry.Lookup(ref.Kind); ok {
 			out[i] = entry.Source.Pin(ctx, scope, ref)
@@ -86,18 +87,18 @@ func (m *module) Pin(ctx context.Context, scope conversationwire.ReferenceScope,
 	return out
 }
 
-func (m *module) Read(ctx context.Context, req conversationwire.ReferenceReadRequest) (conversationwire.ConversationHistoryPage, error) {
+func (m *module) Read(ctx context.Context, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
 	entry, ok := m.registry.Lookup(req.Reference.Kind)
 	if !ok {
-		return conversationwire.ConversationHistoryPage{}, api.UnsupportedKind(req.Reference.Kind)
+		return message.ConversationHistoryPage{}, api.UnsupportedKind(req.Reference.Kind)
 	}
 	return entry.Source.Read(ctx, req)
 }
 
-func (m *module) Describe(ctx context.Context, req conversationwire.ReferenceDisplayRequest) conversationwire.ReferenceDisplay {
+func (m *module) Describe(ctx context.Context, req chatref.ReferenceDisplayRequest) chatref.ReferenceDisplay {
 	entry, ok := m.registry.Lookup(req.Reference.Kind)
 	if !ok {
-		return conversationwire.ReferenceDisplay{}
+		return chatref.ReferenceDisplay{}
 	}
 	return entry.Source.Describe(ctx, req)
 }

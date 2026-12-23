@@ -1,0 +1,12 @@
+CommandHasAttachments: command_has_attachments
+ContentRequired: content_required
+DesktopControlUnavailable: desktop_control_unavailable
+DesktopHolderInvalid: desktop_holder_invalid
+DesktopPreviewUnavailable: desktop_preview_unavailable
+DesktopStatusUnavailable: desktop_status_unavailable
+DirectPreviewUnavailable: direct_preview_unavailable
+FeedbackContentRequired: feedback_content_required
+PreviewFeedbackUnavailable: preview_feedback_unavailable
+SkillNotFound: skill_not_found
+SkillRequired: skill_required
+TitleRequired: title_required

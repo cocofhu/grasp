@@ -1,0 +1,4 @@
+BackupUnavailable: backup_unavailable
+BlobIDInvalid: blob_id_invalid
+BlobReadFailed: blob_read_failed
+BlobStoreUnavailable: blob_store_unavailable

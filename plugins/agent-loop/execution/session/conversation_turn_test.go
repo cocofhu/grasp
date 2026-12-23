@@ -9,10 +9,13 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // deliveringChat delivers a file during the turn, as send_file does, and
@@ -25,7 +28,7 @@ type deliveringChat struct {
 	prompts   []string
 }
 
-func (c *deliveringChat) ChatWithTimeout(_ context.Context, _ uint, text string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *deliveringChat) ChatWithTimeout(_ context.Context, _ uint, text string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.mu.Lock()
 	c.prompts = append(c.prompts, text)
 	n := len(c.prompts)
@@ -39,16 +42,16 @@ func (c *deliveringChat) ChatWithTimeout(_ context.Context, _ uint, text string,
 		c.first = msg.ID
 		c.mu.Unlock()
 	}
-	return &models.TokenUsage{}, nil, nil
+	return &tokens.TokenUsage{}, nil, nil
 }
 
-func (c *deliveringChat) ConversationDeliveries(_ context.Context, session, turn string) ([]artifactapi.Attachment, error) {
+func (c *deliveringChat) ConversationDeliveries(_ context.Context, session, turn string) ([]attachments.Attachment, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if session != c.sessionID || turn == "" || c.first != turn {
 		return nil, nil
 	}
-	return []artifactapi.Attachment{{ArtifactID: "a1", Revision: 1, Name: "report.md", Kind: "markdown", SizeBytes: 3}}, nil
+	return []attachments.Attachment{{ArtifactID: "a1", Revision: 1, Name: "report.md", Kind: "markdown", SizeBytes: 3}}, nil
 }
 
 func (c *deliveringChat) Cancel(uint) {}
@@ -81,7 +84,7 @@ func TestConversationTurnReplyKeepsDeliveredFiles(t *testing.T) {
 	}
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	chat := &deliveringChat{db: db, sessionID: v.ID}
 	conversation.SetChatterForTest(chat)
@@ -113,7 +116,7 @@ func TestConversationTurnDoesNotReplayEarlierMessages(t *testing.T) {
 	}
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	earlier := time.Now().Add(-time.Minute)
 	for _, m := range []conversationschema.ConversationMessage{
@@ -157,7 +160,7 @@ func TestConversationTurnKeepsUserPrompt(t *testing.T) {
 	}
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	earlier := time.Now().Add(-time.Minute)
 	for _, m := range []conversationschema.ConversationMessage{
@@ -185,7 +188,7 @@ type drainingChat struct {
 	release chan struct{}
 }
 
-func (c drainingChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c drainingChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	onEvent(conversationChunk("guest", "agent_message_chunk", "partial answer"))
 	close(c.entered)
 	<-c.release
@@ -239,7 +242,7 @@ func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 	done()
 	waitFor(t, "writer exit", s.findQueue(row.ID).Idle)
 	msgs, err := s.Messages(row.ID, row.UserID)
-	if err != nil || len(msgs) != 2 || msgs[1].Status != models.ConversationMessageStatusStopped || msgs[1].Content != "partial answer" {
+	if err != nil || len(msgs) != 2 || msgs[1].Status != messageapi.ConversationMessageStatusStopped || msgs[1].Content != "partial answer" {
 		t.Fatalf("lost partial reply during close: %+v %v", msgs, err)
 	}
 	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces); err != nil {

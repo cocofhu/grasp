@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
@@ -219,10 +218,10 @@ func (h *handlers) export(c *gin.Context) {
 	}
 	svc.Record(auditapi.Record{
 		Actor:        actor,
-		Action:       models.AuditActionAuditExport,
+		Action:       auditapi.AuditActionAuditExport,
 		ResourceType: "audit",
 		ResourceID:   "export",
-		Outcome:      string(models.AuditOutcomeOK),
+		Outcome:      string(auditapi.AuditOutcomeOK),
 		Summary:      fmt.Sprintf("export %s · %d events", format, len(items)),
 		Payload: map[string]any{
 			"format":  format,

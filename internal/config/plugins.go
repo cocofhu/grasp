@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/cocofhu/grasp/internal/config/source"
 )
 
 // DecodePlugin applies only this plugin's portion of the startup snapshot.
@@ -19,7 +21,7 @@ func (c *Config) DecodePlugin(name string, target any) error {
 	}
 	data, err := yaml.Marshal(&node)
 	if err == nil {
-		err = decodeConfig(data, target)
+		err = source.Decode(data, target)
 	}
 	if err != nil {
 		return fmt.Errorf("plugins.%s: %w", name, err)

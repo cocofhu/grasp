@@ -6,10 +6,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func TestCleanupRechecksLateSSHRegistration(t *testing.T) {
@@ -37,7 +37,7 @@ func TestCleanupRechecksLateSSHRegistration(t *testing.T) {
 	}
 	row := f.recovery(t)
 	t.Logf("CleanupIdle=%+v guest status=%s external sessions=%d", result, row.Status, a.ExternalSessions(row.ID))
-	if result.Skipped != 1 || result.Stopped != 0 || row.Status != models.SandboxStatusRunning {
+	if result.Skipped != 1 || result.Stopped != 0 || row.Status != sandboxstate.SandboxStatusRunning {
 		t.Error("bulk idle cleanup stopped a guest with an active SSH lease")
 	}
 }

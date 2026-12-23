@@ -5,6 +5,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
+	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/share"
+	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 )
 
 type Inputs struct {
@@ -15,6 +21,12 @@ type Inputs struct {
 }
 
 type Outputs struct {
+	Auth            identityapi.Auth
+	Settings        installationapi.Settings
+	Usage           ledgerapi.Writer
+	Installation    installationapi.Service
+	Embedding       shareapi.Embedding
+	Audit           auditapi.Service                    `cap:"identity.audit"`
 	Service         *Service                            `cap:"identity"`
 	CheckMembership func(context.Context, string) error `cap:"identity.membership"`
 }
@@ -28,5 +40,9 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Service: s, CheckMembership: s.Auth.CheckMembership}, nil
+	return Outputs{
+		Service: s, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
+		Auth: s.Auth.Ports, Settings: s.Settings, Usage: s.Usage.Writer(),
+		Installation: s.Installation, Embedding: share.EmbeddingFor(in.Storage.Database()),
+	}, nil
 }

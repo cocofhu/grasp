@@ -17,9 +17,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
@@ -36,25 +35,25 @@ func (s *ArtifactService) lockArtifactNamespace(ctx context.Context, tx *gorm.DB
 	return s.LockSession(database.WithTx(ctx, tx), id)
 }
 
-func artifactFileKind(name, media string) models.ArtifactKind {
+func artifactFileKind(name, media string) attachments.ArtifactKind {
 	switch {
 	case strings.HasPrefix(media, "image/"):
-		return models.ArtifactKindImage
+		return attachments.ArtifactKindImage
 	case strings.HasPrefix(media, "video/"):
-		return models.ArtifactKindVideo
+		return attachments.ArtifactKindVideo
 	case strings.HasPrefix(media, "audio/"):
-		return models.ArtifactKindAudio
+		return attachments.ArtifactKindAudio
 	case media == "application/pdf":
-		return models.ArtifactKindPDF
+		return attachments.ArtifactKindPDF
 	case strings.HasPrefix(media, "text/") || media == "application/json":
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".md", ".markdown", ".json", ".yaml", ".yml", ".html", ".htm":
-			return models.ArtifactKind(api.InferWriteArtifactKind(name))
+			return attachments.ArtifactKind(attachments.InferWriteArtifactKind(name))
 		default:
-			return models.ArtifactKindText
+			return attachments.ArtifactKindText
 		}
 	default:
-		return models.ArtifactKindFile
+		return attachments.ArtifactKindFile
 	}
 }
 
@@ -80,7 +79,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 		return artifactschema.Artifact{}, err
 	}
 	_, digest, _ := filestore.Parse(ref)
-	turnID := api.TurnID(ctx)
+	turnID := attachments.TurnID(ctx)
 	var out artifactschema.Artifact
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
@@ -132,7 +131,7 @@ func artifactDigest(existing artifactschema.Artifact) string {
 	return previousDigest
 }
 
-func artifactFileFormat(name string, buffer *bufio.Reader) (string, models.ArtifactKind, string) {
+func artifactFileFormat(name string, buffer *bufio.Reader) (string, attachments.ArtifactKind, string) {
 	header, _ := buffer.Peek(512)
 	media := strings.Split(http.DetectContentType(header), ";")[0]
 	if strings.HasPrefix(media, "text/plain") {
@@ -149,10 +148,10 @@ func artifactFileFormat(name string, buffer *bufio.Reader) (string, models.Artif
 	}
 	kind := artifactFileKind(name, media)
 	encoding := filestore.Binary
-	if kind == models.ArtifactKindImage {
+	if kind == attachments.ArtifactKindImage {
 		encoding = filestore.Image
 	}
-	if kind == models.ArtifactKindMarkdown || kind == models.ArtifactKindText || kind == models.ArtifactKindJSON || kind == models.ArtifactKindHTML || kind == models.ArtifactKindYAML {
+	if kind == attachments.ArtifactKindMarkdown || kind == attachments.ArtifactKindText || kind == attachments.ArtifactKindJSON || kind == attachments.ArtifactKindHTML || kind == attachments.ArtifactKindYAML {
 		encoding = filestore.Text
 	}
 	return media, kind, encoding
@@ -204,7 +203,7 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 		_, digest, _ = filestore.Parse(row.Stored)
 	} else {
 		raw := []byte(row.Stored)
-		if row.Kind == models.ArtifactKindImage {
+		if row.Kind == attachments.ArtifactKindImage {
 			decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(row.Stored))
 			if err != nil {
 				return ArtifactFile{}, err

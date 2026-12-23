@@ -8,11 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 type executionSnapshotChat struct {
@@ -21,7 +24,7 @@ type executionSnapshotChat struct {
 	fail    bool
 }
 
-func (g *executionSnapshotChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (g *executionSnapshotChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	close(g.started)
 	onEvent(json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"kept reply"}}`))
 	select {
@@ -32,7 +35,7 @@ func (g *executionSnapshotChat) ChatWithTimeout(ctx context.Context, _ uint, _ s
 	if g.fail {
 		return nil, nil, errors.New("fixture turn failed")
 	}
-	return &models.TokenUsage{InputTokens: 7}, nil, nil
+	return &tokens.TokenUsage{InputTokens: 7}, nil, nil
 }
 
 func (*executionSnapshotChat) Cancel(uint) {}
@@ -43,15 +46,15 @@ func TestConversationExecutionSnapshotSurvivesSelectionChangesAndFailures(t *tes
 	}
 }
 
-func readTurnExecution(t *testing.T, frames <-chan turnqueue.Event) *models.ChatExecution {
+func readTurnExecution(t *testing.T, frames <-chan turnqueue.Event) *messageapi.ChatExecution {
 	t.Helper()
-	var execution *models.ChatExecution
+	var execution *messageapi.ChatExecution
 	deadline := time.After(3 * time.Second)
 	for execution == nil {
 		select {
 		case frame := <-frames:
 			if frame.Event == string(ConversationEventExecution) {
-				execution, _ = frame.Payload["execution"].(*models.ChatExecution)
+				execution, _ = frame.Payload["execution"].(*messageapi.ChatExecution)
 			}
 		case <-deadline:
 			t.Fatal("aligned execution frame missing")
@@ -91,7 +94,7 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
 	waitFor(t, "running snapshot sandbox", func() bool {
 		row, err := conversation.Require(view.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	gate := &executionSnapshotChat{started: make(chan struct{}), release: make(chan struct{}), fail: status == "failed"}
 	conversation.SetChatterForTest(gate)

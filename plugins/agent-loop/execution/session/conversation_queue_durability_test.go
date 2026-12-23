@@ -11,9 +11,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
 
 // TestConversationQueueEditsSurviveRestart mirrors TestConversationQueuedTurnsSurviveRestart.
@@ -132,7 +133,7 @@ func newConversationForQueueEdit(t *testing.T, before conversationChatter, failS
 	id := view.ID
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(id, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	conversation.SetChatterForTest(before)
 	t.Cleanup(func() {
@@ -183,12 +184,12 @@ func TestDirectTurnRetiresAfterControllerReplacement(t *testing.T) {
 			}
 			if phase == "preparing" {
 				if len(chat.seen()) != 0 || len(after) != 1 || after[0] != "first" ||
-					messages[1].Status != models.ConversationMessageStatusOK || len(messages[1].Events) != 1 ||
+					messages[1].Status != messageapi.ConversationMessageStatusOK || len(messages[1].Events) != 1 ||
 					!strings.Contains(string(messages[1].Events[0]), "reply to first") {
 					t.Fatalf("expected only successor to dispatch: old=%v new=%v transcript=%+v", chat.seen(), after, messages)
 				}
-			} else if len(chat.seen()) != 1 || len(after) != 0 || messages[0].Status != models.ConversationMessageStatusStopped ||
-				messages[1].Status != models.ConversationMessageStatusStopped {
+			} else if len(chat.seen()) != 1 || len(after) != 0 || messages[0].Status != messageapi.ConversationMessageStatusStopped ||
+				messages[1].Status != messageapi.ConversationMessageStatusStopped {
 				t.Fatalf("dispatched turn was replayed or changed: old=%v new=%v transcript=%+v", chat.seen(), after, messages)
 			}
 		})
@@ -222,7 +223,7 @@ func TestCancelledPreparationCannotRunAfterTakeover(t *testing.T) {
 	release()
 	rows, err := s.Messages(row.ID, row.UserID)
 	if err != nil || len(after)+len(agent.seen()) != 0 || len(rows) != 2 || rows[0].ID != receipt.UserMsgID ||
-		rows[0].Status != models.ConversationMessageStatusStopped || rows[1].Status != models.ConversationMessageStatusStopped {
+		rows[0].Status != messageapi.ConversationMessageStatusStopped || rows[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("lost cancellation: old=%v new=%v messages=%+v err=%v", agent.seen(), after, rows, err)
 	}
 }

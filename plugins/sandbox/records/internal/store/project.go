@@ -7,8 +7,8 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -27,10 +27,10 @@ func (s *Records) ProjectResident(ctx context.Context, user, projectID string) (
 // running guest must go through recovery, never through a fresh clone.
 // Replace the bootstrap selection and reservation in one conditional write.
 func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error {
-	r := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ? AND start_state = ?", row.ID, reservation, models.SandboxStatusError, false, models.SandboxStartReleased).
+	r := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ? AND start_state = ?", row.ID, reservation, sandboxstate.SandboxStatusError, false, sandboxstate.SandboxStartReleased).
 		Select("Status", "StartState", "Name", "Token", "Repos", "Error", "CreatedAt", "SupportsACP", "SupportsIDE").
 		Updates(&sandboxschema.Sandbox{
-			Status: models.SandboxStatusCreating, StartState: row.StartState, Name: row.Name,
+			Status: sandboxstate.SandboxStatusCreating, StartState: row.StartState, Name: row.Name,
 			Token: row.Token, Repos: row.Repos, CreatedAt: time.Now(),
 		})
 	if r.Error == nil && r.RowsAffected != 1 {
@@ -40,7 +40,7 @@ func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row
 }
 
 func (s *Records) RecordPaused(observed *sandboxrecord.Resident) bool {
-	r := s.runningAllocation(observed).Update("status", models.SandboxStatusStopped)
+	r := s.runningAllocation(observed).Update("status", sandboxstate.SandboxStatusStopped)
 	return r.Error == nil && r.RowsAffected == 1
 }
 

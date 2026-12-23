@@ -14,11 +14,21 @@ PKGS=(
   ./plugins/identity/accounts/internal/authcore
   ./plugins/agent/api/grants
   ./internal/config
-  ./internal/crypto
+  ./plugins/agent/credentials/api/crypto
   ./internal/textutil
   ./internal/version
   ./internal/logging
-  ./internal/models/...
+  ./plugins/agent/api/tool
+  ./plugins/agent/api/agenterr
+  ./plugins/conversation/records/api/message
+  ./plugins/identity/usage/api/tokens
+  ./plugins/mcp/api/preview
+  ./plugins/code-hosting/api/gitref
+  ./plugins/storage/blob
+  ./plugins/storage/sqlutil
+  ./plugins/http/download
+  ./plugins/{agent,agent-loop,identity,preview-expose,sandbox,storage}/settings
+  ./internal/config/source
   ./internal/shutdown
   ./plugins/http/router
   ./plugins/mcp/host/...

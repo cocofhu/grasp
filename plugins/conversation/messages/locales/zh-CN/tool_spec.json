@@ -1,0 +1,22 @@
+{
+  "ask_form": "用表单收集用户明确提供的字段值。向用户说明需要填写的内容及用途。",
+  "ask_form_fields": "表单字段",
+  "ask_form_fields_item_label": "给人看的标签",
+  "ask_form_fields_item_name": "字段名(导出到 vars 的键)",
+  "ask_form_fields_item_placeholder": "可选:占位提示",
+  "ask_form_fields_item_required": "可选:是否必填",
+  "ask_form_fields_item_type": "text|url,默认 text;密码用 text 明文",
+  "ask_form_fields_item_value": "可选:预填值(明文)",
+  "ask_form_fields_item_why": "可选:悬停说明为何要填(计划缺口)",
+  "ask_form_title": "可选:表单标题",
+  "ask_question": "向用户提出一个或多个选择题。列出选项，清楚说明需要用户决定什么。等待用户答复。",
+  "ask_question_questions": "一个或多个问题",
+  "ask_question_questions_item_allowMultiple": "是否允许多选,默认单选",
+  "ask_question_questions_item_id": "可选:问题标识,不填按序号生成",
+  "ask_question_questions_item_options": "候选选项(对象 {id?,label} 或纯字符串)",
+  "ask_question_questions_item_options_item_demoHtml": "可选:完整 HTML 文档(<!doctype html> 开头),用于 UI/交互/布局类视觉决策的 iframe 预览;运行于 Gates HtmlPreview sandbox(allow-scripts allow-forms,无 allow-same-origin,opaque origin),禁止依赖 localStorage/sessionStorage/cookie;完整 SPA/持久化请改用 set_preview 应用预览,勿引导恢复 allow-same-origin;允许 CDN 外链;缺省时不展示 Demo",
+  "ask_question_questions_item_options_item_id": "可选:选项标识",
+  "ask_question_questions_item_options_item_label": "选项显示文本",
+  "ask_question_questions_item_options_item_recommended": "可选:是否推荐;单选每题最多 1 个,多选应标记 1 个或多个;界面高亮,自动模式会选中全部推荐项(未标记则回退该题首项)",
+  "ask_question_questions_item_prompt": "问题内容"
+}

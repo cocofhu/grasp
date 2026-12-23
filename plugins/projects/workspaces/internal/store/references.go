@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
 // CheckRepositoryRemoval runs while the caller holds the catalog lock. Project.Repos
@@ -67,7 +67,7 @@ func locationName(spaces map[string]TaskSpace, space TaskSpace) string {
 		}
 		if other.RequestID == DefaultRequest {
 			project = other.Name
-		} else if other.TaskID == space.TaskID && other.Kind == models.WorkspaceDefault {
+		} else if other.TaskID == space.TaskID && other.Kind == workspaceapi.WorkspaceDefault {
 			task = other.Name
 		}
 	}

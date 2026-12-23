@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 
 // The browser shows the web copy of a code and a stored record the catalog
 // copy, so both must read the same.
-func TestErrorsCatalogMatchesWebCopy(t *testing.T) {
+func checkWebCopy(t *testing.T, localeFS fs.FS) {
 	placeholder := regexp.MustCompile(`\{\{\.(\w)(\w*)\}\}`)
 	for _, l := range lang.Supported {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "locales", string(l), "errors.json"))
@@ -34,7 +35,7 @@ func TestErrorsCatalogMatchesWebCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		for key, src := range catalog {
-			code, ok := strings.CutPrefix(string(key), "errors.")
+			code, ok := strings.CutPrefix(key, "errors.")
 			if !ok {
 				continue
 			}
@@ -53,6 +54,11 @@ func TestErrorsCatalogMatchesWebCopy(t *testing.T) {
 }
 
 func TestAPIError(t *testing.T) {
+	src := MustLoad(os.DirFS("../../plugins/sandbox/messages"))
+	ErrorsSandboxNotRunning := src.Key("errors.sandbox_not_running")
+	ErrorsSandboxRecoveryFailed := src.Key("errors.sandbox_recovery_failed")
+	ErrorsSandboxBridgeNotReady := src.Key("errors.sandbox_bridge_not_ready")
+
 	cause := NewError(ErrorsSandboxNotRunning, Args{"Status": "stopped"})
 	err := APIError(http.StatusServiceUnavailable, ErrorsSandboxRecoveryFailed, Args{"Detail": cause})
 	if err.Code != apperr.SandboxRecoveryFailed || err.Status != http.StatusServiceUnavailable || err.Msg != Text(lang.EN, ErrorsSandboxRecoveryFailed, Args{"Detail": cause}) {

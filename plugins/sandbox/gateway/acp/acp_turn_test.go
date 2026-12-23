@@ -12,7 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func TestMain(m *testing.M) {
@@ -529,7 +529,7 @@ func TestExecutionLossDetachesWithoutNativeCancel(t *testing.T) {
 		case "connect":
 			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		case "chat":
-			detach(models.ErrExecutionLost)
+			detach(messageapi.ErrExecutionLost)
 		case "cancel":
 			cancelled <- struct{}{}
 		}

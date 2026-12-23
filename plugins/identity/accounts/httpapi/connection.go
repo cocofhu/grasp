@@ -11,8 +11,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/tenant"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 func (s *HTTP) bindSession(c *gin.Context, sess *api.Session) {

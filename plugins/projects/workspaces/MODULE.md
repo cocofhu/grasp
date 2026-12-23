@@ -22,7 +22,7 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 - [api](api) declares identifiers, request and response values, and the
   authenticated operations for callers. [schema](schema) provides the owned
-  tables to the fresh installation registry. The [worktree contracts](../../../internal/worktree/worktree.go) restrict a lease to checkout, setup, Git review, merge and removal. Recovery can only validate trees and refresh Git credentials.
+  tables to the fresh installation registry. The [worktree contracts](api/worktree/worktree.go) restrict a lease to checkout, setup, Git review, merge and removal. Recovery can only validate trees and refresh Git credentials.
 - List is read-only. Only CreateProject adds a project and its root workspace.
   Registration reserves the creation key before any checkout. An empty project
   needs no guest. Otherwise the workspace records each checkout result. Retrying

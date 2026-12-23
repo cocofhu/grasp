@@ -4,16 +4,17 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestArtifactReferenceMustBelongToThisChatAndContext(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
-	saved := conversationschema.ConversationMessage{ID: "request", SessionID: sb.SessionID, Role: models.ConversationMessageRoleUser,
-		References: []models.MessageReference{
-			{ID: "ref_%", Kind: models.ReferenceKindArtifact, Target: "file", Anchor: "4"},
-			{ID: "invalid", Kind: models.ReferenceKindArtifact, Target: "file", Anchor: "0"},
+	saved := conversationschema.ConversationMessage{ID: "request", SessionID: sb.SessionID, Role: messageapi.ConversationMessageRoleUser,
+		References: []chatref.Reference{
+			{ID: "ref_%", Kind: chatref.ReferenceKindArtifact, Target: "file", Anchor: "4"},
+			{ID: "invalid", Kind: chatref.ReferenceKindArtifact, Target: "file", Anchor: "0"},
 		}}
 	if err := db.Create(&saved).Error; err != nil {
 		t.Fatal(err)

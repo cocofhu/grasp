@@ -41,9 +41,13 @@ add a separate `Unreleased` bullet in `CHANGELOG.md`.
 
 | Path | Role |
 |------|------|
-| `cmd/`, `kernel/`, `plugins/`, `internal/` | Go application, plugin contracts, and shared support |
+| `cmd/` | Service composition in `cmd/grasp`, generators, and diagnostics |
+| `kernel/` | Plugin registry, lifecycle, and scope |
+| `profiles/` | Build selections for full, development, headless, and minimal products |
+| `plugins/<name>/` | Plugin entry point, manifest, architecture, README, server implementation, and optional Web contributions |
+| `internal/` | Process configuration and logging, transport and localization support, generated schema assembly, guards, and test helpers |
 | `server/` | Deployment resources, OpenAPI, and restart E2E |
-| `web/` | Vue 3 application |
+| `web/` | Vue 3 application and dependencies for `plugins/*/web/` |
 | `sandbox-gateway/gateway/` | Gateway control plane |
 | `sandbox-gateway/sandbox/` | Sandbox image (environment + `grasp-bootstrap.sh` only) and the runtime bundle source (`scripts/`, `cmd/`, `internal/`, `web/`) |
 | `sandbox-gateway/scripts/` | Sandbox smoke / E2E scripts, cover helpers |
@@ -77,6 +81,9 @@ python3 .github/scripts/test-publish-pages.py  # local Git; no deploy key or net
 python3 .github/scripts/test-pr-policy.py  # local Git fixtures for PR policy
 python3 .github/scripts/test-arch-metrics.py  # local Git fixtures for milestone metrics
 python3 .github/scripts/test-oasdiff.py  # local Git fixtures for OpenAPI compatibility
+go run ./cmd/gen-codingtools -check
+go run ./cmd/gen-plugins -check
+go test ./cmd/gen-plugins ./internal/buildmanifest
 (go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1)
 ```
 
@@ -121,9 +128,11 @@ The MySQL test user needs permission to create and drop databases. Use dedicated
 test services for both DSNs. Update the golden files with `-update` only for an
 intentional schema change.
 
-### `web/**` → `ci-web`
+### Web app, plugin Web code, plugin manifests, profiles or OpenAPI → `ci-web`
 
-Working directory: `web/` (Node 24).
+Use Node 24 from `web/`. The plugin project in `plugins/tsconfig.json` inherits
+the Web configuration and uses `web/node_modules`. The lint script also checks
+the types in `plugins/*/web/`.
 
 ```bash
 cd web
@@ -296,7 +305,7 @@ or cold-recreating a sandbox. Running sandboxes keep their installed Runtime. De
 | Sandbox Go coverage | ≥ **90** via `./scripts/cover-check-sandbox.sh 90` | `ci-sandbox` |
 | Web Lines coverage | ≥ **85** | `web/vite.config.ts` → `thresholds.lines` |
 | golangci-lint | v2.12, root `.golangci.yml`: staticcheck SA*/S1*, errcheck, unused; `_test.go` excluded | ci-server / ci-gateway / ci-sandbox |
-| go vet | `go vet ./...` in server, gateway, and `sandbox-gateway/sandbox` | ci-server / ci-gateway / ci-sandbox `sandbox-go` |
+| go vet | `go vet ./...` in the repository root, `sandbox-gateway/gateway`, and `sandbox-gateway/sandbox` | ci-server / ci-gateway / ci-sandbox `sandbox-go` |
 | actionlint | v1.7.12 via `./.github/scripts/actionlint.sh` | always-on `ci` |
 | shellcheck | v0.11.0, `--severity=error`, via `./.github/scripts/shellcheck-error.sh` | always-on `ci` |
 | govulncheck | v1.1.4 via `./.github/scripts/govulncheck-check.sh` on Go 1.26.x (patch ≥ 1.26.12; CI pins 1.26.12) | `security.yml` |
@@ -349,9 +358,9 @@ readiness. Measure layout after the assertion succeeds.
    Existing projects load the new bundle on cold recreation. Test credentials,
    repository checkout, desktop and IDE startup in a new project.
 
-5. **Page script copies** — After editing `live-overlay.js` (and other page
-   scripts) run `npm run build:live-overlay` in `web/`; it syncs the three copies
-   and `assertCopiesInSync` checks them.
+5. **Preview script** — Edit `plugins/page-harness/assets/preview-pick.js`.
+   Go and Vite use the same source. Verify previews with the plugin enabled
+   and with `cmd/gen-plugins/testdata/without-page-harness.yaml` selected.
 6. **Queue recovery** — Rebuild chat state from the session's pending turns,
    receipts and messages. A client retry carries the original request ID.
 7. **Chinese text in server code** — UI copy belongs in `web/src/locales`. An API
@@ -359,34 +368,37 @@ readiness. Measure layout after the assertion succeeds.
    (`prompts.NewError`) the server renders in the request's `Accept-Language`.
    Built-in Agent instructions and MCP descriptions use `lang.EN` regardless
    of the browser locale. Preserve user-supplied text. After changing Chinese in
-   `prompts/locales/zh-CN`, update `en` and run `go test ./internal/prompts -update`.
+   `plugins/<name>/messages/locales/zh-CN`, update the matching `en` catalog
+   and run `go test ./internal/prompts -update` from the repository root.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.
 8. **Enum literals in server code** — A fixed set of string values is a named
-   type marked `//grasp:enum`, with its constants in the same file. Persisted
-   or API values live in `internal/models/enums*.go`. Compare, assign
-   and query with the constants. Name an external protocol value as a constant.
+   type marked `//grasp:enum`, with its constants in the same file. Define
+   persisted and API values in the owning plugin, as in
+   `plugins/conversation/records/api/message/enums.go`. Compare, assign and
+   query with the constants. Name an external protocol value as a constant.
    `internal/enumguard` rejects literals used as an enum type, bare snake_case
    literals compared with plain strings or written to status-like fields,
    status literals in GORM queries and map writes, statuses hard-coded in SQL,
    comparisons between interface values and enum types, and fields of this
    module compared with `string(enum)` while still typed `string` (make the
    field the enum type, or list an open-ended field in
-   `enumguard/field_allowlist.json` with the reason). Send ordinary strings
+   `internal/enumguard/field_allowlist.json` with the reason). Send ordinary strings
    for enum values in in-process event payloads. Use `string(enum)`
    when comparing against an interface holding an ordinary string. Every
    match for the bare comparison and status-like field rules fails the guard.
    An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
    A type with a single value that never types a field is a plain constant, not an enum.
 9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
-   typed `apperr.Code` declared in `internal/apperr/codes.go`, written by
+   typed `apperr.Code` declared in `plugins/<name>/errors.yaml`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
    code means one thing and keeps one HTTP status. Its text lives only in
    `web/src/locales/*/errors.json`; views render `codedErrorMessage(e)` and must
    not keep their own code lists. Never build `gin.H{"error": ...}` /
    `{"code": ...}` responses or put a code in `errors.New`; `apperr` tests and
-   `enumguard` reject them. After adding a code run `go run ./cmd/gen-errcodes`
-   and add both `errors.json` entries. Errors the server renders into stored
+   `enumguard` reject them. Run `go run ./cmd/gen-errcodes` to regenerate
+   `internal/apperr/codes.go` and `web/src/data/errorCodes.generated.json`,
+   then add both `errors.json` entries. Errors the server renders into stored
    records use `prompts.NewError` instead (see `docs/dev/agent-i18n.md`).
 10. **Module boundaries in server code** — The root and plugin `architecture.json` files
     assign each package to a module, give each module a layer
@@ -395,7 +407,11 @@ readiness. Measure layout after the assertion succeeds.
     module, touches another module's table, or grows a package past 6,000
     non-test lines. Fix the dependency instead of adding an allowlist entry; an
     entry must say why it stays and which issue removes it. Put new code in the
-    module that owns its tables. Packages inherit the closest module `dir`.
+    module that owns its tables. Keep domain contracts and implementations
+    under `plugins/<name>/`. Read its `README.md` and `plugin.yaml`, declare
+    external dependencies in `Inputs`, and publish capabilities in `Outputs`
+    from `plugin.go`. After changing wiring, run `go run ./cmd/gen-plugins`.
+    Packages inherit the closest module `dir`.
     Use `packages` for exact exceptions and register new models through the
     plugin's schema provider in the same PR. See "Where new behavior goes" in
     `docs/content/guide/modules.md`. A module api package exports at most 40 names.

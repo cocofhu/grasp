@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
@@ -14,7 +14,7 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	token := grantScope(h, "child")
 	other := grantScope(h, "other")
 	args := map[string]any{"prompt": "private task"}
-	h.SetActiveSession("child", &models.AgentCapabilities{Tools: []string{"agent_handoff"}})
+	h.SetActiveSession("child", &grantsapi.AgentCapabilities{Tools: []string{"agent_handoff"}})
 	if _, failed := h.runTool("child", token, "agent_handoff", args); !failed {
 		t.Fatal("unwired workspace service")
 	}
@@ -43,14 +43,14 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	if msg, failed := h.runTool("child", token, "agent_handoff", args); failed || msg != "started" || calls != 2 {
 		t.Fatalf("started handoff: %q, calls %d", msg, calls)
 	}
-	h.SetActiveSession("child", &models.AgentCapabilities{})
+	h.SetActiveSession("child", &grantsapi.AgentCapabilities{})
 	if _, failed := h.runTool("child", token, "agent_handoff", args); !failed || calls != 2 {
 		t.Fatal("revoked grant reused")
 	}
 }
 
 func TestToolAuditDoesNotExposeTaskOrConversation(t *testing.T) {
-	for _, name := range []string{"workspace_create", "agent_handoff", "list_artifacts", "read_reference", models.ToolAskQuestion, models.ToolAskForm, models.ToolSetPreview, ""} {
+	for _, name := range []string{"workspace_create", "agent_handoff", "list_artifacts", "read_reference", grantsapi.ToolAskQuestion, grantsapi.ToolAskForm, grantsapi.ToolSetPreview, ""} {
 		for _, args := range []map[string]any{{"prompt": "private task", "message": "private message"}, {"port": 8000}, {"label": "docs"}} {
 			audit := DescribeMCPAudit(name, args, "private result", false)
 			if audit.Action == "" || strings.Contains(audit.Text+audit.Detail+audit.Reason, "private") {

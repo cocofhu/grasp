@@ -6,7 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // RestoreChat blocks every turn until Release closes and records prompts.
@@ -25,7 +27,7 @@ func NewRestoreChat(blocking bool) *RestoreChat {
 	return c
 }
 
-func (c *RestoreChat) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *RestoreChat) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []blob.PromptImage, _ time.Duration, _ *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.mu.Lock()
 	c.prompts = append(c.prompts, text)
 	c.mu.Unlock()

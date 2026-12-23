@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -63,7 +63,7 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	ds := &dockerState{failPs: true, failRun: true}
 	svc := newSandboxService(t, db, ds)
 	svc.SetMaxSandboxes(1)
-	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating, Token: "initial"}
+	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, Token: "initial"}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	check := func() {
 		t.Helper()
 		got, err := svc.ProjectSandbox(t.Context(), "alice", "shop", nil)
-		if err != nil || got.Name != row.Name || got.Token != row.Token || got.StartState != models.SandboxStartChecking {
+		if err != nil || got.Name != row.Name || got.Token != row.Token || got.StartState != sandboxstate.SandboxStartChecking {
 			t.Fatalf("replaced uncertain launch: %+v %v", got, err)
 		}
 		if _, err := svc.ProjectSandbox(t.Context(), "alice", "other", nil); !errors.Is(err, sandboxapi.ErrCapacity) {
@@ -91,7 +91,7 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	svc.conversationBridgeReady = bridgeAlwaysReady
 	svc.RecoverProjectSandboxes(t.Context())
 	got, err := svc.Get(row.ID)
-	if err != nil || got.Name != sandboxtest.LocalID("actual") || got.Status != models.SandboxStatusRunning || got.StartState != models.SandboxStartNormal || got.Token != row.Token {
+	if err != nil || got.Name != sandboxtest.LocalID("actual") || got.Status != sandboxstate.SandboxStatusRunning || got.StartState != sandboxstate.SandboxStartNormal || got.Token != row.Token {
 		t.Fatalf("did not adopt lost response: %+v %v", got, err)
 	}
 }
@@ -100,7 +100,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{failPs: true}
 	svc := newSandboxService(t, db, ds)
-	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating}
+	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 		t.Fatalf("stale adoption: changed=%v err=%v", changed, err)
 	}
 	svc.RecoverProjectSandboxes(t.Context())
-	if saved, err := svc.Get(row.ID); err != nil || saved.Name != replacement.Name || saved.Status != models.SandboxStatusCreating {
+	if saved, err := svc.Get(row.ID); err != nil || saved.Name != replacement.Name || saved.Status != sandboxstate.SandboxStatusCreating {
 		t.Fatalf("lost current launch: %+v %v", saved, err)
 	}
 }
@@ -136,7 +136,7 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 	ds := &dockerState{failPs: true, failRun: true}
 	svc := newSandboxService(t, db, ds)
 	svc.SetMaxSandboxes(1)
-	row := sandboxrecord.Resident{Name: "unknown", ProjectOwner: "alice", ProjectID: "shop", Status: models.SandboxStatusCreating, Token: "initial"}
+	row := sandboxrecord.Resident{Name: "unknown", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, Token: "initial"}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 	if err := svc.WaitReady(ctx, other.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if saved, err := svc.Get(row.ID); err != nil || saved.StartState != models.SandboxStartReleased || saved.Status != models.SandboxStatusError {
+	if saved, err := svc.Get(row.ID); err != nil || saved.StartState != sandboxstate.SandboxStartReleased || saved.Status != sandboxstate.SandboxStatusError {
 		t.Fatalf("unclaimed allocation not released: %+v %v", saved, err)
 	}
 	if guests, err := svc.Manager().ListManaged(ctx); err != nil || len(guests) != 1 {
@@ -163,7 +163,7 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 }
 
 func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
-	for _, state := range []models.SandboxStatus{models.SandboxStatusRunning, models.SandboxStatusCreating, models.SandboxStatusError} {
+	for _, state := range []sandboxstate.SandboxStatus{sandboxstate.SandboxStatusRunning, sandboxstate.SandboxStatusCreating, sandboxstate.SandboxStatusError} {
 		t.Run(string(state), func(t *testing.T) {
 			ctx := t.Context()
 			ds := &dockerState{}
@@ -172,11 +172,11 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 			row := sandboxrecord.Resident{Name: "original", ProjectOwner: "alice", ProjectID: "shop", Token: "kept",
 				Status: state}
 			actual := sandboxtest.LocalID(row.Name)
-			if state == models.SandboxStatusRunning {
+			if state == sandboxstate.SandboxStatusRunning {
 				row.Name = actual
 			} else {
 				actual = sandboxtest.LocalID("retained")
-				row.StartState = models.SandboxStartChecking
+				row.StartState = sandboxstate.SandboxStartChecking
 			}
 			if err := svc.createSandboxRow(&row); err != nil {
 				t.Fatal(err)
@@ -190,7 +190,7 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 				t.Fatalf("paused guest took quota: %+v %v", cap, err)
 			}
 			got, err := svc.ProjectSandbox(ctx, "alice", "shop", nil)
-			if err != nil || got.Status != models.SandboxStatusStopped || got.StartState != models.SandboxStartNormal ||
+			if err != nil || got.Status != sandboxstate.SandboxStatusStopped || got.StartState != sandboxstate.SandboxStartNormal ||
 				got.ID != row.ID || got.Name != actual || got.Token != row.Token {
 				t.Fatalf("lost the paused instance: %+v, %v", got, err)
 			}

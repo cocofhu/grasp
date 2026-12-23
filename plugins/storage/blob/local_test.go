@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/cocofhu/grasp/internal/models"
 )
 
 func TestLocalFSPutOpenDelete(t *testing.T) {
@@ -66,7 +64,7 @@ func TestIngestAndResolve(t *testing.T) {
 	store := NewMemory()
 	ctx := context.Background()
 	b64 := base64.StdEncoding.EncodeToString([]byte("png-bytes"))
-	out, err := IngestPromptImages(ctx, store, []models.PromptImage{{
+	out, err := IngestPromptImages(ctx, store, []PromptImage{{
 		Data: b64, MimeType: "image/png", Name: "x.png",
 	}})
 	if err != nil {
@@ -83,12 +81,12 @@ func TestIngestAndResolve(t *testing.T) {
 		t.Fatalf("resolve data = %q", wire[0].Data)
 	}
 
-	history := []models.PromptImage{{Ref: "blob:gone", MimeType: "image/png", History: true}, {Ref: out[0].Ref, MimeType: "image/png", History: true}}
+	history := []PromptImage{{Ref: "blob:gone", MimeType: "image/png", History: true}, {Ref: out[0].Ref, MimeType: "image/png", History: true}}
 	wire, err = ResolveForWire(ctx, store, history)
 	if err != nil || len(wire) != 1 || wire[0].Data != b64 || !wire[0].History {
 		t.Fatalf("history resolve = %+v %v", wire, err)
 	}
-	if _, err := ResolveForWire(ctx, store, []models.PromptImage{{Ref: "blob:gone", MimeType: "image/png"}}); err == nil {
+	if _, err := ResolveForWire(ctx, store, []PromptImage{{Ref: "blob:gone", MimeType: "image/png"}}); err == nil {
 		t.Fatal("missing current-turn attachment must fail the turn")
 	}
 }
@@ -102,7 +100,7 @@ func TestDiscardOnlyIngestedImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := []models.PromptImage{{Ref: existing.String()}, {Data: "YWJj"}}
+	input := []PromptImage{{Ref: existing.String()}, {Data: "YWJj"}}
 	stored, err := IngestPromptImages(t.Context(), store, input)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +114,7 @@ func TestDiscardOnlyIngestedImages(t *testing.T) {
 		_ = rc.Close()
 		t.Fatal("leaked upload")
 	}
-	if _, err := IngestPromptImages(t.Context(), store, append(input, models.PromptImage{Data: "bad!"})); err == nil {
+	if _, err := IngestPromptImages(t.Context(), store, append(input, PromptImage{Data: "bad!"})); err == nil {
 		t.Fatal("accepted invalid image")
 	}
 	rc, _, err := store.Open(t.Context(), existing)

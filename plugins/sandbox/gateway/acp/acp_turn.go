@@ -11,8 +11,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // ErrSandboxTurnTimeout marks a turn the sandbox bridge itself aborted. It wraps
@@ -163,7 +165,7 @@ func (c *ACPClient) belongsTo(f frame, opID string) bool {
 // is cancelled on the bridge and the client waits for the acknowledgement so
 // both sides agree the turn is over. With partial content the result is
 // returned with Interrupted set and the reason in ErrorText.
-func (c *ACPClient) runTurn(ctx context.Context, text string, images []models.PromptImage,
+func (c *ACPClient) runTurn(ctx context.Context, text string, images []blob.PromptImage,
 	onEvent func(json.RawMessage)) (*ChatResult, error) {
 	if !c.IsConnected() {
 		return nil, fmt.Errorf("%w: not connected", ErrConnClosed)
@@ -240,7 +242,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
-				prompts.Text(lang.EN, prompts.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
+				prompts.Text(lang.EN, sandboxmsg.TurnSandboxSilent, prompts.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
 			return c.abortContextTurn(ctx, result)
@@ -253,7 +255,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			default:
 				if hasContent(result) {
 					result.Interrupted = true
-					result.appendErrorText(prompts.Text(lang.EN, prompts.TurnConnectionLost, nil))
+					result.appendErrorText(prompts.Text(lang.EN, sandboxmsg.TurnConnectionLost, nil))
 					return result, nil
 				}
 				return result, fmt.Errorf("%w during chat", ErrConnClosed)
@@ -276,16 +278,16 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*ChatResult, error) {
 	c.lg.Warn().Err(ctx.Err()).Int("narration_bytes", len(result.Narration)).Str("op_id", result.OpID).Msg("acp chat ctx done")
 	cause := context.Cause(ctx)
-	if errors.Is(cause, models.ErrExecutionLost) {
+	if errors.Is(cause, messageapi.ErrExecutionLost) {
 		// The operation survives this transport. Do not send a native cancel.
 		c.setDesynced()
 		return result, ErrResumePending
 	}
-	reason := prompts.Text(lang.EN, prompts.TurnStopped, nil)
+	reason := prompts.Text(lang.EN, sandboxmsg.TurnStopped, nil)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		reason = prompts.Text(lang.EN, prompts.TurnDeadline, nil)
+		reason = prompts.Text(lang.EN, sandboxmsg.TurnDeadline, nil)
 		if cause != ctx.Err() {
-			reason = prompts.Text(lang.EN, prompts.TurnCutCause, prompts.Args{"Cause": cause})
+			reason = prompts.Text(lang.EN, sandboxmsg.TurnCutCause, prompts.Args{"Cause": cause})
 		}
 	}
 	return c.abortTurn(result, reason, cause)
@@ -347,13 +349,13 @@ func (c *ACPClient) finishTurn(result *ChatResult) (*ChatResult, error) {
 		Msg("acp chat complete")
 	if result.StopReason == stopReasonStuck {
 		if result.ErrorText == "" {
-			result.appendErrorText(prompts.Text(lang.EN, prompts.TurnAgentIdle, nil))
+			result.appendErrorText(prompts.Text(lang.EN, sandboxmsg.TurnAgentIdle, nil))
 		}
 		return result, fmt.Errorf("%w: %s", ErrAgentStuck, result.ErrorText)
 	}
 	if result.StopReason == stopReasonTimeout {
 		if result.ErrorText == "" {
-			result.appendErrorText(prompts.Text(lang.EN, prompts.TurnSandboxTimeout, nil))
+			result.appendErrorText(prompts.Text(lang.EN, sandboxmsg.TurnSandboxTimeout, nil))
 		}
 		if !hasContent(result) {
 			return result, fmt.Errorf("%w: %s", ErrSandboxTurnTimeout, result.ErrorText)

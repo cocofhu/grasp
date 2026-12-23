@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -39,7 +40,7 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 			_ = s.Destroy(ctx, row.ID)
 			continue
 		}
-		if row.Status == models.SandboxStatusSaving || row.Status == models.SandboxStatusResuming || row.Phase == models.SandboxRecoveryPhaseReleasing {
+		if row.Status == sandboxstate.SandboxStatusSaving || row.Status == sandboxstate.SandboxStatusResuming || row.Phase == sandboxstate.SandboxRecoveryPhaseReleasing {
 			s.reconcile(ctx, row)
 			continue
 		}
@@ -58,9 +59,9 @@ func (s RecoverySweep) Retry(ctx context.Context) {
 // RecoveryState is read while holding the resident lock.
 type RecoveryState struct {
 	Name          string
-	Status        models.SandboxStatus
-	Phase         models.SandboxRecoveryPhase
-	Kind          models.SandboxRecoveryKind
+	Status        sandboxstate.SandboxStatus
+	Phase         sandboxstate.SandboxRecoveryPhase
+	Kind          sandboxstate.SandboxRecoveryKind
 	FinishRelease func(context.Context) error
 }
 
@@ -81,7 +82,7 @@ func (s RecoverySweep) reconcile(ctx context.Context, row sandboxrecord.Recovery
 	if err != nil || fresh.Name != row.Name || fresh.Status != row.Status || fresh.Phase != row.Phase {
 		return
 	}
-	if fresh.Phase == models.SandboxRecoveryPhaseReleasing {
+	if fresh.Phase == sandboxstate.SandboxRecoveryPhaseReleasing {
 		if err := fresh.FinishRelease(ctx); err != nil {
 			return
 		}
@@ -100,34 +101,34 @@ func (s RecoverySweep) reconcileObserved(ctx context.Context, row sandboxrecord.
 	if err != nil {
 		return
 	}
-	status := models.SandboxObservationError
-	if observed == string(models.SandboxObservationStopped) || observed == string(models.SandboxObservationExited) {
-		if fresh.Status == models.SandboxStatusSaving && fresh.Kind == models.SandboxRecoveryKindFiles {
+	status := sandboxstate.SandboxObservationError
+	if observed == string(sandboxstate.SandboxObservationStopped) || observed == string(sandboxstate.SandboxObservationExited) {
+		if fresh.Status == sandboxstate.SandboxStatusSaving && fresh.Kind == sandboxstate.SandboxRecoveryKindFiles {
 			return // No durable release intent: an older archive cannot authorize deletion.
 		}
 		// A stopped guest may retain files newer than its recovery point.
 		// Only a durable release intent can authorize destroying that guest.
-		status = models.SandboxObservationStopped
+		status = sandboxstate.SandboxObservationStopped
 	}
 	// Only a successful live probe confirms that recovery has no compute
 	// to account for. Retain the original recovery point for a later retry.
-	if row.Status == models.SandboxStatusResuming && observed == string(models.SandboxObservationNotFound) {
-		status = models.SandboxObservationStopped
+	if row.Status == sandboxstate.SandboxStatusResuming && observed == string(sandboxstate.SandboxObservationNotFound) {
+		status = sandboxstate.SandboxObservationStopped
 	}
-	if row.Status == models.SandboxStatusSaving && observed == string(models.SandboxObservationRunning) {
-		status = models.SandboxObservationRunning
+	if row.Status == sandboxstate.SandboxStatusSaving && observed == string(sandboxstate.SandboxObservationRunning) {
+		status = sandboxstate.SandboxObservationRunning
 	}
-	if row.Status == models.SandboxStatusSaving && status == models.SandboxObservationError {
+	if row.Status == sandboxstate.SandboxStatusSaving && status == sandboxstate.SandboxObservationError {
 		return // Uncertain archive state stays retryable and continues to occupy capacity.
 	}
-	if row.Status == models.SandboxStatusResuming && kind == models.SandboxRecoveryKindSnapshot && observed == string(models.SandboxObservationRunning) {
-		status = models.SandboxObservationRunning
+	if row.Status == sandboxstate.SandboxStatusResuming && kind == sandboxstate.SandboxRecoveryKindSnapshot && observed == string(sandboxstate.SandboxObservationRunning) {
+		status = sandboxstate.SandboxObservationRunning
 	}
-	message := prompts.Text(lang.Default, prompts.StatusRestartReconciled, nil)
+	message := prompts.Text(lang.Default, sandboxmsg.StatusRestartReconciled, nil)
 	if err := s.Records.ReconcileRecovery(row.ID, owner, row.Status, kind, string(status), message); err != nil {
 		return
 	}
-	if status == models.SandboxObservationStopped {
+	if status == sandboxstate.SandboxObservationStopped {
 		s.Paused(row.ID)
 	}
 }

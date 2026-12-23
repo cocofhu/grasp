@@ -1,11 +1,7 @@
-// Package prompts holds the text the server renders in a language, one
-// catalog per language: everything the platform writes for Agents, and the
-// few pages the server renders itself. Entries are text/template sources
-// keyed "<group>.<name>", from <group>.json or <group>/<name>.md.
+// Package prompts renders bilingual templates from plugin-owned catalogs.
 package prompts
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -17,55 +13,80 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
 )
 
-// Key names one catalog entry.
-type Key string
+// A Key carries its immutable catalog so a plugin never has to publish
+// its messages in a process-wide registry.
+type Key struct {
+	name    string
+	catalog *Catalog
+	code    apperr.Code
+}
+
+func (k Key) String() string { return k.name }
+
+// WithCode maps a validation message to a differently named API error.
+func (k Key) WithCode(code apperr.Code) Key {
+	k.code = code
+	return k
+}
+
+type Catalog struct {
+	translations map[lang.Tag]map[string]*template.Template
+}
+
+// Key binds a declared name to a template when its package loads.
+func (c *Catalog) Key(name string) Key {
+	if c.translations[lang.Default][name] == nil {
+		panic("unknown prompt key: " + name)
+	}
+	return Key{name: name, catalog: c}
+}
 
 // Args are the named template parameters of an entry.
 type Args map[string]any
 
-//go:embed locales
-var localeFS embed.FS
-
-var catalogs = mustLoad(localeFS)
-
 // Text renders key in language l. An unset language is Chinese.
 func Text(l lang.Tag, key Key, args Args) string {
-	t := catalogs[lang.OrDefault(l)][key]
+	var t *template.Template
+	if key.catalog != nil {
+		t = key.catalog.translations[lang.OrDefault(l)][key.name]
+	}
 	if t == nil {
-		log.Error().Str("key", string(key)).Str("lang", string(l)).Msg("prompt key missing")
-		return string(key)
+		log.Error().Str("key", key.name).Str("lang", string(l)).Msg("prompt key missing")
+		return key.name
 	}
 	var b strings.Builder
 	if err := t.Execute(&b, localizedArgs(l, args)); err != nil {
-		log.Error().Err(err).Str("key", string(key)).Str("lang", string(l)).Msg("prompt render failed")
-		return string(key)
+		log.Error().Err(err).Str("key", key.name).Str("lang", string(l)).Msg("prompt render failed")
+		return key.name
 	}
 	return b.String()
 }
 
-func mustLoad(fsys fs.FS) map[lang.Tag]map[Key]*template.Template {
+// MustLoad checks both translations before a plugin can render a message.
+func MustLoad(fsys fs.FS) *Catalog {
 	out, err := load(fsys)
 	if err != nil {
 		panic(err)
 	}
-	return out
+	return &Catalog{translations: out}
 }
 
 // load parses every catalog and requires each language to define exactly the
 // keys of the others, so a missing translation fails at startup.
-func load(fsys fs.FS) (map[lang.Tag]map[Key]*template.Template, error) {
-	out := map[lang.Tag]map[Key]*template.Template{}
+func load(fsys fs.FS) (map[lang.Tag]map[string]*template.Template, error) {
+	out := map[lang.Tag]map[string]*template.Template{}
 	for _, l := range lang.Supported {
 		entries, err := entries(fsys, l)
 		if err != nil {
 			return nil, err
 		}
-		catalog := make(map[Key]*template.Template, len(entries))
+		catalog := make(map[string]*template.Template, len(entries))
 		for key, source := range entries {
-			t, err := template.New(string(key)).Option("missingkey=error").Parse(source)
+			t, err := template.New(key).Option("missingkey=error").Parse(source)
 			if err != nil {
 				return nil, fmt.Errorf("%s %s: %w", l, key, err)
 			}
@@ -81,14 +102,17 @@ func load(fsys fs.FS) (map[lang.Tag]map[Key]*template.Template, error) {
 }
 
 // entries reads the raw template sources of language l.
-func entries(fsys fs.FS, l lang.Tag) (map[Key]string, error) {
+func entries(fsys fs.FS, l lang.Tag) (map[string]string, error) {
 	dir := path.Join("locales", string(l))
 	files, err := fs.Glob(fsys, path.Join(dir, "*.json"))
 	if err != nil {
 		return nil, err
 	}
-	out := map[Key]string{}
+	out := map[string]string{}
 	for _, file := range files {
+		if strings.HasPrefix(path.Base(file), ".") {
+			continue
+		}
 		data, err := fs.ReadFile(fsys, file)
 		if err != nil {
 			return nil, err
@@ -99,7 +123,7 @@ func entries(fsys fs.FS, l lang.Tag) (map[Key]string, error) {
 		}
 		prefix := strings.TrimSuffix(path.Base(file), ".json") + "."
 		for name, source := range raw {
-			out[Key(prefix+name)] = source
+			out[prefix+name] = source
 		}
 	}
 	templates, err := fs.Glob(fsys, path.Join(dir, "*", "*.md"))
@@ -107,7 +131,7 @@ func entries(fsys fs.FS, l lang.Tag) (map[Key]string, error) {
 		return nil, err
 	}
 	for _, file := range templates {
-		key := Key(path.Base(path.Dir(file)) + "." + strings.TrimSuffix(path.Base(file), ".md"))
+		key := path.Base(path.Dir(file)) + "." + strings.TrimSuffix(path.Base(file), ".md")
 		if _, exists := out[key]; exists {
 			return nil, fmt.Errorf("%s: duplicate prompt key %s", file, key)
 		}

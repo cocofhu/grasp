@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 func TestIsolatedSnapshot(t *testing.T) {
@@ -29,7 +29,7 @@ func TestIsolatedSnapshot(t *testing.T) {
 		write(t, filepath.Join(dir, "new file"), "untracked")
 	}
 	b := f.create(api.SpaceInput{Name: "Review", SourceSpaceID: a.ID, Isolated: true})
-	if !b.Ready || b.TaskID != a.TaskID || b.Kind != models.WorkspaceIsolated || b.ID == a.ID || len(b.Repos) != 2 {
+	if !b.Ready || b.TaskID != a.TaskID || b.Kind != workspaceapi.WorkspaceIsolated || b.ID == a.ID || len(b.Repos) != 2 {
 		t.Fatalf("copy failed %+v", b)
 	}
 	for _, r := range b.Repos {

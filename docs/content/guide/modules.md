@@ -4,14 +4,14 @@ navTitle: 模块架构
 description: 按代码模块拆解 Web 前端、服务端各层、sandbox-gateway 和沙箱内 backend 的职责与依赖方向。
 section: start
 order: 45
-keywords: [模块, modules, 包, package, internal, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
-本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。下图按请求到达沙箱的调用路径分组，实线表示调用，虚线表示沙箱回连控制面。根目录的 `architecture.json` 定义全局分层，插件目录下的同名文件声明模块、依赖和路由归属。
+本页按代码模块介绍 Grasp。整体连接方向见[系统架构](/guide/architecture/)。根目录的 `architecture.json` 定义全局分层，插件目录下的同名文件声明模块、依赖和路由归属。
 
 ## 依赖规则 {#rules}
 
-- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在 所属插件 `architecture.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
+- 服务端按平台、领域、编排、入口、组合根逐层向上组织。依赖向下，同层依赖也在所属插件 `architecture.json` 的 `deps` 中声明。领域模块管理自己的表和业务规则，编排模块负责跨模块用例，入口负责请求解析、鉴权与协议转换。`testkit` 仅供测试使用。
 - 对话状态以服务端为准。前端只按 `turnqueue` 推送的状态绘制，断线重连后从服务端重建，不在页面上猜测回合结果。
 - 沙箱 backend 也按层分开：`handler` 不持有队列，`service` 不关心具体 CLI 协议，新增 Agent 传输方式只改 `provider` 一层。
 
@@ -52,7 +52,7 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 
 ## Web 前端 {#web}
 
-代码在 `web/`，技术栈是 Vue 3、Vue Router、Pinia、vue-i18n 和 ECharts。
+主应用在 `web/`，使用 Vue 3、Vue Router、Pinia、vue-i18n 和 ECharts。插件的组件和测试在 `plugins/<name>/web/`。`plugins/tsconfig.json` 继承 Web 工程配置，复用 `web/node_modules` 里的依赖。
 
 | 目录 | 职责 |
 | --- | --- |
@@ -62,67 +62,65 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 
 ## 服务端 {#server}
 
-服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。`cmd/grasp` 负责将 `plugins/` 中的功能和 `internal/` 中的共享代码装配成一个服务。
+服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。[完整产品清单](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) 选择了 17 个编译期插件。每个插件目录下都有开发说明 `README.md`、构建清单 `plugin.yaml`、模块归属表 `architecture.json` 和入口 `plugin.go`。
+
+`cmd/gen-plugins` 从产品清单读取插件和部件，检查各插件 `Inputs` 与 `Outputs` 的类型，生成按依赖顺序调用 `Register` 的 Go 代码。`cmd/grasp` 执行这些调用。例如 `preview-expose` 提供 `preview-expose.selector`，HTTP 和 MCP 使用同一个选择器处理预览域名。插件内的服务由插件自行构造。
 
 ### 入口与接入层 {#server-entry}
 
-| 包 | 职责 |
+以下表格中的路径均相对于 `plugins/`。一个插件可以包含多个模块，模块的层级以各自的 `architecture.json` 为准。
+
+| 目录 | 职责 |
 | --- | --- |
-| `router` | 注册 `/api`、`/v1`、`/mcp/sessions/:sessionId`、沙箱代理和预览抽屉路由 |
-| `sshgateway` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
-| `browser` | 沙箱桌面预览：连接沙箱的 CDP（`9222`）做页面选取和导航，把 websockify（`6080`）的画面经 noVNC 推给界面 |
+| `http/router`、`http/handlers` | 注册 API、WebSocket、沙箱代理和预览路由，校验预览请求并重写响应 |
+| `web` | 挂载 Web 应用和静态资源，设置允许嵌入的来源 |
+| `preview-expose` | 按 Runner 选择子域名或禁用独立域名预览，识别入站预览域名 |
+| `page-harness` | 通过 HTTP 扩展点提供页面选取、标注和聊天窗口。移除插件仍可使用基础预览 |
+| `sandbox/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
+| `agent-loop/browser` | 通过 CDP（`9222`）控制页面，经 noVNC 显示 websockify（`6080`）传回的桌面 |
 
 ### 编排与会话层 {#server-orchestration}
 
-`repositories` 管理 Git 仓库设置。`projects` 管理工作区、仓库签出、初始化、合并及移除。`sandboxops` 按项目分配运行环境并按会话绑定聊天进程。`conversation` 保存会话与来源编号，`conversationops` 负责创建会话和派发交接任务，`turnqueue` 维护消息队列与回执。`mcp` 按会话检查工具授权。
-
-| 包 | 职责 |
+| 目录 | 职责 |
 | --- | --- |
-| `conversationops/session` | 创建会话、管理会话生命周期并连接正在运行的聊天进程 |
-| `conversationops/selection` | 校验下一轮的模型、推理强度和服务档位 |
-| `conversationops/references` | 解析有权访问的会话和仓库，为当前回合固定引用内容 |
-| `conversationops/handoff` | 检查工作区工具授权，原子提交目标会话和首个任务 |
-| `sandboxops/archive` | 将工作区归档存入本地目录或 S3 兼容存储，供项目沙箱恢复 |
-| `turnqueue` | 各处 Agent 对话共用的控制器：待执行回合队列、单一执行者、取消机制以及客户端重连重建所需的控制帧。浏览器断开不会导致回合失败 |
-| `chatcmd` | 平台提供的 Agent 对话命令 |
-| `runtime` | 生成 Agent 启动配置、提示词和交接内容，解析模型绑定、Codex 登录和仓库凭据 |
-| `sandboxops` | 启动、重连和回收项目沙箱，读取实时与归档日志 |
-| `mcp` | 内置 `grasp-tool` MCP 服务。端点和令牌按会话分配，每个会话只能读写自己的产物 |
-| `reference` | 在当前会话授权范围内查询 @ 引用，对会话消息和产物版本固定引用位置 |
-| `reporting`、`history`、`onboarding` | 用量统计、对话历史和初始化 |
+| `agent-loop/execution/session` | 创建和恢复会话，管理聊天进程 |
+| `agent-loop/execution/selection` | 校验下一轮的模型、推理强度和服务档位 |
+| `agent-loop/execution/references`、`agent-loop/execution/handoff` | 固定本轮引用内容，校验交接权限并原子提交目标会话和首个任务 |
+| `agent-loop/chatcmd`、`agent-loop/history` | 处理对话命令与跨会话历史查询 |
+| `conversation/queue` | 维护待执行回合、单一执行者、取消和回执，支持客户端重连后重建状态 |
+| `redis` | 提供可选的跨节点通知。队列从数据库读取最新进度 |
+| `sandbox/manager`、`sandbox/runtime` | 分配和回收项目沙箱，管理恢复点，生成启动配置、提示词及凭据绑定 |
+| `mcp/host` | 为会话签发工具端点和令牌，核对工具授权，调用所选插件提供的工具 |
+| `reference` | 按产品选择会话、GitHub 和产物来源，在授权范围内解析并固定 @ 引用 |
+| `conversation/reporting`、`agent/onboarding` | 生成用量统计，完成首次安装与默认助手配置 |
 
 ### 领域层 {#server-domain}
 
-| 模块与当前位置 | 职责 |
+| 目录 | 职责 |
 | --- | --- |
-| `share` | 为登录用户的预览抽屉签发一次性票据并管理嵌入会话 |
-| `modelconfig`、`credential` | `modelconfig/api/modelrouting` 定义模型连接、绑定与路由，`modelconfig/api/toolpolicy` 校验工具能力。模型 API、Git、MCP 与工具共用凭据库。 |
-| `conversation`、`sandbox` | 会话和消息，以及沙箱状态、容量、绑定和日志 |
-| `changes` | 保存 Git 基线和快照，比较工作区的文件改动，同一目录下的会话共享结果 |
-| `artifact`、`preview` | 管理产物版本与交付、应用预览及问题记录 |
-| `tokenledger` | 只追加的 Token 用量账本，供统计页和顶栏读取 |
-| `agentcatalog`、`installation`、`repositories`、`audit`、`notification` | Agent 定义、平台信息与设置、Git 仓库、审计事件和通知状态 |
-
-`share` 管理 `EmbedTicket` 和 `EmbedSession`，抽屉凭据绑定当前会话。
+| `identity` | 管理账户、认证、安装设置、审计、预览抽屉票据和 Token 用量账本。用量类型在 `identity/usage/api/tokens` |
+| `agent` | 管理 Agent 目录、模型路由、凭据和工具授权。`agent/api/tool` 定义工具声明与调用类型 |
+| `projects` | 管理 Git 仓库设置、项目与多仓库工作区。`projects/workspaces/api/worktree` 定义签出、校验、合并、移除及快照接口 |
+| `conversation/records` | 保存会话和消息。`api/message`、`api/sessionstate`、`api/chatref` 和 `api/attachments` 分别定义消息、会话状态、引用和附件契约 |
+| `sandbox/records` | 管理沙箱状态、容量、绑定和日志 |
+| `workspace-changes` | 保存 Git 基线和快照，比较工作区文件改动，同一工作区的会话共享结果 |
+| `artifact`、`agent-loop/preview` | 分别管理产物版本与交付、应用预览注册与问题记录 |
 
 ### 平台层 {#server-foundation}
 
-| 包 | 职责 |
+| 目录 | 职责 |
 | --- | --- |
-| `gateway` | 管理 Runner 资源池，通过 Runtime 访问项目服务 |
-| `previewexpose` | 配置通配子域名预览或关闭独立域名预览 |
-| `clicatalog`、`opencodecatalog`、`codexoauth` | 编码工具的模型目录，以及 Codex 的 ChatGPT 登录与刷新客户端 |
-| `models` | 提供图片、用量等共享值类型。业务表由各模块定义 |
-| `worktree` | 定义 Git 签出、校验、合并、移除与快照接口 |
-| `database` | 打开 SQLite、MySQL 或 PostgreSQL，首次安装时初始化表结构，重启时校验数据库 |
-| `filestore`、`blob` | 数据库之外的文件存储。`filestore` 管理按内容寻址的引用，`blob` 保存附件并提供 `blob:{id}` 引用 |
-| `crypto`、`envauth` | 凭据加密设施及编码工具对应的凭据环境变量名 |
-| `config` | YAML 配置与热加载，优先级为环境变量、配置文件、代码默认值 |
-| `logging`、`shutdown`、`textutil`、`version` | JSON 日志、排空状态、脱敏与截断、版本号 |
+| `code-hosting` | 管理 GitHub、GitLab 仓库与凭据匹配规则，提供 Git 引用类型和 GitHub 查询客户端 |
+| `storage/database` | 打开 SQLite、MySQL 或 PostgreSQL，初始化和校验表结构 |
+| `storage/filestore`、`storage/blob`、`storage/objectstore` | 管理按内容寻址的文件、附件和归档对象。`blob:{id}` 仅用于定位文件，读取仍需鉴权 |
+| `agent/catalog/api/clicatalog`、`agent/opencodecatalog` | 提供编码工具和模型目录 |
+| `agent/credentials/api` | 提供凭据加密、工具环境变量映射和 Codex 登录客户端 |
 
-`acpchunk` 负责处理 ACP 数据帧。Runner 客户端位于 `plugins/sandbox/gateway`。
+仓库根目录的 `kernel/` 提供注册、生命周期和作用域。根目录 `internal/` 保留进程配置、日志、停机、版本、错误和本地化协议、表注册汇总以及检查和测试工具。业务中的固定取值、配置类型和消息资源随所属插件维护。插件内部的 `internal/` 目录用于限定实现包的导入范围。
 
 #### 沙箱客户端 {#server-sandbox}
+
+Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目录。ACP 数据帧由 `plugins/agent-loop/internal/acpchunk` 处理。
 
 | 文件 | 作用 |
 | --- | --- |
@@ -143,29 +141,29 @@ keywords: [模块, modules, 包, package, internal, conversationops, runtime, sa
 | `cmd/grasp` | 装配 HTTP、模块实现与客户端，启动主服务 |
 | `cmd/doctor` | 健康检查，发布栈的容器健康检查调用它 |
 | `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
-| `cmd/gen-errcodes` | 从服务端的错误码定义生成前端类型 |
+| `cmd/gen-errcodes` | 从各插件的 `errors.yaml` 生成 Go 错误码和 Web 清单 |
 | `cmd/gen-codingtools` | 从 `codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
-| `cmd/gen-plugins` | 从仓库根的构建清单生成服务端与前端的功能插件注册表 |
+| `cmd/gen-plugins` | 从 `profiles/` 下的产品清单生成服务端与前端插件注册表 |
 | `cmd/acpsmoke` | 手动测试沙箱 ACP 客户端 |
 
 ## 新行为放哪里 {#where-new-behavior-goes}
 
 | 想做的事 | 放在哪里 |
 | --- | --- |
-| 加一张表或一个字段 | 在负责该表的模块修改，归属见 `tables`。#1488 落地后还要更新模式快照，由维护者加 `schema-change` 标签。 |
+| 加一张表或一个字段 | 在所属插件的模块中修改，新增的表通过清单中 `schemas` 声明的提供者注册。同步更新模式快照，由维护者加 `schema-change` 标签。 |
 | 加一个 HTTP 接口 | 所属模块的 handler。同时更新 `server/openapi/paths/<模块>.yaml`。 |
 | 加一个跨模块的原子操作 | 编排层的工作单元，按 #1474 登记到 `architecture.json` 的 `unitsOfWork`。 |
 | 加一种编码工具 | 在 `codingtools/` 写一份描述，登记手写的 `clicatalog.Backend` 常量，加入图标和文案。传输方式不同时增设适配器，沙箱镜像按安装需求更新。同步补齐 Agent E2E 矩阵。 [Agent 后端适配器 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
-| 加一个内置工具 | 在 `mcp/module.go` 组装所属领域的工具。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
-| 加一种 @ 引用来源 | 在 `plugins/reference/module.go` 和 `plugins/reference/web/source/index.ts` 登记。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
-| 加一个功能级插件 | 在 `plugins/` 下建立功能目录、`plugin.yaml` 和 `architecture.json`，更新 `profiles/full.yaml` 并生成注册代码。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
+| 加一个内置工具 | 在所属插件的 `plugin.yaml` 声明，在 `tools/` 实现 `Bind`，登记 `mcp-tools` 提供者并重新生成装配代码。 [内置工具 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
+| 加一种 @ 引用来源 | 在 `plugins/reference/parts/` 和 `plugins/reference/web/parts/` 增加实现，在插件清单和产品清单中启用该部件。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
+| 加一个功能级插件 | 在 `plugins/<name>/` 添加 `README.md`、`plugin.go`、`plugin.yaml` 和 `architecture.json`，更新产品清单，运行 `go run ./cmd/gen-plugins`。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
-| 加一种预览暴露方式 | 从 `previewexpose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/previewexpose/api/SEAM.md) |
-| 加一种代码托管实现 | 在 `codehosting/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/codehosting/api/SEAM.md) |
-| 加一个对话命令 | `chatcmd`。 |
-| 加一个错误码 | 在 `apperr/codes.go` 声明，经 `cmd/gen-errcodes` 生成类型，再补齐 `errors.json` 的文案。 |
-| 定义一组固定取值 | 声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |
+| 加一种预览暴露方式 | 从 `plugins/preview-expose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
+| 加一种代码托管实现 | 在 `plugins/code-hosting/hosts/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
+| 加一个对话命令 | `plugins/agent-loop/chatcmd`。 |
+| 加一个错误码 | 在 `plugins/<name>/errors.yaml` 声明，运行 `go run ./cmd/gen-errcodes`，再补齐 Web 两种语言的 `errors.json` 文案。 |
+| 定义一组固定取值 | 在所属插件声明带 `//grasp:enum` 的具名类型，见根目录 `AGENTS.md` 第 8 条。 |
 | 加会话工具栏按钮、会话面板或产物预览 | 在前端对应的登记表添加一个条目，并为组件补上挂载和卸载测试。 |
 
 ### 会话和产物界面的登记表

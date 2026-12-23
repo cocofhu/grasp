@@ -9,14 +9,16 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestM4ConversationSubmitHTTPContract(t *testing.T) {
@@ -44,16 +46,16 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	project := "project-m4-conversation-submit-session"
 	sbx := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-submit"), ProjectID: project, ProjectOwner: "admin", Token: "test-password", SupportsACP: true,
-		Status: models.SandboxStatusRunning,
+		Status: sandboxstate.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sbx)
 	hn.fg.Seed(sbx.Name)
-	session := conversationschema.Conversation{ID: "m4-conversation-submit-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: models.ConversationStatusRunning}
+	session := conversationschema.Conversation{ID: "m4-conversation-submit-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sbx.ID, Status: sessionstate.Running}
 	seedM4HTTPRows(t, hn, &session,
-		&conversationschema.Conversation{ID: "closing", UserID: "admin", Status: models.ConversationStatusClosing},
-		&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: models.ConversationStatusClosed},
-		&conversationschema.Conversation{ID: "private", UserID: "other", Status: models.ConversationStatusRunning},
-		&conversationschema.Conversation{ID: recoverID, UserID: "admin", Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "closing", UserID: "admin", Status: sessionstate.Closing},
+		&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: sessionstate.Closed},
+		&conversationschema.Conversation{ID: "private", UserID: "other", Status: sessionstate.Running},
+		&conversationschema.Conversation{ID: recoverID, UserID: "admin", Status: sessionstate.Running},
 	)
 	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
 	contract := newM4HTTPContract(t, hn)
@@ -132,7 +134,7 @@ type m4ConversationSubmitChatter struct {
 	steered chan string
 }
 
-func (c *m4ConversationSubmitChatter) Steer(_ context.Context, _ uint, text string, _ []models.PromptImage) (gateway.SteerStatus, error) {
+func (c *m4ConversationSubmitChatter) Steer(_ context.Context, _ uint, text string, _ []blob.PromptImage) (gateway.SteerStatus, error) {
 	c.steered <- text
 	return gateway.SteerDelivered, nil
 }

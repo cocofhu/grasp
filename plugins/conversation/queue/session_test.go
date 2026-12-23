@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type testItem struct {
@@ -738,7 +738,7 @@ func TestSessionViewAndActiveOnlyLiveEvents(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
 	s := New(h.config())
-	if s.SetLiveEventsIfActive([]models.AcpEvent{{Kind: "message", Text: "stale"}}) {
+	if s.SetLiveEventsIfActive([]message.AcpEvent{{Kind: "message", Text: "stale"}}) {
 		t.Fatal("an idle session took a stream")
 	}
 	if _, err := s.Enqueue(&testItem{"a", "first"}, nil); err != nil {
@@ -748,7 +748,7 @@ func TestSessionViewAndActiveOnlyLiveEvents(t *testing.T) {
 	if _, err := s.Enqueue(&testItem{"b", "second"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if !s.SetLiveEventsIfActive([]models.AcpEvent{{Kind: "message", Text: "live"}}) {
+	if !s.SetLiveEventsIfActive([]message.AcpEvent{{Kind: "message", Text: "live"}}) {
 		t.Fatal("active session refused its stream")
 	}
 	v := s.View()

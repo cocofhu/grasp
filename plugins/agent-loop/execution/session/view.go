@@ -7,30 +7,32 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // ConversationSandboxInfo is the sandbox state shown on a session.
 type ConversationSandboxInfo struct {
-	KeepAlive       bool                 `json:"keepAlive"`
-	ID              uint                 `json:"id"`
-	Name            string               `json:"name"`
-	Status          models.SandboxStatus `json:"status"`
-	ContainerStatus string               `json:"containerStatus,omitempty"`
-	Connected       bool                 `json:"connected"`
-	HasCodeServer   bool                 `json:"hasCodeServer"`
+	KeepAlive       bool                       `json:"keepAlive"`
+	ID              uint                       `json:"id"`
+	Name            string                     `json:"name"`
+	Status          sandboxstate.SandboxStatus `json:"status"`
+	ContainerStatus string                     `json:"containerStatus,omitempty"`
+	Connected       bool                       `json:"connected"`
+	HasCodeServer   bool                       `json:"hasCodeServer"`
 	// Paused is set on live views of a running session whose provider
 	// sandbox is exited/stopped without a user stop.
 	Paused    bool   `json:"paused,omitempty"`
 	Error     string `json:"error,omitempty"`
 	CreatedAt string `json:"createdAt,omitempty"`
 	// RecoveryKind is "snapshot" (E2B, idle-reclaimed) or "files" (Docker/K8s).
-	RecoveryKind models.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
+	RecoveryKind sandboxstate.SandboxRecoveryKind `json:"recoveryKind,omitempty"`
 	// ModelActiveAt starts the idle interval; IDE and terminal traffic do not move it.
 	ModelActiveAt *time.Time `json:"modelActiveAt,omitempty"`
 	// DestroyAt is when idle reclaim saves and pauses the sandbox (live views only).
@@ -42,11 +44,11 @@ type ConversationSandboxInfo struct {
 // ConversationView is the API shape of a session.
 type ConversationView struct {
 	conversationapi.Session
-	Busy             bool                      `json:"busy"`
-	Waiting          int                       `json:"waiting"`
-	Sandbox          *ConversationSandboxInfo  `json:"sandbox,omitempty"`
-	Capabilities     *models.AgentCapabilities `json:"capabilities,omitempty"`
-	ReasoningEfforts []string                  `json:"reasoningEfforts"`
+	Busy             bool                         `json:"busy"`
+	Waiting          int                          `json:"waiting"`
+	Sandbox          *ConversationSandboxInfo     `json:"sandbox,omitempty"`
+	Capabilities     *grantsapi.AgentCapabilities `json:"capabilities,omitempty"`
+	ReasoningEfforts []string                     `json:"reasoningEfforts"`
 	// DefaultReasoningEffort is the listed level the tool itself runs the
 	// model at, when its catalog names one.
 	DefaultReasoningEffort string   `json:"defaultReasoningEffort,omitempty"`
@@ -146,8 +148,8 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 		}
 	}
 	kind := s.sbx.RecoveryKindForView(record)
-	if kind != models.SandboxRecoveryKindUnset {
-		exempt := kind == models.SandboxRecoveryKindFiles
+	if kind != sandboxstate.SandboxRecoveryKindUnset {
+		exempt := kind == sandboxstate.SandboxRecoveryKindFiles
 		v.IdleReclaimExempt = &exempt
 	}
 	if record == nil {
@@ -169,8 +171,8 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 			summary.Connected = liveView.Connected
 			summary.HasCodeServer = liveView.HasCodeServer
 			summary.DestroyAt = liveView.DestroyAt
-			summary.Paused = row.Status == models.ConversationStatusRunning &&
-				(liveView.ContainerStatus == models.SandboxObservationExited || liveView.ContainerStatus == models.SandboxObservationStopped)
+			summary.Paused = row.Status == sessionstate.Running &&
+				(liveView.ContainerStatus == sandboxstate.SandboxObservationExited || liveView.ContainerStatus == sandboxstate.SandboxObservationStopped)
 		}
 	}
 	v.Sandbox = summary

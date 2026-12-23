@@ -7,17 +7,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/shutdown"
-	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -25,8 +24,10 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -44,7 +45,7 @@ type Handlers struct {
 	Maintenance      func(context.Context, bool) (map[string]any, error)
 	Installation     ports.Installation
 	Reporting        reportinghttp.TokenStats
-	Arts             artifactapi.Service
+	Arts             attachments.Service
 	Agents           agentapi.Profiles
 	AgentWorkspace   agentapi.Workspace
 	SharedAgent      agentapi.SharedSettings
@@ -54,7 +55,7 @@ type Handlers struct {
 	MCP              ports.MCP
 	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation
-	ConversationRefs conversationwire.ReferenceSearcher
+	ConversationRefs chatref.ReferenceSearcher
 	Preview          previewapi.Access
 	PageHarness      *mount.PageHarness
 
@@ -65,7 +66,7 @@ type Handlers struct {
 	Auth                ports.Authentication
 	Browser             ports.Browser
 	Audit               auditapi.Service
-	Credentials         ports.Credentials
+	Credentials         credentialapi.Management
 	GitHubDevice        deviceapi.GitHubDeviceFlow
 	CodexDevice         deviceapi.CodexDeviceFlow
 	ModelConnections    modelconfigapi.Connections

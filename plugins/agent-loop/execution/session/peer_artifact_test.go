@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
@@ -33,8 +33,8 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		target := artifactapi.DeliveryTarget{SessionID: id, TurnID: turn.TurnID, Claim: turn.Claim, ContextID: turn.ContextID, SandboxID: turn.SandboxID}
-		file := artifactapi.Attachment{ArtifactID: "report", Revision: i + 1, Name: "report.txt"}
+		target := attachments.DeliveryTarget{SessionID: id, TurnID: turn.TurnID, Claim: turn.Claim, ContextID: turn.ContextID, SandboxID: turn.SandboxID}
+		file := attachments.Attachment{ArtifactID: "report", Revision: i + 1, Name: "report.txt"}
 		for _, fresh := range []bool{true, false} {
 			inserted, err := sandboxops.NewFileDelivery(origin.db).CommitDelivery(t.Context(), target, file, deliveredReceipt(fresh))
 			if err != nil || inserted != fresh {

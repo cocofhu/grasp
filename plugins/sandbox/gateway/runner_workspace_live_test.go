@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // TestLiveRunnerWorkspaceResume creates one billable guest on a dedicated pool.
@@ -61,16 +61,16 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	}
 	var archive *os.File
 	switch kind {
-	case models.SandboxRecoveryKindFiles:
+	case sandboxstate.SandboxRecoveryKindFiles:
 		archive = archiveAndRelease(t, ctx, m, sb, marker)
-	case models.SandboxRecoveryKindSnapshot:
+	case sandboxstate.SandboxRecoveryKindSnapshot:
 		if err := m.Stop(ctx, sb.ID, 1); err != nil {
 			t.Fatalf("pause: %v", err)
 		}
 	default:
 		t.Fatalf("unexpected recovery kind %q", kind)
 	}
-	if status, err := m.ProbeStatus(ctx, sb.ID); err != nil || status != string(models.SandboxObservationExited) {
+	if status, err := m.ProbeStatus(ctx, sb.ID); err != nil || status != string(sandboxstate.SandboxObservationExited) {
 		t.Fatalf("after stop: status=%q err=%v", status, err)
 	}
 	t.Log("confirmed stopped, starting the same allocation")

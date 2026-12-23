@@ -5,10 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -17,7 +16,7 @@ import (
 
 // conversationRows connects the Conversation records to the remaining application flows.
 type conversationRows struct {
-	deliveries      artifactapi.ConversationReads
+	deliveries      attachments.ConversationReads
 	retire          func(*gorm.DB, []string) error
 	db              *gorm.DB
 	residentRecords sandboxrecords.Records
@@ -69,12 +68,12 @@ func deleteSessionChanges(_ context.Context, tx *gorm.DB, id string) error {
 	return turnqueue.DeleteReceipts(tx, id)
 }
 
-func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]models.ArtifactAttachment, error) {
+func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, turnID string) ([]attachments.ArtifactAttachment, error) {
 	if s.deliveries == nil {
 		return nil, nil
 	}
 	deliveries, err := s.deliveries.ConversationDeliveries(ctx, sessionID, turnID)
-	var out []models.ArtifactAttachment
+	var out []attachments.ArtifactAttachment
 	for _, file := range deliveries {
 		out = append(out, conversationrecords.MessageAttachment(file))
 	}
@@ -92,4 +91,4 @@ func (s *conversationRows) retireSpaces(tx *gorm.DB, ids []string) error {
 }
 
 // SetDeliveries connects the optional reader before any queue is restored.
-func (s *Service) SetDeliveries(reader artifactapi.ConversationReads) { s.deliveries = reader }
+func (s *Service) SetDeliveries(reader attachments.ConversationReads) { s.deliveries = reader }

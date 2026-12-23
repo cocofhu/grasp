@@ -1,6 +1,6 @@
 package sandboxops
 
-import "github.com/cocofhu/grasp/internal/envauth"
+import "github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 
 // envTracker labels keys that a layering stage added or changed.
 type envTracker struct {

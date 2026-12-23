@@ -2,13 +2,13 @@
 
 [Sandbox](plugin.yaml) 为项目分配和恢复共享运行环境。所有构建配置都包含它。同一项目下的工作区可以共享沙箱，聊天进程、凭据和工具权限仍按会话隔离。关闭一个聊天时，其他聊天可以继续使用该环境。
 
-[Register](plugin.go) 接收配置、数据库和附件存储。`Outputs` 提供注入包存储、运行包、登录中心、SSH 密钥路径和管理器工厂。宿主用当前网关连接和安装 ID 调用 `Manager`，让同一节点上的沙箱共用这些资源。
+[Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置 SSH 密钥路径和工作目录。
 
 ## 从分配到恢复
 
-1. [宿主装配](../../cmd/grasp/services.go) 把 Runner 连接、Agent 目录、凭据解析、MCP、安装标识及存储交给管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。
+1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。
 2. [AcquireProject](manager/resident/project.go) 为项目操作提供有期限的访问权。[会话桥接](manager/resident/session_bridge.go) 负责单个聊天的绑定、运行和关闭。Git 检出与工作区校验由 [Projects](../projects/README.md) 负责。
-3. [启动对账](manager/startup_reconcile.go) 核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
+3. 宿主绑定工作区变更、会话和安装设置后，`Reconcile` 接入备份存储与保留策略，再通过[启动对账](manager/startup_reconcile.go)核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
 
 ## 按问题找代码
 

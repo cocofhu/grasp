@@ -14,11 +14,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -79,7 +80,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 	id := view.ID
 	waitFor(t, "running sandbox", func() bool {
 		row, err := conversation.Require(id, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	before := newRestoreChat(true)
 	conversation.SetChatterForTest(before)
@@ -152,7 +153,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 		}
 	}
 	want := []string{
-		"user:first:stopped", "assistant:stopped:" + prompts.Text(lang.EN, prompts.StatusRestartStopped, nil),
+		"user:first:stopped", "assistant:stopped:" + prompts.Text(lang.EN, conversationmsg.StatusRestartStopped, nil),
 		"user:second:", "assistant:ok:", "user:third:", "assistant:ok:",
 	}
 	if strings.Join(order, "|") != strings.Join(want, "|") {
@@ -171,7 +172,7 @@ func TestConversationQueuedTurnsSurviveRestart(t *testing.T) {
 
 func TestConversationRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T) {
 	conversation, _, _, db := newConversationFixture(t, 0, 3)
-	row := conversationschema.Conversation{ID: "conversation-restore-1", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "conversation-restore-1", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -211,8 +212,8 @@ func TestConversationRestoreRunsATurnThatNeverReachedTheTranscript(t *testing.T)
 func TestConversationRestoreDropsTurnsOfEndedSessions(t *testing.T) {
 	conversation, _, _, db := newConversationFixture(t, 0, 3)
 	for _, s := range []conversationschema.Conversation{
-		{ID: "conversation-closed", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusClosed},
-		{ID: "conversation-error", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusError},
+		{ID: "conversation-closed", UserID: "alice", AgentName: "agentA", Status: sessionstate.Closed},
+		{ID: "conversation-error", UserID: "alice", AgentName: "agentA", Status: sessionstate.Error},
 	} {
 		if err := db.Create(&s).Error; err != nil {
 			t.Fatal(err)
@@ -248,7 +249,7 @@ func TestConversationStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 	}
 	waitFor(t, "running sandbox", func() bool {
 		row, err := conversation.Require(view.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	chat := newRestoreChat(true)
 	conversation.SetChatterForTest(chat)
@@ -266,7 +267,7 @@ func TestConversationStartupRestoreDoesNotInterruptNewTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range messages {
-		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == prompts.Text(lang.EN, prompts.StatusRestartStopped, nil) {
+		if message.Role == "user" && message.Status == "stopped" || message.Role == "assistant" && message.Error == prompts.Text(lang.EN, conversationmsg.StatusRestartStopped, nil) {
 			t.Fatal("startup restore interrupted a turn accepted by the new process")
 		}
 	}

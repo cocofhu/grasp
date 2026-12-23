@@ -6,10 +6,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -20,7 +21,7 @@ func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 		t.Fatal("started without selecting a project")
 	}
 	s.projects = &partialSpace{Service: s.projects}
-	source := &conversationschema.Conversation{ID: "source", ProjectID: "unrelated", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning}
+	source := &conversationschema.Conversation{ID: "source", ProjectID: "unrelated", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running}
 	if err := db.Create(source).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -58,16 +59,16 @@ func TestProjectRejectsUnsafeAdmissionBeforeGuestAllocation(t *testing.T) {
 
 func TestProjectMissingGuestDetachesOnlyItsOpenSessions(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
-	other := &sandboxschema.Sandbox{Name: "present", ProjectID: "other", ProjectOwner: "alice", Status: models.SandboxStatusRunning}
+	other := &sandboxschema.Sandbox{Name: "present", ProjectID: "other", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(other).Error; err != nil {
 		t.Fatal(err)
 	}
 	missing := other.ID + 1
 	for _, row := range []conversationschema.Conversation{
-		{ID: "starting", SandboxID: missing, Status: models.ConversationStatusStarting},
-		{ID: "running", SandboxID: missing, Status: models.ConversationStatusRunning},
-		{ID: "closed", SandboxID: missing, Status: models.ConversationStatusClosed},
-		{ID: "other", SandboxID: other.ID, Status: models.ConversationStatusRunning},
+		{ID: "starting", SandboxID: missing, Status: sessionstate.Starting},
+		{ID: "running", SandboxID: missing, Status: sessionstate.Running},
+		{ID: "closed", SandboxID: missing, Status: sessionstate.Closed},
+		{ID: "other", SandboxID: other.ID, Status: sessionstate.Running},
 	} {
 		row.UserID = "alice"
 		row.AgentName = "agentA"
@@ -80,25 +81,25 @@ func TestProjectMissingGuestDetachesOnlyItsOpenSessions(t *testing.T) {
 	s.ReconcileSandboxReferences()
 	for _, id := range []string{"starting", "running"} {
 		row, err := s.Require(id, "alice")
-		if err != nil || row.Status != models.ConversationStatusError || row.SandboxID != 0 || row.Error == "" {
+		if err != nil || row.Status != sessionstate.Error || row.SandboxID != 0 || row.Error == "" {
 			t.Fatalf("%s retained its missing guest: %+v %v", id, row, err)
 		}
 	}
-	if row, err := s.Require("closed", "alice"); err != nil || row.Status != models.ConversationStatusClosed || row.Error != "" {
+	if row, err := s.Require("closed", "alice"); err != nil || row.Status != sessionstate.Closed || row.Error != "" {
 		t.Fatal("closed session was reopened")
 	}
-	if row, err := s.Require("other", "alice"); err != nil || row.Status != models.ConversationStatusRunning || row.SandboxID != other.ID {
+	if row, err := s.Require("other", "alice"); err != nil || row.Status != sessionstate.Running || row.SandboxID != other.ID {
 		t.Fatal("unrelated session lost its resident")
 	}
 }
 
 func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 	s, _, _, db := newConversationFixture(t, 0, 3)
-	sb := sandboxschema.Sandbox{Name: "paused", ProjectOwner: "alice", ProjectID: "linked", Status: models.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: "paused", ProjectOwner: "alice", ProjectID: "linked", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "paused", AgentName: "agentA", UserID: "alice", SandboxID: sb.ID, ProjectID: "linked", Status: models.ConversationStatusRunning}
+	row := conversationschema.Conversation{ID: "paused", AgentName: "agentA", UserID: "alice", SandboxID: sb.ID, ProjectID: "linked", Status: sessionstate.Running}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -122,17 +123,17 @@ func TestProjectPauseNotificationsAndFailedRecovery(t *testing.T) {
 			t.Fatalf("wrong event %+v", e)
 		}
 	}
-	if err := db.Model(&row).Update("status", models.ConversationStatusStarting).Error; err != nil {
+	if err := db.Model(&row).Update("status", sessionstate.Starting).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&sb).Updates(map[string]any{"status": models.SandboxStatusError, "error": "restore failed"}).Error; err != nil {
+	if err := db.Model(&sb).Updates(map[string]any{"status": sandboxstate.SandboxStatusError, "error": "restore failed"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	s.onSandboxRecovered(sb.ID)
 	if len(ch) != 1 {
 		t.Fatalf("got %d failure notifications", len(ch))
 	}
-	if e := <-ch; e.Payload["status"] != string(models.ConversationStatusError) || e.Payload["error"] != "restore failed" {
+	if e := <-ch; e.Payload["status"] != string(sessionstate.Error) || e.Payload["error"] != "restore failed" {
 		t.Fatalf("recovery advertised a failed guest as ready: %+v", e)
 	}
 }

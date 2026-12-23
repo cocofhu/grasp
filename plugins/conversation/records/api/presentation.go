@@ -5,45 +5,45 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
 // SessionRecord is the saved portion of a Conversation returned to clients.
 type SessionRecord struct {
-	WorkspaceDeleted       bool                  `json:"workspaceDeleted,omitempty"`
-	WorkDir                string                `json:"workDir"`
-	ProjectID              string                `json:"projectId"`
-	TaskID                 string                `json:"taskId"`
-	WorkspaceKind          models.WorkspaceKind  `json:"workspaceKind"`
-	SpaceID                string                `json:"spaceId"`
-	SourceSessionID        string                `json:"sourceSessionId,omitempty"`
-	ID                     string                `json:"id"`
-	UserID                 string                `json:"userId"`
-	Title                  string                `json:"title"`
-	Avatar                 sessionavatar.Icon    `json:"avatar"`
-	AgentName              string                `json:"agentName"`
-	InitialModelID         string                `json:"initialModelId,omitempty"`
-	InitialConfigurationID string                `json:"initialConfigurationId,omitempty"`
-	CurrentModelID         string                `json:"currentModelId,omitempty"`
-	CurrentConfigurationID string                `json:"currentConfigurationId,omitempty"`
-	ReasoningEffort        string                `json:"reasoningEffort"`
-	ServiceTier            string                `json:"serviceTier"`
-	ModelNotice            apperr.Code           `json:"modelNotice,omitempty"`
-	Repos                  []reporef.SessionRepo `json:"repos,omitempty"`
-	SandboxID              uint                  `json:"sandboxId,omitempty"`
-	Status                 string                `json:"status"`
-	Error                  string                `json:"error,omitempty"`
-	Restarts               int                   `json:"restarts"`
-	LastActiveAt           *time.Time            `json:"lastActiveAt,omitempty"`
-	ClosedAt               *time.Time            `json:"closedAt,omitempty"`
-	CreatedAt              time.Time             `json:"createdAt"`
-	UpdatedAt              time.Time             `json:"updatedAt"`
+	WorkspaceDeleted       bool                       `json:"workspaceDeleted,omitempty"`
+	WorkDir                string                     `json:"workDir"`
+	ProjectID              string                     `json:"projectId"`
+	TaskID                 string                     `json:"taskId"`
+	WorkspaceKind          workspaceapi.WorkspaceKind `json:"workspaceKind"`
+	SpaceID                string                     `json:"spaceId"`
+	SourceSessionID        string                     `json:"sourceSessionId,omitempty"`
+	ID                     string                     `json:"id"`
+	UserID                 string                     `json:"userId"`
+	Title                  string                     `json:"title"`
+	Avatar                 sessionavatar.Icon         `json:"avatar"`
+	AgentName              string                     `json:"agentName"`
+	InitialModelID         string                     `json:"initialModelId,omitempty"`
+	InitialConfigurationID string                     `json:"initialConfigurationId,omitempty"`
+	CurrentModelID         string                     `json:"currentModelId,omitempty"`
+	CurrentConfigurationID string                     `json:"currentConfigurationId,omitempty"`
+	ReasoningEffort        string                     `json:"reasoningEffort"`
+	ServiceTier            string                     `json:"serviceTier"`
+	ModelNotice            apperr.Code                `json:"modelNotice,omitempty"`
+	Repos                  []reporef.SessionRepo      `json:"repos,omitempty"`
+	SandboxID              uint                       `json:"sandboxId,omitempty"`
+	Status                 string                     `json:"status"`
+	Error                  string                     `json:"error,omitempty"`
+	Restarts               int                        `json:"restarts"`
+	LastActiveAt           *time.Time                 `json:"lastActiveAt,omitempty"`
+	ClosedAt               *time.Time                 `json:"closedAt,omitempty"`
+	CreatedAt              time.Time                  `json:"createdAt"`
+	UpdatedAt              time.Time                  `json:"updatedAt"`
 }
 
 // SessionView augments the saved record with the session's current runtime view.
@@ -94,7 +94,7 @@ type SandboxView struct {
 // Message is one row of the saved transcript exposed to a client.
 type Message struct {
 	TurnID       string                          `json:"turnId,omitempty"`
-	Files        []artifactapi.Attachment        `json:"files,omitempty"`
+	Files        []attachments.Attachment        `json:"files,omitempty"`
 	ID           string                          `json:"id"`
 	SessionID    string                          `json:"sessionId"`
 	Role         string                          `json:"role"`

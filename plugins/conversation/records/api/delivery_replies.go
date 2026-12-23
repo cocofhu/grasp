@@ -3,13 +3,13 @@ package api
 import (
 	"context"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // FileDeliveryReplies persists the attachments of an assistant reply.
 type FileDeliveryReplies interface {
-	LockReply(ctx context.Context, target artifactapi.DeliveryTarget) error
-	StoreInteraction(ctx context.Context, target artifactapi.DeliveryTarget, questions []models.ReactQuestion, forms []models.ReactForm) error
-	AppendDeliveryToReply(ctx context.Context, sessionID, turnID, contextID string, file artifactapi.Attachment) error
+	LockReply(ctx context.Context, target attachments.DeliveryTarget) error
+	StoreInteraction(ctx context.Context, target attachments.DeliveryTarget, questions []message.ReactQuestion, forms []message.ReactForm) error
+	AppendDeliveryToReply(ctx context.Context, sessionID, turnID, contextID string, file attachments.Attachment) error
 }

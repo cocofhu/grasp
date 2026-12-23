@@ -54,12 +54,14 @@
     }
   },
   "packages": {
+    "settings": "platform",
     ".": "root",
     "accounts/httpapi": "http",
     "accounts/identitytest": "testkit",
     "audit/audittest": "testkit",
     "audit/httpapi": "http",
     "share/sharetest": "testkit",
-    "usage/ledgertest": "testkit"
+    "usage/ledgertest": "testkit",
+    "accounts/api/sshkey": "platform"
   }
 }

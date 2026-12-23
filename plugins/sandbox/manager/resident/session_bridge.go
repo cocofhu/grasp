@@ -12,14 +12,17 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 var _ sandboxops.ProjectRuntime = (*Service)(nil)
@@ -98,7 +101,7 @@ func (s *Service) authorizedChat(ctx context.Context, row conversationapi.ChatBi
 	if err != nil {
 		return nil, err
 	}
-	if owner.Status != models.SandboxStatusRunning {
+	if owner.Status != sandboxstate.SandboxStatusRunning {
 		return nil, errors.New("project environment is not running")
 	}
 	if row.WorkDir == "" || path.IsAbs(row.WorkDir) || path.Clean(row.WorkDir) != row.WorkDir || row.WorkDir == ".." || strings.HasPrefix(row.WorkDir, "../") {
@@ -213,7 +216,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 }
 
 // RunChat uses the exact bridge incarnation prepared for this queue item.
-func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []models.PromptImage, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []blob.PromptImage, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	client := s.SessionClient(row.ID)
 	if client == nil || client.ChatID() != row.ChatID {
 		return nil, nil, errors.New("agent session expired")
@@ -246,7 +249,7 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 
 // ResumeTurn observes the exact operation submitted before a disconnect.
 // It never provisions a CLI, sends another prompt or retries a login failure.
-func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	if turnID == "" {
 		return nil, nil, errors.New("missing operation ID")
 	}
@@ -270,7 +273,7 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 
 // Keep the chat available for cancellation and steering while waiting. Only
 // admission is serialized. An in-progress turn must never block CloseChat.
-func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *models.ChatExecution) (*gateway.ACPClient, error) {
+func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, execution *message.ChatExecution) (*gateway.ACPClient, error) {
 	unlock, err := s.lockChat(ctx, row.ID)
 	if err != nil {
 		return nil, err
@@ -349,9 +352,9 @@ func (s *Service) pinChatRelease(ctx context.Context, row conversationapi.ChatBi
 		}
 		return nil, err
 	}
-	if owner.Status != models.SandboxStatusRunning {
-		if owner.RecoveryKind == models.SandboxRecoveryKindSnapshot ||
-			(owner.Status == models.SandboxStatusStopped && owner.RecoveryKind == models.SandboxRecoveryKindUnset) {
+	if owner.Status != sandboxstate.SandboxStatusRunning {
+		if owner.RecoveryKind == sandboxstate.SandboxRecoveryKindSnapshot ||
+			(owner.Status == sandboxstate.SandboxStatusStopped && owner.RecoveryKind == sandboxstate.SandboxRecoveryKindUnset) {
 			return nil, sandboxrecords.NewRecords(s.db).DeferChatRelease(ctx, owner.ID, row.ChatID)
 		}
 		return nil, nil
@@ -361,7 +364,7 @@ func (s *Service) pinChatRelease(ctx context.Context, row conversationapi.ChatBi
 		return nil, err
 	}
 	fresh, err := s.chatLocation(row)
-	if err != nil || fresh.Name != owner.Name || fresh.Status != models.SandboxStatusRunning {
+	if err != nil || fresh.Name != owner.Name || fresh.Status != sandboxstate.SandboxStatusRunning {
 		unpin()
 		if err != nil {
 			return nil, err
@@ -388,7 +391,7 @@ func (s *Service) retryChatReleases(ctx context.Context, row *sandboxrecord.Resi
 	}
 	defer release()
 	current, err := s.Get(row.ID)
-	if err != nil || current.Status != models.SandboxStatusRunning || current.CleanupPending ||
+	if err != nil || current.Status != sandboxstate.SandboxStatusRunning || current.CleanupPending ||
 		current.Name != row.Name || len(current.PendingChatReleases) == 0 {
 		return
 	}

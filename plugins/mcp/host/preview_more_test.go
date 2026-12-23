@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/previewexpose"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 )
 
 type memPreviewStore struct {

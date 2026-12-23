@@ -11,28 +11,28 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
 // Git stores refs/worktree inside each checkout's administrative directory.
 // Removing that worktree also releases its pins, without touching siblings.
-func baselinePin(scope api.Scope, directory string) string {
+func baselinePin(scope changesapi.Scope, directory string) string {
 	key := fmt.Sprintf("%s/%d/%s", scope.SpaceID, scope.Generation, directory)
 	return fmt.Sprintf("refs/worktree/grasp/changes/%x", sha256.Sum256([]byte(key)))
 }
 
-func baselineQuery(scope api.Scope, dir, start string) worktree.Query {
+func baselineQuery(scope changesapi.Scope, dir, start string) worktree.Query {
 	return worktree.Query{Directory: dir, Pin: baselinePin(scope, dir), TreeOnly: true, From: start}
 }
 
-func (s *Service) saveBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
+func (s *Service) saveBaseline(ctx context.Context, scope changesapi.Scope, row *store.WorkspaceChangeBaseline) error {
 	return s.publishBaseline(ctx, scope, row, "")
 }
 
-func (s *Service) publishBaseline(ctx context.Context, scope api.Scope, row *store.WorkspaceChangeBaseline, archiveID string) error {
+func (s *Service) publishBaseline(ctx context.Context, scope changesapi.Scope, row *store.WorkspaceChangeBaseline, archiveID string) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.owners.LockSpace(tx, scope.SpaceID); err != nil {
 			return err
@@ -42,12 +42,12 @@ func (s *Service) publishBaseline(ctx context.Context, scope api.Scope, row *sto
 			return err
 		}
 		if live.ArchiveID != "" && row.ArchiveID != live.ArchiveID {
-			return api.ErrUnavailable
+			return changesapi.ErrUnavailable
 		}
 		for name, tree := range live.Trees {
 			incoming := row.Trees[name]
 			if incoming.Ref != tree.Ref || tree.Pack != "" && tree.Pack != incoming.Pack {
-				return api.ErrUnavailable
+				return changesapi.ErrUnavailable
 			}
 		}
 		res := s.scoped(tx.Model(&store.WorkspaceChangeBaseline{}), scope).Select("Trees", "ArchiveID").Updates(row)
@@ -61,7 +61,7 @@ func (s *Service) publishBaseline(ctx context.Context, scope api.Scope, row *sto
 	})
 }
 
-func (s *Service) archiveBaseline(ctx context.Context, sb worktree.Snapshots, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
+func (s *Service) archiveBaseline(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, row *store.WorkspaceChangeBaseline) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	release, err := s.acquire(ctx)
@@ -124,7 +124,7 @@ func (s *Service) archiveBaseline(ctx context.Context, sb worktree.Snapshots, sc
 	return errors.Join(failures...)
 }
 
-func (s *Service) recoverBaseline(ctx context.Context, sb worktree.Snapshots, scope api.Scope, before api.Trees, queries []worktree.Query, raw []worktree.Diff) {
+func (s *Service) recoverBaseline(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, before changesapi.Trees, queries []worktree.Query, raw []worktree.Diff) {
 	var retry []worktree.Query
 	var indexes []int
 	for i, query := range queries {
@@ -151,7 +151,7 @@ func (s *Service) recoverBaseline(ctx context.Context, sb worktree.Snapshots, sc
 	}
 }
 
-func (s *Service) restoreBaseline(ctx context.Context, sb worktree.Snapshots, scope api.Scope, query worktree.Query, ref string) error {
+func (s *Service) restoreBaseline(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, query worktree.Query, ref string) error {
 	store, err := filestore.FromDB(s.db.For(ctx))
 	if err != nil {
 		return err
@@ -167,7 +167,7 @@ func (s *Service) restoreBaseline(ctx context.Context, sb worktree.Snapshots, sc
 
 // extendBaseline adds only trees recovered from checkout receipts. Leave a
 // missing start out of the baseline so the next capture retries it.
-func (s *Service) extendBaseline(ctx context.Context, sb worktree.Snapshots, scope api.Scope, row *store.WorkspaceChangeBaseline) error {
+func (s *Service) extendBaseline(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, row *store.WorkspaceChangeBaseline) error {
 	if len(row.Trees) == 0 {
 		return nil
 	}

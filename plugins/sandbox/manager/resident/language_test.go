@@ -8,11 +8,12 @@ import (
 
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 func TestFailureTextRendersInTheRecordLanguage(t *testing.T) {
 	const maxFailureText = 500
-	err := prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": errSandboxNotRunning("stopped")})
+	err := prompts.NewError(sandboxmsg.StatusCleanupPending, prompts.Args{"Detail": errSandboxNotRunning("stopped")})
 	if got, want := prompts.StoredFailureText(lang.EN, err), "Cleaning up resources did not finish and will be retried: The sandbox container is not running (status: stopped)."; got != want {
 		t.Fatalf("en = %q, want %q", got, want)
 	}

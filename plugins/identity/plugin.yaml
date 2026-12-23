@@ -7,14 +7,11 @@ requires: [storage]
 service: true
 inputs: true
 ownsResources: true
-public: [share, share/api, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit, audit/api, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, usage/api, usage/api/queries, usage/api/usageinput]
+public: [share, share/api, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit, audit/api, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, usage/api, usage/api/queries, usage/api/usageinput, usage/api/tokens, accounts/api/sshkey, settings]
 shared:
   - internal/config
-  - internal/models
-  - internal/previewexpose
+  - internal/config/source
   - internal/shutdown
-  - internal/sshkey
-  - internal/tenant
   - internal/textutil
 tenantProvider: plugins/identity/accounts
 seeds: [plugins/identity/installation, plugins/identity/accounts]

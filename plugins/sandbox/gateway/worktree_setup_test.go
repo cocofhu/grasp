@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 func TestRunWorktreeSetupRequiresExplicitOutcome(t *testing.T) {

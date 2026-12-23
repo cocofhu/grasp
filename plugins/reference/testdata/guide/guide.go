@@ -6,7 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	wire "github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
@@ -29,29 +30,29 @@ func Install(Inputs) ([]api.Contribution, error) {
 	return []api.Contribution{{Kind: kind, Entry: api.Entry{Lane: kind, Key: api.ScopedKey, Source: source}}}, nil
 }
 
-func search(_ context.Context, scope wire.ReferenceScope, query wire.ReferenceSearchQuery) (wire.SearchResult, error) {
+func search(_ context.Context, scope chatref.ReferenceScope, query chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 	items := []map[string]string{}
 	if scope.UserID != "" && strings.Contains(strings.ToLower(title), strings.ToLower(query.Query)) {
 		items = append(items, map[string]string{"kind": kind, "target": target, "title": title, "subtitle": "Grasp"})
 	}
 	total := len(items)
-	return wire.SearchResult{Lane: kind, Items: items, Total: &total}, nil
+	return chatref.SearchResult{Lane: kind, Items: items, Total: &total}, nil
 }
 
-func prepare(_ context.Context, scope wire.ReferenceScope, input wire.ReferenceInput) (wire.Reference, error) {
+func prepare(_ context.Context, scope chatref.ReferenceScope, input chatref.ReferenceInput) (chatref.Reference, error) {
 	if input.Target != target || scope.UserID == "" {
-		return wire.Reference{}, errors.New("unavailable guide")
+		return chatref.Reference{}, errors.New("unavailable guide")
 	}
-	return wire.Reference{Kind: kind, UserID: scope.UserID, Target: target, Title: title, Anchor: "v1"}, nil
+	return chatref.Reference{Kind: kind, UserID: scope.UserID, Target: target, Title: title, Anchor: "v1"}, nil
 }
 
-func read(_ context.Context, req wire.ReferenceReadRequest) (wire.ConversationHistoryPage, error) {
+func read(_ context.Context, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
 	if req.Reference.Target != target || req.Reference.Anchor != "v1" || req.Reference.UserID == "" {
-		return wire.ConversationHistoryPage{}, errors.New("unavailable guide version")
+		return message.ConversationHistoryPage{}, errors.New("unavailable guide version")
 	}
-	return wire.ConversationHistoryPage{Ref: req.Reference.ID, Summary: content, HistoryVersion: "v1", Messages: []wire.ConversationHistoryMessage{}}, nil
+	return message.ConversationHistoryPage{Ref: req.Reference.ID, Summary: content, HistoryVersion: "v1", Messages: []message.ConversationHistoryMessage{}}, nil
 }
 
-func describe(_ context.Context, req wire.ReferenceDisplayRequest) wire.ReferenceDisplay {
-	return wire.ReferenceDisplay{Text: req.Reference.Title}
+func describe(_ context.Context, req chatref.ReferenceDisplayRequest) chatref.ReferenceDisplay {
+	return chatref.ReferenceDisplay{Text: req.Reference.Title}
 }

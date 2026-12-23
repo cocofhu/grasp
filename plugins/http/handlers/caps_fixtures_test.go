@@ -1,10 +1,10 @@
 package handlers_test
 
-import "github.com/cocofhu/grasp/internal/models"
+import "github.com/cocofhu/grasp/plugins/agent/api/grants"
 
 var (
-	testClarifyCaps = &models.AgentCapabilities{Tools: []string{models.ToolAskQuestion, models.ToolSetPreview}}
-	testPreviewCaps = &models.AgentCapabilities{Tools: []string{models.ToolSetPreview}}
-	testReviewCaps  = &models.AgentCapabilities{Tools: []string{"write_artifact"}}
-	testAutoCaps    = &models.AgentCapabilities{}
+	testClarifyCaps = &grants.AgentCapabilities{Tools: []string{grants.ToolAskQuestion, grants.ToolSetPreview}}
+	testPreviewCaps = &grants.AgentCapabilities{Tools: []string{grants.ToolSetPreview}}
+	testReviewCaps  = &grants.AgentCapabilities{Tools: []string{"write_artifact"}}
+	testAutoCaps    = &grants.AgentCapabilities{}
 )

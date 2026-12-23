@@ -6,16 +6,18 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, sandboxID uint, agent string) (*transcript.Session, error) {
 	var row conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "user_id", "context_id", "title").
-		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sessionID, sandboxID, agent, models.ConversationStatusRunning).First(&row).Error
+		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sessionID, sandboxID, agent, sessionstate.Running).First(&row).Error
 	if err != nil {
 		return nil, err
 	}
@@ -31,10 +33,10 @@ func (s *Records) historyQuery(ctx context.Context, sessionID, contextID string)
 }
 
 // AttachedReference trusts only exact reference IDs persisted on user messages.
-func (s *Records) AttachedReference(ctx context.Context, sessionID, contextID, refID string) (*models.MessageReference, error) {
+func (s *Records) AttachedReference(ctx context.Context, sessionID, contextID, refID string) (*chatref.Reference, error) {
 	var rows []conversationschema.ConversationMessage
 	err := s.historyQuery(ctx, sessionID, contextID).Select("id", "message_references").
-		Where("role = ? AND message_references LIKE ? ESCAPE ?", models.ConversationMessageRoleUser, "%"+textutil.EscapeLikePattern(refID)+"%", "\\").
+		Where("role = ? AND message_references LIKE ? ESCAPE ?", messageapi.ConversationMessageRoleUser, "%"+sqlutil.EscapeLikePattern(refID)+"%", "\\").
 		Find(&rows).Error
 	if err != nil {
 		return nil, err
@@ -89,7 +91,7 @@ func (s *Records) HistoryPage(ctx context.Context, q transcript.Query) (transcri
 	}
 	if q.IncludeInstructions {
 		var anchors []conversationschema.ConversationMessage
-		if err := upToSnapshot.Select("id", "content", "annotations").Where("role = ?", models.ConversationMessageRoleUser).
+		if err := upToSnapshot.Select("id", "content", "annotations").Where("role = ?", messageapi.ConversationMessageRoleUser).
 			Order("sequence asc").Find(&anchors).Error; err != nil {
 			return page, err
 		}
@@ -105,12 +107,12 @@ func (s *Records) HistoryPage(ctx context.Context, q transcript.Query) (transcri
 
 func (s *Records) HistoryPreamble(ctx context.Context, sessionID, contextID, exclude string, limit int) (transcript.Preamble, error) {
 	var result transcript.Preamble
-	base := s.historyQuery(ctx, sessionID, contextID).Where("role <> ? AND id <> ?", models.ConversationMessageRoleSystem, exclude).Session(&gorm.Session{})
+	base := s.historyQuery(ctx, sessionID, contextID).Where("role <> ? AND id <> ?", messageapi.ConversationMessageRoleSystem, exclude).Session(&gorm.Session{})
 	var recent, anchors []conversationschema.ConversationMessage
 	if err := base.Order("sequence desc").Limit(limit).Find(&recent).Error; err != nil || len(recent) == 0 {
 		return result, err
 	}
-	if err := base.Select("id", "content", "annotations", "message_references").Where("role = ?", models.ConversationMessageRoleUser).
+	if err := base.Select("id", "content", "annotations", "message_references").Where("role = ?", messageapi.ConversationMessageRoleUser).
 		Order("sequence asc").Find(&anchors).Error; err != nil {
 		return result, err
 	}

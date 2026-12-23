@@ -2,12 +2,12 @@
 package usageinput
 
 import (
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // Measurements preserves absent and explicitly empty usage reports.
-func Measurements(usage *models.TokenUsage, byModel models.TokenUsageByModel) (*api.Usage, map[string]api.ModelUsage) {
+func Measurements(usage *tokens.TokenUsage, byModel tokens.TokenUsageByModel) (*api.Usage, map[string]api.ModelUsage) {
 	if byModel == nil {
 		return (*api.Usage)(usage), nil
 	}

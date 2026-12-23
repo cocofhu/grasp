@@ -1,0 +1,16 @@
+BranchInvalid: branch_invalid
+BranchInvalidRepo: branch_invalid_repo
+CommitEmailInvalid: commit_email_invalid
+CommitNameInvalid: commit_name_invalid
+NameRequired: name_required
+NameTaken: name_taken
+NameTooLong: name_too_long
+RepoDirConflict: repo_dir_conflict
+RepoDirInvalid: repo_dir_invalid
+RepoURLInvalid: repo_url_invalid
+RepositoryInUse: repository_in_use
+RepositoryNotFound: repository_not_found
+VCSFailed: vcs_failed
+VCSRevisionNotFound: vcs_revision_not_found
+WorkspaceNestedRepository: workspace_nested_repository
+WorkspaceUnavailable: workspace_unavailable

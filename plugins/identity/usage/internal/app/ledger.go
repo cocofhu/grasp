@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 )
 
@@ -24,13 +24,13 @@ type UsageReport struct {
 	ID        string
 	Partial   bool // the bridge has not confirmed a final measurement yet
 	At        time.Time
-	Source    models.TokenLedgerSource
-	Phase     models.TokenLedgerPhase
-	Status    models.TokenLedgerStatus
+	Source    tokens.TokenLedgerSource
+	Phase     tokens.TokenLedgerPhase
+	Status    tokens.TokenLedgerStatus
 	SessionID string
 	SandboxID uint
-	Usage     *models.TokenUsage
-	ByModel   models.TokenUsageByModel
+	Usage     *tokens.TokenUsage
+	ByModel   tokens.TokenUsageByModel
 }
 
 // Rows projects a report into one ledger row per model bucket. When the
@@ -45,27 +45,27 @@ func Rows(e UsageReport) []store.TokenUsageEvent {
 			return nil
 		}
 	}
-	buckets := models.CloneTokenUsageByModel(e.ByModel)
+	buckets := tokens.CloneTokenUsageByModel(e.ByModel)
 	if buckets == nil {
-		buckets = models.TokenUsageByModel{}
+		buckets = tokens.TokenUsageByModel{}
 	}
 	if e.Usage != nil {
-		var covered models.TokenUsage
+		var covered tokens.TokenUsage
 		for _, b := range buckets {
 			covered.InputTokens += b.InputTokens
 			covered.OutputTokens += b.OutputTokens
 			covered.CacheReadTokens += b.CacheReadTokens
 			covered.CacheWriteTokens += b.CacheWriteTokens
 		}
-		rest := models.ModelTokenUsage{
+		rest := tokens.ModelTokenUsage{
 			InputTokens:      positive(e.Usage.InputTokens - covered.InputTokens),
 			OutputTokens:     positive(e.Usage.OutputTokens - covered.OutputTokens),
 			CacheReadTokens:  positive(e.Usage.CacheReadTokens - covered.CacheReadTokens),
 			CacheWriteTokens: positive(e.Usage.CacheWriteTokens - covered.CacheWriteTokens),
-			Source:           models.TokenUsageSourceUnknown,
+			Source:           tokens.TokenUsageSourceUnknown,
 		}
 		if rest.Total() > 0 {
-			buckets = models.AddTokenUsageByModel(buckets, models.TokenUsageByModel{models.TokenUsageModelUnknown: rest})
+			buckets = tokens.AddTokenUsageByModel(buckets, tokens.TokenUsageByModel{tokens.TokenUsageModelUnknown: rest})
 		}
 	}
 	at := e.At
@@ -73,8 +73,8 @@ func Rows(e UsageReport) []store.TokenUsageEvent {
 		at = time.Now()
 	}
 	status := e.Status
-	if status == models.TokenLedgerStatusUnset {
-		status = models.TokenLedgerStatusOK
+	if status == tokens.TokenLedgerStatusUnset {
+		status = tokens.TokenLedgerStatusOK
 	}
 	out := make([]store.TokenUsageEvent, 0, len(buckets))
 	for mk, b := range buckets {
@@ -83,7 +83,7 @@ func Rows(e UsageReport) []store.TokenUsageEvent {
 		}
 		key := strings.TrimSpace(mk)
 		if key == "" {
-			key = models.TokenUsageModelUnknown
+			key = tokens.TokenUsageModelUnknown
 		}
 		out = append(out, store.TokenUsageEvent{
 			CreatedAt:        at,
@@ -106,8 +106,8 @@ func Rows(e UsageReport) []store.TokenUsageEvent {
 		out = append(out, store.TokenUsageEvent{
 			CreatedAt: at, Source: e.Source, Phase: e.Phase, Status: status,
 			SessionID: e.SessionID,
-			SandboxID: e.SandboxID, ModelKey: models.TokenUsageModelUnknown,
-			ModelSource: models.TokenUsageSourceUnknown,
+			SandboxID: e.SandboxID, ModelKey: tokens.TokenUsageModelUnknown,
+			ModelSource: tokens.TokenUsageSourceUnknown,
 		})
 	}
 	return out

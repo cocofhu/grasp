@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 const inventoryPath = "/api/v1/sandboxes"
@@ -115,7 +115,7 @@ func (g *GatewayClient) poolInventory(ctx context.Context, path string) ([]GWSan
 			return nil, err
 		}
 		current[native] = sb.RuntimeBinding
-		if sb.Status == models.SandboxGatewayStopped {
+		if sb.Status == sandboxstate.SandboxGatewayStopped {
 			current[native] = ""
 		}
 	}

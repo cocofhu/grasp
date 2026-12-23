@@ -4,8 +4,9 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // toolSetPreview registers a port or external URL preview for the active session.
@@ -13,14 +14,14 @@ func (h *Host) ToolSetPreview(sessionID, token string, args map[string]any) (str
 	if !h.authorize(sessionID, token) {
 		return "set_preview failed: " + toolMessage(ErrUnauthorized), true
 	}
-	if !h.sessionToolAllowed(sessionID, models.ToolSetPreview) {
+	if !h.sessionToolAllowed(sessionID, grantsapi.ToolSetPreview) {
 		return h.toolDeniedMsg(sessionID, "set_preview"), true
 	}
 	portRaw, hasPort := args["port"]
 	urlRaw := strings.TrimSpace(asString(args["url"]))
 	hasURL := urlRaw != ""
 	if hasPort == hasURL {
-		return toolPrompt(prompts.McpPreviewPortOrURL, nil), true
+		return toolPrompt(mcpmsg.McpPreviewPortOrURL, nil), true
 	}
 	label := asString(args["label"])
 	if hasURL {
@@ -28,7 +29,7 @@ func (h *Host) ToolSetPreview(sessionID, token string, args map[string]any) (str
 		if err != nil {
 			return "set_preview failed: " + toolMessage(err), true
 		}
-		return toolPrompt(prompts.McpPreviewURLOk, prompts.Args{"URL": display}), false
+		return toolPrompt(mcpmsg.McpPreviewURLOk, prompts.Args{"URL": display}), false
 	}
 	port, err := parsePreviewPort(portRaw)
 	if err != nil {
@@ -46,7 +47,7 @@ func (h *Host) ToolSetArtifactPreview(sessionID, token string, args map[string]a
 	if !h.authorize(sessionID, token) {
 		return "set_artifact_preview failed: " + toolMessage(ErrUnauthorized), true
 	}
-	if !h.sessionToolAllowed(sessionID, models.ToolSetArtifactPreview) {
+	if !h.sessionToolAllowed(sessionID, grantsapi.ToolSetArtifactPreview) {
 		return h.toolDeniedMsg(sessionID, "set_artifact_preview"), true
 	}
 	aname := strings.TrimSpace(asString(args["name"]))
@@ -57,7 +58,7 @@ func (h *Host) ToolSetArtifactPreview(sessionID, token string, args map[string]a
 		return h.toolDeniedMsg(sessionID, "set_artifact_preview"), true
 	}
 	if _, ok := h.store.Get(sessionID, aname); !ok {
-		return toolPrompt(prompts.McpArtifactPreviewMissing, prompts.Args{"Name": aname}), true
+		return toolPrompt(mcpmsg.McpArtifactPreviewMissing, prompts.Args{"Name": aname}), true
 	}
 	h.mu.RLock()
 	hook := h.artifactPreview
@@ -67,7 +68,7 @@ func (h *Host) ToolSetArtifactPreview(sessionID, token string, args map[string]a
 			return "set_artifact_preview failed: " + toolMessage(err), true
 		}
 	} else {
-		return toolPrompt(prompts.McpArtifactPreviewConversationUnavailable, nil), true
+		return toolPrompt(mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
 	}
-	return toolPrompt(prompts.McpArtifactPreviewOk, prompts.Args{"Name": aname}), false
+	return toolPrompt(mcpmsg.McpArtifactPreviewOk, prompts.Args{"Name": aname}), false
 }

@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 func TestParsePromptDoneUsage(t *testing.T) {
@@ -40,7 +41,7 @@ func TestParsePromptDoneUsage(t *testing.T) {
 	if by["model-a"].InputTokens != 10 || by["model-b"].OutputTokens != 7 {
 		t.Fatalf("byModel = %+v", by)
 	}
-	if by["model-a"].Source != models.TokenUsageSourceUpstream || by["model-a"].Filled {
+	if by["model-a"].Source != tokens.TokenUsageSourceUpstream || by["model-a"].Filled {
 		t.Fatalf("real key source = %+v", by["model-a"])
 	}
 }
@@ -58,14 +59,14 @@ func TestParsePromptDoneUsageWeakKeyBackfill(t *testing.T) {
 		t.Fatalf("total = %+v", u)
 	}
 	bridge := by["claude-sonnet-4"]
-	if bridge.InputTokens != 17 || !bridge.Filled || bridge.Source != models.TokenUsageSourceBridge {
+	if bridge.InputTokens != 17 || !bridge.Filled || bridge.Source != tokens.TokenUsageSourceBridge {
 		t.Fatalf("bridge bucket = %+v", bridge)
 	}
 	real := by["gpt-5.2"]
-	if real.InputTokens != 7 || real.Filled || real.Source != models.TokenUsageSourceUpstream {
+	if real.InputTokens != 7 || real.Filled || real.Source != tokens.TokenUsageSourceUpstream {
 		t.Fatalf("real bucket = %+v", real)
 	}
-	if _, ok := by[models.TokenUsageModelUnknown]; ok {
+	if _, ok := by[tokens.TokenUsageModelUnknown]; ok {
 		t.Fatal("weak keys must not land in unknown when bridge set")
 	}
 }
@@ -77,8 +78,8 @@ func TestParsePromptDoneUsageWeakKeyNoBridge(t *testing.T) {
 	if u == nil || u.InputTokens != 10 {
 		t.Fatalf("sum = %+v", u)
 	}
-	unk := by[models.TokenUsageModelUnknown]
-	if unk.InputTokens != 4 || unk.Source != models.TokenUsageSourceUnknown || unk.Filled {
+	unk := by[tokens.TokenUsageModelUnknown]
+	if unk.InputTokens != 4 || unk.Source != tokens.TokenUsageSourceUnknown || unk.Filled {
 		t.Fatalf("unknown = %+v", unk)
 	}
 	if by["claude-sonnet-4"].InputTokens != 6 {
@@ -94,7 +95,7 @@ func TestParsePromptDoneUsageBridgeMergesWithRealKey(t *testing.T) {
 	}`)
 	_, by := parsePromptDoneUsage(raw, "claude-sonnet-4")
 	got := by["claude-sonnet-4"]
-	if got.InputTokens != 13 || !got.Filled || got.Source != models.TokenUsageSourceBridge {
+	if got.InputTokens != 13 || !got.Filled || got.Source != tokens.TokenUsageSourceBridge {
 		t.Fatalf("merged = %+v", got)
 	}
 }
@@ -127,14 +128,14 @@ func TestDispatchEventDataPromptDoneUsage(t *testing.T) {
 
 func TestAddTokenUsageAcrossTurns(t *testing.T) {
 	t.Parallel()
-	var acc *models.TokenUsage
-	acc = models.AddTokenUsage(acc, &models.TokenUsage{InputTokens: 10, OutputTokens: 1})
-	acc = models.AddTokenUsage(acc, &models.TokenUsage{InputTokens: 5, CacheReadTokens: 2})
+	var acc *tokens.TokenUsage
+	acc = tokens.AddTokenUsage(acc, &tokens.TokenUsage{InputTokens: 10, OutputTokens: 1})
+	acc = tokens.AddTokenUsage(acc, &tokens.TokenUsage{InputTokens: 5, CacheReadTokens: 2})
 	if acc.InputTokens != 15 || acc.OutputTokens != 1 || acc.CacheReadTokens != 2 {
 		t.Fatalf("acc = %+v", acc)
 	}
 	// Explicit zero still establishes presence when starting from nil.
-	z := models.AddTokenUsage(nil, &models.TokenUsage{})
+	z := tokens.AddTokenUsage(nil, &tokens.TokenUsage{})
 	if z == nil || z.Total() != 0 {
 		t.Fatalf("zero report = %+v", z)
 	}
@@ -146,11 +147,11 @@ func TestUsageModelFollowsTheTurnExecution(t *testing.T) {
 	if got := c.usageModel(); got != "launch-model" {
 		t.Fatalf("without execution = %q", got)
 	}
-	c.WithExecution(&models.ChatExecution{ModelID: "routed-model"})
+	c.WithExecution(&messageapi.ChatExecution{ModelID: "routed-model"})
 	if got := c.usageModel(); got != "routed-model" {
 		t.Fatalf("with execution = %q", got)
 	}
-	c.WithExecution(&models.ChatExecution{ModelID: " "})
+	c.WithExecution(&messageapi.ChatExecution{ModelID: " "})
 	if got := c.usageModel(); got != "launch-model" {
 		t.Fatalf("blank execution model = %q", got)
 	}

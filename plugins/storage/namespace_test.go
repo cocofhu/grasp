@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 func TestVolumeOwnership(t *testing.T) {

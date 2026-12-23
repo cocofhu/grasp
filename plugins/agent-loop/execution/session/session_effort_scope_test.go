@@ -3,10 +3,10 @@ package session
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -24,7 +24,7 @@ func TestSessionOpenCodeVariantRemainsPinnedToItsModel(t *testing.T) {
 	if err := conversationFixtureAgentCatalog(svc).Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: "custom-effort", UserID: "alice", AgentName: agent.Name, Status: models.ConversationStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
+	row := conversationschema.Conversation{ID: "custom-effort", UserID: "alice", AgentName: agent.Name, Status: sessionstate.Running, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestLiveEffortRejectsStaleProviderAndModelBindings(t *testing.T) {
 		Binding: modelrouting.Binding{Kind: "connection", ConnectionID: "rotated", ModelID: "kimi"}}
 	agent, _ := svc.agents.Get("agentA")
 	agent.AcpBackend = cfg.Backend
-	row := &conversationapi.Session{ID: "stale", AgentName: agent.Name, SandboxID: 9, Status: models.ConversationStatusRunning, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
+	row := &conversationapi.Session{ID: "stale", AgentName: agent.Name, SandboxID: 9, Status: sessionstate.Running, CurrentConfigurationID: cfg.ID, AppliedConfigurationID: cfg.ID}
 	assertUnavailable := func(model string) {
 		t.Helper()
 		if choices := svc.selection.LiveReasoningEfforts(t.Context(), row, agent, model); choices != nil {
@@ -91,8 +91,8 @@ func TestLiveEffortRejectsStaleProviderAndModelBindings(t *testing.T) {
 func TestSessionEffortChangeRequiresAnAvailableAgent(t *testing.T) {
 	svc, _, _, db := newConversationFixture(t, 0, 3)
 	for _, row := range []conversationschema.Conversation{
-		{ID: "unavailable", AgentName: "agentA", UserID: "alice", Status: models.ConversationStatusError},
-		{ID: "missing", AgentName: "gone", UserID: "alice", Status: models.ConversationStatusRunning},
+		{ID: "unavailable", AgentName: "agentA", UserID: "alice", Status: sessionstate.Error},
+		{ID: "missing", AgentName: "gone", UserID: "alice", Status: sessionstate.Running},
 	} {
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)

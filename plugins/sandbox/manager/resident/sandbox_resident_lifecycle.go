@@ -7,15 +7,17 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
-func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result *gateway.ChatResult, err error) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result *gateway.ChatResult, err error) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	if result == nil {
 		return nil, nil, err
 	}
@@ -29,7 +31,7 @@ func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result 
 			closed = gateway.ErrConnClosed
 		}
 		if failure := strings.TrimSpace(result.ErrorText); failure == "" {
-			err = prompts.NewError(prompts.StatusTurnInterrupted, prompts.Args{"Cause": closed})
+			err = prompts.NewError(sandboxmsg.StatusTurnInterrupted, prompts.Args{"Cause": closed})
 		} else if closed != nil {
 			err = fmt.Errorf("%w: %s", closed, failure)
 		} else {
@@ -45,12 +47,12 @@ func chatUsageResult(chatCtx context.Context, client *gateway.ACPClient, result 
 		case failure != "":
 			err = errors.New(failure)
 		case result.StopReason == gateway.ACPStopRefusal:
-			err = prompts.NewError(prompts.StatusTurnRefused, nil)
+			err = prompts.NewError(sandboxmsg.StatusTurnRefused, nil)
 		default:
-			err = prompts.NewError(prompts.StatusTurnFailed, nil)
+			err = prompts.NewError(conversationmsg.StatusTurnFailed, nil)
 		}
 	}
-	return models.CloneTokenUsage(result.Usage), models.CloneTokenUsageByModel(result.UsageByModel), err
+	return tokens.CloneTokenUsage(result.Usage), tokens.CloneTokenUsageByModel(result.UsageByModel), err
 }
 
 // Stop uses the same save-before-release transition as automatic idle recovery.
@@ -59,7 +61,7 @@ func (s *Service) Stop(ctx context.Context, id uint) error {
 }
 
 func (s *Service) cleanupFailure(id uint, err error, workloadReleased bool) error {
-	message := prompts.StoredFailureText(lang.EN, prompts.NewError(prompts.StatusCleanupPending, prompts.Args{"Detail": err}))
+	message := prompts.StoredFailureText(lang.EN, prompts.NewError(sandboxmsg.StatusCleanupPending, prompts.Args{"Detail": err}))
 	return errors.Join(err, sandboxrecords.NewRecords(s.db).RecordCleanupFailure(id, message, workloadReleased))
 }
 

@@ -6,7 +6,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 )
@@ -110,8 +109,8 @@ func (h *Handlers) DeleteRepository(c *gin.Context) {
 
 func (h *Handlers) recordRepositoryAudit(c *gin.Context, id, summary, name string) {
 	h.recordAudit(auditapi.Record{
-		Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig,
-		ResourceType: "repository", ResourceID: id, Outcome: string(models.AuditOutcomeOK),
+		Actor: h.auditActorFromContext(c), Action: auditapi.AuditActionInstallationConfig,
+		ResourceType: "repository", ResourceID: id, Outcome: string(auditapi.AuditOutcomeOK),
 		Summary: summary, Payload: map[string]any{"name": name},
 	})
 }

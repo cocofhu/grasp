@@ -29,7 +29,7 @@ func TestPluginImportBoundaries(t *testing.T) {
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/apperr", true},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/lang", true},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/prompts", true},
-		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/conversationwire", true},
+		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/conversationwire", false},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/prompts/locales", false},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/models", false},
 		{"plugins/reference/module.go", "reference", coreImportPrefix + "internal/tools/registry/api", true},

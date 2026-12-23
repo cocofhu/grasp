@@ -19,10 +19,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
@@ -161,7 +161,7 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 	}
 	project := store.Project{ID: uuid.NewString(), Icon: in.Icon, Owner: user, RequestID: in.RequestID, Digest: signature, Name: in.Name,
 		DefaultSpaceID: uuid.NewString(), Repos: repos}
-	root := store.TaskSpace{TaskID: uuid.NewString(), Kind: models.WorkspaceDefault, ID: project.DefaultSpaceID, ProjectID: project.ID, RequestID: store.DefaultRequest, Digest: signature,
+	root := store.TaskSpace{TaskID: uuid.NewString(), Kind: workspaceapi.WorkspaceDefault, ID: project.DefaultSpaceID, ProjectID: project.ID, RequestID: store.DefaultRequest, Digest: signature,
 		Name: project.Name, Ready: len(repos) == 0, Repos: make([]api.Repo, 0, len(repos))}
 	for _, r := range repos {
 		root.Repos = append(root.Repos, api.Repo{RepositoryID: r.RepositoryID, Name: r.Name, RepoDirName: r.RepoDirName, Branch: r.Branch})
@@ -205,7 +205,7 @@ func (s *Service) space(ctx context.Context, project store.Project, id string) (
 func spaceView(t store.TaskSpace) api.Space {
 	exposeSetupProgress(&t)
 	var sourceID string
-	if t.Kind == models.WorkspaceIsolated {
+	if t.Kind == workspaceapi.WorkspaceIsolated {
 		sourceID = t.SourceSpaceID
 	}
 	return api.Space{ID: t.ID, Name: t.Name, ProjectID: t.ProjectID, SourceSpaceID: sourceID, Ready: t.Ready && t.RemovalID == "", Repos: t.Repos,

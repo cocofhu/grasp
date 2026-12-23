@@ -7,10 +7,10 @@ import (
 	"fmt"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
+	pluginCodeHosting "github.com/cocofhu/grasp/plugins/code-hosting"
 	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
 	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
 	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
@@ -24,6 +24,7 @@ type serviceInputs struct {
 }
 type services struct {
 	Storage      pluginStorage.Outputs
+	CodeHosting  pluginCodeHosting.Outputs
 	Identity     pluginIdentity.Outputs
 	Redis        pluginRedis.Outputs
 	Agent        pluginAgent.Outputs
@@ -33,7 +34,7 @@ type services struct {
 
 func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (services, lifecycle.Stop, error) {
 	var out services
-	boot := featurewire.NewBootstrap(ctx, cfg)
+	boot := config.NewBootstrap(ctx, cfg)
 	closeAll, err := lifecycle.Start(boot.Context,
 		lifecycle.Step{Name: "storage", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "storage", true, pluginStorage.Inputs{
@@ -43,6 +44,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}, pluginStorage.Register)
 			if err != nil {
 				return stop, err
+			}
+			if value.Ping == nil {
+				return stop, fmt.Errorf("storage.Outputs.Ping is nil")
 			}
 			if value.Service == nil {
 				return stop, fmt.Errorf("storage.Outputs.Service is nil")
@@ -59,6 +63,17 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			out.Storage = value
 			return stop, nil
 		}},
+		lifecycle.Step{Name: "code-hosting", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "code-hosting", false, pluginCodeHosting.Inputs{}, pluginCodeHosting.Register)
+			if err != nil {
+				return stop, err
+			}
+			if value.GitHubClient == nil {
+				return stop, fmt.Errorf("code-hosting.Outputs.GitHubClient is nil")
+			}
+			out.CodeHosting = value
+			return stop, nil
+		}},
 		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "identity", true, pluginIdentity.Inputs{
 				Context: boot.Context,
@@ -68,6 +83,21 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}, pluginIdentity.Register)
 			if err != nil {
 				return stop, err
+			}
+			if value.Settings == nil {
+				return stop, fmt.Errorf("identity.Outputs.Settings is nil")
+			}
+			if value.Usage == nil {
+				return stop, fmt.Errorf("identity.Outputs.Usage is nil")
+			}
+			if value.Installation == nil {
+				return stop, fmt.Errorf("identity.Outputs.Installation is nil")
+			}
+			if value.Embedding == nil {
+				return stop, fmt.Errorf("identity.Outputs.Embedding is nil")
+			}
+			if value.Audit == nil {
+				return stop, fmt.Errorf("identity.Outputs.Audit is nil")
 			}
 			if value.Service == nil {
 				return stop, fmt.Errorf("identity.Outputs.Service is nil")
@@ -81,7 +111,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 		lifecycle.Step{Name: "redis", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "redis", true, pluginRedis.Inputs{
 				Context: boot.Context,
-				Config:  boot.Config,
 				Tenant:  out.Identity.Service,
 			}, pluginRedis.Register)
 			if err != nil {
@@ -95,12 +124,34 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 		}},
 		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			value, stop, err := registry.Open(ctx, boot.Config.DecodePlugin, "agent", false, pluginAgent.Inputs{
-				Context: boot.Context,
-				Config:  boot.Config,
-				Storage: out.Storage.Service,
+				CurrentConfig: boot.CurrentConfig,
+				Context:       boot.Context,
+				Config:        boot.Config,
+				Storage:       out.Storage.Service,
 			}, pluginAgent.Register)
 			if err != nil {
 				return stop, err
+			}
+			if value.GitHubDevice == nil {
+				return stop, fmt.Errorf("agent.Outputs.GitHubDevice is nil")
+			}
+			if value.CodexDevice == nil {
+				return stop, fmt.Errorf("agent.Outputs.CodexDevice is nil")
+			}
+			if value.Shared == nil {
+				return stop, fmt.Errorf("agent.Outputs.Shared is nil")
+			}
+			if value.ModelConnections == nil {
+				return stop, fmt.Errorf("agent.Outputs.ModelConnections is nil")
+			}
+			if value.ModelConfigurations == nil {
+				return stop, fmt.Errorf("agent.Outputs.ModelConfigurations is nil")
+			}
+			if value.Onboarding == nil {
+				return stop, fmt.Errorf("agent.Outputs.Onboarding is nil")
+			}
+			if value.OpenCode == nil {
+				return stop, fmt.Errorf("agent.Outputs.OpenCode is nil")
 			}
 			if value.Service == nil {
 				return stop, fmt.Errorf("agent.Outputs.Service is nil")
@@ -129,6 +180,15 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Repositories == nil {
 				return stop, fmt.Errorf("projects.Outputs.Repositories is nil")
 			}
+			if value.LockSpace == nil {
+				return stop, fmt.Errorf("projects.Outputs.LockSpace is nil")
+			}
+			if value.Members == nil {
+				return stop, fmt.Errorf("projects.Outputs.Members is nil")
+			}
+			if value.Lookup == nil {
+				return stop, fmt.Errorf("projects.Outputs.Lookup is nil")
+			}
 			out.Projects = value
 			return stop, nil
 		}},
@@ -142,6 +202,12 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
+			if value.Reporting == nil {
+				return stop, fmt.Errorf("conversation.Outputs.Reporting is nil")
+			}
+			if value.Dashboard == nil {
+				return stop, fmt.Errorf("conversation.Outputs.Dashboard is nil")
+			}
 			if value.Queues == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Queues is nil")
 			}
@@ -150,6 +216,12 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if value.Notifications == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Notifications is nil")
+			}
+			if value.LockSession == nil {
+				return stop, fmt.Errorf("conversation.Outputs.LockSession is nil")
+			}
+			if value.Conversations == nil {
+				return stop, fmt.Errorf("conversation.Outputs.Conversations is nil")
 			}
 			out.Conversation = value
 			return stop, nil

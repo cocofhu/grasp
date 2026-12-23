@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/config"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T) {
@@ -134,7 +134,7 @@ func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent],
 			return
 		}
 		if r.URL.Path == inventoryPath && a != nil {
-			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning}}})
+			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning}}})
 			return
 		}
 		if r.URL.Path == inventoryPath && a == nil {
@@ -142,7 +142,7 @@ func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent],
 			return
 		}
 		if a != nil && r.URL.Path == "/api/v1/sandboxes/"+a.Instance {
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: models.SandboxGatewayRunning})
+			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning})
 			return
 		}
 		http.NotFound(w, r)

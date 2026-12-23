@@ -2,14 +2,13 @@ package redis
 
 import (
 	"context"
+	"os"
 
-	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 type Inputs struct {
 	Context context.Context
-	Config  *config.Config
 	Tenant  Tenant `cap:"identity"`
 }
 
@@ -24,7 +23,7 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, in.Config, in.Tenant)
+	s, err := New(in.Context, os.Getenv("GRASP_REDIS_URL"), in.Tenant)
 	if s != nil {
 		env.OnStop(s.Close)
 	}

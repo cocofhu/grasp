@@ -3,7 +3,7 @@ package api
 import (
 	"time"
 
-	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
 // IssueImage is an inline or stored attachment on preview feedback.

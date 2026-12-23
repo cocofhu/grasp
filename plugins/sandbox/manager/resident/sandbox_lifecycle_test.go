@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func (w *workspaceExec) trimCount() int {
@@ -91,9 +91,9 @@ func TestBackgroundOnlyPreservesModelIdleDeadline(t *testing.T) {
 				t.Fatal("file backup released a busy workspace")
 			}
 			got := f.recovery(t)
-			wantStops, wantStatus := int32(0), models.SandboxStatusRunning
+			wantStops, wantStatus := int32(0), sandboxstate.SandboxStatusRunning
 			if tc.stop {
-				wantStops, wantStatus = 1, models.SandboxStatusStopped
+				wantStops, wantStatus = 1, sandboxstate.SandboxStatusStopped
 			}
 			if probes.Load() < tc.startAt || stops.Load() != wantStops || got.Status != wantStatus {
 				t.Fatalf("probes=%d stops=%d status=%s", probes.Load(), stops.Load(), got.Status)
@@ -246,7 +246,7 @@ func TestProjectPolicyAndWakeDoNotRequireAnOpenChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := f.sbx.Get(id)
-	if err != nil || !got.KeepAlive || got.Status != models.SandboxStatusRunning || len(f.exec.restoredArchives()) != 1 {
+	if err != nil || !got.KeepAlive || got.Status != sandboxstate.SandboxStatusRunning || len(f.exec.restoredArchives()) != 1 {
 		t.Fatalf("wake lost project data or policy: %v", err)
 	}
 	if err := f.sbx.Wake(ctx, id); err != nil || len(f.exec.restoredArchives()) != 1 {

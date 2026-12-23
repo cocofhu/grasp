@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func TestCodingToolRuntimeDefaultsAreStable(t *testing.T) {

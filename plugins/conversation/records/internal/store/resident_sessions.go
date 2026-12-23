@@ -5,8 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -21,10 +22,10 @@ func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
 
 // CompleteStartup applies one terminal launch result to exactly the chat
 // incarnation that was waiting when the result was observed.
-func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status models.ConversationStatus, message string) (bool, error) {
+func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status sessionstate.Status, message string) (bool, error) {
 	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
-		Where("status = ?", models.ConversationStatusStarting).
+		Where("status = ?", sessionstate.Starting).
 		Updates(map[string]any{"status": status, "error": message})
 	return result.RowsAffected == 1, result.Error
 }
@@ -32,7 +33,7 @@ func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status 
 // BindOpeningResident records the initial model and sandbox in one update before launch.
 func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error {
 	updates := appliedRoute(configuration, model, effort, tier)
-	updates["sandbox_id"], updates["status"], updates["error"] = sandboxID, models.ConversationStatusStarting, ""
+	updates["sandbox_id"], updates["status"], updates["error"] = sandboxID, sessionstate.Starting, ""
 	result := s.connection().Model(&conversationschema.Conversation{}).Where("id = ?", id).Updates(updates)
 	if result.Error == nil && result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
@@ -40,13 +41,13 @@ func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, 
 	return result.Error
 }
 
-func (s *Records) SessionsWithResidentStatus(sandboxID uint, status models.ConversationStatus) []api.Session {
+func (s *Records) SessionsWithResidentStatus(sandboxID uint, status sessionstate.Status) []api.Session {
 	var rows []conversationschema.Conversation
 	s.connection().Where("sandbox_id = ? AND status = ?", sandboxID, status).Find(&rows)
 	return sessionsFromRows(rows)
 }
 
-func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models.ConversationStatus) []api.Session {
+func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []sessionstate.Status) []api.Session {
 	var rows []conversationschema.Conversation
 	s.connection().Where("sandbox_id = ? AND status IN ?", sandboxID, statuses).Find(&rows)
 	return sessionsFromRows(rows)
@@ -54,15 +55,15 @@ func (s *Records) SessionsWithResidentStatuses(sandboxID uint, statuses []models
 
 func (s *Records) StartingOrRunningWithResident() []api.Session {
 	var rows []conversationschema.Conversation
-	s.connection().Where("status IN ? AND sandbox_id <> 0", []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).Find(&rows)
+	s.connection().Where("status IN ? AND sandbox_id <> 0", []sessionstate.Status{sessionstate.Starting, sessionstate.Running}).Find(&rows)
 	return sessionsFromRows(rows)
 }
 
 func (s *Records) MarkResidentGone(row *api.Session, message string) bool {
 	result := s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
-		Where("status IN ?", []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning}).
-		Updates(map[string]any{"status": models.ConversationStatusError, "sandbox_id": 0, "error": message})
+		Where("status IN ?", []sessionstate.Status{sessionstate.Starting, sessionstate.Running}).
+		Updates(map[string]any{"status": sessionstate.Error, "sandbox_id": 0, "error": message})
 	return result.Error == nil && result.RowsAffected != 0
 }
 
@@ -71,7 +72,7 @@ func (s *Records) MarkResidentGone(row *api.Session, message string) bool {
 // requests, including their turn ownership, and leave sidebar ordering alone.
 func (s *Records) PrepareRestoredSessions(ctx context.Context, sandboxID uint) error {
 	return s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
-		Where("sandbox_id = ? AND status = ?", sandboxID, models.ConversationStatusRunning).
+		Where("sandbox_id = ? AND status = ?", sandboxID, sessionstate.Running).
 		Where("context_reset_pending = ? OR context_reset_pending IS NULL", "").
-		UpdateColumn("context_reset_pending", models.ContextRestore).Error
+		UpdateColumn("context_reset_pending", messageapi.ContextRestore).Error
 }

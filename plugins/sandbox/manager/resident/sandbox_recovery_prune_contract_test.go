@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -18,7 +18,7 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	db := newTestDB(t)
 	created := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	row := sandboxschema.Sandbox{
-		Name: sandboxtest.LocalID("retained-workspace"), Status: models.SandboxStatusStopped,
+		Name: sandboxtest.LocalID("retained-workspace"), Status: sandboxstate.SandboxStatusStopped,
 		RecoveryPoints: []sandboxrecord.RecoveryPoint{
 			{Store: objectstore.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
 			{Store: objectstore.KindLocal, Key: "failed", CreatedAt: created},

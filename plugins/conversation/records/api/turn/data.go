@@ -4,34 +4,37 @@ package turn
 import (
 	"encoding/json"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 type UserTurn struct {
 	Claim       string
 	ID          string
 	Text        string
-	Images      []models.PromptImage
-	Annotations []models.ReactAnnotation
-	References  []models.MessageReference
+	Images      []blob.PromptImage
+	Annotations []message.ReactAnnotation
+	References  []chatref.Reference
 }
 
 type SavedUser struct {
 	ID         string
 	ContextID  string
-	References []models.MessageReference
+	References []chatref.Reference
 }
 
 type TurnResult struct {
 	Claim        string
 	ContextID    string
 	NoticeBefore string
-	Execution    *models.ChatExecution
+	Execution    *message.ChatExecution
 	Text         string
 	Events       []json.RawMessage
-	Usage        *models.TokenUsage
-	ByModel      models.TokenUsageByModel
-	Status       models.ConversationMessageStatus
+	Usage        *tokens.TokenUsage
+	ByModel      tokens.TokenUsageByModel
+	Status       message.ConversationMessageStatus
 	ErrorText    string
 	Failed       bool
 	ResetContext bool
@@ -40,5 +43,5 @@ type TurnResult struct {
 type Instruction struct {
 	ID          string
 	Content     string
-	Annotations []models.ReactAnnotation
+	Annotations []message.ReactAnnotation
 }

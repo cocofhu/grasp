@@ -2,7 +2,7 @@
 
 [Identity](plugin.yaml) 为当前节点确定所属安装，提供账户认证、成员权限、安装设置、用量和审计服务。所有构建配置都包含它。排查“谁可以访问某个资源”时，先看账户和资源所属模块的检查，再查看审计记录。
 
-[Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，结合启动配置和账户选项创建服务。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。令牌账本的关闭动作通过 `env.OnStop` 登记。
+[Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，结合启动配置和账户选项创建服务。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。MCP 通过 `identity.audit` 接收记录接口。HTTP 还接收账户、设置、审计查询和嵌入票据接口，Sandbox 接收容量设置和用量写入接口。令牌账本的关闭动作通过 `env.OnStop` 登记。
 
 ## 从启动到关闭
 

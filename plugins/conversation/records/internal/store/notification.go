@@ -5,14 +5,14 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func (s *Records) terminalSessions(user string) *gorm.DB {
 	return s.db.For(context.Background()).Model(&conversationschema.Conversation{}).
-		Where("user_id = ? AND status IN ?", user, []models.ConversationStatus{models.ConversationStatusClosed, models.ConversationStatusError})
+		Where("user_id = ? AND status IN ?", user, []sessionstate.Status{sessionstate.Closed, sessionstate.Error})
 }
 
 // TerminalSessions returns only inbox fields in a deterministic order.

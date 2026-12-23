@@ -14,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/models"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -483,12 +483,12 @@ func (m *Manager) Logs(ctx context.Context, id string, tail int) (string, error)
 // rest of the server expects ("running"/"exited"/"not_found"/…).
 func normalizeGWStatus(s string) string {
 	switch s {
-	case string(models.SandboxGatewayRunning):
-		return string(models.SandboxObservationRunning)
-	case string(models.SandboxGatewayStopped):
-		return string(models.SandboxObservationExited)
+	case string(sandboxstate.SandboxGatewayRunning):
+		return string(sandboxstate.SandboxObservationRunning)
+	case string(sandboxstate.SandboxGatewayStopped):
+		return string(sandboxstate.SandboxObservationExited)
 	case "":
-		return string(models.SandboxObservationNotFound)
+		return string(sandboxstate.SandboxObservationNotFound)
 	default:
 		return s
 	}

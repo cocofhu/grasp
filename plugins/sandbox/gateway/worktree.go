@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
-	"github.com/cocofhu/grasp/internal/worktree"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 //go:embed worktree.py

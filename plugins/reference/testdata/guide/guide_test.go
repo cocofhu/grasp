@@ -5,9 +5,9 @@ import (
 	"os"
 	"testing"
 
-	wire "github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 )
 
 func TestGuideProduct(t *testing.T) {
@@ -17,10 +17,10 @@ func TestGuideProduct(t *testing.T) {
 	checkGuide(t, plugintest.References(t, databasetest.TemporarySQLite(t)))
 }
 
-func checkGuide(t *testing.T, service wire.ReferenceService) {
+func checkGuide(t *testing.T, service chatref.ReferenceService) {
 	ctx := t.Context()
-	scope := wire.ReferenceScope{UserID: "member", SessionID: "chat"}
-	result, err := service.Search(ctx, scope, wire.ReferenceSearchQuery{Lane: "x_guide", Query: "workspace"})
+	scope := chatref.ReferenceScope{UserID: "member", SessionID: "chat"}
+	result, err := service.Search(ctx, scope, chatref.ReferenceSearchQuery{Lane: "x_guide", Query: "workspace"})
 	if err != nil || result.Total == nil || *result.Total != 1 {
 		t.Fatalf("guide search: %+v %v", result, err)
 	}
@@ -31,8 +31,8 @@ func checkGuide(t *testing.T, service wire.ReferenceService) {
 	if err := os.WriteFile("../../web/src/plugins/guide-result.json", data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	input := []wire.ReferenceInput{{Kind: "x_guide", Target: "onboarding"}}
-	if _, err := service.Prepare(ctx, wire.ReferenceScope{}, input); err == nil {
+	input := []chatref.ReferenceInput{{Kind: "x_guide", Target: "onboarding"}}
+	if _, err := service.Prepare(ctx, chatref.ReferenceScope{}, input); err == nil {
 		t.Fatal("accepted anonymous selection")
 	}
 	refs, err := service.Prepare(ctx, scope, append(input, input...))
@@ -40,11 +40,11 @@ func checkGuide(t *testing.T, service wire.ReferenceService) {
 		t.Fatalf("guide selection: %+v %v", refs, err)
 	}
 	ref := service.Pin(ctx, scope, refs)[0]
-	page, err := service.Read(ctx, wire.ReferenceReadRequest{Reference: ref, SessionID: scope.SessionID})
+	page, err := service.Read(ctx, chatref.ReferenceReadRequest{Reference: ref, SessionID: scope.SessionID})
 	if err != nil || page.Ref != ref.ID || page.HistoryVersion != "v1" || page.Summary != "Choose a project before starting a conversation." {
 		t.Fatalf("guide read: %+v %v", page, err)
 	}
-	if text := service.Describe(ctx, wire.ReferenceDisplayRequest{Reference: ref}).Text; text != "Workspace quick start" {
+	if text := service.Describe(ctx, chatref.ReferenceDisplayRequest{Reference: ref}).Text; text != "Workspace quick start" {
 		t.Fatalf("guide description: %q", text)
 	}
 }

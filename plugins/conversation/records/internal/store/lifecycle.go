@@ -7,8 +7,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -17,13 +18,13 @@ import (
 func (s *Records) PendingChatCloses(ctx context.Context) ([]api.Session, error) {
 	var rows []conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).
-		Where("status = ?", models.ConversationStatusClosing).Order("updated_at, id").Find(&rows).Error
+		Where("status = ?", sessionstate.Closing).Order("updated_at, id").Find(&rows).Error
 	return sessionsFromRows(rows), err
 }
 
 func (s *Records) SaveConversationCloseError(row *api.Session, message string) error {
 	return s.connection().Model(&conversationschema.Conversation{}).
-		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, models.ConversationStatusClosing).
+		Where("id = ? AND chat_version = ? AND status = ?", row.ID, row.ChatVersion, sessionstate.Closing).
 		Update("error", message).Error
 }
 
@@ -32,7 +33,7 @@ func (s *Records) LockChatAdmission(ctx context.Context, id, chatID string, vers
 	var row conversationschema.Conversation
 	result := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("id").Where("id = ? AND chat_id = ? AND chat_version = ? AND sandbox_id = ?", id, chatID, version, sandboxID).
-		Where("status IN ?", []models.ConversationStatus{models.ConversationStatusRunning, models.ConversationStatusStarting}).
+		Where("status IN ?", []sessionstate.Status{sessionstate.Running, sessionstate.Starting}).
 		Limit(1).Find(&row)
 	return result.RowsAffected == 1, result.Error
 }
@@ -46,7 +47,7 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 		"sandbox_id": next.SandboxID, "error": "", "closed_at": nil, "last_active_at": now,
 		"restarts": next.Restarts, "chat_version": old.ChatVersion + 1,
 	}
-	if next.Status == models.ConversationStatusClosed {
+	if next.Status == sessionstate.Closed {
 		values["closed_at"] = now
 	}
 	if next.ChatID != old.ChatID && next.ChatID != "" {
@@ -55,13 +56,13 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 		if next.ContextResetPending == "" {
 			var message conversationschema.ConversationMessage
 			history := s.historyQuery(ctx, old.ID, old.ContextID).Select("id").
-				Where("role IN ?", []models.ConversationMessageRole{models.ConversationMessageRoleUser, models.ConversationMessageRoleAssistant}).
+				Where("role IN ?", []messageapi.ConversationMessageRole{messageapi.ConversationMessageRoleUser, messageapi.ConversationMessageRoleAssistant}).
 				Limit(1).Find(&message)
 			if history.Error != nil {
 				return false, history.Error
 			}
 			if history.RowsAffected != 0 {
-				next.ContextResetPending = models.ContextRestore
+				next.ContextResetPending = messageapi.ContextRestore
 			}
 		}
 		next.ContextResetTurnID = ""
@@ -74,7 +75,7 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 			Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
 			Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
 		changed = result.RowsAffected == 1
-		if result.Error != nil || !changed || next.Status != models.ConversationStatusClosed {
+		if result.Error != nil || !changed || next.Status != sessionstate.Closed {
 			return result.Error
 		}
 		return tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ? AND release_at IS NOT NULL", old.ID).Update("release_at", now).Error

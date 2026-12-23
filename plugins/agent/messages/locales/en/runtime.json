@@ -1,0 +1,3 @@
+{
+  "codex_login_rejected": "The Codex login expired or cannot be refreshed. Sign in to ChatGPT again with a device code in the installation credentials, or re-paste the login file (~/.codex/auth.json)."
+}

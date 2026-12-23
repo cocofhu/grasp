@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -45,7 +45,7 @@ func TestIdleSavedConversationDoesNotWakeInBackground(t *testing.T) {
 	if row := f.recovery(t); row.Status != "stopped" {
 		t.Fatalf("idle recovery woke itself: %s", row.Status)
 	}
-	if f.row(t).Status != models.ConversationStatusRunning {
+	if f.row(t).Status != sessionstate.Running {
 		t.Fatal("automatic idle save closed the conversation")
 	}
 }

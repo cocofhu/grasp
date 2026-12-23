@@ -21,7 +21,7 @@ import (
 
 const (
 	serverModule        = "github.com/cocofhu/grasp"
-	workspaceToolKindID = serverModule + "/internal/models.WorkspaceToolKind"
+	workspaceToolKindID = serverModule + "/plugins/agent/api/grants.WorkspaceToolKind"
 	errorCodeID         = serverModule + "/internal/apperr.Code"
 )
 
@@ -92,7 +92,7 @@ func (f finding) canAllow() bool { return f.rule == plainBinding }
 func TestGuardSample(t *testing.T) {
 	root := serverRoot(t)
 	const fixture = "./internal/enumguard/testdata/sample"
-	pkgs := load(t, root, "./internal/models", "./internal/sessionstate", "./internal/apperr", fixture)
+	pkgs := load(t, root, "./plugins/conversation/records/api/message", "./plugins/conversation/records/api/sessionstate", "./plugins/agent/api/grants", "./internal/apperr", fixture)
 	guard := newGuard(t, pkgs)
 	for _, pkg := range pkgs {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
@@ -423,7 +423,7 @@ func (g enumGuard) typeMessage(pkgPath, enum, value string) string {
 		prefix = definition.packageName + "."
 	}
 	if enum == errorCodeID {
-		return fmt.Sprintf("%q used as %s%s; declare the code in internal/apperr/codes.go and use the constant", value, prefix, displayType)
+		return fmt.Sprintf("%q used as %s%s; declare it in the owning plugin errors.yaml and use the generated constant", value, prefix, displayType)
 	}
 	if name := definition.constants[value]; name != "" {
 		return fmt.Sprintf("%q used as %s%s; write %s%s", value, prefix, displayType, prefix, name)

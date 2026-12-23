@@ -13,8 +13,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
@@ -67,7 +68,7 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 	defer cancel()
 	defer f.sbx.disconnectSessions(row.SandboxID)
 	agent := agentapi.Agent{Name: row.AgentName}
-	execution := &models.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
+	execution := &message.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
 	var events strings.Builder
 	observe := func(turn string) error {
 		_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, turn, 2), fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
@@ -107,7 +108,7 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 		t.Fatal("admitted expired grant")
 	}
 	fresh := f.row(t)
-	if err := f.db.Model(&fresh).Update("status", models.ConversationStatusClosed).Error; err != nil {
+	if err := f.db.Model(&fresh).Update("status", sessionstate.Closed).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
@@ -133,7 +134,7 @@ func TestProjectObserverKeepsAppliedRoute(t *testing.T) {
 			f.fg.SetEndpoints(guest.Name, map[string]string{"session": (&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: recoverySocket(t)}).String(), "ssh": "127.0.0.1:2222"})
 			defer f.sbx.disconnectSessions(row.SandboxID)
 			agent := agentapi.Agent{Name: row.AgentName}
-			execution := &models.ChatExecution{AgentName: row.AgentName, ConfigurationID: "original", ModelID: "chosen"}
+			execution := &message.ChatExecution{AgentName: row.AgentName, ConfigurationID: "original", ModelID: "chosen"}
 			applied := fixtureBinding(&row)
 			applied.CurrentConfigurationID, applied.CurrentModelID = execution.ConfigurationID, execution.ModelID
 			applied.CurrentReasoningEffort, applied.CurrentServiceTier = "high", "fast"

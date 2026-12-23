@@ -5,15 +5,15 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 const sandboxSaveTimeout = 60 * time.Minute
 
 // ReclaimWorkspace is the attached workspace used to prepare a release.
 type ReclaimWorkspace struct {
-	CheckActivity func(context.Context, models.SandboxRecoveryKind) error
+	CheckActivity func(context.Context, sandboxstate.SandboxRecoveryKind) error
 	Preflight     func(context.Context) error
 	Save          func(context.Context) error
 	Archive       func(context.Context)
@@ -60,10 +60,10 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	if err := workspace.CheckActivity(ctx, kind); err != nil {
 		return err
 	}
-	if automatic && kind != models.SandboxRecoveryKindSnapshot {
+	if automatic && kind != sandboxstate.SandboxRecoveryKindSnapshot {
 		return errors.New("automatic reclaim only releases snapshot environments")
 	}
-	if kind == models.SandboxRecoveryKindFiles && !target.HasBackup() {
+	if kind == sandboxstate.SandboxRecoveryKindFiles && !target.HasBackup() {
 		return errors.New("workspace backup storage is unavailable")
 	}
 	// Reject an unrestorable checkout while the owner can still fix it.
@@ -78,7 +78,7 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	// Capturing the last diff can write Git objects even with a temporary
 	// index. Include them in the initial workspace stamp and file backup.
 	workspace.Archive(ctx)
-	if kind == models.SandboxRecoveryKindFiles {
+	if kind == sandboxstate.SandboxRecoveryKindFiles {
 		err = workspace.Save(ctx)
 		// A terminal can switch branches during a long archive.
 		if err == nil {

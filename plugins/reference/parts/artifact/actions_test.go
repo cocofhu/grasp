@@ -10,39 +10,40 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type fakeArtifacts struct {
-	records   map[string]artifactapi.Artifact
+	records   map[string]attachments.Artifact
 	revisions map[string]bool
-	files     map[string]artifactapi.File
+	files     map[string]attachments.File
 }
 
-func (f fakeArtifacts) SearchArtifactReferences(_ context.Context, _, query string, page int) (artifactapi.ReferencePage, error) {
-	return artifactapi.ReferencePage{Items: []artifactapi.Artifact{
+func (f fakeArtifacts) SearchArtifactReferences(_ context.Context, _, query string, page int) (attachments.ReferencePage, error) {
+	return attachments.ReferencePage{Items: []attachments.Artifact{
 		{ID: "a1", Name: query, Kind: "markdown", SessionTitle: "Run title", SessionID: "run-1"},
 		{ID: "a2", Name: "plain", Kind: "image", SessionID: "run-2"},
 	}, Total: 2, NextPage: page + 1}, nil
 }
 
-func (f fakeArtifacts) ArtifactReferenceRecord(_ context.Context, _, id string) (artifactapi.Artifact, error) {
+func (f fakeArtifacts) ArtifactReferenceRecord(_ context.Context, _, id string) (attachments.Artifact, error) {
 	if a, ok := f.records[id]; ok {
 		return a, nil
 	}
-	return artifactapi.Artifact{}, fmt.Errorf("%w: record not found", artifactapi.ErrReferenceNotFound)
+	return attachments.Artifact{}, fmt.Errorf("%w: record not found", attachments.ErrReferenceNotFound)
 }
 
 func (f fakeArtifacts) HasArtifactRevision(_ context.Context, id string, revision int) (bool, error) {
 	return f.revisions[fmt.Sprintf("%s@%d", id, revision)], nil
 }
 
-func (f fakeArtifacts) OpenFile(_ context.Context, ref artifactapi.FileRef) (artifactapi.File, error) {
+func (f fakeArtifacts) OpenFile(_ context.Context, ref attachments.FileRef) (attachments.File, error) {
 	file, ok := f.files[fmt.Sprintf("%s@%d", ref.ID, ref.Revision)]
 	if !ok {
-		return artifactapi.File{}, errors.New("missing file")
+		return attachments.File{}, errors.New("missing file")
 	}
 	return file, nil
 }
@@ -53,17 +54,17 @@ func (readSeekCloser) Close() error { return nil }
 
 func artifactFixture() fakeArtifacts {
 	return fakeArtifacts{
-		records:   map[string]artifactapi.Artifact{"img": {ID: "img", Name: "Chart", Revision: 1}, "a1": {ID: "a1", Name: "Report", Revision: 3}, "new": {ID: "new", Name: "Draft"}},
+		records:   map[string]attachments.Artifact{"img": {ID: "img", Name: "Chart", Revision: 1}, "a1": {ID: "a1", Name: "Report", Revision: 3}, "new": {ID: "new", Name: "Draft"}},
 		revisions: map[string]bool{"a1@2": true},
-		files: map[string]artifactapi.File{
-			"a1@2":  {Artifact: artifactapi.Artifact{Name: "Report", Kind: "markdown"}, MimeType: "text/markdown", Reader: readSeekCloser{strings.NewReader(strings.Repeat("x", artifactExcerptBytes+5))}},
-			"img@1": {Artifact: artifactapi.Artifact{Name: "Chart", Kind: "image"}, MimeType: "image/png", Reader: readSeekCloser{strings.NewReader("png")}},
+		files: map[string]attachments.File{
+			"a1@2":  {Artifact: attachments.Artifact{Name: "Report", Kind: "markdown"}, MimeType: "text/markdown", Reader: readSeekCloser{strings.NewReader(strings.Repeat("x", artifactExcerptBytes+5))}},
+			"img@1": {Artifact: attachments.Artifact{Name: "Chart", Kind: "image"}, MimeType: "image/png", Reader: readSeekCloser{strings.NewReader("png")}},
 		},
 	}
 }
 
 func TestSearchKeepsTheCandidateWireShape(t *testing.T) {
-	result, err := artifactActions(artifactFixture()).Search(t.Context(), conversationwire.ReferenceScope{}, conversationwire.ReferenceSearchQuery{Query: "Report", Page: 1})
+	result, err := artifactActions(artifactFixture()).Search(t.Context(), chatref.ReferenceScope{}, chatref.ReferenceSearchQuery{Query: "Report", Page: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,8 +83,8 @@ func TestSearchKeepsTheCandidateWireShape(t *testing.T) {
 
 func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 	actions := artifactActions(artifactFixture())
-	prepare := func(target string, revision int) (conversationwire.Reference, error) {
-		return actions.Prepare(t.Context(), conversationwire.ReferenceScope{}, conversationwire.ReferenceInput{Target: target, Revision: revision})
+	prepare := func(target string, revision int) (chatref.Reference, error) {
+		return actions.Prepare(t.Context(), chatref.ReferenceScope{}, chatref.ReferenceInput{Target: target, Revision: revision})
 	}
 	for _, tt := range []struct {
 		target   string
@@ -107,7 +108,7 @@ func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 		anchor   string
 	}{{"a1", 0, "3"}, {"a1", 3, "3"}, {"a1", 2, "2"}, {"new", 0, "1"}} {
 		ref, err := prepare(tt.target, tt.revision)
-		if err != nil || ref.Kind != conversationwire.ArtifactReference || ref.Target != tt.target || ref.Anchor != tt.anchor {
+		if err != nil || ref.Kind != chatref.ReferenceKindArtifact || ref.Target != tt.target || ref.Anchor != tt.anchor {
 			t.Errorf("prepare(%s, %d) = %+v, %v; want anchor %s", tt.target, tt.revision, ref, err, tt.anchor)
 		}
 	}
@@ -115,20 +116,20 @@ func TestPrepareValidatesAndPinsRevisions(t *testing.T) {
 
 func TestPinMarksDeletedArtifacts(t *testing.T) {
 	actions := artifactActions(artifactFixture())
-	if ref := actions.Pin(t.Context(), conversationwire.ReferenceScope{}, conversationwire.Reference{Target: "gone"}); ref.Error != conversationwire.ReferenceErrorDeleted {
+	if ref := actions.Pin(t.Context(), chatref.ReferenceScope{}, chatref.Reference{Target: "gone"}); ref.Error != chatref.ReferenceErrorDeleted {
 		t.Fatalf("missing artifact pinned as %+v", ref)
 	}
-	if ref := actions.Pin(t.Context(), conversationwire.ReferenceScope{}, conversationwire.Reference{Target: "a1"}); ref.Error != "" {
+	if ref := actions.Pin(t.Context(), chatref.ReferenceScope{}, chatref.Reference{Target: "a1"}); ref.Error != "" {
 		t.Fatalf("existing artifact pinned as %+v", ref)
 	}
 }
 
 func TestReadInlinesTextExcerptsOnly(t *testing.T) {
 	actions := artifactActions(artifactFixture())
-	read := func(target, anchor string) (conversationwire.ConversationHistoryPage, error) {
-		return actions.Read(t.Context(), conversationwire.ReferenceReadRequest{
-			Reference: conversationwire.Reference{ID: "ref-1", Kind: conversationwire.ArtifactReference, Target: target, UserID: "alice", Anchor: anchor},
-			Page:      conversationwire.ConversationHistoryRequest{Language: lang.EN},
+	read := func(target, anchor string) (message.ConversationHistoryPage, error) {
+		return actions.Read(t.Context(), chatref.ReferenceReadRequest{
+			Reference: chatref.Reference{ID: "ref-1", Kind: chatref.ReferenceKindArtifact, Target: target, UserID: "alice", Anchor: anchor},
+			Page:      message.ConversationHistoryRequest{Language: lang.EN},
 		})
 	}
 	page, err := read("a1", "2")

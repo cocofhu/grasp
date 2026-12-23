@@ -12,10 +12,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/apperr"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -63,18 +64,18 @@ func (s *Service) recordReclaimFailure(ctx context.Context, row *sandboxrecord.R
 	}
 	status, probeErr := s.mgr.ProbeStatus(ctx, row.Name)
 	next := "saving"
-	if probeErr == nil && status == string(models.SandboxObservationRunning) && row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing {
+	if probeErr == nil && status == string(sandboxstate.SandboxObservationRunning) && row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing {
 		next = "running"
 	}
-	if probeErr == nil && row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing && workloadReleasedStatus(status) {
+	if probeErr == nil && row.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseReleasing && workloadReleasedStatus(status) {
 		next = "stopped"
 	}
 	// Preserve the incomplete operation even if the provider confirms compute
 	// has stopped. Releasing quota is not a claim that its backup cleanup or
 	// physical storage reclamation has completed; wake must finish this intent.
-	message := prompts.StoredFailureText(lang.EN, prompts.NewError(prompts.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
+	message := prompts.StoredFailureText(lang.EN, prompts.NewError(sandboxmsg.StatusReclaimIncomplete, prompts.Args{"Detail": cause}))
 	err := sandboxrecords.NewRecords(s.db).RecordReclaimFailure(row.ID, row.WorkspaceLeases.Writer, row.RecoveryPhase, next, message)
-	if err == nil && next == string(models.SandboxStatusStopped) {
+	if err == nil && next == string(sandboxstate.SandboxStatusStopped) {
 		s.teardownLive(row.ID)
 	}
 }
@@ -114,7 +115,7 @@ func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.R
 
 // A native snapshot suspends detached services with the guest. File backups
 // must protect possible writers. Only a model turn restarts the idle clock.
-func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.Sandbox, kind models.SandboxRecoveryKind) error {
+func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.Sandbox, kind sandboxstate.SandboxRecoveryKind) error {
 	state, err := sb.ProbeActivity(ctx)
 	if err != nil {
 		return fmt.Errorf("check guest activity: %w", err)
@@ -123,7 +124,7 @@ func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.S
 		s.MarkModelActivity(id)
 		return errors.New("sandbox still has a running model turn")
 	}
-	if state.Background && kind != models.SandboxRecoveryKindSnapshot {
+	if state.Background && kind != sandboxstate.SandboxRecoveryKindSnapshot {
 		return workspaceWriteConflict()
 	}
 	return nil

@@ -13,10 +13,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -88,7 +88,7 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: 532, ProjectID: "project-532", ProjectOwner: "admin", Name: sandboxtest.LocalID(name),
-		Status: models.SandboxStatusRunning, SupportsIDE: true, SupportsACP: true,
+		Status: sandboxstate.SandboxStatusRunning, SupportsIDE: true, SupportsACP: true,
 	})
 	server := httptest.NewServer(hn.r)
 	t.Cleanup(server.Close)

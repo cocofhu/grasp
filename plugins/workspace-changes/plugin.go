@@ -8,18 +8,18 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/worktree/api"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/app"
 )
 
 type Inputs struct {
 	DB        *gorm.DB
-	MaxBytes  int64                                      `cap:"storage.max-file-bytes"`
-	LockSpace func(*gorm.DB, string) error               `cap:"projects.lock-space"`
-	Members   func(*gorm.DB, string) ([]api.Repo, error) `cap:"projects.members"`
+	MaxBytes  int64                                             `cap:"storage.max-file-bytes"`
+	LockSpace func(*gorm.DB, string) error                      `cap:"projects.lock-space"`
+	Members   func(*gorm.DB, string) ([]changesapi.Repo, error) `cap:"projects.members"`
 }
 
 type Outputs struct{ Observers *capture.Hooks }
@@ -47,5 +47,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		m.Start(ctx)
 		return m.Close, nil
 	})
-	return Outputs{Observers: &capture.Hooks{Reader: m.Reader(), Bind: m.Bind, Retire: app.RetireSpaces}}, nil
+	hooks := capture.Hooks{Reader: m.Reader(), Bind: m.Bind, Retire: app.RetireSpaces}
+	return Outputs{Observers: &hooks}, capture.Observers.Publish(env, hooks)
 }

@@ -40,8 +40,8 @@ func (set *providers) add(owner, expr string, fields []field) error {
 	return nil
 }
 
-// The project boundary adapts running services to feature inputs. A service
-// constructor cannot consume the project boundary or a late feature result.
+// Each phase inherits all earlier outputs. Only the service that owns a
+// startup option may see it, even when another phase requests the same type.
 type bindings struct {
 	early, runtime, late providers
 	deps                 map[string][]string
@@ -53,14 +53,10 @@ func (plan *featurePlan) bind() error {
 	if err := b.index(plan); err != nil {
 		return err
 	}
-	if err := b.connect("", plan.core, b.late, nil, false); err != nil {
-		return err
-	}
-	later := slices.Concat(b.runtime, b.late)
 	for _, decl := range plugins {
 		id := decl.Name
 		if e := plan.services[id]; e != nil {
-			if err := b.connectService(id, e, later); err != nil {
+			if err := b.connectService(id, e, b.late); err != nil {
 				return err
 			}
 		}
@@ -82,7 +78,39 @@ func (plan *featurePlan) bind() error {
 	}
 	var err error
 	plan.order, err = buildmanifest.OrderWithBindings(plugins, b.deps)
-	return err
+	if err != nil {
+		return err
+	}
+	return checkRegistrationOrder(plan.order)
+}
+
+// Requires and selected optional capabilities are construction edges even
+// when a constructor takes no argument. An import only selects source code.
+func checkRegistrationOrder(plugins []buildmanifest.Plugin) error {
+	owners := make(map[string]buildmanifest.Plugin)
+	fields := make(map[string]string)
+	for _, p := range plugins {
+		if !p.Server {
+			continue
+		}
+		if !p.Extension {
+			name := serviceName(p.Name)
+			if old, exists := fields[name]; exists {
+				return fmt.Errorf("plugins %s and %s generate the same field %s", old, p.Name, name)
+			}
+			fields[name] = p.Name
+		}
+		for _, capability := range p.Exports {
+			owners[capability] = p
+		}
+		for _, capability := range slices.Concat(p.Requires, p.Optional) {
+			owner, ok := owners[capability]
+			if ok && (p.Service && !owner.Service || !p.Extension && owner.Extension) {
+				return fmt.Errorf("plugin %s needs %q from %s in a later registration phase", p.Name, capability, owner.Name)
+			}
+		}
+	}
+	return nil
 }
 
 // Host options belong to exactly one service. Never add them to the
@@ -137,18 +165,10 @@ func (b *bindings) index(p *featurePlan) error {
 	if err := b.early.add("", "boot", p.bootstrap); err != nil {
 		return err
 	}
-	if err := b.late.add("", "core", p.core.outputs); err != nil {
-		return err
-	}
 	for _, decl := range p.order {
 		id := decl.Name
 		if e := p.services[id]; e != nil {
 			if err := b.early.add(id, "out."+serviceName(id), e.outputs); err != nil {
-				return err
-			}
-		}
-		if e := p.selected[id]; e != nil {
-			if err := b.late.add(id, e.alias+"Out", e.outputs); err != nil {
 				return err
 			}
 		}
@@ -157,6 +177,15 @@ func (b *bindings) index(p *featurePlan) error {
 	for _, decl := range p.order {
 		if e := p.runtime[decl.Name]; e != nil {
 			if err := b.runtime.add(decl.Name, "result."+serviceName(decl.Name), e.outputs); err != nil {
+				return err
+			}
+		}
+	}
+	b.late = slices.Clone(b.runtime)
+	for _, decl := range p.order {
+		id := decl.Name
+		if e := p.selected[id]; e != nil {
+			if err := b.late.add(id, e.alias+"Out", e.outputs); err != nil {
 				return err
 			}
 		}

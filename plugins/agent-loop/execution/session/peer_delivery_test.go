@@ -13,10 +13,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -35,7 +35,7 @@ func TestPeerCancelStopsActiveAndDropsWaiters(t *testing.T) {
 	}
 	waitFor(t, "owner settled cancellation", owner.findQueue(id).Idle)
 	rows, err := peer.Messages(id, "alice")
-	if err != nil || len(rows) != 2 || rows[1].Status != models.ConversationMessageStatusStopped || chat.count() != 1 {
+	if err != nil || len(rows) != 2 || rows[1].Status != messageapi.ConversationMessageStatusStopped || chat.count() != 1 {
 		t.Fatalf("cancel: messages=%v calls=%v err=%v", rows, chat.snapshot(), err)
 	}
 	if total, _ := pendingTurnCount(t, owner, id); total != 0 {
@@ -261,7 +261,7 @@ func checkReceiptRace(t *testing.T, text string) {
 	}
 	owner.SetBlobStore(objects)
 	peer.SetBlobStore(objects)
-	input := conversationopsapi.TurnInput{ClientMessageID: "shared", Text: "original", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
+	input := conversationopsapi.TurnInput{ClientMessageID: "shared", Text: "original", Images: []blob.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
 	var winner string
 	// Admit the owner's copy after the peer's final receipt check,
 	// before its forwarded edit is visible to the worker.
@@ -429,7 +429,7 @@ func TestDiscardedInlineAttachments(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitFor(t, "first prompt", chat.started)
-		ack, err := s.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: "wait", Text: "waiting", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}})
+		ack, err := s.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: "wait", Text: "waiting", Images: []blob.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +469,7 @@ func TestUndeliveredPeerEditReleasesInlineFiles(t *testing.T) {
 	}
 	waitFor(t, "first prompt", chat.started)
 	owner.StopQueueEdits()
-	input := conversationopsapi.TurnInput{ClientMessageID: "withdrawn", Text: "waiting", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
+	input := conversationopsapi.TurnInput{ClientMessageID: "withdrawn", Text: "waiting", Images: []blob.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
 	if _, err := peer.QueueTurn(id, "alice", input); !errors.Is(err, turnqueue.ErrEditExpired) {
 		t.Fatalf("expected confirmed withdrawal, got %v", err)
 	}

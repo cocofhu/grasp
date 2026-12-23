@@ -18,14 +18,11 @@ func featureFixture(t *testing.T) string {
 	fixture(t, root, "kernel/registry/registry.go", `package registry
  type Env struct{}
  type Host struct{}
+ func (*Host) Assemble(f func()error) error { return f() }
  func Register[I,O any](_ *Host,_ string,in I,build func(Env,I)(O,error))(O,error){return build(Env{},in)}
  `)
-	fixture(t, root, "internal/featurewire/io.go", `package featurewire
- import "github.com/cocofhu/grasp/kernel/registry"
+	fixture(t, root, "internal/config/io.go", `package config
  type Bootstrap struct{}
- type Outputs struct{}
- type Inputs struct{}
- func Connect(*registry.Host, Inputs) error {return nil}
  `)
 	return root
 }
@@ -97,10 +94,11 @@ func checkAssembly(t *testing.T, root string, plan *featurePlan, want string) {
   "testing"
   "strings"
   "github.com/cocofhu/grasp/kernel/registry"
-  "github.com/cocofhu/grasp/internal/featurewire"
+  "github.com/cocofhu/grasp/internal/config"
  )
+ type services struct{}
  func TestAssembly(t *testing.T){
-  err:=loadFeatures(&registry.Host{},featurewire.Outputs{})
+  err:=loadFeatures(&registry.Host{},config.Bootstrap{},services{},runtimePlugins{})
   want:=`+fmt.Sprintf("%q", want)+`
   if want==""&&err!=nil||want!=""&&(err==nil||!strings.Contains(err.Error(),want)){t.Fatal(err)}
  }

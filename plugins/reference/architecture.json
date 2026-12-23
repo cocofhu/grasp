@@ -11,13 +11,13 @@
         "/embed-api/conversations/:sessionId/references/search"
       ],
       "deps": [
-        "artifact",
         "conversation"
       ]
     }
   },
   "packages": {
     "routes": "http",
-    "tools": "mcp"
+    "tools": "mcp",
+    "messages": "platform"
   }
 }

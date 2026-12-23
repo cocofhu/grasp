@@ -10,10 +10,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -144,7 +144,7 @@ func checkCommittedHandoff(t *testing.T, when string) {
 		runWorkspaceTool(t, publisher, source, "agent_handoff", args)
 	}()
 	var user conversationschema.ConversationMessage
-	if err := s.db.Where("role = ?", models.ConversationMessageRoleUser).Take(&user).Error; err != nil || user.Content != prompt {
+	if err := s.db.Where("role = ?", messageapi.ConversationMessageRoleUser).Take(&user).Error; err != nil || user.Content != prompt {
 		t.Fatalf("missing committed prompt: %v, %v", user, err)
 	}
 	if total, started := pendingTurnCount(t, s, user.SessionID); total != 1 || started != 0 {
@@ -204,7 +204,7 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 		t.Fatalf("checkpoint failure injected=%v, agent calls=%v", injected.Load(), chat.seen())
 	}
 	rows, err := s.Messages(target.TargetSessionID, source.UserID)
-	if err != nil || len(rows) != 2 || rows[1].Status != models.ConversationMessageStatusFailed || rows[1].TurnID != rows[0].ID {
+	if err != nil || len(rows) != 2 || rows[1].Status != messageapi.ConversationMessageStatusFailed || rows[1].TurnID != rows[0].ID {
 		t.Fatalf("missing visible dispatch failure: %+v, %v", rows, err)
 	}
 }
@@ -221,8 +221,8 @@ func assertHandoffTranscript(t *testing.T, s *Service, target, owner, prompt str
 		t.Fatalf("unexpected executions %v", seen)
 	}
 	rows, err := s.Messages(target, owner)
-	if err != nil || len(rows) != 2 || rows[0].Role != models.ConversationMessageRoleUser || rows[0].Content != prompt ||
-		rows[1].Role != models.ConversationMessageRoleAssistant || rows[1].TurnID != rows[0].ID || rows[1].Status != models.ConversationMessageStatusOK {
+	if err != nil || len(rows) != 2 || rows[0].Role != messageapi.ConversationMessageRoleUser || rows[0].Content != prompt ||
+		rows[1].Role != messageapi.ConversationMessageRoleAssistant || rows[1].TurnID != rows[0].ID || rows[1].Status != messageapi.ConversationMessageStatusOK {
 		t.Fatalf("unexpected transcript %+v, %v", rows, err)
 	}
 }

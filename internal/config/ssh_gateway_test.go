@@ -63,7 +63,7 @@ func TestValidateSSHGateway(t *testing.T) {
 		{"bad public port", SSHGatewayConfig{Enabled: true, Listen: ":2222", PublicPort: 70000}, false},
 		{"host with scheme", SSHGatewayConfig{Enabled: true, Listen: ":2222", PublicHost: "ssh://x"}, false},
 	} {
-		if err := validateSSHGateway(tc.cfg); (err == nil) != tc.ok {
+		if err := tc.cfg.Validate(); (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v", tc.name, err)
 		}
 	}

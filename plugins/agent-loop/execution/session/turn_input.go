@@ -7,20 +7,23 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
+	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // Ordinary turns carry only the requested input. A rebuilt Runtime has no
 // native conversation, so the first successful turn restores its own context.
-func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []models.MessageReference, prep conversationTurnPrep) conversationops.TurnInput {
+func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []chatref.Reference, prep conversationTurnPrep) conversationops.TurnInput {
 	row := prep.row
 	l := lang.EN
 	text := q.Text
@@ -29,7 +32,7 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []m
 	}
 	prompt := text
 	if len(q.Annotations) > 0 {
-		prompt = models.RenderAnnotatedPrompt(l, text, q.Annotations)
+		prompt = messageapi.RenderAnnotatedPrompt(l, text, q.Annotations)
 	}
 	if block := s.References.RenderBlock(l, refs); block != "" {
 		prompt = block + "\n\n" + prompt
@@ -44,10 +47,10 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []m
 		prompt = chatcmd.WithSkill(l, configRoot, q.Command.Skill, prompt)
 	}
 	in.ResetContext = row.ContextResetPending != ""
-	if row.ContextResetPending == chatcmd.Compact || row.ContextResetPending == models.ContextRestore {
-		header := prompts.ConversationCompactHeader
-		if row.ContextResetPending == models.ContextRestore {
-			header = prompts.ConversationRestoreHeader
+	if row.ContextResetPending == chatcmd.Compact || row.ContextResetPending == messageapi.ContextRestore {
+		header := agentloopmsg.ConversationCompactHeader
+		if row.ContextResetPending == messageapi.ContextRestore {
+			header = agentloopmsg.ConversationRestoreHeader
 		}
 		pre, images, err := s.contextPreambleChecked(l, sessionID, q.ID, prompts.Text(l, header, nil), row.ContextID, true)
 		if err != nil {
@@ -56,7 +59,7 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []m
 			return in
 		}
 		if pre != "" {
-			prompt = pre + prompts.Text(l, prompts.ConversationTurnLabel, nil) + prompt
+			prompt = pre + prompts.Text(l, agentloopmsg.ConversationTurnLabel, nil) + prompt
 		}
 		in.Images = append(in.Images, images...)
 	}
@@ -114,7 +117,7 @@ func (s *Service) workspaceCapture(ctx context.Context, prep conversationTurnPre
 	if s.sbx == nil || s.sbx.WorkspaceCaptureBinder() == nil {
 		return func(bool) {}
 	}
-	scope := capture.SpaceScope(prep.row.SpaceID, prep.row.ID, prep.row.Repos)
+	scope := captureapi.SpaceScope(prep.row.SpaceID, prep.row.ID, prep.row.Repos)
 	if len(scope.Repos) == 0 {
 		return func(bool) {}
 	}
@@ -130,12 +133,12 @@ func (s *Service) workspaceCapture(ctx context.Context, prep conversationTurnPre
 		capture.Initialize(ctx, scope)
 	}
 	return func(bool) {
-		if !errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		if !errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			capture.Finish(ctx, scope)
 		}
 	}
 }
 
-func (s *Service) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []models.PromptImage, error) {
+func (s *Service) contextPreambleChecked(l lang.Tag, sessionID, exceptMsgID, header, contextID string, compact bool) (string, []blob.PromptImage, error) {
 	return history.ContextPreamble(s.Records, l, sessionID, exceptMsgID, header, contextID, compact, s.References.RenderIndex)
 }

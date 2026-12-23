@@ -8,16 +8,16 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
@@ -39,13 +39,13 @@ var serviceErrorCodes = []struct {
 	{turnqueue.ErrItemCountMismatch, apperr.QueueOrderIncomplete},
 	{turnqueue.ErrNotFound, apperr.TurnNotFound},
 	{turnqueue.ErrItemActive, apperr.QueueItemActive},
-	{artifactapi.ErrNotFound, apperr.ArtifactRecordNotFound},
+	{attachments.ErrNotFound, apperr.ArtifactRecordNotFound},
 	{profile.ErrInvalidAgentName, apperr.AgentNameInvalid},
 	{profile.ErrInvalidAcpBackend, apperr.AgentBackendInvalid},
 	{profile.ErrInvalidAgent, apperr.AgentInvalid},
 	{profile.ErrInstallationImportMode, apperr.ImportModeInvalid},
 	{installationapi.ErrInstallationMissing, apperr.InstallationMissing},
-	{models.ErrGitCredentialHost, apperr.CredentialHostInvalid},
+	{gitref.ErrGitCredentialHost, apperr.CredentialHostInvalid},
 	{credentialapi.ErrCredentialPurpose, apperr.CredentialPurposeInvalid},
 	{credentialapi.ErrCredentialKnownHosts, apperr.CredentialKnownHostsInvalid},
 	{credentialapi.ErrCredentialType, apperr.CredentialTypeRequired},

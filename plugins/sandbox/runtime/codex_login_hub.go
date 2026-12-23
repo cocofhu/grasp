@@ -10,7 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 )
 
 // CodexFileIO is the part of a sandbox the hub writes the login copy through.

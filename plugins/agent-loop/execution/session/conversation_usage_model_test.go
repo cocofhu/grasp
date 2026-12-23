@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
@@ -14,11 +14,11 @@ import (
 func TestConversationLedgersUsageUnderTheTurnModel(t *testing.T) {
 	for _, tc := range []struct {
 		name, key, want string
-		source          models.ModelTokenUsageSource
+		source          tokens.ModelTokenUsageSource
 	}{
-		{name: "named by the tool", key: "gpt-6.2-astra", want: "gpt-6.2-astra", source: models.TokenUsageSourceUpstream},
+		{name: "named by the tool", key: "gpt-6.2-astra", want: "gpt-6.2-astra", source: tokens.TokenUsageSourceUpstream},
 		// The fixture resolver runs every turn on fixture-model.
-		{name: "unnamed usage", key: "default", want: "fixture-model", source: models.TokenUsageSourceBridge},
+		{name: "unnamed usage", key: "default", want: "fixture-model", source: tokens.TokenUsageSourceBridge},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			acp, port := fakeACPServerFrames(t, map[string]any{
@@ -37,7 +37,7 @@ func TestConversationLedgersUsageUnderTheTurnModel(t *testing.T) {
 			waitFor(t, "conversation usage ledger", func() bool {
 				return ledgertest.FirstEvent(db.Where("session_id = ?", v.ID), &entry) == nil
 			})
-			if entry.Source != models.TokenLedgerSourceConversation || entry.ModelKey != tc.want || entry.ModelSource != tc.source || entry.InputTokens != 7 || entry.OutputTokens != 3 {
+			if entry.Source != tokens.TokenLedgerSourceConversation || entry.ModelKey != tc.want || entry.ModelSource != tc.source || entry.InputTokens != 7 || entry.OutputTokens != 3 {
 				t.Fatalf("ledger = %+v, want model %q", entry, tc.want)
 			}
 			var msgs []conversationschema.ConversationMessage

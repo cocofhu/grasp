@@ -7,8 +7,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -80,12 +80,12 @@ func (s *Records) IDByName(name string) uint {
 
 func (s *Records) Touch(id uint, at time.Time) error {
 	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status NOT IN ?", id,
-		[]string{string(models.SandboxStatusSaving), string(models.SandboxStatusStopped), string(models.SandboxStatusDeleting)}).
+		[]string{string(sandboxstate.SandboxStatusSaving), string(sandboxstate.SandboxStatusStopped), string(sandboxstate.SandboxStatusDeleting)}).
 		Update("last_active_at", at).Error
 }
 
 func (s *Records) MarkModelActivity(id uint, at time.Time) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status <> ?", id, models.SandboxStatusDeleting).
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status <> ?", id, sandboxstate.SandboxStatusDeleting).
 		Updates(map[string]any{"model_active_at": at, "last_active_at": at}).Error
 }
 
@@ -97,7 +97,7 @@ func (s *Records) SetKeepAlive(ctx context.Context, id uint, on bool, now time.T
 		values["model_active_at"] = now
 	}
 	result := s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
-		Where(projectBinding).Where("id = ? AND cleanup_pending = ? AND status <> ?", id, false, models.SandboxStatusDeleting).
+		Where(projectBinding).Where("id = ? AND cleanup_pending = ? AND status <> ?", id, false, sandboxstate.SandboxStatusDeleting).
 		Updates(values)
 	if result.Error != nil {
 		return result.Error
@@ -122,12 +122,12 @@ func (s *Records) BeginOwnedRemoval(id uint, owner, name string) error {
 
 func beginRemoval(q *gorm.DB) *gorm.DB {
 	return q.Updates(map[string]any{
-		"cleanup_pending": true, "status": models.SandboxStatusDeleting,
+		"cleanup_pending": true, "status": sandboxstate.SandboxStatusDeleting,
 	})
 }
 
 func (s *Records) MarkReleased(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("status", models.SandboxStatusStopped).Error
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ?", id).Update("status", sandboxstate.SandboxStatusStopped).Error
 }
 
 func (s *Records) Delete(id uint) error {

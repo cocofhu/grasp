@@ -14,14 +14,13 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/codehosting"
-	"github.com/cocofhu/grasp/internal/codexoauth"
-	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
+	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
 )
 
 var credentialEnvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -92,9 +91,9 @@ func (s *CredentialService) githubLoginOnce(ctx context.Context, token string) f
 }
 
 // validCredentialType lists the credential types supported by the installation.
-func validCredentialType(t models.CredentialType) bool {
-	switch models.CredentialType(strings.ToLower(strings.TrimSpace(string(t)))) {
-	case models.CredentialTypeAI, models.CredentialTypeGit, models.CredentialTypeSSH, models.CredentialTypeMCP, models.CredentialTypeCustom:
+func validCredentialType(t envauth.CredentialType) bool {
+	switch envauth.CredentialType(strings.ToLower(strings.TrimSpace(string(t)))) {
+	case envauth.CredentialTypeAI, envauth.CredentialTypeGit, envauth.CredentialTypeSSH, envauth.CredentialTypeMCP, envauth.CredentialTypeCustom:
 		return true
 	default:
 		return false
@@ -102,14 +101,14 @@ func validCredentialType(t models.CredentialType) bool {
 }
 
 func defaultCredentialEnvKey(in CredentialInput) string {
-	t := models.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
+	t := envauth.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
 	p := strings.ToLower(strings.TrimSpace(in.Provider))
 	switch t {
-	case models.CredentialTypeAI:
+	case envauth.CredentialTypeAI:
 		return envauth.ToolCredentialEnvKey(p)
-	case models.CredentialTypeGit:
+	case envauth.CredentialTypeGit:
 		return codehosting.Builtins().CredentialEnv(p)
-	case models.CredentialTypeSSH:
+	case envauth.CredentialTypeSSH:
 		return envauth.EnvGitSSHPrivateKey
 	} //exhaustive:ignore Only these credential types can supply a built-in environment key.
 	return ""
@@ -117,8 +116,8 @@ func defaultCredentialEnvKey(in CredentialInput) string {
 
 // normalizeKnownHosts validates the optional known_hosts text of an SSH key.
 // Line endings become LF and surrounding blank space is dropped; lines are kept.
-func normalizeKnownHosts(purpose models.CredentialPurpose, raw *string) (string, error) {
-	if purpose != models.CredentialPurposeSSH {
+func normalizeKnownHosts(purpose envauth.CredentialPurpose, raw *string) (string, error) {
+	if purpose != envauth.CredentialPurposeSSH {
 		return "", ErrCredentialPurpose
 	}
 	if strings.ContainsRune(*raw, 0) {
@@ -173,30 +172,30 @@ func (s *CredentialService) create(ctx context.Context, in CredentialInput, meta
 	if err := normalizeCredentialDomainInput(&in); err != nil {
 		return CredentialView{}, err
 	}
-	in.Type = models.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
+	in.Type = envauth.CredentialType(strings.ToLower(strings.TrimSpace(string(in.Type))))
 	in.Provider = strings.TrimSpace(in.Provider)
 	in.Name = strings.TrimSpace(in.Name)
 	in.EnvKey = strings.TrimSpace(in.EnvKey)
-	if in.Type == models.CredentialTypeUnset || !validCredentialType(in.Type) {
+	if in.Type == envauth.CredentialTypeUnset || !validCredentialType(in.Type) {
 		return CredentialView{}, ErrCredentialType
 	}
 	if in.Name == "" {
 		return CredentialView{}, ErrCredentialName
 	}
-	if in.EnvKey == "" && in.Purpose != models.CredentialPurposeModelAPI {
+	if in.EnvKey == "" && in.Purpose != envauth.CredentialPurposeModelAPI {
 		in.EnvKey = defaultCredentialEnvKey(in)
 	}
 	if !validCredentialEnvKey(in.EnvKey) {
 		return CredentialView{}, ErrCredentialEnvKey
 	}
-	if in.Purpose == models.CredentialPurposeCustom || in.Purpose == models.CredentialPurposeMCP {
+	if in.Purpose == envauth.CredentialPurposeCustom || in.Purpose == envauth.CredentialPurposeMCP {
 		if envauth.IsSecretEnvKey(in.EnvKey) || envauth.IsGitAuthorizationEnvKey(in.EnvKey) {
 			return CredentialView{}, ErrCredentialEnvKey
 		}
-	} else if in.Purpose != models.CredentialPurposeModelAPI && in.EnvKey != defaultCredentialEnvKey(in) {
+	} else if in.Purpose != envauth.CredentialPurposeModelAPI && in.EnvKey != defaultCredentialEnvKey(in) {
 		return CredentialView{}, ErrCredentialEnvKey
 	}
-	if in.Type == models.CredentialTypeCustom && strings.TrimSpace(in.EnvKey) == "" && strings.TrimSpace(in.Target) == "" && strings.TrimSpace(in.TargetID) == "" {
+	if in.Type == envauth.CredentialTypeCustom && strings.TrimSpace(in.EnvKey) == "" && strings.TrimSpace(in.Target) == "" && strings.TrimSpace(in.TargetID) == "" {
 		return CredentialView{}, ErrCredentialTarget
 	}
 	if strings.TrimSpace(in.Value) == "" {
@@ -222,7 +221,7 @@ func (s *CredentialService) create(ctx context.Context, in CredentialInput, meta
 	if err := rejectKimiCodeLoginValue(in.ToolID, in.Provider, in.EnvKey, in.Value); err != nil {
 		return CredentialView{}, err
 	}
-	if metadata == nil && in.Purpose == models.CredentialPurposeGit {
+	if metadata == nil && in.Purpose == envauth.CredentialPurposeGit {
 		metadata = s.githubLoginMetadata(ctx, in.EnvKey, in.Host, in.Value)
 	}
 	enc, err := crypto.Encrypt(in.Value)
@@ -302,11 +301,11 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 }
 
 func mergeCredentialDomain(row *store.Credential, in *CredentialInput) error {
-	if in.Purpose != models.CredentialPurposeUnset || row.Purpose != models.CredentialPurposeUnset {
-		if in.Purpose != models.CredentialPurposeUnset && in.Purpose != row.Purpose {
+	if in.Purpose != envauth.CredentialPurposeUnset || row.Purpose != envauth.CredentialPurposeUnset {
+		if in.Purpose != envauth.CredentialPurposeUnset && in.Purpose != row.Purpose {
 			return ErrCredentialPurpose
 		}
-		if in.Purpose == models.CredentialPurposeUnset {
+		if in.Purpose == envauth.CredentialPurposeUnset {
 			in.Purpose = row.Purpose
 		}
 		if in.Issuer == "" {
@@ -315,7 +314,7 @@ func mergeCredentialDomain(row *store.Credential, in *CredentialInput) error {
 		if in.ToolID == "" {
 			in.ToolID = row.ToolID
 		}
-		if in.SecretKind == models.CredentialSecretKindUnset {
+		if in.SecretKind == envauth.CredentialSecretKindUnset {
 			in.SecretKind = row.SecretKind
 		}
 		// A metadata-only edit or key rotation keeps the provider identity. The
@@ -336,7 +335,7 @@ func mergeCredentialDomain(row *store.Credential, in *CredentialInput) error {
 
 func (s *CredentialService) applyCredentialFields(ctx context.Context, row *store.Credential, in CredentialInput) error {
 	if v := strings.TrimSpace(string(in.Type)); v != "" {
-		credentialType := models.CredentialType(strings.ToLower(v))
+		credentialType := envauth.CredentialType(strings.ToLower(v))
 		if !validCredentialType(credentialType) {
 			return ErrCredentialType
 		}
@@ -361,11 +360,11 @@ func (s *CredentialService) applyCredentialFields(ctx context.Context, row *stor
 	if !validCredentialEnvKey(row.EnvKey) {
 		return ErrCredentialEnvKey
 	}
-	if row.Purpose == models.CredentialPurposeCustom || row.Purpose == models.CredentialPurposeMCP {
+	if row.Purpose == envauth.CredentialPurposeCustom || row.Purpose == envauth.CredentialPurposeMCP {
 		if envauth.IsSecretEnvKey(row.EnvKey) || envauth.IsGitAuthorizationEnvKey(row.EnvKey) {
 			return ErrCredentialEnvKey
 		}
-	} else if row.Purpose != models.CredentialPurposeModelAPI && row.EnvKey != defaultCredentialEnvKey(CredentialInput{Type: row.Type, Provider: row.Provider, SecretKind: row.SecretKind}) {
+	} else if row.Purpose != envauth.CredentialPurposeModelAPI && row.EnvKey != defaultCredentialEnvKey(CredentialInput{Type: row.Type, Provider: row.Provider, SecretKind: row.SecretKind}) {
 		return ErrCredentialEnvKey
 	}
 	if nameChanged {
@@ -380,7 +379,7 @@ func (s *CredentialService) applyCredentialFields(ctx context.Context, row *stor
 	if in.Enabled != nil {
 		row.Enabled = *in.Enabled
 	}
-	if row.Type == models.CredentialTypeCustom && strings.TrimSpace(row.EnvKey) == "" && strings.TrimSpace(row.Target) == "" {
+	if row.Type == envauth.CredentialTypeCustom && strings.TrimSpace(row.EnvKey) == "" && strings.TrimSpace(row.Target) == "" {
 		return ErrCredentialTarget
 	}
 	return nil
@@ -413,7 +412,7 @@ func applyCredentialSecret(row *store.Credential, in CredentialInput, metadata m
 		row.SecretRevision = nextSecretRevision(row.SecretRevision)
 		row.Metadata = metadata
 	} else if strings.TrimSpace(in.Value) != "" {
-		if metadata == nil && row.Purpose == models.CredentialPurposeGit {
+		if metadata == nil && row.Purpose == envauth.CredentialPurposeGit {
 			metadata = githubLogin(row.EnvKey, row.Host)
 		}
 		enc, err := crypto.Encrypt(in.Value)
@@ -535,10 +534,10 @@ func (s *CredentialService) credentialAliasTaken(ctx context.Context, envKey, na
 }
 
 func credentialEnvRow(row store.Credential) bool {
-	if !currentCredential(row) || row.Purpose != models.CredentialPurposeMCP && row.Purpose != models.CredentialPurposeCustom {
+	if !currentCredential(row) || row.Purpose != envauth.CredentialPurposeMCP && row.Purpose != envauth.CredentialPurposeCustom {
 		return false
 	}
-	if row.Type != models.CredentialTypeMCP && row.Type != models.CredentialTypeCustom {
+	if row.Type != envauth.CredentialTypeMCP && row.Type != envauth.CredentialTypeCustom {
 		return false
 	}
 	key := strings.TrimSpace(row.EnvKey)
@@ -573,10 +572,10 @@ func (s *CredentialService) ResolveGitValue(id string) (envauth.GitCredentialVal
 		return value, false
 	}
 	row, readErr := s.rows.GetEnabled(strings.TrimSpace(id))
-	if readErr != nil || !currentCredential(row) || row.ValueEnc == "" || row.Purpose != models.CredentialPurposeGit && row.Purpose != models.CredentialPurposeSSH {
+	if readErr != nil || !currentCredential(row) || row.ValueEnc == "" || row.Purpose != envauth.CredentialPurposeGit && row.Purpose != envauth.CredentialPurposeSSH {
 		return value, false
 	}
-	if row.Purpose == models.CredentialPurposeGit {
+	if row.Purpose == envauth.CredentialPurposeGit {
 		var err error
 		value.Host, err = codehosting.CredentialOrigin(row.Provider, row.Host)
 		if err != nil {
@@ -588,7 +587,7 @@ func (s *CredentialService) ResolveGitValue(id string) (envauth.GitCredentialVal
 		return envauth.GitCredentialValue{}, false
 	}
 	value.EnvKey, value.Secret = row.EnvKey, secret
-	if row.Purpose == models.CredentialPurposeSSH {
+	if row.Purpose == envauth.CredentialPurposeSSH {
 		value.KnownHosts = row.KnownHosts
 	}
 	if login, ok := row.Metadata["githubLogin"].(string); ok {
@@ -689,7 +688,7 @@ func (s *CredentialService) ResolveReferences() map[string]string {
 			continue
 		}
 		switch row.Type {
-		case models.CredentialTypeAI, models.CredentialTypeGit, models.CredentialTypeSSH, models.CredentialTypeMCP, models.CredentialTypeCustom:
+		case envauth.CredentialTypeAI, envauth.CredentialTypeGit, envauth.CredentialTypeSSH, envauth.CredentialTypeMCP, envauth.CredentialTypeCustom:
 		default:
 			continue
 		}
@@ -713,7 +712,7 @@ func (s *CredentialService) ModelCredential(ctx context.Context, id, expectedToo
 	purpose, _, tool, kind := credentialDomain(row)
 	return api.ModelCredential{
 		ID: row.ID, Current: currentCredential(row),
-		Purpose: models.CredentialPurpose(purpose), MatchesTool: tool == expectedTool, SecretKind: models.CredentialSecretKind(kind),
+		Purpose: envauth.CredentialPurpose(purpose), MatchesTool: tool == expectedTool, SecretKind: envauth.CredentialSecretKind(kind),
 		Enabled: row.Enabled, RevokedAt: row.RevokedAt, SecretRevision: row.SecretRevision,
 		HasSecret: row.ValueEnc != "", HasNonBlankSecret: strings.TrimSpace(row.ValueEnc) != "",
 		DecryptSecret: func() (string, error) { return crypto.Decrypt(row.ValueEnc) },

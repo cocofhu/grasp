@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -169,7 +169,7 @@ func TestSameContentAcrossTurns(t *testing.T) {
 				turn     string
 				revision int
 			}{{"first", 1}, {"first", 1}, {"second", 2}, {"second", 2}} {
-				ctx := artifactapi.WithTurn(t.Context(), step.turn)
+				ctx := attachments.WithTurn(t.Context(), step.turn)
 				if name == "report.pdf" {
 					if _, err := store.SaveFile(ctx, "chat", name, strings.NewReader("%PDF-1.7\nreport")); err != nil {
 						t.Fatal(err)

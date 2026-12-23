@@ -4,10 +4,10 @@ navTitle: Module architecture
 description: Responsibilities and dependency direction of the web front end, each server layer, sandbox-gateway and the in-sandbox backend, module by module.
 section: start
 order: 45
-keywords: [modules, packages, internal, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
+keywords: [modules, packages, plugins, plugin.go, conversationops, runtime, sandbox, gateway, driver, backend, ACP, Vue]
 ---
 
-This page walks through Grasp by code module. For the overall split and connection directions, see [Architecture](/en/guide/architecture/). The diagram runs left to right from the web front end through the four server layers to sandbox-gateway and the in-sandbox backend. Solid lines show calls and dependencies; the dashed line shows sandboxes calling back to the control plane.
+This page walks through Grasp by code module. For the overall split and connection directions, see [Architecture](/en/guide/architecture/).
 
 ## Dependency rules {#rules}
 
@@ -35,7 +35,7 @@ Read `SEAM.md` in the definition package for provider and consumer locations, co
 
 ## Web front end {#web}
 
-The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n and ECharts.
+The main application in `web/` uses Vue 3, Vue Router, Pinia, vue-i18n and ECharts. Plugins keep components and tests under `plugins/<name>/web/`. The TypeScript project in `plugins/tsconfig.json` inherits the Web configuration and uses dependencies from `web/node_modules/`.
 
 | Directory | Responsibility |
 | --- | --- |
@@ -45,46 +45,65 @@ The code lives in `web/`, built with Vue 3, Vue Router, Pinia, vue-i18n and ECha
 
 ## Server {#server}
 
-The Go service uses Gin for HTTP and GORM for data access. `cmd/grasp` assembles the features under `plugins/` with shared code from `internal/`.
+The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 17 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
+
+`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, `preview-expose` publishes `preview-expose.selector` so HTTP and MCP use the same preview domain policy. Each plugin constructs its own internal services.
 
 ### Entry and access {#server-entry}
 
-| Package | Responsibility |
+The tables below use paths relative to `plugins/`. A plugin can contain several modules. Its `architecture.json` assigns each module to a layer.
+
+| Directory | Responsibility |
 | --- | --- |
-| `router` | Registers `/api`, `/v1`, `/mcp/sessions/:sessionId`, sandbox proxies and the preview drawer routes |
-| `share` | Issues one-time tickets for the signed-in preview drawer and manages embedded sessions |
-| `sshgateway` | SSH entry for local IDEs. The `sbx-<id>` user name selects the sandbox and registered public keys authenticate |
-| `browser` | Sandbox desktop preview: dials the sandbox CDP (`9222`) for pick and navigate, and streams websockify (`6080`) to the UI through noVNC |
-| `previewexpose` | Configure a wildcard preview domain or disable separate preview domains |
+| `http/router`, `http/handlers` | Register API, WebSocket, sandbox proxy and preview routes, validate preview requests and rewrite responses |
+| `web` | Mount the Web application and static files and configure allowed frame ancestors |
+| `preview-expose` | Select subdomain or disabled exposure for each Runner and match incoming preview hosts |
+| `page-harness` | Supply the picker, annotations and floating chat through an HTTP extension point. Basic previews work without this plugin |
+| `sandbox/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
+| `agent-loop/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
 
 ### Orchestration and sessions {#server-orchestration}
 
-The `repositories` module stores Git repository settings. The `projects` module manages workspaces, repository checkouts, setup, merges and removal. `sandboxops` allocates a sandbox per project and binds native chats. `conversation` stores conversations and source IDs, `conversationops` opens sessions and dispatches tasks, `turnqueue` owns queues and delivery receipts, and `mcp` verifies tool grants.
-
-| Package | Responsibility |
+| Directory | Responsibility |
 | --- | --- |
-| `conversationops/session` | Owns conversation creation, chat lifecycle and the running worker |
-| `conversationops/selection` | Validates the next model, reasoning effort and service tier |
-| `conversationops/references` | Resolves authorized search scopes and pins references for a turn |
-| `conversationops/handoff` | Checks workspace grants and commits the first task in the target conversation |
-| `turnqueue` | Controller shared by every agent conversation: one queue of pending turns, a single worker, cancellation, and the control frames clients use to rebuild dialogue state after reconnecting. A browser disconnect never fails a turn |
-| `chatcmd` | Platform agent chat commands |
-| `mcp` | Issues a tool endpoint and token for each session and limits artifact access to that session |
-| `runtime` | Builds launch configuration, prompts and handoffs, resolves model bindings and prepares Codex and repository credentials |
-| `sandboxops` | Starts, reconnects and reclaims project sandboxes and reads live or archived logs |
-| `modelconfig` | `modelconfig/api/modelrouting` defines connections, bindings and model selection rules. `modelconfig/api/toolpolicy` checks coding tool capabilities. |
-| `clicatalog`, `opencodecatalog`, `codexoauth` | Model selection helpers: common model lists per CLI, the OpenCode catalog from models.dev, and ChatGPT sign-in and refresh for Codex |
+| `agent-loop/execution/session` | Create and recover sessions and manage running chat processes |
+| `agent-loop/execution/selection` | Validate the next model, reasoning effort and service tier |
+| `agent-loop/execution/references`, `agent-loop/execution/handoff` | Pin authorized references for a turn, check grants and commit a target session and its first task atomically |
+| `agent-loop/chatcmd`, `agent-loop/history` | Process chat commands and query conversation history |
+| `conversation/queue` | Track pending turns, a single worker, cancellation and receipts, and restore client state after reconnection |
+| `redis` | Provide optional cross-node notifications. The queue reads the authoritative state from the database |
+| `sandbox/manager`, `sandbox/runtime` | Allocate and reclaim sandboxes, manage recovery points and prepare launch configuration, prompts and credentials |
+| `mcp/host` | Issue a tool endpoint and token for each session, verify grants and invoke tools from selected plugins |
+| `reference` | Resolve and pin @ references from the selected conversation, GitHub and artifact sources within the caller's scope |
+| `conversation/reporting`, `agent/onboarding` | Produce usage reports and set up the initial installation and default assistant |
+
+### Domain modules {#server-domain}
+
+| Directory | Responsibility |
+| --- | --- |
+| `identity` | Own accounts, authentication, installation settings, audit, embedded preview tickets and the token ledger. Usage types live in `identity/usage/api/tokens` |
+| `agent` | Manage the agent catalog, model routing, credentials and tool grants. `agent/api/tool` defines tool declarations and invocation types |
+| `projects` | Manage repository settings, projects and multi-repository workspaces. `projects/workspaces/api/worktree` defines checkout, validation, merge, removal and snapshot operations |
+| `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |
+| `sandbox/records` | Store sandbox state, capacity, bindings and logs |
+| `workspace-changes` | Save Git baselines and snapshots and compare files across sessions in one workspace |
+| `artifact`, `agent-loop/preview` | Manage artifact versions and delivery, and register application previews and issue reports |
+
+### Platform services {#server-foundation}
+
+| Directory | Responsibility |
+| --- | --- |
+| `code-hosting` | Match GitHub and GitLab repositories to credentials and provide Git reference types and a GitHub client |
+| `storage/database` | Open SQLite, MySQL or PostgreSQL and initialize and verify the schema |
+| `storage/filestore`, `storage/blob`, `storage/objectstore` | Store content-addressed files, attachments and archives. Reading a `blob:{id}` reference still requires authorization |
+| `agent/catalog/api/clicatalog`, `agent/opencodecatalog` | Provide coding tool and model catalogs |
+| `agent/credentials/api` | Expose credential encryption, environment variable mappings and the Codex sign-in client |
+
+At the repository root, `kernel/` supplies the registry, lifecycle and scope. Root `internal/` packages handle process configuration, logging, shutdown, versioning, error and localization protocols, schema assembly, guards and test infrastructure. Plugins own domain enums, configuration types and message catalogs. A plugin's own `internal/` directory limits who can import its implementation packages.
 
 ### Sandbox and workspace {#server-sandbox}
 
-| Package | Responsibility |
-| --- | --- |
-| `gateway` | Manage Runner pools and connect to project services through Runtime |
-| `worktree` | Defines the operations available to a checkout lease or a Git snapshot reader |
-| `changes` | Read-only view of project workspaces behind the Changes panel's branches, line counts and per-file diffs |
-| `sandboxops/archive` | Stores compressed workspace archives locally or in an S3-compatible bucket for sandbox recovery |
-
-The Runner client lives in `plugins/sandbox/gateway`.
+Paths in this table are relative to the Runner client in `plugins/sandbox/gateway`. The ACP frame processor lives in `plugins/agent-loop/internal/acpchunk`.
 
 | File | Role |
 | --- | --- |
@@ -98,42 +117,36 @@ The Runner client lives in `plugins/sandbox/gateway`.
 | `idle_activity.go`, `memory_trim.go` | Tells whether a model turn is still running in the sandbox, for idle reclaim; returns idle memory on E2B |
 | `worktree.go`, `workspace_changes.go` | Run checkout operations and compare Git snapshots for a leased project directory |
 
-### Data and foundation {#server-foundation}
-
-| Package | Responsibility |
-| --- | --- |
-| `models` | Provides shared values such as prompt images and token usage. Each module defines its own tables |
-| `database` | Opens SQLite, MySQL or PostgreSQL, initializes the schema on first installation and verifies it on restart |
-| `filestore`, `blob` | File storage outside the database. `filestore` owns content-addressed references; `blob` stores attachments behind `blob:{id}` references. A reference is never an authorization credential |
-| `crypto`, `envauth` | Encrypted credential storage keyed by `security.secrets_key`; the credential environment variable names for each coding tool |
-| `tokenledger` | Append-only token usage ledger read by analytics and the top bar |
-| `config` | Single YAML configuration file with hot reload. Precedence: environment, then file, then code defaults |
-| `logging`, `shutdown`, `textutil`, `version` | Single-line JSON logs; drain state for Kubernetes SIGTERM; redaction and truncation; the version string |
-
 ### Commands {#server-commands}
 
 | Command | Purpose |
 | --- | --- |
-| `cmd/grasp` | Main service |
+| `cmd/grasp` | Assemble selected plugins and run the main service |
 | `cmd/doctor` | Health check, used by the release stack's container health check |
-| `cmd/gen-errcodes` | Generates web client types from the server error codes |
+| `cmd/gen-errcodes` | Generates Go error codes and the Web manifest from each plugin’s `errors.yaml` |
 | `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `codingtools/` |
-| `cmd/gen-plugins` | Generates the server and front-end registration code from the feature selection |
+| `cmd/gen-plugins` | Generates server and front-end registration code from a product profile in `profiles/` |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |
 
 ## Where new behavior goes {#where-new-behavior-goes}
 
 | Change | Where to put it |
 | --- | --- |
+| Add a table or field | Update the owning plugin's module. Register tables through the schema provider declared in `schemas`, update snapshots and ask a maintainer for the `schema-change` label. |
+| Add an HTTP operation | Update the owning handler and `server/openapi/paths/<module>.yaml`. |
+| Add a cross-module atomic operation | Register the app-layer unit of work under `unitsOfWork` in the root `architecture.json`. |
 | Add a coding tool | Add one description in `codingtools/`, a hand-written `clicatalog.Backend` constant, a logo and translations. Add an adapter for a different transport and update the sandbox image as installation requires. Cover the tool in the Agent E2E matrix. [Agent backend adapters SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/sandbox/runtime/api/SEAM.md) |
-| Add a built-in tool | Wire the tool in its domain provider through `mcp/module.go`. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
-| Add an @ reference source | Register the source in `plugins/reference/module.go` and `plugins/reference/web/source/index.ts`. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
-| Add a feature-level plugin | Give the feature a directory and `plugin.yaml` under `plugins/`, update `profiles/full.yaml`, and regenerate the registries. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
+| Add a built-in tool | Declare the tool in the owning plugin’s `plugin.yaml`, implement `Bind` in `tools/`, register the `mcp-tools` provider and regenerate the wiring. [Built-in tools SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/mcp/api/SEAM.md) |
+| Add an @ reference source | Add the source under `plugins/reference/parts/` and `plugins/reference/web/parts/` and enable the part in the plugin and product manifests. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
+| Add a feature-level plugin | Add `README.md`, `plugin.go`, `plugin.yaml` and `architecture.json` under `plugins/<name>/`, update the product profiles and run `go run ./cmd/gen-plugins`. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | Add a sandbox provider | Implement `driver.Driver` in the Runner module. Keep the Server and Runtime protocols shared across drivers. |
-| Add a preview exposure strategy | Register the provider in `previewexpose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/previewexpose/api/SEAM.md) |
-| Add a code hosting provider | Register the provider, credential key and delivery instructions in `codehosting/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/internal/codehosting/api/SEAM.md) |
+| Add a preview exposure strategy | Register the provider in `plugins/preview-expose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
+| Add a code hosting provider | Register the provider, credential key and delivery instructions in `plugins/code-hosting/hosts/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
+| Add a chat command | Use `plugins/agent-loop/chatcmd`. |
+| Add an API error | Declare it in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both Web translations in `errors.json`. |
+| Define a fixed set of values | Declare a named type with `//grasp:enum` in the owning plugin. See item 8 in `AGENTS.md`. |
 
 ## sandbox-gateway {#gateway}
 

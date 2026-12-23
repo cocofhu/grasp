@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
+	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 const (
@@ -39,8 +41,8 @@ type Turn struct {
 	RecoverInput bool `json:"-"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
-	Execution       *models.ChatExecution `json:",omitempty"`
-	ResumeStartedAt time.Time             `json:",omitzero"`
+	Execution       *message.ChatExecution `json:",omitempty"`
+	ResumeStartedAt time.Time              `json:",omitzero"`
 	// The ACP event log can replay text, but MCP asks are submitted separately.
 	// Checkpoint a completed response if its transcript transaction fails.
 	// Recovery then needs no live guest or second prompt.
@@ -49,12 +51,12 @@ type Turn struct {
 	ID              string
 	ClientMessageID string `json:",omitempty"`
 	Text            string
-	Images          []models.PromptImage
-	Annotations     []models.ReactAnnotation `json:",omitempty"`
-	Command         chatcmd.Command          `json:",omitzero"`
+	Images          []blob.PromptImage
+	Annotations     []message.ReactAnnotation `json:",omitempty"`
+	Command         chatcmd.Command           `json:",omitzero"`
 	// References were validated at send time; Conversation anchors are pinned when
 	// the turn begins.
-	References []models.MessageReference `json:",omitempty"`
+	References []chatref.Reference `json:",omitempty"`
 	// SteerTargetID marks delivery to an active turn whose outcome might
 	// be unknown after a crash. Only the pending payload carries this copy.
 	SteerTargetID string `json:",omitempty"`

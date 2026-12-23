@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -87,7 +86,7 @@ func DeliveredSteer(raw json.RawMessage, target string) string {
 type pendingSteer struct {
 	ack         chan steerAck
 	opID        string
-	attachments []models.PromptImage
+	attachments []blob.PromptImage
 }
 
 // SupportsSteer reports whether the connected agent session takes input into
@@ -100,7 +99,7 @@ func (c *ACPClient) SupportsSteer() bool { return c.steerable.Load() }
 //
 // An agent may take the input only at the turn's next step, behind a long
 // tool call, so the wait is bounded by the turn rather than a fixed timeout.
-func (c *ACPClient) Steer(ctx context.Context, text string, images []models.PromptImage) (SteerStatus, error) {
+func (c *ACPClient) Steer(ctx context.Context, text string, images []blob.PromptImage) (SteerStatus, error) {
 	if !c.IsConnected() {
 		return SteerFailed, fmt.Errorf("%w: not connected", ErrConnClosed)
 	}
@@ -194,8 +193,8 @@ func (c *ACPClient) observeSteerAck(raw []byte) {
 	}
 }
 
-func steerImageMetadata(images []models.PromptImage) []models.PromptImage {
-	var attachments []models.PromptImage
+func steerImageMetadata(images []blob.PromptImage) []blob.PromptImage {
+	var attachments []blob.PromptImage
 	for _, image := range images {
 		if image.History || !strings.HasPrefix(strings.ToLower(image.MimeType), "image/") {
 			continue

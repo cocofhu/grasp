@@ -3,17 +3,12 @@ version: 1.0.0
 description: Repositories, projects and workspace preparation.
 server: true
 exports: [projects]
-imports: [mcp]
+imports: [code-hosting]
 requires: [storage, agent]
 service: true
 tools:
   - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
-public: [workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef]
+public: [workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]
 shared:
-  - internal/codehosting
-  - internal/codehosting/api
   - internal/config
-  - internal/envauth
-  - internal/models
-  - internal/worktree

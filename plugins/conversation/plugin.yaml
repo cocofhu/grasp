@@ -3,18 +3,12 @@ version: 1.0.0
 description: Conversations, messages, history and turn receipts.
 server: true
 exports: [conversation]
-imports: [agent, identity, mcp, projects]
+imports: [agent, code-hosting, identity, projects]
 requires: [storage]
 service: true
-public: [reporting, reporting/httpapi, queue, records/api, records/api/avatar, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi]
+public: [reporting, reporting/httpapi, queue, records/api, records/api/avatar, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi, records/api/message, records/api/sessionstate, records/api/chatref, records/api/attachments, messages]
 shared:
-  - internal/clicatalog
   - internal/config
-  - internal/conversationwire/artifact/api
-  - internal/envauth
-  - internal/models
-  - internal/sessionstate
-  - internal/textutil
 tools:
   - {name: ask_question, group: conversation, preset: true}
   - {name: ask_form, group: conversation, preset: true}

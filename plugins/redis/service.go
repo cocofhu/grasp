@@ -9,8 +9,6 @@ import (
 	"time"
 
 	redisclient "github.com/redis/go-redis/v9"
-
-	"github.com/cocofhu/grasp/internal/config"
 )
 
 type Tenant interface{ TenantID() string }
@@ -28,18 +26,18 @@ type Service struct {
 	viewers map[string]map[chan struct{}]struct{}
 }
 
-func New(ctx context.Context, cfg *config.Config, identity Tenant) (*Service, error) {
+func New(ctx context.Context, url string, identity Tenant) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if cfg.RedisURL == "" {
+	if url == "" {
 		return &Service{}, nil
 	}
 	id := identity.TenantID()
 	if id == "" {
 		return nil, errors.New("missing installation identity for Redis")
 	}
-	options, err := redisclient.ParseURL(cfg.RedisURL)
+	options, err := redisclient.ParseURL(url)
 	if err != nil {
 		return nil, errors.New("invalid GRASP_REDIS_URL")
 	}

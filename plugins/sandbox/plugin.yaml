@@ -3,21 +3,13 @@ version: 1.0.0
 description: Project sandboxes, allocations and recovery.
 server: true
 exports: [sandbox]
+imports: [code-hosting, preview-expose]
 requires: [storage, identity, conversation, agent, projects, mcp]
-public: [ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime]
+public: [ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
 shared:
-  - internal/clicatalog
-  - internal/codehosting
-  - internal/codehosting/api
-  - internal/codexoauth
   - internal/config
-  - internal/conversationwire/artifact/api
-  - internal/envauth
-  - internal/models
+  - internal/config/source
   - internal/shutdown
   - internal/textutil
-  - internal/worktree
-  - internal/worktree/api
-  - internal/worktree/api/capture
   - link
 schemas: [plugins/sandbox/records]

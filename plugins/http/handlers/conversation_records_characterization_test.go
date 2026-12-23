@@ -11,7 +11,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
@@ -22,15 +23,15 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 	stamp := time.Date(2025, time.January, 2, 10, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, hn,
 		&conversationschema.Conversation{ID: "records-failed", UserID: "admin", Title: "Failed", AgentName: "records-agent",
-			Status: models.ConversationStatusError, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
+			Status: sessionstate.Error, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
 			EnvSources: map[string]string{"REPOSITORY_Z": "repository", "CREDENTIAL": "credential", "REPOSITORY_A": "repository", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
 		&conversationschema.Conversation{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent",
-			Status: models.ConversationStatusClosed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
+			Status: sessionstate.Closed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
 		&conversationschema.Conversation{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent",
-			Status: models.ConversationStatusRunning, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
-		&conversationschema.Conversation{ID: "records-foreign", UserID: "another", Title: "Foreign", AgentName: "records-agent", Status: models.ConversationStatusError,
+			Status: sessionstate.Running, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
+		&conversationschema.Conversation{ID: "records-foreign", UserID: "another", Title: "Foreign", AgentName: "records-agent", Status: sessionstate.Error,
 			CreatedAt: stamp, UpdatedAt: stamp},
-		&conversationschema.ConversationMessage{ID: "records-closed-message", SessionID: "records-closed", Role: models.ConversationMessageRoleUser,
+		&conversationschema.ConversationMessage{ID: "records-closed-message", SessionID: "records-closed", Role: message.ConversationMessageRoleUser,
 			Content: "Existing history", CreatedAt: stamp},
 	)
 	const sessions = "/api/conversations"
@@ -80,7 +81,7 @@ func TestConversationResourcesWithoutArtifactProvider(t *testing.T) {
 	hn.h.Arts = nil
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
 		ID: "chat-no-artifacts", UserID: "admin", AgentName: "records-agent",
-		Status: models.ConversationStatusClosed, CreatedAt: time.Now(),
+		Status: sessionstate.Closed, CreatedAt: time.Now(),
 	})
 	response := hn.do(http.MethodGet, "/api/conversations/chat-no-artifacts/resources", nil)
 	var data struct {

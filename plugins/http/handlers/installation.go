@@ -7,9 +7,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/crypto"
-	"github.com/cocofhu/grasp/internal/models"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
@@ -59,9 +59,9 @@ func (h *Handlers) UpdateInstallation(c *gin.Context) {
 	payload := map[string]any{"changed": changed, "name": p.Name}
 	h.recordAudit(auditapi.Record{
 		Actor:        h.auditActorFromContext(c),
-		Action:       models.AuditActionInstallationConfig,
+		Action:       auditapi.AuditActionInstallationConfig,
 		ResourceType: "installation",
-		Outcome:      string(models.AuditOutcomeOK),
+		Outcome:      string(auditapi.AuditOutcomeOK),
 		Summary:      "update installation config",
 		Payload:      payload,
 	})
@@ -97,7 +97,7 @@ func (h *Handlers) CreateCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: "create credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name}})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: auditapi.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: string(auditapi.AuditOutcomeOK), Summary: "create credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name}})
 	c.JSON(http.StatusOK, v)
 }
 
@@ -116,7 +116,7 @@ func (h *Handlers) UpdateCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: string(models.AuditOutcomeOK), Summary: "update credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "cleared": b.Clear}})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: auditapi.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: v.ID, Outcome: string(auditapi.AuditOutcomeOK), Summary: "update credential", Payload: map[string]any{"type": v.Type, "provider": v.Provider, "name": v.Name, "cleared": b.Clear}})
 	c.JSON(http.StatusOK, v)
 }
 
@@ -130,7 +130,7 @@ func (h *Handlers) RevokeCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(models.AuditOutcomeOK), Summary: "revoke credential"})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: auditapi.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(auditapi.AuditOutcomeOK), Summary: "revoke credential"})
 	c.JSON(http.StatusOK, gin.H{"status": apiStatusRevoked})
 }
 
@@ -148,7 +148,7 @@ func (h *Handlers) ClearCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(models.AuditOutcomeOK), Summary: "clear credential"})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: auditapi.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(auditapi.AuditOutcomeOK), Summary: "clear credential"})
 	c.JSON(http.StatusOK, gin.H{"status": apiStatusCleared})
 }
 
@@ -170,7 +170,7 @@ func (h *Handlers) RemoveCredential(c *gin.Context) {
 		writeCredentialErr(c, err)
 		return
 	}
-	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: models.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(models.AuditOutcomeOK), Summary: "remove credential"})
+	h.recordAudit(auditapi.Record{Actor: h.auditActorFromContext(c), Action: auditapi.AuditActionInstallationConfig, ResourceType: "credential", ResourceID: credentialID, Outcome: string(auditapi.AuditOutcomeOK), Summary: "remove credential"})
 	c.JSON(http.StatusOK, gin.H{"status": credentialRemoved})
 }
 
@@ -191,7 +191,7 @@ func writeCredentialErr(c *gin.Context, err error) {
 			alias = taken.Alias
 		}
 		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.AliasTaken, err.Error(), map[string]any{"alias": alias}))
-	case errors.Is(err, models.ErrGitCredentialHost), errors.Is(err, credentialapi.ErrCredentialPurpose), errors.Is(err, credentialapi.ErrCredentialKnownHosts), errors.Is(err, credentialapi.ErrCredentialType), errors.Is(err, credentialapi.ErrCredentialName), errors.Is(err, credentialapi.ErrCredentialTarget), errors.Is(err, credentialapi.ErrCredentialEnvKey):
+	case errors.Is(err, gitref.ErrGitCredentialHost), errors.Is(err, credentialapi.ErrCredentialPurpose), errors.Is(err, credentialapi.ErrCredentialKnownHosts), errors.Is(err, credentialapi.ErrCredentialType), errors.Is(err, credentialapi.ErrCredentialName), errors.Is(err, credentialapi.ErrCredentialTarget), errors.Is(err, credentialapi.ErrCredentialEnvKey):
 		writeErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, credentialapi.ErrCredentialNotFound):
 		writeErrorStatus(c, http.StatusNotFound, err)

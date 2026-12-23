@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func executionHead(claim string) []PendingTurn {
@@ -196,7 +196,7 @@ func TestLostLeasePreservesDispatchedQueue(t *testing.T) {
 	}
 	select {
 	case cause := <-observed:
-		if !errors.Is(cause, models.ErrExecutionLost) {
+		if !errors.Is(cause, message.ErrExecutionLost) {
 			t.Fatal(cause)
 		}
 	case <-time.After(2 * heartbeatInterval):

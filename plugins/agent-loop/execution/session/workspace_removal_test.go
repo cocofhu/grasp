@@ -11,11 +11,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -24,8 +25,8 @@ import (
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
 	s := New(newTestDB(t), nil, nil, nil)
 	ids := []string{"target", "child"}
-	statuses := []models.ConversationStatus{models.ConversationStatusRunning, models.ConversationStatusStarting, models.ConversationStatusClosing,
-		models.ConversationStatusClosed, models.ConversationStatusError}
+	statuses := []sessionstate.Status{sessionstate.Running, sessionstate.Starting, sessionstate.Closing,
+		sessionstate.Closed, sessionstate.Error}
 	want := make([]projectapi.RemovalSession, 201)
 	for i := range want {
 		row := conversationapi.Session{ID: fmt.Sprintf("chat-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: ids[i%len(ids)],
@@ -63,14 +64,14 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, Status: models.ConversationStatusClosed}
+	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, Status: sessionstate.Closed}
 	if err := s.CreateSession(&row); err != nil {
 		t.Fatal(err)
 	}
 	abort := errors.New("abort before publishing")
 	err = s.publishSession(ctx, row.UserID, loc, func(txCtx context.Context) error {
 		next := row
-		next.Status, next.ToolToken = models.ConversationStatusRunning, "new grant"
+		next.Status, next.ToolToken = sessionstate.Running, "new grant"
 		changed, err := s.TransitionChat(txCtx, &row, &next)
 		if err != nil || !changed {
 			t.Fatalf("reopen rejected: %v", err)
@@ -98,21 +99,21 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	db := newTestDB(t)
 	s := New(db, nil, nil, nil)
 	const user, project, space, id = "alice", "work", "target", "retained"
-	row := conversationapi.Session{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: models.ConversationStatusClosed,
+	row := conversationapi.Session{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: sessionstate.Closed,
 		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ToolToken: "grant", ChatID: "binding"}
 	if err := s.CreateSessionWithKey(ctx, "reserved", &row); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&conversationschema.ConversationMessage{ID: "m", SessionID: id, Role: models.ConversationMessageRoleUser, Content: "saved text"}).Error; err != nil {
+	if err := db.Create(&conversationschema.ConversationMessage{ID: "m", SessionID: id, Role: messageapi.ConversationMessageRoleUser, Content: "saved text"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&turnqueueschema.ChatReceipt{SessionID: id, RequestID: "request", TurnID: "m", Digest: "digest"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, other := range []conversationapi.Session{
-		{ID: "other-project", UserID: user, ProjectID: "other", SpaceID: space, Status: models.ConversationStatusRunning},
-		{ID: "child", UserID: user, ProjectID: project, SpaceID: "child", Status: models.ConversationStatusRunning},
-		{ID: "another-owner", UserID: "bob", ProjectID: project, SpaceID: space, Status: models.ConversationStatusRunning},
+		{ID: "other-project", UserID: user, ProjectID: "other", SpaceID: space, Status: sessionstate.Running},
+		{ID: "child", UserID: user, ProjectID: project, SpaceID: "child", Status: sessionstate.Running},
+		{ID: "another-owner", UserID: "bob", ProjectID: project, SpaceID: space, Status: sessionstate.Running},
 	} {
 		if err := s.CreateSession(&other); err != nil {
 			t.Fatal(err)
@@ -129,14 +130,14 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 		}
 	}
 	saved, err := s.Require(id, user)
-	if err != nil || !saved.WorkspaceDeleted || saved.SpaceID != space || saved.ProjectID != project || saved.Status != models.ConversationStatusClosed ||
+	if err != nil || !saved.WorkspaceDeleted || saved.SpaceID != space || saved.ProjectID != project || saved.Status != sessionstate.Closed ||
 		saved.SandboxID != 0 || saved.ToolToken != "" || saved.ChatID != "" || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
 		t.Fatalf("unsafe history: %+v %v", saved, err)
 	}
 	assertRetiredHistoryReadable(t, s, id, user)
 	for _, other := range []string{"other-project", "child", "another-owner"} {
 		got, err := s.Load(other)
-		if err != nil || got.WorkspaceDeleted || got.Status != models.ConversationStatusRunning {
+		if err != nil || got.WorkspaceDeleted || got.Status != sessionstate.Running {
 			t.Fatalf("unrelated session changed: %+v %v", got, err)
 		}
 	}
@@ -209,7 +210,7 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 	s := New(db, nil, nil, nil)
 	ids := []string{"first", "second"}
 	for _, id := range ids {
-		session := conversationapi.Session{ID: id, UserID: "user", ProjectID: "project", SpaceID: id, Status: models.ConversationStatusError}
+		session := conversationapi.Session{ID: id, UserID: "user", ProjectID: "project", SpaceID: id, Status: sessionstate.Error}
 		if err := s.CreateSessionWithKey(ctx, "key-"+id, &session); err != nil {
 			t.Fatal(err)
 		}
@@ -217,13 +218,13 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 			t.Fatal(err)
 		}
 	}
-	set := func(status models.ConversationStatus) {
+	set := func(status sessionstate.Status) {
 		t.Helper()
 		if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "second").Update("status", status).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, status := range []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning, models.ConversationStatusClosing} {
+	for _, status := range []sessionstate.Status{sessionstate.Starting, sessionstate.Running, sessionstate.Closing} {
 		set(status)
 		if err := s.CheckWorkspaceSessions(ctx, "user", "project", ids); err == nil {
 			t.Fatalf("accepted %s", status)
@@ -232,19 +233,19 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 			t.Fatalf("deleted %s", status)
 		}
 	}
-	set(models.ConversationStatusClosed)
+	set(sessionstate.Closed)
 	rows, err := s.WorkspaceSessions(ctx, "user", "project", ids)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("partial deletion before final check: %v %v", rows, err)
 	}
-	set(models.ConversationStatusRunning)
+	set(sessionstate.Running)
 	if err := s.RetireWorkspaceRows(ctx, rows, true, deleteSessionChanges, func(*gorm.DB) error { return nil }); err == nil {
 		t.Fatal("stale snapshot deleted reopened session")
 	}
 	if messages, err := s.Messages("first", "user"); err != nil || len(messages) != 1 {
 		t.Fatalf("partial deletion after rollback: %+v %v", messages, err)
 	}
-	set(models.ConversationStatusClosed)
+	set(sessionstate.Closed)
 	if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err != nil {
 		t.Fatal(err)
 	}
@@ -263,13 +264,13 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 
 func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
 	s := New(newTestDB(t), nil, nil, nil)
-	live := conversationapi.Session{ID: "active", UserID: "alice", ProjectID: "other", SpaceID: "other", Status: models.ConversationStatusRunning}
+	live := conversationapi.Session{ID: "active", UserID: "alice", ProjectID: "other", SpaceID: "other", Status: sessionstate.Running}
 	if err := s.CreateSession(&live); err != nil {
 		t.Fatal(err)
 	}
 	var first conversationapi.Session
 	for i := range 201 {
-		row := conversationapi.Session{ID: fmt.Sprintf("old-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: "child", Status: models.ConversationStatusClosed}
+		row := conversationapi.Session{ID: fmt.Sprintf("old-%03d", i), UserID: "alice", ProjectID: "work", SpaceID: "child", Status: sessionstate.Closed}
 		if err := s.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}
@@ -298,7 +299,7 @@ func TestRemovalWithoutWorkspacePlugin(t *testing.T) {
 		}
 	}
 	s := New(db, nil, nil, nil)
-	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: "work", SpaceID: "one", Status: models.ConversationStatusClosed}
+	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: "work", SpaceID: "one", Status: sessionstate.Closed}
 	if err := s.CreateSession(&row); err != nil {
 		t.Fatal(err)
 	}

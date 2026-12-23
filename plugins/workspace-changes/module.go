@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/shutdown"
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/app"
 )
 
@@ -25,7 +25,7 @@ func New(db *gorm.DB, maxPackBytes int64, owners Owners) *Module {
 	return &Module{service: app.New(db, maxPackBytes, owners), cleanupInterval: defaultCleanupInterval}
 }
 
-func (m *Module) Reader() api.Reader { return m.service }
+func (m *Module) Reader() changesapi.Reader { return m.service }
 
 func (m *Module) RunCleanup(ctx context.Context) { m.service.RunCleanup(ctx, m.cleanupInterval) }
 
@@ -35,7 +35,7 @@ func (m *Module) Start(ctx context.Context) { m.cleanup.Start(ctx, m.RunCleanup)
 // Stop cancels archive cleanup at the drain boundary.
 func (m *Module) Stop() { m.cleanup.Stop() }
 
-func (m *Module) Bind(sb worktree.Snapshots) api.Capture {
+func (m *Module) Bind(sb worktree.Snapshots) changesapi.Capture {
 	if sb == nil {
 		return app.Bind(nil, nil)
 	}

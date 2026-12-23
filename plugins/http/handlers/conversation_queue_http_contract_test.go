@@ -10,14 +10,18 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // recordQueuedTurn checks the generated ID before normalizing it in a snapshot.
@@ -44,12 +48,12 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	project := "project-m4-conversation-queue-session"
 	sandbox := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("m4-conversation-queue"), ProjectID: project, ProjectOwner: "admin", Token: "test-password", SupportsACP: true,
-		Status: models.SandboxStatusRunning,
+		Status: sandboxstate.SandboxStatusRunning,
 	}
 	seedM4HTTPRows(t, hn, &sandbox)
 	hn.fg.Seed(sandbox.Name)
 	session := conversationschema.Conversation{
-		ID: "m4-conversation-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: models.ConversationStatusRunning,
+		ID: "m4-conversation-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: sessionstate.Running,
 	}
 	seedM4HTTPRows(t, hn, &session)
 	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
@@ -187,7 +191,7 @@ func m4ConversationQueueBearer(t *testing.T, hn *harness, sessionID, user string
 
 type m4ConversationQueueChatter struct{ started chan struct{} }
 
-func (c *m4ConversationQueueChatter) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, _ time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *m4ConversationQueueChatter) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *message.ChatExecution, _ func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.started <- struct{}{}
 	<-ctx.Done()
 	return nil, nil, ctx.Err()
@@ -195,6 +199,6 @@ func (c *m4ConversationQueueChatter) ChatWithTimeout(ctx context.Context, _ uint
 
 func (*m4ConversationQueueChatter) Cancel(uint) {}
 
-func (*m4ConversationQueueChatter) Steer(context.Context, uint, string, []models.PromptImage) (gateway.SteerStatus, error) {
+func (*m4ConversationQueueChatter) Steer(context.Context, uint, string, []blob.PromptImage) (gateway.SteerStatus, error) {
 	return gateway.SteerDeclined, nil
 }

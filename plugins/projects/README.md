@@ -2,7 +2,7 @@
 
 [Projects](plugin.yaml) 管理仓库目录、项目以及项目中的工作区。所有构建配置都包含它。同一项目使用共享沙箱，任务可以沿用现有工作区，也可以从当前工作区复制独立快照。
 
-[Register](plugin.go) 只接收上下文、Storage 的数据库访问接口和 Agent 的凭据接口。`Outputs` 提供项目服务和仓库目录。此时可以查询仓库，工作区执行还要等宿主接好沙箱。
+[Register](plugin.go) 只接收上下文、Storage 的数据库访问接口和 Agent 的凭据接口。`Outputs` 提供项目服务和仓库目录。`projects.lock-space` 提供事务内的工作区锁，`projects.members` 通过 [ReadyMembers](workspaces/lock.go) 只返回已就绪的仓库，`projects.lookup` 供执行时解析仓库凭据。此时可以查询仓库，工作区执行还要等宿主接好沙箱。
 
 ## 启动分两步
 

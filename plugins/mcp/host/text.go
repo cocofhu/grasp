@@ -3,6 +3,7 @@ package mcp
 import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // MCP tool messages are always in English.
@@ -19,5 +20,5 @@ func trunc(s string, max int) string {
 	if len(r) <= max {
 		return s
 	}
-	return string(r[:max]) + prompts.Text(lang.EN, prompts.McpTruncated, prompts.Args{"Runes": len(r)})
+	return string(r[:max]) + prompts.Text(lang.EN, mcpmsg.McpTruncated, prompts.Args{"Runes": len(r)})
 }

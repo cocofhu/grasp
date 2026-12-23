@@ -10,9 +10,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // memoryRecords keeps detached copies of residents and their saved logs.
@@ -119,12 +119,12 @@ func (f *memoryRecords) Delete(id uint) error {
 }
 
 func (f *memoryRecords) UpdatePulling(id uint) error {
-	f.changeStatus(id, models.SandboxStatusPulling, models.SandboxStatusCreating, models.SandboxStatusPulling)
+	f.changeStatus(id, sandboxstate.SandboxStatusPulling, sandboxstate.SandboxStatusCreating, sandboxstate.SandboxStatusPulling)
 	return nil
 }
 
 func (f *memoryRecords) UpdateCreating(id uint) error {
-	f.changeStatus(id, models.SandboxStatusCreating, models.SandboxStatusPulling)
+	f.changeStatus(id, sandboxstate.SandboxStatusCreating, sandboxstate.SandboxStatusPulling)
 	return nil
 }
 
@@ -132,18 +132,18 @@ func (f *memoryRecords) CompleteStart(id uint, reservation, name string, service
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	row, ok := f.residents[id]
-	if !ok || row.Name != reservation || row.CleanupPending || (row.Status != models.SandboxStatusCreating && row.Status != models.SandboxStatusPulling && !(row.Status == models.SandboxStatusError && row.StartState == models.SandboxStartChecking)) {
+	if !ok || row.Name != reservation || row.CleanupPending || (row.Status != sandboxstate.SandboxStatusCreating && row.Status != sandboxstate.SandboxStatusPulling && !(row.Status == sandboxstate.SandboxStatusError && row.StartState == sandboxstate.SandboxStartChecking)) {
 		return false, nil
 	}
 	if conflict, exists := f.byName(name); exists && conflict.ID != id {
 		return false, errors.New("sandbox name already exists")
 	}
 	row.Name = name
-	row.StartState = models.SandboxStartNormal
+	row.StartState = sandboxstate.SandboxStartNormal
 	row.SupportsACP = services.ACP
 	row.SupportsIDE = services.IDE
 	row.GitBindingsFingerprint = gitFingerprint
-	row.Status = models.SandboxStatusRunning
+	row.Status = sandboxstate.SandboxStatusRunning
 	row.Error = ""
 	row.LastActiveAt = &at
 	row.ModelActiveAt = &at
@@ -157,7 +157,7 @@ func (f *memoryRecords) Occupied() (int64, error) {
 	defer f.mu.RUnlock()
 	var used int64
 	for _, row := range f.residents {
-		if row.Status != models.SandboxStatusStopped && row.StartState != models.SandboxStartReleased {
+		if row.Status != sandboxstate.SandboxStatusStopped && row.StartState != sandboxstate.SandboxStartReleased {
 			used++
 		}
 	}
@@ -165,14 +165,14 @@ func (f *memoryRecords) Occupied() (int64, error) {
 }
 
 func (f *memoryRecords) ReserveRecovery(id uint) error {
-	if !f.changeStatus(id, models.SandboxStatusResuming, models.SandboxStatusStopped) {
+	if !f.changeStatus(id, sandboxstate.SandboxStatusResuming, sandboxstate.SandboxStatusStopped) {
 		return errors.New("sandbox changed while reserving recovery capacity")
 	}
 	return nil
 }
 
 func (f *memoryRecords) ReleaseRecovery(id uint) error {
-	f.changeStatus(id, models.SandboxStatusStopped, models.SandboxStatusResuming)
+	f.changeStatus(id, sandboxstate.SandboxStatusStopped, sandboxstate.SandboxStatusResuming)
 	return nil
 }
 
@@ -180,7 +180,7 @@ func (f *memoryRecords) BeginRemoval(id uint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if row, ok := f.residents[id]; ok {
-		row.Status = models.SandboxStatusDeleting
+		row.Status = sandboxstate.SandboxStatusDeleting
 		row.CleanupPending = true
 		row.UpdatedAt = time.Now()
 		f.residents[id] = row
@@ -189,11 +189,11 @@ func (f *memoryRecords) BeginRemoval(id uint) error {
 }
 
 func (f *memoryRecords) MarkReleased(id uint) error {
-	f.changeStatus(id, models.SandboxStatusStopped)
+	f.changeStatus(id, sandboxstate.SandboxStatusStopped)
 	return nil
 }
 
-func (f *memoryRecords) changeStatus(id uint, to models.SandboxStatus, from ...models.SandboxStatus) bool {
+func (f *memoryRecords) changeStatus(id uint, to sandboxstate.SandboxStatus, from ...sandboxstate.SandboxStatus) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	row, ok := f.residents[id]

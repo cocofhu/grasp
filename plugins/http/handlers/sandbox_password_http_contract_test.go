@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -16,7 +16,7 @@ func TestM4SandboxPasswordHTTPContract(t *testing.T) {
 	stamp := time.Date(2025, time.January, 2, 11, 0, 0, 0, time.UTC)
 	seedM4HTTPRows(t, h, &sandboxschema.Sandbox{
 		ID: 111, ProjectID: "project-111", ProjectOwner: "admin", Name: sandboxtest.LocalID("m4-password"),
-		Status:      models.SandboxStatusStopped,
+		Status:      sandboxstate.SandboxStatusStopped,
 		SupportsACP: true, SupportsIDE: true,
 		Token: "fixture-value", CreatedAt: stamp, UpdatedAt: stamp,
 	})

@@ -4,7 +4,7 @@ package schema
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
 // AuditEvent is an append-only operation audit record.
@@ -15,19 +15,19 @@ type AuditEvent struct {
 	Actor          string    `gorm:"index" json:"actor"`
 	Unattributable bool      `json:"unattributable"`
 	// CallerKind is the product-facing attribution class: member | apikey | system | external.
-	CallerKind   models.CallerKind `gorm:"index" json:"callerKind"`
-	Action       string            `gorm:"index" json:"action"`
-	ResourceType string            `gorm:"index" json:"resourceType"`
-	ResourceID   string            `gorm:"index" json:"resourceId"`
+	CallerKind   auditapi.CallerKind `gorm:"index" json:"callerKind"`
+	Action       string              `gorm:"index" json:"action"`
+	ResourceType string              `gorm:"index" json:"resourceType"`
+	ResourceID   string              `gorm:"index" json:"resourceId"`
 	// SessionID is a first-class filter (elevated from payload).
 	// Events outside a conversation leave it empty.
 	SessionID string `gorm:"index" json:"sessionId"`
 
-	Outcome   models.AuditOutcome `json:"outcome"` // ok | fail
-	Summary   string              `json:"summary"`
-	Payload   map[string]any      `gorm:"serializer:filejson" json:"payload"`
-	CreatedAt time.Time           `json:"createdAt"`
-	TenantID  string              `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	Outcome   auditapi.AuditOutcome `json:"outcome"` // ok | fail
+	Summary   string                `json:"summary"`
+	Payload   map[string]any        `gorm:"serializer:filejson" json:"payload"`
+	CreatedAt time.Time             `json:"createdAt"`
+	TenantID  string                `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 func Tables() []any { return []any{&AuditEvent{}} }

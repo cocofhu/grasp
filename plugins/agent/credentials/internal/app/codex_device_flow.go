@@ -10,10 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/codexoauth"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 const (
@@ -245,7 +244,7 @@ func (s *CodexDeviceFlowService) reloginTarget(ctx context.Context, id string) (
 	if err != nil {
 		return CredentialView{}, err
 	}
-	if v.Purpose != models.CredentialPurposeToolAuth || v.ToolID != string(clicatalog.BackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
+	if v.Purpose != envauth.CredentialPurposeToolAuth || v.ToolID != string(clicatalog.BackendCodex) || v.EnvKey != envauth.EnvCodexAuthFile {
 		return CredentialView{}, ErrCodexDeviceTarget
 	}
 	return v, nil
@@ -262,11 +261,11 @@ func (s *CodexDeviceFlowService) save(ctx context.Context, sess *codexDeviceSess
 	updated := sess.credentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(ctx, sess.credentialID); err == nil {
-			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: models.CredentialPurposeToolAuth, Value: content}, metadata)
+			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: envauth.CredentialPurposeToolAuth, Value: content}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(ctx, CredentialInput{
-			Purpose: models.CredentialPurposeToolAuth, ToolID: "codex", Type: models.CredentialTypeAI, Provider: "codex",
+			Purpose: envauth.CredentialPurposeToolAuth, ToolID: "codex", Type: envauth.CredentialTypeAI, Provider: "codex",
 			EnvKey: envauth.EnvCodexAuthFile, Name: sess.name, Value: content,
 		}, metadata)
 	}

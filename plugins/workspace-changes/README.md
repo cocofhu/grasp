@@ -6,7 +6,7 @@
 
 ## 从工作区到工具栏
 
-1. [宿主](../../cmd/grasp/services.go) 通过 [featurewire.Outputs](../../internal/featurewire/features.go) 暴露共享数据库、大小上限、工作区锁和仓库成员查询。生成器将四项依赖填入本插件的 `Inputs`。成员查询只返回已就绪的仓库。
+1. [Storage](../storage/plugin.go) 提供数据库和大小上限，[Projects](../projects/plugin.go) 提供工作区锁和仓库成员查询。生成器从两个插件的 `Outputs` 直接填入本插件的 `Inputs`。成员查询只返回已就绪的仓库。
 2. [Register](plugin.go) 返回 `Outputs.Observers`，宿主通过 `capture.Observers` 接入读取、绑定和回收能力。沙箱绑定快照捕获，会话服务提供授权后的工作区信息，删除时在原事务内通知插件。
 3. [前端入口](web/index.ts) 通过 `FeatureRegistry.registerConversationWidget` 注册工具栏按钮。[路由](routes/routes.go)负责查询、刷新和读取单个快照中的文件。
 

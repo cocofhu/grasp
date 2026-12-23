@@ -14,17 +14,20 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -37,7 +40,7 @@ type recoveringGuest struct {
 	result  error
 }
 
-func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	if g.result == nil {
 		on(conversationChunk("g-"+turnID, "agent_message_chunk", "recovered"))
 	}
@@ -53,12 +56,12 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.Ch
 func savedGuestOperation(t *testing.T, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
 	t.Helper()
 	old, sbx, _, db := newConversationFixture(t, 0, 3)
-	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: "project", ProjectOwner: "alice", Status: models.SandboxStatusRunning}
+	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
 	row := conversationschema.Conversation{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
-		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: models.ConversationStatusRunning,
+		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: sessionstate.Running,
 		AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
 	if err := db.Create(&row).Error; err != nil {
@@ -75,7 +78,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 	if _, err := old.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: turnID, Claim: "owner", Text: "prepare report"}, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
-	file := artifactapi.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 7}
+	file := attachments.Attachment{ArtifactID: "report", Name: "report.pdf", Revision: 7}
 	if err := conversationrecords.NewFileDeliveryReplies(db).AppendDeliveryToReply(t.Context(), row.ID, turnID, row.ContextID, file); err != nil {
 		t.Fatal(err)
 	}
@@ -156,10 +159,10 @@ func checkRecoveredGuest(t *testing.T, result error) {
 		t.Fatalf("lost or duplicate attachment: %+v", reply.Files)
 	}
 	if result == nil {
-		if reply.Status != models.ConversationMessageStatusOK || reply.Content != "recovered" || reply.Execution == nil || reply.Execution.ReasoningEffort != row.AppliedReasoningEffort {
+		if reply.Status != messageapi.ConversationMessageStatusOK || reply.Content != "recovered" || reply.Execution == nil || reply.Execution.ReasoningEffort != row.AppliedReasoningEffort {
 			t.Fatalf("recovered turn lost its execution: %+v", reply)
 		}
-	} else if reply.Status != models.ConversationMessageStatusStopped || msgs[0].Status != models.ConversationMessageStatusStopped {
+	} else if reply.Status != messageapi.ConversationMessageStatusStopped || msgs[0].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatal("missing operation not settled")
 	}
 }
@@ -170,7 +173,7 @@ func checkRecoveredScope(t *testing.T, svc *Service, row conversationschema.Conv
 	if err != nil || turn.SessionID != row.ID || turn.TurnID != "request" || turn.SandboxID != row.SandboxID || turn.ContextID != row.ContextID {
 		t.Fatalf("bad recovered scope: %+v %v", turn, err)
 	}
-	svc.ArtifactDelivered(turn, models.ArtifactAttachment{ArtifactID: "report", Revision: 7})
+	svc.ArtifactDelivered(turn, attachments.ArtifactAttachment{ArtifactID: "report", Revision: 7})
 	chat := svc.lookup(row.ID)
 	chat.mu.Lock()
 	defer chat.mu.Unlock()
@@ -189,7 +192,7 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 	if queue := svc.findQueue(row.ID); queue != nil && len(queue.View().Pending) != 0 {
 		t.Errorf("inactive session has pending work")
 	}
-	for _, update := range []map[string]any{{"project_id": "other"}, {"project_id": row.ProjectID, "sandbox_id": 0}, {"status": models.ConversationStatusClosed}} {
+	for _, update := range []map[string]any{{"project_id": "other"}, {"project_id": row.ProjectID, "sandbox_id": 0}, {"status": sessionstate.Closed}} {
 		if err := svc.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -206,12 +209,12 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 		failure     error
 		want        string
 	}{
-		{"new", models.ContextCommandNew, false, nil, ""},
-		{"compact", models.ContextCommandCompact, false, nil, ""},
-		{"restored", models.ContextRestore, false, nil, ""},
-		{"restore retry", models.ContextRestore, false, gateway.ErrTurnUnavailable, models.ContextRestore},
-		{"failed", models.ContextCommandCompact, false, gateway.ErrTurnUnavailable, models.ContextCommandCompact},
-		{"newer compact", models.ContextCommandCompact, true, nil, models.ContextCommandCompact},
+		{"new", messageapi.ContextCommandNew, false, nil, ""},
+		{"compact", messageapi.ContextCommandCompact, false, nil, ""},
+		{"restored", messageapi.ContextRestore, false, nil, ""},
+		{"restore retry", messageapi.ContextRestore, false, gateway.ErrTurnUnavailable, messageapi.ContextRestore},
+		{"failed", messageapi.ContextCommandCompact, false, gateway.ErrTurnUnavailable, messageapi.ContextCommandCompact},
+		{"newer compact", messageapi.ContextCommandCompact, true, nil, messageapi.ContextCommandCompact},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, row, g := savedGuestOperation(t, tc.failure, tc.reset)
@@ -227,7 +230,7 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 				// Simulate the pending reset being replaced while the old
 				// response drains. Only the resumed turn owns this FIFO.
 				if err := svc.db.Model(&row).Updates(map[string]any{
-					"context_reset_pending": models.ContextCommandCompact, "context_reset_turn_id": "",
+					"context_reset_pending": messageapi.ContextCommandCompact, "context_reset_turn_id": "",
 				}).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -252,7 +255,7 @@ type retryGuest struct {
 	copies   int
 }
 
-func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	g.attempts++
 	for i := 1; i < g.copies; i++ {
 		on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
@@ -355,7 +358,7 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 	release()
 	waitFor(t, "finished after retry", s.findQueue(row.ID).Idle)
 	messages, err := s.Messages(row.ID, row.UserID)
-	if err != nil || len(messages) != 2 || messages[1].Content != strings.Repeat("recovered", copies) || messages[1].Status != models.ConversationMessageStatusOK {
+	if err != nil || len(messages) != 2 || messages[1].Content != strings.Repeat("recovered", copies) || messages[1].Status != messageapi.ConversationMessageStatusOK {
 		t.Fatalf("retry result: %+v %v", messages, err)
 	}
 }
@@ -367,7 +370,7 @@ type lostCancelAckGuest struct {
 }
 
 func (g *lostCancelAckGuest) SessionClient(string) *gateway.ACPClient { return g.client }
-func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	if g.first {
 		g.first = false
 		g.entered <- id
@@ -409,22 +412,22 @@ func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
 	release()
 	waitFor(t, "cancel acknowledged", s.findQueue(row.ID).Idle)
 	messages, err := s.Messages(row.ID, row.UserID)
-	if err != nil || len(messages) != 2 || messages[1].Status != models.ConversationMessageStatusStopped {
+	if err != nil || len(messages) != 2 || messages[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("cancel result: %+v %v", messages, err)
 	}
 }
 
 func TestStoppedRecoverySettlesOnlyUnfinishedGuestReplies(t *testing.T) {
-	for _, status := range []models.ConversationMessageStatus{models.ConversationMessageStatusStopped, models.ConversationMessageStatusOK} {
+	for _, status := range []messageapi.ConversationMessageStatus{messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusOK} {
 		t.Run(string(status), func(t *testing.T) {
 			svc, row, guest := savedGuestOperation(t, nil, "")
 			defer close(guest.proceed)
-			if err := svc.db.Model(&row).Update("status", models.ConversationStatusClosed).Error; err != nil {
+			if err := svc.db.Model(&row).Update("status", sessionstate.Closed).Error; err != nil {
 				t.Fatal(err)
 			}
-			userStatus := models.ConversationMessageStatusStopped
-			if status == models.ConversationMessageStatusOK {
-				userStatus = models.ConversationMessageStatusUnset
+			userStatus := messageapi.ConversationMessageStatusStopped
+			if status == messageapi.ConversationMessageStatusOK {
+				userStatus = messageapi.ConversationMessageStatusUnset
 				if err := svc.db.Model(&conversationschema.ConversationMessage{}).Where("id = ?", "reply:request").Update("status", status).Error; err != nil {
 					t.Fatal(err)
 				}

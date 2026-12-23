@@ -3,8 +3,13 @@ package projects
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
+	workspaces "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 )
 
 type Inputs struct {
@@ -15,7 +20,10 @@ type Inputs struct {
 
 type Outputs struct {
 	Service      *Service
-	Repositories *repositories.Service
+	Repositories *repositories.Service                             `cap:"projects.repositories"`
+	LockSpace    func(*gorm.DB, string) error                      `cap:"projects.lock-space"`
+	Members      func(*gorm.DB, string) ([]changesapi.Repo, error) `cap:"projects.members"`
+	Lookup       envauth.RepositoryLookup                          `cap:"projects.lookup"`
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -23,5 +31,8 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Service: s, Repositories: s.Repositories}, nil
+	return Outputs{
+		Service: s, Repositories: s.Repositories, Lookup: s.Lookup,
+		LockSpace: workspaces.LockSpace, Members: workspaces.ReadyMembers,
+	}, nil
 }

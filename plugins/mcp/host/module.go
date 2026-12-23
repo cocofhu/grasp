@@ -3,11 +3,12 @@ package mcp
 import (
 	"fmt"
 
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-func newToolRegistry(host *Host) *toolapi.Registry {
-	registry := &toolapi.Registry{}
+func newToolRegistry(host *Host) *toolregistry.Registry {
+	registry := &toolregistry.Registry{}
 	selectedTools(host, func(owner toolapi.ProviderName, tools []toolapi.Tool, declared ...toolapi.ToolName) {
 		if len(tools) != len(declared) {
 			panic(fmt.Sprintf("MCP tool count differs from plugin %s", owner))

@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -21,7 +21,7 @@ func (s *Records) Occupied() (int64, error) {
 
 func (s *Records) CountOccupied(ctx context.Context) (int64, error) {
 	var used int64
-	err := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("status <> ? AND start_state <> ?", models.SandboxStatusStopped, models.SandboxStartReleased).Count(&used).Error
+	err := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("status <> ? AND start_state <> ?", sandboxstate.SandboxStatusStopped, sandboxstate.SandboxStartReleased).Count(&used).Error
 	return used, err
 }
 
@@ -32,7 +32,7 @@ func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Re
 	return s.db.For(ctx).Create((*sandboxschema.Sandbox)(resident)).Error
 }
 
-func (s *Records) ReservationStatus(ctx context.Context, id uint, owner string) (models.SandboxStatus, error) {
+func (s *Records) ReservationStatus(ctx context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error) {
 	var row sandboxschema.Sandbox
 	err := s.db.For(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, id).Error
 	if err == nil && (row.WorkspaceLeases.Writer != owner || !row.WorkspaceLeases.Releasing(time.Now())) {
@@ -46,8 +46,8 @@ func (s *Records) ReserveRecovery(id uint) error {
 }
 
 func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) error {
-	result := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusStopped).
-		Updates(map[string]any{"status": models.SandboxStatusResuming, "updated_at": time.Now()})
+	result := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, sandboxstate.SandboxStatusStopped).
+		Updates(map[string]any{"status": sandboxstate.SandboxStatusResuming, "updated_at": time.Now()})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -59,11 +59,11 @@ func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) err
 
 func (s *Records) ReleaseOwnedRecovery(id uint, owner string) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
-		return q.Where("status = ?", models.SandboxStatusResuming).Update("status", models.SandboxStatusStopped).Error
+		return q.Where("status = ?", sandboxstate.SandboxStatusResuming).Update("status", sandboxstate.SandboxStatusStopped).Error
 	})
 }
 
 func (s *Records) ReleaseRecovery(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, models.SandboxStatusResuming).
-		Update("status", models.SandboxStatusStopped).Error
+	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, sandboxstate.SandboxStatusResuming).
+		Update("status", sandboxstate.SandboxStatusStopped).Error
 }

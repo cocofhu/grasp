@@ -6,8 +6,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 const mediaDataKey = "data"
@@ -15,7 +16,7 @@ const mediaDataKey = "data"
 // ChatStep is one entry of the open row's timeline: a run of thought or
 // narration text, or a pointer into ToolCalls.
 type ChatStep struct {
-	Kind      models.AcpPartKind
+	Kind      messageapi.AcpPartKind
 	Text      string
 	ImageURLs []string
 	Tool      int
@@ -35,8 +36,8 @@ const (
 
 // addText appends a thought/message chunk, extending the last step when it is
 // of the same kind.
-func (r *ChatResult) addText(kind models.AcpPartKind, text string) {
-	if n := len(r.Timeline); n > 0 && r.Timeline[n-1].Kind == kind && !(kind == models.AcpPartMessage && r.paragraph) {
+func (r *ChatResult) addText(kind messageapi.AcpPartKind, text string) {
+	if n := len(r.Timeline); n > 0 && r.Timeline[n-1].Kind == kind && !(kind == messageapi.AcpPartMessage && r.paragraph) {
 		r.Timeline[n-1].Text += text
 		return
 	}
@@ -50,7 +51,7 @@ func (r *ChatResult) addMessage(text string) {
 		r.Narration = strings.TrimRight(r.Narration, "\n") + "\n\n"
 	}
 	r.Narration += text
-	r.addText(models.AcpPartMessage, text)
+	r.addText(messageapi.AcpPartMessage, text)
 	r.paragraph = false
 }
 
@@ -61,24 +62,24 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 		return
 	}
 	var ev struct {
-		Text        string               `json:"text"`
-		FileNames   []string             `json:"fileNames"`
-		ImageURLs   []string             `json:"imageURLs"`
-		Attachments []models.PromptImage `json:"steerAttachments"`
+		Text        string             `json:"text"`
+		FileNames   []string           `json:"fileNames"`
+		ImageURLs   []string           `json:"imageURLs"`
+		Attachments []blob.PromptImage `json:"steerAttachments"`
 	}
 	if json.Unmarshal(data, &ev) != nil {
 		return
 	}
-	if text := models.SteerText(lang.EN, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
-		r.Timeline = append(r.Timeline, ChatStep{Kind: models.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
+	if text := messageapi.SteerText(lang.EN, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
+		r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
-		r.SteerItems = append(r.SteerItems, models.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})
+		r.SteerItems = append(r.SteerItems, messageapi.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})
 		r.paragraph = true
 	}
 }
 
 func (r *ChatResult) addTool(idx int) {
-	r.Timeline = append(r.Timeline, ChatStep{Kind: models.AcpPartTool, Tool: idx})
+	r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartTool, Tool: idx})
 }
 
 // timelineStepIndexes picks which timeline entries to report. At most
@@ -88,13 +89,13 @@ func (r *ChatResult) timelineStepIndexes() []int {
 	lastMsg := -1
 	eligible := make([]int, 0, len(r.Timeline))
 	for i, st := range r.Timeline {
-		if st.Kind == models.AcpPartTool {
+		if st.Kind == messageapi.AcpPartTool {
 			if st.Tool < 0 || st.Tool >= len(r.ToolCalls) {
 				continue
 			}
 		} else if strings.TrimSpace(st.Text) == "" {
 			continue
-		} else if st.Kind == models.AcpPartMessage {
+		} else if st.Kind == messageapi.AcpPartMessage {
 			lastMsg = i
 		}
 		eligible = append(eligible, i)
@@ -110,7 +111,7 @@ func (r *ChatResult) timelineStepIndexes() []int {
 }
 
 // timelineEvent renders the open row's steps (nil when there are none).
-func (r *ChatResult) timelineEvent(t int) *models.AcpEvent {
+func (r *ChatResult) timelineEvent(t int) *messageapi.AcpEvent {
 	if len(r.Timeline) == 0 {
 		return nil
 	}
@@ -118,11 +119,11 @@ func (r *ChatResult) timelineEvent(t int) *models.AcpEvent {
 	if len(indexes) == 0 {
 		return nil
 	}
-	parts := make([]models.AcpPart, 0, len(indexes))
+	parts := make([]messageapi.AcpPart, 0, len(indexes))
 	budget := maxTimelineText
 	for _, i := range indexes {
 		st := r.Timeline[i]
-		if st.Kind == models.AcpPartTool {
+		if st.Kind == messageapi.AcpPartTool {
 			p := toolPart(r.ToolCalls[st.Tool])
 			budget -= len(p.Summary) + len(p.Input) + len(p.Output)
 			if budget < 0 {
@@ -136,21 +137,21 @@ func (r *ChatResult) timelineEvent(t int) *models.AcpEvent {
 		// remaining 64KiB budget. Counting it still lets later tool details drop.
 		text := st.Text
 		budget -= len(text)
-		parts = append(parts, models.AcpPart{Kind: st.Kind, Text: text, ImageURLs: append([]string(nil), st.ImageURLs...)})
+		parts = append(parts, messageapi.AcpPart{Kind: st.Kind, Text: text, ImageURLs: append([]string(nil), st.ImageURLs...)})
 	}
 	if len(parts) == 0 {
 		return nil
 	}
-	return &models.AcpEvent{T: t, Kind: models.AcpKindTimeline, Parts: parts}
+	return &messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindTimeline, Parts: parts}
 }
 
-func toolPart(tc ACPToolCall) models.AcpPart {
+func toolPart(tc ACPToolCall) messageapi.AcpPart {
 	title := tc.Title
 	if title == "" {
 		title = tc.ID
 	}
-	return models.AcpPart{
-		Kind:    models.AcpPartTool,
+	return messageapi.AcpPart{
+		Kind:    messageapi.AcpPartTool,
 		Title:   title,
 		Status:  tc.Status,
 		Summary: ToolSummary(tc.RawInput),

@@ -53,7 +53,7 @@ The session, pending queue, and stream types expose the current turn state to th
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-None.
+- `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

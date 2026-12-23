@@ -7,9 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/internal/store"
 )
 
@@ -50,7 +50,7 @@ type Capacity interface {
 	Occupied() (int64, error)
 	CountOccupied(ctx context.Context) (int64, error)
 	InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error
-	ReservationStatus(ctx context.Context, id uint, owner string) (models.SandboxStatus, error)
+	ReservationStatus(ctx context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error)
 	ReserveRecovery(id uint) error
 	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
 	ReleaseRecovery(id uint) error
@@ -90,11 +90,11 @@ type Archives interface {
 	ReadArchive(name string) (string, error)
 	SaveArchive(name, content string) error
 	SaveRecoveryPoints(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
-	BeginSave(id uint, owner string, kind models.SandboxRecoveryKind) error
+	BeginSave(id uint, owner string, kind sandboxstate.SandboxRecoveryKind) error
 	MarkReleasing(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
-	StopAfterSave(id uint, owner string, kind models.SandboxRecoveryKind, at time.Time) error
+	StopAfterSave(id uint, owner string, kind sandboxstate.SandboxRecoveryKind, at time.Time) error
 	StopAfterRelease(id uint, owner string) error
-	RecordReclaimFailure(id uint, owner string, phase models.SandboxRecoveryPhase, status, message string) error
+	RecordReclaimFailure(id uint, owner string, phase sandboxstate.SandboxRecoveryPhase, status, message string) error
 }
 
 type Resumption interface {
@@ -110,7 +110,7 @@ type Recovery interface {
 	Resumption
 	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
 	MarkCleanupPending(id uint) (bool, error)
-	ReconcileRecovery(id uint, owner string, previous models.SandboxStatus, kind models.SandboxRecoveryKind, status, message string) error
+	ReconcileRecovery(id uint, owner string, previous sandboxstate.SandboxStatus, kind sandboxstate.SandboxRecoveryKind, status, message string) error
 	RecordCleanupFailure(id uint, message string, workloadReleased bool) error
 }
 

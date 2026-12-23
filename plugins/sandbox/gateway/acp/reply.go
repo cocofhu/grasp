@@ -3,7 +3,7 @@ package acp
 import (
 	"encoding/json"
 
-	"github.com/cocofhu/grasp/internal/models"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // Reply folds a turn's frames, as the bridge sent them, into what the turn
@@ -21,7 +21,7 @@ func NewReply() *Reply {
 // ReplyTool holds a transcript tool call with redacted, truncated text output.
 type ReplyTool struct {
 	ID, Title string
-	Status    models.ToolCallStatus
+	Status    messageapi.ToolCallStatus
 	Output    string
 }
 
@@ -41,8 +41,8 @@ func (p *Reply) Steers() []string {
 }
 
 // SteerItems returns the input and attachment metadata in delivery order.
-func (p *Reply) SteerItems() []models.SteerItem {
-	return append([]models.SteerItem(nil), p.r.SteerItems...)
+func (p *Reply) SteerItems() []messageapi.SteerItem {
+	return append([]messageapi.SteerItem(nil), p.r.SteerItems...)
 }
 
 // Tools lists the tool calls in the order they started.
@@ -55,7 +55,7 @@ func (p *Reply) Tools() []ReplyTool {
 }
 
 // AggregateFrames folds raw event frames into AcpEvents.
-func AggregateFrames(frames []json.RawMessage) []models.AcpEvent {
+func AggregateFrames(frames []json.RawMessage) []messageapi.AcpEvent {
 	result := &ChatResult{}
 	for _, frame := range frames {
 		dispatchFrame(frame, result)

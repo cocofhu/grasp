@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // Ledger is the recorded usage and read projection exercised by the contract.
@@ -121,7 +121,7 @@ func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 	missing.Usage = &api.Usage{}
 	ledger.Record(ctx, missing)
 	rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{})
-	if len(rows) != 1 || rows[0].Total() != 0 || rows[0].ModelKey != models.TokenUsageModelUnknown ||
+	if len(rows) != 1 || rows[0].Total() != 0 || rows[0].ModelKey != tokens.TokenUsageModelUnknown ||
 		rows[0].ModelSource != api.ModelSourceUnknown {
 		t.Fatalf("reported-zero events = %+v", rows)
 	}
@@ -167,7 +167,7 @@ func checkEventBounds(t *testing.T, ledger Ledger, start time.Time) {
 		t.Fatalf("filtered events = %+v", rows)
 	}
 	byModel := map[string]int64{rows[0].ModelKey: rows[0].Total(), rows[1].ModelKey: rows[1].Total()}
-	if byModel["model-a"] != 9 || byModel[models.TokenUsageModelUnknown] != 5 {
+	if byModel["model-a"] != 9 || byModel[tokens.TokenUsageModelUnknown] != 5 {
 		t.Fatalf("model bucket remainder = %+v", byModel)
 	}
 	next := readEvents(t, ledger, filter, api.EventCursor{AfterID: rows[0].ID})

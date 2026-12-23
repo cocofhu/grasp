@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
@@ -20,6 +21,7 @@ type Plugin interface {
 type Host struct {
 	decode     func(string, any) error
 	values     map[any]entry[any]
+	pending    map[any]entry[any]
 	current    string
 	steps      []lifecycle.Step
 	release    lifecycle.Stop
@@ -39,6 +41,36 @@ func Load(plugins ...Plugin) (*Host, error) {
 		return nil, err
 	}
 	return h, nil
+}
+
+// Assemble publishes the batch's slots together after all typed constructors,
+// part installers and output checks succeed. Failure invalidates the host,
+// including any lifecycle hooks recorded by a partially registered batch.
+func (h *Host) Assemble(register func() error) error {
+	if h.frozen || h.pending != nil || h.current != "" {
+		return ErrFrozen
+	}
+	h.pending = make(map[any]entry[any], len(h.values))
+	maps.Copy(h.pending, h.values)
+	// Leave a failed or panicking batch permanently closed even if the
+	// caller recovers. OnStart hooks may hold references to staged values.
+	defer func() {
+		if h.pending != nil {
+			h.pending = nil
+			h.frozen = true
+		}
+	}()
+	if register == nil {
+		return errors.New("missing registration batch")
+	}
+	if err := register(); err != nil {
+		return err
+	}
+	if h.frozen {
+		return ErrFrozen
+	}
+	h.values, h.pending = h.pending, nil
+	return nil
 }
 
 // Load registers plugins in order. Names must be unique.
@@ -76,8 +108,8 @@ func (h *Host) OnStart(start func(context.Context) (lifecycle.Stop, error)) {
 
 // Start freezes contributions before any background work can observe them.
 func (h *Host) Start(ctx context.Context) error {
-	if h.frozen {
-		return errors.New("plugin host already started")
+	if h.frozen || h.pending != nil || h.current != "" {
+		return ErrFrozen
 	}
 	h.frozen = true
 	release, err := lifecycle.Start(ctx, h.steps...)
@@ -93,26 +125,38 @@ func (h *Host) Stop(ctx context.Context) error {
 	return h.release(ctx)
 }
 
-// Slot holds one host-facing capability. The composition root connects the
-// selected outputs to these slots before starting background work.
+// Slot holds a host-facing capability published by one plugin.
 type Slot[T any] struct{ name string }
 
 // NewSlot declares a slot. Declare it once, in the extension point's definition package.
 func NewSlot[T any](name string) *Slot[T] { return &Slot[T]{name: name} }
+
+// Publish binds a host-facing value during the owning plugin's registration.
+// Other plugin constructors receive their dependencies directly through Inputs.
+func (s *Slot[T]) Publish(env Env, value T) error {
+	if env.host == nil || env.host.current != env.name {
+		return ErrFrozen
+	}
+	return s.Provide(env.host, value)
+}
 
 // Provide stores value for the slot. A second provider is an error.
 func (s *Slot[T]) Provide(h *Host, value T) error {
 	if h.frozen {
 		return ErrFrozen
 	}
-	if existing, ok := h.values[s]; ok {
+	values := h.values
+	if h.pending != nil {
+		values = h.pending
+	}
+	if existing, ok := values[s]; ok {
 		owner := existing.owner
 		if owner == "" {
 			owner = "the core"
 		}
 		return fmt.Errorf("slot %s is already provided by %s", s.name, owner)
 	}
-	h.values[s] = entry[any]{owner: h.current, value: value}
+	values[s] = entry[any]{owner: h.current, value: value}
 	return nil
 }
 

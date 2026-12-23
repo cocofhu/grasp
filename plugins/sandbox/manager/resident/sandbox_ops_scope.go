@@ -7,11 +7,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -27,7 +27,7 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 	s.archives = sandboxops.RecoveryArchives{Store: func() objectstore.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.workspaceCapture = sandboxops.WorkspaceChanges{
-		Records: sandboxRows, Sessions: s.sessions, Bind: func() capture.BindCapture { return s.changes }, Attach: s.conversationHandle,
+		Records: sandboxRows, Sessions: s.sessions, Bind: func() captureapi.BindCapture { return s.changes }, Attach: s.conversationHandle,
 	}
 	s.sweepRecovery = (sandboxops.RecoverySweep{
 		Records: sandboxRows, Destroy: s.Destroy, Paused: s.invokeConversationPausedHook,

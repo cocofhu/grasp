@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
@@ -103,7 +103,7 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 
 	assertM4RepositoryRemoval(t, hn, contract, path, recent, other)
 
-	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: models.AuditActionInstallationConfig}, 10)
+	events, err := hn.h.Audit.ListAllMatching(auditapi.Filter{Action: auditapi.AuditActionInstallationConfig}, 10)
 	if err != nil || len(events) != 3 {
 		t.Fatalf("repository audit: %+v, err %v", events, err)
 	}
@@ -128,10 +128,10 @@ func assertM4RepositoryRemoval(t *testing.T, hn *harness, contract *m4HTTPContra
 	t.Helper()
 	frozen := reporef.SessionRepo{Position: 0, RepositoryID: recent, Name: "Recently used", RepoURL: "https://example.com/recent.git", RepoDirName: "recent", Branch: "pinned"}
 	seedM4HTTPRows(t, hn,
-		&conversationschema.Conversation{ID: "repository-starting", UserID: "another", Status: models.ConversationStatusStarting, Repos: []reporef.SessionRepo{frozen}},
-		&conversationschema.Conversation{ID: "repository-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{frozen, frozen}},
-		&conversationschema.Conversation{ID: "repository-closed", UserID: "admin", Status: models.ConversationStatusClosed, Repos: []reporef.SessionRepo{frozen}},
-		&conversationschema.Conversation{ID: "repository-other-running", UserID: "admin", Status: models.ConversationStatusRunning, Repos: []reporef.SessionRepo{{RepositoryID: other}}},
+		&conversationschema.Conversation{ID: "repository-starting", UserID: "another", Status: sessionstate.Starting, Repos: []reporef.SessionRepo{frozen}},
+		&conversationschema.Conversation{ID: "repository-running", UserID: "admin", Status: sessionstate.Running, Repos: []reporef.SessionRepo{frozen, frozen}},
+		&conversationschema.Conversation{ID: "repository-closed", UserID: "admin", Status: sessionstate.Closed, Repos: []reporef.SessionRepo{frozen}},
+		&conversationschema.Conversation{ID: "repository-other-running", UserID: "admin", Status: sessionstate.Running, Repos: []reporef.SessionRepo{{RepositoryID: other}}},
 	)
 	recentPath := path + "/" + recent
 	active := contract.request("active_detail", http.MethodGet, recentPath, nil, http.StatusOK).(map[string]any)

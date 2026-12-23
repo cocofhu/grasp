@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 )
 
@@ -26,7 +26,7 @@ func (r *Removal) RequiresConnectionCleanup(ctx context.Context, credentialID st
 		return false, ErrCredentialNotFound
 	}
 	purpose, _, _, _ := credentialDomain(row)
-	return purpose == string(models.CredentialPurposeModelAPI), nil
+	return purpose == string(envauth.CredentialPurposeModelAPI), nil
 }
 
 func (r *Removal) Delete(ctx context.Context, credentialID string) error {

@@ -13,11 +13,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 type delayedDispatchAgent struct {
@@ -25,7 +27,7 @@ type delayedDispatchAgent struct {
 	entered, release chan struct{}
 }
 
-func (g *delayedDispatchAgent) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []models.PromptImage, exec *models.ChatExecution, on func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (g *delayedDispatchAgent) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []blob.PromptImage, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	close(g.entered)
 	<-g.release
 	return g.ProjectRuntime.RunChat(ctx, row, text, images, exec, on)
@@ -121,7 +123,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 		retry := runWorkspaceTool(t, other, src, "agent_handoff", args)
 		rows, err := other.Messages(id, src.UserID)
 		if err != nil || len(rows) != 2 || sends.Load() != 1 || rows[1].Content != "completed" ||
-			rows[1].Status != models.ConversationMessageStatusOK || retry.TargetSessionID != id {
+			rows[1].Status != messageapi.ConversationMessageStatusOK || retry.TargetSessionID != id {
 			t.Fatalf("handoff sends=%d rows=%+v retry=%v err=%v", sends.Load(), rows, retry, err)
 		}
 		return
@@ -132,7 +134,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	if err != nil || len(rows) < 2 {
 		t.Fatal(err, rows)
 	}
-	if pending != 0 || sends.Load() != 0 || rows[0].Status != models.ConversationMessageStatusStopped || rows[1].Status != models.ConversationMessageStatusStopped {
+	if pending != 0 || sends.Load() != 0 || rows[0].Status != messageapi.ConversationMessageStatusStopped || rows[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("unexpected recovery: pending=%d sends=%d status=%s/%s", pending, sends.Load(), rows[0].Status, rows[1].Status)
 	}
 	if err := other.Cancel(id, src.UserID); err != nil {
@@ -148,7 +150,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	if c := env.SessionClient(id); c != nil {
 		c.Close()
 	}
-	if sends.Load() != 0 || rows[1].Status != models.ConversationMessageStatusStopped || rows[1].Content != "" {
+	if sends.Load() != 0 || rows[1].Status != messageapi.ConversationMessageStatusStopped || rows[1].Content != "" {
 		t.Fatalf("late dispatch after cancellation: sends=%d status=%s reply=%q", sends.Load(), rows[1].Status, rows[1].Content)
 	}
 }

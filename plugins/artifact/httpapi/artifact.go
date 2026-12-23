@@ -11,8 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
@@ -26,7 +25,7 @@ func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := api.Filter{UserID: user, SessionID: c.Query("sessionId"), Q: c.Query("q")}
+	f := attachments.Filter{UserID: user, SessionID: c.Query("sessionId"), Q: c.Query("q")}
 	page, size, ok := h.Page(c)
 	if !ok {
 		return
@@ -64,8 +63,8 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 	}
 
 	content := a.Content
-	kind := models.ArtifactKind(a.Kind)
-	if kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile {
+	kind := attachments.ArtifactKind(a.Kind)
+	if kind == attachments.ArtifactKindVideo || kind == attachments.ArtifactKindAudio || kind == attachments.ArtifactKindPDF || kind == attachments.ArtifactKindFile {
 		content = ""
 	}
 	etag := artifactETag(content, a.SizeBytes, a.UpdatedAt)
@@ -111,8 +110,8 @@ func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
 		h.WriteError(c, apperr.New(http.StatusNotFound, apperr.ArtifactVersionNotFound, "artifact version not found", nil))
 		return
 	}
-	kind := models.ArtifactKind(ver.Kind)
-	if kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindPDF || kind == models.ArtifactKindFile {
+	kind := attachments.ArtifactKind(ver.Kind)
+	if kind == attachments.ArtifactKindVideo || kind == attachments.ArtifactKindAudio || kind == attachments.ArtifactKindPDF || kind == attachments.ArtifactKindFile {
 		ver.Content = ""
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -147,7 +146,7 @@ func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
 func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
 	if err := h.Artifacts().DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
 		switch {
-		case errors.Is(err, api.ErrNotFound):
+		case errors.Is(err, attachments.ErrNotFound):
 			h.WriteError(c, h.ArtifactNotFound)
 		default:
 			h.WriteError(c, err)

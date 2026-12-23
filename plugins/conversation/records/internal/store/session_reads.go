@@ -13,11 +13,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/envauth"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -37,7 +38,7 @@ func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
 	var count int64
 	err := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.session_id = conversations.id AND pending.started = ?))",
-			models.ConversationStatusStarting, models.ConversationStatusRunning, true).
+			sessionstate.Starting, sessionstate.Running, true).
 		Count(&count).Error
 	return count, err
 }
@@ -114,7 +115,7 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]convers
 		rows = rows[:limit]
 	}
 	slices.Reverse(rows)
-	if hasMore && len(rows) > 1 && rows[0].Role == models.ConversationMessageRoleAssistant {
+	if hasMore && len(rows) > 1 && rows[0].Role == messageapi.ConversationMessageRoleAssistant {
 		rows = rows[1:]
 	}
 	return rows, hasMore, nil
@@ -174,7 +175,7 @@ func conversationSourceRank(src envauth.EnvSource) int {
 
 // AppendSystem records a platform notice in the conversation.
 func (s *Records) AppendSystem(id string, key prompts.Key, args prompts.Args) {
-	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: models.ConversationMessageRoleSystem, Content: prompts.Text(lang.EN, key, args)}
+	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: messageapi.ConversationMessageRoleSystem, Content: prompts.Text(lang.EN, key, args)}
 	if err := s.connection().Transaction(func(tx *gorm.DB) error {
 		if err := advanceHistory(tx, id); err != nil {
 			return err
@@ -197,7 +198,7 @@ func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 // so archiving a large workspace cannot evict another project's live chats.
 func (s *Records) ListOwned(user string, activeOnly bool) ([]api.Session, error) {
 	db := s.db.For(context.Background())
-	active := []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning, models.ConversationStatusClosing}
+	active := []sessionstate.Status{sessionstate.Starting, sessionstate.Running, sessionstate.Closing}
 	q := db.Where("user_id = ?", user)
 	if activeOnly {
 		q = q.Where("status IN ?", active)

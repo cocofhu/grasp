@@ -2,8 +2,8 @@ package mcp
 
 import (
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 func (h *Host) ToolsListGeneration(id string) int {
@@ -36,7 +36,7 @@ func (h *Host) listedTools(id string) []map[string]any {
 					continue
 				}
 			default:
-				if workspaceTool == nil && (name == string(models.WorkspaceToolCreate) || name == string(models.WorkspaceToolHandoff)) {
+				if workspaceTool == nil && (name == string(grantsapi.WorkspaceToolCreate) || name == string(grantsapi.WorkspaceToolHandoff)) {
 					continue
 				}
 			}

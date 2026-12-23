@@ -1,0 +1,11 @@
+{
+  "packages": {
+    ".": "platform",
+    "api": "platform",
+    "origin": "platform",
+    "previewexposetest": "testkit",
+    "provider/none": "platform",
+    "provider/subdomain": "platform",
+    "settings": "platform"
+  }
+}

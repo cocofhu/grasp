@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -66,10 +66,10 @@ func TestArtifactNativeContracts(t *testing.T) {
 	seedArtifactContractRows(t, hn,
 		&conversationschema.Conversation{ID: "artifact-contract-session", UserID: "admin", Title: "Contract Session", CreatedAt: stamp},
 		&conversationschema.Conversation{ID: "conversation-contract", UserID: "admin", CreatedAt: stamp},
-		&artifactschema.Artifact{ID: "contract-report", SessionID: "artifact-contract-session", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
-		&artifactschema.Artifact{ID: "contract-notes", SessionID: "conversation-contract", Name: "notes.txt", Kind: models.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
-		&artifactschema.ArtifactVersion{ArtifactID: "contract-report", SessionID: "artifact-contract-session", Revision: 1, Kind: models.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},
-		&artifactschema.Artifact{ID: "contract-delete", SessionID: "artifact-contract-session", Name: "scratch.txt", Kind: models.ArtifactKindText, Content: "remove", CreatedAt: stamp, UpdatedAt: stamp},
+		&artifactschema.Artifact{ID: "contract-report", SessionID: "artifact-contract-session", Name: "report.pdf", Kind: attachments.ArtifactKindPDF, Content: "%PDF-1.7\n", MimeType: "application/pdf", SizeBytes: 9, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour), Revision: 2},
+		&artifactschema.Artifact{ID: "contract-notes", SessionID: "conversation-contract", Name: "notes.txt", Kind: attachments.ArtifactKindText, Content: "notes", SizeBytes: 5, CreatedAt: stamp.Add(time.Second), UpdatedAt: stamp.Add(time.Second)},
+		&artifactschema.ArtifactVersion{ArtifactID: "contract-report", SessionID: "artifact-contract-session", Revision: 1, Kind: attachments.ArtifactKindPDF, Content: "%PDF-1.5\n", SizeBytes: 9, CreatedAt: stamp},
+		&artifactschema.Artifact{ID: "contract-delete", SessionID: "artifact-contract-session", Name: "scratch.txt", Kind: attachments.ArtifactKindText, Content: "remove", CreatedAt: stamp, UpdatedAt: stamp},
 	)
 	deleted := hn.do(http.MethodDelete, "/api/artifacts/contract-delete", nil)
 	if deleted.Code != http.StatusNoContent || deleted.Body.Len() != 0 {
@@ -143,7 +143,7 @@ func TestArtifactRawAndDownloadContracts(t *testing.T) {
 	stamp := artifactContractStamp
 	const payload = "%PDF-1.7\noffline fixture\n"
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
-	seedArtifactContractRows(t, hn, &conversationschema.Conversation{ID: "file", UserID: "admin"}, &artifactschema.Artifact{ID: "contract-file", SessionID: "file", Name: "report.pdf", Kind: models.ArtifactKindPDF, Content: payload, MimeType: "application/pdf", SHA256: digest, SizeBytes: len(payload), CreatedAt: stamp, UpdatedAt: stamp, Revision: 1})
+	seedArtifactContractRows(t, hn, &conversationschema.Conversation{ID: "file", UserID: "admin"}, &artifactschema.Artifact{ID: "contract-file", SessionID: "file", Name: "report.pdf", Kind: attachments.ArtifactKindPDF, Content: payload, MimeType: "application/pdf", SHA256: digest, SizeBytes: len(payload), CreatedAt: stamp, UpdatedAt: stamp, Revision: 1})
 	base := "/api/artifacts/contract-file"
 	for _, mode := range []string{"raw", "download"} {
 		t.Run(mode, func(t *testing.T) {

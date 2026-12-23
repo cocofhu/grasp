@@ -16,8 +16,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 var testUpgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
@@ -390,7 +390,7 @@ func TestACPCancel(t *testing.T) {
 }
 
 func TestChatMessageWithImages(t *testing.T) {
-	msg := chatMessage("hi", []models.PromptImage{
+	msg := chatMessage("hi", []blob.PromptImage{
 		{Data: "abc", MimeType: "image/png", Name: "photo.png", Ref: "blob:b1"},
 		{Data: ""},
 		{Data: "old", MimeType: "image/png", Ref: "blob:b0", History: true},
@@ -412,7 +412,7 @@ func TestChatMessageWithImages(t *testing.T) {
 		t.Error("no images key expected for text-only chat")
 	}
 	// Unnamed inline images have no file metadata.
-	anon := chatMessage("hi", []models.PromptImage{{Data: "x", MimeType: "image/png"}}, "")
+	anon := chatMessage("hi", []blob.PromptImage{{Data: "x", MimeType: "image/png"}}, "")
 	anonImgs := anon["images"].([]map[string]any)
 	if _, has := anonImgs[0]["name"]; has {
 		t.Error("empty Name should omit name key")

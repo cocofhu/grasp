@@ -7,20 +7,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestSandboxKeepAliveSharedAcrossProjectChats(t *testing.T) {
 	h := newHarness(t)
 	original := time.Now().Add(-time.Hour).Truncate(time.Second)
-	row := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "admin", Name: sandboxtest.LocalID("kept"), Status: models.SandboxStatusStopped, ModelActiveAt: &original}
-	foreign := sandboxschema.Sandbox{ProjectID: "foreign", ProjectOwner: "other", Name: sandboxtest.LocalID("private"), Status: models.SandboxStatusStopped}
+	row := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "admin", Name: sandboxtest.LocalID("kept"), Status: sandboxstate.SandboxStatusStopped, ModelActiveAt: &original}
+	foreign := sandboxschema.Sandbox{ProjectID: "foreign", ProjectOwner: "other", Name: sandboxtest.LocalID("private"), Status: sandboxstate.SandboxStatusStopped}
 	seedM4HTTPRows(t, h, &row, &foreign)
 	for _, id := range []string{"one", "two"} {
-		seedM4HTTPRows(t, h, &conversationschema.Conversation{ID: id, ProjectID: "project", SpaceID: "root", UserID: "admin", Status: models.ConversationStatusRunning, SandboxID: row.ID})
+		seedM4HTTPRows(t, h, &conversationschema.Conversation{ID: id, ProjectID: "project", SpaceID: "root", UserID: "admin", Status: sessionstate.Running, SandboxID: row.ID})
 	}
 	base := fmt.Sprintf("/api/sandboxes/%d", row.ID)
 	path := base + "/keep-alive"

@@ -92,3 +92,12 @@ func objects(cfg *config.Config, local, tenant string) (blob.Store, objectstore.
 	backups, err := bucket.Scope(tenant+"/backups", cfg.SandboxBackup.MaxBytes)
 	return blob.New(files), backups, err
 }
+
+// Ping checks the same pool that serves the installation.
+func (s *Service) Ping(ctx context.Context) error {
+	pool, err := s.DB.DB()
+	if err != nil {
+		return err
+	}
+	return pool.PingContext(ctx)
+}

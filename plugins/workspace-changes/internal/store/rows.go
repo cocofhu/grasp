@@ -3,17 +3,17 @@ package store
 import (
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 type WorkspaceChangeBaseline struct {
-	Capturing  bool                `gorm:"not null"`
-	Revision   int64               `gorm:"not null"`
-	SpaceID    string              `gorm:"primaryKey;size:128"`
-	Generation int                 `gorm:"primaryKey;autoIncrement:false"`
-	ArchiveID  string              `gorm:"size:36"`
-	Trees      map[string]api.Tree `gorm:"serializer:json"`
+	Capturing  bool                       `gorm:"not null"`
+	Revision   int64                      `gorm:"not null"`
+	SpaceID    string                     `gorm:"primaryKey;size:128"`
+	Generation int                        `gorm:"primaryKey;autoIncrement:false"`
+	ArchiveID  string                     `gorm:"size:36"`
+	Trees      map[string]changesapi.Tree `gorm:"serializer:json"`
 }
 
 func (WorkspaceChangeBaseline) TableName() string { return "workspace_change_baselines" }
@@ -50,15 +50,15 @@ type WorkspaceChangeRepository struct {
 }
 
 type WorkspaceChangePath struct {
-	ID           string                       `json:"id"`
-	Path         string                       `json:"path"`
-	PreviousPath string                       `json:"previousPath,omitempty"`
-	Status       models.WorkspaceChangeStatus `json:"status"`
-	Added        *int                         `json:"added"`
-	Deleted      *int                         `json:"deleted"`
-	HasPatch     bool                         `json:"hasPatch"`
-	HasBefore    bool                         `json:"hasBefore"`
-	HasAfter     bool                         `json:"hasAfter"`
+	ID           string                         `json:"id"`
+	Path         string                         `json:"path"`
+	PreviousPath string                         `json:"previousPath,omitempty"`
+	Status       worktree.WorkspaceChangeStatus `json:"status"`
+	Added        *int                           `json:"added"`
+	Deleted      *int                           `json:"deleted"`
+	HasPatch     bool                           `json:"hasPatch"`
+	HasBefore    bool                           `json:"hasBefore"`
+	HasAfter     bool                           `json:"hasAfter"`
 }
 
 type WorkspaceChangeContent struct {

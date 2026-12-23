@@ -7,13 +7,13 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
-	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -90,7 +90,7 @@ func (p WorkspaceChanges) Refresh(ctx context.Context, scope changesapi.Scope, w
 	if err != nil {
 		return err
 	}
-	if row.Status != models.SandboxStatusRunning || row.CleanupPending {
+	if row.Status != sandboxstate.SandboxStatusRunning || row.CleanupPending {
 		return changesapi.ErrUnavailable
 	}
 	sb, err := p.Attach(ctx, row.ID)

@@ -4,15 +4,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	h := NewHost(&memStore{})
 	first, second := grantScope(h, "one"), grantScope(h, "two")
-	grants := &models.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
+	grants := &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
 	for _, id := range []string{"one", "two"} {
 		h.SetActiveSession(id, grants)
 	}
@@ -45,8 +46,8 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	if _, err := h.WriteArtifact("one", second, "memo.md", "overwrite", ""); err == nil {
 		t.Fatal("foreign token changed an artifact")
 	}
-	h.SetActiveSession("one", &models.AgentCapabilities{Tools: []string{"ask_form", "ask_question"}})
-	h.StoreInteraction = func(string, []models.ReactQuestion, []models.ReactForm) error {
+	h.SetActiveSession("one", &grantsapi.AgentCapabilities{Tools: []string{"ask_form", "ask_question"}})
+	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error {
 		t.Fatal("foreign session wrote prompts")
 		return nil
 	}

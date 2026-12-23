@@ -9,9 +9,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -20,7 +20,7 @@ var errLeaseLost = errors.New("sandbox workspace lease expired")
 // Lock only for the read/modify/write. No database connection is held over
 // Git, a setup command or the archive stream. Lease heartbeats must not
 // change UpdatedAt, which also drives allocation recovery.
-func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandboxrecord.WorkspaceLeases, time.Time, models.SandboxStatus) error) error {
+func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandboxrecord.WorkspaceLeases, time.Time, sandboxstate.SandboxStatus) error) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row sandboxschema.Sandbox
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "workspace_leases", "status").First(&row, id).Error; err != nil {
@@ -54,7 +54,7 @@ func (s *Records) LockWorkspaceAdmission(ctx context.Context, id uint) error {
 }
 
 func (s *Records) AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error {
-	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ models.SandboxStatus) error {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ sandboxstate.SandboxStatus) error {
 		if l.Writer != "" || exclusive && len(l.Users) > 0 {
 			return sandboxapi.ErrWorkspaceBusy
 		}
@@ -73,8 +73,8 @@ func (s *Records) AcquireWorkspace(ctx context.Context, id uint, owner string, e
 // AcquireExternal serializes registration with the idle writer's final
 // check. A connection cannot attach to a guest already being released.
 func (s *Records) AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error {
-	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, status models.SandboxStatus) error {
-		if l.Writer != "" || status != models.SandboxStatusRunning {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, status sandboxstate.SandboxStatus) error {
+		if l.Writer != "" || status != sandboxstate.SandboxStatusRunning {
 			return sandboxapi.ErrWorkspaceBusy
 		}
 		if l.External == nil {
@@ -98,7 +98,7 @@ func (s *Records) CheckWorkspace(ctx context.Context, id uint, owner string) err
 		if l.Writer == owner && l.Releasing(now) {
 			return nil
 		}
-		if row.Status == models.SandboxStatusRunning && l.Users[owner].After(now) {
+		if row.Status == sandboxstate.SandboxStatusRunning && l.Users[owner].After(now) {
 			return nil
 		}
 	}
@@ -106,7 +106,7 @@ func (s *Records) CheckWorkspace(ctx context.Context, id uint, owner string) err
 }
 
 func (s *Records) RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error {
-	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ models.SandboxStatus) error {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ sandboxstate.SandboxStatus) error {
 		if l.Writer == owner {
 			l.Until = now.Add(ttl)
 		} else if _, ok := l.External[owner]; ok {
@@ -121,7 +121,7 @@ func (s *Records) RenewWorkspace(ctx context.Context, id uint, owner string, ttl
 }
 
 func (s *Records) ReleaseWorkspace(ctx context.Context, id uint, owner string) error {
-	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ models.SandboxStatus) error {
+	return s.editWorkspace(ctx, id, func(l *sandboxrecord.WorkspaceLeases, now time.Time, _ sandboxstate.SandboxStatus) error {
 		if _, ok := l.External[owner]; ok {
 			delete(l.External, owner)
 			if len(l.External) == 0 {

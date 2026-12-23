@@ -14,10 +14,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -84,7 +84,7 @@ func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
 	if err := f.sbx.Stop(t.Context(), id); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
 		t.Fatalf("expected a changed workspace, got %v", err)
 	}
-	if f.recovery(t).Status != models.SandboxStatusRunning || checks != 2 {
+	if f.recovery(t).Status != sandboxstate.SandboxStatusRunning || checks != 2 {
 		t.Fatalf("unexpected release after %d preflights", checks)
 	}
 	f.stop(t)
@@ -114,7 +114,7 @@ func checkRetryAgainstRunningGuest(t *testing.T, action string) {
 		t.Fatal("expected failed Stop")
 	}
 	row := f.recovery(t)
-	if row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing || len(row.RecoveryPoints) != 1 || row.RecoveryPoints[0].WorkspaceStamp == "" {
+	if row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing || len(row.RecoveryPoints) != 1 || row.RecoveryPoints[0].WorkspaceStamp == "" {
 		t.Fatal("missing durable release stamp")
 	}
 	f.fg.FailStop = false
@@ -139,15 +139,15 @@ func checkRetryAgainstRunningGuest(t *testing.T, action string) {
 		f.sbx.RetryRecoveryCleanup(ctx)
 	}
 	after := f.recovery(t)
-	if after.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+	if after.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
 		t.Fatalf("release still pending: %s", after.RecoveryPhase)
 	}
 	if action != "unchanged" {
-		if after.Status != models.SandboxStatusRunning || f.sbx.Manager().Status(ctx, after.Name) != string(models.SandboxObservationRunning) {
+		if after.Status != sandboxstate.SandboxStatusRunning || f.sbx.Manager().Status(ctx, after.Name) != string(sandboxstate.SandboxObservationRunning) {
 			t.Fatal("late edit did not keep original guest")
 		}
 		f.stop(t)
-	} else if after.Status != models.SandboxStatusStopped {
+	} else if after.Status != sandboxstate.SandboxStatusStopped {
 		t.Fatal("unchanged guest was not released")
 	}
 	f.resume(t)
@@ -216,7 +216,7 @@ func TestReleaseLosesArchiveWithOriginalStillRunning(t *testing.T) {
 	for _, status := range []string{"pending", "stopped"} {
 		f.fg.SetStatus(row.Name, status)
 		f.sbx.RetryRecoveryCleanup(ctx)
-		if r := f.recovery(t); r.RecoveryPhase != models.SandboxRecoveryPhaseReleasing || r.RecoveryPoints[0].Deleting {
+		if r := f.recovery(t); r.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing || r.RecoveryPoints[0].Deleting {
 			t.Fatalf("uncertain guest lost its recovery point: %s", status)
 		}
 	}
@@ -248,7 +248,7 @@ func TestEditAtReleaseBoundaryKeepsOriginal(t *testing.T) {
 			if at == "before releasing" {
 				// After the last comparison but before release is authorized.
 				if err := f.db.Callback().Update().Before("gorm:update").Register("test:last-edit", func(tx *gorm.DB) {
-					if update, ok := tx.Statement.Dest.(*sandboxschema.Sandbox); ok && update.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+					if update, ok := tx.Statement.Dest.(*sandboxschema.Sandbox); ok && update.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseReleasing {
 						write()
 					}
 				}); err != nil {
@@ -270,7 +270,7 @@ func TestEditAtReleaseBoundaryKeepsOriginal(t *testing.T) {
 				t.Fatal("writer not triggered")
 			}
 			row := f.recovery(t)
-			if !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || confirmed || row.Status != models.SandboxStatusRunning || row.RecoveryPhase != "" || !row.RecoveryPoints[0].Deleting {
+			if !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || confirmed || row.Status != sandboxstate.SandboxStatusRunning || row.RecoveryPhase != "" || !row.RecoveryPoints[0].Deleting {
 				t.Fatalf("released a modified workspace: confirmed=%v status=%s phase=%s err=%v", confirmed, row.Status, row.RecoveryPhase, err)
 			}
 			f.stop(t)
@@ -291,7 +291,7 @@ func TestMissingFileStopCapabilityWithdrawsNewRelease(t *testing.T) {
 	if err := f.sbx.Stop(t.Context(), id); !errors.Is(err, gateway.ErrFileStopUnsupported) {
 		t.Fatalf("expected capability error: %v", err)
 	}
-	if row := f.recovery(t); stops != 0 || row.Status != models.SandboxStatusRunning || row.RecoveryPhase != "" || len(row.RecoveryPoints) != 1 || !row.RecoveryPoints[0].Deleting {
+	if row := f.recovery(t); stops != 0 || row.Status != sandboxstate.SandboxStatusRunning || row.RecoveryPhase != "" || len(row.RecoveryPoints) != 1 || !row.RecoveryPoints[0].Deleting {
 		t.Fatalf("unexpected release: stops=%d phase=%s", stops, row.RecoveryPhase)
 	}
 	f.fg.NoFileStop = false
@@ -308,12 +308,12 @@ func TestMissingFileStopCapabilityPreservesReleaseOnRetry(t *testing.T) {
 	f.fg.NoFileStop = true
 	f.sbx.RetryRecoveryCleanup(t.Context())
 	row := f.recovery(t)
-	if row.RecoveryPhase != models.SandboxRecoveryPhaseReleasing || len(row.RecoveryPoints) != 1 || row.RecoveryPoints[0].Deleting {
+	if row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing || len(row.RecoveryPoints) != 1 || row.RecoveryPoints[0].Deleting {
 		t.Fatalf("retry lost pending release: %+v", row.RecoveryPhase)
 	}
 	f.fg.NoFileStop = false
 	f.sbx.RetryRecoveryCleanup(t.Context())
-	if row := f.recovery(t); row.Status != models.SandboxStatusStopped {
+	if row := f.recovery(t); row.Status != sandboxstate.SandboxStatusStopped {
 		t.Fatalf("pending release not resumed: %s", row.Status)
 	}
 }
@@ -340,7 +340,7 @@ func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {
 	if !errors.Is(err, objectstore.ErrTooLarge) || !errors.As(err, &coded) || coded.Code != apperr.SandboxBackupTooLarge {
 		t.Fatalf("unexpected stop error: %v", err)
 	}
-	if f.recovery(t).Status != models.SandboxStatusRunning {
+	if f.recovery(t).Status != sandboxstate.SandboxStatusRunning {
 		t.Fatal("released a workspace without a usable backup")
 	}
 	f.sbx.SetBackupStore(f.store)

@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -48,7 +48,7 @@ func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) er
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
-	if row.WorkspaceDeleted || row.Status != models.ConversationStatusRunning || source.ToolToken == "" ||
+	if row.WorkspaceDeleted || row.Status != sessionstate.Running || source.ToolToken == "" ||
 		subtle.ConstantTimeCompare([]byte(row.ToolToken), []byte(source.ToolToken)) != 1 {
 		return apperr.New(http.StatusForbidden, apperr.AccessDenied, "handoff source is no longer active", nil)
 	}

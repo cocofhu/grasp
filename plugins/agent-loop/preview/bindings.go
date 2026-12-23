@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxstorage "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -36,7 +36,7 @@ func (s *previewRecords) binding(sessionID, user string) (sandboxapi.PreviewBind
 	}
 	return sandboxapi.PreviewBinding{
 		ID: sb.ID, Name: sb.Name, Profile: chat.AgentName, SessionID: sessionID, Token: sb.Token, WorkDir: chat.WorkDir,
-		Running: sb.Status == models.SandboxStatusRunning,
+		Running: sb.Status == sandboxstate.SandboxStatusRunning,
 	}, chat, true
 }
 

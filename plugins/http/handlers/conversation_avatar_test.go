@@ -5,16 +5,16 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestConversationAvatarPatch(t *testing.T) {
 	hn := newHarness(t)
 	seedM4HTTPRows(t, hn,
-		&conversationschema.Conversation{ID: "colors", UserID: "admin", Title: "First", Status: models.ConversationStatusRunning},
-		&conversationschema.Conversation{ID: "other", UserID: "other-user", Title: "Private", Status: models.ConversationStatusRunning},
+		&conversationschema.Conversation{ID: "colors", UserID: "admin", Title: "First", Status: sessionstate.Running},
+		&conversationschema.Conversation{ID: "other", UserID: "other-user", Title: "Private", Status: sessionstate.Running},
 	)
 	const path = "/api/conversations/colors"
 	icon := avatar.Icon{Shape: "spark", Color: "pink"}

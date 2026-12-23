@@ -13,11 +13,11 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
-	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
-	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
 	"github.com/cocofhu/grasp/internal/prompts"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/mcp/host/internal/previewview"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
+	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
 const (
@@ -102,20 +102,20 @@ func retryProbe(ctx context.Context, probe func() bool) bool {
 func previewUnreachableError(ctx context.Context, ops PreviewSandboxOps, sandboxName string, port int) error {
 	insp, ok := ops.(previewListenInspector)
 	if !ok {
-		return prompts.NewError(prompts.McpPreviewUnreachable, prompts.Args{"Port": port})
+		return prompts.NewError(mcpmsg.McpPreviewUnreachable, prompts.Args{"Port": port})
 	}
 	addrs, err := insp.ListenAddrs(ctx, sandboxName, port)
 	if err != nil {
-		return prompts.NewError(prompts.McpPreviewUnreachable, prompts.Args{"Port": port})
+		return prompts.NewError(mcpmsg.McpPreviewUnreachable, prompts.Args{"Port": port})
 	}
 	if len(addrs) == 0 {
-		return prompts.NewError(prompts.McpPreviewNotListening, prompts.Args{"Port": port})
+		return prompts.NewError(mcpmsg.McpPreviewNotListening, prompts.Args{"Port": port})
 	}
 	list := strings.Join(addrs, ", ")
 	if _, ok := ops.PreviewUpstream(ctx, sandboxName, port); !ok {
-		return prompts.NewError(prompts.McpPreviewRuntimeUnavailable, prompts.Args{"Port": port, "Addresses": list})
+		return prompts.NewError(mcpmsg.McpPreviewRuntimeUnavailable, prompts.Args{"Port": port, "Addresses": list})
 	}
-	return prompts.NewError(prompts.McpPreviewNoResponse, prompts.Args{"Port": port, "Addresses": list})
+	return prompts.NewError(mcpmsg.McpPreviewNoResponse, prompts.Args{"Port": port, "Addresses": list})
 }
 
 var reservedPreviewPorts = map[int]bool{22: true, 5900: true, 6080: true, 8744: true, 8765: true, 9222: true, 9223: true, 17980: true}
@@ -132,7 +132,7 @@ func previewPortReserved(port int) bool {
 }
 
 func reservedPreviewPortError(port int) error {
-	return prompts.NewError(prompts.McpPreviewReservedPort, prompts.Args{"Port": port})
+	return prompts.NewError(mcpmsg.McpPreviewReservedPort, prompts.Args{"Port": port})
 }
 
 // PreviewDesktop optionally puts a registered app port on the sandbox desktop
@@ -280,17 +280,17 @@ type PreviewRegistration struct {
 // the desktop address are different on purpose, so name both.
 func previewPortResult(l lang.Tag, port int, reg PreviewRegistration) string {
 	var b strings.Builder
-	b.WriteString(prompts.Text(l, prompts.McpPreviewOk, nil))
+	b.WriteString(prompts.Text(l, mcpmsg.McpPreviewOk, nil))
 	if reg.PublicURL != "" {
-		b.WriteString(prompts.Text(l, prompts.McpPreviewPublicURL, prompts.Args{"URL": reg.PublicURL}))
+		b.WriteString(prompts.Text(l, mcpmsg.McpPreviewPublicURL, prompts.Args{"URL": reg.PublicURL}))
 		if reg.Picked {
-			b.WriteString(prompts.Text(l, prompts.McpPreviewPicked, nil))
+			b.WriteString(prompts.Text(l, mcpmsg.McpPreviewPicked, nil))
 		}
 	}
-	b.WriteString(prompts.Text(l, prompts.McpPreviewDesktop, prompts.Args{"Port": port}))
-	b.WriteString(prompts.Text(l, prompts.McpPreviewProxyURL, prompts.Args{"URL": reg.ProxyURL}))
+	b.WriteString(prompts.Text(l, mcpmsg.McpPreviewDesktop, prompts.Args{"Port": port}))
+	b.WriteString(prompts.Text(l, mcpmsg.McpPreviewProxyURL, prompts.Args{"URL": reg.ProxyURL}))
 	if reg.Note != "" {
-		b.WriteString(prompts.Text(l, prompts.McpPreviewNote, nil))
+		b.WriteString(prompts.Text(l, mcpmsg.McpPreviewNote, nil))
 		b.WriteString(reg.Note)
 	}
 	return b.String()
@@ -343,7 +343,7 @@ func (h *Host) setPreviewPort(sessionID string, port int, label string) (Preview
 		}
 	}
 	if ops == nil || sandboxName == "" {
-		return PreviewRegistration{}, prompts.NewError(prompts.McpPreviewSandboxNotReady, nil)
+		return PreviewRegistration{}, prompts.NewError(mcpmsg.McpPreviewSandboxNotReady, nil)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -374,7 +374,7 @@ func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessi
 	}
 	log.Warn().Err(err).Str("session_id", sessionID).
 		Int("port", port).Msg("preview listener check failed")
-	return 0, prompts.NewError(prompts.McpPreviewDetachUnknown, prompts.Args{"Port": port, "Err": err})
+	return 0, prompts.NewError(mcpmsg.McpPreviewDetachUnknown, prompts.Args{"Port": port, "Err": err})
 }
 
 func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int, label string, keepalivePID int) (PreviewRegistration, error) {
@@ -398,13 +398,13 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 				Str("sandbox", sandboxName).Str("strategy", strategy).
 				Msg("preview expose bind failed; degrading to none")
 			binding = previewexposeapi.Binding{Strategy: previewexposeapi.None}
-			bindNote = toolPrompt(prompts.McpPreviewBindDegraded, nil)
+			bindNote = toolPrompt(mcpmsg.McpPreviewBindDegraded, nil)
 		}
 	}
 
 	proxyURL := fmt.Sprintf("/preview/%s/%d/", sessionID, port)
 	rec := PreviewPort{
-		SessionID: sessionID, Kind: models.PreviewPortKindPort,
+		SessionID: sessionID, Kind: previewtypes.PreviewPortKindPort,
 		Port: port, Label: strings.TrimSpace(label),
 		ProxyURL: proxyURL, SandboxName: sandboxName,
 		ExposeStrategy: string(binding.Strategy), ExposeKey: binding.Key, Healthy: true,
@@ -445,7 +445,7 @@ func (h *Host) setPreviewURL(sessionID, rawURL, label string) (string, error) {
 		defer h.lockPreviewKey("sandbox:" + sandboxName)()
 	}
 	rec := PreviewPort{
-		SessionID: sessionID, Kind: models.PreviewPortKindURL,
+		SessionID: sessionID, Kind: previewtypes.PreviewPortKindURL,
 		SandboxName: sandboxName,
 		URL:         normalized, Label: strings.TrimSpace(label),
 		Healthy: true, RegisteredAt: time.Now(),

@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -45,16 +46,16 @@ func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxreco
 	}
 	// A concurrent successful wake can be shared. A newer stop must
 	// outlive requests queued behind the old local recovery lock.
-	if row.Name != observed.Name || (row.Status != models.SandboxStatusRunning && !observed.UpdatedAt.Equal(row.UpdatedAt)) {
+	if row.Name != observed.Name || (row.Status != sandboxstate.SandboxStatusRunning && !observed.UpdatedAt.Equal(row.UpdatedAt)) {
 		return nil, false, sandboxapi.ErrWorkspaceBusy
 	}
 	if !row.HasProject() {
 		return nil, false, errors.New("sandbox has no project owner")
 	}
-	if row.StartState != models.SandboxStartNormal {
+	if row.StartState != sandboxstate.SandboxStartNormal {
 		return nil, false, errors.New("project allocation not ready")
 	}
-	if row.CleanupPending || row.Status == models.SandboxStatusDeleting {
+	if row.CleanupPending || row.Status == sandboxstate.SandboxStatusDeleting {
 		return nil, false, errors.New("sandbox cancellation cleanup is in progress")
 	}
 	if row.WorkspaceLeases.Releasing(time.Now()) {
@@ -92,13 +93,13 @@ func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxreco
 		row.PendingChatReleases = current.PendingChatReleases
 		return nil
 	}
-	if row.RecoveryPhase == models.SandboxRecoveryPhaseReleasing {
+	if row.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseReleasing {
 		if err := claim(); err != nil {
 			return nil, false, err
 		}
 		// A late edit cancels the release and lets us attach to the original guest.
 		if err := s.finishSavedRelease(ctx, row); err != nil &&
-			!(errors.Is(err, sandboxapi.ErrWorkspaceBusy) && row.RecoveryPhase == models.SandboxRecoveryPhaseUnset) {
+			!(errors.Is(err, sandboxapi.ErrWorkspaceBusy) && row.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseUnset) {
 			return nil, false, fmt.Errorf("complete saved sandbox release: %w", err)
 		}
 	}
@@ -113,10 +114,10 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 	return sandboxops.ResumeTarget{
 		Check: check,
 		Missing: func(err error) {
-			if row.Status != models.SandboxStatusResuming || claim() != nil {
+			if row.Status != sandboxstate.SandboxStatusResuming || claim() != nil {
 				return
 			}
-			if records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, string(models.SandboxStatusStopped), truncErr(err)) == nil {
+			if records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, string(sandboxstate.SandboxStatusStopped), truncErr(err)) == nil {
 				s.invokeConversationPausedHook(id)
 			}
 		},
@@ -130,11 +131,11 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			return s.validateWorkspace(ctx, row.ProjectOwner, row.ProjectID, sb)
 		},
 		Name: row.Name, Password: row.Token,
-		RecordedRunning: row.Status == models.SandboxStatusRunning,
-		InterruptedSave: row.Status == models.SandboxStatusSaving,
-		SavedFiles:      row.RecoveryKind == models.SandboxRecoveryKindFiles,
-		SavedSnapshot:   row.RecoveryKind == models.SandboxRecoveryKindSnapshot,
-		DetectRecovery:  row.RecoveryKind == models.SandboxRecoveryKindUnset,
+		RecordedRunning: row.Status == sandboxstate.SandboxStatusRunning,
+		InterruptedSave: row.Status == sandboxstate.SandboxStatusSaving,
+		SavedFiles:      row.RecoveryKind == sandboxstate.SandboxRecoveryKindFiles,
+		SavedSnapshot:   row.RecoveryKind == sandboxstate.SandboxRecoveryKindSnapshot,
+		DetectRecovery:  row.RecoveryKind == sandboxstate.SandboxRecoveryKindUnset,
 		RecoverOriginal: func() error {
 			if err := claim(); err != nil {
 				return err
@@ -142,7 +143,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			if err := records.ResumeGuestAfterInterruptedSave(id, row.WorkspaceLeases.Writer); err != nil {
 				return err
 			}
-			row.Status, row.RecoveryPhase = models.SandboxStatusRunning, models.SandboxRecoveryPhaseUnset
+			row.Status, row.RecoveryPhase = sandboxstate.SandboxStatusRunning, sandboxstate.SandboxRecoveryPhaseUnset
 			return nil
 		},
 		Touch:        func() { s.TouchActivity(id) },
@@ -183,7 +184,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			if stopped {
 				failedStatus = "stopped"
 			}
-			message := prompts.StoredFailureText(lang.EN, prompts.NewError(prompts.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
+			message := prompts.StoredFailureText(lang.EN, prompts.NewError(sandboxmsg.StatusRestoreIncompleteKept, prompts.Args{"Detail": err}))
 			_ = records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, failedStatus, message)
 		},
 		RecordRunning: func(services sandboxapi.ResidentServices) error {

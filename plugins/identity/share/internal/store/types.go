@@ -1,5 +1,5 @@
 package store
 
-import "github.com/cocofhu/grasp/internal/models"
+import shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 
-type EmbedKind = models.EmbedKind
+type EmbedKind = shareapi.EmbedKind

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
 func untarRuntime(t *testing.T, data []byte) map[string]string {

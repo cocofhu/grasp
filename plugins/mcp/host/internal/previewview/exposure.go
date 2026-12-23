@@ -4,7 +4,7 @@ package previewview
 import (
 	"context"
 
-	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
+	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
 func StrategyName(exp previewexposeapi.Exposer) string {

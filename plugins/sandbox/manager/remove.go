@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 // Removal describes the Sandbox record and its operations during one deletion.
@@ -42,7 +43,7 @@ func (r Remover) Remove(ctx context.Context, id uint) error {
 		return err
 	}
 	if target.Busy() {
-		return prompts.APIError(http.StatusConflict, prompts.ErrorsSandboxDestroyBusy, nil)
+		return prompts.APIError(http.StatusConflict, sandboxmsg.ErrorsSandboxDestroyBusy, nil)
 	}
 	target.ArchiveWorkspace(ctx)
 	if err := target.BeginCleanup(); err != nil {

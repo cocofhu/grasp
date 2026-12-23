@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
-	toolapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 const (
@@ -35,12 +35,12 @@ func (h *Host) sessionToolAllowed(sessionID, tool string) bool {
 // parseQuestions coerces the loosely-typed ask_question arguments into
 // structured ReactQuestions. Missing ids are filled positionally so the UI can
 // key/answer them; options accept either {id,label} objects or bare strings.
-func parseQuestions(v any) []models.ReactQuestion {
+func parseQuestions(v any) []message.ReactQuestion {
 	raw, ok := v.([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]models.ReactQuestion, 0, len(raw))
+	out := make([]message.ReactQuestion, 0, len(raw))
 	for qi, item := range raw {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -53,7 +53,7 @@ func parseQuestions(v any) []models.ReactQuestion {
 		if prompt == "" {
 			continue
 		}
-		q := models.ReactQuestion{
+		q := message.ReactQuestion{
 			ID:            firstNonEmpty(asString(m["id"]), "q"+strconv.Itoa(qi+1)),
 			Prompt:        prompt,
 			AllowMultiple: asBool(m["allowMultiple"]),
@@ -66,15 +66,15 @@ func parseQuestions(v any) []models.ReactQuestion {
 	return out
 }
 
-func appendQuestionOptions(q *models.ReactQuestion, opts []any) {
+func appendQuestionOptions(q *message.ReactQuestion, opts []any) {
 	recommendedSeen := false
 	for oi, o := range opts {
-		var opt models.ReactOption
+		var opt message.ReactOption
 		switch ov := o.(type) {
 		case string:
-			opt = models.ReactOption{Label: ov}
+			opt = message.ReactOption{Label: ov}
 		case map[string]any:
-			opt = models.ReactOption{
+			opt = message.ReactOption{
 				ID:          asString(ov["id"]),
 				Label:       firstNonEmpty(asString(ov["label"]), asString(ov["value"])),
 				Recommended: asBool(ov["recommended"]),
@@ -106,18 +106,18 @@ func appendQuestionOptions(q *models.ReactQuestion, opts []any) {
 // parseForms coerces ask_form arguments into ReactForm(s). Accepts either
 // top-level fields[] (one form) or forms[] of {title?, fields[]}. Type is
 // text|url only (default text). Each field requires name+label.
-func parseForms(args map[string]any) []models.ReactForm {
+func parseForms(args map[string]any) []message.ReactForm {
 	if args == nil {
 		return nil
 	}
 	if raw, ok := args["forms"].([]any); ok && len(raw) > 0 {
-		out := make([]models.ReactForm, 0, len(raw))
+		out := make([]message.ReactForm, 0, len(raw))
 		for _, item := range raw {
 			m, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			f := models.ReactForm{Title: strings.TrimSpace(asString(m["title"]))}
+			f := message.ReactForm{Title: strings.TrimSpace(asString(m["title"]))}
 			f.Fields = parseFormFields(m["fields"])
 			if len(f.Fields) == 0 {
 				continue
@@ -130,18 +130,18 @@ func parseForms(args map[string]any) []models.ReactForm {
 	if len(fields) == 0 {
 		return nil
 	}
-	return []models.ReactForm{{
+	return []message.ReactForm{{
 		Title:  strings.TrimSpace(asString(args["title"])),
 		Fields: fields,
 	}}
 }
 
-func parseFormFields(v any) []models.ReactFormField {
+func parseFormFields(v any) []message.ReactFormField {
 	raw, ok := v.([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]models.ReactFormField, 0, len(raw))
+	out := make([]message.ReactFormField, 0, len(raw))
 	for _, item := range raw {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -152,11 +152,11 @@ func parseFormFields(v any) []models.ReactFormField {
 		if name == "" || label == "" {
 			continue
 		}
-		typ := models.FormFieldType(strings.ToLower(strings.TrimSpace(asString(m["type"]))))
+		typ := message.FormFieldType(strings.ToLower(strings.TrimSpace(asString(m["type"]))))
 		switch typ {
-		case models.FormFieldTypeUnset, models.FormFieldTypeText:
-			typ = models.FormFieldTypeText
-		case models.FormFieldTypeURL:
+		case message.FormFieldTypeUnset, message.FormFieldTypeText:
+			typ = message.FormFieldTypeText
+		case message.FormFieldTypeURL:
 			// ok
 		default:
 			continue // reject password and other types
@@ -165,7 +165,7 @@ func parseFormFields(v any) []models.ReactFormField {
 		if why == "" {
 			why = strings.TrimSpace(asString(m["reason"]))
 		}
-		out = append(out, models.ReactFormField{
+		out = append(out, message.ReactFormField{
 			Name:        name,
 			Label:       label,
 			Type:        typ,

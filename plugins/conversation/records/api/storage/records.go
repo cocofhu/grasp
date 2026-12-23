@@ -8,9 +8,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
@@ -118,11 +120,11 @@ type Turns interface {
 	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
 	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
-		pin func(*api.Session, []models.MessageReference) []models.MessageReference,
+		pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 	) (conversationturn.SavedUser, error)
 	RecordConversationPromptFailure(turnID, message string)
 	SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
-		readFiles func(context.Context, string, string) ([]models.ArtifactAttachment, error),
+		readFiles func(context.Context, string, string) ([]attachments.ArtifactAttachment, error),
 	) error
 }
 
@@ -130,14 +132,14 @@ type ResidentBinding interface {
 	PrepareRestoredSessions(context.Context, uint) error
 	ReloadSession(row *api.Session) error
 	SaveOpeningEnvironment(id string, sources map[string]string)
-	CompleteStartup(context.Context, *api.Session, models.ConversationStatus, string) (bool, error)
+	CompleteStartup(context.Context, *api.Session, sessionstate.Status, string) (bool, error)
 	BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error
 	MarkResidentGone(row *api.Session, message string) bool
 }
 
 type ResidentQueries interface {
-	SessionsWithResidentStatus(sandboxID uint, status models.ConversationStatus) []api.Session
-	SessionsWithResidentStatuses(sandboxID uint, statuses []models.ConversationStatus) []api.Session
+	SessionsWithResidentStatus(sandboxID uint, status sessionstate.Status) []api.Session
+	SessionsWithResidentStatuses(sandboxID uint, statuses []sessionstate.Status) []api.Session
 	StartingOrRunningWithResident() []api.Session
 }
 

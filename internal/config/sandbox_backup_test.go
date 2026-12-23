@@ -66,7 +66,7 @@ func TestValidateSandboxBackup(t *testing.T) {
 		{"no-host", s3With(ok, func(s *S3Config) { s.Endpoint = "https://" }), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateBucket(tc.s3)
+			err := tc.s3.Validate()
 			if (err == nil) != tc.wantOK {
 				t.Fatalf("err = %v, want ok=%v", err, tc.wantOK)
 			}

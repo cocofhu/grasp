@@ -8,18 +8,19 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/sessionstate"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 const raw = "starting"
-const wrong models.ConversationStatus = "running" // want
-const wrongState sessionstate.Status = "closing"  // want
+const wrong sessionstate.Status = "running"      // want
+const wrongState sessionstate.Status = "closing" // want
 
-type runStatusAlias = models.ConversationStatus
+type runStatusAlias = sessionstate.Status
 
-const reexported runStatusAlias = models.ConversationStatusRunning
+const reexported runStatusAlias = sessionstate.Running
 const localAlias runStatusAlias = reexported
 const wrongAlias runStatusAlias = "running" // want
 
@@ -28,21 +29,21 @@ func usesErrorCodes() {
 	_ = apperr.New(400, apperr.RequestInvalid, "m", nil)
 }
 
-func usesEnums(chat conversationschema.Conversation, tool struct{ Kind models.WorkspaceToolKind }, db *gorm.DB, n int) {
+func usesEnums(chat conversationschema.Conversation, tool struct{ Kind grants.WorkspaceToolKind }, db *gorm.DB, n int) {
 	_ = chat.Status == "running" // want
 	switch chat.Status {
 	case "error": // want
 	}
-	_ = models.ConversationStatus("starting")                                       // want
-	_ = models.ConversationStatus("run" + "ning")                                   // want
+	_ = sessionstate.Status("starting")                                             // want
+	_ = sessionstate.Status("run" + "ning")                                         // want
 	_ = chat.Status == raw                                                          // want
-	_ = []models.ConversationMessageStatus{"running"}                               // want
+	_ = []message.ConversationMessageStatus{"running"}                              // want
 	_ = tool.Kind == "agent_handoff"                                                // want
 	db.Where("status = ?", "running")                                               // want
 	db.Where("kind = ?", "agent_handoff")                                           // want
 	db.Where("name = ? AND status NOT IN ?", "output", []string{"running"})         // want
 	db.Where("note = '?' AND conversations.\"status\" = ?", "starting")             // want
-	db.Where("status IN (?, ?)", models.ConversationStatusRunning, "error")         // want
+	db.Where("status IN (?, ?)", sessionstate.Running, "error")                     // want
 	db.First(&chat, "status = ?", "running")                                        // want
 	db.Update("status", "running")                                                  // want
 	_ = map[string]any{"status": "cancelled"}                                       // want
@@ -53,14 +54,14 @@ func usesEnums(chat conversationschema.Conversation, tool struct{ Kind models.Wo
 	var sb struct{ Status string }
 	const sandboxRunning = "running"
 	_ = sb.Status == sandboxRunning
-	_ = chat.Status == models.ConversationStatusRunning
+	_ = chat.Status == sessionstate.Running
 	db.Where("title = ?", "chat")
 	db.Where("name = ?", "output")
-	db.Where("status = ?", models.ConversationStatusStarting)
-	db.Where("status = ?", string(models.ConversationStatusStarting))
-	db.Where("status NOT IN ?", []models.ConversationStatus{models.ConversationStatusRunning, models.ConversationStatusClosed})
+	db.Where("status = ?", sessionstate.Starting)
+	db.Where("status = ?", string(sessionstate.Starting))
+	db.Where("status NOT IN ?", []sessionstate.Status{sessionstate.Running, sessionstate.Closed})
 	_ = map[string]any{"type": "agent_handoff"}
-	_ = gin.H{"kind": models.WorkspaceToolHandoff}
+	_ = gin.H{"kind": grants.WorkspaceToolHandoff}
 	_ = map[string]any{"status": "agent_handoff"}
 	_ = fmt.Sprintf("running %d", n)
 }
@@ -80,40 +81,40 @@ type sampleRow struct {
 }
 
 func comparesEnumFields(row sampleRow, ptr *sampleRow, local string, chat conversationschema.Conversation, request *http.Request) {
-	type runStatus = models.ConversationStatus
-	var status runStatus = models.ConversationStatusRunning
+	type runStatus = sessionstate.Status
+	var status runStatus = sessionstate.Running
 	_ = (row.Status) == string(status) // want
 	_ = string(status) != ptr.Status   // want
 	switch row.Status {
-	case string(models.ConversationStatusRunning), // want
-		string(models.ConversationStatusError): // want
+	case string(sessionstate.Running), // want
+		string(sessionstate.Error): // want
 	}
 	type promoted struct{ *sampleRow }
 	var embedded promoted
-	_ = embedded.Status == string(models.ConversationStatusRunning) // want
+	_ = embedded.Status == string(sessionstate.Running) // want
 	var anonymous struct{ Status string }
-	_ = anonymous.Status == string(models.ConversationStatusRunning) // want
+	_ = anonymous.Status == string(sessionstate.Running) // want
 	type plain = string
-	_ = row.Status == plain(models.ConversationStatusRunning) // want
+	_ = row.Status == plain(sessionstate.Running) // want
 
-	_ = local == string(models.ConversationStatusRunning)
-	_ = chat.Status == models.ConversationStatusRunning
-	_ = request.Method == string(models.ConversationStatusRunning)
+	_ = local == string(sessionstate.Running)
+	_ = chat.Status == sessionstate.Running
+	_ = request.Method == string(sessionstate.Running)
 	type distinct string
 	var other struct{ Status distinct }
-	_ = string(other.Status) == string(models.ConversationStatusRunning)
+	_ = string(other.Status) == string(sessionstate.Running)
 }
 
 func comparesStringFunction(row sampleRow) {
-	string := func(status models.ConversationStatus) string { return fmt.Sprint(status) }
-	_ = row.Status == string(models.ConversationStatusRunning)
+	string := func(status sessionstate.Status) string { return fmt.Sprint(status) }
+	_ = row.Status == string(sessionstate.Running)
 }
 
 func usesBareLiterals(s string, row sampleRow) {
 	m := map[string]any{}
 	m["status"] = "running"     // want
 	m["kind"] = "agent_handoff" // want
-	m["status"] = models.ConversationStatusRunning
+	m["status"] = sessionstate.Running
 
 	_ = s == "tool_call" // want
 	_ = "assistant" != s // want
@@ -134,27 +135,27 @@ func usesBareLiterals(s string, row sampleRow) {
 
 func comparesInterfaces() {
 	var v any
-	_ = v == models.ConversationStatusRunning // want
-	_ = models.ConversationStatusRunning != v // want
+	_ = v == sessionstate.Running // want
+	_ = sessionstate.Running != v // want
 	switch v {
-	case models.WorkspaceToolHandoff: // want
-	case "x", models.WorkspaceToolCreate: // want
+	case grants.WorkspaceToolHandoff: // want
+	case "x", grants.WorkspaceToolCreate: // want
 	}
 
 	type value interface{ any }
-	type status = models.ConversationStatus
+	type status = sessionstate.Status
 	var wrapped value
 	var typed status
 	_ = typed == wrapped // want
 
-	_ = v == string(models.ConversationStatusRunning)
+	_ = v == string(sessionstate.Running)
 	_ = v == "x"
 	_ = v == nil
-	_ = v.(models.ConversationStatus) == models.ConversationStatusRunning
+	_ = v.(sessionstate.Status) == sessionstate.Running
 	switch v.(type) {
-	case models.WorkspaceToolKind:
+	case grants.WorkspaceToolKind:
 	}
 	switch v {
-	case string(models.WorkspaceToolHandoff):
+	case string(grants.WorkspaceToolHandoff):
 	}
 }

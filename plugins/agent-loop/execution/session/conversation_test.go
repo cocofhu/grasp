@@ -15,21 +15,22 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/internal/worktree"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
@@ -38,6 +39,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -47,7 +49,7 @@ import (
 // SendWithReferences queues a user turn with explicit @ picks and returns the
 // number of turns ahead of it. References only come from refs; the text is
 // never parsed for @.
-func (s *Service) SendWithReferences(id, user, text string, images []models.PromptImage, refs []conversationwire.ReferenceInput, picks ...models.ReactAnnotation) (int, error) {
+func (s *Service) SendWithReferences(id, user, text string, images []blob.PromptImage, refs []chatref.ReferenceInput, picks ...messageapi.ReactAnnotation) (int, error) {
 	result, err := s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Images: images, References: refs, Annotations: picks})
 	return result.Waiting, err
 }
@@ -154,7 +156,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	conversation.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
 	plugins := plugintest.UseReferences(t, db, conversation.References)
-	if caps, enabled := artifactapi.Provider.Get(plugins); enabled {
+	if caps, enabled := attachments.Provider.Get(plugins); enabled {
 		host.BindArtifactStore(mcp.NewArtifactStore(caps.Service))
 		conversation.SetDeliveries(caps.Reads)
 	}
@@ -171,7 +173,7 @@ func TestConversationPreviewPickStaysOutOfMessageText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pick := models.ReactAnnotation{Selector: "#heading", OuterHTML: "<h1>Old title</h1>"}
+	pick := messageapi.ReactAnnotation{Selector: "#heading", OuterHTML: "<h1>Old title</h1>"}
 	if _, err := conversation.SendWithReferences(view.ID, "alice", "", nil, nil, pick); err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +274,7 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 	checkBootstrap()
 	waitFor(t, "multi repo running", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning && fg.LastCreateEnv()["GIT_REPOS"] == ""
+		return err == nil && row.Status == sessionstate.Running && fg.LastCreateEnv()["GIT_REPOS"] == ""
 	})
 	env := fg.LastCreateEnv()
 	if env["APP_ENV"] != "" || env["API_TOKEN"] != "" || env["GITHUB_TOKEN"] != "" {
@@ -303,7 +305,7 @@ func TestConversationMultiRepoCreate(t *testing.T) {
 	}
 	waitFor(t, "restart snapshot", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	env = fg.LastCreateEnv()
 	checkBootstrap()
@@ -367,17 +369,17 @@ func TestConversationActiveSessionsCountsEverySnapshotRepo(t *testing.T) {
 		{Position: 1, RepositoryID: "second", Name: "second"},
 	}
 	if err := db.Create(&conversationschema.Conversation{
-		ID: "multi", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusRunning, Repos: running,
+		ID: "multi", UserID: "alice", AgentName: "agentA", Status: sessionstate.Running, Repos: running,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&conversationschema.Conversation{
-		ID: "starting", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusStarting, Repos: []reporef.SessionRepo{{RepositoryID: "starting"}},
+		ID: "starting", UserID: "alice", AgentName: "agentA", Status: sessionstate.Starting, Repos: []reporef.SessionRepo{{RepositoryID: "starting"}},
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&conversationschema.Conversation{
-		ID: "closed", UserID: "alice", AgentName: "agentA", Status: models.ConversationStatusClosed,
+		ID: "closed", UserID: "alice", AgentName: "agentA", Status: sessionstate.Closed,
 		Repos: []reporef.SessionRepo{{Position: 0, RepositoryID: "second", Name: "second"}},
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -416,23 +418,23 @@ func TestConversationEmptyInstallation(t *testing.T) {
 type imageChat struct {
 	mu     sync.Mutex
 	text   string
-	images []models.PromptImage
+	images []blob.PromptImage
 	calls  int
 	done   chan struct{}
 }
 
-func (c *imageChat) ChatWithTimeout(_ context.Context, _ uint, text string, images []models.PromptImage, _ time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *imageChat) ChatWithTimeout(_ context.Context, _ uint, text string, images []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, _ func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.mu.Lock()
 	c.calls++
 	c.text = text
-	c.images = append([]models.PromptImage(nil), images...)
+	c.images = append([]blob.PromptImage(nil), images...)
 	c.mu.Unlock()
 	select {
 	case <-c.done:
 	default:
 		close(c.done)
 	}
-	return &models.TokenUsage{}, nil, nil
+	return &tokens.TokenUsage{}, nil, nil
 }
 
 func (c *imageChat) Cancel(uint) {}
@@ -444,11 +446,11 @@ type deadlineChat struct {
 	done        chan struct{}
 }
 
-func (c *deadlineChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []models.PromptImage, timeout time.Duration, _ *models.ChatExecution, _ func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error) {
+func (c *deadlineChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, timeout time.Duration, _ *messageapi.ChatExecution, _ func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.timeout = timeout
 	_, c.hasDeadline = ctx.Deadline()
 	close(c.done)
-	return &models.TokenUsage{}, nil, nil
+	return &tokens.TokenUsage{}, nil, nil
 }
 
 func (c *deadlineChat) Cancel(uint) {}
@@ -463,7 +465,7 @@ func TestConversationTurnHasNoTotalDeadline(t *testing.T) {
 	}
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 	chat := &deadlineChat{done: make(chan struct{})}
 	conversation.SetChatterForTest(chat)
@@ -491,12 +493,12 @@ func TestConversationSendExternalizesImages(t *testing.T) {
 	}
 	waitFor(t, "sandbox ready", func() bool {
 		row, err := conversation.Require(v.ID, "alice")
-		return err == nil && row.Status == models.ConversationStatusRunning
+		return err == nil && row.Status == sessionstate.Running
 	})
 
 	chat := &imageChat{done: make(chan struct{})}
 	conversation.SetChatterForTest(chat)
-	raw := []models.PromptImage{{Data: "aGVsbG8=", MimeType: "image/png", Name: "shot.png"}}
+	raw := []blob.PromptImage{{Data: "aGVsbG8=", MimeType: "image/png", Name: "shot.png"}}
 	if _, err := conversation.SendWithReferences(v.ID, "alice", "", raw, nil); err == nil || !strings.Contains(err.Error(), "blob store not configured") {
 		t.Fatalf("missing blob store: %v", err)
 	}

@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // memStore is a minimal in-memory Store for testing the MCP dispatcher.
@@ -88,7 +89,7 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	if plugintest.Selected("artifact") {
-		h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}})
+		h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}})
 		wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
 		r := wr["result"].(map[string]any)
 		if r["isError"] == true {
@@ -125,8 +126,8 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	// Success requires a durable write scoped to the authenticated session.
-	var qs []models.ReactQuestion
-	h.StoreInteraction = func(id string, questions []models.ReactQuestion, forms []models.ReactForm) error {
+	var qs []message.ReactQuestion
+	h.StoreInteraction = func(id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
 		if id != sessionID || forms != nil {
 			t.Fatalf("wrong interaction %q: %+v", id, forms)
 		}
@@ -141,7 +142,7 @@ func TestMCPDispatcher(t *testing.T) {
 	if len(qs) != 1 || len(qs[0].Options) != 2 || !qs[0].AllowMultiple || qs[0].ID == "" || qs[0].Options[0].ID == "" {
 		t.Fatalf("pending question not recorded as expected: %+v", qs)
 	}
-	h.StoreInteraction = func(string, []models.ReactQuestion, []models.ReactForm) error { return fmt.Errorf("closed") }
+	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error { return fmt.Errorf("closed") }
 	if _, failed := h.ToolAskQuestion(sessionID, tok, map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}); !failed {
 		t.Fatal("acknowledged rejected prompts")
 	}
@@ -167,7 +168,7 @@ func TestSetArtifactPreview(t *testing.T) {
 		t.Fatal("set_artifact_preview without the grant should fail")
 	}
 
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"write_artifact", "set_artifact_preview"}})
+	h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "set_artifact_preview"}})
 	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{}}}`)); !isErr {
 		t.Fatal("set_artifact_preview without name should fail")
 	}
@@ -208,7 +209,7 @@ func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	h := NewHost(store)
 	sessionID := "sniff-session"
 	tok := grantScope(h, sessionID)
-	h.SetActiveSession(sessionID, &models.AgentCapabilities{Tools: []string{"upload_image_artifact"}})
+	h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"upload_image_artifact"}})
 
 	ok, err := h.UploadImageArtifact(sessionID, tok, "shot.png", pngB64())
 	if err != nil || ok == "" {

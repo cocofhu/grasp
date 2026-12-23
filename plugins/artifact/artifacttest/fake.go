@@ -16,8 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
@@ -27,7 +26,7 @@ type artifactKey struct {
 }
 
 type revision struct {
-	record api.Artifact
+	record attachments.Artifact
 	body   string
 }
 
@@ -63,7 +62,7 @@ func (f *Fake) getOrCreate(sessionID, name string) (*storedArtifact, bool) {
 	}
 	f.nextID++
 	id := fmt.Sprintf("art-test-%d", f.nextID)
-	row := &storedArtifact{live: revision{record: api.Artifact{
+	row := &storedArtifact{live: revision{record: attachments.Artifact{
 		ID: id, SessionID: sessionID, Name: name, Revision: 1, CreatedAt: time.Now(),
 	}}}
 	f.byName[key], f.byID[id] = row, row
@@ -141,41 +140,41 @@ func importMedia(name string, data []byte) string {
 	}
 }
 
-func importKind(name, media string) models.ArtifactKind {
+func importKind(name, media string) attachments.ArtifactKind {
 	switch {
 	case strings.HasPrefix(media, "image/"):
-		return models.ArtifactKindImage
+		return attachments.ArtifactKindImage
 	case strings.HasPrefix(media, "video/"):
-		return models.ArtifactKindVideo
+		return attachments.ArtifactKindVideo
 	case strings.HasPrefix(media, "audio/"):
-		return models.ArtifactKindAudio
+		return attachments.ArtifactKindAudio
 	case media == "application/pdf":
-		return models.ArtifactKindPDF
+		return attachments.ArtifactKindPDF
 	case strings.HasPrefix(media, "text/"), media == "application/json":
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".md", ".markdown", ".json", ".yaml", ".yml", ".html", ".htm":
-			return models.ArtifactKind(api.InferWriteArtifactKind(name))
+			return attachments.ArtifactKind(attachments.InferWriteArtifactKind(name))
 		default:
-			return models.ArtifactKindText
+			return attachments.ArtifactKindText
 		}
 	default:
-		return models.ArtifactKindFile
+		return attachments.ArtifactKindFile
 	}
 }
 
-func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (api.Artifact, error) {
+func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (attachments.Artifact, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
-		return api.Artifact{}, errors.New("invalid artifact name")
+		return attachments.Artifact{}, errors.New("invalid artifact name")
 	}
 	if sessionID == "" {
-		return api.Artifact{}, errors.New("wrong artifact session")
+		return attachments.Artifact{}, errors.New("wrong artifact session")
 	}
 	if err := ctx.Err(); err != nil {
-		return api.Artifact{}, err
+		return attachments.Artifact{}, err
 	}
 	if f.fileLimit < 1 {
-		return api.Artifact{}, errors.New("invalid file size limit")
+		return attachments.Artifact{}, errors.New("invalid file size limit")
 	}
 	limited := reader
 	if f.fileLimit < math.MaxInt64 {
@@ -183,13 +182,13 @@ func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.R
 	}
 	data, err := io.ReadAll(limited)
 	if err != nil {
-		return api.Artifact{}, err
+		return attachments.Artifact{}, err
 	}
 	if int64(len(data)) > f.fileLimit {
-		return api.Artifact{}, fmt.Errorf("file exceeds %d byte limit", f.fileLimit)
+		return attachments.Artifact{}, fmt.Errorf("file exceeds %d byte limit", f.fileLimit)
 	}
 	if err := ctx.Err(); err != nil {
-		return api.Artifact{}, err
+		return attachments.Artifact{}, err
 	}
 	body := string(data)
 	digest := fileDigest(body)
@@ -197,9 +196,9 @@ func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.R
 	kind := importKind(name, media)
 	var encoding string
 	switch kind {
-	case models.ArtifactKindImage:
+	case attachments.ArtifactKindImage:
 		encoding = filestore.Image
-	case models.ArtifactKindMarkdown, models.ArtifactKindText, models.ArtifactKindJSON, models.ArtifactKindHTML, models.ArtifactKindYAML:
+	case attachments.ArtifactKindMarkdown, attachments.ArtifactKindText, attachments.ArtifactKindJSON, attachments.ArtifactKindHTML, attachments.ArtifactKindYAML:
 		encoding = filestore.Text
 	default:
 		encoding = filestore.Binary
@@ -218,7 +217,7 @@ func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.R
 	row, exists := f.getOrCreate(sessionID, name)
 	if exists {
 		_, previousDigest, _ := filestore.Parse(row.live.record.PathRef)
-		if models.ArtifactKind(row.live.record.Kind) == kind && previousDigest == digest {
+		if attachments.ArtifactKind(row.live.record.Kind) == kind && previousDigest == digest {
 			unchanged := row.live.record
 			unchanged.Content = ""
 			row.live.record.PrivateFile, row.live.record.SessionID = true, sessionID
@@ -234,9 +233,9 @@ func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.R
 	return result, nil
 }
 
-func visible(row *storedArtifact) (api.Artifact, bool) {
+func visible(row *storedArtifact) (attachments.Artifact, bool) {
 	if row == nil {
-		return api.Artifact{}, false
+		return attachments.Artifact{}, false
 	}
 	return row.live.record, true
 }
@@ -246,7 +245,7 @@ func (f *Fake) LookupContent(ctx context.Context, sessionID, name string) (strin
 	return content, found, nil
 }
 
-func (f *Fake) GetRecord(_ context.Context, sessionID, name string) (api.Artifact, bool) {
+func (f *Fake) GetRecord(_ context.Context, sessionID, name string) (attachments.Artifact, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	return visible(f.byName[artifactKey{sessionID: sessionID, name: name}])
@@ -257,16 +256,16 @@ func (f *Fake) Get(ctx context.Context, sessionID, name string) (string, bool) {
 	return row.Content, ok
 }
 
-func (f *Fake) GetByID(_ context.Context, id string) (api.Artifact, bool) {
+func (f *Fake) GetByID(_ context.Context, id string) (attachments.Artifact, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	return visible(f.byID[id])
 }
 
-func (f *Fake) BySession(_ context.Context, sessionID string) []api.Artifact {
+func (f *Fake) BySession(_ context.Context, sessionID string) []attachments.Artifact {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	rows := make([]api.Artifact, 0)
+	rows := make([]attachments.Artifact, 0)
 	for key, item := range f.byName {
 		if key.sessionID != sessionID {
 			continue
@@ -275,7 +274,7 @@ func (f *Fake) BySession(_ context.Context, sessionID string) []api.Artifact {
 		row.Content, row.PathRef = "", ""
 		rows = append(rows, row)
 	}
-	slices.SortFunc(rows, func(left, right api.Artifact) int {
+	slices.SortFunc(rows, func(left, right attachments.Artifact) int {
 		if order := left.CreatedAt.Compare(right.CreatedAt); order != 0 {
 			return order
 		}
@@ -284,27 +283,27 @@ func (f *Fake) BySession(_ context.Context, sessionID string) []api.Artifact {
 	return rows
 }
 
-func (f *Fake) List(ctx context.Context, sessionID string) []api.Info {
+func (f *Fake) List(ctx context.Context, sessionID string) []attachments.Info {
 	rows := f.BySession(ctx, sessionID)
-	result := make([]api.Info, 0, len(rows))
+	result := make([]attachments.Info, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, api.Info{Name: row.Name, Size: row.SizeBytes})
+		result = append(result, attachments.Info{Name: row.Name, Size: row.SizeBytes})
 	}
 	return result
 }
 
-func archivedVersion(row api.Artifact) api.Version {
-	return api.Version{
+func archivedVersion(row attachments.Artifact) attachments.Version {
+	return attachments.Version{
 		ArtifactID: row.ID, SessionID: row.SessionID, Revision: row.Revision,
 		Kind: row.Kind, SizeBytes: row.SizeBytes, Content: row.Content, PathRef: row.PathRef,
 		MimeType: row.MimeType, SHA256: row.SHA256, CreatedAt: row.UpdatedAt,
 	}
 }
 
-func (f *Fake) ListVersions(_ context.Context, id string) []api.Version {
+func (f *Fake) ListVersions(_ context.Context, id string) []attachments.Version {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	result := make([]api.Version, 0)
+	result := make([]attachments.Version, 0)
 	if row := f.byID[id]; row != nil {
 		for _, entry := range row.archive {
 			version := archivedVersion(entry.record)
@@ -315,31 +314,31 @@ func (f *Fake) ListVersions(_ context.Context, id string) []api.Version {
 	return result
 }
 
-func (f *Fake) GetVersion(_ context.Context, id string, revision int) (api.Version, bool) {
+func (f *Fake) GetVersion(_ context.Context, id string, revision int) (attachments.Version, bool) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	row := f.byID[id]
 	if row == nil || revision < 1 || revision > len(row.archive) {
-		return api.Version{}, false
+		return attachments.Version{}, false
 	}
 	return archivedVersion(row.archive[revision-1].record), true
 }
 
-func (f *Fake) OpenFile(ctx context.Context, ref api.FileRef) (api.File, error) {
+func (f *Fake) OpenFile(ctx context.Context, ref attachments.FileRef) (attachments.File, error) {
 	if err := ctx.Err(); err != nil {
-		return api.File{}, err
+		return attachments.File{}, err
 	}
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	row := f.byID[ref.ID]
 	record, ok := visible(row)
 	if !ok {
-		return api.File{}, errors.New("record not found")
+		return attachments.File{}, errors.New("record not found")
 	}
 	selected := row.live
 	if ref.Revision > 0 && ref.Revision != record.Revision {
 		if ref.Revision > len(row.archive) {
-			return api.File{}, errors.New("record not found")
+			return attachments.File{}, errors.New("record not found")
 		}
 		selected = row.archive[ref.Revision-1]
 		archived := selected.record
@@ -355,7 +354,7 @@ func (f *Fake) OpenFile(ctx context.Context, ref api.FileRef) (api.File, error) 
 	if selected.record.PathRef != "" {
 		_, digest, _ = filestore.Parse(selected.record.PathRef)
 	}
-	return api.File{
+	return attachments.File{
 		Artifact: record, Reader: seekableFile{strings.NewReader(selected.body)}, MimeType: media, SHA256: digest,
 	}, nil
 }

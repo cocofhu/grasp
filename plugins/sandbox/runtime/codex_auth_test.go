@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 const chatgptLogin = `{"auth_mode":"chatgpt","tokens":{"id_token":"id","access_token":"at","refresh_token":"rt"}}`
@@ -105,12 +105,12 @@ func TestCodexAuthRejectionIgnoresRefreshMention(t *testing.T) {
 	if IsCodexAuthRejectionText(text) || IsCodexAuthRejectionText("run codex login locally") {
 		t.Fatal("success text must not be a login rejection")
 	}
-	events := []models.AcpEvent{{
+	events := []message.AcpEvent{{
 		Kind: "message",
 		Text: text,
 	}, {
-		Kind: models.AcpKindTimeline,
-		Parts: []models.AcpPart{{
+		Kind: message.AcpKindTimeline,
+		Parts: []message.AcpPart{{
 			Kind:   "tool",
 			Text:   "codex login",
 			Output: "Rotated the refresh token and kept the session",
@@ -119,8 +119,8 @@ func TestCodexAuthRejectionIgnoresRefreshMention(t *testing.T) {
 	if CodexAuthRejected(nil, events) {
 		t.Fatal("narration and tool output must not count as a login refusal")
 	}
-	fail := []models.AcpEvent{{
-		Kind:   models.AcpKindTurnEnd,
+	fail := []message.AcpEvent{{
+		Kind:   message.AcpKindTurnEnd,
 		Status: "failed",
 		Text:   "unexpected status 401 Unauthorized: Missing bearer, url: https://api.openai.com/v1/responses",
 	}}

@@ -13,8 +13,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -22,6 +24,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -33,7 +36,7 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
 	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
-	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: models.ConversationStatusRunning, Title: "订单页面"}
+	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: sessionstate.Running, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +58,7 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 		row := conversationschema.ConversationMessage{ID: fmt.Sprintf("m%d", i), SessionID: sb.SessionID, Role: "user", Content: fmt.Sprintf("要求%d", i), CreatedAt: at.Add(time.Duration(i) * time.Second)}
 		if i == 6 {
 			row.Content = strings.Repeat("完整原文", 1000)
-			row.Images = []models.PromptImage{{Data: "inline bytes must not leak", Ref: "blob:attachment", Name: "screen.png", MimeType: "image/png"}}
+			row.Images = []blob.PromptImage{{Data: "inline bytes must not leak", Ref: "blob:attachment", Name: "screen.png", MimeType: "image/png"}}
 		}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
@@ -293,12 +296,12 @@ func TestHistoryReferenceUsesCallerSnapshotAndHonorsEmptyPin(t *testing.T) {
 	if err := tx.Create(&target).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.ConversationMessage{ID: "later", SessionID: target.ID, Role: models.ConversationMessageRoleUser, Content: "after pin"}
+	row := conversationschema.ConversationMessage{ID: "later", SessionID: target.ID, Role: messageapi.ConversationMessageRoleUser, Content: "after pin"}
 	if err := tx.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	ref := models.MessageReference{ID: "ref", UserID: target.UserID, Target: target.ID, Kind: models.ReferenceKindConversation}
-	req := mcp.ConversationHistoryRequest{View: models.ConversationHistoryViewMessages}
+	ref := chatref.Reference{ID: "ref", UserID: target.UserID, Target: target.ID, Kind: chatref.ReferenceKindConversation}
+	req := mcp.ConversationHistoryRequest{View: messageapi.ConversationHistoryViewMessages}
 	page, err := svc.ReadConversationReference(ctx, active.SessionID, ref, req)
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatalf("empty pin returned later messages: %+v, %v", page, err)

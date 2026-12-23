@@ -16,9 +16,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/link"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // RuntimeServices resolves the named streams of an authenticated allocation.
@@ -51,7 +52,7 @@ type GatewayHTTPError struct {
 
 const PausePendingCode = "pause_pending"
 
-var ErrPausePending = prompts.NewError(prompts.TurnPausePending, nil)
+var ErrPausePending = prompts.NewError(sandboxmsg.TurnPausePending, nil)
 
 func (e *GatewayHTTPError) Error() string { return e.message }
 
@@ -75,19 +76,19 @@ func NewRunnerClient(id, key string, control http.RoundTripper, services Runtime
 type GWSandbox struct {
 	// RuntimeOffline distinguishes a running provider awaiting its Runtime
 	// from a guest the provider is still creating.
-	RuntimeOffline bool                        `json:"-"`
-	RuntimeBinding string                      `json:"runtimeBinding,omitempty"`
-	ID             string                      `json:"id"`
-	Name           string                      `json:"name"`
-	Status         models.SandboxGatewayStatus `json:"status"`
-	Image          string                      `json:"image"`
-	Namespace      string                      `json:"namespace,omitempty"`
-	Error          string                      `json:"error,omitempty"`
-	Endpoints      map[string]string           `json:"endpoints"`
-	Labels         map[string]string           `json:"labels,omitempty"`
-	Resources      *GWResources                `json:"resources,omitempty"`
-	EnvKeys        []string                    `json:"envKeys,omitempty"`
-	WorkspaceDir   string                      `json:"workspaceDir,omitempty"`
+	RuntimeOffline bool                              `json:"-"`
+	RuntimeBinding string                            `json:"runtimeBinding,omitempty"`
+	ID             string                            `json:"id"`
+	Name           string                            `json:"name"`
+	Status         sandboxstate.SandboxGatewayStatus `json:"status"`
+	Image          string                            `json:"image"`
+	Namespace      string                            `json:"namespace,omitempty"`
+	Error          string                            `json:"error,omitempty"`
+	Endpoints      map[string]string                 `json:"endpoints"`
+	Labels         map[string]string                 `json:"labels,omitempty"`
+	Resources      *GWResources                      `json:"resources,omitempty"`
+	EnvKeys        []string                          `json:"envKeys,omitempty"`
+	WorkspaceDir   string                            `json:"workspaceDir,omitempty"`
 }
 
 // GWResources is the optional per-sandbox resource limit block on create/get.
@@ -302,17 +303,17 @@ func (g *GatewayClient) StartPrepared(ctx context.Context, id string, opts GWSta
 // "pending"/"not_found"/"error").
 func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, error) {
 	var out struct {
-		Status models.SandboxObservationStatus `json:"status"`
+		Status sandboxstate.SandboxObservationStatus `json:"status"`
 	}
 	if err := g.do(ctx, http.MethodGet, "/api/v1/sandboxes/"+id+"/status", nil, &out); err != nil {
 		return "", err
 	}
-	if out.Status == models.SandboxObservationRunning {
+	if out.Status == sandboxstate.SandboxObservationRunning {
 		sb, err := g.Inspect(ctx, id)
 		if err != nil {
 			return "", err
 		}
-		if sb.Status != models.SandboxGatewayRunning {
+		if sb.Status != sandboxstate.SandboxGatewayRunning {
 			return "", link.ErrOffline
 		}
 	}
@@ -350,9 +351,9 @@ func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time
 		if err == nil {
 			last = sb
 			switch {
-			case sb.Status == models.SandboxGatewayRunning && sb.Endpoint("session") != "":
+			case sb.Status == sandboxstate.SandboxGatewayRunning && sb.Endpoint("session") != "":
 				return sb, nil
-			case sb.Status == models.SandboxGatewayError:
+			case sb.Status == sandboxstate.SandboxGatewayError:
 				return sb, fmt.Errorf("sandbox %s error: %s", id, sb.Error)
 			}
 		} else {
@@ -417,7 +418,7 @@ func (g *GatewayClient) DiscoverDrivers(ctx context.Context) {
 
 func (g *GatewayClient) rememberDriver(value string) {
 	driver := Driver(value)
-	if recoveryKindForDriver(driver) != models.SandboxRecoveryKindUnset {
+	if recoveryKindForDriver(driver) != sandboxstate.SandboxRecoveryKindUnset {
 		g.observedDriver.Store(&driver)
 	}
 }

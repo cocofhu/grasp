@@ -1,0 +1,8 @@
+{
+  "cleanup_pending": "资源清理未完成，将自动重试：{{.Detail}}",
+  "reclaim_incomplete": "保存或释放未完成，可重试：{{.Detail}}",
+  "restart_reconciled": "服务重启中断操作，已核对环境状态",
+  "restore_incomplete_kept": "恢复未完成，恢复点仍保留：{{.Detail}}",
+  "turn_interrupted": "{{if .Cause}}{{.Cause}}: {{end}}沙箱回合已中断，本轮未完成",
+  "turn_refused": "Agent 拒绝了本轮请求（stopReason=refusal）"
+}

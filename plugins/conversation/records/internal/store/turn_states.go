@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -14,7 +14,7 @@ func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []s
 	var rows []conversationschema.ConversationMessage
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "role", "turn_id", "status").
 		Where("session_id = ? AND ((role <> ? AND id IN ?) OR (role = ? AND turn_id IN ?))",
-			sessionID, models.ConversationMessageRoleAssistant, ids, models.ConversationMessageRoleAssistant, ids).
+			sessionID, messageapi.ConversationMessageRoleAssistant, ids, messageapi.ConversationMessageRoleAssistant, ids).
 		Find(&rows).Error
 	if err != nil {
 		return nil, err
@@ -25,15 +25,15 @@ func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []s
 	}
 	for _, row := range rows {
 		id := row.ID
-		if row.Role == models.ConversationMessageRoleAssistant {
+		if row.Role == messageapi.ConversationMessageRoleAssistant {
 			id = row.TurnID
 		}
 		switch row.Status {
-		case models.ConversationMessageStatusOK, models.ConversationMessageStatusContextNew, models.ConversationMessageStatusContextCompact:
+		case messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusContextNew, messageapi.ConversationMessageStatusContextCompact:
 			states[id] = api.TurnSucceeded
-		case models.ConversationMessageStatusFailed:
+		case messageapi.ConversationMessageStatusFailed:
 			states[id] = api.TurnFailed
-		case models.ConversationMessageStatusStopped:
+		case messageapi.ConversationMessageStatusStopped:
 			states[id] = api.TurnStopped
 		default:
 			if states[id] == api.TurnAbsent {

@@ -13,13 +13,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -56,10 +58,10 @@ func readySourceAt(t *testing.T, port int) (*Service, *conversationapi.Session) 
 	s.sbx.SetConversationSandboxRecoveredHook(s.onSandboxRecovered)
 	waitFor(t, "initial project", func() bool {
 		r, err := s.Load(v.ID)
-		return err == nil && r.Status != models.ConversationStatusStarting
+		return err == nil && r.Status != sessionstate.Starting
 	})
 	r, err := s.Load(v.ID)
-	if err != nil || r.Status != models.ConversationStatusRunning {
+	if err != nil || r.Status != sessionstate.Running {
 		t.Fatalf("open: %v %s", err, r.Error)
 	}
 	return s, r
@@ -95,14 +97,14 @@ func TestConcurrentConversationsShareOneProject(t *testing.T) {
 	waitFor(t, "both ready", func() bool {
 		a, _ := s.Load(ids[0])
 		b, _ := s.Load(ids[1])
-		return a != nil && b != nil && a.Status == models.ConversationStatusRunning && b.Status == models.ConversationStatusRunning
+		return a != nil && b != nil && a.Status == sessionstate.Running && b.Status == sessionstate.Running
 	})
 }
 
 func setGrants(t *testing.T, s *Service, grants ...string) {
 	t.Helper()
 	a, _ := s.agents.Get("agentA")
-	a.Capabilities = &models.AgentCapabilities{Tools: grants}
+	a.Capabilities = &grantsapi.AgentCapabilities{Tools: grants}
 	if err := conversationFixtureAgentCatalog(s).Save(a); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +343,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 		{"userId": "bob"}, {"projectId": "foreign"}, {"confirm": true}, {"workspaceProposalId": "obsolete"},
 		{"references": []any{}}, {"images": []any{}}, {"initialModelId": "other"}, {"sourceSessionId": "other"},
 		{"requestId": strings.Repeat("a", 129)}, {"requestId": " "}, {"prompt": ""}, {"prompt": "\t "},
-		{"prompt": strings.Repeat("ø", models.HandoffPromptLimit+1)}, {"prompt": "/compact"}, {"prompt": "/new"}, {"prompt": "/skill review"},
+		{"prompt": strings.Repeat("ø", grantsapi.HandoffPromptLimit+1)}, {"prompt": "/compact"}, {"prompt": "/new"}, {"prompt": "/skill review"},
 	} {
 		for key, value := range handoff {
 			if _, ok := args[key]; !ok {
@@ -486,12 +488,12 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "running source", func() bool { r, err := s.Load(v.ID); return err == nil && r.Status == models.ConversationStatusRunning })
+	waitFor(t, "running source", func() bool { r, err := s.Load(v.ID); return err == nil && r.Status == sessionstate.Running })
 	source, err := s.Load(v.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	host.SetActiveSession(source.ID, &models.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}})
+	host.SetActiveSession(source.ID, &grantsapi.AgentCapabilities{Tools: []string{"workspace_create", "agent_handoff"}})
 	var traces []any
 	host.SetAuditHook(func(_, _ string, args map[string]any, result string, _ bool) {
 		traces = append(traces, []any{args, result})
@@ -619,13 +621,13 @@ func TestWorkspaceModeChain(t *testing.T) {
 			var err error
 			row, err = s.Load(id)
 			q := s.findQueue(id)
-			return err == nil && row.Status == models.ConversationStatusRunning && (q == nil || q.Idle())
+			return err == nil && row.Status == sessionstate.Running && (q == nil || q.Idle())
 		})
 		return row
 	}
 	isolate := map[string]any{"agentName": "agentA", "requestId": "review", "prompt": "Review", "workspaceMode": "isolated"}
 	b := runWorkspaceTool(t, s, source, "agent_handoff", isolate)
-	if !b.Ready || b.TaskID == "" || b.TaskID != source.TaskID || b.SpaceID == source.SpaceID || b.WorkspaceKind != models.WorkspaceIsolated {
+	if !b.Ready || b.TaskID == "" || b.TaskID != source.TaskID || b.SpaceID == source.SpaceID || b.WorkspaceKind != workspaceapi.WorkspaceIsolated {
 		t.Fatal(b)
 	}
 	reviewer := wait(b.TargetSessionID)
@@ -639,7 +641,7 @@ func TestWorkspaceModeChain(t *testing.T) {
 	}
 	c := runWorkspaceTool(t, s, reviewer, "agent_handoff", isolate)
 	next := wait(c.TargetSessionID)
-	if next.SpaceID == reviewer.SpaceID || next.SpaceID == source.SpaceID || next.TaskID != source.TaskID || next.WorkspaceKind != models.WorkspaceIsolated {
+	if next.SpaceID == reviewer.SpaceID || next.SpaceID == source.SpaceID || next.TaskID != source.TaskID || next.WorkspaceKind != workspaceapi.WorkspaceIsolated {
 		t.Fatal(c)
 	}
 	for _, row := range []*conversationapi.Session{qaSession, reviewer} {
@@ -653,7 +655,7 @@ func TestWorkspaceModeChain(t *testing.T) {
 	if reopened := wait(reviewer.ID); reopened.WorkDir != reviewer.WorkDir || reopened.SpaceID != reviewer.SpaceID {
 		t.Fatal("lost workspace on reopen")
 	}
-	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID, AgentName: source.AgentName, RequestID: "manual", WorkspaceMode: models.WorkspaceIsolate}
+	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID, AgentName: source.AgentName, RequestID: "manual", WorkspaceMode: workspaceapi.WorkspaceIsolate}
 	first, err := s.Create(t.Context(), source.UserID, manual)
 	if err != nil {
 		t.Fatal(err)
@@ -663,10 +665,10 @@ func TestWorkspaceModeChain(t *testing.T) {
 		t.Fatal("duplicate manual creation", err)
 	}
 	created := wait(first.ID)
-	if created.TaskID != source.TaskID || created.WorkspaceKind != models.WorkspaceIsolated || created.SpaceID == source.SpaceID {
+	if created.TaskID != source.TaskID || created.WorkspaceKind != workspaceapi.WorkspaceIsolated || created.SpaceID == source.SpaceID {
 		t.Fatal("manual mode lost")
 	}
-	manual.SpaceID, manual.RequestID, manual.WorkspaceMode = b.SpaceID, "join", models.WorkspaceInherit
+	manual.SpaceID, manual.RequestID, manual.WorkspaceMode = b.SpaceID, "join", workspaceapi.WorkspaceInherit
 	if _, err := s.Create(t.Context(), source.UserID, manual); err == nil {
 		t.Fatal("joined isolated target without handoff")
 	}
@@ -679,7 +681,7 @@ func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
 	s.projects = &partialSpace{Service: s.projects, calls: map[string]projectapi.SpaceInput{},
 		repos: []projectapi.Repo{{Error: projectapi.NestedRepository, ErrorPath: path}}}
 	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID,
-		AgentName: source.AgentName, RequestID: "copy", WorkspaceMode: models.WorkspaceIsolate}
+		AgentName: source.AgentName, RequestID: "copy", WorkspaceMode: workspaceapi.WorkspaceIsolate}
 	_, err := s.Create(t.Context(), source.UserID, manual)
 	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != apperr.WorkspaceNestedRepository || app.Params["path"] != path {
 		t.Fatalf("missing snapshot error: %v", err)

@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 
@@ -41,15 +40,4 @@ type AuthenticationAccounts interface {
 type AuthenticationSetup interface {
 	SetupHandler(c *gin.Context)
 	SetupStatusHandler(c *gin.Context)
-}
-
-// Credentials manages the credential views that installation routes expose.
-type Credentials interface {
-	Clear(id string) error
-	Create(in credentialapi.CredentialInput) (credentialapi.CredentialView, error)
-	Get(id string) (credentialapi.CredentialView, error)
-	List() ([]credentialapi.CredentialView, error)
-	Remove(id string) error
-	Revoke(id string) error
-	Update(id string, in credentialapi.CredentialInput) (credentialapi.CredentialView, error)
 }

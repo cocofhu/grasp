@@ -3,7 +3,7 @@ package gateway
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/envauth"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
 // BridgePasswordEnv is the only env var the acp-bridge reads its login secret

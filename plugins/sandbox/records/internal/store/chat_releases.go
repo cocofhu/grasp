@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -17,7 +17,7 @@ import (
 // different chat ID, or no longer exist, by the time a controller resumes it.
 func (s *Records) DeferChatRelease(ctx context.Context, id uint, chatID string) error {
 	return s.editChatReleases(ctx, id, func(row *sandboxschema.Sandbox) error {
-		if row.Status == models.SandboxStatusRunning || row.WorkspaceLeases.Releasing(time.Now()) {
+		if row.Status == sandboxstate.SandboxStatusRunning || row.WorkspaceLeases.Releasing(time.Now()) {
 			return sandboxapi.ErrWorkspaceBusy
 		}
 		if !slices.Contains(row.PendingChatReleases, chatID) {

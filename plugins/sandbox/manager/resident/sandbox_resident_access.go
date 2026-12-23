@@ -3,9 +3,9 @@ package resident
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -24,7 +24,7 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*gateway.Sandbox
 	return s.conversationHandle(ctx, id)
 }
 
-func (s *Service) WorkspaceCaptureBinder() capture.BindCapture {
+func (s *Service) WorkspaceCaptureBinder() captureapi.BindCapture {
 	return s.changes
 }
 

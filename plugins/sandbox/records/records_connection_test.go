@@ -9,9 +9,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -24,7 +24,7 @@ func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 
 	rollback := errors.New("force sandbox rollback")
-	row := record.Resident{Name: "transaction-resident", ProjectOwner: "alice", ProjectID: "transaction-resident", Status: models.SandboxStatusRunning}
+	row := record.Resident{Name: "transaction-resident", ProjectOwner: "alice", ProjectID: "transaction-resident", Status: sandboxstate.SandboxStatusRunning}
 	err = db.Transaction(func(tx *gorm.DB) error {
 		records := sandboxrecords.NewRecords(tx)
 		if err := records.InsertAdmitted(context.Background(), &row); err != nil {
@@ -53,7 +53,7 @@ func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
 func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	rows := sandboxrecords.NewRecords(db)
-	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "first", Status: models.SandboxStatusRunning, Token: "fixture"}
+	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "first", Status: sandboxstate.SandboxStatusRunning, Token: "fixture"}
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 		t.Fatal("late pause overwrote the current guest")
 	}
 	current, err := rows.Get(row.ID)
-	if err != nil || current.Name != "second" || current.SupportsACP != services.ACP || current.SupportsIDE != services.IDE || current.Status != models.SandboxStatusRunning || current.Error != "" {
+	if err != nil || current.Name != "second" || current.SupportsACP != services.ACP || current.SupportsIDE != services.IDE || current.Status != sandboxstate.SandboxStatusRunning || current.Error != "" {
 		t.Fatalf("current guest changed after late observation: %v", err)
 	}
 	if rows.DataPlanePassword("first") != "" || rows.DataPlanePassword("  ") != "" || rows.DataPlanePassword(" second ") != "fixture" {
@@ -102,14 +102,14 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 		t.Fatalf("current failure %t %v", changed, err)
 	}
 	failed, err := rows.Get(row.ID)
-	if err != nil || failed.Status != models.SandboxStatusError || failed.Error != "confirmed" {
+	if err != nil || failed.Status != sandboxstate.SandboxStatusError || failed.Error != "confirmed" {
 		t.Fatalf("current failure missing: %v", err)
 	}
 }
 
 func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 	rows := sandboxrecords.NewRecords(databasetest.TemporarySQLite(t))
-	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "removing", Status: models.SandboxStatusRunning}
+	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "removing", Status: sandboxstate.SandboxStatusRunning}
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
 	}
@@ -131,22 +131,22 @@ func TestProjectRetryRequiresReleasedReservationRegardlessOfServices(t *testing.
 	rows := sandboxrecords.NewRecords(databasetest.TemporarySQLite(t))
 	for _, tc := range []struct {
 		name                     string
-		state                    models.SandboxStartState
+		state                    sandboxstate.SandboxStartState
 		pending, services, retry bool
 	}{
-		{name: "recoverable", state: models.SandboxStartNormal},
-		{name: "checking", state: models.SandboxStartChecking},
-		{name: "cleanup", state: models.SandboxStartReleased, pending: true},
-		{name: "released", state: models.SandboxStartReleased, services: true, retry: true},
+		{name: "recoverable", state: sandboxstate.SandboxStartNormal},
+		{name: "checking", state: sandboxstate.SandboxStartChecking},
+		{name: "cleanup", state: sandboxstate.SandboxStartReleased, pending: true},
+		{name: "released", state: sandboxstate.SandboxStartReleased, services: true, retry: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := record.Resident{Name: tc.name, ProjectID: tc.name, ProjectOwner: "alice",
-				Status: models.SandboxStatusError, StartState: tc.state, CleanupPending: tc.pending,
+				Status: sandboxstate.SandboxStatusError, StartState: tc.state, CleanupPending: tc.pending,
 				SupportsACP: tc.services, SupportsIDE: tc.services}
 			if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 				t.Fatal(err)
 			}
-			replacement := record.Resident{ID: row.ID, Name: tc.name + "-next", StartState: models.SandboxStartAllocating}
+			replacement := record.Resident{ID: row.ID, Name: tc.name + "-next", StartState: sandboxstate.SandboxStartAllocating}
 			err := rows.RetryProjectStart(t.Context(), row.Name, &replacement)
 			if (err == nil) != tc.retry {
 				t.Fatalf("retry=%t, err=%v", tc.retry, err)
@@ -156,7 +156,7 @@ func TestProjectRetryRequiresReleasedReservationRegardlessOfServices(t *testing.
 				t.Fatal(err)
 			}
 			if tc.retry {
-				if got.Name != replacement.Name || got.Status != models.SandboxStatusCreating || got.SupportsACP || got.SupportsIDE {
+				if got.Name != replacement.Name || got.Status != sandboxstate.SandboxStatusCreating || got.SupportsACP || got.SupportsIDE {
 					t.Fatal("replacement inherited old services or did not start")
 				}
 			} else if got.Name != row.Name || got.Status != row.Status || got.StartState != tc.state {

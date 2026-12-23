@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestMessageReceiptAcrossReplays(t *testing.T) {
@@ -25,7 +25,7 @@ func TestMessageReceiptAcrossReplays(t *testing.T) {
 	done := make(chan string, 4)
 	rt := NewRuntime(&sync.Mutex{}, pending, RuntimePorts[queue]{
 		ChatReady:    func() bool { return true },
-		IngestImages: func(_ context.Context, images []models.PromptImage) ([]models.PromptImage, error) { return images, nil },
+		IngestImages: func(_ context.Context, images []blob.PromptImage) ([]blob.PromptImage, error) { return images, nil },
 		QueueOf:      func(q *queue) *queue { return q },
 		NewChat: func(id string) *queue {
 			q, _ := NewQueue(id, pending, QueueHooks{Execute: func(_ context.Context, turn *Turn) (bool, error) {

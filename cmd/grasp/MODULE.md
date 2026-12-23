@@ -30,6 +30,7 @@ None.
 - `conversation`
 - `conversationops`
 - `credential`
+- `gateway`
 - `history`
 - `http`
 - `identity`

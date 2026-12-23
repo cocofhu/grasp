@@ -1,6 +1,6 @@
 package api
 
-import "github.com/cocofhu/grasp/internal/envauth"
+import "github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 
 // EnvEntry is one injected env key and where it came from.
 type EnvEntry struct {

@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -44,7 +44,7 @@ func TestRecoveryAfterSuccessorExitsBeforePump(t *testing.T) {
 		ChatReady: func() bool { return true },
 		QueueOf:   func(q *admissionQueue) *admissionQueue { return q },
 		LoadSession: func(string) (RestoreTarget, error) {
-			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+			return RestoreTarget{Status: sessionstate.Running}, nil
 		},
 		ResumeStart: func(string, string) (time.Time, error) { return start, nil },
 		NewChat: func(id string) *admissionQueue {
@@ -115,7 +115,7 @@ func TestRecoveryAfterTerminalQueueWriteFailure(t *testing.T) {
 		ChatReady: func() bool { return true },
 		QueueOf:   func(q *admissionQueue) *admissionQueue { return q },
 		LoadSession: func(string) (RestoreTarget, error) {
-			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+			return RestoreTarget{Status: sessionstate.Running}, nil
 		},
 		Settle: func(string, string, string) (bool, error) { return true, nil },
 		NewChat: func(id string) *admissionQueue {

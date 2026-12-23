@@ -9,9 +9,10 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -19,11 +20,11 @@ import (
 func TestStartupRejectsPreviousAllocationAndChat(t *testing.T) {
 	db := newTestDB(t)
 	svc := New(db, nil, nil, nil)
-	sb := sandboxrecord.Resident{ID: 1, Name: "fresh", Status: models.SandboxStatusError, Error: "new failure"}
+	sb := sandboxrecord.Resident{ID: 1, Name: "fresh", Status: sandboxstate.SandboxStatusError, Error: "new failure"}
 	if err := db.Create((*sandboxschema.Sandbox)(&sb)).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationapi.Session{ID: "chat", ChatID: "second", ChatVersion: 2, UserID: "alice", SandboxID: sb.ID, Status: models.ConversationStatusStarting}
+	row := conversationapi.Session{ID: "chat", ChatID: "second", ChatVersion: 2, UserID: "alice", SandboxID: sb.ID, Status: sessionstate.Starting}
 	if err := svc.CreateSession(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestStartupRejectsPreviousAllocationAndChat(t *testing.T) {
 		t.Fatal("fresh allocation rejected")
 	}
 	got, err := svc.Load(row.ID)
-	if err != nil || got.Status != models.ConversationStatusError || got.Error != sb.Error {
+	if err != nil || got.Status != sessionstate.Error || got.Error != sb.Error {
 		t.Fatalf("missing current failure: %v", err)
 	}
 }
@@ -71,7 +72,7 @@ func checkRetiredDeletes(t *testing.T, db *gorm.DB) {
 	ready := make(chan struct{})
 	for _, id := range []string{"first", "second"} {
 		svc := New(db, nil, nil, nil)
-		row := conversationapi.Session{ID: id, UserID: "alice", ProjectID: "project", SpaceID: "shared", Status: models.ConversationStatusClosed, WorkspaceDeleted: true}
+		row := conversationapi.Session{ID: id, UserID: "alice", ProjectID: "project", SpaceID: "shared", Status: sessionstate.Closed, WorkspaceDeleted: true}
 		if err := svc.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}

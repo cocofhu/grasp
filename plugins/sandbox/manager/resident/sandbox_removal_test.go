@@ -7,8 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -19,13 +20,13 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 	const sessionID = "delete-failure"
 	row := &sandboxschema.Sandbox{
 		Name:   sandboxtest.LocalID("grasp-sb-delete-failure"),
-		Status: models.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: "shop",
+		Status: sandboxstate.SandboxStatusRunning, ProjectOwner: "alice", ProjectID: "shop",
 	}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	ds.host.SetActiveSession(sessionID, &models.AgentCapabilities{})
+	ds.host.SetActiveSession(sessionID, &grants.AgentCapabilities{})
 	var destroyedIDs []uint
 	s.SetConversationSandboxDestroyHook(func(id uint) { destroyedIDs = append(destroyedIDs, id) })
 
@@ -44,7 +45,7 @@ func TestSandboxDeleteFailureKeepsCleanupRowAndScope(t *testing.T) {
 		t.Fatalf("destroy error = %v, want %v", err, deleteErr)
 	}
 	var saved sandboxschema.Sandbox
-	if err := db.First(&saved, row.ID).Error; err != nil || saved.Status != models.SandboxStatusStopped || !saved.CleanupPending {
+	if err := db.First(&saved, row.ID).Error; err != nil || saved.Status != sandboxstate.SandboxStatusStopped || !saved.CleanupPending {
 		t.Fatalf("released record: status=%q cleanup=%v err=%v", saved.Status, saved.CleanupPending, err)
 	}
 	if len(destroyedIDs) != 1 || destroyedIDs[0] != row.ID {

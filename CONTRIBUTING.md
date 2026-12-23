@@ -14,10 +14,10 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
   show as `SKIP` with an install hint. MySQL/PostgreSQL, coverage, `-race`,
   Playwright and Agent E2E still run only in CI.
 - Backend: `go test ./...`
-- Web: `cd web && npm ci && npm test && npx vue-tsc --noEmit`
+- Web and plugin front ends: `cd web && npm ci && npm run lint && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)
 - Docs site: `cd docs && npm ci && npm run build` (preview: `BASE_PATH=/ npm run server`)
-- Configuration doc: `go run ./cmd/gen-configdoc -check`
+- Configuration doc: `go run ./cmd/gen-configdoc -out server/CONFIGURATION.md -check`
 - Full local development stack: `./start.sh dev -d` (source/HMR; gateway
   sources live in `sandbox-gateway/`). Default `./start.sh -d` pulls published
   GHCR images via `compose.release.yaml`.
@@ -136,9 +136,13 @@ organization-only URLs to public examples.
 
 ```
 grasp/
-├── server/                 Go backend (FSM + sandbox client + artifact MCP)
-├── web/                    Vue3 + Vue Flow UI
-├── plugins/                Built-in feature plugins (server + web), selected by profiles/full.yaml
+├── cmd/                    Main service (cmd/grasp), generators and diagnostics
+├── kernel/                 Plugin registry, lifecycle and scope
+├── profiles/               Product selections for full, development, headless and minimal
+├── plugins/                Plugin-owned APIs, implementations, messages and Web contributions
+├── internal/               Process infrastructure, generated assembly, guards and test helpers
+├── server/                 Deployment resources, OpenAPI and restart tests
+├── web/                    Vue 3 application and dependencies for plugin front ends
 ├── codingtools/            One description per coding tool; generated into server, web and sandbox manifests
 ├── sandbox-gateway/        Vendored gateway + universal sandbox image
 ├── docs/                   Project site (static HTML) + help (Markdown)
@@ -281,7 +285,7 @@ of them set `continue-on-error`.
 cd docs && npm_config_registry=https://registry.npmjs.org npm run audit:check
 ```
 
-- `govulncheck` v1.1.4 scans `server`, `sandbox-gateway/gateway`, and
+- `govulncheck` v1.1.4 scans the root Go module, `sandbox-gateway/gateway`, and
   `sandbox-gateway/sandbox` for called-symbol vulnerabilities. Use Go 1.26.x
   with a patch of at least 1.26.12, matching the version pinned in CI. Called
   findings fail unless listed in `govulncheck-allowlist.json` with `id`,
@@ -321,8 +325,18 @@ badge outage. There is no coverage SaaS.
 
 ## Contributing under the module architecture
 
-The server is a modular monolith. [`architecture.json`](architecture.json)
-defines shared packages, layers, units of work and seams. Each plugin keeps its
+The server compiles the plugins selected by a product profile into one binary.
+[`profiles/full.yaml`](profiles/full.yaml) selects all 17 plugins. Each plugin
+has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map
+and a `plugin.go` entry point. Declare external dependencies in `Inputs` and
+publish the capabilities other plugins can use in `Outputs`. The generator
+checks their types and writes the calls to `Register` in dependency order.
+Run `go run ./cmd/gen-plugins` after changing the wiring and
+`go run ./cmd/gen-plugins -check` to verify generated files. See the
+[plugin guide](docs/dev/feature-plugins.md) for profile builds and tests.
+
+The root [`architecture.json`](architecture.json) defines layers, host packages,
+units of work and seams. Each plugin keeps its
 own modules, permitted dependencies and route prefixes in
 `plugins/<name>/architecture.json`. A package belongs to the nearest module
 directory unless an exact `packages` entry assigns it elsewhere. Each table
@@ -333,12 +347,13 @@ of the known pitfalls in [`AGENTS.md`](AGENTS.md).
 
 Before you open a server pull request:
 
-- **Find the owning module.** Check the nearest `architecture.json`
-  and read the module's `MODULE.md`. Put new code in the
-  module that owns its tables. The
-  [“Where new behavior goes”](docs/content/en/guide/modules.md#where-new-behavior-goes)
-  table lists where common additions belong, such as a coding tool, a node
-  type, a built-in tool, an @ reference source or a feature plugin.
+- **Find the owning module.** Check the plugin's `README.md`, the nearest
+  `architecture.json` and the module's `MODULE.md`. Put new code in the module
+  that owns its tables. Keep reusable domain types in the owning plugin's API,
+  such as `plugins/code-hosting/api/gitref` for Git references or
+  `plugins/preview-expose/api` for preview exposure policies.
+  [Where new behavior goes](docs/content/en/guide/modules.md#where-new-behavior-goes)
+  covers coding tools, built-in tools, @ reference sources and plugins.
 - **Call other modules through their `api` package.** Some existing code still
   imports implementation packages of other modules. Do not copy that pattern.
 - **Register what you add.** Register tables with the owning plugin's schema
@@ -354,14 +369,14 @@ Before you open a server pull request:
   schema snapshot).
 - **Keep moves separate from changes.** A commit whose subject starts with
   `move:` may only rename files and adjust imports. `pr-policy` checks this.
-- **Write in English** in Go comments, `MODULE.md` and `SEAM.md`. User-facing
-  text goes through the existing catalogs (`web/src/locales`,
-  `internal/prompts`).
+- **Write in English** in Go comments, `MODULE.md` and `SEAM.md`. UI copy
+  belongs in `web/src/locales`. Keep server translations in the owning
+  plugin's `messages/locales/` catalogs. Declare API error codes in that
+  plugin's `errors.yaml` and run `go run ./cmd/gen-errcodes`.
 - **Add a development log entry** as described in
   [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
   `CHANGELOG.md` only for user-visible changes.
-- **Resolving conflicts in shared files.** Each module has its own manifest,
-  so pull requests that touch different modules no longer conflict there.
+- **Resolving conflicts in shared files.** Each plugin has its own manifest.
   The OpenAPI sources are split the same way (`server/openapi/paths/<module>.yaml`),
   and the generated types in `web/src/lib/api/generated/` have one file per
   module. When a rebase conflicts in a module manifest or an OpenAPI source,

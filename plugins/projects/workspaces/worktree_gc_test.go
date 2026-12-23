@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
 func TestRebasedWorktreeSurvivesGarbageCollectedStartPoint(t *testing.T) {

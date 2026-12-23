@@ -12,9 +12,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/textutil"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/http/download"
 )
 
 const artifactDirectoryFallbackFolder = "folder"
@@ -30,9 +29,9 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	if dirLabel == "" {
 		dirLabel = sessionID
 	}
-	dirName := textutil.SanitizeDownloadFilename(dirLabel)
+	dirName := download.SanitizeDownloadFilename(dirLabel)
 	if dirName == "" || dirName == artifactDirectoryFallbackFolder {
-		dirName = textutil.SanitizeDownloadFilename(sessionID)
+		dirName = download.SanitizeDownloadFilename(sessionID)
 	}
 	downloadName := dirName + "-artifacts.zip"
 
@@ -62,7 +61,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	http.ServeContent(c.Writer, c.Request, downloadName, created, archive)
 }
 
-func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []api.Artifact) error {
+func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []attachments.Artifact) error {
 	zw := zip.NewWriter(dest)
 	used := map[string]int{}
 	for _, a := range arts {
@@ -70,7 +69,7 @@ func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir s
 			_ = zw.Close()
 			return err
 		}
-		file, err := h.Artifacts().OpenFile(c.Request.Context(), api.FileRef{ID: a.ID, Revision: a.Revision})
+		file, err := h.Artifacts().OpenFile(c.Request.Context(), attachments.FileRef{ID: a.ID, Revision: a.Revision})
 		if err != nil {
 			_ = zw.Close()
 			return err
@@ -82,8 +81,8 @@ func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir s
 		}
 		used[base]++
 		header := &zip.FileHeader{Name: safeZipEntry(dir, name), Method: zip.Deflate}
-		kind := models.ArtifactKind(a.Kind)
-		if kind == models.ArtifactKindVideo || kind == models.ArtifactKindAudio || kind == models.ArtifactKindImage || kind == models.ArtifactKindFile {
+		kind := attachments.ArtifactKind(a.Kind)
+		if kind == attachments.ArtifactKindVideo || kind == attachments.ArtifactKindAudio || kind == attachments.ArtifactKindImage || kind == attachments.ArtifactKindFile {
 			header.Method = zip.Store
 		}
 		member, err := zw.CreateHeader(header)
@@ -118,7 +117,7 @@ func zipMemberBaseName(raw string) string {
 }
 
 func safeZipEntry(dirName, fileName string) string {
-	dir := textutil.SanitizeDownloadFilename(dirName)
+	dir := download.SanitizeDownloadFilename(dirName)
 	if dir == "" || dir == artifactDirectoryFallbackFolder {
 		dir = "session"
 	}

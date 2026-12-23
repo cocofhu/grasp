@@ -1,13 +1,13 @@
 package mcp
 
-import "github.com/cocofhu/grasp/internal/models"
+import grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 
 var (
-	capsHistory = &models.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
-	capsFiles   = &models.AgentCapabilities{Tools: []string{"send_file", "upload_file_artifact", "send_artifact"}}
-	capsPlain   = &models.AgentCapabilities{}
-	capsClarify = &models.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "set_artifact_preview"}}
-	capsPreview = &models.AgentCapabilities{Tools: []string{"set_preview"}}
+	capsHistory = &grantsapi.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
+	capsFiles   = &grantsapi.AgentCapabilities{Tools: []string{"send_file", "upload_file_artifact", "send_artifact"}}
+	capsPlain   = &grantsapi.AgentCapabilities{}
+	capsClarify = &grantsapi.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "set_artifact_preview"}}
+	capsPreview = &grantsapi.AgentCapabilities{Tools: []string{"set_preview"}}
 )
 
 type memoryArtifacts struct {

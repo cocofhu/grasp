@@ -4,6 +4,7 @@ package conversation
 import (
 	"context"
 	"errors"
+	"os"
 
 	"gorm.io/gorm"
 
@@ -24,7 +25,7 @@ func New(ctx context.Context, cfg *config.Config, storage Storage, wakeups turnq
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if wakeups == nil && cfg.RedisURL != "" {
+	if wakeups == nil && os.Getenv("GRASP_REDIS_URL") != "" {
 		return nil, errors.New("GRASP_REDIS_URL requires the redis plugin in this profile")
 	}
 	db := storage.Database()

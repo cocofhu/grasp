@@ -32,12 +32,12 @@ Closing a chat during snapshot suspension records its old binding ID on the sand
 
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
-- `artifact`
-- `changes`
 - `conversation`
+- `gateway`
 - `installation`
 - `mcp`
 - `modelconfig`
+- `projects`
 - `runtime`
 - `sandbox`
 - `tokenledger`

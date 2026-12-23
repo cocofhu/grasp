@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -19,7 +19,7 @@ type pausedTurnFixture struct {
 	sessionID    string
 }
 
-func newPausedTurnFixture(t *testing.T, status models.ConversationStatus) pausedTurnFixture {
+func newPausedTurnFixture(t *testing.T, status sessionstate.Status) pausedTurnFixture {
 	t.Helper()
 	conversation, svc, gateway, db := newConversationFixture(t, 0, 2)
 	view, err := conversation.Create(t.Context(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
@@ -44,7 +44,7 @@ func TestConversationTurnRetriesFailedWake(t *testing.T) {
 	t.Cleanup(func() { conversationWakeRetryDelay = prev })
 
 	t.Run("a transient wake failure does not fail the turn", func(t *testing.T) {
-		f := newPausedTurnFixture(t, models.ConversationStatusRunning)
+		f := newPausedTurnFixture(t, sessionstate.Running)
 		f.gateway.SetStatus(f.row.Name, "stopped")
 		f.gateway.FailStartTimes = 1
 		id, _, err := f.conversation.runtime.Acquire(f.sessionID).waitSandbox(context.Background())
@@ -59,7 +59,7 @@ func TestConversationTurnRetriesFailedWake(t *testing.T) {
 		}
 	})
 	t.Run("a persistent wake failure still fails the turn", func(t *testing.T) {
-		f := newPausedTurnFixture(t, models.ConversationStatusRunning)
+		f := newPausedTurnFixture(t, sessionstate.Running)
 		f.gateway.SetStatus(f.row.Name, "stopped")
 		f.gateway.FailStart = true
 		if _, _, err := f.conversation.runtime.Acquire(f.sessionID).waitSandbox(context.Background()); err == nil {

@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
@@ -54,8 +54,8 @@ func TestArtifactMCPStoreListingContract(t *testing.T) {
 func assertArtifactLookup(t *testing.T, store mcp.Store, sessionID string) {
 	t.Helper()
 	metadata, ok := store.(interface {
-		LookupArtifact(string, string) (artifactapi.Artifact, bool)
-		LookupArtifactByID(string) (artifactapi.Artifact, bool)
+		LookupArtifact(string, string) (attachments.Artifact, bool)
+		LookupArtifactByID(string) (attachments.Artifact, bool)
 	})
 	if !ok {
 		t.Fatal("MCP store lacks Artifact metadata lookups")

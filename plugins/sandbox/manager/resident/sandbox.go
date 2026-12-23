@@ -8,22 +8,23 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/envauth"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type sessionScope interface {
-	SetActiveSession(sessionID string, capabilities *models.AgentCapabilities)
+	SetActiveSession(sessionID string, capabilities *grants.AgentCapabilities)
 	ReleaseSession(sessionID, reason string)
 }
 
@@ -62,7 +63,7 @@ type Service struct {
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper
 	startup          startupReconciler
-	changes          capture.BindCapture
+	changes          captureapi.BindCapture
 	workspaceCapture workspaceCapture
 	backupKeep       atomic.Int64
 	conversationBusy func(uint) bool
@@ -88,7 +89,7 @@ type Service struct {
 	memoryTrims      map[uint]*memoryTrimState
 	memoryTrim       MemoryTrimPolicy
 	// recoveryKinds caches each sandbox's gateway recovery kind for the sweeper.
-	recoveryKinds map[uint]models.SandboxRecoveryKind
+	recoveryKinds map[uint]sandboxstate.SandboxRecoveryKind
 	// conversationBridgeReady defaults to sandbox.WaitForACPReady; tests replace it.
 	conversationBridgeReady func(context.Context, *gateway.Sandbox) error
 }
@@ -138,7 +139,7 @@ func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeP
 		modelActive:             map[uint]time.Time{},
 		memoryTrims:             map[uint]*memoryTrimState{},
 		memoryTrim:              opts.MemoryTrim,
-		recoveryKinds:           map[uint]models.SandboxRecoveryKind{},
+		recoveryKinds:           map[uint]sandboxstate.SandboxRecoveryKind{},
 	}
 	s.idleTTL.Store(int64(opts.IdleTTL))
 	s.max.Store(int64(opts.Max))

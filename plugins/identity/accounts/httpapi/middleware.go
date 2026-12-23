@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 )
 
@@ -117,6 +116,11 @@ func rejectCrossOrigin(c *gin.Context) bool {
 	return true
 }
 
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
 func sessionOriginAllowed(c *gin.Context) bool {
 	switch c.GetHeader("Sec-Fetch-Site") {
 	case "same-origin":
@@ -130,7 +134,7 @@ func sessionOriginAllowed(c *gin.Context) bool {
 		return true
 	}
 	u, err := url.Parse(origin)
-	if err != nil || !previewexpose.HTTPScheme(u.Scheme).Valid() {
+	if err != nil || (u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS) {
 		return false
 	}
 	// The scheme is not compared: a TLS-terminating proxy may omit
@@ -157,7 +161,7 @@ func requestHostPort(host, scheme string) string {
 }
 
 func defaultPort(scheme string) string {
-	if scheme == string(previewexpose.SchemeHTTPS) {
+	if scheme == schemeHTTPS {
 		return "443"
 	}
 	return "80"

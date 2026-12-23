@@ -12,12 +12,13 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
-	previewtypes "github.com/cocofhu/grasp/internal/models/preview"
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxstorage "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -72,9 +73,9 @@ func (s *Service) ReplacePreview(rec previewtypes.PreviewPort) error {
 	}
 	if strings.TrimSpace(string(row.Kind)) == "" {
 		if strings.TrimSpace(row.ExternalURL) != "" {
-			row.Kind = models.PreviewPortKindURL
+			row.Kind = previewtypes.PreviewPortKindURL
 		} else {
-			row.Kind = models.PreviewPortKindPort
+			row.Kind = previewtypes.PreviewPortKindPort
 		}
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
@@ -169,7 +170,7 @@ func (s *Service) PinConversationArtifact(sessionID, name string) error {
 // including after a server restart. Both the current
 // session binding and the persisted Agent must exist.
 // Nil capabilities preserve basic artifact access without granting Agent tools.
-func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *models.AgentCapabilities, bool) {
+func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *grants.AgentCapabilities, bool) {
 	if s.bindings.sessions == nil {
 		return sandboxapi.PreviewBinding{}, nil, false
 	}
@@ -220,7 +221,7 @@ func (s *Service) ProbeHTTPPort(ctx context.Context, sandboxName string, port in
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return false
 	}
-	if s.mgr.Status(ctx, sandboxName) != string(models.SandboxObservationRunning) {
+	if s.mgr.Status(ctx, sandboxName) != string(sandboxstate.SandboxObservationRunning) {
 		return false
 	}
 	base, ok := s.PreviewUpstream(ctx, sandboxName, port)

@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
@@ -54,7 +54,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-g1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-g1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5})
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow7d,
@@ -99,7 +99,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
 	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
@@ -116,7 +116,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 		if m.ModelKey == "kimi-k3" {
 			kimiTotal = m.Total
 		}
-		if m.ModelKey == models.TokenUsageModelUnknown {
+		if m.ModelKey == tokens.TokenUsageModelUnknown {
 			hasUnknown = true
 		}
 	}
@@ -152,7 +152,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: models.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
 	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
 
 	unfiltered, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
@@ -208,10 +208,10 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 
 	// Previous 24h: [Jul 23 20:00, Jul 24 20:00) Shanghai — 100 tokens at Jul 24 10:00.
 	prevTS := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: prevTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-prev", ModelKey: models.TokenUsageModelUnknown, InputTokens: 100})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: prevTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-prev", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 100})
 	// Current 24h: [Jul 24 20:00, Jul 25 20:00] — 200 tokens at Jul 25 08:00.
 	curTS := time.Date(2026, 7, 25, 8, 0, 0, 0, loc).UTC()
-	seedLedger(t, db, ledgertest.Event{CreatedAt: curTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-cur", ModelKey: models.TokenUsageModelUnknown, InputTokens: 200})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: curTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-cur", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 200})
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Window:   TokenStatsWindow24h,

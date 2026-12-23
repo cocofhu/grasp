@@ -10,6 +10,9 @@
         "/api/conversations/:id/artifacts",
         "/embed-api/conversations/:sessionId/artifacts",
         "/mcp/sessions/:sessionId/references/:refId"
+      ],
+      "deps": [
+        "conversation"
       ]
     }
   },
@@ -17,6 +20,7 @@
     "artifacttest": "testkit",
     "httpapi": "http",
     "routes": "http",
-    "tools": "mcp"
+    "tools": "mcp",
+    "messages": "platform"
   }
 }

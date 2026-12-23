@@ -12,10 +12,25 @@ import (
 func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	var src strings.Builder
 	fmt.Fprintf(&src, "%spackage %s\nimport (\n", generated, packageName)
-	fmt.Fprintln(&src, `"fmt"
+	var body strings.Builder
+	if packageName != pluginTestPackage {
+		plan.renderRuntime(&body)
+	}
+	fmt.Fprintln(&body, "func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {")
+	fmt.Fprintln(&body, "return host.Assemble(func() error {")
+	for _, p := range plan.order {
+		if e := plan.selected[p.Name]; e != nil {
+			e.render(&body, p)
+		}
+	}
+	fmt.Fprintln(&body, "return nil\n})\n}")
+	if strings.Contains(body.String(), "fmt.Errorf(") {
+		fmt.Fprintln(&src, `"fmt"`)
+		fmt.Fprintln(&src)
+	}
+	fmt.Fprintln(&src, `"github.com/cocofhu/grasp/kernel/registry"
+ "github.com/cocofhu/grasp/internal/config"`)
 
- "github.com/cocofhu/grasp/kernel/registry"
- "github.com/cocofhu/grasp/internal/featurewire"`)
 	for _, p := range plan.order {
 		if e := plan.runtime[p.Name]; e != nil && packageName != pluginTestPackage {
 			fmt.Fprintf(&src, "%s %q\n", e.alias, e.path)
@@ -28,18 +43,7 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 		}
 	}
 	fmt.Fprintln(&src, ")")
-	if len(plan.runtime) > 0 && packageName != pluginTestPackage {
-		plan.renderRuntime(&src)
-	}
-	fmt.Fprintln(&src, "func loadFeatures(host *registry.Host,core featurewire.Outputs) error {")
-
-	for _, p := range plan.order {
-		if e := plan.selected[p.Name]; e != nil {
-			e.render(&src, p)
-		}
-	}
-	fmt.Fprintf(&src, "if err:=featurewire.Connect(host,featurewire.Inputs{%s});err!=nil{return fmt.Errorf(\"connect feature outputs: %%w\",err)}\nreturn nil\n", plan.core.arguments())
-	fmt.Fprintln(&src, "}")
+	src.WriteString(body.String())
 	if packageName == pluginTestPackage {
 		src.WriteString("\nvar selectedPlugins = map[string]bool{\n")
 		for _, p := range plan.order {

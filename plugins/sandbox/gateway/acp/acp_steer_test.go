@@ -11,7 +11,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -92,7 +91,7 @@ func TestSteerDeliversIntoInFlightTurn(t *testing.T) {
 	}
 	turn := startSteerTurn(t, c)
 	opID := c.InFlightOpID()
-	images := []models.PromptImage{{Ref: ref.String(), MimeType: "image/png", Name: "a.png"}}
+	images := []blob.PromptImage{{Ref: ref.String(), MimeType: "image/png", Name: "a.png"}}
 	st, err := c.Steer(context.Background(), "also this", images)
 	if st != SteerDelivered || err != nil {
 		t.Fatalf("steer = %q %v", st, err)

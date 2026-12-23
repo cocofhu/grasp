@@ -2,7 +2,7 @@
 
 [Redis](plugin.yaml) 缩短其他节点得知会话有新事件的等待时间。请求、回执和执行租约仍由 [Conversation 队列](../conversation/queue/MODULE.md) 维护。通知可能丢失或重复，读取方始终根据游标回数据库确认进度。
 
-[Register](plugin.go) 从 `Inputs` 取得配置、上下文和 `identity` 能力。`Outputs.Wakeups` 只公开通知接口。插件用 `env.OnStop` 登记连接和订阅的清理动作。
+[Register](plugin.go) 读取插件专用的环境变量 `GRASP_REDIS_URL`，从 `Inputs` 取得上下文和 `identity` 能力。`Outputs.Wakeups` 只公开通知接口。插件用 `env.OnStop` 登记连接和订阅的清理动作。
 
 ## 哪些部署会连 Redis
 
@@ -15,7 +15,7 @@
 
 ## 接入与释放
 
-[New](service.go) 通过 Identity 的 `TenantID()` 确定通道。注册函数 将通知接口以 `queue.wakeups` 的名称提供给 [Conversation](../conversation/plugin.go)。生成器检查 `Signals` 能否赋给消费方的 [Wakeups 接口](../conversation/queue/wake.go)，再把该字段传入队列。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
+[New](service.go) 通过 Identity 的 `TenantID()` 确定通道。注册函数将通知接口以 `queue.wakeups` 的名称提供给 [Conversation](../conversation/plugin.go)。生成器检查 `Signals` 能否赋给消费方的 [Wakeups 接口](../conversation/queue/wake.go)，再把该字段传入队列。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
 
 ## 验证
 

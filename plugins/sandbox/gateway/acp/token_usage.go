@@ -6,18 +6,18 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/internal/models"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
 // UsageStatus describes the actual turn, including failures with no reply text.
-func (r *ChatResult) UsageStatus(err error) models.TokenLedgerStatus {
+func (r *ChatResult) UsageStatus(err error) tokens.TokenLedgerStatus {
 	if errors.Is(err, context.Canceled) || r.StopReason == acpStopCancelled {
-		return models.TokenLedgerStatusCancelled
+		return tokens.TokenLedgerStatusCancelled
 	}
 	if err != nil || r.Failed || r.Interrupted || strings.TrimSpace(r.ErrorText) != "" {
-		return models.TokenLedgerStatusFailed
+		return tokens.TokenLedgerStatusFailed
 	}
-	return models.TokenLedgerStatusOK
+	return tokens.TokenLedgerStatusOK
 }
 
 // MergeAttemptUsage keeps the final attempt's content and outcome, while
@@ -29,8 +29,8 @@ func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
 	if current == nil {
 		current = &ChatResult{}
 	}
-	current.Usage = models.AddTokenUsage(models.CloneTokenUsage(previous.Usage), current.Usage)
-	current.UsageByModel = models.AddTokenUsageByModel(models.CloneTokenUsageByModel(previous.UsageByModel), current.UsageByModel)
+	current.Usage = tokens.AddTokenUsage(tokens.CloneTokenUsage(previous.Usage), current.Usage)
+	current.UsageByModel = tokens.AddTokenUsageByModel(tokens.CloneTokenUsageByModel(previous.UsageByModel), current.UsageByModel)
 	current.UsagePartial = current.UsagePartial || previous.UsagePartial
 	return current
 }
@@ -43,17 +43,17 @@ func MergeAttemptUsage(previous, current *ChatResult) *ChatResult {
 // total (incl. all-zero) whenever the usage field is present and parseable so
 // callers can distinguish "reported 0" from "not reported". By-model is always
 // non-nil when total is non-nil (may be empty for `{}`).
-func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*models.TokenUsage, models.TokenUsageByModel) {
+func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*tokens.TokenUsage, tokens.TokenUsageByModel) {
 	if len(raw) == 0 || string(raw) == jsonNull {
 		return nil, nil
 	}
-	var byModel map[string]models.TokenUsage
+	var byModel map[string]tokens.TokenUsage
 	if err := json.Unmarshal(raw, &byModel); err != nil {
 		return nil, nil
 	}
 	bridge := strings.TrimSpace(bridgeModel)
-	out := make(models.TokenUsageByModel, len(byModel))
-	total := &models.TokenUsage{}
+	out := make(tokens.TokenUsageByModel, len(byModel))
+	total := &tokens.TokenUsage{}
 
 	for key, u := range byModel {
 		if !u.Valid() {
@@ -62,7 +62,7 @@ func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*models.Toke
 		modelKey, source, filled := resolveModelBucket(key, bridge)
 		existing, ok := out[modelKey]
 		if !ok {
-			existing = models.ModelTokenUsage{Source: source, Filled: filled}
+			existing = tokens.ModelTokenUsage{Source: source, Filled: filled}
 		} else {
 			existing.Filled = existing.Filled || filled
 			existing.Source = mergeParsedSource(existing.Source, source, existing.Filled)
@@ -87,27 +87,27 @@ func parsePromptDoneUsage(raw json.RawMessage, bridgeModel string) (*models.Toke
 // resolveModelBucket maps an upstream key to the display/persistence bucket.
 // Keep explicit model IDs. Weak keys use the bridge when configured and
 // the unknown bucket otherwise.
-func resolveModelBucket(rawKey, bridge string) (modelKey string, source models.ModelTokenUsageSource, filled bool) {
-	if models.IsWeakModelKey(rawKey) {
+func resolveModelBucket(rawKey, bridge string) (modelKey string, source tokens.ModelTokenUsageSource, filled bool) {
+	if tokens.IsWeakModelKey(rawKey) {
 		if bridge != "" {
-			return bridge, models.TokenUsageSourceBridge, true
+			return bridge, tokens.TokenUsageSourceBridge, true
 		}
-		return models.TokenUsageModelUnknown, models.TokenUsageSourceUnknown, false
+		return tokens.TokenUsageModelUnknown, tokens.TokenUsageSourceUnknown, false
 	}
-	return rawKey, models.TokenUsageSourceUpstream, false
+	return rawKey, tokens.TokenUsageSourceUpstream, false
 }
 
-func mergeParsedSource(a, b models.ModelTokenUsageSource, filled bool) models.ModelTokenUsageSource {
+func mergeParsedSource(a, b tokens.ModelTokenUsageSource, filled bool) tokens.ModelTokenUsageSource {
 	if filled {
-		return models.TokenUsageSourceBridge
+		return tokens.TokenUsageSourceBridge
 	}
-	if a == models.TokenUsageSourceUnknown || b == models.TokenUsageSourceUnknown {
-		return models.TokenUsageSourceUnknown
+	if a == tokens.TokenUsageSourceUnknown || b == tokens.TokenUsageSourceUnknown {
+		return tokens.TokenUsageSourceUnknown
 	}
-	if a == models.TokenUsageSourceBridge || b == models.TokenUsageSourceBridge {
-		return models.TokenUsageSourceBridge
+	if a == tokens.TokenUsageSourceBridge || b == tokens.TokenUsageSourceBridge {
+		return tokens.TokenUsageSourceBridge
 	}
-	if a != models.TokenUsageSourceUnset {
+	if a != tokens.TokenUsageSourceUnset {
 		return a
 	}
 	return b

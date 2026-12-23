@@ -6,10 +6,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -18,11 +20,11 @@ func (s *Service) applyStartup(row *conversationapi.Session, sb *sandboxrecord.R
 	if row.SandboxID != sb.ID {
 		return false
 	}
-	status, message := models.ConversationStatusRunning, ""
+	status, message := sessionstate.Running, ""
 	switch sb.Status {
-	case models.SandboxStatusRunning:
-	case models.SandboxStatusError:
-		status, message = models.ConversationStatusError, sb.Error
+	case sandboxstate.SandboxStatusRunning:
+	case sandboxstate.SandboxStatusError:
+		status, message = sessionstate.Error, sb.Error
 	default:
 		return false
 	}
@@ -41,16 +43,16 @@ func (s *Service) applyStartup(row *conversationapi.Session, sb *sandboxrecord.R
 
 func (s *Service) onSandboxRecovered(sandboxID uint) {
 	sb, err := s.sbx.Get(sandboxID)
-	if err != nil || (sb.Status != models.SandboxStatusRunning && sb.Status != models.SandboxStatusError) {
+	if err != nil || (sb.Status != sandboxstate.SandboxStatusRunning && sb.Status != sandboxstate.SandboxStatusError) {
 		return
 	}
-	rows := s.SessionsWithResidentStatus(sandboxID, models.ConversationStatusStarting)
+	rows := s.SessionsWithResidentStatus(sandboxID, sessionstate.Starting)
 	for _, row := range rows {
 		if s.applyStartup(&row, sb) {
 			s.publishStatus(row.ID)
 		}
 	}
-	if sb.Status != models.SandboxStatusRunning {
+	if sb.Status != sandboxstate.SandboxStatusRunning {
 		return
 	}
 	if s.setSandboxPaused(sandboxID, false) {
@@ -65,7 +67,7 @@ func (s *Service) onSandboxPaused(sandboxID uint) {
 	if !s.setSandboxPaused(sandboxID, true) {
 		return
 	}
-	rows := s.SessionsWithResidentStatus(sandboxID, models.ConversationStatusRunning)
+	rows := s.SessionsWithResidentStatus(sandboxID, sessionstate.Running)
 	for _, row := range rows {
 		s.publishStatus(row.ID)
 	}
@@ -90,7 +92,7 @@ func (s *Service) setSandboxPaused(sandboxID uint, paused bool) bool {
 }
 
 func (s *Service) publishRunningStatus(sandboxID uint) {
-	rows := s.SessionsWithResidentStatus(sandboxID, models.ConversationStatusRunning)
+	rows := s.SessionsWithResidentStatus(sandboxID, sessionstate.Running)
 	for _, row := range rows {
 		s.publishStatus(row.ID)
 	}
@@ -98,9 +100,9 @@ func (s *Service) publishRunningStatus(sandboxID uint) {
 
 // onSandboxGone marks sessions whose sandbox was destroyed outside Close.
 func (s *Service) onSandboxGone(sandboxID uint) {
-	rows := s.SessionsWithResidentStatuses(sandboxID, []models.ConversationStatus{models.ConversationStatusStarting, models.ConversationStatusRunning})
+	rows := s.SessionsWithResidentStatuses(sandboxID, []sessionstate.Status{sessionstate.Starting, sessionstate.Running})
 	for _, r := range rows {
-		message := prompts.Text(lang.EN, prompts.StatusSandboxGone, nil)
+		message := prompts.Text(lang.EN, agentloopmsg.StatusSandboxGone, nil)
 		if !s.MarkResidentGone(&r, message) {
 			continue
 		}
@@ -123,7 +125,7 @@ func (s *Service) ReconcileSandboxReferences() {
 		}
 		if !exists {
 			s.onSandboxGone(row.SandboxID)
-		} else if row.Status == models.ConversationStatusStarting && s.sbx != nil {
+		} else if row.Status == sessionstate.Starting && s.sbx != nil {
 			// A crash can also land between committing the resident and
 			// notifying its sessions. Re-read the durable result on startup.
 			s.syncStartup(&row)

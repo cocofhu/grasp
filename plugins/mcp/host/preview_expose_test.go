@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/previewexpose"
-	previewexposeapi "github.com/cocofhu/grasp/internal/previewexpose/api"
-	"github.com/cocofhu/grasp/internal/previewexpose/origin"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
+	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
+	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
 )
 
 type connFakePreviewOps struct {

@@ -18,10 +18,12 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Service *Service `cap:"storage"`
-	DB      *gorm.DB
-	Blobs   blob.Store
-	Backups objectstore.Store
+	Ping         func(context.Context) error `cap:"storage.ping"`
+	Service      *Service                    `cap:"storage"`
+	DB           *gorm.DB
+	MaxFileBytes int64 `cap:"storage.max-file-bytes"`
+	Blobs        blob.Store
+	Backups      objectstore.Store
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -32,5 +34,5 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Service: s, DB: s.DB, Blobs: s.Blobs, Backups: s.Backups}, nil
+	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups}, nil
 }

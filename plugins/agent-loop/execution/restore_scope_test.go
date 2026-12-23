@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 func TestCancelledPreparationCannotBecomeSteeringInput(t *testing.T) {
@@ -49,17 +50,17 @@ func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
 			case "unreadable":
 				return RestoreTarget{}, errors.New("unavailable")
 			case "closed":
-				return RestoreTarget{Status: models.ConversationStatusClosed}, nil
+				return RestoreTarget{Status: sessionstate.Closed}, nil
 			default:
-				return RestoreTarget{SandboxID: 1, Status: models.ConversationStatusRunning}, nil
+				return RestoreTarget{SandboxID: 1, Status: sessionstate.Running}, nil
 			}
 		},
 		SessionIDs: func(uint) []string { return []string{"closed", "paused"} },
-		SandboxState: func(uint) (models.SandboxStatus, error) {
+		SandboxState: func(uint) (sandboxstate.SandboxStatus, error) {
 			if !ready {
-				return models.SandboxStatusSaving, nil
+				return sandboxstate.SandboxStatusSaving, nil
 			}
-			return models.SandboxStatusRunning, nil
+			return sandboxstate.SandboxStatusRunning, nil
 		},
 		Settle: func(session, turn, _ string) (bool, error) {
 			settlements++
@@ -131,7 +132,7 @@ func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
 	abandonClaim(t, store, "session", "gone")
 	rt := NewRuntime(&sync.Mutex{}, store, RuntimePorts[struct{}]{
 		LoadSession: func(string) (RestoreTarget, error) {
-			return RestoreTarget{Status: models.ConversationStatusRunning}, nil
+			return RestoreTarget{Status: sessionstate.Running}, nil
 		},
 		Settle: func(string, string, string) (bool, error) { return true, nil },
 	})

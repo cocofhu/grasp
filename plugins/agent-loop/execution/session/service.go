@@ -11,23 +11,26 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/acpchunk"
 	"github.com/cocofhu/grasp/internal/apperr"
-	"github.com/cocofhu/grasp/internal/models"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
+	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -42,7 +45,7 @@ const (
 var conversationWakeRetryDelay = 3 * time.Second
 
 type conversationChatter interface {
-	ChatWithTimeout(ctx context.Context, id uint, text string, images []models.PromptImage, timeout time.Duration, execution *models.ChatExecution, onEvent func(json.RawMessage)) (*models.TokenUsage, models.TokenUsageByModel, error)
+	ChatWithTimeout(ctx context.Context, id uint, text string, images []blob.PromptImage, timeout time.Duration, execution *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
 	Cancel(id uint)
 }
 
@@ -98,7 +101,7 @@ type conversationChat struct {
 	acpMu                     sync.Mutex
 	reply                     gateway.Reply
 	events                    acpchunk.EventLog
-	execution                 *models.ChatExecution
+	execution                 *messageapi.ChatExecution
 }
 
 type conversationTurn = conversationops.Turn
@@ -115,6 +118,11 @@ func (s *Service) authorize(ctx context.Context, user string) error {
 		return nil
 	}
 	return s.checkMembership(ctx, user)
+}
+
+// WithReferences shares the project's reference resolver with the selected sources.
+func WithReferences(refs *references.Service) Option {
+	return func(s *Service) { s.References = refs }
 }
 
 func WithQueueStore(store *turnqueue.PendingStore) Option {
@@ -143,9 +151,11 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 			return state.Selected, state.ReasoningEfforts, nil
 		}
 	}
-	s.References = references.New(s.Records, repositories, token, history.ReferenceInstructions)
 	for _, apply := range opts {
 		apply(s)
+	}
+	if s.References == nil {
+		s.References = references.New(s.Records, repositories, token, history.ReferenceInstructions)
 	}
 	if s.queueStore == nil {
 		s.queueStore = turnqueue.NewPendingStore(db)
@@ -227,7 +237,7 @@ func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, err
 	if !resident.OwnedBy(row.UserID) || resident.ProjectID != row.ProjectID {
 		return false, conversationErr(http.StatusNotFound, apperr.SessionNotFound, "session resource unavailable")
 	}
-	return !resident.CleanupPending && resident.Status == models.SandboxStatusRunning, nil
+	return !resident.CleanupPending && resident.Status == sandboxstate.SandboxStatusRunning, nil
 }
 
 func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.ProjectRuntime) {
@@ -240,7 +250,7 @@ func (s *Service) Delete(ctx context.Context, id, user string) error {
 	if err != nil {
 		return err
 	}
-	if row.Status == models.ConversationStatusStarting || row.Status == models.ConversationStatusRunning || row.Status == models.ConversationStatusClosing {
+	if row.Status == sessionstate.Starting || row.Status == sessionstate.Running || row.Status == sessionstate.Closing {
 		return conversationErr(http.StatusConflict, apperr.SessionCloseRequired, "close the session before deleting it")
 	}
 	if err := s.checkSessionsIdle(ctx, []string{id}); err != nil {

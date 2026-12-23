@@ -4,7 +4,6 @@ package audittest
 import (
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
@@ -24,17 +23,17 @@ func CheckFacets(t *testing.T, s Service) {
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "alice"},
 		Action: "session.start", ResourceType: "session", ResourceID: "session-1",
-		SessionID: "session-1", Outcome: string(models.AuditOutcomeOK), Summary: "start",
+		SessionID: "session-1", Outcome: string(api.AuditOutcomeOK), Summary: "start",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "alice"},
 		Action: "session.cancel", ResourceType: "session", ResourceID: "session-1",
-		SessionID: "session-1", Outcome: string(models.AuditOutcomeOK), Summary: "cancel",
+		SessionID: "session-1", Outcome: string(api.AuditOutcomeOK), Summary: "cancel",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "bob"},
-		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "tool.a",
-		SessionID: "session-1", Outcome: string(models.AuditOutcomeOK), Summary: "mcp",
+		Action: api.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "tool.a",
+		SessionID: "session-1", Outcome: string(api.AuditOutcomeOK), Summary: "mcp",
 	})
 
 	facets, err := s.ListFacets(api.Filter{})
@@ -64,23 +63,23 @@ func CheckSessionFilter(t *testing.T, s Service) {
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
 		Action: "session.start", ResourceType: "session", ResourceID: "session-a",
-		SessionID: "session-a", Outcome: string(models.AuditOutcomeOK), Summary: "start",
+		SessionID: "session-a", Outcome: string(api.AuditOutcomeOK), Summary: "start",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
-		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: readArtifactID,
-		SessionID: "session-a", Outcome: string(models.AuditOutcomeOK), Summary: "mcp read",
+		Action: api.AuditActionMCPCall, ResourceType: "mcp", ResourceID: readArtifactID,
+		SessionID: "session-a", Outcome: string(api.AuditOutcomeOK), Summary: "mcp read",
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
-		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "other",
-		SessionID: "session-b", Outcome: string(models.AuditOutcomeOK), Summary: "other session mcp",
+		Action: api.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "other",
+		SessionID: "session-b", Outcome: string(api.AuditOutcomeOK), Summary: "other session mcp",
 	})
 	// Installation-level MCP without sessionId must not appear under selected session.
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
-		Action: models.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "list_artifacts",
-		Outcome: string(models.AuditOutcomeOK), Summary: "workspace mcp",
+		Action: api.AuditActionMCPCall, ResourceType: "mcp", ResourceID: "list_artifacts",
+		Outcome: string(api.AuditOutcomeOK), Summary: "workspace mcp",
 	})
 
 	items, total, err := s.ListPage(api.Filter{SessionID: "session-a", Page: 1, PageSize: 50})
@@ -95,9 +94,9 @@ func CheckSessionFilter(t *testing.T, s Service) {
 		if ev.SessionID != "session-a" {
 			t.Fatalf("leaked session %s", ev.SessionID)
 		}
-		if ev.Action == models.AuditActionMCPCall {
+		if ev.Action == api.AuditActionMCPCall {
 			sawMCP = true
-			if models.CallerKind(ev.CallerKind) != models.CallerKindSystem {
+			if api.CallerKind(ev.CallerKind) != api.CallerKindSystem {
 				t.Fatalf("callerKind: %s", ev.CallerKind)
 			}
 		}

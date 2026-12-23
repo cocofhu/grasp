@@ -9,10 +9,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
@@ -60,7 +61,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := a.Messages(id, src.UserID)
-	if err != nil || len(rows) != 1 || rows[0].Status != models.ConversationMessageStatusStopped {
+	if err != nil || len(rows) != 1 || rows[0].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatal(err, rows)
 	}
 
@@ -70,7 +71,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 		waitFor(t, "recovered idle", q.Idle)
 	}
 	rows, err = b.Messages(id, src.UserID)
-	if err != nil || len(rows) != 1 || rows[0].Status != models.ConversationMessageStatusStopped || len(agent.seen()) != 0 {
+	if err != nil || len(rows) != 1 || rows[0].Status != messageapi.ConversationMessageStatusStopped || len(agent.seen()) != 0 {
 		t.Fatalf("after recovery: rows=%v calls=%v err=%v", rows, agent.seen(), err)
 	}
 }
@@ -87,7 +88,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 	setGrants(t, s, "agent_handoff")
 	var attempts atomic.Int32
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:recovery-reply", func(tx *gorm.DB) {
-		if msg, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && msg.Role == models.ConversationMessageRoleAssistant && attempts.Add(1) == 1 {
+		if msg, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && msg.Role == messageapi.ConversationMessageRoleAssistant && attempts.Add(1) == 1 {
 			_ = tx.AddError(errors.New("temporary DB failure"))
 		}
 	}); err != nil {
@@ -113,7 +114,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	count, _ := pendingTurnCount(t, b, id)
-	if attempts.Load() != 2 || sent.Load() != 1 || count != 0 || len(rows) != 2 || rows[1].Content != "review completed" || rows[1].Status != models.ConversationMessageStatusOK {
+	if attempts.Load() != 2 || sent.Load() != 1 || count != 0 || len(rows) != 2 || rows[1].Content != "review completed" || rows[1].Status != messageapi.ConversationMessageStatusOK {
 		t.Fatalf("writes=%d executions=%d pending=%d messages=%v", attempts.Load(), sent.Load(), count, rows)
 	}
 	states, err := b.TurnStates(t.Context(), id, src.UserID, []string{rows[0].ID})
@@ -134,7 +135,7 @@ func TestStaleClosePreservesRestartedQueue(t *testing.T) {
 	unblock := sync.OnceFunc(func() { close(agent.release) })
 	defer unblock()
 	pending := *src
-	pending.Status, pending.ToolToken = models.ConversationStatusClosing, ""
+	pending.Status, pending.ToolToken = sessionstate.Closing, ""
 	if err := a.changeChat(ctx, src, &pending); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestStaleClosePreservesRestartedQueue(t *testing.T) {
 	release := sync.OnceFunc(func() { close(proceed) })
 	defer release()
 	if err := a.db.Callback().Query().After("gorm:query").Register("test:recovery-pending", func(tx *gorm.DB) {
-		if row, ok := tx.Statement.Dest.(*conversationschema.Conversation); ok && row.ID == id && row.Status == models.ConversationStatusClosing && once.CompareAndSwap(false, true) {
+		if row, ok := tx.Statement.Dest.(*conversationschema.Conversation); ok && row.ID == id && row.Status == sessionstate.Closing && once.CompareAndSwap(false, true) {
 			close(read)
 			<-proceed
 		}
@@ -187,14 +188,14 @@ func TestStaleClosePreservesRestartedQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(agent.seen()) != 2 || len(rows) != 4 || rows[1].Status != models.ConversationMessageStatusOK || rows[3].Status != models.ConversationMessageStatusOK {
+	if len(agent.seen()) != 2 || len(rows) != 4 || rows[1].Status != messageapi.ConversationMessageStatusOK || rows[3].Status != messageapi.ConversationMessageStatusOK {
 		t.Errorf("stale close disrupted restarted session: executed=%v messages=%v", agent.seen(), rows)
 	}
 }
 
 // During recovery a dispatched turn must remain protected until reconnect.
 func TestCannotRemoveDispatchedTurnDuringRecovery(t *testing.T) {
-	s, row, turnID := savedHandoffForCancel(t, nil, models.ConversationMessageStatusUnset)
+	s, row, turnID := savedHandoffForCancel(t, nil, messageapi.ConversationMessageStatusUnset)
 	var blocked, failed atomic.Bool
 	blocked.Store(true)
 	if err := s.db.Callback().Update().Before("gorm:update").Register("test:recovery-activation", func(tx *gorm.DB) {
@@ -210,7 +211,7 @@ func TestCannotRemoveDispatchedTurnDuringRecovery(t *testing.T) {
 	defer func() {
 		// Retire the synthetic guest before releasing the activation gate.
 		closed := *row
-		closed.Status = models.ConversationStatusClosed
+		closed.Status = sessionstate.Closed
 		if err := s.changeChat(t.Context(), row, &closed); err != nil {
 			t.Error(err)
 		}

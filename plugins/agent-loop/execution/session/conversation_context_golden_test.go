@@ -13,17 +13,19 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
+	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
+	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")
@@ -54,22 +56,22 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"npm test","status":"in_progress"}}}`),
 		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"failed","content":[{"content":{"type":"text","text":"2 tests failed"}}]}}}`),
 	}
-	refs := []models.MessageReference{
-		{ID: "ref-s", Kind: models.ReferenceKindConversation, Target: "other", Title: say("支付会话", "Payments")},
-		{ID: "ref-a", Kind: models.ReferenceKindArtifact, Target: "art-1", Title: say("需求文档", "Spec"), Anchor: "3"},
-		{ID: "ref-g", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#7", URL: "https://github.com/acme/web/issues/7"},
-		{ID: "ref-x", Kind: models.ReferenceKindConversation, Target: "gone", Title: say("已删会话", "Deleted chat")},
+	refs := []chatref.Reference{
+		{ID: "ref-s", Kind: chatref.ReferenceKindConversation, Target: "other", Title: say("支付会话", "Payments")},
+		{ID: "ref-a", Kind: chatref.ReferenceKindArtifact, Target: "art-1", Title: say("需求文档", "Spec"), Anchor: "3"},
+		{ID: "ref-g", Kind: chatref.ReferenceKindGitHubIssue, Target: "acme/web#7", URL: "https://github.com/acme/web/issues/7"},
+		{ID: "ref-x", Kind: chatref.ReferenceKindConversation, Target: "gone", Title: say("已删会话", "Deleted chat")},
 	}
 	rows := []conversationschema.ConversationMessage{
 		{ID: "u0", Role: "user", Content: say("按钮圆角 19px，金额使用人民币", "Buttons use a 19px radius, prices in CNY"), References: refs},
 		{ID: "a0", Role: "assistant", Content: say("已完成首页", "Home page done")},
-		{ID: "u1", Role: "user", Content: say("改用蓝色主题", "Switch to the blue theme"), Images: []models.PromptImage{{Ref: "blob:img1", Name: "mock.png", MimeType: "image/png", SizeBytes: 10}}},
+		{ID: "u1", Role: "user", Content: say("改用蓝色主题", "Switch to the blue theme"), Images: []blob.PromptImage{{Ref: "blob:img1", Name: "mock.png", MimeType: "image/png", SizeBytes: 10}}},
 	}
 	for i := range 8 {
 		rows = append(rows, conversationschema.ConversationMessage{ID: fmt.Sprintf("f%d", i), Role: "assistant", Content: fmt.Sprintf(say("进度 %d", "Progress %d"), i)})
 	}
 	rows = append(rows,
-		conversationschema.ConversationMessage{ID: "u3", Role: "user", Content: say("附上设计稿", "Design attached"), Images: []models.PromptImage{{Ref: "blob:big", Name: "design.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
+		conversationschema.ConversationMessage{ID: "u3", Role: "user", Content: say("附上设计稿", "Design attached"), Images: []blob.PromptImage{{Ref: "blob:big", Name: "design.pdf", MimeType: "application/pdf", SizeBytes: historytest.MaxAttachmentBytes}}},
 		conversationschema.ConversationMessage{ID: "a2", Role: "assistant", Content: strings.Repeat(say("旧回复", "old"), 3000)},
 		conversationschema.ConversationMessage{ID: "a1", Role: "assistant", Content: strings.Repeat(say("长回复", "lng"), 3000) + say("尾部", "end"), Events: append(append([]json.RawMessage{}, steers...), tools...),
 			Status: "failed", Error: say("工具异常", "tool error")},
@@ -126,23 +128,23 @@ func conversationContextSnapshot(t *testing.T, l lang.Tag) map[string]string {
 			t.Fatal(err)
 		}
 	}
-	block := []models.MessageReference{
-		{ID: "r1", Kind: models.ReferenceKindConversation, Target: "other", Title: say("支付会话", "Payments"), Anchor: "o1", Messages: 1, CreatedAt: at},
-		{ID: "r2", Kind: models.ReferenceKindConversation, Target: "empty", Title: say("空会话", "Empty")},
-		{ID: "r3", Kind: models.ReferenceKindConversation, Title: say("旧会话", "Old"), Error: models.ReferenceErrorDeleted},
-		{ID: "r4", Kind: models.ReferenceKindConversation, Title: say("忙会话", "Busy"), Error: "snapshot_unavailable"},
-		{ID: "r5", Kind: models.ReferenceKindArtifact, Title: say("需求文档", "Spec"), Anchor: "3"},
-		{ID: "r6", Kind: models.ReferenceKindArtifact, Title: say("旧产物", "Old artifact"), Error: models.ReferenceErrorDeleted},
-		{ID: "r7", Kind: models.ReferenceKindArtifact, Title: say("锁定产物", "Locked artifact"), Error: "snapshot_unavailable"},
-		{ID: "r8", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#7", Title: say("登录失败", "Login fails"), URL: "https://github.com/acme/web/issues/7"},
-		{ID: "r9", Kind: models.ReferenceKindGitHubPR, Target: "acme/web#8", Title: say("修复登录", "Fix login"), URL: "https://github.com/acme/web/pull/8"},
-		{ID: "r10", Kind: models.ReferenceKindGitHubDiscussion, Target: "acme/web#9", Access: models.ReferenceAccessDenied, Error: string(conversationwire.GitHubForbidden)},
+	block := []chatref.Reference{
+		{ID: "r1", Kind: chatref.ReferenceKindConversation, Target: "other", Title: say("支付会话", "Payments"), Anchor: "o1", Messages: 1, CreatedAt: at},
+		{ID: "r2", Kind: chatref.ReferenceKindConversation, Target: "empty", Title: say("空会话", "Empty")},
+		{ID: "r3", Kind: chatref.ReferenceKindConversation, Title: say("旧会话", "Old"), Error: chatref.ReferenceErrorDeleted},
+		{ID: "r4", Kind: chatref.ReferenceKindConversation, Title: say("忙会话", "Busy"), Error: "snapshot_unavailable"},
+		{ID: "r5", Kind: chatref.ReferenceKindArtifact, Title: say("需求文档", "Spec"), Anchor: "3"},
+		{ID: "r6", Kind: chatref.ReferenceKindArtifact, Title: say("旧产物", "Old artifact"), Error: chatref.ReferenceErrorDeleted},
+		{ID: "r7", Kind: chatref.ReferenceKindArtifact, Title: say("锁定产物", "Locked artifact"), Error: "snapshot_unavailable"},
+		{ID: "r8", Kind: chatref.ReferenceKindGitHubIssue, Target: "acme/web#7", Title: say("登录失败", "Login fails"), URL: "https://github.com/acme/web/issues/7"},
+		{ID: "r9", Kind: chatref.ReferenceKindGitHubPR, Target: "acme/web#8", Title: say("修复登录", "Fix login"), URL: "https://github.com/acme/web/pull/8"},
+		{ID: "r10", Kind: chatref.ReferenceKindGitHubDiscussion, Target: "acme/web#9", Access: chatref.ReferenceAccessDenied, Error: string(gitref.GitHubForbidden)},
 		// Pinned before denial codes were stored: the message passes through.
-		{ID: "r11", Kind: models.ReferenceKindGitHubIssue, Target: "acme/web#10", Access: models.ReferenceAccessDenied, Error: say("GitHub 404：仓库不可见或编号不存在", "GitHub 404")},
-		{ID: "r12", Kind: models.ReferenceKindConversation, Target: "long", Title: say("长会话", "Long"), Anchor: "long-session-message-02-0123456789abcdef", Messages: 3},
+		{ID: "r11", Kind: chatref.ReferenceKindGitHubIssue, Target: "acme/web#10", Access: chatref.ReferenceAccessDenied, Error: say("GitHub 404：仓库不可见或编号不存在", "GitHub 404")},
+		{ID: "r12", Kind: chatref.ReferenceKindConversation, Target: "long", Title: say("长会话", "Long"), Anchor: "long-session-message-02-0123456789abcdef", Messages: 3},
 	}
 	out["reference_block"] = conversation.References.RenderBlock(l, block)
-	full := []models.MessageReference{{ID: "big", Kind: models.ReferenceKindConversation, Target: "other", Title: strings.Repeat(say("长", "x"), references.BlockBudget), Anchor: "o1"}}
+	full := []chatref.Reference{{ID: "big", Kind: chatref.ReferenceKindConversation, Target: "other", Title: strings.Repeat(say("长", "x"), references.BlockBudget), Anchor: "o1"}}
 	out["reference_block_full"] = conversation.References.RenderBlock(l, full)
 	out["turn_texts"] = strings.Join(conversationTurnTexts(l), "\n---\n")
 	out["tool_errors"] = strings.Join(historyToolErrors(t, l, svc, db), "\n")
@@ -164,7 +166,7 @@ func emptySummary(t *testing.T, l lang.Tag, title, contextID string) string {
 
 func conversationTurnTexts(l lang.Tag) []string {
 	var out []string
-	for _, key := range []prompts.Key{prompts.ConversationCompactHeader, prompts.ConversationTurnLabel} {
+	for _, key := range []prompts.Key{agentloopmsg.ConversationCompactHeader, agentloopmsg.ConversationTurnLabel} {
 		out = append(out, prompts.Text(l, key, nil))
 	}
 	return out
@@ -175,10 +177,10 @@ func historyToolErrors(t *testing.T, l lang.Tag, svc *history.Service, db *gorm.
 	var out []string
 	_, err := (&history.Service{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
-	_, err = historytest.ArtifactRevision(l, models.MessageReference{})
+	_, err = historytest.ArtifactRevision(l, chatref.Reference{})
 	out = append(out, err.Error())
-	_, err = plugintest.References(t, db).Read(t.Context(), conversationwire.ReferenceReadRequest{
-		Reference: models.MessageReference{Kind: models.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
+	_, err = plugintest.References(t, db).Read(t.Context(), chatref.ReferenceReadRequest{
+		Reference: chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
 		Page:      mcp.ConversationHistoryRequest{Language: l},
 	})
 	out = append(out, err.Error())

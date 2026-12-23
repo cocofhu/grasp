@@ -14,7 +14,8 @@ import (
 
 func TestCompiledQueueWakeups(t *testing.T) {
 	root := t.TempDir()
-	cfg := &config.Config{RedisURL: "invalid"}
+	t.Setenv("GRASP_REDIS_URL", "invalid")
+	cfg := &config.Config{}
 	cfg.Database.Path = filepath.Join(root, "installation.db")
 	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
 	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")
@@ -32,7 +33,7 @@ func TestCompiledQueueWakeups(t *testing.T) {
 	if addr == "" || !selected {
 		return
 	}
-	cfg.RedisURL = "redis://" + addr
+	t.Setenv("GRASP_REDIS_URL", "redis://"+addr)
 	services, release, err := openServices(t.Context(), cfg, options)
 	if err != nil {
 		t.Fatal(err)

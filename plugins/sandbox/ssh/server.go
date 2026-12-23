@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
 	"github.com/cocofhu/grasp/internal/shutdown"
+	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
 const (
@@ -487,12 +488,12 @@ func (s *Server) handle(nc net.Conn) {
 		Str("fingerprint", c.identity.Fingerprint).Uint("sandbox", c.sandbox).Str("remote", source).Logger()
 	if !s.reserveTotal() {
 		logger.Warn().Msg("ssh gateway: connection limit reached")
-		s.refuse(sconn, chans, prompts.Text(lang.EN, prompts.SshGatewayFull, nil))
+		s.refuse(sconn, chans, prompts.Text(lang.EN, sandboxmsg.SshGatewayFull, nil))
 		return
 	}
 	defer s.releaseTotal()
 	if !s.register(c) {
-		s.refuse(sconn, chans, prompts.Text(lang.EN, prompts.SshSandboxFull, prompts.Args{"Sandbox": c.sandbox, "Max": s.opts.MaxConnsPerSandbox}))
+		s.refuse(sconn, chans, prompts.Text(lang.EN, sandboxmsg.SshSandboxFull, prompts.Args{"Sandbox": c.sandbox, "Max": s.opts.MaxConnsPerSandbox}))
 		return
 	}
 	defer s.unregister(c)
@@ -512,7 +513,7 @@ func (s *Server) handle(nc net.Conn) {
 	cancel()
 	if err != nil {
 		logger.Warn().Err(err).Msg("ssh gateway: sandbox unavailable")
-		s.refuse(sconn, chans, prompts.Text(lang.EN, prompts.SshDialFailed, prompts.Args{"Sandbox": c.sandbox, "Detail": err}))
+		s.refuse(sconn, chans, prompts.Text(lang.EN, sandboxmsg.SshDialFailed, prompts.Args{"Sandbox": c.sandbox, "Detail": err}))
 		return
 	}
 	defer release()

@@ -1,0 +1,3 @@
+{
+  "workspace_create": "在当前项目准备新任务，重试时复用 requestId。省略 repos 沿用当前工作区就绪的仓库，传 [] 表示空目录。baseRef 接受分支或提交，默认 main 或仓库默认分支。省略 branch 时自动命名。required 默认为 true，所有仓库检出失败时暂停。不会发送对话。"
+}

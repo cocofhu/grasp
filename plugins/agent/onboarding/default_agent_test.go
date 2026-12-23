@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -81,7 +80,7 @@ func requireDefaultAgentRules(t *testing.T, assistant agentapi.Agent) {
 
 func requireDefaultAgentGrants(t *testing.T, assistant agentapi.Agent) {
 	t.Helper()
-	wantTools := []string{models.ToolAskQuestion, models.ToolAskForm, models.ToolSetArtifactPreview, models.ToolSetPreview,
+	wantTools := []string{grants.ToolAskQuestion, grants.ToolAskForm, grants.ToolSetArtifactPreview, grants.ToolSetPreview,
 		"read_artifact", "write_artifact", "list_artifacts", "upload_image_artifact", "get_history", "read_reference", "send_file", "upload_file_artifact", "send_artifact"}
 	wantTools = slices.DeleteFunc(wantTools, func(name string) bool { return !grants.IsGrantable(name) })
 	slices.Sort(wantTools)

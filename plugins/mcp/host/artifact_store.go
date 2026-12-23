@@ -3,15 +3,15 @@ package mcp
 import (
 	"context"
 
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 type mcpStore struct {
-	service artifactapi.Service
+	service attachments.Service
 }
 
 // NewArtifactStore adapts the artifact service to MCP storage calls.
-func NewArtifactStore(service artifactapi.Service) Store {
+func NewArtifactStore(service attachments.Service) Store {
 	return mcpStore{service: service}
 }
 
@@ -36,10 +36,10 @@ func (s mcpStore) Delete(sessionID, name string) error {
 	return s.service.Delete(context.Background(), sessionID, name)
 }
 
-func (s mcpStore) LookupArtifact(sessionID, name string) (artifactapi.Artifact, bool) {
+func (s mcpStore) LookupArtifact(sessionID, name string) (attachments.Artifact, bool) {
 	return s.service.GetRecord(context.Background(), sessionID, name)
 }
 
-func (s mcpStore) LookupArtifactByID(id string) (artifactapi.Artifact, bool) {
+func (s mcpStore) LookupArtifactByID(id string) (attachments.Artifact, bool) {
 	return s.service.GetByID(context.Background(), id)
 }

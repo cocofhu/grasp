@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 var updateToolGolden = flag.Bool("update-tools", false, "rewrite testdata/tool_schemas")
@@ -70,7 +70,7 @@ func withoutDescriptions(v any) any {
 
 func checkToolGolden(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *updateToolGolden && grants.IsGrantable("read_artifact") {
+	if *updateToolGolden && grantsapi.IsGrantable("read_artifact") {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +80,7 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 		return
 	}
 	want, err := os.ReadFile(path)
-	if err == nil && !grants.IsGrantable("read_artifact") {
+	if err == nil && !grantsapi.IsGrantable("read_artifact") {
 		var entries map[string][]map[string]any
 		if err := json.Unmarshal(want, &entries); err != nil {
 			t.Fatal(err)
@@ -88,7 +88,7 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 		for group, decls := range entries {
 			entries[group] = nil
 			for _, decl := range decls {
-				if name, _ := decl["name"].(string); grants.IsGrantable(name) {
+				if name, _ := decl["name"].(string); grantsapi.IsGrantable(name) {
 					entries[group] = append(entries[group], decl)
 				}
 			}

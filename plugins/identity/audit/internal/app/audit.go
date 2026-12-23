@@ -11,7 +11,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/identity/audit/internal/store"
 )
@@ -72,9 +71,9 @@ func (s *Service) Append(ctx context.Context, rec api.Record) error {
 	if strings.TrimSpace(actor.Username) == "" {
 		actor = api.SystemActor()
 	}
-	outcome := models.AuditOutcome(rec.Outcome)
-	if outcome != models.AuditOutcomeFail {
-		outcome = models.AuditOutcomeOK
+	outcome := api.AuditOutcome(rec.Outcome)
+	if outcome != api.AuditOutcomeFail {
+		outcome = api.AuditOutcomeOK
 	}
 	at := rec.OccurredAt
 	if at.IsZero() {
@@ -87,7 +86,7 @@ func (s *Service) Append(ctx context.Context, rec api.Record) error {
 		OccurredAt:     at,
 		Actor:          actor.Username,
 		Unattributable: actor.Unattributable,
-		CallerKind:     string(resolveCallerKind(models.CallerKind(rec.CallerKind), actor)),
+		CallerKind:     string(resolveCallerKind(api.CallerKind(rec.CallerKind), actor)),
 		Action:         rec.Action,
 		ResourceType:   rec.ResourceType,
 		ResourceID:     rec.ResourceID,
@@ -99,16 +98,16 @@ func (s *Service) Append(ctx context.Context, rec api.Record) error {
 	return s.rows.Insert(ctx, event, time.Now())
 }
 
-func resolveCallerKind(explicit models.CallerKind, actor api.Actor) models.CallerKind {
-	switch kind := models.CallerKind(strings.TrimSpace(string(explicit))); kind {
-	case models.CallerKindMember, models.CallerKindAPIKey, models.CallerKindSystem, models.CallerKindExternal:
+func resolveCallerKind(explicit api.CallerKind, actor api.Actor) api.CallerKind {
+	switch kind := api.CallerKind(strings.TrimSpace(string(explicit))); kind {
+	case api.CallerKindMember, api.CallerKindAPIKey, api.CallerKindSystem, api.CallerKindExternal:
 		return kind
-	case models.CallerKindUnset:
+	case api.CallerKindUnset:
 	}
 	if actor.Unattributable || actor.Username == "" || actor.Username == api.SystemActor().Username {
-		return models.CallerKindSystem
+		return api.CallerKindSystem
 	}
-	return models.CallerKindMember
+	return api.CallerKindMember
 }
 
 func elevateSession(sessionID, resourceType, resourceID string, payload map[string]any) string {

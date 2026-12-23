@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // ReferenceReader reads context the user explicitly attached to the
@@ -18,7 +19,7 @@ type ReferenceReader interface {
 	ReadReference(sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
-type ReferenceArtifact = conversationwire.ReferenceArtifact
+type ReferenceArtifact = message.ReferenceArtifact
 
 // ResolveArtifactReference authorizes downloading the pinned artifact revision
 // through a live destination token and a reference attached to that destination.
@@ -31,14 +32,14 @@ func (h *Host) ResolveArtifactReference(sessionID, token, refID string) (string,
 		ResolveArtifactReference(l lang.Tag, sessionID, refID string) (string, int, error)
 	})
 	if !ok {
-		return "", 0, errors.New(prompts.Text(l, prompts.ToolReferenceUnavailable, nil))
+		return "", 0, errors.New(prompts.Text(l, mcpmsg.ToolReferenceUnavailable, nil))
 	}
 	return reader.ResolveArtifactReference(l, sessionID, refID)
 }
 
 // ReferenceHintError answers a read_reference call for a reference the Agent
 // reads itself (GitHub): the hint carries the commands to session instead.
-type ReferenceHintError = conversationwire.ReferenceHintError
+type ReferenceHintError = chatref.ReferenceHintError
 
 // referenceReader returns the configured provider when it also reads
 // references; the conversation history service implements both.
@@ -56,7 +57,7 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 	}
 	reader := h.referenceReader()
 	if reader == nil {
-		return "read_reference failed: " + prompts.Text(lang.EN, prompts.ToolReferenceUnavailable, nil), true
+		return "read_reference failed: " + prompts.Text(lang.EN, mcpmsg.ToolReferenceUnavailable, nil), true
 	}
 	for key := range args {
 		if key != string(historyArgRef) && key != string(historyArgView) && key != string(historyArgCursor) && key != string(historyArgLimit) {
@@ -67,12 +68,12 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 	if ref == "" {
 		return "read_reference failed: ref is required", true
 	}
-	req := ConversationHistoryRequest{View: models.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
 		Language: lang.EN}
-	if req.View == models.ConversationHistoryViewUnset {
-		req.View = models.ConversationHistoryViewSummary
+	if req.View == message.ConversationHistoryViewUnset {
+		req.View = message.ConversationHistoryViewSummary
 	}
-	if req.View != models.ConversationHistoryViewSummary && req.View != models.ConversationHistoryViewMessages {
+	if req.View != message.ConversationHistoryViewSummary && req.View != message.ConversationHistoryViewMessages {
 		return "read_reference failed: view must be summary or messages", true
 	}
 	if req.Limit == 0 {

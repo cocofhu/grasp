@@ -7,22 +7,26 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/prompts"
+	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // SavedTurn identifies the user row saved before preparing the resident.
 type SavedTurn struct {
 	ID         string
 	ContextID  string
-	References []models.MessageReference
+	References []chatref.Reference
 }
 
 // TurnInput is the prompt for the Agent, or the error building that prompt.
 type TurnInput struct {
 	Prompt       string
-	Images       []models.PromptImage
+	Images       []blob.PromptImage
 	ResetContext bool
 	Err          error
 }
@@ -31,9 +35,9 @@ type TurnInput struct {
 type TurnOutput struct {
 	Text      string
 	Events    []json.RawMessage
-	Usage     *models.TokenUsage
-	ByModel   models.TokenUsageByModel
-	Status    models.ConversationMessageStatus
+	Usage     *tokens.TokenUsage
+	ByModel   tokens.TokenUsageByModel
+	Status    message.ConversationMessageStatus
 	ErrorText string
 	Err       error
 	// NeedsResume means the prompt was sent but the terminal reply is unknown.
@@ -46,7 +50,7 @@ type ExecutionSteps[P any] struct {
 	SaveUser          func(*Turn, time.Time) (SavedTurn, error)
 	PreparationFailed func(context.Context, SavedTurn, time.Time, error)
 	Prepare           func(context.Context, string, time.Time) (P, bool, error)
-	BuildInput        func(*Turn, []models.MessageReference, P) TurnInput
+	BuildInput        func(*Turn, []chatref.Reference, P) TurnInput
 	BeginChanges      func(context.Context, P, string) func(bool)
 	RunAgent          func(context.Context, P, TurnInput) TurnOutput
 	ResumeDispatched  func(context.Context, *Turn, time.Time) (bool, error)
@@ -58,7 +62,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	started := time.Now()
 	if q.Command.ChangesContext() {
 		err := steps.ContextCommand(ctx, q, started)
-		if err != nil && !errors.Is(err, turnqueue.ErrQueueReplaced) && !errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+		if err != nil && !errors.Is(err, turnqueue.ErrQueueReplaced) && !errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
 			if user, saveErr := steps.SaveUser(q, started); saveErr == nil {
 				steps.PreparationFailed(ctx, user, started, err)
 			}
@@ -70,7 +74,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 		return false, err
 	}
 	prep, stopped, err := steps.Prepare(ctx, q.ID, started)
-	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
 		return false, turnqueue.ErrQueueReplaced
 	}
 	if err != nil {
@@ -80,7 +84,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 	in := steps.BuildInput(q, user.References, prep)
 	finishChanges := steps.BeginChanges(ctx, prep, q.ID)
 	out := steps.RunAgent(ctx, prep, in)
-	if errors.Is(context.Cause(ctx), models.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
 		return false, turnqueue.ErrQueueReplaced
 	}
 	if out.NeedsResume {
@@ -101,7 +105,7 @@ func ExecuteTurn[P any](ctx context.Context, q *Turn, steps ExecutionSteps[P]) (
 
 // AgentSteps access the active resident and its streamed reply.
 type AgentSteps struct {
-	Chat        func(context.Context, uint, string, []models.PromptImage) (*models.TokenUsage, models.TokenUsageByModel, error)
+	Chat        func(context.Context, uint, string, []blob.PromptImage) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
 	DrainReply  func() (string, []json.RawMessage)
 	FailureText func(error) string
 }
@@ -114,13 +118,13 @@ func RunAgent(ctx context.Context, sandboxID uint, in TurnInput, steps AgentStep
 	}
 	out.Text, out.Events = steps.DrainReply()
 
-	out.Status = models.ConversationMessageStatusOK
+	out.Status = message.ConversationMessageStatusOK
 	switch {
 	case ctx.Err() != nil:
 		// An interrupted turn keeps its partial output.
-		out.Status, out.ErrorText = models.ConversationMessageStatusStopped, prompts.Text(lang.EN, prompts.StatusTurnStopped, nil)
+		out.Status, out.ErrorText = message.ConversationMessageStatusStopped, prompts.Text(lang.EN, agentloopmsg.StatusTurnStopped, nil)
 	case out.Err != nil:
-		out.Status, out.ErrorText = models.ConversationMessageStatusFailed, steps.FailureText(out.Err)
+		out.Status, out.ErrorText = message.ConversationMessageStatusFailed, steps.FailureText(out.Err)
 	}
 	return out
 }

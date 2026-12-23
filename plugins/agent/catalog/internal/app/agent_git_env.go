@@ -1,6 +1,6 @@
 package app
 
-import "github.com/cocofhu/grasp/internal/envauth"
+import "github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 
 func withoutGitAuthorizationBindings(bindings map[string]*string) map[string]*string {
 	if bindings == nil {

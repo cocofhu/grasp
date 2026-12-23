@@ -8,12 +8,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
-	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -119,7 +120,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 			t.Fatalf("snapshot leaked owner %+v", scope)
 		}
 	}
-	scope := capture.SpaceScope("other-space", "child", row.Repos)
+	scope := captureapi.SpaceScope("other-space", "child", row.Repos)
 	if err := f.sbx.RefreshWorkspaceChanges(ctx, scope, scope.SpaceID); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 	for _, bad := range []struct{ session, space, query string }{
 		{"foreign", "hidden", "hidden"}, {"missing", "other-space", "other-space"}, {"child", "other-space", "default"}, {"child", "default", ""},
 	} {
-		if _, err := f.sbx.WorkspaceForChanges(ctx, capture.SpaceScope(bad.space, bad.session, nil), bad.query); !errors.Is(err, changesapi.ErrUnavailable) {
+		if _, err := f.sbx.WorkspaceForChanges(ctx, captureapi.SpaceScope(bad.space, bad.session, nil), bad.query); !errors.Is(err, changesapi.ErrUnavailable) {
 			t.Fatalf("redirected snapshot %v: %v", bad, err)
 		}
 	}
@@ -150,7 +151,7 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	if err := records.BeginSave(row.SandboxID, owner, models.SandboxRecoveryKindFiles); err == nil {
+	if err := records.BeginSave(row.SandboxID, owner, sandboxstate.SandboxRecoveryKindFiles); err == nil {
 		t.Fatal("claimed a project pending cleanup")
 	}
 	if pending, err := records.MarkCleanupPending(row.SandboxID + 1); err != nil || pending {
@@ -166,7 +167,7 @@ func TestProjectTurnFailurePreservesUsageAndDisconnectReason(t *testing.T) {
 	for _, result := range []*gateway.ChatResult{
 		{Interrupted: true}, {Interrupted: true, ErrorText: "unexpected close"}, {Failed: true, StopReason: gateway.ACPStopRefusal}, {Failed: true}, {Failed: true, ErrorText: "model unavailable"},
 	} {
-		result.Usage = &models.TokenUsage{InputTokens: 5}
+		result.Usage = &tokens.TokenUsage{InputTokens: 5}
 		usage, _, err := chatUsageResult(t.Context(), disconnected, result, nil)
 		if err == nil || usage == nil || usage.InputTokens != 5 || usage == result.Usage {
 			t.Fatalf("result=%+v usage=%+v err=%v", result, usage, err)

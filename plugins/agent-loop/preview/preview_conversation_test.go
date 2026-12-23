@@ -9,17 +9,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/internal/clicatalog"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/previewexpose"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -44,13 +45,13 @@ func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {
 			session.AgentName = "other-agent"
 		}, wantLookup: true},
 		{name: "closed session", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
-			session.Status = models.ConversationStatusClosed
+			session.Status = sessionstate.Closed
 		}},
 		{name: "starting session", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
-			session.Status = models.ConversationStatusStarting
+			session.Status = sessionstate.Starting
 		}},
 		{name: "failed session", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
-			session.Status = models.ConversationStatusError
+			session.Status = sessionstate.Error
 		}},
 		{name: "other project", change: func(_ *sandboxschema.Sandbox, session *conversationschema.Conversation, _ *agentapi.Agent) {
 			session.ProjectID = "other"
@@ -77,7 +78,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"chat-a", "chat-b"} {
-		session := conversationschema.Conversation{ID: id, ProjectID: project, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: models.ConversationStatusRunning, WorkDir: id}
+		session := conversationschema.Conversation{ID: id, ProjectID: project, UserID: "owner", AgentName: id, SandboxID: sb.ID, Status: sessionstate.Running, WorkDir: id}
 		if err := db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -111,8 +112,8 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	agents := agentcatalogtest.New(t.TempDir())
-	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
-		Tools: []string{models.ToolSetPreview},
+	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
+		Tools: []string{grants.ToolSetPreview},
 	}}
 	if err := agents.Save(agent); err != nil {
 		t.Fatal(err)
@@ -147,7 +148,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&conversationschema.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: models.ConversationStatusRunning}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var checked bool
@@ -193,7 +194,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatalf("registration did not resolve to the live Runtime: %q %t", upstream, healthy)
 	}
 
-	host.SetActiveSession(sessionID, &models.AgentCapabilities{})
+	host.SetActiveSession(sessionID, &grants.AgentCapabilities{})
 	if isError, text := call(); !isError {
 		t.Fatalf("ungranted Agent registered Conversation preview: %s", text)
 	}
@@ -214,12 +215,12 @@ func (tc previewAccessCase) check(t *testing.T) {
 	t.Helper()
 	db := databasetest.TemporarySQLite(t)
 	agents := agentcatalogtest.New(t.TempDir())
-	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &models.AgentCapabilities{
-		Tools: []string{models.ToolSetPreview},
+	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
+		Tools: []string{grants.ToolSetPreview},
 	}}
 	project := "f"
 	sb := sandboxschema.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
-	session := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: models.ConversationStatusRunning}
+	session := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: sessionstate.Running}
 	if tc.change != nil {
 		tc.change(&sb, &session, &agent)
 	}

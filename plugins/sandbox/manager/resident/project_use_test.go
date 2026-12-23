@@ -8,11 +8,11 @@ import (
 
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/models"
-	"github.com/cocofhu/grasp/internal/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -37,7 +37,7 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 	if a.Reclaim(ctx, row.ID) == nil || a.Destroy(ctx, row.ID) == nil {
 		t.Fatal("controller released another controller's active project")
 	}
-	if live, err := a.mgr.ProbeStatus(ctx, row.Name); err != nil || live != string(models.SandboxObservationRunning) {
+	if live, err := a.mgr.ProbeStatus(ctx, row.Name); err != nil || live != string(sandboxstate.SandboxObservationRunning) {
 		t.Fatalf("pinned guest %s: %v", live, err)
 	}
 	unpin()
@@ -67,7 +67,7 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 		t.Fatalf("reclaim after last use: attempted=%t err=%v", attempted, err)
 	}
 	got, err := a.Get(row.ID)
-	if err != nil || got.Status != models.SandboxStatusStopped || got.RecoveryPhase != models.SandboxRecoveryPhaseUnset {
+	if err != nil || got.Status != sandboxstate.SandboxStatusStopped || got.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
 		t.Fatalf("release did not complete: %+v %v", got, err)
 	}
 }
@@ -107,7 +107,7 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 			t.Fatal(err)
 		}
 	}
-	row := &sandboxrecord.Resident{Name: "shared", ProjectOwner: "alice", ProjectID: "shared", Status: models.SandboxStatusRunning}
+	row := &sandboxrecord.Resident{Name: "shared", ProjectOwner: "alice", ProjectID: "shared", Status: sandboxstate.SandboxStatusRunning}
 	must(a.InsertAdmitted(ctx, row))
 	id := row.ID
 	must(a.AcquireExternal(ctx, id, "lost", -time.Minute))
@@ -151,7 +151,7 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	if a.RecordResumed(id, "expired", sandboxapi.ResidentServices{}, "", time.Now()) == nil ||
 		a.RecordResumeFailure(id, "expired", "stopped", "late") == nil ||
 		a.ReleaseOwnedRecovery(id, "expired") == nil ||
-		a.ReconcileRecovery(id, "expired", models.SandboxStatusRunning, models.SandboxRecoveryKindFiles, "stopped", "late") == nil {
+		a.ReconcileRecovery(id, "expired", sandboxstate.SandboxStatusRunning, sandboxstate.SandboxRecoveryKindFiles, "stopped", "late") == nil {
 		t.Fatal("expired owner changed a newer recovery")
 	}
 	if a.RenewWorkspace(ctx, id, "expired", workspaceLease) == nil {
@@ -161,13 +161,13 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	if a.AcquireWorkspace(ctx, id, "reader", false, workspaceLease) == nil {
 		t.Fatal("stale unlock removed successor")
 	}
-	if b.MarkReleasing(id, "save", nil) == nil || b.StopAfterSave(id, "save", models.SandboxRecoveryKindFiles, time.Now()) == nil {
+	if b.MarkReleasing(id, "save", nil) == nil || b.StopAfterSave(id, "save", sandboxstate.SandboxRecoveryKindFiles, time.Now()) == nil {
 		t.Fatal("accepted a transition without a save")
 	}
-	must(b.BeginSave(id, "save", models.SandboxRecoveryKindFiles))
+	must(b.BeginSave(id, "save", sandboxstate.SandboxRecoveryKindFiles))
 	points := []sandboxrecord.RecoveryPoint{{Key: "new", Deleting: true}}
 	must(b.SaveRecoveryPoints(id, "save", points))
-	if a.SaveRecoveryPoints(id, "expired", nil) == nil || a.RecordReclaimFailure(id, "expired", models.SandboxRecoveryPhaseArchiving, "running", "late") == nil {
+	if a.SaveRecoveryPoints(id, "expired", nil) == nil || a.RecordReclaimFailure(id, "expired", sandboxstate.SandboxRecoveryPhaseArchiving, "running", "late") == nil {
 		t.Fatal("stale writer could change the current save")
 	}
 	if a.MarkReleasing(id, "expired", nil) == nil {
@@ -176,15 +176,15 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	points[0].Deleting = false
 	must(b.MarkReleasing(id, "save", points))
 	if a.ResumeGuestAfterInterruptedSave(id, "save") == nil ||
-		a.RecordReclaimFailure(id, "save", models.SandboxRecoveryPhaseReleasing, "running", "late") == nil ||
+		a.RecordReclaimFailure(id, "save", sandboxstate.SandboxRecoveryPhaseReleasing, "running", "late") == nil ||
 		a.RecordResumeFailure(id, "save", "stopped", "late") == nil ||
-		a.ReconcileRecovery(id, "save", models.SandboxStatusSaving, models.SandboxRecoveryKindFiles, "running", "late") == nil ||
+		a.ReconcileRecovery(id, "save", sandboxstate.SandboxStatusSaving, sandboxstate.SandboxRecoveryKindFiles, "running", "late") == nil ||
 		a.RecordResumed(id, "save", sandboxapi.ResidentServices{}, "", time.Now()) == nil {
 		t.Fatal("reopened a guest after release began")
 	}
-	if a.StopAfterSave(id, "expired", models.SandboxRecoveryKindFiles, time.Now()) == nil {
+	if a.StopAfterSave(id, "expired", sandboxstate.SandboxRecoveryKindFiles, time.Now()) == nil {
 		t.Fatal("stale writer could finalize a newer save")
 	}
-	must(b.StopAfterSave(id, "save", models.SandboxRecoveryKindFiles, time.Now()))
+	must(b.StopAfterSave(id, "save", sandboxstate.SandboxRecoveryKindFiles, time.Now()))
 	must(b.ReleaseWorkspace(ctx, id, "save"))
 }

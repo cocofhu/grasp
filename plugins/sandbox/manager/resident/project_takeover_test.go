@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -19,7 +19,7 @@ import (
 func TestProjectTakeoverDuringInitialHandshake(t *testing.T) {
 	db := newTestDB(t)
 	svc := newSandboxService(t, db, &dockerState{})
-	row := sandboxrecord.Resident{Name: "reservation", ProjectID: "shop", ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "token", StartState: models.SandboxStartAllocating}
+	row := sandboxrecord.Resident{Name: "reservation", ProjectID: "shop", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusCreating, Token: "token", StartState: sandboxstate.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestProjectTakeoverBeforeSnapshotStop(t *testing.T) {
 		return reclaim(ctx, target, automatic)
 	}
 	err := f.sbx.Stop(t.Context(), row.ID)
-	if err == nil || stops != 1 || f.recovery(t).Status != models.SandboxStatusRunning || f.sbx.mgr.Status(t.Context(), row.Name) != "running" {
+	if err == nil || stops != 1 || f.recovery(t).Status != sandboxstate.SandboxStatusRunning || f.sbx.mgr.Status(t.Context(), row.Name) != "running" {
 		t.Fatalf("old stop reached resumed guest: stops=%d err=%v", stops, err)
 	}
 }
@@ -116,7 +116,7 @@ func TestProjectTakeoverDuringRestore(t *testing.T) {
 	}}
 	f.sbx.SetBackupStore(store)
 	_, _, err := f.sbx.EnsureRunning(t.Context(), row.ID)
-	if err == nil || store.opens != 2 || len(f.exec.restoredArchives()) != 1 || f.recovery(t).Status != models.SandboxStatusRunning {
+	if err == nil || store.opens != 2 || len(f.exec.restoredArchives()) != 1 || f.recovery(t).Status != sandboxstate.SandboxStatusRunning {
 		t.Fatalf("stale extraction after takeover: opens=%d restores=%d err=%v", store.opens, len(f.exec.restoredArchives()), err)
 	}
 }
@@ -131,7 +131,7 @@ func TestProjectTakeoverDuringReadiness(t *testing.T) {
 		}
 		return nil
 	}
-	if err := f.sbx.Wake(t.Context(), row.ID); err == nil || f.recovery(t).Status != models.SandboxStatusStopped {
+	if err := f.sbx.Wake(t.Context(), row.ID); err == nil || f.recovery(t).Status != sandboxstate.SandboxStatusStopped {
 		t.Fatal("late handshake reported a stopped project as ready")
 	}
 }
@@ -147,13 +147,13 @@ func TestProjectTakeoverMissingSnapshot(t *testing.T) {
 	f.fg.SetStatus(row.Name, "not_found")
 	f.fg.FailStatus = true
 	f.sbx.RetryRecoveryCleanup(t.Context())
-	if f.recovery(t).Status != models.SandboxStatusResuming {
+	if f.recovery(t).Status != sandboxstate.SandboxStatusResuming {
 		t.Fatal("gateway outage freed a reservation")
 	}
 	f.fg.FailStatus = false
 	f.sbx.RetryRecoveryCleanup(t.Context())
 	capacity, err := f.sbx.Capacity()
-	if err != nil || capacity.Used != 0 || f.recovery(t).Status != models.SandboxStatusStopped {
+	if err != nil || capacity.Used != 0 || f.recovery(t).Status != sandboxstate.SandboxStatusStopped {
 		t.Fatalf("missing snapshot still occupies capacity: %+v %v", capacity, err)
 	}
 }
@@ -181,7 +181,7 @@ func TestProjectTakeoverRejectsOlderRequests(t *testing.T) {
 	if err := f.sbx.Wake(t.Context(), old.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.sbx.reclaimWorkspace(t.Context(), old.ID, live, false); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || f.recovery(t).Status != models.SandboxStatusRunning {
+	if err := f.sbx.reclaimWorkspace(t.Context(), old.ID, live, false); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || f.recovery(t).Status != sandboxstate.SandboxStatusRunning {
 		t.Fatalf("old stop acquired a new guest: %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestProjectTakeoverRetriesOnlyRejectedGuest(t *testing.T) {
 	db := newTestDB(t)
 	state := &dockerState{}
 	svc := newSandboxService(t, db, state)
-	row := sandboxrecord.Resident{Name: "failed", ProjectID: "shop", ProjectOwner: "alice", Status: models.SandboxStatusCreating, Token: "token", StartState: models.SandboxStartAllocating}
+	row := sandboxrecord.Resident{Name: "failed", ProjectID: "shop", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusCreating, Token: "token", StartState: sandboxstate.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestProjectTakeoverRetriesOnlyRejectedGuest(t *testing.T) {
 	svc.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("offline") }
 	svc.startProject(row)
 	failed, err := svc.Get(row.ID)
-	if err != nil || failed.StartState != models.SandboxStartDiscarding || failed.Name == row.Name || !state.fg.Has(failed.Name) {
+	if err != nil || failed.StartState != sandboxstate.SandboxStartDiscarding || failed.Name == row.Name || !state.fg.Has(failed.Name) {
 		t.Fatalf("lost cleanup intent: %v", err)
 	}
 	if _, err := svc.ProjectSandbox(t.Context(), "alice", "shop", nil); err == nil {
