@@ -259,8 +259,10 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 	}
 	v.DestroyAt = nil
 	if kind, ok := s.cachedRecoveryKind(row); ok && kind == sandboxstate.SandboxRecoveryKindSnapshot && row.Status == sandboxstate.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalInUse(row) {
-		deadline := s.reclaimIdleSince(row).Add(s.IdleTTL())
-		v.DestroyAt = &deadline
+		if ttl, err := s.sharedIdleTTL(ctx); err == nil {
+			deadline := s.reclaimIdleSince(row).Add(ttl)
+			v.DestroyAt = &deadline
+		}
 	}
 	s.applyGatewayLifecycle(ctx, row, &v)
 	return v

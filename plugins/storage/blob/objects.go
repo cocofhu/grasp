@@ -10,7 +10,6 @@ import (
 	"hash"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -19,7 +18,10 @@ import (
 
 // Objects publishes immutable attachment bytes before their metadata. The
 // installation's object namespace is selected by storage during construction.
-type Objects struct{ objects objectstore.Store }
+type Objects struct {
+	objects    objectstore.Store
+	cleanupDir string
+}
 
 const maxMetadataBytes = 1 << 20
 
@@ -43,7 +45,7 @@ func (s *Objects) Put(ctx context.Context, r io.Reader, meta Meta) (Ref, error) 
 	key := attachmentKey(id)
 	object, err := s.objects.Put(ctx, key+"blob", r)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err, s.discardUpload(ctx, id))
 	}
 	meta.Size, meta.SHA256 = object.Size, object.SHA256
 	if meta.MimeType == "" {
@@ -57,9 +59,7 @@ func (s *Objects) Put(ctx context.Context, r io.Reader, meta Meta) (Ref, error) 
 		_, err = s.objects.Put(ctx, key+"meta.json", bytes.NewReader(raw))
 	}
 	if err != nil {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		return "", errors.Join(err, s.objects.Delete(cleanup, key+"meta.json"), s.objects.Delete(cleanup, key+"blob"))
+		return "", errors.Join(err, s.discardUpload(ctx, id))
 	}
 	return MakeRef(id), nil
 }

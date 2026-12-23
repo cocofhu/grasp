@@ -16,7 +16,7 @@ func TestMaintenanceWaitsForTurnsAndSuccessfulArchive(t *testing.T) {
 	maintenance := maintenanceHandler(lifecycle.NewCoordinator(time.Second), func() int { return turns }, func(context.Context) error {
 		attempts++
 		return archiveErr
-	})
+	}, func(context.Context) error { return archiveErr })
 	check := func(begin, draining, safe, wantErr bool, wantAttempts int) {
 		t.Helper()
 		state, err := maintenance(t.Context(), begin)
@@ -40,4 +40,9 @@ func TestMaintenanceWaitsForTurnsAndSuccessfulArchive(t *testing.T) {
 	check(false, true, false, false, 2)
 	archiveErr = nil
 	check(true, true, true, false, 3)
+	archiveErr = archiveFailure
+	check(false, true, false, false, 3)
+	archiveErr = nil
+	check(false, true, false, false, 3)
+	check(true, true, true, false, 4)
 }

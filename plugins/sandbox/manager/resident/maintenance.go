@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -22,5 +23,21 @@ func (s *Service) PrepareInstallationMaintenance(ctx context.Context) error {
 			return fmt.Errorf("save project sandbox %d: %w", row.ID, err)
 		}
 	}
-	return nil
+	return s.CheckInstallationMaintenance(ctx)
+}
+
+// CheckInstallationMaintenance is read-only. A concurrent save is invisible
+// to RunningResidents, and can still fail back to running after our scan.
+func (s *Service) CheckInstallationMaintenance(ctx context.Context) error {
+	rows, err := sandboxrecords.NewRecords(s.db.WithContext(ctx)).StartupResidents()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.StartState != sandboxstate.SandboxStartNormal || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset || row.CleanupPending ||
+			(row.Status != sandboxstate.SandboxStatusStopped && row.Status != sandboxstate.SandboxStatusError) {
+			return fmt.Errorf("sandbox %d not archived (status %s)", row.ID, row.Status)
+		}
+	}
+	return ctx.Err()
 }

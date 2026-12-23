@@ -34,8 +34,28 @@ func (l *Lock) Acquire(ctx context.Context) error {
 // Limit reads the persisted policy on the same connection as admission.
 // Only an absent override falls back to the configured installation default.
 func (l *Lock) Limit(ctx context.Context, fallback int) (int, error) {
+	return l.positiveSetting(ctx, api.KeyMaxSandboxes, fallback)
+}
+
+// IdleTTL reads the shared idle policy before automatic reclamation.
+// An unreadable setting must defer reclamation rather than shorten the TTL.
+func (l *Lock) IdleTTL(ctx context.Context, fallback time.Duration) (time.Duration, error) {
+	minutes, err := l.positiveSetting(ctx, api.KeySandboxIdleTTLMin, 0)
+	if err != nil {
+		return 0, err
+	}
+	if minutes == 0 {
+		return fallback, nil
+	}
+	if int64(minutes) > int64((1<<63-1)/time.Minute) {
+		return 0, errors.New("invalid sandbox idle duration")
+	}
+	return time.Duration(minutes) * time.Minute, nil
+}
+
+func (l *Lock) positiveSetting(ctx context.Context, key string, fallback int) (int, error) {
 	var setting installationschema.Setting
-	err := l.db.For(ctx).Where(&installationschema.Setting{Key: api.KeyMaxSandboxes}).Take(&setting).Error
+	err := l.db.For(ctx).WithContext(ctx).Where(&installationschema.Setting{Key: key}).Take(&setting).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return fallback, nil
 	}
@@ -44,7 +64,7 @@ func (l *Lock) Limit(ctx context.Context, fallback int) (int, error) {
 	}
 	n, err := strconv.Atoi(setting.Value)
 	if err != nil || n < 1 {
-		return 0, errors.New("invalid installed sandbox capacity")
+		return 0, errors.New("invalid installed sandbox limit")
 	}
 	return n, nil
 }

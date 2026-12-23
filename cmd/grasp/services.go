@@ -129,7 +129,7 @@ func bindProjectHandlers(cfg *config.Config, core *installationServices, project
 	h.Browser = project.browser
 	h.PublicAdvertise = cfg.Server.PublicAdvertise
 	wireArtifactMCPPersistence(core.Mcp.Host, h, project.preview)
-	h.Maintenance = maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance)
+	h.Maintenance = maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance)
 }
 
 func (project *projectServices) close() {
@@ -144,7 +144,7 @@ func (core *installationServices) close(ctx context.Context) error {
 	return core.plugins.Stop(ctx)
 }
 
-func maintenanceHandler(coord *lifecycle.Coordinator, activeCount func() int, prepare func(context.Context) error) func(context.Context, bool) (map[string]any, error) {
+func maintenanceHandler(coord *lifecycle.Coordinator, activeCount func() int, prepare, check func(context.Context) error) func(context.Context, bool) (map[string]any, error) {
 	var maintenancePrepared bool
 	var maintenanceMu sync.Mutex
 	return func(ctx context.Context, begin bool) (map[string]any, error) {
@@ -156,6 +156,12 @@ func maintenanceHandler(coord *lifecycle.Coordinator, activeCount func() int, pr
 		draining, turns := coord.IsDraining(), activeCount()
 		state := map[string]any{"draining": draining, "conversationTurns": turns}
 		safe := draining && turns == 0
+		if !safe {
+			maintenancePrepared = false
+		}
+		if !begin && maintenancePrepared && check(ctx) != nil {
+			maintenancePrepared = false
+		}
 		state["safeToStop"] = safe && maintenancePrepared
 		if begin && safe {
 			if err := prepare(ctx); err != nil {
@@ -163,8 +169,10 @@ func maintenanceHandler(coord *lifecycle.Coordinator, activeCount func() int, pr
 				state["safeToStop"] = false
 				return state, fmt.Errorf("archive interactive sandboxes: %w", err)
 			}
-			maintenancePrepared = true
-			state["safeToStop"] = true
+			turns = activeCount()
+			state["conversationTurns"] = turns
+			maintenancePrepared = turns == 0
+			state["safeToStop"] = maintenancePrepared
 		}
 		if begin && !safe {
 			return state, fmt.Errorf("maintenance is draining; poll status, then POST again to archive idle interactive sandboxes")

@@ -15,6 +15,7 @@
 - [消息负载](filestore/) 使用 `storage.blobs_root` 下的 `payloads` 目录。
 - [附件](blob/) 默认使用 `storage.blobs_root` 下的 `attachments/<安装标识>`。恢复点使用 `sandbox_backup.local_dir` 下的安装目录，未指定时使用 `storage.blobs_root` 下的 `backups/<安装标识>`。
 - 开启 `storage.s3` 后，[对象存储](objectstore/) 在同一个桶中为附件和恢复点分别划分前缀。切换后仍需保留消息负载目录。
+- S3 附件上传失败时，Storage 会立即尝试删除本次上传的正文和元数据，同时在 `storage.blobs_root/attachment-cleanup` 下按安装和存储位置记录未发布的附件 ID。服务启动时和运行期间每五分钟检查一次，记录满五分钟后再次删除，失败时保留到下一轮。关闭服务会停止清理任务。
 
 ## 存储边界与错误
 

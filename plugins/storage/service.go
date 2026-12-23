@@ -3,6 +3,7 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -17,9 +18,10 @@ import (
 
 // Service is shared by all selected owners for the lifetime of one process.
 type Service struct {
-	DB      *gorm.DB
-	Blobs   blob.Store
-	Backups objectstore.Store
+	DB          *gorm.DB
+	Blobs       blob.Store
+	Backups     objectstore.Store
+	stopCleanup func()
 }
 
 // Options contains the schema assembled from the selected business plugins.
@@ -65,14 +67,26 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	if err != nil {
 		return nil, errors.Join(err, database.Close(db))
 	}
-	return &Service{DB: db, Blobs: blobs, Backups: backups}, nil
+	service := &Service{DB: db, Blobs: blobs, Backups: backups}
+	if s3 := cfg.Storage.S3; s3.Enabled() {
+		// Changing buckets must never replay one store's deletes on another.
+		namespace := sha256.Sum256([]byte(s3.Endpoint + "\x00" + s3.Region + "\x00" + s3.Bucket + "\x00" + s3.Prefix))
+		dir := filepath.Join(cfg.Storage.BlobsRoot, "attachment-cleanup", database.TenantID(db), fmt.Sprintf("%x", namespace))
+		service.stopCleanup = blobs.StartCleanup(dir)
+	}
+	return service, nil
 }
 
 func (s *Service) Database() *gorm.DB { return s.DB }
 
-func (s *Service) Close(context.Context) error { return database.Close(s.DB) }
+func (s *Service) Close(context.Context) error {
+	if s.stopCleanup != nil {
+		s.stopCleanup()
+	}
+	return database.Close(s.DB)
+}
 
-func objects(cfg *config.Config, local, tenant string) (blob.Store, objectstore.Store, error) {
+func objects(cfg *config.Config, local, tenant string) (*blob.Objects, objectstore.Store, error) {
 	if !cfg.Storage.S3.Enabled() {
 		files, err := blob.NewLocalFS(filepath.Join(cfg.Storage.BlobsRoot, "attachments", tenant))
 		if err != nil {
