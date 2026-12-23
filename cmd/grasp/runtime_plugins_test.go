@@ -24,8 +24,8 @@ import (
 // as the full build. A headless build must not depend on a Web output field.
 func TestCompiledRuntimeBindings(t *testing.T) {
 	root := t.TempDir()
-	gateway.SetDataPlaneKeyFile(gateway.DataPlaneKeyPath(filepath.Join(root, "secrets.key")))
 	cfg := &config.Config{}
+	cfg.Database.Driver = config.DatabaseDriverSQLite
 	cfg.Database.Path = filepath.Join(root, "installation.db")
 	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
 	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")

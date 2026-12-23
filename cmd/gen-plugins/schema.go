@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/format"
+	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -86,6 +87,9 @@ func productID(plugins []buildmanifest.Plugin, codingTools []string) (string, er
 	for _, p := range plugins {
 		selected = append(selected, contract{p.Name, p.Version, p.Parts, p.Routes, p.Provides, p.Tools})
 	}
+	// Tool selection is a set. Preserve nil for products using the defaults.
+	codingTools = slices.Clone(codingTools)
+	slices.Sort(codingTools)
 	data, err := json.Marshal(struct {
 		Plugins     []contract
 		CodingTools []string

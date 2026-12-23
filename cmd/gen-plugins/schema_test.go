@@ -74,6 +74,10 @@ func TestProductID(t *testing.T) {
 	if base == id(p, "new-tool") {
 		t.Fatal("coding tool was ignored")
 	}
+	both := id(p, "codex", "opencode")
+	if both != id(p, "opencode", "codex") || both == id(p, "codex") {
+		t.Fatal("coding tool contract must depend on membership only")
+	}
 	p.Parts = []string{"new-source"}
 	if base == id(p) {
 		t.Fatal("optional source was ignored")

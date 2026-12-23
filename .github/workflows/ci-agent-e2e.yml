@@ -19,6 +19,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'plugins/**/*.go'
+      - 'plugins/*/messages/**'
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
       - 'sandbox-gateway/gateway/**'
@@ -45,6 +46,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'plugins/**/*.go'
+      - 'plugins/*/messages/**'
       - "scripts/build-profile.py"
       - "scripts/check-cluster.py"
       - 'sandbox-gateway/gateway/**'
