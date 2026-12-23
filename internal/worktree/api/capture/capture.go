@@ -29,18 +29,10 @@ func repoRefs(repos []reporef.SessionRepo) []api.Repo {
 	return refs
 }
 
-// Inputs are provided once by the host before session restoration.
-type Inputs struct {
-	DB        *gorm.DB
-	MaxBytes  int64
-	LockSpace func(*gorm.DB, string) error
-	Members   func(*gorm.DB, string) ([]api.Repo, error)
-}
 type Hooks struct {
 	Reader api.Reader
 	Bind   BindCapture
 	Retire func(*gorm.DB, []string) error
 }
 
-var Workspace = registry.NewSlot[Inputs]("workspace snapshot inputs")
 var Observers = registry.NewSlot[Hooks]("workspace observers")

@@ -6,15 +6,15 @@
 
 ## 来源如何装配
 
-[插件清单](plugin.yaml) 声明可用来源。构建时，生成器按产品中的 `parts.reference` 顺序把各来源的 `Install` 传给 `Plugin`。注册时插件收集来源，通过 `conversationwire.ReferenceProvider` 提供统一的查询与读取入口。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
+[插件清单](plugin.yaml) 声明可用来源。[生成代码](../../cmd/grasp/plugins_gen.go) 按产品中的 `parts.reference` 顺序给每个来源的 `Install` 传入各自的 `Inputs`，把结果汇总为 `Inputs.Sources`。[Register](plugin.go) 通过 `Outputs.References` 返回查询和读取服务。宿主完成全部注册后才将它接入 `conversationwire.ReferenceProvider`。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
 
 `full` 和 `headless` 包含会话、GitHub 和产物来源，其中 `headless` 不提供浏览器页面。`development` 只保留会话和产物来源。`minimal` 移除整个引用插件。
 
 会话仅暴露授权范围和引用读写契约。注册表、查找、去重和实际来源都由插件装配。
 
-- [会话来源](parts/conversation/actions.go)通过 `conversationapi.References` 搜索和固定会话，通过 `conversationapi.ReferenceHistory` 渲染摘要并读取被引用的对话。
-- [GitHub 来源](parts/github/actions.go)通过 `hostingapi.GitHubReferenceCapability` 取得客户端和仓库凭据。
-- [产物来源](parts/artifact/actions.go)通过 `artifactapi.References` 读取[产物插件](../artifact/README.md)提供的版本和文件。
+- [会话来源](parts/conversation/actions.go)通过 `conversationapi.ReferenceIndex` 搜索和固定会话，通过 `conversationapi.ReferenceReader` 渲染摘要并读取被引用的对话。
+- [GitHub 来源](parts/github/actions.go)通过 `hostingapi.GitHubReferenceAccess` 取得客户端和仓库凭据。
+- [产物来源](parts/artifact/actions.go)通过 `artifactapi.ReferenceAccess` 读取[产物插件](../artifact/README.md)提供的版本和文件。
 
 候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
 
@@ -24,7 +24,7 @@
 
 已经内置的会话、GitHub 和产物来源有各自的字段。只需要标题、目标和可选副标题的新来源可使用通用候选。按以下步骤添加一个命名为 `guide` 的来源。
 
-1. 在 `parts/guide` 提供 `Install`。返回 `api.Contribution`，为新来源定义作用域内唯一的目标键。用相同标识 `x_guide` 登记种类和搜索通道。搜索时用传入的授权范围筛选，在准备和读取时重新校验授权，禁止信任客户端提供的标题、版本或地址。
+1. 在 `parts/guide` 定义 `type Inputs struct{}` 并提供 `func Install(Inputs) ([]api.Contribution, error)`。为新来源定义作用域内唯一的目标键。用相同标识 `x_guide` 登记种类和搜索通道。搜索时用传入的授权范围筛选，在准备和读取时重新校验授权，禁止信任客户端提供的标题、版本或地址。
 2. 候选包含 `kind`、`target`、`title`，可选 `subtitle`。客户端只提交 `kind` 与 `target`。来源负责解析目标、生成展示信息、固定版本并按版本读取。使用已有 `read_reference` 工具及其授权。
 3. 在 `web/parts/guide.ts` 导出来源列表。`kind`、`lane` 和 `tab` 使用同一个满足 `^x_[a-z][a-z0-9_]*$` 的标识。提供本地化 `tabLabel`、键、标题、图标和跳转函数。没有安全的跳转目标时让 `href` 返回空字符串。按可用范围声明 `workspace`。
 4. 在本插件的 `plugin.yaml` 和所需产品的 `parts.reference` 清单中加入 `guide`，重新生成并构建。使用其他来源时替换来源名称和标识。

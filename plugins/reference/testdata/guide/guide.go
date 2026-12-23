@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	wire "github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
@@ -18,7 +17,9 @@ const (
 	content = "Choose a project before starting a conversation."
 )
 
-func Install(*registry.Host) ([]api.Contribution, error) {
+type Inputs struct{}
+
+func Install(Inputs) ([]api.Contribution, error) {
 	source := api.Actions{
 		SearchPage:       search,
 		PrepareReference: prepare,

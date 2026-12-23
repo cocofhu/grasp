@@ -1,0 +1,50 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/config"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/internal/serverschema"
+)
+
+func TestCompiledQueueWakeups(t *testing.T) {
+	root := t.TempDir()
+	cfg := &config.Config{RedisURL: "invalid"}
+	cfg.Database.Path = filepath.Join(root, "installation.db")
+	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
+	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")
+	var options serviceInputs
+	options.Storage.Schema = serverschema.New()
+	selected := plugintest.Selected("redis")
+	want := "GRASP_REDIS_URL requires the redis plugin"
+	if selected {
+		want = "invalid GRASP_REDIS_URL"
+	}
+	if _, release, err := openServices(t.Context(), cfg, options); err == nil || release != nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("configured Redis in selected product (selected=%v): %v", selected, err)
+	}
+	addr := os.Getenv("TEST_REDIS_ADDR")
+	if addr == "" || !selected {
+		return
+	}
+	cfg.RedisURL = "redis://" + addr
+	services, release, err := openServices(t.Context(), cfg, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := release(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	events, unsubscribe := services.Conversation.Queues.Watch("compiled-queue")
+	defer unsubscribe()
+	if events == nil {
+		t.Fatal("queue did not receive Redis notifications")
+	}
+}

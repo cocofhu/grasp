@@ -9,10 +9,10 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/config"
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/shutdown"
 	changesapi "github.com/cocofhu/grasp/internal/worktree/api"
@@ -24,7 +24,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -150,28 +149,14 @@ func startProjectServices(ctx context.Context, cfg *config.Config, db *gorm.DB, 
 
 	// Feature plugins load once the services behind their core capabilities
 	// exist. Bind turn capture before restoring the session queues.
-	project.plugins = registry.NewHost()
-	if err := registerCapabilities(
-		func() error {
-			return capture.Workspace.Provide(project.plugins, capture.Inputs{DB: db, MaxBytes: cfg.Storage.MaxFileBytes, LockSpace: projects.LockSpace, Members: workspaceChangeMembers})
-		},
-		func() error {
-			return artifactapi.Inputs.Provide(project.plugins, artifactapi.Storage{DB: db, MaxFileBytes: cfg.Storage.MaxFileBytes, LockSession: core.Conversation.Records.LockSession})
-		},
-		func() error {
-			return hostingapi.GitHubReferenceCapability.Provide(project.plugins, project.sessions.References.GitHubReferences())
-		},
-		func() error {
-			return conversationapi.References.Provide(project.plugins, conversation.ReferenceIndex(project.sessions.Records))
-		},
-		func() error {
-			return conversationapi.ReferenceHistory.Provide(project.plugins, project.sessions.References.ReferenceReader(conversationHistory))
-		},
-	); err != nil {
-		project.service.Stop()
-		return nil, err
-	}
-	if err := project.plugins.Load(featurePlugins()...); err != nil {
+	project.plugins = registry.NewConfiguredHost(cfg.DecodePlugin)
+	if err := loadFeatures(project.plugins, featurewire.Outputs{
+		DB: db, MaxFileBytes: cfg.Storage.MaxFileBytes,
+		LockSession: core.Conversation.Records.LockSession, LockSpace: projects.LockSpace, Members: featurewire.WorkspaceChangeMembers,
+		GitHub:        project.sessions.References.GitHubReferences(),
+		Conversations: conversation.ReferenceIndex(project.sessions.Records),
+		History:       project.sessions.References.ReferenceReader(conversationHistory),
+	}); err != nil {
 		project.service.Stop()
 		return nil, fmt.Errorf("feature plugins: %w", err)
 	}
@@ -376,28 +361,4 @@ func maintenanceHandler(coord *shutdown.Coordinator, activeCount func() int, pre
 		}
 		return state, nil
 	}
-}
-
-// workspaceChangeMembers supplies current membership even for an older chat.
-func workspaceChangeMembers(db *gorm.DB, id string) ([]changesapi.Repo, error) {
-	members, err := projects.ChangeMembers(db, id)
-	if err != nil {
-		return nil, err
-	}
-	repos := make([]changesapi.Repo, 0, len(members))
-	for _, r := range members {
-		if r.Ready {
-			repos = append(repos, changesapi.Repo{Name: r.Name, RepoDirName: r.RepoDirName, BaseSHA: r.BaseSHA})
-		}
-	}
-	return repos, nil
-}
-
-func registerCapabilities(providers ...func() error) error {
-	for _, provide := range providers {
-		if err := provide(); err != nil {
-			return fmt.Errorf("plugin capabilities: %w", err)
-		}
-	}
-	return nil
 }

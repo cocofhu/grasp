@@ -11,7 +11,6 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/kernel/registry"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/parts/conversation/source"
@@ -123,14 +122,15 @@ func renderSession(l lang.Tag, ref conversationwire.Reference, history conversat
 	return b.String()
 }
 
-func Install(h *registry.Host) ([]api.Contribution, error) {
-	sessions, ok := conversationapi.References.Get(h)
-	if !ok || sessions == nil {
-		return nil, errors.New("missing conversation index")
-	}
-	history, ok := conversationapi.ReferenceHistory.Get(h)
-	if !ok || history == nil {
-		return nil, errors.New("missing conversation history")
+type Inputs struct {
+	Sessions conversationapi.ReferenceIndex
+	History  conversationapi.ReferenceReader
+}
+
+func Install(in Inputs) ([]api.Contribution, error) {
+	sessions, history := in.Sessions, in.History
+	if sessions == nil || history == nil {
+		return nil, errors.New("missing conversation index or history")
 	}
 	return []api.Contribution{{Kind: conversationwire.ConversationReference, Entry: source.New(conversationActions(sessions, history))}}, nil
 }

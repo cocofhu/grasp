@@ -6,23 +6,15 @@ import (
 	"testing"
 
 	wire "github.com/cocofhu/grasp/internal/conversationwire"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 func TestGuideProduct(t *testing.T) {
-	for _, plugin := range plugintest.Plugins() {
-		if plugin.Name() != "reference" {
-			continue
-		}
-		host, err := registry.Load(plugin)
-		if err != nil {
-			t.Fatal(err)
-		}
-		checkGuide(t, wire.BindReferences(host))
-		return
+	if !plugintest.Selected("reference/guide") {
+		t.Fatal("missing reference guide")
 	}
-	t.Fatal("missing reference plugin")
+	checkGuide(t, plugintest.References(t, databasetest.TemporarySQLite(t)))
 }
 
 func checkGuide(t *testing.T, service wire.ReferenceService) {

@@ -4,31 +4,48 @@ package changes
 import (
 	"context"
 	"errors"
+	"time"
 
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/internal/worktree/api"
 	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/app"
 )
 
-type feature struct{}
+type Inputs struct {
+	DB        *gorm.DB
+	MaxBytes  int64                                      `cap:"storage.max-file-bytes"`
+	LockSpace func(*gorm.DB, string) error               `cap:"projects.lock-space"`
+	Members   func(*gorm.DB, string) ([]api.Repo, error) `cap:"projects.members"`
+}
 
-// Plugin returns the workspace changes plugin for the generated registry.
-func Plugin() registry.Plugin { return feature{} }
+type Outputs struct{ Observers *capture.Hooks }
 
-// Name matches the plugin directory and profiles/full.yaml entry.
-func (feature) Name() string { return "workspace-changes" }
+const defaultCleanupInterval = time.Minute
 
-// Register binds archive retention and cleanup to the selected product.
-func (feature) Register(h *registry.Host) error {
-	in, ok := capture.Workspace.Get(h)
-	if !ok || in.DB == nil || in.LockSpace == nil {
-		return errors.New("workspace changes requires storage and workspace ownership")
+type Config struct {
+	CleanupInterval time.Duration `yaml:"cleanup_interval"`
+}
+
+func Register(env registry.Env, in Inputs) (Outputs, error) {
+	if in.DB == nil || in.LockSpace == nil || in.Members == nil {
+		return Outputs{}, errors.New("workspace changes requires storage and workspace ownership")
+	}
+	cfg := Config{CleanupInterval: defaultCleanupInterval}
+	if err := env.DecodeConfig(&cfg); err != nil {
+		return Outputs{}, err
+	}
+	if cfg.CleanupInterval <= 0 {
+		return Outputs{}, errors.New("cleanup_interval must be positive")
 	}
 	m := New(in.DB, in.MaxBytes, Owners{LockSpace: in.LockSpace, Members: in.Members})
-	h.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
+	m.cleanupInterval = cfg.CleanupInterval
+	env.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
 		m.Start(ctx)
 		return m.Close, nil
 	})
-	return capture.Observers.Provide(h, capture.Hooks{Reader: m.Reader(), Bind: m.Bind, Retire: app.RetireSpaces})
+	return Outputs{Observers: &capture.Hooks{Reader: m.Reader(), Bind: m.Bind, Retire: app.RetireSpaces}}, nil
 }

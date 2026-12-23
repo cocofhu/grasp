@@ -13,14 +13,14 @@ conversation. The `reference` module owns the
 | Definition | [`reference/api`](source.go) | Source operations, caller scope, registry, and display metadata |
 | Provider | [`source/conversation`](../parts/conversation/source/source.go) | Sessions, snapshot anchors, and history |
 | Provider | [`parts/github`](../parts/github/source/source.go) | Issues and pull requests share a search lane. Discussions have a dedicated lane. |
-| Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display, search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `artifactapi.References` capability |
+| Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display, search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `artifactapi.ReferenceAccess` capability |
 | Consumer | [`reference`](../module.go) | Select the source, deduplicate, and assign local handles |
 | Consumer | `conversationops/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
 | Consumer | [`routes/routes.go`](../routes/routes.go) | Mount the selected endpoints and invoke the scoped reader with the authenticated subject |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/grasp` | Provide capabilities (`hostingapi.GitHubReferenceCapability`, `conversationapi.References`, `conversationapi.ReferenceHistory`), load the plugin, and obtain the registered service with `conversationwire.BindReferences` |
+| Composition | `cmd/grasp` | Provide capabilities (`hostingapi.GitHubReferenceAccess`, `conversationapi.ReferenceIndex`, `conversationapi.ReferenceReader`), load the plugin, and obtain the registered service with `conversationwire.BindReferences` |
 
-The plugin fills the `conversationwire.ReferenceProvider` slot of the plugin host. Without the
+The host passes each source its typed `Inputs` and collects the results in profile order. The [entry point](../plugin.go) returns `Outputs.References`, which the host connects to `conversationwire.ReferenceProvider`. Without the
 plugin, `conversationwire.BindReferences` returns a service that keeps plain conversations working and
 reports reference requests as unavailable.
 
@@ -41,7 +41,7 @@ snapshot cursors and session history authorization.
 
 1. Create a source package and declare its target handling, search lane,
    display policy, and data operation bindings.
-2. Return source contributions from the family's Install function and list the
+2. Return source contributions from the family's `Install(Inputs) ([]api.Contribution, error)` function and list the
    part in the plugin manifest and the required profiles. Declare the provider
    in the architecture manifest and run its shared contract.
 3. Export the sources in the corresponding web/parts file. Verify the picker,

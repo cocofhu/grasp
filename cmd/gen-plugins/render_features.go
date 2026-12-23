@@ -1,0 +1,88 @@
+package main
+
+import (
+	"fmt"
+	"go/format"
+	"strings"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
+)
+
+// Both roots receive the same direct calls. Each assembly has its own locals.
+func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
+	var src strings.Builder
+	fmt.Fprintf(&src, "%spackage %s\nimport (\n", generated, packageName)
+	fmt.Fprintln(&src, `"fmt"
+
+ "github.com/cocofhu/grasp/kernel/registry"
+ "github.com/cocofhu/grasp/internal/featurewire"`)
+	for _, p := range plan.order {
+		if e := plan.selected[p.Name]; e != nil {
+			fmt.Fprintf(&src, "%s %q\n", e.alias, e.path)
+			for _, part := range e.parts {
+				fmt.Fprintf(&src, "%s %q\n", part.alias, part.path)
+			}
+		}
+	}
+	fmt.Fprintln(&src, ")")
+	fmt.Fprintln(&src, "func loadFeatures(host *registry.Host,core featurewire.Outputs) error {")
+
+	for _, p := range plan.order {
+		if e := plan.selected[p.Name]; e != nil {
+			e.render(&src, p)
+		}
+	}
+	fmt.Fprintf(&src, "if err:=featurewire.Connect(host,featurewire.Inputs{%s});err!=nil{return fmt.Errorf(\"connect feature outputs: %%w\",err)}\nreturn nil\n", plan.core.arguments())
+	fmt.Fprintln(&src, "}")
+	if packageName == pluginTestPackage {
+		src.WriteString("\nvar selectedPlugins = map[string]bool{\n")
+		for _, p := range plan.order {
+			fmt.Fprintf(&src, "%q:true,\n", p.Name)
+			for _, part := range p.Parts {
+				fmt.Fprintf(&src, "%q:true,\n", p.Name+"/"+part)
+			}
+		}
+		src.WriteString("}\n")
+	}
+	return format.Source([]byte(src.String()))
+}
+
+func (e *entry) arguments() string {
+	var args strings.Builder
+	for _, in := range e.inputs {
+		if !in.parts {
+			fmt.Fprintf(&args, "%s:%s,\n", in.name, in.expr)
+		}
+	}
+	if args.Len() == 0 {
+		return ""
+	}
+	return "\n" + args.String()
+}
+
+func (e *entry) render(src *strings.Builder, p buildmanifest.Plugin) {
+	alias := e.alias
+	fmt.Fprintf(src, "%sIn := %s.Inputs{%s}\n", alias, alias, e.arguments())
+	for _, in := range e.inputs {
+		if !in.parts {
+			continue
+		}
+		for i, part := range e.parts {
+			fmt.Fprintf(src, "%sItems,err := %s.Install(%s.Inputs{%s})\n", part.alias, part.alias, part.alias, part.arguments())
+			fmt.Fprintf(src, "if err!=nil{return fmt.Errorf(%q,err)}\n", "install "+p.Name+"/"+p.Parts[i]+": %w")
+			fmt.Fprintf(src, "%sIn.%s=append(%sIn.%s,%sItems...)\n", alias, in.name, alias, in.name, part.alias)
+		}
+	}
+	fmt.Fprintf(src, "%sOut,err:=registry.Register(host,%q,%sIn,%s.Register)\n", alias, p.Name, alias, alias)
+	fmt.Fprintln(src, "if err!=nil{return err}")
+	checked := false
+	for _, out := range e.outputs {
+		if nullable(out.typ) {
+			fmt.Fprintf(src, "if %sOut.%s==nil{return fmt.Errorf(%q)}\n", alias, out.name, p.Name+".Outputs."+out.name+" is nil")
+			checked = true
+		}
+	}
+	if !checked {
+		fmt.Fprintf(src, "_ = %sOut\n", alias)
+	}
+}

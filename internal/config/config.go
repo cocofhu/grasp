@@ -33,6 +33,7 @@ import (
 
 // Config is the resolved server configuration.
 type Config struct {
+	Plugins map[string]yaml.Node `yaml:"plugins" json:"-"`
 	// RedisURL enables optional tenant-scoped wakeups. Supplied only via the environment.
 	RedisURL string         `yaml:"-" json:"-"`
 	Server   ServerConfig   `yaml:"server"`

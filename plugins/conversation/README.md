@@ -10,7 +10,7 @@
 
 ## 可选依赖与工具
 
-队列只依赖 [Wakeups](queue/wake.go) 中的 `Notify` 和 `Watch`。若产品包括 [Redis](../redis/README.md)，生成器传入其服务。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
+队列只依赖 [Wakeups](queue/wake.go) 中的 `Notify` 和 `Watch`。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 传给 `New`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
 
 [tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。若历史记录存在但工具不可见，请同时检查 [MCP](../mcp/README.md) 的会话授权。
 

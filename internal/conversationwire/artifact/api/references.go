@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-
-	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 // ReferencePage describes one page of products in the reference picker.
@@ -29,7 +27,3 @@ type ReferenceAccess interface {
 	ReferenceReader
 	Files
 }
-
-// References is the core capability slot holding the artifact module's
-// reference access. The artifact plugin fills it before its dependents load.
-var References = registry.NewSlot[ReferenceAccess]("artifact.references")

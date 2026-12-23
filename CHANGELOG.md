@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 工作区改动支持通过 `plugins.workspace-changes.cleanup_interval` 设置归档清理检查间隔，默认一分钟，重启后生效。
+
 - 修复执行节点接管、事件补读重试时正文重复的问题。会话执行期间也能收到其他节点保存的模型设置。确认未投递的跨节点追加请求会释放内联附件。
 
 - 项目新增仓库后，原默认工作区仍可创建独立副本。快照保留 `git add -N` 后删除的文件状态，遇到未跟踪的内嵌 Git 仓库会停止并提示路径。

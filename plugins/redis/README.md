@@ -13,7 +13,7 @@
 
 ## 接入与释放
 
-[New](service.go) 通过 Identity 的 `TenantID()` 确定通道。服务实现消费方的 [Wakeups 接口](../conversation/queue/wake.go)。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
+[New](service.go) 通过 Identity 的 `TenantID()` 确定通道。[Service.Outputs](plugin.go) 将通知接口以 `queue.wakeups` 的名称提供给 [Conversation](../conversation/plugin.go)。生成器检查 `Signals` 能否赋给消费方的 [Wakeups 接口](../conversation/queue/wake.go)，再把该字段传入队列。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
 
 ## 验证
 

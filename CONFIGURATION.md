@@ -93,6 +93,18 @@ YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支
 
 以下是常用部署项。全部已登记的环境变量、YAML 路径与类型见由代码生成的 [server/CONFIGURATION.md](server/CONFIGURATION.md)；配置示例见 [server/config.example.yaml](server/config.example.yaml)。
 
+### 插件私有配置
+
+Grasp 启动时按插件目录名分发 `plugins` 下的配置。只有入选且主动读取配置的插件会校验自己的配置段。修改后需重启。数据库连接池与 Redis 地址沿用各自的部署配置。
+
+例如，[工作区改动](plugins/workspace-changes/README.md) 默认每分钟检查一次待回收归档。以下配置将间隔改为五分钟。间隔必须是正时长。
+
+```yaml
+plugins:
+  workspace-changes:
+    cleanup_interval: 5m
+```
+
 ### 平台入口与存储
 
 | YAML 路径 | 环境变量 | 程序默认值 | 用途 |

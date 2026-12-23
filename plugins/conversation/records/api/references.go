@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 // ReferenceCandidate is a session a user may reference. It never carries message text.
@@ -38,9 +37,3 @@ type ReferenceReader interface {
 	// session within budget runes. It is empty when they cannot be read.
 	ConversationReferenceSummary(l lang.Tag, ref conversationwire.Reference, budget int) string
 }
-
-// References and ReferenceHistory are provided by the composition root before plugins load.
-var (
-	References       = registry.NewSlot[ReferenceIndex]("conversation references")
-	ReferenceHistory = registry.NewSlot[ReferenceReader]("conversation reference history")
-)

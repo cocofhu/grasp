@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[`api`](api/SEAM.md) defines sources, search parameters, request scope, and display results. [`module.go`](module.go) registers the selected source families and provides the service through the `conversationwire.ReferenceProvider` plugin slot. One GitHub search lane returns issues and pull requests. Discussions use their own lane. Callers validate scope and identity at the existing entry point, then pass scope IDs and repository snapshots to the reference module. [`routes/routes.go`](routes/routes.go) mounts the three authenticated search endpoints through the generated HTTP registry. A scoped reader resolves session membership or the launch repository selection before invoking the provider.
+[`api`](api/SEAM.md) defines sources, search parameters, request scope, and display results. [`plugin.go`](plugin.go) takes ordered source contributions and returns `Outputs.References`. [`module.go`](module.go) registers those contributions. The host connects the resulting service to `conversationwire.ReferenceProvider`. One GitHub search lane returns issues and pull requests. Discussions use their own lane. Callers validate scope and identity at the existing entry point, then pass scope IDs and repository snapshots to the reference module. [`routes/routes.go`](routes/routes.go) mounts the three authenticated search endpoints through the generated HTTP registry. A scoped reader resolves session membership or the launch repository selection before invoking the provider.
 
 ## Allowed dependencies
 
@@ -29,8 +29,8 @@ None.
 
 ### Data and callers
 
-- Conversation stores the session and messages that contain references. Reading a bound reference starts by checking the receiving context, then calls the selected source. Artifact provides the original record, version, and file readers. Conversation references read `conversationapi.References` for candidates, targets, and pinned anchors, and `conversationapi.ReferenceHistory` for summaries and reads; see [`parts/conversation/actions.go`](parts/conversation/actions.go).
-- GitHub issues, pull requests, and discussions use the same REST and GraphQL clients and credential selection, provided by the core `hostingapi.GitHubReferenceCapability` slot and implemented in [`parts/github/actions.go`](parts/github/actions.go). When reading a code-hosting reference, the plugin returns the existing instructions so the Agent reads the corresponding repository with its authorization.
+- Conversation stores the session and messages that contain references. Reading a bound reference starts by checking the receiving context, then calls the selected source. Artifact provides the original record, version, and file readers. Conversation references read `conversationapi.ReferenceIndex` for candidates, targets, and pinned anchors, and `conversationapi.ReferenceReader` for summaries and reads; see [`parts/conversation/actions.go`](parts/conversation/actions.go).
+- GitHub issues, pull requests, and discussions use the same REST and GraphQL clients and credential selection, provided through the `hostingapi.GitHubReferenceAccess` input and implemented in [`parts/github/actions.go`](parts/github/actions.go). When reading a code-hosting reference, the plugin returns the existing instructions so the Agent reads the corresponding repository with its authorization.
 - Search returns `conversationwire.SearchResult`. The specification and frontend types come from `server/openapi/paths/reference.yaml`. The picker renders labels from its frontend source registry.
 
 ## In-process state

@@ -1,0 +1,261 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"path/filepath"
+	"reflect"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
+)
+
+const (
+	modulePath        = "github.com/cocofhu/grasp/"
+	enabledTag        = "true"
+	pluginTestPackage = "plugintest"
+)
+
+// One Load gives all contracts the same Go type identity, including aliases.
+// Neither generated composition root is needed to bootstrap this pass.
+func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*packages.Package, error) {
+	paths := []string{"internal/featurewire", "kernel/registry"}
+	for _, p := range plugins {
+		if !p.Server || (!p.Extension && !p.Service) {
+			continue
+		}
+		paths = append(paths, "plugins/"+p.Name)
+		for _, part := range p.Parts {
+			paths = append(paths, "plugins/"+p.Name+"/parts/"+part)
+		}
+	}
+	patterns := make([]string, len(paths))
+	for i, p := range paths {
+		patterns[i] = "./" + p
+	}
+	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedFiles | packages.NeedCompiledGoFiles}, patterns...)
+	if err != nil {
+		return nil, err
+	}
+	loaded := make(map[string]*packages.Package)
+	for _, pkg := range pkgs {
+		if len(pkg.Errors) > 0 {
+			return nil, fmt.Errorf("%s: %s", pkg.PkgPath, pkg.Errors[0])
+		}
+		loaded[strings.TrimPrefix(pkg.PkgPath, modulePath)] = pkg
+	}
+	for _, p := range paths {
+		if loaded[p] == nil {
+			return nil, fmt.Errorf("missing package %s", p)
+		}
+	}
+	return loaded, nil
+}
+
+type field struct {
+	name, path, capability string
+	typ                    types.Type
+	optional, parts        bool
+	// Bound expressions refer to a prior result or an explicitly optional nil.
+	expr string
+}
+
+type entry struct {
+	path, alias     string
+	hasInputs       bool
+	inputs, outputs []field
+	parts           []*entry
+}
+
+type featurePlan struct {
+	core     *entry
+	selected map[string]*entry
+	services map[string]*entry
+	order    []buildmanifest.Plugin
+}
+
+func readFields(pkg *packages.Package, name string) ([]field, error) {
+	obj := pkg.Types.Scope().Lookup(name)
+	if obj == nil {
+		return nil, fmt.Errorf("%s: missing %s", pkg.PkgPath, name)
+	}
+	fields, ok := obj.Type().Underlying().(*types.Struct)
+	if named, ok := types.Unalias(obj.Type()).(*types.Named); ok && named.TypeParams().Len() > 0 && named.TypeArgs().Len() == 0 {
+		return nil, fmt.Errorf("%s.%s cannot have unbound type parameters", pkg.PkgPath, name)
+	}
+	if _, typeName := obj.(*types.TypeName); !ok || !typeName {
+		return nil, fmt.Errorf("%s.%s must be a struct", pkg.PkgPath, name)
+	}
+	var result []field
+	for i := 0; i < fields.NumFields(); i++ {
+		f := fields.Field(i)
+		tag := reflect.StructTag(fields.Tag(i))
+		pos := pkg.Fset.Position(f.Pos())
+		path := fmt.Sprintf("%s.%s.%s (%s:%d)", strings.TrimPrefix(pkg.PkgPath, modulePath), name, f.Name(), filepath.Base(pos.Filename), pos.Line)
+		if !f.Exported() || f.Embedded() {
+			return nil, fmt.Errorf("%s: expected exported, explicit field", path)
+		}
+		capName, named := tag.Lookup("cap")
+		if named && (strings.TrimSpace(capName) == "" || strings.TrimSpace(capName) != capName) {
+			return nil, fmt.Errorf("%s: invalid capability name", path)
+		}
+		optional, opt := tag.Lookup("optional")
+		parts, group := tag.Lookup("parts")
+		if opt && (name != "Inputs" || optional != enabledTag || !optionalType(f.Type())) {
+			return nil, fmt.Errorf("%s: optional input must be an interface or pointer", path)
+		}
+		if group && (name != "Inputs" || parts != enabledTag || opt || named) {
+			return nil, fmt.Errorf("%s: invalid parts field", path)
+		}
+		result = append(result, field{name: f.Name(), path: path, typ: f.Type(), capability: capName, optional: opt, parts: group})
+	}
+	return result, nil
+}
+
+func optionalType(t types.Type) bool {
+	switch t.Underlying().(type) {
+	case *types.Interface, *types.Pointer:
+		return true
+	}
+	return false
+}
+
+// Functions can also be published as domain operations.
+func nullable(t types.Type) bool {
+	_, fn := t.Underlying().(*types.Signature)
+	return fn || optionalType(t)
+}
+
+// Validate the top-level declaration in plugin.go, never method names or bodies.
+func readEntry(pkg *packages.Package, alias string, env, partType types.Type) (*entry, error) {
+	e := &entry{path: pkg.PkgPath, alias: alias}
+	var err error
+	e.inputs, err = readFields(pkg, "Inputs")
+	if err != nil {
+		return nil, err
+	}
+	params := []types.Type{pkg.Types.Scope().Lookup("Inputs").Type()}
+	result := partType
+	name := "Install"
+	if partType == nil {
+		name = "Register"
+		if !hasRegister(pkg) {
+			return nil, fmt.Errorf("%s/plugin.go: missing top-level Register", pkg.PkgPath)
+		}
+		e.outputs, err = readFields(pkg, "Outputs")
+		if err != nil {
+			return nil, err
+		}
+		params = append([]types.Type{env}, params...)
+		result = pkg.Types.Scope().Lookup("Outputs").Type()
+	}
+	fn, ok := pkg.Types.Scope().Lookup(name).(*types.Func)
+	if !ok {
+		return nil, fmt.Errorf("%s: missing %s", pkg.PkgPath, name)
+	}
+	sig := fn.Signature()
+	if sig.Variadic() || sig.TypeParams().Len() != 0 || sig.Params().Len() != len(params) || sig.Results().Len() != 2 ||
+		!types.Identical(sig.Results().At(0).Type(), result) || !types.Identical(sig.Results().At(1).Type(), types.Universe.Lookup("error").Type()) {
+		return nil, fmt.Errorf("%s: invalid %s signature, expected %d parameters and (%s, error)", pkg.PkgPath, name, len(params), result)
+	}
+	for i, t := range params {
+		if !types.Identical(sig.Params().At(i).Type(), t) {
+			return nil, fmt.Errorf("%s.%s argument %d must be %s", pkg.PkgPath, name, i+1, t)
+		}
+	}
+	return e, nil
+}
+
+func hasRegister(pkg *packages.Package) bool {
+	for _, file := range pkg.Syntax {
+		if filepath.Base(pkg.Fset.Position(file.Pos()).Filename) != "plugin.go" {
+			continue
+		}
+		for _, decl := range file.Decls {
+			if f, ok := decl.(*ast.FuncDecl); ok && f.Recv == nil && f.Name.Name == "Register" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, error) {
+	plan := &featurePlan{selected: make(map[string]*entry), services: make(map[string]*entry), order: plugins}
+	pkgs, err := loadContracts(root, plugins)
+	if err != nil {
+		return nil, err
+	}
+	env := pkgs["kernel/registry"].Types.Scope().Lookup("Env")
+	if env == nil {
+		return nil, fmt.Errorf("kernel/registry: missing Env")
+	}
+	core := pkgs["internal/featurewire"]
+	plan.core = &entry{path: core.PkgPath, alias: "core"}
+	plan.core.inputs, err = readFields(core, "Inputs")
+	if err != nil {
+		return nil, err
+	}
+	plan.core.outputs, err = readFields(core, "Outputs")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range plugins {
+		path := "plugins/" + p.Name
+		if !p.Server {
+			continue
+		}
+		if p.Service && !p.Extension {
+			e, err := readService(pkgs[path], "plugin"+serviceName(p.Name))
+			if err != nil {
+				return nil, err
+			}
+			plan.services[p.Name] = e
+		}
+		if !p.Extension {
+			continue
+		}
+		alias := "feature_" + strings.ReplaceAll(p.Name, "-", "_")
+		e, err := readEntry(pkgs[path], alias, env.Type(), nil)
+		if err != nil {
+			return nil, err
+		}
+		if err := e.readParts(p, pkgs, env.Type()); err != nil {
+			return nil, err
+		}
+		plan.selected[p.Name] = e
+	}
+	if err := plan.bind(); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+func (e *entry) readParts(p buildmanifest.Plugin, pkgs map[string]*packages.Package, env types.Type) error {
+	path := "plugins/" + p.Name
+	var list types.Type
+	for _, in := range e.inputs {
+		if !in.parts {
+			continue
+		}
+		if _, ok := in.typ.Underlying().(*types.Slice); !ok || list != nil {
+			return fmt.Errorf("%s: expected a single parts slice", in.path)
+		}
+		list = in.typ
+	}
+	if len(p.Parts) > 0 && list == nil {
+		return fmt.Errorf("%s.Inputs must declare a parts slice", p.Name)
+	}
+	for i, part := range p.Parts {
+		pkg := pkgs[path+"/parts/"+part]
+		info, err := readEntry(pkg, fmt.Sprintf("part_%s_%d_%s", strings.ReplaceAll(p.Name, "-", "_"), i, strings.ReplaceAll(part, "-", "_")), env, list)
+		if err != nil {
+			return err
+		}
+		e.parts = append(e.parts, info)
+	}
+	return nil
+}

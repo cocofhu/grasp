@@ -59,8 +59,8 @@ func retireArchives(tx *gorm.DB, ids []string) error {
 }
 
 // RunCleanup drains the SQL retirement queue on startup and periodically.
-func (s *Service) RunCleanup(ctx context.Context) {
-	ticker := time.NewTicker(time.Minute)
+func (s *Service) RunCleanup(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		if err := s.collectArchives(ctx); err != nil && ctx.Err() == nil {

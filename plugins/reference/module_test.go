@@ -11,15 +11,13 @@ import (
 
 func TestSourceContributedThroughConstructor(t *testing.T) {
 	referencetest.RunContractTests(t, func(actions api.Actions) api.Entry {
-		install := func(_ *registry.Host) ([]api.Contribution, error) {
-			return []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}, nil
-		}
-		h, err := registry.Load(Plugin(install))
+		in := Inputs{Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
+		out, err := registry.Register(registry.NewHost(), "reference", in, Register)
 		if err != nil {
 			t.Fatal(err)
 		}
-		service, ok := conversationwire.ReferenceProvider.Get(h)
-		if !ok {
+		service := out.References
+		if service == nil {
 			t.Fatal("missing reference service")
 		}
 		entry, ok := service.(*module).registry.Lookup("test-source")
@@ -28,6 +26,20 @@ func TestSourceContributedThroughConstructor(t *testing.T) {
 		}
 		return entry
 	})
+}
+
+func TestBrokenSourceStopsRegistration(t *testing.T) {
+	item := api.Contribution{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: api.Actions{}, Key: api.ScopedKey}}
+	for _, sources := range [][]api.Contribution{{{}}, {item, item}} {
+		h := registry.NewHost()
+		out, err := registry.Register(h, "reference", Inputs{Sources: sources}, Register)
+		if err == nil || out.References != nil {
+			t.Fatal("published invalid sources")
+		}
+		if err := h.Start(t.Context()); err == nil {
+			t.Fatal("started invalid source registry")
+		}
+	}
 }
 
 func TestUnknownSourceCannotFallBackToAnotherProvider(t *testing.T) {

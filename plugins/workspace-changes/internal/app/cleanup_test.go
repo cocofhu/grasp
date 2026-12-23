@@ -115,7 +115,7 @@ func TestRestartDrainsRetiredArchivesBeforeNextTick(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	done := make(chan struct{})
-	go func() { defer close(done); svc.RunCleanup(ctx) }()
+	go func() { defer close(done); svc.RunCleanup(ctx, time.Minute) }()
 	defer func() { cancel(); <-done }()
 	for {
 		var remaining []store.WorkspaceChangeGarbage

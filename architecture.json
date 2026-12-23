@@ -146,6 +146,7 @@
     "internal/conversationwire/artifact/api": "artifact",
     "internal/plugintest": "testkit",
     "internal/previewexpose/previewexposetest": "testkit",
+    "internal/featurewire": "root",
     "internal/serverschema": "root",
     "internal/worktree/api": "changes",
     "internal/worktree/api/capture": "changes",

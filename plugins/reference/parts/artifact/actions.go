@@ -15,7 +15,6 @@ import (
 	"github.com/cocofhu/grasp/internal/conversationwire"
 	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
 	"github.com/cocofhu/grasp/internal/prompts"
-	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/parts/artifact/source"
 )
@@ -144,9 +143,11 @@ with urllib.request.urlopen(request, timeout=60) as response:
 PY`, "/references/"+url.PathEscape(refID))
 }
 
-func Install(h *registry.Host) ([]api.Contribution, error) {
-	artifacts, ok := artifactapi.References.Get(h)
-	if !ok || artifacts == nil {
+type Inputs struct{ Artifacts artifactapi.ReferenceAccess }
+
+func Install(in Inputs) ([]api.Contribution, error) {
+	artifacts := in.Artifacts
+	if artifacts == nil {
 		return nil, errors.New("missing artifact reader")
 	}
 	return []api.Contribution{{Kind: conversationwire.ArtifactReference, Entry: source.New(artifactActions(artifacts))}}, nil

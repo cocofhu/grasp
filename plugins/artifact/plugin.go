@@ -1,6 +1,8 @@
+// Package artifact publishes file access for references and conversation delivery.
 package artifact
 
 import (
+	"context"
 	"errors"
 
 	"gorm.io/gorm"
@@ -10,22 +12,28 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 )
 
-type feature struct{}
+type Inputs struct {
+	DB           *gorm.DB
+	MaxFileBytes int64                               `cap:"storage.max-file-bytes"`
+	LockSession  func(context.Context, string) error `cap:"conversation.lock-session"`
+}
 
-func Plugin() registry.Plugin { return feature{} }
-func (feature) Name() string  { return "artifact" }
-func (feature) Register(host *registry.Host) error {
-	in, ok := api.Inputs.Get(host)
-	if !ok || in.DB == nil || in.LockSession == nil {
-		return errors.New("artifact requires storage and a session lock")
+type Outputs struct {
+	References api.ReferenceAccess
+	Provider   *api.Capabilities
+}
+
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
+	if in.DB == nil || in.LockSession == nil {
+		return Outputs{}, errors.New("artifact requires storage and a session lock")
 	}
 	m := New(in.DB, in.MaxFileBytes)
 	m.Store.LockSession = in.LockSession
 	service := m.API()
-	if err := api.References.Provide(host, referenceAccess{ReferenceReader: m.Store, Files: service}); err != nil {
-		return err
-	}
-	return api.Provider.Provide(host, api.Capabilities{Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery})
+	return Outputs{
+		References: referenceAccess{ReferenceReader: m.Store, Files: service},
+		Provider:   &api.Capabilities{Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
+	}, nil
 }
 
 func ConversationReads(db *gorm.DB) api.ConversationReads { return app.NewReads(db) }

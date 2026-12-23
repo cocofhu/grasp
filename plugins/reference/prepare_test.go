@@ -28,9 +28,13 @@ func TestPrepareKeepsFirstReferenceAcrossGitHubSources(t *testing.T) {
 	}
 	m := &module{}
 	for _, kind := range []conversationwire.ReferenceKind{conversationwire.IssueReference, conversationwire.PullReference} {
-		m.registry.Register(kind, api.Entry{Lane: conversationwire.GitHubLane, Source: bind(kind), Key: api.GitHubKey})
+		if err := m.registry.Register(kind, api.Entry{Lane: conversationwire.GitHubLane, Source: bind(kind), Key: api.GitHubKey}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	m.registry.Register(conversationwire.ArtifactReference, api.Entry{Lane: conversationwire.ArtifactLane, Source: bind(conversationwire.ArtifactReference), Key: api.ScopedKey})
+	if err := m.registry.Register(conversationwire.ArtifactReference, api.Entry{Lane: conversationwire.ArtifactLane, Source: bind(conversationwire.ArtifactReference), Key: api.ScopedKey}); err != nil {
+		t.Fatal(err)
+	}
 	refs, err := m.Prepare(ctx, scope, []conversationwire.ReferenceInput{
 		{Kind: " " + string(conversationwire.IssueReference) + " ", Target: " Org/Repo#1 "},
 		{Kind: string(conversationwire.PullReference), Target: "org/repo#1"},

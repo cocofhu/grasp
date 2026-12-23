@@ -11,7 +11,8 @@ import (
 
 // Each dependency is a direct argument checked by the Go compiler. The
 // assembly holds references only to implementations in this product.
-func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
+func renderServices(plan *featurePlan) ([]byte, error) {
+	plugins := plan.order
 	var imports, options, fields, steps strings.Builder
 	provided := map[string]string{}
 	for _, p := range plugins {
@@ -25,20 +26,10 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 			fmt.Fprintf(&options, "%s %s.Options\n", field, id)
 		}
 		fmt.Fprintf(&fields, "%s *%s.Service\n", field, id)
-		args := []string{"ctx", "cfg"}
-		if p.Inputs {
-			args = append(args, "in."+field)
-		}
-		for _, req := range slices.Concat(p.Requires, p.Optional) {
-			owner, ok := provided[req]
-			if !ok && slices.Contains(p.Optional, req) && !slices.ContainsFunc(plugins, func(decl buildmanifest.Plugin) bool { return slices.Contains(decl.Exports, req) }) {
-				args = append(args, "nil")
-				continue
-			}
-			if !ok {
-				return nil, fmt.Errorf("%s requires constructible service %q", p.Name, req)
-			}
-			args = append(args, "out."+owner)
+		contract := plan.services[p.Name]
+		args, err := plan.serviceArgs(p, provided)
+		if err != nil {
+			return nil, err
 		}
 		fmt.Fprintf(&steps, "lifecycle.Step{Name:%q,Start:func(ctx context.Context)(lifecycle.Stop,error){\n", p.Name)
 		fmt.Fprintf(&steps, "instance,err:=%s.New(%s)\n", id, strings.Join(args, ","))
@@ -46,6 +37,17 @@ func renderServices(plugins []buildmanifest.Plugin) ([]byte, error) {
 		release := "nil"
 		if p.OwnsResources {
 			release = "instance.Close"
+		}
+		if contract != nil && len(contract.outputs) > 0 {
+			fmt.Fprintf(&fields, "%sOutputs %s.Outputs\n", field, id)
+			steps.WriteString("if err==nil {\n")
+			fmt.Fprintf(&steps, "out.%sOutputs=instance.Outputs()\n", field)
+			for _, out := range contract.outputs {
+				if nullable(out.typ) {
+					fmt.Fprintf(&steps, "if out.%sOutputs.%s==nil{return %s,errors.New(%q)}\n", field, out.name, release, p.Name+".Outputs."+out.name+" is nil")
+				}
+			}
+			steps.WriteString("}\n")
 		}
 		fmt.Fprintf(&steps, "out.%s=instance\nreturn %s,err\n}},\n", field, release)
 		for _, name := range p.Exports {
@@ -71,4 +73,30 @@ func serviceName(id string) string {
 		name.WriteString(part[1:])
 	}
 	return name.String()
+}
+
+// Existing manifest arguments precede the opt-in typed Inputs value.
+func (plan *featurePlan) serviceArgs(p buildmanifest.Plugin, provided map[string]string) ([]string, error) {
+	field := serviceName(p.Name)
+	id := "plugin" + field
+	args := []string{"ctx", "cfg"}
+	if p.Inputs {
+		args = append(args, "in."+field)
+	}
+	for _, req := range slices.Concat(p.Requires, p.Optional) {
+		owner, ok := provided[req]
+		if !ok && slices.Contains(p.Optional, req) && !slices.ContainsFunc(plan.order, func(decl buildmanifest.Plugin) bool { return slices.Contains(decl.Exports, req) }) {
+			args = append(args, "nil")
+			continue
+		}
+		if !ok {
+			return nil, fmt.Errorf("%s requires constructible service %q", p.Name, req)
+		}
+		args = append(args, "out."+owner)
+	}
+	contract := plan.services[p.Name]
+	if contract != nil && contract.hasInputs {
+		args = append(args, id+".Inputs{"+contract.arguments()+"}")
+	}
+	return args, nil
 }

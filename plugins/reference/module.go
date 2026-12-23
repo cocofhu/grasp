@@ -8,37 +8,22 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 const maxReferences = 5
 
-// Install binds one selected source family. The generated constructor supplies
-// only the compiled implementations, with no name lookup at runtime.
-type Install func(*registry.Host) ([]api.Contribution, error)
+type module struct{ registry api.Registry }
 
-func Plugin(parts ...Install) registry.Plugin { return feature{parts} }
-
-type feature struct{ parts []Install }
-
-func (feature) Name() string { return "reference" }
-
-func (f feature) Register(h *registry.Host) error {
-	module := &module{}
-	for _, install := range f.parts {
-		contributions, err := install(h)
-		if err != nil {
-			return err
-		}
-		for _, source := range contributions {
-			module.registry.Register(source.Kind, source.Entry)
+func newModule(sources []api.Contribution) (*module, error) {
+	m := &module{}
+	for _, item := range sources {
+		if err := m.registry.Register(item.Kind, item.Entry); err != nil {
+			return nil, err
 		}
 	}
-	return conversationwire.ReferenceProvider.Provide(h, module)
+	return m, nil
 }
-
-type module struct{ registry api.Registry }
 
 func (m *module) Search(ctx context.Context, scope conversationwire.ReferenceScope, q conversationwire.ReferenceSearchQuery) (conversationwire.SearchResult, error) {
 	source, ok := m.registry.Lane(q.Lane)

@@ -18,6 +18,7 @@ type Plugin interface {
 
 // Host collects the contributions of the selected plugins.
 type Host struct {
+	decode     func(string, any) error
 	values     map[any]entry[any]
 	current    string
 	steps      []lifecycle.Step
@@ -26,8 +27,7 @@ type Host struct {
 	registered map[string]bool
 }
 
-// NewHost returns an empty host. The composition root provides the core
-// capability slots on it before loading the plugins.
+// NewHost returns an empty host without private configuration.
 func NewHost() *Host {
 	return &Host{values: make(map[any]entry[any])}
 }
@@ -93,9 +93,8 @@ func (h *Host) Stop(ctx context.Context) error {
 	return h.release(ctx)
 }
 
-// Slot is a single value of type T on the host. A plugin fills a slot that an
-// extension point declares; the composition root fills a slot that a core
-// module's api package declares for plugins to use.
+// Slot holds one host-facing capability. The composition root connects the
+// selected outputs to these slots before starting background work.
 type Slot[T any] struct{ name string }
 
 // NewSlot declares a slot. Declare it once, in the extension point's definition package.

@@ -3,20 +3,83 @@
 package main
 
 import (
+	"fmt"
+
+	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/kernel/registry"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
-	feature_reference_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
-	feature_reference_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
-	feature_reference_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
+	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
+	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
+	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
-// featurePlugins lists the server plugins selected by the build manifest, in dependency order.
-func featurePlugins() []registry.Plugin {
-	return []registry.Plugin{
-		feature_artifact.Plugin(),
-		feature_reference.Plugin(feature_reference_conversation.Install, feature_reference_github.Install, feature_reference_artifact.Install),
-		feature_workspace_changes.Plugin(),
+func loadFeatures(host *registry.Host, core featurewire.Outputs) error {
+	feature_artifactIn := feature_artifact.Inputs{
+		DB:           core.DB,
+		MaxFileBytes: core.MaxFileBytes,
+		LockSession:  core.LockSession,
 	}
+	feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
+	if err != nil {
+		return err
+	}
+	if feature_artifactOut.References == nil {
+		return fmt.Errorf("artifact.Outputs.References is nil")
+	}
+	if feature_artifactOut.Provider == nil {
+		return fmt.Errorf("artifact.Outputs.Provider is nil")
+	}
+	feature_referenceIn := feature_reference.Inputs{}
+	part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
+		Sessions: core.Conversations,
+		History:  core.History,
+	})
+	if err != nil {
+		return fmt.Errorf("install reference/conversation: %w", err)
+	}
+	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
+	part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
+		Client: core.GitHub,
+	})
+	if err != nil {
+		return fmt.Errorf("install reference/github: %w", err)
+	}
+	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_1_githubItems...)
+	part_reference_2_artifactItems, err := part_reference_2_artifact.Install(part_reference_2_artifact.Inputs{
+		Artifacts: feature_artifactOut.References,
+	})
+	if err != nil {
+		return fmt.Errorf("install reference/artifact: %w", err)
+	}
+	feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_2_artifactItems...)
+	feature_referenceOut, err := registry.Register(host, "reference", feature_referenceIn, feature_reference.Register)
+	if err != nil {
+		return err
+	}
+	if feature_referenceOut.References == nil {
+		return fmt.Errorf("reference.Outputs.References is nil")
+	}
+	feature_workspace_changesIn := feature_workspace_changes.Inputs{
+		DB:        core.DB,
+		MaxBytes:  core.MaxFileBytes,
+		LockSpace: core.LockSpace,
+		Members:   core.Members,
+	}
+	feature_workspace_changesOut, err := registry.Register(host, "workspace-changes", feature_workspace_changesIn, feature_workspace_changes.Register)
+	if err != nil {
+		return err
+	}
+	if feature_workspace_changesOut.Observers == nil {
+		return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
+	}
+	if err := featurewire.Connect(host, featurewire.Inputs{
+		Artifacts:  feature_artifactOut.Provider,
+		Changes:    feature_workspace_changesOut.Observers,
+		References: feature_referenceOut.References,
+	}); err != nil {
+		return fmt.Errorf("connect feature outputs: %w", err)
+	}
+	return nil
 }

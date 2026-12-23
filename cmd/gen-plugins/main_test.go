@@ -8,11 +8,12 @@ import (
 )
 
 func TestManifestSelectsRegistryInOrder(t *testing.T) {
-	root := t.TempDir()
+	root := featureFixture(t)
 	fixture(t, root, "architecture.json", `{"modules":{"reference":{"dir":"internal/ref"}},"seams":{"reference-sources":{}}}`)
 	fixture(t, root, "profiles/full.yaml", "plugins: [second, first]\ncodingTools: [codex]\n")
 	fixture(t, root, "profiles/minimal.yaml", "plugins: []\n")
 	for _, name := range []string{"first", "second"} {
+		featureSource(t, root, name, "", "")
 		fixture(t, root, "plugins/"+name+"/plugin.yaml", "name: "+name+"\nversion: 1.0.0\ndescription: A test plugin.\nshared: [internal/ref/api]\nprovides: [reference-sources]\nserver: true\nweb: true\nextension: true\n")
 	}
 	if err := run(root, "", false); err != nil {

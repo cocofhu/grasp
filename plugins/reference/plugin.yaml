@@ -8,7 +8,7 @@ web: true
 extension: true
 exports: [reference]
 imports: [mcp]
-requires: [conversation, artifact, http]
+requires: [conversation, http]
 parts: [conversation, github, artifact]
 routes:
   - GET /mcp/sessions/:sessionId/references/:refId

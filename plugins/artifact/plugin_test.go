@@ -10,23 +10,22 @@ import (
 )
 
 func TestProviderRequiresSessionOwner(t *testing.T) {
-	if _, err := registry.Load(Plugin()); err == nil {
-		t.Fatal("missing attachment ownership was accepted")
+	db := databasetest.TemporarySQLite(t)
+	for _, in := range []Inputs{{}, {DB: db}} {
+		if _, err := registry.Register(registry.NewHost(), "artifact", in, Register); err == nil {
+			t.Fatal("missing attachment ownership was accepted")
+		}
 	}
-	host := registry.NewHost()
-	options := api.Storage{DB: databasetest.TemporarySQLite(t), LockSession: func(context.Context, string) error { return nil }}
-	if err := api.Inputs.Provide(host, options); err != nil {
+	options := Inputs{DB: db, LockSession: func(context.Context, string) error { return nil }}
+	out, err := registry.Register(registry.NewHost(), "artifact", options, Register)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := host.Load(Plugin()); err != nil {
-		t.Fatal(err)
-	}
-	refs, ok := api.References.Get(host)
-	if !ok || refs == nil {
+	if out.References == nil {
 		t.Fatal("reference access missing")
 	}
-	provider, ok := api.Provider.Get(host)
-	if !ok || provider.Reads == nil || provider.Service == nil || provider.Delivery(api.DeliveryOptions{}) == nil {
+	provider := out.Provider
+	if provider == nil || provider.Reads == nil || provider.Service == nil || provider.Delivery(api.DeliveryOptions{}) == nil {
 		t.Fatal("incomplete attachment provider")
 	}
 }

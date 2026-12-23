@@ -24,6 +24,7 @@ type services struct {
 	Storage      *pluginStorage.Service
 	Identity     *pluginIdentity.Service
 	Redis        *pluginRedis.Service
+	RedisOutputs pluginRedis.Outputs
 	Agent        *pluginAgent.Service
 	Projects     *pluginProjects.Service
 	Conversation *pluginConversation.Service
@@ -62,6 +63,12 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 				}
 				return nil, err
 			}
+			if err == nil {
+				out.RedisOutputs = instance.Outputs()
+				if out.RedisOutputs.Wakeups == nil {
+					return instance.Close, errors.New("redis.Outputs.Wakeups is nil")
+				}
+			}
 			out.Redis = instance
 			return instance.Close, err
 		}},
@@ -88,7 +95,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return nil, err
 		}},
 		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			instance, err := pluginConversation.New(ctx, cfg, out.Storage, out.Redis)
+			instance, err := pluginConversation.New(ctx, cfg, out.Storage, pluginConversation.Inputs{
+				Wakeups: out.RedisOutputs.Wakeups,
+			})
 			if instance == nil {
 				if err == nil {
 					err = errors.New("constructor returned no service")

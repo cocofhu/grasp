@@ -11,6 +11,7 @@ import (
 // All ownership checks run before emitting files. Independent plugins retain
 // profile order. Services are singletons, whereas extension points can be shared.
 type graph struct {
+	bindings                         map[string][]string
 	plugins                          map[string]Plugin
 	services, schemas, tools, routes map[string]string
 	visiting                         []string
@@ -19,11 +20,21 @@ type graph struct {
 }
 
 func resolve(s Selection, plugins []Plugin) ([]Plugin, error) {
+	return order(s, plugins, nil)
+}
+
+// OrderWithBindings merges feature output dependencies with the selected
+// manifest graph. A wiring edge never grants permission to import a package.
+func OrderWithBindings(plugins []Plugin, bindings map[string][]string) ([]Plugin, error) {
+	return order(Selection{}, plugins, bindings)
+}
+
+func order(s Selection, plugins []Plugin, bindings map[string][]string) ([]Plugin, error) {
 	const strict = "strict"
 	if s.Checks != "" && s.Checks != strict {
 		return nil, fmt.Errorf("unknown build checks %q", s.Checks)
 	}
-	g := graph{schemas: map[string]string{}, plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: map[string]string{}, emitted: map[string]bool{}}
+	g := graph{bindings: bindings, schemas: map[string]string{}, plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: map[string]string{}, emitted: map[string]bool{}}
 	for _, p := range plugins {
 		if err := g.add(p, s); err != nil {
 			return nil, fmt.Errorf("plugin %s: %w", p.Name, err)
@@ -159,7 +170,7 @@ func (g *graph) visit(name string) error {
 	}
 	// A direct Go import needs its owner in the graph but is not an
 	// argument to the service constructor. Optional code uses an injected port.
-	for _, owner := range p.Imports {
+	for _, owner := range slices.Concat(p.Imports, g.bindings[name]) {
 		if _, ok := g.plugins[owner]; !ok {
 			return fmt.Errorf("%s -> missing imported plugin %q", strings.Join(g.visiting, " -> "), owner)
 		}

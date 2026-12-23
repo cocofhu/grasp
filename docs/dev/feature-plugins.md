@@ -76,7 +76,7 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 1. `internal/buildmanifest` 严格读取 `profiles/*.yaml` 与每个入选目录的 `plugin.yaml`。同一能力只能有一个提供者。同名工具、相同方法和路径形状的路由、重复表提供者均会中止生成。
 2. 对所有必需依赖、选中的可选依赖和直接导入做拓扑排序。缺失依赖或出现循环时报告依赖路径。没有相互依赖的项遵循清单顺序。
 3. 服务使用构造参数。下游声明自己需要的窄接口，生成器传入具体服务，由 Go 编译器核对参数次序、接口与生命周期。可选能力缺席时传入空值，调用方保留完整的基础路径。
-4. 可裁剪功能可以向宿主提供类型槽。槽由契约包声明，宿主或插件只能提供一次。插件注册时取得依赖，启动时冻结贡献。资源由成功获取它的步骤释放，失败时逆序回收。停止时先关接纳入口，排空后台工作和通知订阅，最后关闭存储。
+4. 功能插件在 `plugin.go` 声明入口，按 `Inputs` 和 `Outputs` 的类型连接。生成器把字段依赖与清单依赖一起排序。注册全部成功后，宿主将选中的功能接入现有消费者。
 5. 产品标识由插件名、版本、部分来源、路由、工具及能力等声明计算。数据库另外核验实际表结构。修改会改变节点协作语义的行为时应更新版本。相同声明不能证明二进制完全相同，部署仍需核对发布文件摘要。
 
 | 清单项 | 用法 |
@@ -92,6 +92,63 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 | `provides` | 声明插件实现的扩展点，由全局清单核对提供者。 |
 
 遇到依赖环，先区分构造依赖和消费端接口。由调用方定义接口，在组合根把提供者传进去。两个方向都需要同一数据结构时，将稳定的数据结构放入共同的协议包。MCP 和预览共用 `internal/models/preview`，工具绑定则由生成器汇总。
+
+## 从一个字段追到提供方
+
+以引用会话里的产物为例。开发者可以沿着下面的顺序，从消费方查到数据访问权限由谁提供。
+
+1. [产物来源](../../plugins/reference/parts/artifact/actions.go) 在 `Inputs.Artifacts` 请求 `artifactapi.ReferenceAccess`，包含搜索、版本查询和读取能力。
+2. [产物插件](../../plugins/artifact/plugin.go) 的 `Outputs.References` 声明同一接口。它在 `Register` 中用共享数据库和会话锁构造服务，返回供引用使用的读取接口和供宿主使用的交付能力。
+3. [生成器](../../cmd/gen-plugins/features.go) 用 `go/packages` 读取入选的服务、功能入口和部件。AST 定位 `plugin.go` 顶层声明，`go/types` 比较字段和函数签名。生成器按匹配关系把产物插件排在引用插件之前。
+4. [生产装配](../../cmd/grasp/plugins_gen.go) 将前一步的 `References` 直接赋给来源的 `Artifacts`。各来源的 `Install(Inputs) ([]api.Contribution, error)` 按产品中的 `parts.reference` 顺序执行，结果汇入 [Reference 的 Inputs.Sources](../../plugins/reference/plugin.go)。[测试装配](../../internal/plugintest/registry_gen.go) 使用相同的生成逻辑。
+
+因此，新增插件若只用已有能力和扩展点，改动范围是插件目录、产品选择和生成文件。引入新的宿主行为时，还要给它提供消费位置。
+
+### 怎样声明功能入口
+
+在 `plugin.yaml` 启用 `server: true` 和 `extension: true`，在插件包中定义 `Inputs`、`Outputs`，在根目录 `plugin.go` 提供顶层函数 `func Register(env registry.Env, in Inputs) (Outputs, error)`。两个结构体都由插件自己定义，没有相应字段时使用空结构体。插件内部对象由普通 Go 代码创建。
+
+[工作区改动](../../plugins/workspace-changes/plugin.go) 声明了四项输入和一项输出。
+
+```go
+type Inputs struct {
+    DB        *gorm.DB
+    MaxBytes  int64                                      `cap:"storage.max-file-bytes"`
+    LockSpace func(*gorm.DB, string) error               `cap:"projects.lock-space"`
+    Members   func(*gorm.DB, string) ([]api.Repo, error) `cap:"projects.members"`
+}
+
+type Outputs struct {
+    Observers *capture.Hooks
+}
+```
+
+| 声明 | 生成时怎样处理 |
+| --- | --- |
+| 普通导出字段 | 按 Go 类型身份匹配，支持类型别名，字段名可以不同。禁止嵌入字段。 |
+| `cap:"名称"` | 只匹配同名输出，再检查提供方类型能否赋给输入。可区分多个相同类型的值，也可让两边独立声明窄接口。 |
+| `optional:"true"` | 限指针或接口。缺少提供者时传 `nil`，重复提供或同名类型不兼容仍会报错。 |
+| `parts:"true"` | 每个功能入口至多声明一个这样的切片，收集产品选中的有序部件。 |
+| `Outputs` | 只发布列出的能力。注册失败会中止装配。指针、接口和函数输出会检查 `nil`。 |
+
+[项目适配器](../../internal/featurewire/features.go) 显式列出可以借给功能插件的数据库、存储限制、工作区操作和引用读取接口。`Members` 只返回已就绪的仓库。旧消费者通过 `Connect` 统一接收已完成的结果。插件间复用字段时无需再调用 `Provide`。能力发布不会额外授予 Go 导入权限，仍需遵守 `shared`、`imports` 和 `public`。
+
+### 基础服务怎样提供可选依赖
+
+`services_gen.go` 先创建基础服务，`plugins_gen.go` 在项目就绪后注册功能。已有服务继续通过清单指定 `New` 的构造参数。服务还可以通过 `(*Service).Outputs() Outputs` 发布具名字段，消费方将 `Inputs` 放在 `New` 的最后一个参数。服务构造阶段不能反向依赖后续的功能输出。跨阶段借用基础服务时，由项目适配器传入已就绪的值。
+
+[Redis](../../plugins/redis/plugin.go) 通过 `queue.wakeups` 提供通知接口。[Conversation](../../plugins/conversation/plugin.go) 声明同名的可选 `turnqueue.Wakeups`。完整产品在 Redis 构造成功后取一次输出，精简产品传 `nil`，不导入 Redis。队列始终以数据库为准。未编入 Redis 却设置 `GRASP_REDIS_URL` 会使服务启动报错。
+
+### 配置、启动和关闭
+
+`registry.Env` 只提供 `DecodeConfig` 和 `OnStart`。插件先设置默认值，再严格解码自己在 `plugins.<插件名>` 下的 YAML，最后检查业务约束。缺省时保留默认值。只有入选且调用解码的插件会校验自己的配置段，私有配置随重启生效。[工作区改动配置](../../plugins/workspace-changes/README.md) 演示了如何读取清理间隔。
+
+- 注册时构造内存对象，至多用 `env.OnStart` 登记一次启动操作。此时不启动后台工作。
+- `Host.Start` 冻结注册表，按依赖顺序执行启动操作。启动函数返回本次获取资源对应的释放函数和错误。
+- 部分启动失败时，同时返回释放函数和错误。[生命周期管理](../../kernel/lifecycle/lifecycle.go) 先释放当前步骤，再逆序释放此前的步骤。注册失败时后台工作尚未开始。
+- 正常退出先关闭功能，再关闭提供基础资源的服务。数据库池和通知连接由创建者关闭。
+
+新增或修改字段后在仓库根目录执行 `go run ./cmd/gen-plugins`，检查生成的赋值和顺序。`go run ./cmd/gen-plugins -check` 检查文件漂移。`go test ./cmd/gen-plugins ./internal/plugintest ./kernel/...` 验证依赖诊断、README、注册和释放。构建时还要检查裁剪后的产品。
 
 ## 增加能力
 

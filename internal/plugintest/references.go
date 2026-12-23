@@ -10,16 +10,14 @@ import (
 	"github.com/cocofhu/grasp/internal/codehosting"
 	hostingapi "github.com/cocofhu/grasp/internal/codehosting/api"
 	"github.com/cocofhu/grasp/internal/conversationwire"
-	artifactapi "github.com/cocofhu/grasp/internal/conversationwire/artifact/api"
+	"github.com/cocofhu/grasp/internal/featurewire"
 	"github.com/cocofhu/grasp/internal/lang"
-	"github.com/cocofhu/grasp/internal/worktree/api/capture"
 	"github.com/cocofhu/grasp/kernel/registry"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
-// capabilities are the core services behind the plugin capability slots.
+// capabilities are the core services behind the plugin feature outputs.
 type capabilities struct {
 	github  hostingapi.GitHubReferenceAccess
 	reads   conversationReads
@@ -49,6 +47,14 @@ func Host(t testing.TB, db *gorm.DB) *registry.Host {
 
 func host(t testing.TB, db *gorm.DB, c capabilities) *registry.Host {
 	t.Helper()
+	h := registry.NewHost()
+	if err := loadFeatures(h, projectOutputs(db, c)); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func projectOutputs(db *gorm.DB, c capabilities) featurewire.Outputs {
 	if c.github == nil {
 		c.github = anonymousGitHub{}
 	}
@@ -58,22 +64,12 @@ func host(t testing.TB, db *gorm.DB, c capabilities) *registry.Host {
 	if c.summary == nil {
 		c.summary = unavailableHistory{}
 	}
-	h := registry.NewHost()
-	for _, err := range []error{
-		capture.Workspace.Provide(h, capture.Inputs{DB: db, LockSpace: projects.LockSpace}),
-		artifactapi.Inputs.Provide(h, artifactapi.Storage{DB: db, LockSession: conversation.NewRecords(db).LockSession}),
-		hostingapi.GitHubReferenceCapability.Provide(h, c.github),
-		conversationapi.References.Provide(h, conversation.ReferenceIndex(conversation.NewRecords(db))),
-		conversationapi.ReferenceHistory.Provide(h, conversationReader{c.reads, c.summary}),
-	} {
-		if err != nil {
-			t.Fatal(err)
-		}
+	records := conversation.NewRecords(db)
+	return featurewire.Outputs{
+		DB: db, LockSpace: projects.LockSpace, LockSession: records.LockSession,
+		Members: featurewire.WorkspaceChangeMembers,
+		GitHub:  c.github, Conversations: conversation.ReferenceIndex(records), History: conversationReader{c.reads, c.summary},
 	}
-	if err := h.Load(Plugins()...); err != nil {
-		t.Fatal(err)
-	}
-	return h
 }
 
 // ReferenceUser is a service that uses the shared reference service.

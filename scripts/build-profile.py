@@ -97,7 +97,7 @@ def compile_product(source, output, profile, verify):
     (output / "packages.txt").write_text(deps)
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
-        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./internal/conversationwire", "./internal/serverschema", "./kernel/...")
+        run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./internal/conversationwire", "./internal/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
             "-run", "^Test(ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
             "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts)$")

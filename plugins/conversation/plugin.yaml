@@ -5,7 +5,6 @@ server: true
 exports: [conversation]
 imports: [agent, identity, mcp, projects]
 requires: [storage]
-optional: [redis]
 service: true
 public: [reporting, reporting/httpapi, queue, records/api, records/api/avatar, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi]
 shared:
