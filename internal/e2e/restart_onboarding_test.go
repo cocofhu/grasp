@@ -76,8 +76,9 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	router.POST("/api/installation/credentials", h.CreateCredential)
 	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
 	router.POST("/api/installation/bootstrap-onboarding", h.BootstrapOnboarding)
-	router.GET("/api/agents/:name", h.GetAgent)
-	router.PUT("/api/agents/:name", h.SaveAgent)
+	agentRoutes := h.CatalogRoutes()
+	router.GET("/api/agents/:name", agentRoutes.GetAgent)
+	router.PUT("/api/agents/:name", agentRoutes.SaveAgent)
 
 	// A rejected old request proves the test is using the new onboarding
 	// contract rather than a permissive stand-in for the production API.
