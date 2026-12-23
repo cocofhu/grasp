@@ -13,3 +13,7 @@ bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
 - 删除插件和测试后，脚本重新生成并构建。它会比对产品清单、OpenAPI、SQLite 快照，检查依赖、授权候选、工具绑定、路由和页面产物都已移除。
 
 新插件只需声明自己的服务和能力。产品源文件中需要选择它，数据库和 Web 契约按仓库流程生成。宿主代码不需要增加搜索方法。
+
+## 如何单独构建
+
+[插件说明](plugins/knowledge/README.md#build-the-sqlite-example)列出了手工构建步骤。先生成所选产品，再更新目标数据库的结构快照，然后编译服务端，最后生成 Web 接口类型、构建网页。快照会编入二进制，跳过更新会在启动时报告缺少 `knowledge_documents` 的结构契约。使用独立空库验证，避免改动既有安装。

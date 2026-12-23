@@ -1,1 +1,13 @@
-{"route":{"knowledge":"知识库"},"nav":{"knowledge":"知识库"},"knowledge":{"find":"查询标题","error":"查询暂不可用"}}
+{
+  "route": { "knowledge": "知识库" },
+  "nav": { "knowledge": "知识库" },
+  "pages": {
+    "knowledge": {
+      "description": "输入完整的文档标题，查询知识库中的匹配记录。",
+      "title": "文档标题",
+      "find": "查询",
+      "reply": "服务返回结果",
+      "error": "查询暂不可用，请稍后再试。"
+    }
+  }
+}

@@ -1,1 +1,13 @@
-{"route":{"knowledge":"Knowledge"},"nav":{"knowledge":"Knowledge"},"knowledge":{"find":"Find title","error":"Search unavailable"}}
+{
+  "route": { "knowledge": "Knowledge" },
+  "nav": { "knowledge": "Knowledge" },
+  "pages": {
+    "knowledge": {
+      "description": "Search the catalog for an exact document title.",
+      "title": "Document title",
+      "find": "Search",
+      "reply": "Service response",
+      "error": "Search is unavailable. Try again later."
+    }
+  }
+}

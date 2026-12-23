@@ -92,6 +92,7 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
   const file = (owner: string, locale: string) => normalizePath(resolve(root, owner, 'locales', `${locale}.json`))
   // Each public host import resolves to exactly one section of the selected product.
   const sections = ['pages', 'nav', 'route', 'projects', 'agentCapabilities']
+  const supported = new Set([...sections, 'errors'])
   const hosts = new Map<string, { locale: string; section: string }>()
   const watched = new Map<string, string>()
   for (const locale of languages) {
@@ -128,7 +129,13 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
         const path = file(owner, locale)
         if (!existsSync(path)) continue
         this.addWatchFile(path)
-        const { [section]: messages, errors } = JSON.parse(readFileSync(path, 'utf8'))
+        const entries: unknown = JSON.parse(readFileSync(path, 'utf8'))
+        if (!isMessages(entries)) throw new Error(`${path}: expected a translation catalog`)
+        for (const key of Object.keys(entries)) {
+          if (!supported.has(key)) throw new Error(`${path}: unsupported translation section "${key}", use pages for page messages`)
+        }
+        const { [section]: messages, errors } = entries
+        if (errors !== undefined && !isMessages(errors)) throw new Error(`${path}: expected an errors catalog`)
         if (errors !== undefined && !catalog.declaresErrors(owner) && Object.keys(errors).length) {
           throw new Error(`${path}: no registered errors, run go run ./cmd/gen-errcodes`)
         }

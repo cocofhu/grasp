@@ -33,6 +33,7 @@ go test ./plugins/storage/database -run '^TestSchemaSnapshot/sqlite$' -count=1 -
 go test ./cmd/grasp ./plugins/mcp/host ./plugins/http/router ./cmd/grasp/serverschema ./internal/archguard \
   -count=1 -run '^(TestKnowledgeBindings|TestProductionToolRegistry|TestRoutesContract|TestTableRegistration|TestArchitecture|TestTableDeclarationsBelongToTheirModules)$'
 npm --prefix web run gen:openapi -- --spec "$work/selected/openapi.json"
+npm --prefix web test -- ../plugins/knowledge/web/KnowledgeSearch.test.ts
 npm --prefix web run build
 find web/dist -name 'KnowledgeSearch-*.js' -print | grep -q .
 go list -deps ./cmd/grasp > "$work/selected.packages"

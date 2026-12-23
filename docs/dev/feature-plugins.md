@@ -268,7 +268,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 
 1. 在 `plugin.yaml` 开启 `web: true`。服务插件、节点插件、功能插件均可提供 UI。只提供后端的插件无需创建浏览器入口。
 2. 在插件自己的 `web/plugin.ts` 默认导出 [defineWebPlugin](../../web/src/plugins/api/web.ts) 的结果。声明页面和导航，页面用动态导入。路由必须属于当前插件，同一菜单项用页面 ID 找到路径。
-3. 在 `locales/zh-CN.json` 和 `locales/en.json` 补齐对应的 `route`、`nav` 和 `pages` 键。加入目标产品，执行 `go run ./cmd/gen-plugins`。生成器会检查每个入选入口和部件文件。
+3. 在 `locales/zh-CN.json` 和 `locales/en.json` 补齐对应的 `route`、`nav` 和 `pages` 键。例如 Knowledge 页面使用 `pages.knowledge.find`。若使用未注册的顶层分组，Web 构建会指出对应的文件和分组。加入目标产品，执行 `go run ./cmd/gen-plugins`。生成器会检查每个入选入口和部件文件。
 4. 在 `web/` 运行 `npm run lint`、`npm test` 和 `npm run build`。构建前在无 DOM 环境组装真实注册表，检查菜单目标、翻译和 Tailwind 范围。Vite 再检查所有输出块的模块路径，包括懒加载代码。
 
 以 [Artifact](../../plugins/artifact/web/plugin.ts) 的列表页为例，以下节选只展示页面和菜单。实际插件还负责会话面板、预览与嵌入页。

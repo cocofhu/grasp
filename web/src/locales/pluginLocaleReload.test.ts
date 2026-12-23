@@ -38,6 +38,10 @@ it('reloads selected page and API messages together in the development server', 
       expect(chunk?.code).toContain('new text')
       expect(chunk?.code).not.toContain('old text')
     }
+    // An unknown root would otherwise disappear from every built locale chunk.
+    write(source, { knowledge: { find: 'Search' } })
+    server.moduleGraph.invalidateAll()
+    await expect(server.transformRequest('/src/locales/en/pages.json')).rejects.toThrow('unsupported translation section "knowledge"')
   } finally {
     await server.close()
     rmSync(root, { recursive: true })
