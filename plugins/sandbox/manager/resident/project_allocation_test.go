@@ -14,6 +14,7 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestStartupPreservesInFlightProjectAllocation(t *testing.T) {
@@ -132,12 +133,15 @@ func TestExpiredProjectAllocationReturnsToReconciliation(t *testing.T) {
 	svc := newSandboxService(t, db, &dockerState{})
 	records := sandboxrecords.NewRecords(db)
 	old := time.Now().Add(-time.Hour)
-	row := sandboxrecord.Resident{Name: "abandoned", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating, UpdatedAt: old}
+	row := sandboxrecord.Resident{Name: "abandoned", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
-	live := sandboxrecord.Resident{Name: "live", ProjectOwner: "alice", ProjectID: "live", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating, UpdatedAt: old}
+	live := sandboxrecord.Resident{Name: "live", ProjectOwner: "alice", ProjectID: "live", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&live); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&sandboxschema.Sandbox{}).Where("id IN ?", []uint{row.ID, live.ID}).UpdateColumn("updated_at", old).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := records.RenewStartLease(t.Context(), live.ID, live.Name); err != nil {

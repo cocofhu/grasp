@@ -24,7 +24,7 @@ type StartupReconciler struct {
 }
 
 func (s StartupReconciler) ReconcileOnStartup(ctx context.Context) {
-	if err := s.Records.ExpireStartLeases(time.Now().Add(-ProjectStartLease)); err != nil {
+	if err := s.Records.ExpireStartLeases(ctx, ProjectStartLease); err != nil {
 		return
 	}
 	rows, err := s.Records.StartupResidents()
@@ -59,7 +59,7 @@ func (s StartupReconciler) CheckAllocation(ctx context.Context, row sandboxrecor
 
 // RetryStarts reports whether any uncertain reservations needed a recheck.
 func (s StartupReconciler) RetryStarts(ctx context.Context) bool {
-	if err := s.Records.ExpireStartLeases(time.Now().Add(-ProjectStartLease)); err != nil {
+	if err := s.Records.ExpireStartLeases(ctx, ProjectStartLease); err != nil {
 		return false
 	}
 	rows, err := s.Records.PendingStarts()

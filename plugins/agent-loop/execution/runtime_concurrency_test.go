@@ -151,6 +151,25 @@ func enqueueAndReadReceipt(ctx context.Context, rt *Runtime[admissionQueue]) err
 	return nil
 }
 
+func TestRetiredCancelAcknowledgesOnlyAnEmptyQueue(t *testing.T) {
+	pending := admissionStore(t)
+	rt := NewRuntime(&sync.Mutex{}, pending, RuntimePorts[struct{}]{})
+	const id = "retired"
+	if err := rt.checkRetiredCancel(id); err != nil {
+		t.Fatalf("completed turn: %v", err)
+	}
+	if err := pending.Save(id, []turnqueue.PendingTurn{{ID: "successor", Payload: []byte(`{"ID":"successor"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rt.checkRetiredCancel(id); err == nil {
+		t.Fatal("acknowledged a stale cancel with work pending")
+	}
+	rows, err := pending.ReadQueue(t.Context(), id, true)
+	if err != nil || len(rows) != 1 || rows[0].ID != "successor" {
+		t.Fatalf("successor was modified: %+v %v", rows, err)
+	}
+}
+
 func TestCancellationWinsOverStaleScan(t *testing.T) {
 	pending := admissionStore(t)
 	rt := NewRuntime(&sync.Mutex{}, pending, RuntimePorts[struct{}]{

@@ -488,7 +488,10 @@ func (s *Session[T]) Cancel(clearQueue bool) {
 
 // CancelChecked reports a durable queue error to the owner.
 func (s *Session[T]) CancelChecked(clearQueue bool) error {
-	_, err := s.cancel(clearQueue, "", nil)
+	handled, err := s.cancel(clearQueue, "", nil)
+	if !handled && err == nil {
+		return ErrQueueReplaced
+	}
 	return err
 }
 
@@ -525,7 +528,9 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 		s.transitionMu.Unlock()
 		return false, err
 	}
-	if turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID) {
+	// A capacity-blocked pump can retire between RefreshWaiting and this
+	// gate. An empty session has neither settled nor cancelled anything.
+	if !s.hasActive && len(s.queue) == 0 || turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID) {
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 		return false, nil
@@ -1035,11 +1040,4 @@ func (s *Session[T]) pumpExit() {
 	if s.cfg.OnIdle != nil {
 		s.cfg.OnIdle()
 	}
-}
-
-// SeedForTest installs pending items without starting the pump.
-func (s *Session[T]) SeedForTest(pending []T) {
-	s.mu.Lock()
-	s.queue = append([]T(nil), pending...)
-	s.mu.Unlock()
 }

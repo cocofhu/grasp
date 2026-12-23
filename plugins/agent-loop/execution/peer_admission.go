@@ -205,14 +205,23 @@ func (r *Runtime[C]) stopRemote(id string, guard func(context.Context) error) er
 func (r *Runtime[C]) forwardCancel(ctx context.Context, id, head, claim string) error {
 	err := r.pending.ForwardCancel(ctx, id, head, claim)
 	if errors.Is(err, turnqueue.ErrQueueReplaced) {
-		pending, readErr := r.pending.HasPending(id)
-		if readErr != nil {
-			return readErr
-		}
-		if pending {
-			return recoveringTurn()
+		if err := r.checkRetiredCancel(id); err != nil {
+			return err
 		}
 		err = nil
 	}
 	return r.finishClear(id, err)
+}
+
+// A turn can finish while cancellation waits for its transition gate.
+// Acknowledge an empty queue, but never follow a successor on a stale request.
+func (r *Runtime[C]) checkRetiredCancel(id string) error {
+	pending, err := r.pending.HasPending(id)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return recoveringTurn()
+	}
+	return nil
 }

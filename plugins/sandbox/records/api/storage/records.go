@@ -62,7 +62,7 @@ type StartLeases interface {
 	RejectStart(id uint, reservation, name, reason string) (bool, error)
 	FinishRejectedStart(id uint, name string) (bool, error)
 	RenewStartLease(ctx context.Context, id uint, reservation string) error
-	ExpireStartLeases(before time.Time) error
+	ExpireStartLeases(ctx context.Context, ttl time.Duration) error
 	StartClaimed(ctx context.Context, reservation, name string) (bool, error)
 }
 

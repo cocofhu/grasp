@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 // Unit tests, architecture checks and schema snapshots cover all providers
@@ -90,6 +91,12 @@ func productID(plugins []buildmanifest.Plugin, codingTools []string) (string, er
 	// Tool selection is a set. Preserve nil for products using the defaults.
 	codingTools = slices.Clone(codingTools)
 	slices.Sort(codingTools)
+	// The catalog includes every known backend even in filtered builds.
+	// Preserve the existing default contract for an explicit complete set.
+	all := clicatalog.Backends()
+	if slices.EqualFunc(codingTools, all, func(id string, backend clicatalog.Backend) bool { return id == string(backend) }) {
+		codingTools = nil
+	}
 	data, err := json.Marshal(struct {
 		Plugins     []contract
 		CodingTools []string

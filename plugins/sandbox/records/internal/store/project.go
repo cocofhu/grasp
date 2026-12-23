@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -27,11 +28,16 @@ func (s *Records) ProjectResident(ctx context.Context, user, projectID string) (
 // running guest must go through recovery, never through a fresh clone.
 // Replace the bootstrap selection and reservation in one conditional write.
 func (s *Records) RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error {
-	r := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ? AND start_state = ?", row.ID, reservation, sandboxstate.SandboxStatusError, false, sandboxstate.SandboxStartReleased).
+	db := s.db.For(ctx)
+	now, err := leaseTime(db)
+	if err != nil {
+		return err
+	}
+	r := db.Session(&gorm.Session{NowFunc: func() time.Time { return now }}).Model(&sandboxschema.Sandbox{}).Where("id = ? AND name = ? AND status = ? AND cleanup_pending = ? AND start_state = ?", row.ID, reservation, sandboxstate.SandboxStatusError, false, sandboxstate.SandboxStartReleased).
 		Select("Status", "StartState", "Name", "Token", "Repos", "Error", "CreatedAt", "SupportsACP", "SupportsIDE").
 		Updates(&sandboxschema.Sandbox{
 			Status: sandboxstate.SandboxStatusCreating, StartState: row.StartState, Name: row.Name,
-			Token: row.Token, Repos: row.Repos, CreatedAt: time.Now(),
+			Token: row.Token, Repos: row.Repos, CreatedAt: now,
 		})
 	if r.Error == nil && r.RowsAffected != 1 {
 		return errors.New("guest allocation changed")

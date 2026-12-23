@@ -763,7 +763,12 @@ func (r *Runtime[C]) CancelTurns(id string) error {
 		return err
 	}
 	if queue != nil {
-		return queue.CancelChecked(true)
+		// Do not retry a lost local write against a possible successor.
+		err = queue.CancelChecked(true)
+		if errors.Is(err, turnqueue.ErrQueueReplaced) {
+			return r.checkRetiredCancel(id)
+		}
+		return err
 	}
 	return r.stopRemote(id, nil)
 }
@@ -796,6 +801,10 @@ func (r *Runtime[C]) StopClosing(id string, guard func(context.Context) error) e
 			return err
 		}
 		if err := queue.CancelChecked(true); err != nil {
+			if errors.Is(err, turnqueue.ErrQueueReplaced) {
+				// The close guard can authorize a fresh durable snapshot.
+				return r.stopRemote(id, guard)
+			}
 			return err
 		}
 		// A draining worker needs its claim to save partial output.

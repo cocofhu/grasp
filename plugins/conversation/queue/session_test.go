@@ -761,3 +761,23 @@ func TestSessionViewAndActiveOnlyLiveEvents(t *testing.T) {
 		t.Fatalf("idle view=%+v", v)
 	}
 }
+
+// SeedForTest installs pending items without starting the pump.
+func (s *Session[T]) SeedForTest(pending []T) {
+	s.mu.Lock()
+	s.queue = append([]T(nil), pending...)
+	s.mu.Unlock()
+}
+
+func TestCancelCheckedDoesNotAcknowledgeRetiredWaiter(t *testing.T) {
+	queue := New(newHarness().config())
+	queue.SeedForTest([]*testItem{{"a", "waiting"}})
+	if queue.Ready() {
+		t.Fatal("no waiter")
+	}
+	// The pump loses the durable generation after routing chose it.
+	queue.SeedForTest(nil)
+	if err := queue.CancelChecked(true); !errors.Is(err, ErrQueueReplaced) {
+		t.Fatalf("retired queue acknowledged cancellation: %v", err)
+	}
+}

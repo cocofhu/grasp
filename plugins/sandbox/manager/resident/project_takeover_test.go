@@ -13,6 +13,7 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
@@ -26,7 +27,10 @@ func TestProjectTakeoverDuringInitialHandshake(t *testing.T) {
 	records := sandboxrecords.NewRecords(db)
 	var adopted string
 	svc.conversationBridgeReady = func(ctx context.Context, sb *gateway.Sandbox) error {
-		if err := records.ExpireStartLeases(time.Now().Add(time.Hour)); err != nil {
+		if err := db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).UpdateColumn("updated_at", time.Now().Add(-time.Hour)).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := records.ExpireStartLeases(ctx, sandboxops.ProjectStartLease); err != nil {
 			t.Fatal(err)
 		}
 		changed, err := records.CompleteStart(row.ID, row.Name, sb.ID, sandboxapi.ResidentServices{ACP: true}, "", time.Now())

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func TestDistinctOwnersCanUseTheSameDirectoryName(t *testing.T) {
@@ -73,6 +74,13 @@ func TestProductID(t *testing.T) {
 	}
 	if base == id(p, "new-tool") {
 		t.Fatal("coding tool was ignored")
+	}
+	var all []string
+	for _, backend := range clicatalog.Backends() {
+		all = append(all, string(backend))
+	}
+	if id(p, all...) != base || id(p, []string{}...) == base {
+		t.Fatal("explicit full selection should match the default, empty selection should not")
 	}
 	both := id(p, "codex", "opencode")
 	if both != id(p, "opencode", "codex") || both == id(p, "codex") {

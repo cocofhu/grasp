@@ -18,9 +18,9 @@ import (
 
 var errLeaseLost = errors.New("sandbox workspace lease expired")
 
-// workspaceTime reads the primary's current time. Call it after acquiring the row
+// leaseTime reads the primary's current time. Call it after acquiring the row
 // lock so waiting for a lease cannot extend the previous owner's deadline.
-func workspaceTime(db *gorm.DB) (time.Time, error) {
+func leaseTime(db *gorm.DB) (time.Time, error) {
 	var millis int64
 	if err := db.Session(&gorm.Session{NewDB: true}).Raw("SELECT " + sqlutil.ClockMillis(db)).Scan(&millis).Error; err != nil {
 		return time.Time{}, err
@@ -47,7 +47,7 @@ func (snapshot *leaseSnapshot) filter(db *gorm.DB, row *sandboxschema.Sandbox) e
 		return nil
 	}
 	if snapshot.now.IsZero() {
-		now, err := workspaceTime(db)
+		now, err := leaseTime(db)
 		if err != nil {
 			return err
 		}
@@ -71,7 +71,7 @@ func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandbox
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "workspace_leases", "status").First(&row, id).Error; err != nil {
 			return err
 		}
-		now, err := workspaceTime(tx)
+		now, err := leaseTime(tx)
 		if err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ func (s *Records) LockWorkspaceAdmission(ctx context.Context, id uint) error {
 	if err != nil || row.WorkspaceLeases.Writer == "" {
 		return err
 	}
-	now, err := workspaceTime(db)
+	now, err := leaseTime(db)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func (s *Records) CheckWorkspace(ctx context.Context, id uint, owner string) err
 		return err
 	}
 	l := row.WorkspaceLeases
-	now, err := workspaceTime(db)
+	now, err := leaseTime(db)
 	if err != nil {
 		return err
 	}

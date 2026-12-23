@@ -22,16 +22,26 @@ func (s *Records) initialStart(id uint, reservation string) *gorm.DB {
 // RenewStartLease can only extend the current reservation. A replacement
 // may keep the project row ID but always uses a different reservation name.
 func (s *Records) RenewStartLease(ctx context.Context, id uint, reservation string) error {
-	return s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
+	db := s.db.For(ctx).WithContext(ctx)
+	now, err := leaseTime(db)
+	if err != nil {
+		return err
+	}
+	return db.Model(&sandboxschema.Sandbox{}).
 		Where("id = ? AND name = ? AND start_state = ?", id, reservation, sandboxstate.SandboxStartAllocating).
-		UpdateColumn("updated_at", time.Now()).Error
+		UpdateColumn("updated_at", now).Error
 }
 
 // Expiration and renewal compete on the same row. Once checking starts,
 // a delayed heartbeat cannot reclaim ownership from the reconciler.
-func (s *Records) ExpireStartLeases(before time.Time) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).
-		Where("start_state = ? AND updated_at < ? AND cleanup_pending = ?", sandboxstate.SandboxStartAllocating, before, false).
+func (s *Records) ExpireStartLeases(ctx context.Context, ttl time.Duration) error {
+	db := s.db.For(ctx).WithContext(ctx)
+	now, err := leaseTime(db)
+	if err != nil {
+		return err
+	}
+	return db.Model(&sandboxschema.Sandbox{}).
+		Where("start_state = ? AND updated_at < ? AND cleanup_pending = ?", sandboxstate.SandboxStartAllocating, now.Add(-ttl), false).
 		Where("status IN ?", []sandboxstate.SandboxStatus{sandboxstate.SandboxStatusCreating, sandboxstate.SandboxStatusPulling}).
 		Update("start_state", sandboxstate.SandboxStartChecking).Error
 }

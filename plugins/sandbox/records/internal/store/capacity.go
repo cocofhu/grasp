@@ -29,7 +29,15 @@ func (s *Records) InsertAdmitted(ctx context.Context, resident *sandboxrecord.Re
 	if !resident.HasProject() {
 		return errors.New("sandbox requires a project and its owner")
 	}
-	return s.db.For(ctx).Create((*sandboxschema.Sandbox)(resident)).Error
+	db := s.db.For(ctx)
+	if resident.StartState == sandboxstate.SandboxStartAllocating {
+		now, err := leaseTime(db)
+		if err != nil {
+			return err
+		}
+		resident.UpdatedAt = now
+	}
+	return db.Create((*sandboxschema.Sandbox)(resident)).Error
 }
 
 func (s *Records) ReservationStatus(ctx context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error) {

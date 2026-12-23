@@ -577,6 +577,16 @@ func TestBusyPeerSeesNextModel(t *testing.T) {
 }
 
 func TestPeerAppendDuringCancelledTakeover(t *testing.T) {
+	checkCancelledTakeover(t, "append", []string{"next"})
+}
+
+func TestPeerEditDuringCancelledTakeover(t *testing.T) {
+	t.Run("remove", func(t *testing.T) { checkCancelledTakeover(t, "remove", []string{"final"}) })
+	t.Run("reorder", func(t *testing.T) { checkCancelledTakeover(t, "reorder", []string{"final", "later"}) })
+}
+
+func checkCancelledTakeover(t *testing.T, action string, want []string) {
+	t.Helper()
 	chat := newGateChat(false)
 	defer chat.release()
 	old, id := startSteerConversation(t, chat)
@@ -592,7 +602,17 @@ func TestPeerAppendDuringCancelledTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(id, []turnqueue.PendingTurn{{ID: head.ID, Started: true, Payload: payload}}); err != nil {
+	rows := []turnqueue.PendingTurn{{ID: head.ID, Started: true, Payload: payload}}
+	if action != "append" {
+		for _, name := range []string{"later", "final"} {
+			data, err := json.Marshal(conversationTurn{ID: name, Text: name, Claim: name, Preparing: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows = append(rows, turnqueue.PendingTurn{ID: name, Payload: data})
+		}
+	}
+	if err := store.Save(id, rows); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := old.SaveUserMessage(id, conversationturn.UserTurn{ID: head.ID, Claim: head.Claim, Text: head.Text}, time.Now(), nil); err != nil {
@@ -605,17 +625,25 @@ func TestPeerAppendDuringCancelledTakeover(t *testing.T) {
 	owner, _ := newSiblingController(t, old)
 	owner.SetChatterForTest(chat)
 	owner.RestoreQueuedTurns()
-	if total, active := pendingTurnCount(t, owner, id); total != 1 || active != 0 {
-		t.Fatalf("expected one waiter on takeover, got %d active out of %d", active, total)
+	if total, active := pendingTurnCount(t, owner, id); total != len(rows) || active != 0 {
+		t.Fatalf("expected all turns waiting on takeover, got %d active out of %d", active, total)
 	}
-	if _, err := peer.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: "next", Text: "next"}); err != nil {
+	switch action {
+	case "append":
+		_, err = peer.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: "next", Text: "next"})
+	case "remove":
+		err = peer.RemoveQueued(id, "alice", "later")
+	case "reorder":
+		err = peer.ReorderQueued(id, "alice", []string{head.ID, "final", "later"})
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Save("occupied", nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
-	if got := chat.snapshot(); !slices.Equal(got, []string{"next"}) {
+	if got := chat.snapshot(); !slices.Equal(got, want) {
 		t.Fatalf("prompts %v", got)
 	}
 }

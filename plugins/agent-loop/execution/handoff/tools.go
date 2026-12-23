@@ -125,6 +125,16 @@ func decodeWorkspaceTool(kind grants.WorkspaceToolKind, args map[string]any) (to
 		}
 		in.RequestID, in.Create = create.RequestID, &create.workspaceFields
 	case grants.WorkspaceToolHandoff:
+		// encoding/json accepts case variants, but presence and defaulting
+		// use exact property names. Reject ambiguous spellings before decode.
+		const promptProperty = "prompt"
+		for key := range args {
+			switch key {
+			case "requestId", "agentName", promptProperty, "workspaceMode":
+			default:
+				return in, invalidWorkspaceTool()
+			}
+		}
 		if decoder.Decode(&in.handoffInput) != nil || strings.TrimSpace(in.AgentName) == "" ||
 			strings.TrimSpace(in.Prompt) == "" || utf8.RuneCountInString(in.Prompt) > grants.HandoffPromptLimit ||
 			chatcmd.Parse(in.Prompt).Name != "" {
