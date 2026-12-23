@@ -82,7 +82,15 @@ func (h *Host) Load(plugins ...Plugin) error {
 		h.registered = make(map[string]bool, len(plugins))
 	}
 	seen := h.registered
-	defer func() { h.current = "" }()
+	// A constructor can publish hooks before panicking. Even a caller
+	// that recovers must never start a partially registered host.
+	completed := false
+	defer func() {
+		h.current = ""
+		if !completed {
+			h.frozen = true
+		}
+	}()
 	for _, p := range plugins {
 		name := p.Name()
 		if name == "" || seen[name] {
@@ -91,10 +99,10 @@ func (h *Host) Load(plugins ...Plugin) error {
 		seen[name] = true
 		h.current = name
 		if err := p.Register(h); err != nil {
-			h.frozen = true
 			return fmt.Errorf("register plugin %s: %w", name, err)
 		}
 	}
+	completed = true
 	return nil
 }
 

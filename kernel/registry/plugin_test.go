@@ -274,3 +274,24 @@ func TestCanceledStartupRollsBackPublishedBatch(t *testing.T) {
 		t.Fatalf("cleanup called %d times: %v", stopped, err)
 	}
 }
+
+func TestPanicDuringStandaloneRegister(t *testing.T) {
+	h := NewHost()
+	started := false
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("expected panic")
+			}
+		}()
+		_, _ = Register(h, "broken", 1, func(env Env, _ int) (int, error) {
+			env.OnStart(func(context.Context) (lifecycle.Stop, error) { started = true; return nil, nil })
+			panic("constructor failed")
+		})
+	}()
+	err := h.Start(t.Context())
+	defer func() { _ = h.Stop(t.Context()) }()
+	if started || !errors.Is(err, ErrFrozen) {
+		t.Errorf("after panic: Start err=%v, failed plugin started=%v", err, started)
+	}
+}
