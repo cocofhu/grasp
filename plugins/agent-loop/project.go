@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
+	executionapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
@@ -15,15 +16,11 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
-// Bindings are resolved once all optional feature services exist.
-type Bindings struct {
-	Artifacts  *attachments.Capabilities `optional:"true"`
-	Changes    *capture.Hooks            `optional:"true"`
-	References chatref.ReferenceService  `optional:"true"`
-}
+type Bindings = executionapi.Bindings
 
 // Project owns a single installation's startup sequence. Only the live
 // preview pointer is read by the concurrently running session provider.
@@ -48,7 +45,7 @@ func (o Outputs) Connect(b Bindings) error {
 		return errors.New("incomplete workspace observers")
 	}
 	if b.References == nil {
-		b.References = chatref.BindReferences(nil)
+		b.References = chatref.Unavailable()
 	}
 	p.refs.UseReferences(b.References)
 	p.reader.UseReferences(b.References)
@@ -65,6 +62,7 @@ type Residents interface {
 	sessionapp.ConversationResidents
 	sandboxops.ProjectRuntime
 	SetWorkspaceChanges(capture.BindCapture)
+	Manager() *gateway.Manager
 }
 
 // Open completes the bidirectional workspace/session wiring before recovery.
@@ -87,6 +85,7 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	in.MCP.SetWorkspaceTool(service.WorkspaceTools().Execute)
 	if provider := p.bindings.Artifacts; provider != nil {
 		service.SetDeliveries(provider.Reads)
+		residents.Manager().SetArtifactUpload(provider.UploadScript)
 	}
 	if hooks := p.bindings.Changes; hooks != nil {
 		residents.SetWorkspaceChanges(hooks.Bind)

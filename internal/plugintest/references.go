@@ -3,6 +3,7 @@ package plugintest
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
 	"gorm.io/gorm"
@@ -10,9 +11,9 @@ import (
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/registry"
+	executionapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
-	codehosting "github.com/cocofhu/grasp/plugins/code-hosting/hosts"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -22,9 +23,10 @@ import (
 
 // capabilities are the core services behind the plugin feature outputs.
 type capabilities struct {
-	github  hostingapi.GitHubReferenceAccess
-	reads   conversationReads
-	summary conversationSummary
+	github   hostingapi.GitHubReferenceAccess
+	endpoint hostingapi.GitHubEndpoint
+	reads    conversationReads
+	summary  conversationSummary
 }
 
 type conversationReads interface {
@@ -40,27 +42,35 @@ type conversationReader struct {
 	conversationSummary
 }
 
-// Host provides the core capabilities from db, as the composition root does,
-// and loads the default plugin selection. GitHub references read anonymously;
-// referenced sessions cannot be read or summarized.
-func Host(t testing.TB, db *gorm.DB) *registry.Host {
-	t.Helper()
-	return host(t, db, capabilities{})
+type Bindings = executionapi.Bindings
+
+// Assembly exposes the inputs passed to the session consumer by the product.
+type Assembly struct {
+	*registry.Host
+	Bindings
 }
 
-func host(t testing.TB, db *gorm.DB, c capabilities) *registry.Host {
+func Assemble(t testing.TB, db *gorm.DB) Assembly {
+	t.Helper()
+	return assemble(t, db, capabilities{})
+}
+
+func assemble(t testing.TB, db *gorm.DB, c capabilities) Assembly {
 	t.Helper()
 	h := registry.NewHost()
 	out, runtime := projectOutputs(db, c)
 	if err := loadFeatures(h, config.NewBootstrap(t.Context(), &config.Config{}), out, runtime); err != nil {
 		t.Fatal(err)
 	}
-	return h
+	return Assembly{Host: h, Bindings: *runtime.bindings}
 }
 
 // Runtime plugins can import their test clients (notably the MCP host).
 // Supply their narrow interfaces here to avoid a circular dependency.
+func (p runtimePlugins) bind(b Bindings) { *p.bindings = b }
+
 type runtimePlugins struct {
+	bindings  *Bindings
 	AgentLoop struct {
 		GitHub  hostingapi.GitHubReferenceAccess
 		History conversationapi.ReferenceReader
@@ -69,7 +79,7 @@ type runtimePlugins struct {
 
 func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	if c.github == nil {
-		c.github = anonymousGitHub{}
+		c.github = func([]gitref.SessionRepo, string, string) string { return "" }
 	}
 	if c.reads == nil {
 		c.reads = unavailableHistory{}
@@ -79,7 +89,11 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	}
 	records := conversation.NewRecords(db)
 	var out services
-	var runtime runtimePlugins
+	runtime := runtimePlugins{bindings: new(Bindings)}
+	out.CodeHosting.GitHub.BaseURL = hostingapi.PublicGitHubAPI
+	if c.endpoint.BaseURL != "" {
+		out.CodeHosting.GitHub = c.endpoint
+	}
 	out.Storage.DB = db
 	out.Storage.Ping = func(ctx context.Context) error {
 		pool, err := db.DB()
@@ -111,10 +125,20 @@ type GitHubOwner interface {
 // UseReferences gives the services one reference service, as the composition
 // root does. The Conversation service supplies the GitHub capability and pinned
 // summaries; conversation history supplies reads of referenced sessions. The
-// returned host carries the plugin routes that serve the same service.
-func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *registry.Host {
+// result contains the optional inputs from that same assembly.
+func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) Assembly {
 	t.Helper()
-	var c capabilities
+	return useReferences(t, db, capabilities{}, users...)
+}
+
+// UseGitHub redirects the reference source to a test server at assembly time.
+func UseGitHub(t testing.TB, db *gorm.DB, base string, client *http.Client, user ReferenceUser) {
+	t.Helper()
+	useReferences(t, db, capabilities{endpoint: hostingapi.GitHubEndpoint{BaseURL: base, Client: client}}, user)
+}
+
+func useReferences(t testing.TB, db *gorm.DB, c capabilities, users ...ReferenceUser) Assembly {
+	t.Helper()
 	for _, user := range users {
 		if g, ok := user.(GitHubOwner); ok {
 			c.github = g.GitHubReferences()
@@ -126,8 +150,8 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *registry.
 			c.summary = r
 		}
 	}
-	plugins := host(t, db, c)
-	module := chatref.BindReferences(plugins)
+	plugins := assemble(t, db, c)
+	module := plugins.references()
 	for _, user := range users {
 		user.UseReferences(module)
 	}
@@ -138,7 +162,14 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) *registry.
 // from db alone.
 func References(t testing.TB, db *gorm.DB) chatref.ReferenceService {
 	t.Helper()
-	return chatref.BindReferences(Host(t, db))
+	return Assemble(t, db).references()
+}
+
+func (a Assembly) references() chatref.ReferenceService {
+	if a.References == nil {
+		return chatref.Unavailable()
+	}
+	return a.References
 }
 
 // Requires skips the test when the named plugin is not in this build's selection.
@@ -151,15 +182,6 @@ func Requires(t testing.TB, name string) {
 
 // Selected reports whether the named plugin is in this build's selection.
 func Selected(name string) bool { return selectedPlugins[name] }
-
-// anonymousGitHub reads public GitHub without credentials.
-type anonymousGitHub struct{}
-
-func (anonymousGitHub) References() hostingapi.GitHubReferences {
-	return codehosting.NewPublicGitHubReferences()
-}
-
-func (anonymousGitHub) Token([]gitref.SessionRepo, string, string) string { return "" }
 
 // unavailableHistory stands in for services a test does not use.
 type unavailableHistory struct{}

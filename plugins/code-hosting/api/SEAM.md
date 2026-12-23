@@ -5,17 +5,17 @@
 The code-hosting plugin registers the `code-hosting` seam in `architecture.json`.
 A provider normalizes a saved credential origin and binds that credential to its
 repository.
-The GitHub provider also reads issues, pull requests, and Discussions.
+The plugin exposes the API endpoint used by the optional GitHub reference source.
 
 ## Roles
 
 | Role | Package | Responsibility |
 | --- | --- | --- |
 | Definition | `plugins/code-hosting/api` | Provider names, registry, credential and reference contracts |
-| GitHub provider | `plugins/code-hosting/provider/github` | GitHub account and repository catalog entries, REST/GraphQL reference client |
+| GitHub provider | `plugins/code-hosting/provider/github` | GitHub account and repository catalog entries |
 | GitLab provider | `plugins/code-hosting/provider/gitlab` | GitLab repository catalog entries |
 | Credential and runtime consumers | `plugins/agent/credentials`, `plugins/sandbox/runtime` | Validate the stored origin, select the existing token key, and apply the repository scope before handing credentials to the sandbox |
-| Reference consumer | `plugins/agent-loop/execution/references/github.go` | Share one GitHub client across Issue, PR, and Discussion lookups. Pass reference credentials lazily within the current repository scope |
+| Reference consumer | `plugins/reference/parts/github` | Share one GitHub client across Issue, PR, and Discussion lookups. Pass reference credentials lazily within the current repository scope |
 
 `plugins/code-hosting/hosts/module.go` registers `github` and `gitlab` in
 `newRegistry`. The existing credential provider aliases select the origin
@@ -25,7 +25,7 @@ existing scheme, host, port and repository restrictions.
 
 Capability methods take `context.Context` first. GitHub's lazy token resolver
 is a caller-supplied dependency alongside the search DTO. The client shares
-its existing cache and rate-limit state within one Conversation service instance.
+its existing cache and rate-limit state within one installation of the reference source.
 The public reference parser still accepts only the existing GitHub targets.
 General repository scopes keep the existing SSH handling.
 
@@ -35,7 +35,7 @@ General repository scopes keep the existing SSH handling.
 repository matching and rejection, and exact catalog scope and secret. Both providers run it. The production
 registry test `TestRegisteredProvidersRunContract` runs it for every registered
 name. Each provider also verifies its original catalog kind.
-The existing GitHub client tests exercise REST/GraphQL requests, lazy token
+The optional reference source’s GitHub client tests exercise REST/GraphQL requests, lazy token
 selection, credential-specific caching, quota and errors.
 
 ## Add a provider

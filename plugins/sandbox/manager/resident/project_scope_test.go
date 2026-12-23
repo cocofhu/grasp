@@ -6,13 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -65,13 +65,13 @@ func TestFinalGitCapturePrecedesWorkspaceBackup(t *testing.T) {
 	write("draft")
 	var ref string
 	capture := &capturedChanges{}
-	f.sbx.SetWorkspaceChanges(func(worktree.Snapshots) changesapi.Capture {
-		sb := &gateway.Sandbox{WorkspaceDir: live}
-		trees, err := sb.CaptureWorkspaceTrees(t.Context(), []worktree.Query{{Directory: "web"}})
-		if err != nil || len(trees) != 1 || trees[0].Ref == "" || trees[0].Ref == trees[0].Head {
-			t.Fatalf("missing dirty tree: %v %v", trees, err)
+	f.sbx.SetWorkspaceChanges(func(captureapi.Guest) changesapi.Capture {
+		// Record the dirty tree without changing the live checkout. The
+		// optional plugin's capture implementation has its own Git tests.
+		ref = strings.TrimSpace(git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "stash", "create"))
+		if ref == "" {
+			t.Fatal("missing dirty tree")
 		}
-		ref = trees[0].Ref
 		return capture
 	})
 	f.stop(t)
@@ -103,8 +103,8 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 		}
 	}
 	got := &capturedChanges{}
-	f.sbx.SetWorkspaceChanges(func(checkout worktree.Snapshots) changesapi.Capture {
-		got.dirs = append(got.dirs, checkout.(*gateway.Sandbox).WorkspaceDir)
+	f.sbx.SetWorkspaceChanges(func(checkout captureapi.Guest) changesapi.Capture {
+		got.dirs = append(got.dirs, checkout.WorkspacePath())
 		return got
 	})
 	guest, err := f.sbx.Get(row.SandboxID)

@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/app"
 )
 
@@ -35,11 +35,11 @@ func (m *Module) Start(ctx context.Context) { m.cleanup.Start(ctx, m.RunCleanup)
 // Stop cancels archive cleanup at the drain boundary.
 func (m *Module) Stop() { m.cleanup.Stop() }
 
-func (m *Module) Bind(sb worktree.Snapshots) changesapi.Capture {
+func (m *Module) Bind(sb capture.Guest) changesapi.Capture {
 	if sb == nil {
 		return app.Bind(nil, nil)
 	}
-	return app.Bind(m.service, sb)
+	return app.Bind(m.service, &app.WorkspaceGit{Guest: sb})
 }
 
 // Close waits for background work to release its resources.

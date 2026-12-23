@@ -50,10 +50,9 @@ type Manager struct {
 	// process-wide password.
 	dataPlanePassword func(sandboxID string) string
 
-	// installHelpers, when set, seeds the artifact-upload CLI into each new
-	// sandbox over SSH (the universal image ships no such CLI). Off by default
-	// so tests that create sandboxes never block on real SSH.
-	installHelpers bool
+	syncConfigHome bool
+	mcpHostProxy   bool
+	uploadScript   string
 
 	inputs inputPublisher
 
@@ -84,9 +83,10 @@ type ManagerOptions struct {
 	// DataPlanePassword looks up one sandbox's token by gateway id. The token
 	// is that sandbox's SSH password when its authorized key does not match.
 	DataPlanePassword func(sandboxID string) string
-	// InstallHelpers seeds sandbox-side helper CLIs (artifact-upload) over SSH
-	// on Create. Production wiring enables it; tests leave it off.
-	InstallHelpers bool
+	// SyncConfigHome probes and repairs missing configuration after injection.
+	SyncConfigHome bool
+	// MCPHostProxy opts into the deployment-specific ingress mapping.
+	MCPHostProxy bool
 	// InjectStore holds ConfigHome .tgz blobs referenced by SANDBOX_INJECT.
 	InjectStore *BundleStore
 	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
@@ -201,7 +201,8 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		WorkspaceDir:      ws,
 		SSHUser:           opts.SSHUser,
 		dataPlanePassword: opts.DataPlanePassword,
-		installHelpers:    opts.InstallHelpers,
+		syncConfigHome:    opts.SyncConfigHome,
+		mcpHostProxy:      opts.MCPHostProxy,
 		inputs:            inputPublisher{store: opts.InjectStore, advertise: opts.InjectAdvertise},
 		createTimeout:     createTimeout,
 		blobs:             opts.Blobs,
@@ -410,9 +411,9 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 }
 
 func (m *Manager) configHomePresent(ctx context.Context, sb *Sandbox, configRoot string) bool {
-	if m == nil || !m.installHelpers || sb == nil || configRoot == "" {
-		// Unit tests without InstallHelpers skip the SSH probe.
-		return m == nil || !m.installHelpers
+	if m == nil || !m.syncConfigHome || sb == nil || configRoot == "" {
+		// Unit tests without SyncConfigHome skip the SSH probe.
+		return m == nil || !m.syncConfigHome
 	}
 	cmd, err := newSafeCmd("test", "-f", configRoot+"/mcp.json")
 	if err != nil {

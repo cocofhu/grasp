@@ -4,6 +4,8 @@
 
 [Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置 SSH 密钥路径和工作目录。
 
+启动时会检查并修复沙箱内的配置目录。只有启用 [Artifact](../artifact/README.md) 时才安装上传工具。需要在沙箱内提供 MCP 入口代理的部署可设置 `sandbox.mcp_host_proxy: true`，默认关闭。
+
 [路由入口](routes/routes.go) 负责沙箱和桌面端点。[容量组件](web/components/sandbox/CapacityUsage.vue) 挂到 Identity 提供的资源设置位置，离开页面时撤销轮询。
 
 ## 从分配到恢复

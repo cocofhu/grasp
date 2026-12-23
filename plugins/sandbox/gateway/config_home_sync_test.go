@@ -55,7 +55,7 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
-		InstallHelpers:  true,
+		SyncConfigHome:  true,
 		InjectStore:     NewBundleStore(),
 		InjectAdvertise: func() string { return "http://api.example.com" },
 	})
@@ -121,7 +121,7 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 func TestEnsureConfigHomeNoopWithoutHelpers(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-n", "running")
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, InstallHelpers: false})
+	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, SyncConfigHome: false})
 	called := false
 	restore := SetExecHook(func(_ context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
 		called = true
@@ -134,6 +134,6 @@ func TestEnsureConfigHomeNoopWithoutHelpers(t *testing.T) {
 	}
 	m.EnsureConfigHome(context.Background(), sb, t.TempDir(), "/root/.cursor")
 	if called {
-		t.Fatal("EnsureConfigHome should no-op when InstallHelpers is off")
+		t.Fatal("EnsureConfigHome should no-op when SyncConfigHome is off")
 	}
 }

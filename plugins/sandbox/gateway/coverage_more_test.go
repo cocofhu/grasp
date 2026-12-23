@@ -102,7 +102,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 func TestConfigHomePresentWithoutHelpers(t *testing.T) {
 	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	if !m.configHomePresent(context.Background(), nil, "/cfg") {
-		t.Fatal("without installHelpers should short-circuit true")
+		t.Fatal("without syncConfigHome should short-circuit true")
 	}
 	var nilM *Manager
 	if !nilM.configHomePresent(context.Background(), nil, "/cfg") {

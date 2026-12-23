@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +24,7 @@ import (
 // as the full build. A headless build must not depend on a Web output field.
 func TestCompiledRuntimeBindings(t *testing.T) {
 	root := t.TempDir()
+	gateway.SetDataPlaneKeyFile(gateway.DataPlaneKeyPath(filepath.Join(root, "secrets.key")))
 	cfg := &config.Config{}
 	cfg.Database.Path = filepath.Join(root, "installation.db")
 	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
@@ -79,6 +81,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(sessions.StopQueueEdits)
+	checkSandboxHelpers(t, residents.Manager())
 	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
 		t.Fatal("opened project sessions twice")
 	}
@@ -176,5 +179,28 @@ func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
 	}
 	if err := h.Ping(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The default product must never start a proxy. Only Artifact contributes
+// a file to the installation archive.
+func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
+	t.Helper()
+	var installs int
+	defer gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, input io.Reader) ([]byte, error) {
+		installs++
+		if input == nil {
+			t.Error("unexpected proxy command")
+			return nil, nil
+		}
+		data, err := io.ReadAll(input)
+		if err != nil || !bytes.Contains(data, []byte("usr/local/bin/artifact-upload")) || bytes.Contains(data, []byte("usr/local/bin/grasp-mcp-spa-proxy")) {
+			t.Errorf("unexpected helper archive: %v", err)
+		}
+		return nil, nil
+	})()
+	manager.EnsureHelpers(t.Context(), &gateway.Sandbox{ID: "compiled"})
+	if installs > 1 || (installs == 1) != plugintest.Selected("artifact") {
+		t.Fatalf("helper installs = %d, artifact selected = %v", installs, plugintest.Selected("artifact"))
 	}
 }

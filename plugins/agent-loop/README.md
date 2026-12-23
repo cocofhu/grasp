@@ -2,7 +2,7 @@
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
-[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储、[浏览器配置](settings/)和 [Codex 续期配置](../agent/settings/)。[代码托管](../code-hosting/README.md) 通过 `code-hosting.github` 提供客户端。本插件按授权仓库解析凭据，向引用来源提供 `Outputs.GitHub` 和 `Outputs.History`，同时提供会话工厂、预览问题记录和启动函数。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并将沙箱管理器传给 [StartPreview](previews.go)。
+[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储、[浏览器配置](settings/)和 [Codex 续期配置](../agent/settings/)。本插件按授权仓库解析凭据，向引用来源提供 `Outputs.GitHub` 和 `Outputs.History`，同时提供会话工厂、预览问题记录和启动函数。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并将沙箱管理器传给 [StartPreview](previews.go)。
 
 [Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，再由 `Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
 

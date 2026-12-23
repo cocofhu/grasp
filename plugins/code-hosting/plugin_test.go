@@ -6,13 +6,9 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 )
 
-func TestRegisterOwnsReferenceClient(t *testing.T) {
-	first, err := Register(registry.Env{}, Inputs{})
-	if err != nil || first.GitHubClient == nil {
-		t.Fatalf("first registration: %v, %v", first, err)
-	}
-	second, err := Register(registry.Env{}, Inputs{})
-	if err != nil || second.GitHubClient == nil || second.GitHubClient == first.GitHubClient {
-		t.Fatalf("expected an independent client: %v, %v", second, err)
+func TestRegisterGitHubEndpoint(t *testing.T) {
+	out, err := Register(registry.Env{}, Inputs{})
+	if err != nil || out.GitHub.BaseURL != "https://api.github.com" || out.GitHub.Client != nil {
+		t.Fatalf("unexpected endpoint: %+v %v", out, err)
 	}
 }

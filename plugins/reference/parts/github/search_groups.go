@@ -5,14 +5,14 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/cocofhu/grasp/plugins/code-hosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
 
 // Resolve serially: the caller may cache credentials in a request-local map.
 // Each group fetches an ordered prefix so a page can straddle repositories
 // without skipping earlier results from another group.
-func (c *githubRefClient) searchRepositoryGroups(ctx context.Context, req githubSearchRequest, query string, page int, want map[gitref.ReferenceKind]bool, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
+func (c *githubRefClient) searchRepositoryGroups(ctx context.Context, req githubSearchRequest, query string, page int, want map[gitref.ReferenceKind]bool, tokenOf hostingapi.GitHubTokenResolver) (githubSearchResult, error) {
 	groups := make(map[string][]githubRepo)
 	var tokens []string
 	for _, repo := range req.Repos {

@@ -25,7 +25,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
@@ -86,7 +85,7 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messag
 		if err := s.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Select("Repos").Updates((*conversationschema.Conversation)(row)).Error; err != nil {
 			t.Fatal(err)
 		}
-		s.sbx.(interface{ SetWorkspaceChanges(captureapi.BindCapture) }).SetWorkspaceChanges(func(worktree.Snapshots) changesapi.Capture {
+		s.sbx.(interface{ SetWorkspaceChanges(captureapi.BindCapture) }).SetWorkspaceChanges(func(captureapi.Guest) changesapi.Capture {
 			return blockingBaseline{entered: &entered, release: proceed}
 		})
 	}

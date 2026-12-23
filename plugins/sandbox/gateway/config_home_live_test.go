@@ -52,7 +52,7 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
 		WorkspaceDir:    "/root/workspace",
-		InstallHelpers:  true,
+		SyncConfigHome:  true,
 		InjectStore:     store,
 		InjectAdvertise: func() string { return advertise },
 	})

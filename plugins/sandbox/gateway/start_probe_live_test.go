@@ -39,7 +39,7 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 
 	m := NewManager(gw, ManagerOptions{
 		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
-		WorkspaceDir: "/root/workspace", InstallHelpers: true,
+		WorkspaceDir: "/root/workspace", SyncConfigHome: true,
 		InjectStore: store, InjectAdvertise: func() string { return advertise },
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)

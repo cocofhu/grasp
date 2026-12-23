@@ -59,25 +59,33 @@ func ConfigureImageUpload(home string, platform []MCPServerSpec, tools []string)
 	return nil
 }
 
-//go:embed seedhelpers/artifact-upload
-var artifactUploadScript string
-
 //go:embed seedhelpers/grasp-mcp-spa-proxy.py
 var mcpSpaProxyScript string
 
-// EnsureHelpers installs the upload CLI and optional MCP host proxy.
-// Reattaching retries a failed seed without recreating the guest.
+// SetArtifactUpload binds the selected artifact plugin before reconciliation.
+func (m *Manager) SetArtifactUpload(script string) { m.uploadScript = script }
+
+type helperFile struct{ path, content string }
+
+// EnsureHelpers skips SSH entirely when no feature or deployment requested
+// a helper. Configuration probing and repair have their own switch.
 func (m *Manager) EnsureHelpers(ctx context.Context, sb *Sandbox) {
-	if m == nil || !m.installHelpers {
+	if m == nil || sb == nil {
 		return
 	}
-	m.seedHelpers(ctx, sb)
-}
-
-// The binaries are shared, but credentials belong to an authorized chat.
-// An unavailable helper must not block the rest of the workspace.
-func (m *Manager) seedHelpers(ctx context.Context, sb *Sandbox) {
-	if sb == nil {
+	var files []helperFile
+	if m.uploadScript != "" {
+		files = append(files, helperFile{artifactUploadPath, m.uploadScript})
+	}
+	if m.mcpHostProxy {
+		files = append(files, helperFile{mcpSpaProxyPath, mcpSpaProxyScript})
+	}
+	if len(files) == 0 {
+		return
+	}
+	payload, err := packSeedHelpers(files)
+	if err != nil {
+		log.Warn().Str("id", sb.ID).Err(err).Msg("seed helpers: pack failed")
 		return
 	}
 	creds := sb.creds()
@@ -87,7 +95,7 @@ func (m *Manager) seedHelpers(ctx context.Context, sb *Sandbox) {
 	defer cancel()
 	cli, err := creds.dialReady(rctx, 25*time.Second)
 	if err != nil {
-		log.Warn().Str("id", sb.ID).Err(err).Msg("seed helpers: ssh not ready; artifact-upload unavailable")
+		log.Warn().Str("id", sb.ID).Err(err).Msg("seed helpers: ssh not ready")
 		return
 	}
 	if cli != nil {
@@ -96,11 +104,6 @@ func (m *Manager) seedHelpers(ctx context.Context, sb *Sandbox) {
 	// File data and permissions travel together. Reuse the authenticated
 	// readiness connection for extraction and the optional proxy, rather than
 	// authenticating again for every write and chmod.
-	payload, err := packSeedHelpers()
-	if err != nil {
-		log.Warn().Str("id", sb.ID).Err(err).Msg("seed helpers: pack failed")
-		return
-	}
 	tarCmd, err := newSafeCmd("tar", "-C", "/", "-xf", "-")
 	if err != nil {
 		log.Warn().Str("id", sb.ID).Err(err).Msg("seed helpers: invalid extract command")
@@ -109,6 +112,9 @@ func (m *Manager) seedHelpers(ctx context.Context, sb *Sandbox) {
 	if out, err := creds.runInputOnClient(ctx, 20*time.Second, cli, tarCmd, bytes.NewReader(payload)); err != nil {
 		log.Warn().Str("id", sb.ID).Err(err).Str("out", strings.TrimSpace(string(out))).
 			Msg("seed helpers: install failed; will retry on reconnect")
+		return
+	}
+	if !m.mcpHostProxy {
 		return
 	}
 	ensureCmd, err := newSafeCmd(mcpSpaProxyPath, "--ensure")
@@ -120,21 +126,14 @@ func (m *Manager) seedHelpers(ctx context.Context, sb *Sandbox) {
 		log.Warn().Str("id", sb.ID).Err(err).Str("out", strings.TrimSpace(string(out))).
 			Msg("seed helpers: start mcp host proxy failed")
 	}
-	log.Debug().Str("id", sb.ID).Msg("seeded artifact-upload CLI")
 }
 
-func packSeedHelpers() ([]byte, error) {
+func packSeedHelpers(files []helperFile) ([]byte, error) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	for _, file := range []struct {
-		path, content string
-		mode          int64
-	}{
-		{artifactUploadPath, artifactUploadScript, 0o755},
-		{mcpSpaProxyPath, mcpSpaProxyScript, 0o755},
-	} {
+	for _, file := range files {
 		if err := tw.WriteHeader(&tar.Header{
-			Name: strings.TrimPrefix(file.path, "/"), Mode: file.mode,
+			Name: strings.TrimPrefix(file.path, "/"), Mode: 0o755,
 			Size: int64(len(file.content)), Typeflag: tar.TypeReg,
 		}); err != nil {
 			return nil, fmt.Errorf("helper header %s: %w", file.path, err)

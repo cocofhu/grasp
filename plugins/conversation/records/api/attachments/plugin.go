@@ -3,8 +3,6 @@ package attachments
 import (
 	"context"
 	"io"
-
-	"github.com/cocofhu/grasp/kernel/registry"
 )
 
 type DeliveryOptions struct {
@@ -15,9 +13,8 @@ type DeliveryOptions struct {
 }
 
 type Capabilities struct {
-	Service  Service
-	Reads    ConversationReads
-	Delivery func(DeliveryOptions) Delivery
+	UploadScript string
+	Service      Service
+	Reads        ConversationReads
+	Delivery     func(DeliveryOptions) Delivery
 }
-
-var Provider = registry.NewSlot[Capabilities]("attachments")

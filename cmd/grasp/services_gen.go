@@ -67,9 +67,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
-			if value.GitHubClient == nil {
-				return stop, fmt.Errorf("code-hosting.Outputs.GitHubClient is nil")
-			}
 			out.CodeHosting = value
 			return stop, nil
 		}},

@@ -3,6 +3,7 @@ package artifact
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 
 	"gorm.io/gorm"
@@ -11,6 +12,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
+
+//go:embed assets/artifact-upload
+var artifactUploadScript string
 
 type Inputs struct {
 	DB           *gorm.DB
@@ -24,7 +28,7 @@ type Outputs struct {
 	Provider   *attachments.Capabilities
 }
 
-func Register(env registry.Env, in Inputs) (Outputs, error) {
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if in.DB == nil || in.LockSession == nil {
 		return Outputs{}, errors.New("artifact requires storage and a session lock")
 	}
@@ -34,9 +38,9 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	out := Outputs{
 		Service:    service,
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
-		Provider:   &attachments.Capabilities{Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
+		Provider:   &attachments.Capabilities{UploadScript: artifactUploadScript, Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
 	}
-	return out, attachments.Provider.Publish(env, *out.Provider)
+	return out, nil
 }
 
 func ConversationReads(db *gorm.DB) attachments.ConversationReads { return app.NewReads(db) }

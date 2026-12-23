@@ -18,6 +18,8 @@ type SandboxConfig struct {
 	// only; existing opaque sandbox IDs retain their original connection.
 	Runners       []RunnerConfig `yaml:"runners"`
 	DefaultRunner string         `yaml:"default_runner"`
+	// MCPHostProxy installs the optional ingress proxy on sandbox startup.
+	MCPHostProxy bool `yaml:"mcp_host_proxy"`
 	// OpenCodeCatalogURL overrides where the OpenCode model catalog is read from
 	// (models.dev by default). Point it at a mirror when egress is restricted.
 	OpenCodeCatalogURL string `yaml:"opencode_catalog_url"`

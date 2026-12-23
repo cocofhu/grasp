@@ -1,9 +1,9 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -14,22 +14,16 @@ import (
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
 
-// GitHubReferenceAccess is the GitHub capability @ references read: the shared
-// reference client, and the credential a session's sandbox would use for a
-// repository. An empty token reads anonymously.
-type GitHubReferenceAccess interface {
-	References() GitHubReferences
-	Token(repos []gitref.SessionRepo, owner, repo string) string
+const PublicGitHubAPI = "https://api.github.com"
+
+// GitHubEndpoint describes the host used by the optional reference source.
+type GitHubEndpoint struct {
+	BaseURL string
+	Client  *http.Client
 }
 
-// GitHubReferences reads the public GitHub service with the scope and
-// credentials supplied by the calling use case.
-type GitHubReferences interface {
-	Exact(ctx context.Context, target GitHubTarget, token string) (GitHubItem, error)
-	ExactDiscussion(ctx context.Context, target GitHubTarget, token string) (GitHubItem, error)
-	Search(ctx context.Context, request GitHubSearchRequest, tokenOf GitHubTokenResolver) (GitHubSearchResult, error)
-	SearchDiscussions(ctx context.Context, request GitHubSearchRequest, tokenOf GitHubTokenResolver) (GitHubSearchResult, error)
-}
+// GitHubReferenceAccess resolves credentials within a session's repository scope.
+type GitHubReferenceAccess func(repos []gitref.SessionRepo, owner, repo string) string
 
 // GitHubTokenResolver supplies a repository credential lazily to the client.
 type GitHubTokenResolver func(GitHubRepository) string

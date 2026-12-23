@@ -15,10 +15,10 @@ type Outputs struct {
 }
 
 // Register preserves the selected parts' ordering for shared search lanes.
-func Register(env registry.Env, in Inputs) (Outputs, error) {
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	m, err := newModule(in.Sources)
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{References: m}, chatref.ReferenceProvider.Publish(env, m)
+	return Outputs{References: m}, nil
 }

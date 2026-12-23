@@ -76,7 +76,7 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 	scope := changesapi.Scope{SpaceID: "run-baseline", Workspace: "workspace",
 		Repos: []changesapi.Repo{{RepoDirName: repoName}}}
 	service := New(db, 0, testOwners(db))
-	service.Initialize(ctx, &gateway.Sandbox{WorkspaceDir: first}, scope)
+	service.Initialize(ctx, &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: first}}, scope)
 	var baseline store.WorkspaceChangeBaseline
 	if err := service.scoped(db, scope).Take(&baseline).Error; err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 		t.Fatal("new clone unexpectedly contains the original tree")
 	}
 	scope.SessionID = "second-chat"
-	sb := &gateway.Sandbox{WorkspaceDir: second}
+	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: second}}
 	service.Initialize(ctx, sb, scope)
 
 	repo := filepath.Join(second, repoName)
@@ -149,7 +149,7 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 	owners := testOwners(db)
 	owners.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) { return members, nil }
 	service := New(db, 0, owners)
-	sb := &gateway.Sandbox{WorkspaceDir: root}
+	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
 	service.Initialize(ctx, sb, scope)
 	members = append(members, setup("api"))
 	start := members[1].BaseSHA
@@ -208,7 +208,7 @@ func TestPrunedLateCheckoutDoesNotBlockOtherRepositories(t *testing.T) {
 	owners := testOwners(db)
 	owners.Members = func(*gorm.DB, string) ([]changesapi.Repo, error) { return members, nil }
 	service := New(db, 0, owners)
-	sb := &gateway.Sandbox{WorkspaceDir: root}
+	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
 	service.Initialize(ctx, sb, scope)
 
 	late := setup("api")

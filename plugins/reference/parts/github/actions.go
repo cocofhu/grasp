@@ -21,8 +21,12 @@ import (
 	"github.com/cocofhu/grasp/plugins/reference/parts/github/source"
 )
 
-// githubActions implements one GitHub reference kind on top of the core GitHub capability.
-func githubActions(github hostingapi.GitHubReferenceAccess, kind chatref.ReferenceKind) api.Actions {
+type referenceAccess struct {
+	client *githubRefClient
+	Token  hostingapi.GitHubReferenceAccess
+}
+
+func githubActions(github referenceAccess, kind chatref.ReferenceKind) api.Actions {
 	discussion := GitHubPresentationFor(kind).Discussion
 	return api.Actions{
 		SearchPage: func(ctx context.Context, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
@@ -47,7 +51,7 @@ func githubActions(github hostingapi.GitHubReferenceAccess, kind chatref.Referen
 	}
 }
 
-func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery, discussion bool) chatref.SearchResult {
+func searchGitHub(ctx context.Context, github referenceAccess, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery, discussion bool) chatref.SearchResult {
 	tokens := map[hostingapi.GitHubRepository]string{}
 	tokenOf := func(r hostingapi.GitHubRepository) string {
 		if t, ok := tokens[r]; ok {
@@ -60,7 +64,7 @@ func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, 
 	req := hostingapi.GitHubSearchRequest{
 		Query: q.Query, Kinds: q.Kinds, State: q.State, Page: q.Page, Repos: hostingapi.GitHubRepositories(scope.Repos),
 	}
-	client := github.References()
+	client := github.client
 	search := client.Search
 	if discussion {
 		search = client.SearchDiscussions
@@ -80,7 +84,7 @@ func searchGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, 
 		Source: found.Source, Hint: found.Hint, RateLimit: found.RateLimit, Counts: found.Counts}
 }
 
-func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess, scope chatref.ReferenceScope, kind chatref.ReferenceKind, target string, discussion bool) (chatref.Reference, error) {
+func prepareGitHub(ctx context.Context, github referenceAccess, scope chatref.ReferenceScope, kind chatref.ReferenceKind, target string, discussion bool) (chatref.Reference, error) {
 	t, ok := hostingapi.ParseGitHubTarget(target, nil)
 	segment := hostingapi.GitHubURLSegment(target)
 	if !ok || (segment != "" && (segment == hostingapi.GitHubDiscussionPath) != discussion) {
@@ -89,12 +93,12 @@ func prepareGitHub(ctx context.Context, github hostingapi.GitHubReferenceAccess,
 	}
 	ref := chatref.Reference{Kind: kind, Target: t.String(), Title: t.String(), URL: t.URL(gitref.ReferenceKind(kind)), Access: chatref.ReferenceAccessUnchecked}
 	token := github.Token(scope.Repos, t.Owner, t.Repo)
-	lookup := github.References().Exact
+	lookup := github.client.Exact
 	if discussion {
 		if token == "" {
 			return ref, nil
 		}
-		lookup = github.References().ExactDiscussion
+		lookup = github.client.ExactDiscussion
 	}
 	item, err := lookup(ctx, t, token)
 	switch {
@@ -138,14 +142,15 @@ func githubDeniedReason(l i18n.Tag, reason string) string {
 }
 
 type Inputs struct {
-	Client hostingapi.GitHubReferenceAccess
+	Endpoint hostingapi.GitHubEndpoint
+	Token    hostingapi.GitHubReferenceAccess
 }
 
 func Install(in Inputs) ([]api.Contribution, error) {
-	client := in.Client
-	if client == nil {
-		return nil, errors.New("missing GitHub client")
+	if in.Token == nil || in.Endpoint.BaseURL == "" {
+		return nil, errors.New("missing GitHub endpoint or credential resolver")
 	}
+	client := referenceAccess{client: NewReferenceClient(in.Endpoint.BaseURL, in.Endpoint.Client), Token: in.Token}
 	return []api.Contribution{{Kind: chatref.ReferenceKindGitHubIssue, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubIssue))},
 		{Kind: chatref.ReferenceKindGitHubPR, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubPR))},
 		{Kind: chatref.ReferenceKindGitHubDiscussion, Entry: source.Discussion(githubActions(client, chatref.ReferenceKindGitHubDiscussion))},

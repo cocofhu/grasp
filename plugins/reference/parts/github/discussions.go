@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cocofhu/grasp/plugins/code-hosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
@@ -94,24 +94,24 @@ func (c *githubRefClient) ExactDiscussion(ctx context.Context, target githubTarg
 	return data.Repository.Discussion.item(target), nil
 }
 
-func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearchRequest, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
+func (c *githubRefClient) SearchDiscussions(ctx context.Context, req githubSearchRequest, tokenOf hostingapi.GitHubTokenResolver) (githubSearchResult, error) {
 	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}
 	var defaultRepo *githubRepo
 	if len(req.Repos) == 1 {
 		defaultRepo = &req.Repos[0]
 	}
-	segment := api.GitHubURLSegment(req.Query)
+	segment := hostingapi.GitHubURLSegment(req.Query)
 	if segment == githubURLPartIssues || segment == githubURLPartPull {
 		return res, nil
 	}
-	if target, ok := api.ParseGitHubTarget(req.Query, defaultRepo); ok {
+	if target, ok := hostingapi.ParseGitHubTarget(req.Query, defaultRepo); ok {
 		token := tokenOf(githubRepo{Owner: target.Owner, Repo: target.Repo})
 		if token == "" {
 			res.Hint = referenceHintDiscussionCredential
 			return res, nil
 		}
 		item, err := c.ExactDiscussion(ctx, target, token)
-		if api.GitHubErrorCode(err) == githubErrNotFound && segment == "" {
+		if hostingapi.GitHubErrorCode(err) == githubErrNotFound && segment == "" {
 			return res, nil // A bare #number may be an Issue or PR.
 		}
 		if err != nil {

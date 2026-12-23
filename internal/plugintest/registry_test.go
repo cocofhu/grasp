@@ -9,13 +9,9 @@ import (
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 )
 
 func TestPrivateConfigDuringAssembly(t *testing.T) {
-	out, runtime := projectOutputs(databasetest.TemporarySQLite(t), capabilities{})
 	for _, tc := range []struct {
 		settings string
 		invalid  bool
@@ -24,6 +20,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 		{"cleanup_interval: 0s", true},
 		{"cleanp_interval: 5s", true},
 	} {
+		out, runtime := projectOutputs(databasetest.TemporarySQLite(t), capabilities{})
 		var cfg config.Config
 		if err := yaml.Unmarshal([]byte("plugins:\n  workspace-changes:\n    "+tc.settings+"\n"), &cfg); err != nil {
 			t.Fatal(err)
@@ -34,7 +31,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "workspace-changes") {
 				t.Fatalf("%s: %v", tc.settings, err)
 			}
-			if _, published := attachments.Provider.Get(h); published {
+			if *runtime.bindings != (Bindings{}) {
 				t.Fatal("partial outputs reached the host")
 			}
 			if err := h.Start(t.Context()); err == nil {
@@ -55,17 +52,16 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 }
 
 func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
-	h := Host(t, databasetest.TemporarySQLite(t))
-	files, hasFiles := attachments.Provider.Get(h)
+	h := Assemble(t, databasetest.TemporarySQLite(t))
+	files, hasFiles := h.Artifacts, h.Artifacts != nil
 	if hasFiles != Selected("artifact") || hasFiles && (files.Reads == nil || files.Delivery == nil || files.Service == nil) {
 		t.Fatal("inconsistent artifact capability")
 	}
-	hooks, hasHooks := capture.Observers.Get(h)
+	hooks, hasHooks := h.Changes, h.Changes != nil
 	if hasHooks != Selected("workspace-changes") || hasHooks && (hooks.Bind == nil || hooks.Retire == nil || hooks.Reader == nil) {
 		t.Fatal("inconsistent observers")
 	}
-	refs, hasRefs := chatref.ReferenceProvider.Get(h)
-	if hasRefs != Selected("reference") || hasRefs && refs == nil {
+	if (h.References != nil) != Selected("reference") {
 		t.Fatal("inconsistent references")
 	}
 	if err := h.Start(t.Context()); err != nil {

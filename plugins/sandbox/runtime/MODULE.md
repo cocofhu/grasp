@@ -33,7 +33,7 @@ Each conversation uses its selected Agent and model configuration. The project h
 
 ## In-process state
 
-Backend registration and Codex login coordination are local to the process. ConversationOps coordinates turns and SandboxOps manages the project sandbox.
+The launcher checks the selected coding tools before resolving credentials. Codex login coordination is local to the process. ConversationOps coordinates turns and SandboxOps manages the project sandbox.
 
 ## Tests
 

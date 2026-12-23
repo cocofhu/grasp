@@ -48,7 +48,6 @@ type Inputs struct {
 	Repositories    *repositories.Service    `cap:"projects.repositories"`
 	Lookup          envauth.RepositoryLookup `cap:"projects.lookup"`
 	Records         records.Records
-	GitHubClient    hostingapi.GitHubReferences         `cap:"code-hosting.github"`
 	CheckMembership func(context.Context, string) error `cap:"identity.membership"`
 }
 
@@ -75,7 +74,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	refs := references.New(in.Records, in.Repositories, func(repos []reporef.SessionRepo, owner, repo string) string {
 		return runtime.GitHubReferenceToken(in.Credentials.ResolveGitValue, in.Lookup, repos, owner, repo)
 	}, history.ReferenceInstructions)
-	refs.UseGitHubClient(in.GitHubClient)
 	// MCP authorization stays unavailable until the live preview service is bound.
 	var live atomic.Pointer[preview.Service]
 	reader := history.New(in.Records, func(id string) (sandboxapi.PreviewBinding, bool) {

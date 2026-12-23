@@ -21,7 +21,7 @@ func TestLiveRunnerCreate(t *testing.T) {
 	}
 
 	opts := liveOptions(t)
-	opts.InstallHelpers = true
+	opts.SyncConfigHome = true
 	opts.CreateTimeout = 20 * time.Minute
 	m := NewManager(gw, opts)
 

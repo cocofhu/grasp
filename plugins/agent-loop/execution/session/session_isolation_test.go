@@ -280,7 +280,7 @@ func (g gatedSessionReferences) Prepare(_ context.Context, _ chatref.ReferenceSc
 // session during that lookup must invalidate the old submission.
 func TestSiblingAdmissionDuringReferenceLookup(t *testing.T) {
 	s, a, b := sameWorkspacePair(t, nil)
-	g := gatedSessionReferences{chatref.BindReferences(nil), make(chan struct{}), make(chan struct{})}
+	g := gatedSessionReferences{chatref.Unavailable(), make(chan struct{}), make(chan struct{})}
 	s.References.UseReferences(g)
 	release := sync.OnceFunc(func() { close(g.release) })
 	defer release()

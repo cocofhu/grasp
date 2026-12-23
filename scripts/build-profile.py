@@ -81,6 +81,26 @@ def verify_packages(product, deps):
         raise ValueError(f"selected sources missing from product: {sorted(missing)}")
 
 
+def verify_binary(binary, product):
+    """Check implementations and resources that package-level checks cannot see."""
+    symbols = run(binary.parent, "go", "tool", "nm", str(binary), capture=True)
+    data = binary.read_bytes()
+    if "github" not in product["Parts"].get("reference", []) and "githubRefClient" in symbols:
+        raise ValueError("GitHub reference client linked without reference/github")
+    if "workspace-changes" not in product["Plugins"]:
+        for method in ("CaptureWorkspaceTrees", "CompareWorkspaceTrees", "ExportWorkspaceTree", "RestoreWorkspaceTree"):
+            if "." + method in symbols:
+                raise ValueError(f"workspace change method linked without workspace-changes: {method}")
+    # Read from the original tree, before product source pruning.
+    for plugin, resource in (
+        ("workspace-changes", "internal/app/workspace_changes.py"),
+        ("artifact", "assets/artifact-upload"),
+    ):
+        script = (ROOT / "plugins" / plugin / resource).read_bytes()
+        if (script in data) != (plugin in product["Plugins"]):
+            raise ValueError(f"embedded resource disagrees with product selection: {resource}")
+
+
 def compile_product(source, output, profile, verify):
     manifest = (PROFILES | WEB_FIXTURES)[profile]
     select = ("-manifest", manifest)
@@ -110,6 +130,9 @@ def compile_product(source, output, profile, verify):
     (output / "packages.txt").write_text(deps)
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
+        verify_binary(output / "grasp", product)
+        run(source, "go", "test", "./plugins/sandbox/gateway", "./plugins/sandbox/manager",
+            "-run", "^Test(NoSelectedHelpersSkipsSSH|ManagerRepairsMissingConfigAfterInjection|LaunchSelectedCodingTools)$")
         run(source, "go", "test", "./cmd/grasp", "./plugins/mcp/host", "./plugins/agent/onboarding", "./plugins/conversation/records/api/chatref", "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
             "-run", "^Test(ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"

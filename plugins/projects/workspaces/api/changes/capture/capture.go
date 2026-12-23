@@ -1,16 +1,26 @@
 package capture
 
 import (
+	"context"
+	"io"
+	"time"
+
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 )
 
+// Guest exposes script execution scoped to the attached workspace.
+type Guest interface {
+	WorkspacePath() string
+	ExecScript(context.Context, time.Duration, string, string) (string, error)
+	StreamScript(context.Context, string, string) (io.ReadCloser, error)
+	ExecScriptInput(context.Context, time.Duration, string, string, io.Reader) error
+}
+
 // BindCapture supplies the capture API at the point a workspace is attached.
-type BindCapture func(worktree.Snapshots) changesapi.Capture
+type BindCapture func(Guest) changesapi.Capture
 
 // SpaceScope identifies a physical checkout independently of a conversation
 // and of the current sandbox generation.
@@ -34,5 +44,3 @@ type Hooks struct {
 	Bind   BindCapture
 	Retire func(*gorm.DB, []string) error
 }
-
-var Observers = registry.NewSlot[Hooks]("workspace observers")

@@ -62,7 +62,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
 		part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
-			Client: result.AgentLoop.GitHub,
+			Endpoint: out.CodeHosting.GitHub,
+			Token:    result.AgentLoop.GitHub,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/github: %w", err)
@@ -95,6 +96,11 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		result.bind(Bindings{
+			Artifacts:  feature_artifactOut.Provider,
+			Changes:    feature_workspace_changesOut.Observers,
+			References: feature_referenceOut.References,
+		})
 		return nil
 	})
 }

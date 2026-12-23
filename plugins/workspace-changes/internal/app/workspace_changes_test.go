@@ -1,4 +1,4 @@
-package gateway
+package app
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
@@ -50,12 +51,12 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 	}
 	seedWorkspaceHistory(git, write, setMtime)
 	initial := git("rev-parse", "HEAD")
-	defer SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	defer gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "python3", "-")
 		cmd.Stdin = stdin
 		return cmd.CombinedOutput()
 	})()
-	sb := &Sandbox{WorkspaceDir: root}
+	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
 	capture := func() worktree.Snapshot {
 		t.Helper()
 		idx := filepath.Join(repo, ".git", "index")
@@ -124,7 +125,7 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 	checkRenamedDirectories(t, sb, repo, capture, write)
 }
 
-func checkFileDirectorySwaps(t *testing.T, sb *Sandbox, repo string, capture func() worktree.Snapshot, write func(string, string)) {
+func checkFileDirectorySwaps(t *testing.T, sb *WorkspaceGit, repo string, capture func() worktree.Snapshot, write func(string, string)) {
 	t.Helper()
 	ctx := t.Context()
 	write("node", "file contents")
@@ -156,7 +157,7 @@ func checkFileDirectorySwaps(t *testing.T, sb *Sandbox, repo string, capture fun
 	}
 }
 
-func checkRenamedDirectories(t *testing.T, sb *Sandbox, repo string, capture func() worktree.Snapshot, write func(string, string)) {
+func checkRenamedDirectories(t *testing.T, sb *WorkspaceGit, repo string, capture func() worktree.Snapshot, write func(string, string)) {
 	t.Helper()
 	const old = "entry [v1]"
 	const moved = "entry *"

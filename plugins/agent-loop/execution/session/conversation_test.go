@@ -24,7 +24,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -156,7 +155,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	conversation.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
 	plugins := plugintest.UseReferences(t, db, conversation.References)
-	if caps, enabled := attachments.Provider.Get(plugins); enabled {
+	if caps := plugins.Artifacts; caps != nil {
 		host.BindArtifactStore(mcp.NewArtifactStore(caps.Service))
 		conversation.SetDeliveries(caps.Reads)
 	}

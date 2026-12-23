@@ -11,7 +11,7 @@ func (s *ConversationHistoryService) references() chatref.ReferenceService {
 	if s.referenceSources != nil {
 		return s.referenceSources
 	}
-	return chatref.BindReferences(nil)
+	return chatref.Unavailable()
 }
 
 // UseReferences sets the reference service shared with Conversation.

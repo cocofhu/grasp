@@ -13,7 +13,7 @@
 会话仅暴露授权范围和引用读写契约。注册表、查找、去重和实际来源都由插件装配。
 
 - [会话来源](parts/conversation/actions.go)通过 `conversationapi.ReferenceIndex` 搜索和固定会话，通过 `conversationapi.ReferenceReader` 渲染摘要并读取被引用的对话。
-- [GitHub 来源](parts/github/actions.go)通过 `hostingapi.GitHubReferenceAccess` 取得客户端和仓库凭据。
+- [GitHub 来源](parts/github/actions.go)按安装创建查询客户端，使用 `code-hosting.github` 提供的 API 地址，通过 `hostingapi.GitHubReferenceAccess` 按需解析仓库凭据。
 - [产物来源](parts/artifact/actions.go)通过 `attachments.ReferenceAccess` 读取[产物插件](../artifact/README.md)提供的版本和文件。
 
 候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。

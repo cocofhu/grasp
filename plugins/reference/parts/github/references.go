@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/code-hosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 )
@@ -46,7 +46,7 @@ const (
 )
 
 const (
-	githubURLPartDiscussions          = api.GitHubDiscussionPath
+	githubURLPartDiscussions          = hostingapi.GitHubDiscussionPath
 	githubErrNotFound                 = gitref.GitHubNotFound
 	githubErrUnauthorized             = gitref.GitHubUnauthorized
 	githubErrForbidden                = gitref.GitHubForbidden
@@ -65,12 +65,12 @@ const (
 )
 
 type githubRefError = gitref.GitHubError
-type githubError = api.GitHubError
-type githubRepo = api.GitHubRepository
-type githubTarget = api.GitHubTarget
-type githubItem = api.GitHubItem
-type githubSearchRequest = api.GitHubSearchRequest
-type githubSearchResult = api.GitHubSearchResult
+type githubError = hostingapi.GitHubError
+type githubRepo = hostingapi.GitHubRepository
+type githubTarget = hostingapi.GitHubTarget
+type githubItem = hostingapi.GitHubItem
+type githubSearchRequest = hostingapi.GitHubSearchRequest
+type githubSearchResult = hostingapi.GitHubSearchResult
 type githubCounts = gitref.GitHubCounts
 
 // githubPageLimit refuses a search page past the depth GitHub serves.
@@ -309,7 +309,7 @@ func wantKinds(kinds []string) map[gitref.ReferenceKind]bool {
 // Search: an exact target is one GET; an empty query for both kinds lists
 // recently updated items without search quota; otherwise one page of the
 // search API. Counts come with the first page only.
-func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest, tokenOf api.GitHubTokenResolver) (githubSearchResult, error) {
+func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest, tokenOf hostingapi.GitHubTokenResolver) (githubSearchResult, error) {
 	want := wantKinds(req.Kinds)
 	if tokenOf == nil {
 		tokenOf = func(githubRepo) string { return "" }
@@ -319,10 +319,10 @@ func (c *githubRefClient) Search(ctx context.Context, req githubSearchRequest, t
 		defaultRepo = &req.Repos[0]
 	}
 	query := strings.TrimSpace(req.Query)
-	if api.GitHubURLSegment(query) == githubURLPartDiscussions {
+	if hostingapi.GitHubURLSegment(query) == githubURLPartDiscussions {
 		return githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceNone)}, nil
 	}
-	if t, ok := api.ParseGitHubTarget(query, defaultRepo); ok {
+	if t, ok := hostingapi.ParseGitHubTarget(query, defaultRepo); ok {
 		item, err := c.Exact(ctx, t, tokenOf(githubRepo{Owner: t.Owner, Repo: t.Repo}))
 		if err != nil {
 			return githubSearchResult{}, err

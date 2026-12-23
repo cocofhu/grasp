@@ -128,7 +128,7 @@ func TestBaselinePinsBelongToOneWorktree(t *testing.T) {
 	git(base, "worktree", "add", "-b", "topic", filepath.Join(root, "repo"))
 	scope := changesapi.Scope{SpaceID: "child"}
 	query := baselineQuery(scope, "repo", "")
-	sb := &gateway.Sandbox{WorkspaceDir: root}
+	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
 	trees, err := sb.CaptureWorkspaceTrees(t.Context(), []worktree.Query{query})
 	if err != nil || len(trees) != 1 || trees[0].Unavailable {
 		t.Fatalf("capture %v %v", trees, err)

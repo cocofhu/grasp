@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/code-hosting/api"
+	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/code-hosting/codehostingtest"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -36,7 +36,7 @@ func TestParseGitHubTargets(t *testing.T) {
 		{"acme/web#99999999999999999999", nil, "", false},
 		{"hello", def, "", false},
 	} {
-		got, ok := api.ParseGitHubTarget(tc.in, tc.def)
+		got, ok := hostingapi.ParseGitHubTarget(tc.in, tc.def)
 		if ok != tc.ok || (ok && got.String() != tc.want) {
 			t.Errorf("%q: %v %v", tc.in, got, ok)
 		}
@@ -45,7 +45,7 @@ func TestParseGitHubTargets(t *testing.T) {
 	if tgt.URL(gitref.ReferenceKindGitHubPR) != "https://github.com/a/b/pull/2" || tgt.URL(gitref.ReferenceKindGitHubIssue) != "https://github.com/a/b/issues/2" {
 		t.Fatal("target URLs")
 	}
-	repos := api.GitHubRepositories([]reporef.SessionRepo{
+	repos := hostingapi.GitHubRepositories([]reporef.SessionRepo{
 		{RepoURL: "https://github.com/acme/web.git"}, {RepoURL: "git@github.com:ACME/web"}, {RepoURL: "ssh://git@github.com/acme/api"},
 		{RepoURL: "https://gitlab.com/acme/x"},
 	})
@@ -124,7 +124,7 @@ func TestSplitGitHubQuery(t *testing.T) {
 		t.Fatalf("%q %q %v", terms, quals, err)
 	}
 	for _, q := range []string{"repo:x/y bug", "org:acme", "user:me", "is:nonsense", "sort:updated"} {
-		if _, _, err := splitGitHubQuery(q); api.GitHubErrorCode(err) != githubErrInvalid {
+		if _, _, err := splitGitHubQuery(q); hostingapi.GitHubErrorCode(err) != githubErrInvalid {
 			t.Errorf("%q accepted: %v", q, err)
 		}
 	}
@@ -154,7 +154,7 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 	if f.Auth[0] != "Bearer tok" {
 		t.Fatalf("auth header: %q", f.Auth[0])
 	}
-	if _, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "secret", Number: 1}, ""); api.GitHubErrorCode(err) != githubErrNotFound || !api.GitHubAccessDenied(err) {
+	if _, err := c.Exact(ctx, githubTarget{Owner: "acme", Repo: "secret", Number: 1}, ""); hostingapi.GitHubErrorCode(err) != githubErrNotFound || !hostingapi.GitHubAccessDenied(err) {
 		t.Fatalf("404: %v", err)
 	}
 
@@ -180,7 +180,7 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 			f.Handler = func(w http.ResponseWriter, r *http.Request) bool { tc.write(w); return true }
 			f.Mu.Unlock()
 			_, err := c.Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 1}, "")
-			if api.GitHubErrorCode(err) != tc.code || api.GitHubAccessDenied(err) != tc.denied {
+			if hostingapi.GitHubErrorCode(err) != tc.code || hostingapi.GitHubAccessDenied(err) != tc.denied {
 				t.Fatalf("%v", err)
 			}
 		})
@@ -190,17 +190,17 @@ func TestGitHubExactCachesAndMapsErrors(t *testing.T) {
 	f.Mu.Unlock()
 	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer cancel()
-	if _, err := c.Exact(short, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); api.GitHubErrorCode(err) != githubErrTimeout {
+	if _, err := c.Exact(short, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); hostingapi.GitHubErrorCode(err) != githubErrTimeout {
 		t.Fatalf("timeout: %v", err)
 	}
 	dead := NewReferenceClient("http://127.0.0.1:1", nil)
-	if _, err := dead.Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); api.GitHubErrorCode(err) != githubErrUpstream {
+	if _, err := dead.Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); hostingapi.GitHubErrorCode(err) != githubErrUpstream {
 		t.Fatalf("unreachable: %v", err)
 	}
-	if _, err := NewReferenceClient("://", nil).Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); api.GitHubErrorCode(err) != githubErrUpstream {
+	if _, err := NewReferenceClient("://", nil).Exact(ctx, githubTarget{Owner: "x", Repo: "y", Number: 2}, ""); hostingapi.GitHubErrorCode(err) != githubErrUpstream {
 		t.Fatalf("bad base: %v", err)
 	}
-	if api.GitHubErrorCode(fmt.Errorf("plain")) != "" {
+	if hostingapi.GitHubErrorCode(fmt.Errorf("plain")) != "" {
 		t.Fatal("plain errors have no code")
 	}
 }
@@ -233,7 +233,7 @@ func TestGitHubSearchModes(t *testing.T) {
 	if len(res.Items) != 0 {
 		t.Fatal("exact target filtered by kind")
 	}
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "acme/secret#1"}, nil); api.GitHubErrorCode(err) != githubErrNotFound {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "acme/secret#1"}, nil); hostingapi.GitHubErrorCode(err) != githubErrNotFound {
 		t.Fatalf("exact error: %v", err)
 	}
 	if res, _ := c.Search(ctx, githubSearchRequest{Query: "bug"}, nil); res.Source != "none" || res.Hint == "" {
@@ -246,10 +246,10 @@ func TestGitHubSearchModes(t *testing.T) {
 	if res, _ := c.Search(ctx, githubSearchRequest{Query: "x", Repos: web}, nil); res.Hint == "" || len(res.Items) != 0 {
 		t.Fatalf("short query: %+v", res)
 	}
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "repo:a/b x", Repos: web}, nil); api.GitHubErrorCode(err) != githubErrInvalid {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "repo:a/b x", Repos: web}, nil); hostingapi.GitHubErrorCode(err) != githubErrInvalid {
 		t.Fatalf("scope qualifier: %v", err)
 	}
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Page: 6}, nil); api.GitHubErrorCode(err) != githubErrInvalid {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "bug", Repos: web, Page: 6}, nil); hostingapi.GitHubErrorCode(err) != githubErrInvalid {
 		t.Fatalf("depth: %v", err)
 	}
 
@@ -268,7 +268,7 @@ func TestGitHubSearchModes(t *testing.T) {
 	f.SearchRL = "1"
 	f.Mu.Unlock()
 	_, _ = c.Search(ctx, githubSearchRequest{Query: "again", Repos: web}, nil)
-	if _, err := c.Search(ctx, githubSearchRequest{Query: "reserve", Repos: web}, nil); api.GitHubErrorCode(err) != githubErrRateLimited {
+	if _, err := c.Search(ctx, githubSearchRequest{Query: "reserve", Repos: web}, nil); hostingapi.GitHubErrorCode(err) != githubErrRateLimited {
 		t.Fatalf("reserve guard: %v", err)
 	}
 	f.Mu.Lock()

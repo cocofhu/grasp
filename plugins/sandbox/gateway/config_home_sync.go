@@ -18,10 +18,10 @@ import (
 // EnsureConfigHome copies a host-side ConfigHome tree (mcp.json, rules/, …) into
 // the sandbox at configRoot over SSH. Remote K8s gateways ignore config.hostPath
 // (docker same-host bind-mount only), so SSH sync is what actually lands
-// mcp.json on the pod. Safe on Attach/reconnect; no-op when InstallHelpers is
+// mcp.json on the pod. Safe on Attach/reconnect; no-op when SyncConfigHome is
 // off or hostDir is empty. Best-effort; never fatal.
 func (m *Manager) EnsureConfigHome(ctx context.Context, sb *Sandbox, hostDir, configRoot string) {
-	if m == nil || !m.installHelpers || sb == nil {
+	if m == nil || !m.syncConfigHome || sb == nil {
 		return
 	}
 	hostDir = strings.TrimSpace(hostDir)

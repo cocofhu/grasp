@@ -100,7 +100,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Repositories:    out.Projects.Repositories,
 			Lookup:          out.Projects.Lookup,
 			Records:         out.Conversation.Records,
-			GitHubClient:    out.CodeHosting.GitHubClient,
 			CheckMembership: out.Identity.CheckMembership,
 		}, pluginAgentLoop.Register)
 		if err != nil {
@@ -219,7 +218,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
 		part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
-			Client: result.AgentLoop.GitHub,
+			Endpoint: out.CodeHosting.GitHub,
+			Token:    result.AgentLoop.GitHub,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/github: %w", err)

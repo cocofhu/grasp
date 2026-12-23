@@ -6,7 +6,6 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
-	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -60,19 +59,9 @@ type ReferenceService interface {
 	Describe(context.Context, ReferenceDisplayRequest) ReferenceDisplay
 }
 
-// ReferenceProvider holds the service assembled by the reference plugin from
-// the registered capabilities of its data owners.
-var ReferenceProvider = registry.NewSlot[ReferenceService]("reference")
-
-// BindReferences selects the registered service. Without the plugin, plain conversations
-// keep working and reference requests report that the feature is unavailable.
-func BindReferences(host *registry.Host) ReferenceService {
-	service, ok := ReferenceProvider.Get(host)
-	if !ok || service == nil {
-		return unavailableReferences{}
-	}
-	return service
-}
+// Unavailable returns the default service for builds without reference sources.
+// Plain conversations continue to work, while reference requests fail explicitly.
+func Unavailable() ReferenceService { return unavailableReferences{} }
 
 type unavailableReferences struct{}
 

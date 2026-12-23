@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/kernel/registry"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 )
 
 func TestPluginEnablesWorkspaceChanges(t *testing.T) {
@@ -24,9 +23,6 @@ func TestPluginEnablesWorkspaceChanges(t *testing.T) {
 		opts.CleanupInterval = time.Hour
 		return nil
 	})
-	if _, ok := capture.Observers.Get(host); ok {
-		t.Fatal("unregistered observers")
-	}
 	input := Inputs{DB: databasetest.TemporarySQLite(t), LockSpace: func(*gorm.DB, string) error { return nil }}
 	if _, err := registry.Register(registry.NewHost(), "workspace-changes", input, Register); err == nil {
 		t.Fatal("missing membership reader")

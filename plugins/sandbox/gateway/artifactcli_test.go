@@ -17,6 +17,16 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+func TestNoSelectedHelpersSkipsSSH(t *testing.T) {
+	creds := startSSHOutputServer(t, func(ssh.Channel, string, []byte) uint32 {
+		t.Error("unexpected helper command")
+		return 1
+	}, func() { t.Error("unexpected SSH connection") })
+	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, SyncConfigHome: true})
+	sb := &Sandbox{ID: "minimal", SSHHost: creds.host, SSHPort: creds.port, mgr: m}
+	m.EnsureHelpers(t.Context(), sb)
+}
+
 func TestSeedHelpersReusesOneSSHConnection(t *testing.T) {
 	root := t.TempDir()
 	for _, dir := range []string{"usr/local/bin", "etc/profile.d"} {
@@ -46,7 +56,7 @@ func TestSeedHelpersReusesOneSSHConnection(t *testing.T) {
 		}
 		return 0
 	}, func() { connections.Add(1) })
-	m := &Manager{installHelpers: true, hostKeys: creds.hostKeys}
+	m := &Manager{uploadScript: "test upload", mcpHostProxy: true, hostKeys: creds.hostKeys}
 	sb := &Sandbox{ID: "seed-helpers", SSHHost: creds.host, SSHPort: creds.port, mgr: m}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -61,7 +71,7 @@ func TestSeedHelpersReusesOneSSHConnection(t *testing.T) {
 		path, content string
 		mode          os.FileMode
 	}{
-		{artifactUploadPath, artifactUploadScript, 0o755},
+		{artifactUploadPath, "test upload", 0o755},
 		{mcpSpaProxyPath, mcpSpaProxyScript, 0o755},
 	} {
 		path := filepath.Join(root, file.path)
@@ -80,7 +90,7 @@ func TestSeedHelpersFailureIsNonfatalAndHeals(t *testing.T) {
 	for _, failAt := range []int{1, 2} {
 		t.Run(fmt.Sprintf("command-%d", failAt), func(t *testing.T) {
 			gw, _ := newInlineGW(t)
-			m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, InstallHelpers: true})
+			m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, MCPHostProxy: true})
 			calls := 0
 			restore := SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 				calls++
@@ -135,15 +145,6 @@ func TestSeedHelperScriptsHaveNoHardcodedSPAHosts(t *testing.T) {
 		want []string
 	}{
 		{
-			name: "artifact-upload",
-			body: artifactUploadScript,
-			want: []string{
-				"rewrite_spa_mcp_url",
-				"_SPA_MCP_HOSTS = {}",
-				"upload_image_artifact",
-			},
-		},
-		{
 			name: "spa-proxy",
 			body: mcpSpaProxyScript,
 			want: []string{
@@ -168,20 +169,6 @@ func TestSeedHelperScriptsHaveNoHardcodedSPAHosts(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestArtifactUploadScriptDoesNotCallWriteArtifactImage(t *testing.T) {
-	t.Parallel()
-	if strings.Contains(artifactUploadScript, `"name": "write_artifact"`) {
-		t.Fatal("artifact-upload must not call write_artifact")
-	}
-	if strings.Contains(artifactUploadScript, "kind\": \"image\"") ||
-		strings.Contains(artifactUploadScript, "kind=image") {
-		t.Fatal("artifact-upload must not pass kind=image to write_artifact")
-	}
-	if !strings.Contains(artifactUploadScript, "upload_image_artifact") {
-		t.Fatal("artifact-upload must call upload_image_artifact")
 	}
 }
 

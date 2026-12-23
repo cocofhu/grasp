@@ -92,7 +92,7 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
-		InstallHelpers:  false, // no SSH; inject only
+		SyncConfigHome:  false, // no SSH; inject only
 		InjectStore:     store,
 		InjectAdvertise: func() string { return "http://api.example.com" },
 	})
@@ -158,7 +158,7 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
-		InstallHelpers:  false,
+		SyncConfigHome:  false,
 		InjectStore:     store,
 		InjectAdvertise: func() string { return "http://api.example.com" },
 	})

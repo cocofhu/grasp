@@ -12,7 +12,6 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -151,7 +150,7 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasArtifact := func() bool { return false }
-	if caps, enabled := attachments.Provider.Get(plugintest.Host(t, s.db)); enabled {
+	if caps := plugintest.Assemble(t, s.db).Artifacts; caps != nil {
 		artifactID, err := caps.Service.Save(ctx, opened.ID, "report", "text", "private")
 		hasArtifact = func() bool { return caps.Service.Owned(ctx, artifactID, source.UserID) }
 		if err != nil || !hasArtifact() {
