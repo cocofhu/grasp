@@ -211,7 +211,7 @@ func Mount(g mount.Groups, in Inputs) {
 ### 启动和关闭
 
 - 基础服务由 [registry.Open](../../kernel/registry/service.go) 逐个注册和启动。数据库、账本和 Redis 连接需要在后续构造前就绪。取得资源就调用 `env.OnStop`，即使构造同时返回了错误也要登记。生成代码根据 `ownsResources` 核对成功路径。
-- 节点和项目功能分别由 [`Host.Assemble`](../../kernel/registry/plugin.go) 批量注册。构造、部件安装和输出检查全部成功后才发布该批插槽。失败会丢弃待发布的值并禁止该注册表启动。
+- 节点和项目功能分别由 [`Host.Assemble`](../../kernel/registry/plugin.go) 批量注册。生成器把构造函数返回的 `Outputs` 直接传入下一步的 `Inputs`，全部构造成功后再调用 `Connect`。测试装配复用相同的绑定表达式。构造、部件安装或输出校验失败会阻止宿主启动。
 - 插件可多次调用 `env.OnStart` 登记启动操作。`Host.Start` 冻结注册表，按依赖顺序执行这些操作。启动函数返回本次获取资源对应的释放函数和错误。
 - 部分启动失败时，同时返回释放函数和错误。[生命周期管理](../../kernel/lifecycle/lifecycle.go) 在异常退出时也会回收已登记的资源。普通启动失败先释放当前步骤，再逆序释放此前的步骤。注册失败时该批后台工作尚未开始。
 - 正常退出依次关闭项目功能、节点插件和基础服务。数据库池和通知连接由创建者关闭。

@@ -20,7 +20,7 @@ conversation. The `reference` module owns the
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
 | Composition | `cmd/grasp` | Provide capabilities (`hostingapi.GitHubReferenceAccess`, `conversationapi.ReferenceIndex`, `conversationapi.ReferenceReader`), load the plugin, and obtain the registered service with `chatref.BindReferences` |
 
-The host passes each source its typed `Inputs` and collects the results in profile order. The [entry point](../plugin.go) returns `Outputs.References`, available to consumers through [chatref.ReferenceProvider](../../conversation/records/api/chatref/reference_service.go). Without the
+The host passes each source its typed `Inputs` and collects the results in profile order. The [entry point](../plugin.go) returns `Outputs.References`, available to consumers through [chatref.ReferenceService](../../conversation/records/api/chatref/reference_service.go). Without the
 plugin, `chatref.BindReferences` returns a service that keeps plain conversations working and
 reports reference requests as unavailable.
 

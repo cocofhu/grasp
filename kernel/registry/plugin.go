@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 )
@@ -20,8 +19,7 @@ type Plugin interface {
 // Host collects the contributions of the selected plugins.
 type Host struct {
 	decode     func(string, any) error
-	values     map[any]entry[any]
-	pending    map[any]entry[any]
+	assembling bool
 	current    string
 	steps      []lifecycle.Step
 	release    lifecycle.Stop
@@ -31,7 +29,7 @@ type Host struct {
 
 // NewHost returns an empty host without private configuration.
 func NewHost() *Host {
-	return &Host{values: make(map[any]entry[any])}
+	return &Host{}
 }
 
 // Load creates a host and registers plugins in order.
@@ -43,20 +41,18 @@ func Load(plugins ...Plugin) (*Host, error) {
 	return h, nil
 }
 
-// Assemble publishes the batch's slots together after all typed constructors,
-// part installers and output checks succeed. Failure invalidates the host,
-// including any lifecycle hooks recorded by a partially registered batch.
+// Assemble runs a batch of constructors, part installers and output checks.
+// A failed or panicking constructor permanently closes the host. Its hooks
+// must never run, even if the caller recovers the panic.
 func (h *Host) Assemble(register func() error) error {
-	if h.frozen || h.pending != nil || h.current != "" {
+	if h.frozen || h.assembling || h.current != "" {
 		return ErrFrozen
 	}
-	h.pending = make(map[any]entry[any], len(h.values))
-	maps.Copy(h.pending, h.values)
-	// Leave a failed or panicking batch permanently closed even if the
-	// caller recovers. OnStart hooks may hold references to staged values.
+	h.assembling = true
+	completed := false
 	defer func() {
-		if h.pending != nil {
-			h.pending = nil
+		h.assembling = false
+		if !completed {
 			h.frozen = true
 		}
 	}()
@@ -69,7 +65,7 @@ func (h *Host) Assemble(register func() error) error {
 	if h.frozen {
 		return ErrFrozen
 	}
-	h.values, h.pending = h.pending, nil
+	completed = true
 	return nil
 }
 
@@ -119,7 +115,7 @@ func (h *Host) OnStart(start func(context.Context) (lifecycle.Stop, error)) {
 
 // Start freezes contributions before any background work can observe them.
 func (h *Host) Start(ctx context.Context) error {
-	if h.frozen || h.pending != nil || h.current != "" {
+	if h.frozen || h.assembling || h.current != "" {
 		return ErrFrozen
 	}
 	h.frozen = true
@@ -134,52 +130,4 @@ func (h *Host) Stop(ctx context.Context) error {
 		return nil
 	}
 	return h.release(ctx)
-}
-
-// Slot holds a host-facing capability published by one plugin.
-type Slot[T any] struct{ name string }
-
-// NewSlot declares a slot. Declare it once, in the extension point's definition package.
-func NewSlot[T any](name string) *Slot[T] { return &Slot[T]{name: name} }
-
-// Publish binds a host-facing value during the owning plugin's registration.
-// Other plugin constructors receive their dependencies directly through Inputs.
-func (s *Slot[T]) Publish(env Env, value T) error {
-	if env.host == nil || env.host.current != env.name {
-		return ErrFrozen
-	}
-	return s.Provide(env.host, value)
-}
-
-// Provide stores value for the slot. A second provider is an error.
-func (s *Slot[T]) Provide(h *Host, value T) error {
-	if h.frozen {
-		return ErrFrozen
-	}
-	values := h.values
-	if h.pending != nil {
-		values = h.pending
-	}
-	if existing, ok := values[s]; ok {
-		owner := existing.owner
-		if owner == "" {
-			owner = "the core"
-		}
-		return fmt.Errorf("slot %s is already provided by %s", s.name, owner)
-	}
-	values[s] = entry[any]{owner: h.current, value: value}
-	return nil
-}
-
-// Get returns the provided value. A nil host has no contributions.
-func (s *Slot[T]) Get(h *Host) (T, bool) {
-	var zero T
-	if h == nil {
-		return zero, false
-	}
-	value, ok := h.values[s].value.(T)
-	if !ok {
-		return zero, false
-	}
-	return value, true
 }
