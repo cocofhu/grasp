@@ -68,13 +68,7 @@ func checkOfflineReply(t *testing.T, scenario string) {
 	}
 	var waiters []string
 	if scenario == "waiters" {
-		for _, text := range []string{"second", "third"} {
-			ack, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: text, Text: text})
-			if err != nil {
-				t.Fatal(err)
-			}
-			waiters = append(waiters, ack.UserMsgID)
-		}
+		waiters = enqueueOfflineWaiters(t, owner, row.ID, row.UserID)
 	}
 	leaveAbandonedHead(t, owner, row.ID)
 	next, _ := newSiblingController(t, owner)
@@ -136,6 +130,19 @@ func closeDuringRecovery(t *testing.T, next, closer *Service, id, user string) {
 			t.Fatalf("close during recovery: %v, retry: %v", err, retryErr)
 		}
 	}
+}
+
+func enqueueOfflineWaiters(t *testing.T, owner *Service, id, user string) []string {
+	t.Helper()
+	var waiters []string
+	for _, text := range []string{"second", "third"} {
+		ack, err := owner.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: text, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waiters = append(waiters, ack.UserMsgID)
+	}
+	return waiters
 }
 
 func checkOfflineWaiters(t *testing.T, next *Service, id, user, completed string, waiters []string) {

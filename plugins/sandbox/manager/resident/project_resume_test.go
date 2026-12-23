@@ -167,55 +167,57 @@ func TestProjectObserverKeepsAppliedRoute(t *testing.T) {
 // A peer may have handled an entire turn since this node last observed the chat.
 // Both an idle socket and a socket lost while idle must yield to a newer lease.
 func TestProjectObserverReplacesOnlyIdleOlderEpoch(t *testing.T) {
-	for _, state := range []string{"idle", "disconnected"} {
-		t.Run(state, func(t *testing.T) {
-			f := newStopFixture(t)
-			row := f.row(t)
-			guest := f.recovery(t)
-			f.fg.SetEndpoints(guest.Name, map[string]string{"session": (&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: recoverySocket(t)}).String(), "ssh": "127.0.0.1:2222"})
-			defer f.sbx.disconnectSessions(row.SandboxID)
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			agent := agentapi.Agent{Name: row.AgentName}
-			observe := func(id string, epoch int64, onEvent func(json.RawMessage)) error {
-				_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, id, epoch), fixtureBinding(&row), agent, id, nil, onEvent)
-				return err
-			}
-			if err := observe("other", 2, nil); err != nil {
-				t.Fatal(err)
-			}
-			prior := f.sbx.SessionClient(row.ID)
-			if prior == nil || prior.TurnInFlight() {
-				t.Fatal("expected an idle observer")
-			}
-			if state == "disconnected" {
-				prior.Close()
-			}
-			for _, epoch := range []int64{1, 2} {
-				if err := observe("known", epoch, nil); !errors.Is(err, gateway.ErrResumePending) || prior != f.sbx.SessionClient(row.ID) {
-					t.Fatalf("epoch %d displaced existing observer: %v", epoch, err)
-				}
-			}
-			// During snapshot replay the new reader has yet to publish an
-			// in-flight turn. A competing observer must still be excluded.
-			var events int
-			if err := observe("known", 4, func(json.RawMessage) {
-				events++
-				current := f.sbx.SessionClient(row.ID)
-				if err := observe("other", 5, nil); !errors.Is(err, gateway.ErrResumePending) || current != f.sbx.SessionClient(row.ID) {
-					t.Fatalf("observer replaced during replay: %v", err)
-				}
-			}); err != nil {
-				t.Fatal(err)
-			}
-			current := f.sbx.SessionClient(row.ID)
-			if events != 2 || current == nil || current == prior || prior.IsConnected() {
-				t.Fatalf("failed to replace idle observer, replayed %d events", events)
-			}
-			f.sbx.detachSession(row.ID, prior)
-			if current != f.sbx.SessionClient(row.ID) {
-				t.Fatal("stale cleanup detached the replacement")
-			}
-		})
+	t.Run("idle", func(t *testing.T) { checkIdleObserverReplacement(t, false) })
+	t.Run("disconnected", func(t *testing.T) { checkIdleObserverReplacement(t, true) })
+}
+
+func checkIdleObserverReplacement(t *testing.T, disconnected bool) {
+	t.Helper()
+	f := newStopFixture(t)
+	row := f.row(t)
+	guest := f.recovery(t)
+	f.fg.SetEndpoints(guest.Name, map[string]string{"session": (&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: recoverySocket(t)}).String(), "ssh": "127.0.0.1:2222"})
+	defer f.sbx.disconnectSessions(row.SandboxID)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	agent := agentapi.Agent{Name: row.AgentName}
+	observe := func(id string, epoch int64, onEvent func(json.RawMessage)) error {
+		_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, id, epoch), fixtureBinding(&row), agent, id, nil, onEvent)
+		return err
+	}
+	if err := observe("other", 2, nil); err != nil {
+		t.Fatal(err)
+	}
+	prior := f.sbx.SessionClient(row.ID)
+	if prior == nil || prior.TurnInFlight() {
+		t.Fatal("expected an idle observer")
+	}
+	if disconnected {
+		prior.Close()
+	}
+	for _, epoch := range []int64{1, 2} {
+		if err := observe("known", epoch, nil); !errors.Is(err, gateway.ErrResumePending) || prior != f.sbx.SessionClient(row.ID) {
+			t.Fatalf("epoch %d displaced existing observer: %v", epoch, err)
+		}
+	}
+	// During snapshot replay the new reader has yet to publish an
+	// in-flight turn. A competing observer must still be excluded.
+	var events int
+	if err := observe("known", 4, func(json.RawMessage) {
+		events++
+		current := f.sbx.SessionClient(row.ID)
+		if err := observe("other", 5, nil); !errors.Is(err, gateway.ErrResumePending) || current != f.sbx.SessionClient(row.ID) {
+			t.Fatalf("observer replaced during replay: %v", err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	current := f.sbx.SessionClient(row.ID)
+	if events != 2 || current == nil || current == prior || prior.IsConnected() {
+		t.Fatalf("failed to replace idle observer, replayed %d events", events)
+	}
+	f.sbx.detachSession(row.ID, prior)
+	if current != f.sbx.SessionClient(row.ID) {
+		t.Fatal("stale cleanup detached the replacement")
 	}
 }
