@@ -33,23 +33,27 @@ func OpenPendingStore(db *gorm.DB, limit int) (*PendingStore, error) {
 	return p, nil
 }
 
-// Lock only new activations. Queue insertion, renewals, completion and
-// cancellation do not need this lock. A fresh READ COMMITTED snapshot after
-// the lock sees the preceding allocation. The execution row is its reservation.
-func (p *PendingStore) reserveExecution(tx *gorm.DB, key string) error {
+// New activations and renewals both acquire the execution row first, then
+// this tenant lock until commit. Otherwise a count can observe an expired
+// row while an uncommitted renewal of that same slot is still in flight.
+func (p *PendingStore) lockCapacity(tx *gorm.DB) (int, error) {
 	if p.capacity != nil && p.capacity.MaxConcurrentTurns == 0 {
-		return nil
+		return 0, nil
 	}
 	var policy turnqueueschema.ChatCapacity
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&policy).Error; err != nil {
-		// A standalone writer may be used before the first server boot.
 		if p.capacity == nil && errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
+			return 0, nil
 		}
-		return err
+		return 0, err
 	}
-	if policy.MaxConcurrentTurns == 0 && p.capacity == nil {
-		return nil
+	return policy.MaxConcurrentTurns, nil
+}
+
+func (p *PendingStore) reserveExecution(tx *gorm.DB, key string) error {
+	limit, err := p.lockCapacity(tx)
+	if err != nil || limit == 0 {
+		return err
 	}
 	var used int64
 	if err := tx.Model(&turnqueueschema.ChatExecution{}).
@@ -57,7 +61,7 @@ func (p *PendingStore) reserveExecution(tx *gorm.DB, key string) error {
 		Count(&used).Error; err != nil {
 		return err
 	}
-	if used >= int64(policy.MaxConcurrentTurns) {
+	if used >= int64(limit) {
 		return errTurnCapacity
 	}
 	return nil

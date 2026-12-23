@@ -22,6 +22,7 @@ import (
 )
 
 func (s *Service) newConversationRuntime() *conversationops.Runtime[conversationChat] {
+	interrupted := conversationrecords.NewGuardedRecords(s.db, turnqueue.GuardInterrupted)
 	ports := conversationops.RuntimePorts[conversationChat]{
 		NewChat:       s.newChat,
 		QueueOf:       func(c *conversationChat) *turnqueue.Session[*conversationTurn] { return c.sess },
@@ -41,7 +42,12 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 			ids, _ := s.SessionsUsingSandbox(id)
 			return ids
 		},
-		Settle:      conversationrecords.NewGuardedRecords(s.db, turnqueue.GuardInterrupted).SettleOwnedTurn,
+		Settle: interrupted.SettleOwnedTurn,
+		CommitInterrupted: func(id string, turn *conversationTurn) error {
+			result := *turn.PendingResult
+			result.Claim = turn.Claim
+			return interrupted.SaveTurnResult(id, turn.ID, turn.ResumeStartedAt, result, s.deliveredTurnFiles)
+		},
 		ResumeStart: s.UnfinishedTurnStart,
 		CanResume:   func() bool { return s.env != nil && s.chat == nil },
 	}

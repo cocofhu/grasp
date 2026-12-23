@@ -157,7 +157,11 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 	if loc.WorkspaceKind == workspaceapi.WorkspaceIsolated {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
 	}
+	reservationID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
 	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == workspaceapi.WorkspaceInherit {
+		if in.RequestID != "" {
+			loc.DirectRequestID = reservationID
+		}
 		return loc, nil
 	}
 	if in.WorkspaceMode != workspaceapi.WorkspaceIsolate {
@@ -173,7 +177,7 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 		name = strings.TrimSpace(in.AgentName)
 	}
 	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
-		RequestID: uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String(),
+		RequestID: reservationID,
 		Name:      truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
 	})
 	if err != nil {

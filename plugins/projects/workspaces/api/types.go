@@ -48,8 +48,8 @@ type Location struct {
 	Ready         bool
 	Repos         []reporef.SessionRepo
 	SpaceRepos    []reporef.SessionRepo
-	// DirectHandoffID must not already identify a workspace creation.
-	DirectHandoffID string
+	// DirectRequestID must not already identify a workspace creation.
+	DirectRequestID string
 }
 
 // ProjectIcon stores a named vector or a normalized PNG data URL.

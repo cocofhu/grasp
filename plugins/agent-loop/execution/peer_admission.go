@@ -128,6 +128,19 @@ func (r *Runtime[C]) EditWaiting(ctx context.Context, id string, action turnqueu
 	return false, nil
 }
 
+// Save only under the expired claim. A concurrent takeover or transcript
+// commit is resolved by the records transaction and the expected FIFO.
+func (r *Runtime[C]) commitInterrupted(id string, head *Turn) error {
+	if r.ports.CommitInterrupted == nil {
+		return recoveringTurn()
+	}
+	err := r.ports.CommitInterrupted(id, head)
+	if errors.Is(err, turnqueue.ErrQueueReplaced) {
+		return recoveringTurn()
+	}
+	return err
+}
+
 // Validate the same snapshot used for forwarding or a fenced clear, even
 // when removal of the sandbox interrupts startup recovery.
 func (r *Runtime[C]) remoteQueue(ctx context.Context, id string) ([]turnqueue.PendingTurn, *Turn, error) {
@@ -140,6 +153,9 @@ func (r *Runtime[C]) remoteQueue(ctx context.Context, id string) ([]turnqueue.Pe
 		return items, nil, err
 	}
 	abandoned, err := r.pending.Abandoned(items[0].Payload)
+	if err == nil && abandoned && turns[0].PendingResult != nil {
+		err = r.commitInterrupted(id, turns[0])
+	}
 	// Context commands never dispatch a prompt or write a reply. A fenced
 	// clear revokes their permission to change a closing conversation.
 	if err != nil || abandoned || turns[0].Command.ChangesContext() {

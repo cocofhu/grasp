@@ -162,6 +162,9 @@ func (p *PendingStore) renew(ctx context.Context, key, claim string, epoch int64
 		if err != nil {
 			return err
 		}
+		if _, err := p.lockCapacity(tx); err != nil {
+			return err
+		}
 		return renewLease(tx, key, claim, epoch)
 	})
 }

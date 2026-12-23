@@ -26,6 +26,13 @@ func (s *Service) requireWritable(id, user string) (*conversationapi.Session, er
 }
 
 func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
+	// Preflight checks the in-memory workers before opening the removal
+	// transaction. Inside it, recheck the persistent session state and FIFO
+	// only. A local submitter can hold the session mutex waiting for this
+	// very connection (SQLite uses one connection).
+	if database.InTransaction(ctx) {
+		return checkPendingWriters(database.NewHandle(s.db).For(ctx).WithContext(ctx), ids)
+	}
 	for _, id := range ids {
 		if s.runtime.ConversationRecoveryPending(id) {
 			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still recovering")

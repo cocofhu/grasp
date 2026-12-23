@@ -15,6 +15,12 @@ func WithTx(ctx context.Context, tx *gorm.DB) context.Context {
 	return context.WithValue(ctx, transactionKey{}, tx)
 }
 
+// InTransaction reports whether the caller already owns a storage transaction.
+func InTransaction(ctx context.Context) bool {
+	tx, _ := ctx.Value(transactionKey{}).(*gorm.DB)
+	return tx != nil
+}
+
 // Handle lets a store join the caller's transaction or use its own connection.
 type Handle struct{ db *gorm.DB }
 

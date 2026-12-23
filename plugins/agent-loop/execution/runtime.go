@@ -32,17 +32,18 @@ type RestoreTarget struct {
 
 // RuntimePorts supply the existing chat, stored records and resident access.
 type RuntimePorts[C any] struct {
-	NewChat       func(id string) *C
-	QueueOf       func(*C) *turnqueue.Session[*Turn]
-	ChatReady     func() bool
-	IngestImages  func(context.Context, []blob.PromptImage) ([]blob.PromptImage, error)
-	DiscardImages func([]blob.PromptImage, []blob.PromptImage)
-	LoadSession   func(string) (RestoreTarget, error)
-	SessionIDs    func(uint) []string
-	SandboxState  func(uint) (sandboxstate.SandboxStatus, error)
-	Settle        func(sessionID, turnID, claim string) (bool, error)
-	ResumeStart   func(sessionID, turnID string) (time.Time, error)
-	CanResume     func() bool
+	NewChat           func(id string) *C
+	QueueOf           func(*C) *turnqueue.Session[*Turn]
+	ChatReady         func() bool
+	IngestImages      func(context.Context, []blob.PromptImage) ([]blob.PromptImage, error)
+	DiscardImages     func([]blob.PromptImage, []blob.PromptImage)
+	LoadSession       func(string) (RestoreTarget, error)
+	SessionIDs        func(uint) []string
+	SandboxState      func(uint) (sandboxstate.SandboxStatus, error)
+	CommitInterrupted func(sessionID string, turn *Turn) error
+	Settle            func(sessionID, turnID, claim string) (bool, error)
+	ResumeStart       func(sessionID, turnID string) (time.Time, error)
+	CanResume         func() bool
 }
 
 // Runtime owns the worker registry and recovery of persisted Conversation turns.
@@ -511,16 +512,31 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 			return
 		}
 	}
-	if err != nil || target.Status == sessionstate.Closing || target.Status == sessionstate.Closed || target.Status == sessionstate.Error {
-		// A started head passed the process exit check above. The fenced
-		// clear applies only to this exact snapshot.
+	terminal := err != nil || target.Status == sessionstate.Closing || target.Status == sessionstate.Closed || target.Status == sessionstate.Error
+	offline := false
+	if !terminal && r.ports.SandboxState != nil && target.SandboxID != 0 {
+		state, stateErr := r.ports.SandboxState(target.SandboxID)
+		offline = stateErr != nil || state != sandboxstate.SandboxStatusRunning
+	}
+	// A running sandbox uses the normal worker takeover and retry loop.
+	// With no worker, persist a completed reply before clearing or deferring
+	// the FIFO. Waiters must still wait for a running sandbox.
+	if err == nil && (offline || terminal) && stored[0].Started && snapshot[0].PendingResult != nil {
+		if err := r.commitInterrupted(id, snapshot[0]); err != nil {
+			log.Warn().Err(err).Str("session", id).Msg("conversation: retry saved reply")
+			return
+		}
+		if len(stored) == 1 {
+			_ = r.clearDeferredLocked(id, nil, stored)
+			return
+		}
+	}
+	if terminal {
 		_ = r.clearDeferredLocked(id, stopUnfinished, stored)
 		return
 	}
-	if r.ports.SandboxState != nil && target.SandboxID != 0 {
-		if state, err := r.ports.SandboxState(target.SandboxID); err != nil || state != sandboxstate.SandboxStatusRunning {
-			return
-		}
+	if offline {
+		return
 	}
 	turns, err := r.interruptedTurns(id, snapshot, stored[0].Started)
 	if err != nil {

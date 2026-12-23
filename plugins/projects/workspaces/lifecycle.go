@@ -24,7 +24,7 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 	// Match BeginRemoval's project-before-space ordering. Lock before the
 	// first ordinary read so repeatable-read transactions see a workspace
 	// reserved while this publication was waiting.
-	if loc.DirectHandoffID != "" {
+	if loc.DirectRequestID != "" {
 		if err := s.store.LockHandoffProject(ctx, loc.ProjectID); err != nil {
 			return lookupError(err)
 		}
@@ -37,11 +37,11 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 	if err != nil {
 		return err
 	}
-	if loc.DirectHandoffID != "" {
-		if _, found, err := s.store.ByRequest(ctx, project.ID, loc.DirectHandoffID); err != nil {
+	if loc.DirectRequestID != "" {
+		if _, found, err := s.store.ByRequest(ctx, project.ID, loc.DirectRequestID); err != nil {
 			return err
 		} else if found {
-			return conflict("handoff request already reserved a workspace")
+			return conflict("request already reserved a workspace")
 		}
 	}
 	if !t.Ready || t.RemovalID != "" {
