@@ -5,7 +5,7 @@ import type { Locator } from '@playwright/test'
 import { routeApi } from './helpers/apiRoute'
 import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { dropTextFile, waveFixture } from './helpers/attachmentFiles'
-import { withoutReference } from './helpers/plugins'
+import { withoutPageHarness } from './helpers/plugins'
 
 const previewModelCatalog = {
   agent: { name: 'Demo', modelBinding: { kind: 'configuration', configurationId: 'shared-config' } },
@@ -205,7 +205,11 @@ test('Conversation slash commands open in the composer and support keyboard and 
   await expect(input).toBeFocused()
 })
 
-test('a direct Conversation preview streams the reply to a message with a picked element', async ({ page, context, baseURL }) => {
+const directPreviewCase = withoutPageHarness
+  ? 'a direct Conversation preview opens without a toolbar or a drawer ticket'
+  : 'a direct Conversation preview streams the reply to a message with a picked element'
+
+test(directPreviewCase, async ({ page, context, baseURL }) => {
   test.setTimeout(60_000)
   await mockInstallationApi(page)
   const grasp = new URL(baseURL!).origin
@@ -213,6 +217,7 @@ test('a direct Conversation preview streams the reply to a message with a picked
   const session = { id: 'conversation-chat-check', title: 'Conversation preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
   const sessionId = session.id
   const ticket = { ticket: 'conversation-preview-ticket', sessionId, expiresAt: '2099-01-01T00:00:00Z' }
+  let issuedTickets = 0
   const token = 'conversation-preview-token'
   const modelBodies: unknown[] = []
   let savedTurn: ConversationMessage[] = []
@@ -223,15 +228,19 @@ test('a direct Conversation preview streams the reply to a message with a picked
     const path = new URL(route.request().url()).pathname
     if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
-    if (path.endsWith('/embed-ticket')) return route.fulfill({ json: ticket })
+    if (path.endsWith('/embed-ticket')) {
+      issuedTickets++
+      return route.fulfill({ json: ticket })
+    }
     if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId, artifacts: [], preview: registered } })
     await route.fulfill({ json: session })
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: previewUrl })))
+  const script = withoutPageHarness ? '' : `<script defer src="${grasp}/preview-pick.js"></script>`
   await context.route(previewUrl, (route) => route.fulfill({
     contentType: 'text/html',
-    body: `<h1 id="feature">Feature to edit</h1><script defer src="${grasp}/preview-pick.js"></script>`,
+    body: `<h1 id="feature">Feature to edit</h1>${script}`,
   }))
   await context.route(direct + '/__grasp/embed-origin?*', (route) => {
     expect(new URL(route.request().url()).searchParams.get('ticket')).toBe(ticket.ticket)
@@ -282,9 +291,18 @@ test('a direct Conversation preview streams the reply to a message with a picked
   await page.getByTestId('app-preview-direct-open').click()
   const preview = await popup
   const toolbar = preview.locator('grasp-preview-pick')
+  if (withoutPageHarness) {
+    await expect(preview.getByRole('heading', { name: 'Feature to edit' })).toBeVisible()
+    await expect(preview).toHaveURL(previewUrl)
+    expect(issuedTickets).toBe(0)
+    await expect(toolbar).toHaveCount(0)
+    expect((await context.request.get('/preview-pick.js')).status()).toBe(404)
+    return
+  }
   const drawer = toolbar.frameLocator('[data-role="drawer"] iframe')
   // The iframe mounts the production router and loads the conversation bundle on a cold cache.
   await expect(drawer.getByText('Previous Conversation message')).toBeVisible({ timeout: 20_000 })
+  expect(issuedTickets).toBe(1)
   await expectMessageRailGap(drawer.getByTestId('chat-message-rail-mark').first(), drawer.locator('[data-testid="conversation-transcript"] > .chat-pane-column'))
   await expect(drawer.getByRole('img', { name: 'preview.png' })).toHaveAttribute('src', /^blob:/)
   await choosePreviewModel(drawer, 'model-b', 'Model B')

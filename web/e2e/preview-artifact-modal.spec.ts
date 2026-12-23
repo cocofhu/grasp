@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
+import { withoutPageHarness } from './helpers/plugins'
 
 const shotDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -42,7 +43,17 @@ test.describe('Preview Artifact modal (browser)', () => {
     await shot('03-stage-back-to-grid.png')
   })
 
-  test('pick bar: Artifact opens modal without replacing chat (g1/g3.2)', async ({ page }) => {
+  const pickerCase = withoutPageHarness
+    ? 'pick bar: cached script URLs stay unavailable'
+    : 'pick bar: Artifact opens modal without replacing chat (g1/g3.2)'
+
+  test(pickerCase, async ({ page }) => {
+    if (withoutPageHarness) {
+      const url = '/preview-pick.js?version=old'
+      expect((await page.request.get(url)).status()).toBe(404)
+      expect((await page.request.head(url)).status()).toBe(404)
+      return
+    }
     await page.setViewportSize({ width: 1100, height: 720 })
     const shot = (name: string) =>
       page.screenshot({ path: path.join(shotDir, name), animations: 'disabled' })
