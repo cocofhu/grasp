@@ -142,42 +142,49 @@ func checkQueueFrame(t *testing.T, frames <-chan turnqueue.Event, active string,
 	checkPeerFrame(t, frames, active, "first", waiting...)
 }
 
-func checkPeerFrame(t *testing.T, frames <-chan turnqueue.Event, active, clientID string, waiting ...string) {
+func nextPeerSnapshot(t *testing.T, frames <-chan turnqueue.Event, deadline <-chan time.Time) turnqueue.Event {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
 	for {
 		select {
 		case e, open := <-frames:
 			if !open {
 				t.Fatal("peer stream closed before snapshot")
 			}
-			if e.Event != turnqueue.EventQueueState {
-				if e.Seq < 0 {
-					t.Fatalf("unordered peer event %v", e)
-				}
-				continue
+			if e.Event == turnqueue.EventQueueState {
+				return e
 			}
-			items, ok := e.Payload["items"].([]map[string]any)
-			head, _ := e.Payload["activeItem"].(map[string]any)
-			// A peer can poll between enqueue and claim. Validate that the
-			// pending turn matches, then still require its active snapshot.
-			if active != "" && len(waiting) == 0 && pendingPeerTurn(e, items, active, clientID) {
-				continue
+			if e.Seq < 0 {
+				t.Fatalf("unordered peer event %v", e)
 			}
-			if !ok || len(items) != len(waiting) ||
-				e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
-				(active != "" && (head["id"] != active || head["clientMessageId"] != clientID)) {
-				t.Fatalf("unexpected peer snapshot: %v", e.Payload)
-			}
-			for i, id := range waiting {
-				if items[i]["id"] != id || items[i]["text"] == "" {
-					t.Fatalf("waiter %d = %v", i, items[i])
-				}
-			}
-			return
 		case <-deadline:
 			t.Fatal("timed out waiting for peer snapshot")
 		}
+	}
+}
+
+func checkPeerFrame(t *testing.T, frames <-chan turnqueue.Event, active, clientID string, waiting ...string) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		e := nextPeerSnapshot(t, frames, deadline)
+		items, ok := e.Payload["items"].([]map[string]any)
+		head, _ := e.Payload["activeItem"].(map[string]any)
+		// A peer can poll between enqueue and claim. Validate that the
+		// pending turn matches, then still require its active snapshot.
+		if active != "" && len(waiting) == 0 && pendingPeerTurn(e, items, active, clientID) {
+			continue
+		}
+		if !ok || len(items) != len(waiting) ||
+			e.Payload["waiting"] != len(waiting) || e.Payload["busy"] != (active != "") ||
+			(active != "" && (head["id"] != active || head["clientMessageId"] != clientID)) {
+			t.Fatalf("unexpected peer snapshot: %v", e.Payload)
+		}
+		for i, id := range waiting {
+			if items[i]["id"] != id || items[i]["text"] == "" {
+				t.Fatalf("waiter %d = %v", i, items[i])
+			}
+		}
+		return
 	}
 }
 
@@ -193,29 +200,16 @@ func checkPeerDrain(t *testing.T, frames <-chan turnqueue.Event, remaining ...st
 	t.Helper()
 	deadline := time.After(5 * time.Second)
 	for len(remaining) > 0 {
-		select {
-		case e, open := <-frames:
-			if !open {
-				t.Fatal("peer stream closed during drain")
+		e := nextPeerSnapshot(t, frames, deadline)
+		items := queueSnapshotItems(t, e)
+		if len(items) > len(remaining) {
+			t.Fatalf("draining queue grew: %v", e.Payload)
+		}
+		remaining = remaining[len(remaining)-len(items):]
+		for i, id := range remaining {
+			if items[i]["id"] != id || items[i]["text"] == "" {
+				t.Fatalf("expected remaining turns %v, got %v", remaining, e.Payload)
 			}
-			if e.Event != turnqueue.EventQueueState {
-				if e.Seq < 0 {
-					t.Fatalf("unordered peer drain event %v", e)
-				}
-				continue
-			}
-			items := queueSnapshotItems(t, e)
-			if len(items) > len(remaining) {
-				t.Fatalf("draining queue grew: %v", e.Payload)
-			}
-			remaining = remaining[len(remaining)-len(items):]
-			for i, id := range remaining {
-				if items[i]["id"] != id || items[i]["text"] == "" {
-					t.Fatalf("expected remaining turns %v, got %v", remaining, e.Payload)
-				}
-			}
-		case <-deadline:
-			t.Fatalf("peer still has turns %v after drain", remaining)
 		}
 	}
 }
