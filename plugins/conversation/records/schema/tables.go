@@ -17,11 +17,13 @@ import (
 )
 
 // ConversationCreationKey binds an owner-scoped request digest to a random session ID.
-// A nil session ID is a tombstone and must never identify another conversation.
+// PendingDigest binds the request while its workspace is being prepared.
+// When both pointers are nil the original session was permanently deleted.
 type ConversationCreationKey struct {
-	Digest    string  `gorm:"primaryKey;size:64"`
-	SessionID *string `gorm:"size:64;uniqueIndex"`
-	TenantID  string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	PendingDigest *string `gorm:"size:64"`
+	Digest        string  `gorm:"primaryKey;size:64"`
+	SessionID     *string `gorm:"size:64;uniqueIndex"`
+	TenantID      string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // Conversation is a direct CLI chat with one Agent. Its sandbox follows the

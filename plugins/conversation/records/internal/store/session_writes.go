@@ -22,6 +22,33 @@ func (s *Records) CreateSession(row *api.Session) error {
 	return s.CreateSessionWithKey(context.Background(), "", row)
 }
 
+func creationConflict() error {
+	return apperr.New(http.StatusConflict, apperr.RequestConflict, "creation id already used", nil)
+}
+
+// ReserveCreation runs inside the workspace insertion transaction. The unique
+// owner-scoped key serializes even requests operating on different projects.
+func (s *Records) ReserveCreation(ctx context.Context, key, digest string) error {
+	return reserveCreation(s.db.For(ctx).WithContext(ctx), key, digest)
+}
+
+func reserveCreation(tx *gorm.DB, key, digest string) error {
+	entry := conversationschema.ConversationCreationKey{Digest: key, PendingDigest: &digest}
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&entry).Error; err != nil {
+		return err
+	}
+	// Use a current read even if the transaction already read the project
+	// under repeatable read. A published or deleted key cannot be reused.
+	var stored conversationschema.ConversationCreationKey
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("digest = ?", key).Take(&stored).Error; err != nil {
+		return err
+	}
+	if stored.PendingDigest == nil || *stored.PendingDigest != digest {
+		return creationConflict()
+	}
+	return nil
+}
+
 // CreateSessionWithKey commits a fresh identity and its idempotency key together.
 func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api.Session) error {
 	db := s.db.For(ctx).WithContext(ctx)
@@ -31,8 +58,17 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 		return db.Create((*conversationschema.Conversation)(row)).Error
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&conversationschema.ConversationCreationKey{Digest: key, SessionID: &row.ID}).Error; err != nil {
+		if err := reserveCreation(tx, key, row.CreateDigest); err != nil {
 			return err
+		}
+		bound := tx.Model(&conversationschema.ConversationCreationKey{}).
+			Where("digest = ? AND session_id IS NULL AND pending_digest = ?", key, row.CreateDigest).
+			Updates(map[string]any{"session_id": row.ID, "pending_digest": nil})
+		if bound.Error != nil {
+			return bound.Error
+		}
+		if bound.RowsAffected != 1 {
+			return creationConflict()
 		}
 		return tx.Create((*conversationschema.Conversation)(row)).Error
 	})
@@ -55,8 +91,8 @@ func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) er
 	return nil
 }
 
-// CreationSessionID returns an empty ID only for a previously unseen request.
-func (s *Records) CreationSessionID(ctx context.Context, key string) (string, error) {
+// CreationSessionID lets an identical retry continue an unfinished checkout.
+func (s *Records) CreationSessionID(ctx context.Context, key, digest string) (string, error) {
 	var row conversationschema.ConversationCreationKey
 	err := s.db.For(ctx).WithContext(ctx).Where("digest = ?", key).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -64,6 +100,12 @@ func (s *Records) CreationSessionID(ctx context.Context, key string) (string, er
 	}
 	if err != nil {
 		return "", err
+	}
+	if row.PendingDigest != nil {
+		if *row.PendingDigest != digest {
+			return "", creationConflict()
+		}
+		return "", nil
 	}
 	if row.SessionID == nil {
 		return "", apperr.New(http.StatusConflict, apperr.RequestConflict, "session was deleted", nil)

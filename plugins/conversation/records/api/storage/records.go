@@ -71,7 +71,8 @@ type Creation interface {
 	CreateSession(row *api.Session) error
 	CreateSessionWithKey(ctx context.Context, key string, row *api.Session) error
 	LockHandoffSource(ctx context.Context, source *api.Session) error
-	CreationSessionID(ctx context.Context, key string) (string, error)
+	ReserveCreation(ctx context.Context, key, digest string) error
+	CreationSessionID(ctx context.Context, key, digest string) (string, error)
 }
 
 type AttachmentLifecycle interface {

@@ -41,13 +41,18 @@ def ordinary_files(source, repos):
 
 def intent_paths(source, limit):
     # A real staged empty file has the same index object as an intent entry.
-    # Ask Git which additions disappear when it hides intent-to-add entries.
-    def additions(visibility):
-        names = git(source, "diff", "--cached", "--no-ext-diff", "--no-textconv",
-                    "--no-renames", "--diff-filter=A", "--name-only", "-z", visibility, limit=limit)
-        require(len(names) <= limit)
-        return set(names.split(b"\0"))
-    paths = additions("--ita-visible-in-index") - additions("--ita-invisible-in-index")
+    # Hiding intent entries removes additions and exposes deletions when
+    # a tracked file was removed from the index and added back with -N.
+    def changes(visibility):
+        data = git(source, "diff", "--cached", "--no-ext-diff", "--no-textconv",
+                   "--no-renames", "--diff-filter=AD", "--name-status", "-z", visibility, limit=limit)
+        require(len(data) <= limit)
+        fields = iter(data.split(b"\0"))
+        return {(status, name) for status, name in zip(fields, fields)}
+    visible = changes("--ita-visible-in-index")
+    hidden = changes("--ita-invisible-in-index")
+    paths = {name for status, name in visible - hidden if status == b"A"}
+    paths.update(name for status, name in hidden - visible if status == b"D")
     return b"".join(name + b"\0" for name in sorted(paths))
 
 

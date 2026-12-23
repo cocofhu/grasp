@@ -32,7 +32,8 @@ type records interface {
 	LockHandoffSource(context.Context, *conversationapi.Session) error
 	CreateSessionWithKey(context.Context, string, *conversationapi.Session) error
 	SaveHandoffMessage(context.Context, *conversationapi.Session, string, string) error
-	CreationSessionID(context.Context, string) (string, error)
+	ReserveCreation(context.Context, string, string) error
+	CreationSessionID(context.Context, string, string) (string, error)
 }
 
 type firstTurnQueue interface {
@@ -206,7 +207,7 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 				return Result{}, agenterr.NewAgentNotFound(in.AgentName)
 			}
 			input.HandoffDigest = digest
-			input.CheckHandoff = conversationops.CheckCreationAvailable(key, s.Records.CreationSessionID)
+			input.ReserveSession = func(tx context.Context) error { return s.Records.ReserveCreation(tx, key, digest) }
 		}
 		space, err := s.Projects.CreateSpace(ctx, source.UserID, source.ProjectID, input)
 		if err != nil {

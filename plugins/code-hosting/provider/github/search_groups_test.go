@@ -80,3 +80,21 @@ func TestMergeRepositoryPagesKeepsOnlyCompleteCounts(t *testing.T) {
 		t.Fatalf("only the zero PR count is complete: %+v", page.Counts)
 	}
 }
+
+func TestEqualTimestampsAcrossGrowingPrefixes(t *testing.T) {
+	batches := make([]repositoryBatch, 2)
+	count := githubPageSize + 1
+	batches[0].page.Total = &count
+	for i := 1; i <= count; i++ {
+		batches[0].page.Items = append(batches[0].page.Items, githubItem{
+			Target: fmt.Sprintf("org/one#%d", i), UpdatedAt: "2026-12-01T00:00:00Z",
+		})
+		if i < githubPageSize {
+			continue
+		}
+		page, err := mergeRepositoryPages(batches, i-githubPageSize+1)
+		if err != nil || len(page.Items) == 0 || page.Items[len(page.Items)-1].Target != fmt.Sprintf("org/one#%d", i) {
+			t.Errorf("unstable last result for prefix %d: %+v, %v", i, page.Items, err)
+		}
+	}
+}

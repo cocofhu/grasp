@@ -146,7 +146,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	if err := s.Delete(ctx, id, user); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreationSessionID(ctx, "reserved"); err == nil {
+	if _, err := s.CreationSessionID(ctx, "reserved", ""); err == nil {
 		t.Fatal("deleted session key could be reused")
 	}
 	for _, model := range []any{&conversationschema.ConversationMessage{}, &turnqueueschema.ChatReceipt{}} {
@@ -257,7 +257,7 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 		if _, err := s.Load(id); err == nil {
 			t.Fatal("session retained", id)
 		}
-		if _, err := s.CreationSessionID(ctx, "key-"+id); err == nil {
+		if _, err := s.CreationSessionID(ctx, "key-"+id, ""); err == nil {
 			t.Fatal("released creation key", id)
 		}
 	}

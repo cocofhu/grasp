@@ -111,12 +111,10 @@ func mergeRepositoryPages(batches []repositoryBatch, page int) (githubSearchResu
 	if counts.Issue != nil || counts.PR != nil {
 		res.Counts = &counts
 	}
-	sort.Slice(res.Items, func(i, j int) bool {
-		a, b := res.Items[i], res.Items[j]
-		if a.UpdatedAt != b.UpdatedAt {
-			return a.UpdatedAt > b.UpdatedAt
-		}
-		return a.Target < b.Target
+	// A larger prefix on the next page must not move a new tie ahead of
+	// earlier items. Batches already follow group and upstream order.
+	sort.SliceStable(res.Items, func(i, j int) bool {
+		return res.Items[i].UpdatedAt > res.Items[j].UpdatedAt
 	})
 	end := page * githubPageSize
 	if end < githubMaxDepth && (more || end < total.sum || end < len(res.Items)) {

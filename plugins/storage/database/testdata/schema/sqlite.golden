@@ -168,6 +168,7 @@ table "conversation_attachments"
 
 table "conversation_creation_keys"
   column "digest" type="TEXT" nullable=true default=none
+  column "pending_digest" type="TEXT" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
   primary key ("digest", "tenant_id")

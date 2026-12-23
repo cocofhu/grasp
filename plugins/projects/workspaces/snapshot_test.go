@@ -121,7 +121,9 @@ func TestSnapshotIntentToAdd(t *testing.T) {
 	f.git(src, "add", "staged.txt", "empty")
 	write(t, filepath.Join(src, "staged.txt"), "edited")
 	write(t, filepath.Join(src, "intended\nfile"), "intent")
-	f.git(src, "add", "-N", "intended\nfile")
+	f.git(src, "rm", "--cached", "price.txt")
+	write(t, filepath.Join(src, "price.txt"), "replacement\n")
+	f.git(src, "add", "-N", "intended\nfile", "price.txt")
 	b := f.create(api.SpaceInput{Name: "Review", SourceSpaceID: a.ID, Isolated: true})
 	if !b.Ready {
 		t.Fatalf("snapshot %+v", b)

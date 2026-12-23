@@ -25,11 +25,6 @@ func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key stri
 	if _, err := s.toolSource(first.source.ID, first.source.ToolToken, grants.WorkspaceToolHandoff, first.create); err != nil {
 		return err
 	}
-	if !first.create {
-		// Dropping the workspace argument on a retry must not silently
-		// redirect an unfinished checkout's task into another directory.
-		loc.DirectRequestID = first.turn.ClientMessageID
-	}
 	first.turn.HandoffContextID = new(row.ContextID)
 	return queue.AdmitFirst(row.ID, &first.turn, func(save func(context.Context) error) error {
 		err := publish(ctx, row.UserID, loc, func(txCtx context.Context) error {
@@ -52,7 +47,7 @@ func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key stri
 			// random session ID distinguishes our commit from a concurrent one.
 			check, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 			defer cancel()
-			if id, lookupErr := s.Records.CreationSessionID(check, key); lookupErr == nil && id == row.ID {
+			if id, lookupErr := s.Records.CreationSessionID(check, key, row.CreateDigest); lookupErr == nil && id == row.ID {
 				return nil
 			}
 		}

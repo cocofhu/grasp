@@ -159,9 +159,6 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 	}
 	reservationID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
 	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == workspaceapi.WorkspaceInherit {
-		if in.RequestID != "" {
-			loc.DirectRequestID = reservationID
-		}
 		return loc, nil
 	}
 	if in.WorkspaceMode != workspaceapi.WorkspaceIsolate {
@@ -177,9 +174,9 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 		name = strings.TrimSpace(in.AgentName)
 	}
 	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
-		RequestID:    reservationID,
-		CheckHandoff: conversationops.CheckCreationAvailable(key, s.CreationSessionID),
-		Name:         truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
+		RequestID:      reservationID,
+		ReserveSession: func(tx context.Context) error { return s.ReserveCreation(tx, key, digest) },
+		Name:           truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
 	})
 	if err != nil {
 		return projectapi.Location{}, err
@@ -235,7 +232,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 }
 
 func (s *Service) existingSession(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
-	id, err := s.CreationSessionID(ctx, key)
+	id, err := s.CreationSessionID(ctx, key, digest)
 	if err != nil || id == "" {
 		return nil, err
 	}

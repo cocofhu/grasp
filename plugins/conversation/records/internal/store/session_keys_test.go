@@ -18,7 +18,7 @@ func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 	if err := store.CreateSessionWithKey(ctx, "key", &row); err == nil {
 		t.Fatal("duplicate session ID committed")
 	}
-	if id, err := store.CreationSessionID(ctx, "key"); id != "" || err != nil {
+	if id, err := store.CreationSessionID(ctx, "key", ""); id != "" || err != nil {
 		t.Fatalf("failed creation reserved the key: %q %v", id, err)
 	}
 	row.ID = "fresh"
@@ -30,7 +30,7 @@ func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 	if err := store.DeleteSessionRows(ctx, &row, fail); !errors.Is(err, rejected) {
 		t.Fatalf("expected rollback, got %v", err)
 	}
-	if id, err := store.CreationSessionID(ctx, "key"); id != row.ID || err != nil {
+	if id, err := store.CreationSessionID(ctx, "key", ""); id != row.ID || err != nil {
 		t.Fatalf("failed deletion invalidated the key: %q %v", id, err)
 	}
 	if _, err := store.Require(row.ID, row.UserID); err != nil {
@@ -49,5 +49,34 @@ func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
 	row.ToolToken = "different"
 	if changed, err := store.TransitionChat(t.Context(), row, &next); err != nil || changed {
 		t.Fatalf("wrong tool grant changed the session: %t %v", changed, err)
+	}
+}
+
+func TestCreationReservationSurvivesFailedPublication(t *testing.T) {
+	ctx := t.Context()
+	store := projectRecords(t)
+	if err := store.ReserveCreation(ctx, "request", "original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReserveCreation(ctx, "request", "changed"); err == nil {
+		t.Fatal("different checkout replaced a pending request")
+	}
+	row := api.Session{ID: "fresh", UserID: "u", Status: sessionstate.Closed, CreateDigest: "changed"}
+	if err := store.CreateSessionWithKey(ctx, "request", &row); err == nil {
+		t.Fatal("direct creation replaced a pending request")
+	}
+	row.ID, row.CreateDigest = "a", "original"
+	if err := store.CreateSessionWithKey(ctx, "request", &row); err == nil {
+		t.Fatal("duplicate session ID committed")
+	}
+	if id, err := store.CreationSessionID(ctx, "request", "original"); id != "" || err != nil {
+		t.Fatalf("reservation lost on rollback: %q %v", id, err)
+	}
+	row.ID = "fresh"
+	if err := store.CreateSessionWithKey(ctx, "request", &row); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReserveCreation(ctx, "request", "original"); err == nil {
+		t.Fatal("published request allowed a new checkout")
 	}
 }

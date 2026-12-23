@@ -21,14 +21,6 @@ func (s *Service) SetWorkspaceSessions(sessions api.WorkspaceSessions) {
 // publishes a new or resumed session. BeginRemoval writes the same row, so it
 // either blocks this admission or waits until the session is visible.
 func (s *Service) LockSession(ctx context.Context, user string, loc api.Location) error {
-	// Match BeginRemoval's project-before-space ordering. Lock before the
-	// first ordinary read so repeatable-read transactions see a workspace
-	// reserved while this publication was waiting.
-	if loc.DirectRequestID != "" {
-		if err := s.store.LockHandoffProject(ctx, loc.ProjectID); err != nil {
-			return lookupError(err)
-		}
-	}
 	t, err := s.store.LockSessionSpace(ctx, loc.ProjectID, loc.SpaceID)
 	if err != nil {
 		return lookupError(err)
@@ -36,13 +28,6 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 	project, err := s.project(ctx, user, loc.ProjectID)
 	if err != nil {
 		return err
-	}
-	if loc.DirectRequestID != "" {
-		if _, found, err := s.store.ByRequest(ctx, project.ID, loc.DirectRequestID); err != nil {
-			return err
-		} else if found {
-			return conflict("request already reserved a workspace")
-		}
 	}
 	if !t.Ready || t.RemovalID != "" {
 		return conflict("workspace unavailable for session creation")

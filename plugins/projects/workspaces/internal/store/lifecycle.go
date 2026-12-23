@@ -13,17 +13,6 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-// LockHandoffProject pairs a direct handoff with the project update in AddSpace.
-// On SQLite the following LockSessionSpace takes the database writer lock.
-func (s *Store) LockHandoffProject(ctx context.Context, projectID string) error {
-	db := s.dbFor(ctx)
-	if db.Name() == string(config.DatabaseDriverSQLite) {
-		return nil
-	}
-	return db.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ?", projectID).Take(&Project{}).Error
-}
-
 // LockSessionSpace serializes session publication with workspace removal.
 // SQLite ignores FOR UPDATE, so reserve its writer before reading the row.
 func (s *Store) LockSessionSpace(ctx context.Context, projectID, id string) (TaskSpace, error) {

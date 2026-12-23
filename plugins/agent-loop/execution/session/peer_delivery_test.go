@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -343,7 +345,7 @@ func TestPeerAdmissionPreservesQueueFull(t *testing.T) {
 }
 
 func TestPeerEditsWhileWaitingForCapacity(t *testing.T) {
-	for _, first := range []string{"reorder", "append", "remove"} {
+	for _, first := range []string{"reorder", "append", "remove", "cancel"} {
 		t.Run(first, func(t *testing.T) { checkPeerWaiting(t, first) })
 	}
 }
@@ -374,10 +376,26 @@ func checkPeerWaiting(t *testing.T, first string) {
 	if first == "append" {
 		three = submit(peer, "three")
 	}
-	if first == "reorder" {
+	if first == "reorder" || first == "cancel" {
 		if err := peer.ReorderQueued(id, "alice", []string{two, one}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if first == "cancel" {
+		if err := owner.Cancel(id, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		if total, _ := pendingTurnCount(t, peer, id); total != 0 {
+			t.Fatalf("cancel left %d turns", total)
+		}
+		if err := holder.Save("occupied", nil); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
+		if chat.count() != 0 {
+			t.Fatalf("unexpected prompts %v", chat.snapshot())
+		}
+		return
 	}
 	if first == "reorder" {
 		owner, peer = peer, owner
@@ -515,4 +533,48 @@ func TestBusyPeerSeesNextModel(t *testing.T) {
 	}
 	chat.release()
 	waitFor(t, "owner drained", owner.findQueue(id).Idle)
+}
+
+func TestPeerAppendDuringCancelledTakeover(t *testing.T) {
+	chat := newGateChat(false)
+	defer chat.release()
+	old, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, old)
+	peer.SetChatterForTest(chat)
+	peer.RestoreQueuedTurns()
+	store, err := turnqueue.OpenPendingStore(old.db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := &conversationTurn{ID: "first", Claim: "original", Text: "cancelled", Preparing: true, CancelOnResume: true}
+	payload, err := json.Marshal(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(id, []turnqueue.PendingTurn{{ID: head.ID, Started: true, Payload: payload}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.SaveUserMessage(id, conversationturn.UserTurn{ID: head.ID, Claim: head.Claim, Text: head.Text}, time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	leaveAbandonedHead(t, old, id)
+	if err := store.Save("occupied", []turnqueue.PendingTurn{{ID: "other", Started: true, Payload: []byte(`{"ID":"other","Claim":"running"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	owner, _ := newSiblingController(t, old)
+	owner.SetChatterForTest(chat)
+	owner.RestoreQueuedTurns()
+	if total, active := pendingTurnCount(t, owner, id); total != 1 || active != 0 {
+		t.Fatalf("expected one waiter on takeover, got %d active out of %d", active, total)
+	}
+	if _, err := peer.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: "next", Text: "next"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save("occupied", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
+	if got := chat.snapshot(); !slices.Equal(got, []string{"next"}) {
+		t.Fatalf("prompts %v", got)
+	}
 }

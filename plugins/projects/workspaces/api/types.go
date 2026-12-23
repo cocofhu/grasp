@@ -48,8 +48,6 @@ type Location struct {
 	Ready         bool
 	Repos         []reporef.SessionRepo
 	SpaceRepos    []reporef.SessionRepo
-	// DirectRequestID must not already identify a workspace creation.
-	DirectRequestID string
 }
 
 // ProjectIcon stores a named vector or a normalized PNG data URL.
@@ -136,9 +134,9 @@ type SpaceInput struct {
 	// HandoffDigest binds the full task before checkout. Only the internal
 	// handoff tool can supply it, never an HTTP workspace creation request.
 	HandoffDigest string `json:"-"`
-	// CheckHandoff checks for a competing direct admission while the project
-	// row is locked. The callback may only read from the current transaction.
-	CheckHandoff func(context.Context) error `json:"-"`
+	// ReserveSession binds a session request to its digest in the same
+	// transaction as the isolated workspace, before checkout starts.
+	ReserveSession func(context.Context) error `json:"-"`
 	// SourceSpaceID lets an Agent reuse its current repository selection.
 	// Only the project determines where the new workspace belongs.
 	SourceSpaceID string `json:"-"`

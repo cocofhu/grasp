@@ -16,6 +16,7 @@ import (
 
 func TestManualCopyRetry(t *testing.T) {
 	s, src := readySource(t)
+	s.sbx.(*conversationFixtureResident).SetMaxSandboxes(3)
 	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		return []byte(`{"result":{}}`), nil
 	}))
@@ -36,6 +37,19 @@ func TestManualCopyRetry(t *testing.T) {
 	var conflict *apperr.Error
 	if !errors.As(err, &conflict) || conflict.Code != apperr.RequestConflict {
 		t.Fatalf("changed mode must conflict with the reservation: %v", err)
+	}
+	other, err := offline.CreateProject(t.Context(), src.UserID, projectapi.ProjectInput{
+		RequestID: "b437ab98-312f-4860-9ea5-0465e3666788", Name: "Other",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed.ProjectID, changed.SpaceID = other.ID, other.Spaces[0].ID
+	for _, mode := range []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate} {
+		changed.WorkspaceMode = mode
+		if _, err := peer.Create(t.Context(), src.UserID, changed); !errors.As(err, &conflict) || conflict.Code != apperr.RequestConflict {
+			t.Fatalf("changed project (%s) must conflict with the reservation: %v", mode, err)
+		}
 	}
 	retry, err := peer.Create(t.Context(), src.UserID, in)
 	if err != nil {

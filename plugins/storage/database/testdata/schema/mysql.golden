@@ -169,6 +169,7 @@ table "conversation_attachments"
 
 table "conversation_creation_keys"
   column "digest" type="varchar(64)" nullable=false default=none
+  column "pending_digest" type="varchar(64)" nullable=true default=none
   column "session_id" type="varchar(64)" nullable=true default=none
   column "tenant_id" type="varchar(32)" nullable=false default=none
   primary key ("digest", "tenant_id")

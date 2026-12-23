@@ -612,8 +612,13 @@ func decodeSavedQueue(rows []turnqueue.PendingTurn) ([]*Turn, error) {
 		if q.ID == "" || q.ID != row.ID || i != 0 && row.Started || !row.Started && q.ResumingTurn() {
 			return nil, fmt.Errorf("inconsistent queued turn %s at position %d", row.ID, i)
 		}
-		if !row.Started && q.Claim == "" {
-			q.Claim = uuid.NewString()
+		if !row.Started {
+			// A peer may reclaim a capacity-blocked takeover without running
+			// interruptedTurns. Recheck the prior input before dispatch.
+			q.RecoverInput = q.Preparing
+			if q.Claim == "" {
+				q.Claim = uuid.NewString()
+			}
 		}
 		turns[i] = q
 	}
@@ -718,8 +723,14 @@ func recoveringTurn() error {
 func (r *Runtime[C]) CancelTurns(id string) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
-		return r.ports.QueueOf(chat).CancelChecked(true)
+	if chat := r.Lookup(id); chat != nil {
+		queue := r.ports.QueueOf(chat)
+		if err := queue.RefreshWaiting(); err != nil {
+			return err
+		}
+		if !queue.Ready() {
+			return queue.CancelChecked(true)
+		}
 	}
 	return r.stopRemote(id, nil)
 }
