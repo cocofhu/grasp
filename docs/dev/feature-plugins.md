@@ -226,3 +226,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 | `ComposerReferenceChipsHost.vue` | `ComposerReferenceChips.vue` | 保留默认插槽中的输入框 |
 
 插件目录没有自己的 `package.json`，需要的第三方库由核心通过 `web/src/plugins/api` 转出。插件的前端单测放在插件自己的 `web/` 目录中，以 `.test.ts` 结尾，随前端测试一起运行。
+
+### 在 IDE 中开发插件
+
+用 IDE 打开仓库根目录，在 `web/` 下执行 `npm ci`。编辑 Vue 组件时启用 Vue 语言支持。若编辑器在安装依赖前已打开，可以重启 TypeScript 和 Vue 语言服务。
+
+[插件 TypeScript 项目](../../plugins/tsconfig.json) 继承 [Web 配置](../../web/tsconfig.json)，自动包含 `plugins/*/web/` 下的 `.ts`、`.vue` 和测试。`@/` 指向 `web/src/`，Vue 和测试依赖来自 `web/node_modules/`。新增插件无需单独安装依赖或复制配置。
+
+在 `web/` 执行 `npm run check:plugins` 可检查工作区里所有插件的前端源码，包括当前产品未选择的插件。`npm run lint` 也会执行这项检查。产品构建继续按生成的注册表选择前端入口。

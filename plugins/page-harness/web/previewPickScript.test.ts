@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Window } from 'happy-dom'
+import type { Element, EventTarget, HTMLButtonElement, HTMLElement, HTMLIFrameElement, ShadowRoot } from 'happy-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   EMBED_PICK_MESSAGE,
@@ -67,7 +68,7 @@ function openPage(
   win.eval(SCRIPT)
   const host = win.document.querySelector('grasp-preview-pick')
   if (!host?.shadowRoot) throw new Error('pick bar not mounted')
-  const shadow = host.shadowRoot as unknown as ShadowRoot
+  const shadow = host.shadowRoot
   const inbox: Msg[] = []
   const frame = () =>
     shadow.querySelector('[data-role="drawer"] iframe') as HTMLIFrameElement | null
@@ -79,7 +80,7 @@ function openPage(
       ;(shadow.querySelector('[data-role="toggle"]') as HTMLButtonElement).click()
     },
     click(selector) {
-      ;(win.document.querySelector(selector) as unknown as HTMLElement).click()
+      ;(win.document.querySelector(selector) as HTMLElement).click()
     },
     frame,
     chatButton: () => shadow.querySelector('[data-role="chat"]') as HTMLButtonElement,
@@ -372,7 +373,7 @@ describe('preview-pick.js chat drawer', () => {
     const inbox = p.drawerReady()
     const picks = () => inbox.filter((m) => m.type === EMBED_PICK_MESSAGE)
     p.toggle()
-    ;(p.win.document.querySelector('grasp-preview-pick') as unknown as HTMLElement).click()
+    ;(p.win.document.querySelector('grasp-preview-pick') as HTMLElement).click()
     expect(picks()).toEqual([])
     p.click('#big')
     const item = picks()[0].payload as { text: string; outerHTML: string }
@@ -523,7 +524,7 @@ describe('preview-pick.js artifact modal', () => {
     const head = p.shadow.querySelector('[data-role="artifact-head"]') as HTMLElement
     const title = p.shadow.querySelector('[data-role="artifact-title"]') as HTMLElement
     const close = p.shadow.querySelector('[data-role="artifact-close"]') as HTMLButtonElement
-    const cs = (el: Element) => p.win.getComputedStyle(el as unknown as Element)
+    const cs = (el: Element) => p.win.getComputedStyle(el)
     return {
       headBg: cs(head).backgroundColor,
       headColor: cs(head).color,
@@ -611,7 +612,7 @@ describe('preview-pick.js artifact modal', () => {
 
   function view(p: Page) {
     const de = p.win.document.documentElement
-    const win = p.win as unknown as { innerWidth: number; innerHeight: number }
+    const win = p.win
     return {
       vw: de.clientWidth || win.innerWidth,
       vh: de.clientHeight || win.innerHeight,
@@ -619,7 +620,7 @@ describe('preview-pick.js artifact modal', () => {
   }
 
   function fire(p: Page, type: string, target: EventTarget, x: number, y: number) {
-    const Ev = (p.win as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
+    const Ev = p.win.PointerEvent
     target.dispatchEvent(
       new Ev(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0 }),
     )
@@ -749,7 +750,7 @@ describe('preview-pick.js floating chat window', () => {
 
   function view(p: Page) {
     const de = p.win.document.documentElement
-    const win = p.win as unknown as { innerWidth: number; innerHeight: number }
+    const win = p.win
     return {
       vw: de.clientWidth || win.innerWidth,
       vh: de.clientHeight || win.innerHeight,
@@ -757,7 +758,7 @@ describe('preview-pick.js floating chat window', () => {
   }
 
   function fire(p: Page, type: string, target: EventTarget, x: number, y: number) {
-    const Ev = (p.win as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
+    const Ev = p.win.PointerEvent
     target.dispatchEvent(
       new Ev(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0 }),
     )
@@ -1176,7 +1177,7 @@ describe('preview-pick.js image preview window', () => {
     expect(frame.getAttribute('src')).not.toContain('secret')
     expect(p.shadow.textContent || '').not.toContain('s3cret')
     expect(p.shadow.textContent || '').not.toContain('secret.example')
-    const cs = (el: Element) => p.win.getComputedStyle(el as unknown as Element)
+    const cs = (el: Element) => p.win.getComputedStyle(el)
     expect(Number(cs(p.artifactMask()).zIndex)).toBeLessThan(Number(cs(drawer).zIndex))
     expect(p.drawerOpen()).toBe(true)
     const g = imageGeom(p)
@@ -1263,7 +1264,7 @@ describe('preview-pick.js image preview window', () => {
     const se = p.shadow.querySelector('[data-role="image-modal"] .edge.se') as HTMLElement
     const before = imageGeom(p)
     const fire = (type: string, target: EventTarget, x: number, y: number) => {
-      const Ev = (p.win as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
+      const Ev = p.win.PointerEvent
       target.dispatchEvent(new Ev(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0 }))
     }
     const drag = (target: EventTarget, from: { x: number; y: number }, to: { x: number; y: number }) => {
@@ -1304,7 +1305,7 @@ describe('preview-pick.js image preview window', () => {
     expect(p.artifactFrame()?.getAttribute('src')).toContain('/artifacts')
     expect(p.shadow.querySelector('[data-role="artifact-title"]')?.textContent).toBe('产物')
     const drawer = p.shadow.querySelector('[data-role="drawer"]') as HTMLElement
-    const cs = (el: Element) => p.win.getComputedStyle(el as unknown as Element)
+    const cs = (el: Element) => p.win.getComputedStyle(el)
     expect(Number(cs(drawer).zIndex)).toBeGreaterThan(Number(cs(p.artifactMask()).zIndex))
   })
 
@@ -1317,7 +1318,7 @@ describe('preview-pick.js image preview window', () => {
     const before = imageGeom(p)
     const head = p.shadow.querySelector('[data-role="image-head"]') as HTMLElement
     const fire = (type: string, target: EventTarget, x: number, y: number) => {
-      const Ev = (p.win as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent
+      const Ev = p.win.PointerEvent
       target.dispatchEvent(new Ev(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0 }))
     }
     const drag = (target: EventTarget, from: { x: number; y: number }, to: { x: number; y: number }) => {
@@ -1340,7 +1341,7 @@ describe('preview-pick.js image preview window', () => {
     const p = await ready('#__grasp_embed&sessionId=run-1&ticket=tk1&theme=light')
     openImage(p, 'image.png')
     const head = p.shadow.querySelector('[data-role="image-head"]') as HTMLElement
-    const cs = () => p.win.getComputedStyle(head as unknown as Element)
+    const cs = () => p.win.getComputedStyle(head)
     expect(p.artifactMask().className).toBe('mask light')
     expect(cs().backgroundColor).toBe('#fff')
     expect(p.shadow.querySelector('[data-role="image-title"]')?.textContent).toBe('Image preview · image.png')
