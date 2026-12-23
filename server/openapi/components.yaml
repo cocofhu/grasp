@@ -3782,7 +3782,8 @@ schemas:
       ready: {type: boolean}
       error:
         type: string
-        enum: [branchConflict, invalidBranch, ambiguousBase, missingBase, unsafeDirectory, cloneFailed, unavailable, gitFailed]
+        enum: [branchConflict, invalidBranch, ambiguousBase, missingBase, unsafeDirectory, nestedRepository, cloneFailed, unavailable, gitFailed]
+      errorPath: {type: string, description: Workspace-relative path that prevented snapshot creation.}
       skippedChanges: {type: boolean}
       skippedFiles:
         type: array

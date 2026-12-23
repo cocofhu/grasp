@@ -334,7 +334,7 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	}
 	// A rejected precondition rolls the transaction back. An uncertain
 	// commit must retain its attachments until admission is reconciled.
-	if app, ok := errors.AsType[*apperr.Error](err); ok && (app.Code == apperr.RequestConflict || app.Code == apperr.SessionBusy) {
+	if admissionRejected(err) {
 		discard()
 	}
 	if errors.Is(err, turnqueue.ErrQueueFull) {
@@ -342,6 +342,14 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 		return 0, apperr.New(http.StatusConflict, apperr.ConversationQueueFull, "the Conversation queue is full; wait a moment", nil)
 	}
 	return n, err
+}
+
+func admissionRejected(err error) bool {
+	if errors.Is(err, turnqueue.ErrEditExpired) {
+		return true
+	}
+	app, ok := errors.AsType[*apperr.Error](err)
+	return ok && (app.Code == apperr.RequestConflict || app.Code == apperr.SessionBusy)
 }
 
 // RestoreQueuedTurns also finds turns committed after the startup scan by

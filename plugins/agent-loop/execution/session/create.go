@@ -175,6 +175,10 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 		return projectapi.Location{}, err
 	}
 	if !space.Ready {
+		if path := space.NestedRepositoryPath(); path != "" {
+			return projectapi.Location{}, conversationErrParams(http.StatusConflict, apperr.WorkspaceNestedRepository,
+				"cannot snapshot nested Git repository %q", map[string]any{"path": path}, path)
+		}
 		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
 	}
 	in.SpaceID = space.ID

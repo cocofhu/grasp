@@ -91,6 +91,18 @@ type Space struct {
 	Repos          []Repo               `json:"repos"`
 }
 
+const NestedRepository = "nestedRepository"
+
+// NestedRepositoryPath identifies the first checkout that blocked publication.
+func (s Space) NestedRepositoryPath() string {
+	for _, r := range s.Repos {
+		if r.Error == NestedRepository {
+			return r.ErrorPath
+		}
+	}
+	return ""
+}
+
 // Repo is a public view of a single working tree, without credentials or URLs.
 type Repo struct {
 	Setup            *Setup   `json:"setup,omitempty"`
@@ -104,6 +116,7 @@ type Repo struct {
 	BaseSHA          string   `json:"baseSha,omitempty"`
 	Ready            bool     `json:"ready"`
 	Error            string   `json:"error,omitempty"`
+	ErrorPath        string   `json:"errorPath,omitempty"`
 	SkippedFiles     []string `json:"skippedFiles,omitempty"`
 	SkippedTruncated bool     `json:"skippedTruncated,omitempty"`
 	SkippedChanges   bool     `json:"skippedChanges,omitempty"`

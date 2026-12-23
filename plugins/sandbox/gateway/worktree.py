@@ -23,6 +23,12 @@ class Failure(Exception):
     """Only stable error keys may cross the SSH boundary."""
 
 
+class NestedRepository(Failure):
+    def __init__(self, path):
+        super().__init__("nestedRepository")
+        self.path = str(path).encode("utf-8", "replace").decode()
+
+
 def require(condition, error="unsafeDirectory"):
     if not condition:
         raise Failure(error)
@@ -577,6 +583,8 @@ def prepare(row):
             checkout(row, result)
     except Failure as exc:
         result["error"] = str(exc)
+        if isinstance(exc, NestedRepository):
+            result["errorPath"] = exc.path
     except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError):
         result["error"] = "gitFailed"
     return result

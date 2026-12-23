@@ -1867,7 +1867,9 @@ export interface components {
             setup?: components["schemas"]["WorktreeSetup"];
             ready: boolean;
             /** @enum {string} */
-            error?: "branchConflict" | "invalidBranch" | "ambiguousBase" | "missingBase" | "unsafeDirectory" | "cloneFailed" | "unavailable" | "gitFailed";
+            error?: "branchConflict" | "invalidBranch" | "ambiguousBase" | "missingBase" | "unsafeDirectory" | "nestedRepository" | "cloneFailed" | "unavailable" | "gitFailed";
+            /** @description Workspace-relative path that prevented snapshot creation. */
+            errorPath?: string;
             skippedChanges?: boolean;
             skippedFiles?: string[];
             skippedTruncated?: boolean;

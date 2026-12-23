@@ -155,9 +155,14 @@ func settingsChanged(a, b *conversationapi.Session) bool {
 		a.CurrentServiceTier != b.CurrentServiceTier)
 }
 
-// A delivery on a different node can change the history of a locally
-// running turn without triggering any local queue callback.
-func (o *QueueObserver) notifyLiveHistory(ctx context.Context, w *queueWatch) {
+// Compare every field before advancing the shared version. A history
+// update and a model change on another node can arrive in the same poll.
+func (w *queueWatch) changes(next *conversationapi.Session) (history, details bool) {
+	lifecycle := sessionChanged(w.version, next)
+	return lifecycle || historyChanged(w.version, next), lifecycle || settingsChanged(w.version, next)
+}
+
+func (o *QueueObserver) notifyLiveChanges(ctx context.Context, w *queueWatch) {
 	if o.ReadVersion == nil {
 		return
 	}
@@ -166,15 +171,11 @@ func (o *QueueObserver) notifyLiveHistory(ctx context.Context, w *queueWatch) {
 		return
 	}
 	o.mu.Lock()
-	changed := historyChanged(w.version, version)
-	if changed {
-		w.version = version
-	}
+	history, details := w.changes(version)
+	w.version = version
 	o.mu.Unlock()
-	if changed {
-		state := o.queue.Snapshot().QueueState()
-		state["historyChanged"] = true
-		o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
+	if history || details {
+		o.publishState(o.queue.Snapshot(), history, details)
 	}
 }
 
@@ -190,7 +191,7 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 			continue
 		}
 		if before.Busy {
-			o.notifyLiveHistory(ctx, w)
+			o.notifyLiveChanges(ctx, w)
 			continue
 		}
 		var version *conversationapi.Session
@@ -216,15 +217,14 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 			revision = before.Revision
 			w.refresh = true
 		}
-		history, lifecycle := historyChanged(w.version, version), sessionChanged(w.version, version)
-		details := lifecycle || settingsChanged(w.version, version)
+		history, details := w.changes(version)
 		changed := w.refresh || history || details || !sameQueue(w.saved, current)
 		w.refresh = false
 		o.mu.Unlock()
 		if !changed {
 			continue
 		}
-		o.publishSnapshot(ctx, w, before, version, history || lifecycle, details)
+		o.publishSnapshot(ctx, w, before, version, history, details)
 	}
 }
 
@@ -245,6 +245,10 @@ func (o *QueueObserver) publishSnapshot(ctx context.Context, w *queueWatch, befo
 	o.mu.Lock()
 	w.saved, w.version = rows, version
 	o.mu.Unlock()
+	o.publishState(next, history, details)
+}
+
+func (o *QueueObserver) publishState(next turnqueue.Snapshot, history, details bool) {
 	state := next.QueueState()
 	if history {
 		state["historyChanged"] = true

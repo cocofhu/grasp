@@ -67,7 +67,7 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 				return ErrQueueReplaced
 			}
 			if time.Now().UnixMilli() >= edit.ExpiresAt {
-				return errEditExpired
+				return ErrEditExpired
 			}
 			return nil
 		})

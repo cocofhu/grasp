@@ -452,3 +452,66 @@ func TestDiscardedInlineAttachments(t *testing.T) {
 		assertInlineObjects(t, root, 0)
 	}
 }
+
+func TestUndeliveredPeerEditReleasesInlineFiles(t *testing.T) {
+	chat := newGateChat(true)
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	peer, _ := newSiblingController(t, owner)
+	root := t.TempDir()
+	objects, err := blob.NewLocalFS(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer.SetBlobStore(objects)
+	if _, err := owner.SendWithReferences(id, "alice", "running", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first prompt", chat.started)
+	owner.StopQueueEdits()
+	input := conversationopsapi.TurnInput{ClientMessageID: "withdrawn", Text: "waiting", Images: []models.PromptImage{{Data: "YWJj", MimeType: "image/png", Name: "demo.png"}}}
+	if _, err := peer.QueueTurn(id, "alice", input); !errors.Is(err, turnqueue.ErrEditExpired) {
+		t.Fatalf("expected confirmed withdrawal, got %v", err)
+	}
+	assertInlineObjects(t, root, 0)
+	chat.release()
+	waitFor(t, "owner drained", owner.findQueue(id).Idle)
+}
+
+func TestBusyPeerSeesNextModel(t *testing.T) {
+	chat := newGateChat(true)
+	defer chat.release()
+	owner, id := startSteerConversation(t, chat)
+	prepareConversationEfforts(t, owner)
+	peer, _ := newSiblingController(t, owner)
+	frames, stop, err := owner.Subscribe(id, "alice", -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if _, err := owner.SendWithReferences(id, "alice", "running", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first prompt", chat.started)
+	if _, err := peer.SetCurrentModelRouteSettings(t.Context(), id, "alice", nil, new("aux"), new("ultra"), nil); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(5 * time.Second)
+	var history, settings bool
+	for !history || !settings {
+		select {
+		case frame, ok := <-frames:
+			if !ok {
+				t.Fatal("stream closed while busy")
+			}
+			if frame.Payload["busy"] == true {
+				history = history || frame.Payload["historyChanged"] == true
+				settings = settings || frame.Payload["sessionChanged"] == true
+			}
+		case <-deadline:
+			t.Fatalf("missing update while busy: history=%v settings=%v", history, settings)
+		}
+	}
+	chat.release()
+	waitFor(t, "owner drained", owner.findQueue(id).Idle)
+}

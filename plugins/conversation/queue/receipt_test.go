@@ -283,7 +283,7 @@ func TestReplacedSteerRequiresMatchingReceiptAndDurableDecision(t *testing.T) {
 		}
 	}
 	check(first.RequestID, ErrQueueReplaced, ErrQueueReplaced)
-	check(second.RequestID, errEditExpired, errEditExpired)
+	check(second.RequestID, ErrEditExpired, ErrEditExpired)
 	if err := db.Exec("CREATE TRIGGER skip BEFORE UPDATE OF steer_outcome ON chat_receipts BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
 		t.Fatal(err)
 	}

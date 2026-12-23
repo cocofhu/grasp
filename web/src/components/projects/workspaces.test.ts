@@ -151,6 +151,16 @@ describe('default workspace checkout', () => {
     w.unmount()
   })
 
+  it('shows the nested checkout that prevented an isolated copy', () => {
+    const space: Space = { ...partial, kind: 'isolated', repos: [
+      { ...repo, error: 'nestedRepository', errorPath: 'api/sample' },
+    ] }
+    const w = mount(SpaceRetry, { props: { space }, global })
+    expect(w.text()).toContain('api/sample')
+    expect(w.find('input').exists()).toBe(false)
+    w.unmount()
+  })
+
   it.each([false, true])('distinguishes an unchanged branch from an explicit clear on retry, clear = %s', async (clear) => {
     const retry = vi.spyOn(api, 'retrySpace').mockResolvedValue(root)
     const w = mount(SpaceRetry, { props: { space: incomplete, baseline:true }, global })

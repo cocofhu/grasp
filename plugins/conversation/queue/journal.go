@@ -19,11 +19,11 @@ import (
 // Execution events and committed deliveries share the same ordered log.
 // Reconstructed snapshots are ephemeral and never echoed.
 type journal struct {
-	store     *PendingStore
-	key       string
-	last      *executionToken
-	uncertain *Event
-	begin     *Event
+	store      *PendingStore
+	key        string
+	last       *executionToken
+	pendingAck *Event
+	begin      *Event
 }
 
 // Bind installs durable replay before publishing the first frame.
@@ -74,7 +74,15 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	}
 	// A remote delivery can commit between two local publications.
 	if keep == KeepAppend && ev.Seq > s.LastSeq()+1 {
-		return s.catchUpLocked(ctx, nil) == nil
+		if err := s.catchUpLocked(ctx, nil); err != nil {
+			// The writer will retry this position. Reconcile the committed
+			// cursor before appending, just as for a lost commit reply.
+			if ev.Position > 0 {
+				j.pendingAck = &ev
+			}
+			return false
+		}
+		return true
 	}
 	s.deliver(ev, keep, true)
 	return true
@@ -168,12 +176,12 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 		return err
 	})
 	if err != nil && staged && (keep == KeepBegin || ev.Position > 0) {
-		j.uncertain = ev
+		j.pendingAck = ev
 	}
 	if err == nil {
 		j.last = token
 		if keep == KeepBegin || keep == KeepEnd || ev.Position > 0 {
-			j.uncertain = nil
+			j.pendingAck = nil
 		}
 		if j.store.wake != nil {
 			j.store.wake.Notify(j.key)
@@ -230,10 +238,10 @@ func (s *Stream) catchUpLocked(ctx context.Context, local func() Snapshot) error
 	}
 }
 
-// A failed commit acknowledgement need not mean rollback. Check the exact
-// cursor under the execution lock before retrying the same source position.
+// A failed commit reply or local catch-up can leave a durable frame without
+// an acknowledgement. Verify its exact cursor under the execution lock.
 func (j *journal) committed(tx *gorm.DB, ev *Event) (bool, error) {
-	prev := j.uncertain
+	prev := j.pendingAck
 	if prev == nil || prev.Event != ev.Event || prev.Position != ev.Position || prev.Epoch != ev.Epoch || prev.TurnID != ev.TurnID {
 		return false, nil
 	}

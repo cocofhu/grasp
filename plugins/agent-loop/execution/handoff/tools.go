@@ -74,11 +74,12 @@ type handoffInput struct {
 
 // Result identifies the checkout and, after admission, its target session.
 type Result struct {
-	TaskID          string               `json:"taskId"`
-	WorkspaceKind   models.WorkspaceKind `json:"workspaceKind"`
-	SpaceID         string               `json:"spaceId"`
-	Ready           bool                 `json:"ready"`
-	TargetSessionID string               `json:"targetSessionId,omitempty"`
+	TaskID           string               `json:"taskId"`
+	WorkspaceKind    models.WorkspaceKind `json:"workspaceKind"`
+	SpaceID          string               `json:"spaceId"`
+	Ready            bool                 `json:"ready"`
+	NestedRepository string               `json:"nestedRepository,omitempty"`
+	TargetSessionID  string               `json:"targetSessionId,omitempty"`
 }
 
 func invalidWorkspaceTool() error {
@@ -213,6 +214,7 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 		result.TaskID, result.WorkspaceKind = space.TaskID, space.Kind
 		result.SpaceID, result.Ready = space.ID, space.Ready
 		if kind == models.WorkspaceToolCreate || !space.Ready {
+			result.NestedRepository = space.NestedRepositoryPath()
 			return result, nil
 		}
 	}

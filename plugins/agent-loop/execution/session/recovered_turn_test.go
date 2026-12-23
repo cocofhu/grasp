@@ -440,3 +440,54 @@ func TestStoppedRecoverySettlesOnlyUnfinishedGuestReplies(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveObserverSeesTakeoverEpoch(t *testing.T) {
+	first, row, guest := savedGuestOperation(t, nil, "")
+	releaseFirst := sync.OnceFunc(func() { close(guest.proceed) })
+	defer releaseFirst()
+	viewer := New(first.db, first.sbx, first.agents, first.repositories)
+	frames, stop, err := viewer.Subscribe(row.ID, row.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	next := New(first.db, first.sbx, first.agents, first.repositories)
+	second := &recoveringGuest{ProjectRuntime: guest.ProjectRuntime, entered: make(chan string, 1), proceed: make(chan struct{})}
+	next.SetProjects(first.projects, second)
+	release := sync.OnceFunc(func() { close(second.proceed) })
+	defer release()
+	first.RestoreQueuedTurns()
+	a := replayedEpoch(t, frames)
+	leaveAbandonedHead(t, first, row.ID)
+	next.RestoreQueuedTurns()
+	b := replayedEpoch(t, frames)
+	if a <= 0 || b <= a {
+		t.Fatalf("missing distinct execution epochs: %d -> %d", a, b)
+	}
+	release()
+	waitFor(t, "new owner finished", next.findQueue(row.ID).Idle)
+	releaseFirst()
+	waitFor(t, "former owner stopped", first.findQueue(row.ID).Idle)
+}
+
+func replayedEpoch(t *testing.T, frames <-chan turnqueue.Event) int64 {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	var epoch int64
+	for {
+		select {
+		case event, ok := <-frames:
+			if !ok {
+				t.Fatal("stream closed")
+			}
+			if event.Event == turnqueue.EventTurnBegin {
+				epoch, _ = event.Frame()["executionEpoch"].(int64)
+			}
+			if event.Type == turnqueue.FrameAcp && bytes.Contains(event.Data, []byte("recovered")) {
+				return epoch
+			}
+		case <-deadline:
+			t.Fatal("missing replay")
+		}
+	}
+}

@@ -211,7 +211,7 @@ func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 		return SteerOutcomeJoined, nil
 	}}, stale)
 	_, err := peer.ForwardEdit(t.Context(), "chat", EditReorder, []string{"waiter"}, nil)
-	if !errors.Is(err, errEditExpired) {
+	if !errors.Is(err, ErrEditExpired) {
 		t.Fatalf("offline owner: %v", err)
 	}
 	check := func(want int64) bool {
@@ -420,7 +420,7 @@ func TestShutdownWhileWaitingForLocalSteer(t *testing.T) {
 func TestEditFailuresAreBoundedAndRoundTrip(t *testing.T) {
 	private := errors.New("private worker detail")
 	for _, err := range []error{ErrQueueFull, ErrItemActive, ErrRemoveActive, ErrItemIDRequired, ErrItemIDsRequired,
-		ErrNotFound, ErrItemCountMismatch, ErrDuplicateItemID, ErrPendingSave, ErrQueueReplaced, errEditExpired, ErrSteerUnconfirmed} {
+		ErrNotFound, ErrItemCountMismatch, ErrDuplicateItemID, ErrPendingSave, ErrQueueReplaced, ErrEditExpired, ErrSteerUnconfirmed} {
 		code := editErrorCode(errors.Join(private, err))
 		if got := editError(code); !errors.Is(got, err) || errors.Is(got, private) {
 			t.Fatalf("%v round trip as %q: %v", err, code, got)
@@ -486,7 +486,7 @@ func TestForwardedEditPreservesRejectionAndOwner(t *testing.T) {
 	worker := owner.edits.workers["claim"]
 	owner.edits.mu.Unlock()
 	expired := turnqueueschema.ChatQueueEdit{Action: int(editCancel), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
-	if _, err := worker.apply(ctx, expired); !errors.Is(err, errEditExpired) {
+	if _, err := worker.apply(ctx, expired); !errors.Is(err, ErrEditExpired) {
 		t.Fatalf("edit expired while awaiting the mutation lock: %v", err)
 	}
 	_, remote, err := peer.ForwardAdmission(ctx, "session", input, func() ([]byte, error) { return []byte("{}"), nil })

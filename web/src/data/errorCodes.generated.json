@@ -255,6 +255,7 @@
   "workspace_change_not_found",
   "workspace_changes_unavailable",
   "workspace_file_too_large",
+  "workspace_nested_repository",
   "workspace_unavailable",
   "zip_invalid",
   "zip_path_invalid",

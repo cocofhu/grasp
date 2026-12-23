@@ -893,6 +893,29 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
+  it('rebuilds temporary output only when another execution takes over the same turn', async () => {
+    const { chat, app } = mountChat()
+    await flushPromises()
+    const ws = FakeSocket.all[0]!
+    ws.open()
+    ws.emit({ type: 'session', event: 'queue_state', busy: false, items: [], seq: -1 })
+    await flushPromises()
+    const begin = { type: 'session', event: 'turn_begin', item: { id: 'request', text: 'review', images: [] } }
+    ws.emit({ ...begin, executionEpoch: 2, seq: 0 })
+    ws.emit({ type: 'session', event: 'artifact', userMsgId: 'request', file: { artifactId: 'report', revision: 1 }, seq: 1 })
+    ws.emit({ ...acp('recovered'), seq: 2 })
+    expect(chat.turns.value.at(-1)?.text).toBe('recovered')
+    ws.emit({ ...begin, executionEpoch: 3, seq: 3 })
+    ws.emit({ ...acp('recovered'), seq: 4 })
+    expect(chat.turns.value.map(row => row.id)).toEqual(['u:request', 'live:request'])
+    expect(chat.turns.value.at(-1)?.text).toBe('recovered')
+    expect(chat.turns.value.at(-1)?.files).toHaveLength(1)
+    ws.emit({ ...begin, executionEpoch: 3, seq: 5 })
+    ws.emit({ ...acp('recovered'), seq: 6 })
+    expect(chat.turns.value.at(-1)?.text).toBe('recoveredrecovered')
+    app.unmount()
+  })
+
   it('replaces the persisted user message when a reconnect replays the active turn', async () => {
     mocks.listConversationMessages.mockResolvedValue([{ id: 'q1', sessionId: 's1', role: 'user', content: 'hi', createdAt: '' }])
     const { chat, app } = mountChat()

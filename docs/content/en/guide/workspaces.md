@@ -37,6 +37,8 @@ You can also create a workspace manually to choose repositories and branches.
 
 A new task starts from a Git commit. An isolated chat instead takes a snapshot of the working files. Each repository retains its current commit, staged changes, unstaged edits, deleted files and untracked files outside the ignore rules. Ordinary directories are copied too. Setup scripts do not run on the copy. If files change while copying, retry the complete snapshot.
 
+If an untracked directory contains its own Git repository, Grasp stops the copy and shows its workspace-relative path, such as `web/sample`. Copy the drafts you want to share into an ordinary directory, then move the nested repository out of the workspace. If you want to exclude it, add the directory to the parent repository’s ignore rules. Check the file list and retry.
+
 Creating a task from project settings sends no message. An authorized agent can [hand off work](/en/help/grasp-tool/) from its current workspace, including a copy. The recipient shares that workspace with `inherit` or gets a fresh snapshot with `isolated`.
 
 ## Copy local files and run setup {#setup}

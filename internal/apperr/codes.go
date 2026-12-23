@@ -270,6 +270,7 @@ const (
 	InstallationMissing         Code = "installation_missing"
 	InstallationNameRequired    Code = "installation_name_required"
 	InstallationUnavailable     Code = "installation_unavailable"
+	WorkspaceNestedRepository   Code = "workspace_nested_repository"
 	WorkspaceUnavailable        Code = "workspace_unavailable"
 	ZIPInvalid                  Code = "zip_invalid"
 	ZIPPathInvalid              Code = "zip_path_invalid"
@@ -537,6 +538,7 @@ var codes = []Code{
 	InstallationMissing,
 	InstallationNameRequired,
 	InstallationUnavailable,
+	WorkspaceNestedRepository,
 	WorkspaceUnavailable,
 	ZIPInvalid,
 	ZIPPathInvalid,

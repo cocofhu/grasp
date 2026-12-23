@@ -24,7 +24,7 @@ const subscriberGrace = 3 * time.Second
 
 // Event is one frame of a chat stream.
 type Event struct {
-	// Journal metadata, excluded from the client wire frame.
+	// Journal metadata. Only a turn begin exposes its execution epoch.
 	Epoch    int64  `json:",omitempty"`
 	TurnID   string `json:",omitempty"`
 	Position int    `json:",omitempty"`
@@ -49,6 +49,9 @@ func (e Event) Frame() map[string]any {
 		out[k] = v
 	}
 	out["event"] = e.Event
+	if e.Event == EventTurnBegin && e.Epoch > 0 {
+		out["executionEpoch"] = e.Epoch
+	}
 	return out
 }
 

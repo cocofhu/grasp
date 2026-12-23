@@ -483,7 +483,7 @@ func (s *Service) prepareMember(ctx context.Context, project store.Project, pare
 }
 
 func applyCheckoutResult(r *api.Repo, tree worktree.Tree, result worktree.CheckoutResult) {
-	r.Error = result.Error
+	r.Error, r.ErrorPath = result.Error, result.ErrorPath
 	if result.BaseSHA != "" {
 		r.BaseSHA = result.BaseSHA
 	}
@@ -502,7 +502,7 @@ func applyCheckoutResult(r *api.Repo, tree worktree.Tree, result worktree.Checko
 func markPending(t *store.TaskSpace, retry map[string]bool, reason string) {
 	for i := range t.Repos {
 		if !t.Repos[i].Ready && (len(retry) == 0 || retry[t.Repos[i].RepositoryID]) {
-			t.Repos[i].Error = reason
+			t.Repos[i].Error, t.Repos[i].ErrorPath = reason, ""
 		}
 	}
 }

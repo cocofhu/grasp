@@ -686,7 +686,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (execution.startedAt) turn.startedAt = execution.startedAt
   }
 
-  function beginTurn(item: ConversationQueueItem, fromSnapshot = false) {
+  function beginTurn(item: ConversationQueueItem, fromSnapshot = false, epoch?: number) {
     const id = item.id
     const send = adoptLocalSend({ id, clientMessageId: item.clientMessageId })
     // A matching filename and byte count do not identify an opaque server blob.
@@ -707,7 +707,11 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       }
     }
     const existing = turns.value.find((x) => x.id === `live:${id}`)
-    if (existing) {
+    // A takeover replays ACP from the start. A reconnect in the same
+    // execution only delivers frames after our cursor.
+    const takeover = epoch !== undefined && existing?.executionEpoch !== undefined && existing.executionEpoch !== epoch
+    if (existing && !takeover) {
+      if (epoch !== undefined) existing.executionEpoch = epoch
       activeId.value = id
       const shown = savedUser
       if (shown && item.images.length) shown.images = images
@@ -739,12 +743,14 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       if (!phase.value) phase.value = 'preparing'
       return
     }
-    const started = new Date().toISOString()
+    const started = existing?.startedAt || new Date().toISOString()
     activeId.value = id
+    if (takeover) phase.value = 'preparing'
     // A file delivered mid-turn persists the reply row early. Reopened during
     // that turn, history already holds it; the live turn takes its place.
-    const saved = turns.value.find((x) => x.id === `a:reply:${id}`)
+    const saved = existing ?? turns.value.find((x) => x.id === `a:reply:${id}`)
     const live = emptyAgentTurn(`live:${id}`, true, started)
+    live.executionEpoch = epoch
     if (saved?.files?.length) live.files = [...saved.files]
     if (saved?.questions?.length) live.questions = saved.questions
     if (saved?.forms?.length) live.forms = saved.forms
@@ -973,7 +979,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         break
       }
       case 'turn_begin':
-        beginTurn(queueItem(frame.item))
+        beginTurn(queueItem(frame.item), false, frame.executionEpoch)
         confirmedActiveId.value = String(frame.item.id)
         applyExecution(frame)
         patchSession({ busy: true, waiting: queued.value.length })

@@ -111,6 +111,7 @@ func setGrants(t *testing.T, s *Service, grants ...string) {
 type partialSpace struct {
 	projectapi.Service
 	ready   bool
+	repos   []projectapi.Repo
 	calls   map[string]projectapi.SpaceInput
 	created func()
 }
@@ -120,7 +121,7 @@ func (f *partialSpace) CreateSpace(_ context.Context, _, _ string, in projectapi
 	if f.created != nil {
 		f.created()
 	}
-	return projectapi.Space{ID: "child", Ready: f.ready}, nil
+	return projectapi.Space{ID: "child", Ready: f.ready, Repos: f.repos}, nil
 }
 func (f *partialSpace) Resolve(ctx context.Context, user, project, space string) (projectapi.Location, error) {
 	if space == "child" {
@@ -668,5 +669,25 @@ func TestWorkspaceModeChain(t *testing.T) {
 	manual.SpaceID, manual.RequestID, manual.WorkspaceMode = b.SpaceID, "join", models.WorkspaceInherit
 	if _, err := s.Create(t.Context(), source.UserID, manual); err == nil {
 		t.Fatal("joined isolated target without handoff")
+	}
+}
+
+func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff", "workspace_create")
+	const path = "web/sample"
+	s.projects = &partialSpace{Service: s.projects, calls: map[string]projectapi.SpaceInput{},
+		repos: []projectapi.Repo{{Error: projectapi.NestedRepository, ErrorPath: path}}}
+	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID,
+		AgentName: source.AgentName, RequestID: "copy", WorkspaceMode: models.WorkspaceIsolate}
+	_, err := s.Create(t.Context(), source.UserID, manual)
+	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != apperr.WorkspaceNestedRepository || app.Params["path"] != path {
+		t.Fatalf("missing snapshot error: %v", err)
+	}
+	result := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{
+		"agentName": source.AgentName, "prompt": "review", "workspaceMode": "isolated",
+	})
+	if n, _ := counts(t, s.db); n != 1 || result.Ready || result.TargetSessionID != "" || result.NestedRepository != path {
+		t.Fatalf("expected an incomplete copy and no new session, got %d sessions and %+v", n, result)
 	}
 }

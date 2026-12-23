@@ -132,3 +132,88 @@ func TestSnapshotIntentToAdd(t *testing.T) {
 		}
 	}
 }
+
+func TestRootSnapshotExcludesOnlyManagedBases(t *testing.T) {
+	f := newFixture(t, "web")
+	root := f.root.Spaces[0]
+	write(t, f.path("", "notes"), "draft")
+	other := f.create(api.SpaceInput{Name: "other", Repos: []api.Pick{{RepositoryID: "api"}}})
+	if !other.Ready {
+		t.Fatal(other)
+	}
+	in := api.SpaceInput{Name: "review", SourceSpaceID: root.ID, Isolated: true}
+	copy := f.create(in)
+	if !copy.Ready || len(copy.Repos) != 1 || copy.Repos[0].RepoDirName != "web" {
+		t.Fatalf("root snapshot: %+v", copy)
+	}
+	if _, err := os.Lstat(f.path(copy.ID, "api")); !os.IsNotExist(err) || read(t, f.path(copy.ID, "notes")) != "draft" {
+		t.Fatal("root files or managed repositories copied incorrectly")
+	}
+	f.git(f.path("", "api"), "remote", "set-url", "origin", "other")
+	if sp := f.create(in); sp.Ready {
+		t.Fatal("unverified checkout was silently omitted")
+	}
+}
+
+func TestSnapshotRejectsNestedGitRepository(t *testing.T) {
+	f := newFixture(t, "web", "api")
+	task := f.create(api.SpaceInput{Name: "task"})
+	src := f.path(task.ID, "web")
+	f.git(src, "init", "-b", "main", "sample")
+	write(t, filepath.Join(src, "sample", "local.txt"), "draft")
+	input := api.SpaceInput{Name: "copy", SourceSpaceID: task.ID, Isolated: true, RequestID: uuid.NewString()}
+	sp := f.create(input)
+	if sp.Ready || sp.NestedRepositoryPath() != "web/sample" {
+		t.Fatalf("accepted incomplete snapshot: %+v", sp)
+	}
+	for _, repo := range sp.Repos {
+		if repo.Ready || (repo.Error == api.NestedRepository) != (repo.RepoDirName == "web") {
+			t.Fatalf("incorrect failure attribution: %+v", repo)
+		}
+	}
+	if _, err := os.Lstat(f.path(sp.ID)); !os.IsNotExist(err) {
+		t.Fatal("partially published a rejected workspace")
+	}
+	if err := os.RemoveAll(filepath.Join(src, "sample", ".git")); err != nil {
+		t.Fatal(err)
+	}
+	retried := f.create(input)
+	if !retried.Ready || retried.ID != sp.ID || retried.NestedRepositoryPath() != "" || read(t, f.path(retried.ID, "web", "sample", "local.txt")) != "draft" {
+		t.Fatalf("retry failed: %+v", retried)
+	}
+}
+
+func TestSnapshotDeletedIntent(t *testing.T) {
+	f := newFixture(t, "web")
+	task := f.create(api.SpaceInput{Name: "task"})
+	src := f.path(task.ID, "web")
+	path := filepath.Join(src, "gone")
+	write(t, path, "draft")
+	if err := os.Chmod(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(src, "gone-link")
+	if err := os.Symlink("gone", link); err != nil {
+		t.Fatal(err)
+	}
+	f.git(src, "add", "-N", "gone", "gone-link")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	sp := f.create(api.SpaceInput{Name: "copy", SourceSpaceID: task.ID, Isolated: true})
+	if !sp.Ready {
+		t.Fatalf("deleted intent snapshot: %+v", sp)
+	}
+	dest := f.path(sp.ID, "web")
+	if _, err := os.Lstat(filepath.Join(dest, "gone")); !os.IsNotExist(err) {
+		t.Fatal("restored deleted file")
+	}
+	for _, args := range [][]string{{"ls-files", "--stage", "-z"}, {"diff", "--cached", "--name-status", "-z"}, {"diff", "--name-status", "-z"}} {
+		if want, got := f.git(src, args...), f.git(dest, args...); want != got {
+			t.Fatalf("%v source %q target %q", args, want, got)
+		}
+	}
+}

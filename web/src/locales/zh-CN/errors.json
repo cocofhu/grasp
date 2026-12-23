@@ -255,6 +255,7 @@
     "workspace_file_too_large": "工作区文件 {file} 超过 1MiB 上限",
     "installation_missing": "平台尚未初始化。",
     "installation_name_required": "平台名称不能为空",
+    "workspace_nested_repository": "无法创建独立副本。请先将内嵌 Git 仓库 {path} 移出工作区，或在源仓库中忽略它。",
     "workspace_unavailable": "工作区暂不可用。",
     "installation_unavailable": "平台暂不可用。",
     "zip_invalid": "ZIP 格式非法或已损坏",

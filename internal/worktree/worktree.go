@@ -60,8 +60,11 @@ type SnapshotInput struct {
 }
 
 type CheckoutInput struct {
-	VerifyOnly bool           `json:"verifyOnly,omitempty"`
-	Snapshot   *SnapshotInput `json:"snapshot,omitempty"`
+	// The project catalog can grow after publication. It only guides root
+	// traversal and must not become part of a snapshot receipt.
+	BaseURLs   map[string]string `json:"baseURLs,omitempty"`
+	VerifyOnly bool              `json:"verifyOnly,omitempty"`
+	Snapshot   *SnapshotInput    `json:"snapshot,omitempty"`
 	Tree
 	From          *Tree  `json:"from"`
 	AllowClone    bool   `json:"allowClone"`
@@ -74,6 +77,7 @@ type CheckoutInput struct {
 }
 
 type CheckoutResult struct {
+	ErrorPath string           `json:"errorPath,omitempty"`
 	Members   []CheckoutResult `json:"members,omitempty"`
 	Unborn    bool             `json:"unborn,omitempty"`
 	BaseSHA   string           `json:"base"`

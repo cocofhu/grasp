@@ -187,11 +187,12 @@ func (p *PendingStore) withdrawExpired(ctx context.Context, edit turnqueueschema
 	if !owns {
 		return ErrQueueReplaced
 	}
-	return errEditExpired
+	return ErrEditExpired
 }
 
 var (
-	errEditExpired = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "queue edit expired before delivery", nil)
+	// ErrEditExpired confirms that the edit never reached admission.
+	ErrEditExpired = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "queue edit expired before delivery", nil)
 	errEditUnknown = apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "queue edit could not be confirmed", nil)
 )
 
@@ -212,7 +213,7 @@ var editFailures = [...]struct {
 }{
 	{"steer_unconfirmed", ErrSteerUnconfirmed},
 	{"queue_replaced", ErrQueueReplaced},
-	{"expired", errEditExpired},
+	{"expired", ErrEditExpired},
 	{"item_active", ErrItemActive},
 	{"item_not_found", ErrNotFound},
 	{"remove_active", ErrRemoveActive},

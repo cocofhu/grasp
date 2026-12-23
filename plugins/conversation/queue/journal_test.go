@@ -127,7 +127,7 @@ func TestJournalResolvesUnknownCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Simulate a lost COMMIT response before local delivery.
-		stream.journal.uncertain = &chunk
+		stream.journal.pendingAck = &chunk
 		if stream.PublishAcp(json.RawMessage(`{"text":"different"}`), 1) {
 			t.Fatal("accepted a conflicting replay")
 		}
@@ -135,7 +135,7 @@ func TestJournalResolvesUnknownCommit(t *testing.T) {
 			t.Fatal("lost or duplicated first chunk")
 		}
 		chunk.Position, chunk.Seq = 2, 2
-		stream.journal.uncertain = &chunk
+		stream.journal.pendingAck = &chunk
 		if !stream.PublishAcp(chunk.Data, 2) || stream.LastSeq() != 2 {
 			t.Fatal("failed to retry rolled-back chunk")
 		}
@@ -282,7 +282,7 @@ func TestJournalRejectsUnverifiableReceipt(t *testing.T) {
 	if err := writer.journal.append(t.Context(), &chunk, KeepAppend); err != nil {
 		t.Fatal(err)
 	}
-	writer.journal.uncertain = &chunk
+	writer.journal.pendingAck = &chunk
 	if err := db.Model(&turnqueueschema.ChatStreamFrame{}).Where("session_id = ? AND cursor = ?", key, chunk.Seq+1).
 		UpdateColumn("body", []byte("corrupt")).Error; err != nil {
 		t.Fatal(err)
@@ -345,4 +345,55 @@ func TestDeliveryCursorBeforeLocalAppendAndCompaction(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestCommittedBodySurvivesFailedLocalCatchUp(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	writer := NewPendingStore(db).Fenced()
+	const key = "retry"
+	if err := writer.Save(key, executionHead("owner")); err != nil {
+		t.Fatal(err)
+	}
+	stream := NewStream(8)
+	stream.Bind(writer, key)
+	stream.Session(EventTurnBegin, nil, KeepBegin)
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return AppendDeliveryFrame(tx, key, "turn", "owner", models.ArtifactAttachment{ArtifactID: "report", Revision: 1})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	failed := false
+	if err := db.Callback().Query().Before("gorm:query").Register("fail_once", func(tx *gorm.DB) {
+		if !failed && tx.Statement.Table == "chat_stream_frames" {
+			failed = true
+			_ = tx.AddError(errors.New("read interrupted"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	data := json.RawMessage(`{"text":"once"}`)
+	if !stream.PublishAcp(data, 1) && !stream.PublishAcp(data, 1) {
+		t.Fatal("retry failed")
+	}
+	if !failed || stream.LastSeq() != 2 {
+		t.Fatalf("local cursor %d, read failed %t", stream.LastSeq(), failed)
+	}
+	reader := NewStream(8)
+	reader.Bind(NewPendingStore(db), key)
+	if err := reader.CatchUp(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if reader.LastSeq() != 2 {
+		t.Fatalf("repeated committed frame at %d", reader.LastSeq())
+	}
+	ch, stop := reader.Subscribe(func() (map[string]any, bool) { return nil, true }, 0)
+	defer stop()
+	<-ch
+	if len(ch) != 2 {
+		t.Fatalf("replayed %d frames", len(ch))
+	}
+	first, second := <-ch, <-ch
+	if first.Event != EventArtifact || second.Position != 1 || string(second.Data) != string(data) {
+		t.Fatalf("unexpected replay %+v %+v", first, second)
+	}
 }

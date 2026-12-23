@@ -72,9 +72,36 @@ def repo_files(source):
         if path.parent.resolve() != path.parent or not os.path.lexists(path):
             continue
         entry = file_state(path, source)
-        if not stat.S_ISDIR(entry[0]):
+        if stat.S_ISDIR(entry[0]):
+            # Git lists an untracked embedded repository as one directory,
+            # without enumerating any of the drafts inside it.
+            if name.endswith(b"/") or os.path.lexists(path / ".git"):
+                raise NestedRepository(source.name / rel)
+        else:
             files[rel] = entry
     return commit(source), index, intent_paths(source, limit), files
+
+
+def restore_intent(tree, index, intent):
+    # Git needs working files to create intent entries. Use the staged
+    # modes in an empty temporary worktree even for deleted or edited paths.
+    paths = set(intent.split(b"\0"))
+    with tempfile.TemporaryDirectory(dir=tree.parent) as tmp:
+        for record in index.split(b"\0"):
+            if not record:
+                continue
+            meta, name = record.split(b"\t", 1)
+            if name not in paths:
+                continue
+            path = Path(tmp) / os.fsdecode(name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if meta.startswith(b"120000 "):
+                path.symlink_to(".")
+            else:
+                path.touch(mode=0o755 if meta.startswith(b"100755 ") else 0o644)
+        git(tree, "update-index", "--force-remove", "-z", "--stdin", payload=intent)
+        git(tree, "--work-tree=" + tmp, "--literal-pathspecs", "add", "-f", "-N",
+            "--pathspec-from-file=-", "--pathspec-file-nul", payload=intent)
 
 
 def copy_entries(source, dest, entries):
@@ -146,6 +173,15 @@ def snapshot_workspace(row):
         origin = linked(base, member["from"]) if member["from"] else base
         require(origin.parent == source)
         roots.append((base, origin))
+    if source == ROOT:
+        # Other tasks can introduce new bases after the default workspace
+        # was created. Exclude only validated project clones.
+        for name, url in row.get("baseURLs", {}).items():
+            if name not in names:
+                base = {"repo": name, "url": url}
+                path = repo_path(base)
+                if not path.is_symlink() and os.path.lexists(path / ".git"):
+                    names.add(base_repo(base, path).name)
     plain = ordinary_files(source, names)
     states = [repo_files(origin) for _, origin in roots]
     results, prepared = [], []
@@ -170,11 +206,10 @@ def snapshot_workspace(row):
                 git(tree, "read-tree", "--empty")
                 if index:
                     git(tree, "update-index", "-z", "--index-info", payload=index)
+                if intent:
+                    restore_intent(tree, index, intent)
                 copy_entries(origin, tree, entries)
                 if intent:
-                    git(tree, "update-index", "--force-remove", "-z", "--stdin", payload=intent)
-                    git(tree, "--literal-pathspecs", "add", "-f", "-N", "--pathspec-from-file=-",
-                        "--pathspec-file-nul", payload=intent)
                     require(repo_files(tree) == (head, index, intent, entries), "snapshotChanged")
                 results.append(result)
             for (_, origin), state in zip(roots, states):

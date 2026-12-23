@@ -1,6 +1,7 @@
 package conversationops
 
 import (
+	"context"
 	"encoding/json"
 	"sync/atomic"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 func TestPeerSubscriptionsShareOneReadOnlyWatch(t *testing.T) {
@@ -158,6 +160,35 @@ func checkActivation(t *testing.T, switching bool) {
 			want++
 		case <-time.After(4 * time.Second):
 			t.Fatalf("missing frame %d", want)
+		}
+	}
+}
+
+func TestLiveHistoryAndSettingNotifications(t *testing.T) {
+	store := admissionStore(t)
+	queue, stream := NewQueue("chat", store, QueueHooks{})
+	observer := NewQueueObserver(store, "chat", queue, stream)
+	watch := &queueWatch{version: &conversationapi.Session{}}
+	frames, stop := stream.Subscribe(func() (map[string]any, bool) { return nil, false }, -1)
+	defer stop()
+	<-frames
+	for _, tc := range []struct {
+		change            conversationapi.Session
+		history, settings bool
+	}{
+		{conversationapi.Session{HistoryRevision: 1, CurrentModelID: "aux"}, true, true},
+		{conversationapi.Session{HistoryRevision: 1, CurrentModelID: "aux", CurrentReasoningEffort: "high"}, false, true},
+		{conversationapi.Session{HistoryRevision: 2, CurrentModelID: "aux", CurrentReasoningEffort: "high"}, true, false},
+	} {
+		observer.ReadVersion = func(context.Context, string) (*conversationapi.Session, error) { return &tc.change, nil }
+		observer.notifyLiveChanges(t.Context(), watch)
+		observer.notifyLiveChanges(t.Context(), watch)
+		if len(frames) != 1 {
+			t.Fatalf("got %d notifications for %+v", len(frames), tc.change)
+		}
+		ev := <-frames
+		if (ev.Payload["historyChanged"] == true) != tc.history || (ev.Payload["sessionChanged"] == true) != tc.settings {
+			t.Fatalf("lost refresh signal: %v", ev.Payload)
 		}
 	}
 }

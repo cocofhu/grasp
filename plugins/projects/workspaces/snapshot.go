@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"strings"
 
 	"github.com/cocofhu/grasp/internal/models"
 	"github.com/cocofhu/grasp/internal/worktree"
@@ -21,8 +22,14 @@ func (s *Service) checkoutSource(ctx context.Context, project store.Project, t s
 // session must never start on a partial checkout or run setup over the copy.
 func (s *Service) prepareSnapshot(ctx context.Context, project store.Project, source store.TaskSpace, t *store.TaskSpace, sb worktree.Checkout) (api.Space, error) {
 	snapshot := worktree.SnapshotInput{Members: []worktree.CheckoutInput{}}
+	var bases map[string]string
 	if source.ID != project.DefaultSpaceID {
 		snapshot.Source = source.ID
+	} else {
+		bases = make(map[string]string, len(project.Repos))
+		for _, repo := range project.Repos {
+			bases[repo.RepoDirName] = repo.RepoURL
+		}
 	}
 	for _, r := range t.Repos {
 		in, err := s.checkout(project, source, *t, r)
@@ -33,7 +40,7 @@ func (s *Service) prepareSnapshot(ctx context.Context, project store.Project, so
 	}
 	err := s.store.Checkout(ctx, t, "", func(ctx context.Context, _ store.CheckoutBinding) {
 		result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{
-			Tree: worktree.Tree{SpaceID: t.ID}, Snapshot: &snapshot,
+			Tree: worktree.Tree{SpaceID: t.ID}, Snapshot: &snapshot, BaseURLs: bases,
 			VerifyOnly: source.DeletedAt.Valid || source.RemovalID != "",
 		})
 		if err != nil || result.Error != "" || len(result.Members) != len(t.Repos) {
@@ -43,7 +50,7 @@ func (s *Service) prepareSnapshot(ctx context.Context, project store.Project, so
 			} else if reason == "" {
 				reason = checkoutUnavailable
 			}
-			markPending(t, nil, reason)
+			markSnapshotFailure(t, reason, result.ErrorPath)
 			t.Ready = false
 			return
 		}
@@ -53,4 +60,21 @@ func (s *Service) prepareSnapshot(ctx context.Context, project store.Project, so
 		t.Ready = len(t.Repos) == 0 || complete(t)
 	})
 	return spaceView(*t), err
+}
+
+func markSnapshotFailure(t *store.TaskSpace, reason, path string) {
+	if reason != api.NestedRepository {
+		markPending(t, nil, reason)
+		return
+	}
+	// The entire snapshot failed, but only the offending member contains
+	// the nested repository.
+	markPending(t, nil, checkoutFailed)
+	for i := range t.Repos {
+		r := &t.Repos[i]
+		if strings.HasPrefix(path, r.RepoDirName+"/") {
+			r.Error, r.ErrorPath = reason, path
+			return
+		}
+	}
 }
