@@ -1,7 +1,7 @@
 import type { ArtifactFeature } from './artifact'
 import type { ConversationWidget, ConversationWidgetPlacement } from './conversation'
 import type { ReferenceFeature, ReferenceSource } from './reference'
-import { pageKey, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin } from './web'
+import { pageKey, shellTargets, type WebWidget, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin } from './web'
 
 export interface FeatureRegistry {
   registerReference(feature: ReferenceFeature): void
@@ -17,9 +17,11 @@ interface Entry {
 
 function ordered(entries: Map<string, Entry>) {
   const providers = new Map<string, Entry>()
+  const builtins = new Set<string>(shellTargets)
   for (const entry of entries.values()) {
     for (const key of entry.plugin.provides ?? []) {
       const previous = providers.get(key)
+      if (builtins.has(key)) throw new Error(`Reserved shell target ${key}`)
       if (!key || previous) throw new Error(`Duplicate UI provider ${key}: ${previous?.owner}, ${entry.owner}`)
       providers.set(key, entry)
     }
@@ -34,6 +36,7 @@ function ordered(entries: Map<string, Entry>) {
     const required = [
       ...plugin.requires ?? [],
       ...plugin.panels?.map(panel => panel.target) ?? [],
+      ...plugin.widgets?.map(widget => widget.target).filter(target => !builtins.has(target)) ?? [],
       ...entry.sources.flatMap(source => source.requires ?? []),
     ]
     for (const key of required) {
@@ -53,10 +56,11 @@ function sortItems<T extends { id: string; order: number }>(items: T[]) {
 }
 
 function assemble(entries: Entry[]) {
+  const widgets = new Map<string, WebWidget[]>()
   const pages = new Map<string, WebPage>()
   const menus: WebMenu[] = []
   const panels: ConversationPanel[] = []
-  const widgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [], composer: [] }
+  const conversationWidgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [], composer: [] }
   let reference: ReferenceFeature | undefined
   let artifacts: ArtifactFeature | undefined
   const owners = new Map<string, string>()
@@ -65,6 +69,15 @@ function assemble(entries: Entry[]) {
     const claim = (key: string) => {
       if (owners.has(key)) throw new Error(`Duplicate ${key}: ${owners.get(key)}, ${owner}`)
       owners.set(key, owner)
+    }
+    for (const widget of plugin.widgets ?? []) {
+      if (!widget.id.startsWith(owner + '.')) {
+        throw new Error(`Invalid widget ${owner}: ${widget.id}`)
+      }
+      claim('widget ' + widget.id)
+      const items = widgets.get(widget.target) ?? []
+      items.push(widget)
+      widgets.set(widget.target, items)
     }
     for (const page of plugin.pages ?? []) {
       claim('path ' + pageKey(owner, page))
@@ -100,18 +113,20 @@ function assemble(entries: Entry[]) {
       artifacts = feature
     },
     registerConversationWidget(placement, widget) {
-      if (widgets[placement].some(other => other.id === widget.id)) throw new Error(`Duplicate ${placement} widget ${widget.id}`)
-      widgets[placement].push(widget)
+      if (conversationWidgets[placement].some(other => other.id === widget.id)) throw new Error(`Duplicate ${placement} widget ${widget.id}`)
+      conversationWidgets[placement].push(widget)
     },
   }
   for (const { plugin, sources } of entries) plugin.register?.(registry, ...sources)
+  for (const items of widgets.values()) Object.freeze(sortItems(items))
   return Object.freeze({
+    widgets: (target: string): readonly WebWidget[] => widgets.get(target) ?? [],
     home: [...pages.values()].find(page => page.home)?.path,
     pages: Object.freeze([...pages.values()]),
     menus: Object.freeze(navigation),
     panels: Object.freeze(sortItems(panels)), reference, artifacts,
-    toolbarWidgets: Object.freeze(sortItems(widgets.toolbar)),
-    composerWidgets: Object.freeze(sortItems(widgets.composer)),
+    toolbarWidgets: Object.freeze(sortItems(conversationWidgets.toolbar)),
+    composerWidgets: Object.freeze(sortItems(conversationWidgets.composer)),
     plugins: Object.freeze(entries.map(({ owner, plugin }) => ({ owner, plugin }))),
   })
 }

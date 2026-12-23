@@ -4,15 +4,7 @@ import { useRoute } from 'vue-router'
 import AppShell from './components/shell/AppShell.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import AppSkeleton from './components/ui/AppSkeleton.vue'
-import OnboardingWizard from '@plugins/agent/web/contracts/OnboardingWizard.vue'
 import { locale, updateDocumentTitle } from '@/plugins/api/shared/locale'
-import {
-  closeFirstInstall,
-  markFirstInstallCompleted,
-  onboardingMode,
-  onboardingOpen,
-  probeFirstInstall,
-} from '@plugins/agent/web/contracts/firstInstall'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useDelayedBusy } from '@/plugins/api/composables/useDelayedBusy'
 import { useRoutePending } from '@/lib/shared/routePending'
@@ -49,14 +41,6 @@ const canShowProtected = computed(
 watch(locale, () => {
   updateDocumentTitle(route.meta.titleKey as string | undefined)
 })
-
-watch(
-  () => !bareLayout.value && !!auth.ready.value && !!auth.user.value,
-  (signedIn) => {
-    if (signedIn) void probeFirstInstall()
-  },
-  { immediate: true },
-)
 </script>
 
 <template>
@@ -69,13 +53,6 @@ watch(
     </router-view>
   </AppShell>
   <router-view v-else-if="!framed || route.meta.previewFrame" />
-  <OnboardingWizard
-    v-if="!bareLayout"
-    :open="onboardingOpen"
-    :mode="onboardingMode"
-    @close="closeFirstInstall"
-    @completed="markFirstInstallCompleted"
-  />
   <ToastHost />
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="loading-live">
     {{ liveMessage }}

@@ -20,6 +20,7 @@ export interface WebMenu {
   labelKey: string
   icon: string
   order: number
+  badge?: () => number
   groupKey?: string
   exact?: boolean
 }
@@ -46,7 +47,19 @@ export interface WebScope {
   onDispose(cleanup: () => void | Promise<void>): void
 }
 
+/** A widget is mounted by its target and shares that target's Vue lifecycle. */
+export const shellTargets = ['shell.overlay', 'shell.sidebar', 'shell.status', 'shell.leading', 'shell.trailing'] as const
+
+export interface WebWidget {
+  id: string
+  target: `${string}.${string}`
+  order: number
+  component: Component
+}
+
 export interface WebPlugin {
+  widgets?: readonly WebWidget[]
+  onSignOut?(): void | Promise<void>
   pages?: readonly WebPage[]
   menus?: readonly WebMenu[]
   panels?: readonly ConversationPanel[]

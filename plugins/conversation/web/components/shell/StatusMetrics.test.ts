@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { nextTick, ref } from 'vue'
 import shell from '@/locales/zh-CN/shell.json'
-import { PLATFORM_STATUS_POLL_MS } from '@plugins/conversation/web/contracts/usePlatformStatusMetrics'
+import { PLATFORM_STATUS_POLL_MS } from '../../contracts/usePlatformStatusMetrics'
 import StatusMetrics from './StatusMetrics.vue'
 
 const platformStatus = vi.fn()
@@ -15,7 +15,7 @@ vi.mock('@/plugins/api/composables/useSidebarNavigation', () => ({
   useSidebarNavigation: () => ({ chatFilter }),
 }))
 
-vi.mock('@plugins/conversation/web/contracts/client', () => ({
+vi.mock('../../contracts/client', () => ({
   api: {
     platformStatus: (...args: unknown[]) => platformStatus(...args),
   },

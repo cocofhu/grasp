@@ -1,6 +1,6 @@
 import { featurePlugins } from '@/plugins/registry.generated'
 
-export type SidebarNavItem = { to: string; icon: string; labelKey: string }
+export type SidebarNavItem = { to: string; icon: string; labelKey: string; badge?: () => number }
 type SidebarNavGroup = { titleKey?: string; items: SidebarNavItem[] }
 
 export const sidebarNavGroups: SidebarNavGroup[] = [

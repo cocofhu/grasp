@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import pages from '@/locales/zh-CN/pages.json'
 import common from '@/locales/zh-CN/common.json'
 import type { SSHGatewayInfo, UserSSHKey } from '@/plugins/api/transport/apiTypes'
-import { resetSSHGatewayForTest } from '@plugins/sandbox/web/contracts/useSSHGateway'
+import { resetSSHGatewayForTest } from '../contracts/useSSHGateway'
 import SSHKeysView from './SSHKeysView.vue'
 
 const state = vi.hoisted(() => ({

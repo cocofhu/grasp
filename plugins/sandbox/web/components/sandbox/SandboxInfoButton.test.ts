@@ -7,7 +7,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import common from '@/locales/zh-CN/common.json'
 import type { Conversation, ConversationTaskInfo, SSHGatewayInfo } from '@/plugins/api/transport/apiTypes'
 import { api } from '@plugins/conversation/web/contracts/client'
-import { resetSSHGatewayForTest } from '../../contracts/useSSHGateway'
+import { resetSSHGatewayForTest } from '@plugins/identity/web/contracts/useSSHGateway'
 import SandboxInfoButton from './SandboxInfoButton.vue'
 
 const gatewayInfo = vi.hoisted(() => ({ value: { enabled: false } as SSHGatewayInfo }))
@@ -54,7 +54,7 @@ async function render(props: Record<string, unknown> = {}) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const wrapper = mount(SandboxInfoButton, {
-    props: { session: session(), busy: false, paused: false, waking: false, ...props },
+    props: { loadTask: api.getConversationTaskInfo, session: session(), busy: false, paused: false, waking: false, ...props },
     attachTo: host,
     global: {
       plugins: [router, createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages, ...common } } })],

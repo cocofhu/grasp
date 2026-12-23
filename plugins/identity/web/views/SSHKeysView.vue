@@ -11,7 +11,7 @@ import { api } from '@plugins/identity/web/contracts/client'
 import type { UserSSHKey } from '@/plugins/api/transport/apiTypes'
 import { useToast } from '@/plugins/api/composables/useToast'
 import { relTime } from '@/plugins/api/shared/format'
-import { useSSHGateway } from '@plugins/sandbox/web/contracts/useSSHGateway'
+import { useSSHGateway } from '../contracts/useSSHGateway'
 
 const { t } = useI18n()
 const toast = useToast()

@@ -10,8 +10,8 @@ import {
   useFixedOverlayAboveListeners,
   type FixedOverlayAboveStyle,
 } from '@/plugins/api/composables/useFixedOverlayAbove'
-import { usePlatformStatusMetrics } from '@plugins/conversation/web/contracts/usePlatformStatusMetrics'
-import { fmtCompactTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
+import { usePlatformStatusMetrics } from '../../contracts/usePlatformStatusMetrics'
+import { fmtCompactTokenCount } from '../../contracts/tokenUsage'
 
 const props = withDefaults(
   defineProps<{

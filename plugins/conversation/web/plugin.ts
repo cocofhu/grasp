@@ -1,7 +1,30 @@
+import SessionNotifications from './components/shell/SessionNotifications.vue'
+import { clearAllEmbedSessions } from './contracts/embedChat'
+import { defineAsyncComponent } from 'vue'
+import { useSessionNotifications } from './contracts/useSessionNotifications'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
   provides: ['conversation.panel'],
+  widgets: [
+    {
+      id: 'conversation.projectSwitch', target: 'shell.leading', order: 10,
+      component: defineAsyncComponent(() => import('./components/shell/ConversationProjectSwitch.vue')),
+    },
+    {
+      id: 'conversation.overlay', target: 'shell.overlay', order: 20,
+      component: defineAsyncComponent(() => import('./components/shell/ConversationShell.vue')),
+    },
+    {
+      id: 'conversation.trailing', target: 'shell.trailing', order: 10,
+      component: SessionNotifications,
+    },
+    {
+      id: 'conversation.status', target: 'shell.status', order: 10,
+      component: defineAsyncComponent(() => import('./components/shell/StatusMetrics.vue')),
+    },
+  ],
+  onSignOut: clearAllEmbedSessions,
   pages: [
     {
       id: 'conversation.dashboard', name: 'dashboard', path: '/dashboard',
@@ -50,7 +73,7 @@ export default defineWebPlugin({
     },
     {
       id: 'conversation.notifications.settings', target: 'settings', page: 'conversation.notifications',
-      icon: 'bell', labelKey: 'nav.notifications', groupKey: 'nav.groupActivity', order: 70,
+      icon: 'bell', labelKey: 'nav.notifications', badge: () => useSessionNotifications().unreadCount.value, groupKey: 'nav.groupActivity', order: 70,
     },
   ],
 })

@@ -8,7 +8,7 @@ import { api as conversationApi } from '@plugins/conversation/web/contracts/clie
 import { api as identityApi } from '@plugins/identity/web/contracts/client'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { featureHttp } from '@/plugins/api/index'
-import { resetSSHGatewayForTest } from '@plugins/sandbox/web/contracts/useSSHGateway'
+import { resetSSHGatewayForTest } from '@plugins/identity/web/contracts/useSSHGateway'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { ConversationToolbarContext } from './conversationToolbarRegistry'
@@ -67,7 +67,7 @@ describe('conversation toolbar registrations', () => {
     const wrapper = render({
       surface: 'conversation',
       widgets: [sandboxInfoToolbarEntry],
-      sandboxInfo: { session, busy: false, paused: false, waking: false, onRefresh: refresh },
+      sandboxInfo: { loadTask: conversationApi.getConversationTaskInfo, session, busy: false, paused: false, waking: false, onRefresh: refresh },
     })
     await wrapper.get('[data-testid="sandbox-info-toggle"]').trigger('click')
     await flushPromises()

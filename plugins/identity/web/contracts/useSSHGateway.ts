@@ -1,5 +1,5 @@
 import { readonly, ref } from 'vue'
-import { api } from '@plugins/identity/web/contracts/client'
+import { api } from './client'
 import type { SSHGatewayInfo } from '@/plugins/api/transport/apiTypes'
 
 const info = ref<SSHGatewayInfo | null>(null)

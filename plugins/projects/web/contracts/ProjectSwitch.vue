@@ -1,49 +1,14 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
-import ProjectIcon from './ProjectIcon.vue'
-import Icon from '@/components/ui/Icon.vue'
-import { useProjects } from './useProjects'
-import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
-import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 import { useI18n } from 'vue-i18n'
+import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+import Icon from '@/components/ui/Icon.vue'
+import ProjectIcon from './ProjectIcon.vue'
+import { useProjects } from './useProjects'
+
+defineProps<{ occupied: (id: string) => boolean }>()
+const emit = defineEmits<{ select: [id: string]; search: [] }>()
 const { t } = useI18n()
-const { projects, lastProjectRoute: backTo, home, selection, manager, editingIcon: editing } = useProjects()
-const { active, sessions } = useConversations()
-const { chatFilter } = useSidebarNavigation()
-const route = useRoute(),
-  router = useRouter()
-const current = computed(() => sessions.value.find((row) => row.id === route.params.id))
-watch(
-  [() => route.fullPath, () => current.value?.id, () => !!projects.value.length],
-  () => {
-    const project = current.value?.projectId
-    if (project && route.params.id) {
-      selection.value = project
-      backTo.set(project, route.fullPath)
-    }
-    if (route.path === '/dashboard' && home.value) backTo.set(home.value.id, route.fullPath)
-  },
-  { immediate: true },
-)
-function occupied(id: string) {
-  return active.value.some((s) => s.projectId === id && (s.busy || s.status === 'starting'))
-}
-async function choose(id: string) {
-  chatFilter.value = null
-  if (id === home.value?.id) return
-  if (home.value && route.path === '/dashboard') backTo.set(home.value.id, route.fullPath)
-  const project = projects.value.find((p) => p.id === id)
-  if (!project) return
-  const visible = active.value.filter((c) => c.projectId === id && project.spaces.some((s) => s.id === c.spaceId))
-  const last = backTo.get(id)
-  const fallback = visible[0] ? '/conversations/' + visible[0].id : '/dashboard'
-  selection.value = id
-  await router.push(
-    last && (last.startsWith('/dashboard') || visible.some((c) => last === '/conversations/' + c.id)) ? last : fallback,
-  )
-}
+const { projects, home, manager, editingIcon: editing } = useProjects()
 </script>
 <template>
   <div class="project-slot">
@@ -67,7 +32,7 @@ async function choose(id: string) {
           :key="p.id"
           :data-testid="'switch-' + p.id"
           :aria-selected="home?.id === p.id"
-          @click="close(false); choose(p.id)"
+          @click="close(false); emit('select', p.id)"
         >
           <ProjectIcon :project-id="p.id" :draft="p.icon" :size="18" />
           <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
@@ -102,7 +67,7 @@ async function choose(id: string) {
             type="button"
             data-picker-opt
             data-testid="project-chats"
-            @click="close(); chatFilter = 'search'"
+            @click="close(); emit('search')"
           >
             <Icon name="history" :size="16" />{{ t('projects.allChats') }}
           </button>

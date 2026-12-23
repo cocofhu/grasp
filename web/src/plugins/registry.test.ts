@@ -106,3 +106,25 @@ it('checks emitted modules and lazy chunks for absent plugins, missing entries a
     expect(() => checkModules([entry, source, path(extra)], selected)).toThrow(/Unselected browser module/)
   }
 })
+
+describe('widget ownership', () => {
+  const widget = { id: 'demo.menu', target: 'shell.leading', order: 1, component: {} } as const
+
+  it('orders multiple contributions and never leaks them to another product', () => {
+    const ui = assemble({ widgets: [widget] }, { widgets: [{ ...widget, id: 'extra.menu', order: 0 }] })
+    expect(ui.widgets('shell.leading').map(item => item.id)).toEqual(['extra.menu', 'demo.menu'])
+    expect(Object.isFrozen(ui.widgets('shell.leading'))).toBe(true)
+    expect(assemble({}).widgets('shell.leading')).toEqual([])
+    expect(() => assemble({ widgets: [widget, widget] })).toThrow(/Duplicate widget/)
+    expect(() => assemble({}, { widgets: [widget] })).toThrow(/Invalid widget/)
+    expect(() => assemble({ provides: ['shell.leading'] })).toThrow(/Reserved shell target/)
+  })
+
+  it('requires a selected provider for a plugin-defined target', () => {
+    const capacity = { ...widget, target: 'extra.resources' } as const
+    expect(() => assemble({ widgets: [capacity] })).toThrow(/needs extra.resources/)
+    const ui = assemble({ widgets: [capacity] }, { provides: ['extra.resources'] })
+    expect(ui.plugins.map(p => p.owner)).toEqual(['extra', 'demo'])
+    expect(ui.widgets('extra.resources')).toEqual([capacity])
+  })
+})

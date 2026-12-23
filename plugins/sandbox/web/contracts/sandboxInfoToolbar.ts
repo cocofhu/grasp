@@ -3,7 +3,7 @@ import SandboxInfoButton from '../components/sandbox/SandboxInfoButton.vue'
 
 export type SandboxInfoToolbarProps = Pick<
   InstanceType<typeof SandboxInfoButton>['$props'],
-  'session' | 'busy' | 'queued' | 'paused' | 'waking' | 'readonly' | 'pending' | 'keepAliveSaving' |
+  'session' | 'loadTask' | 'busy' | 'queued' | 'paused' | 'waking' | 'readonly' | 'pending' | 'keepAliveSaving' |
   'conversationActions' | 'onAction' | 'onKeepAlive' | 'onRefresh'
 >
 

@@ -4,8 +4,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api as identityApi } from '@plugins/identity/web/contracts/client'
-import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
-import type { BrandSettings, SandboxCapacity, SettingItem } from '@/plugins/api/transport/apiTypes'
+import { getFeatures } from '@/plugins/api/features'
+import type { BrandSettings, SettingItem } from '@/plugins/api/transport/apiTypes'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useInstallationContext } from '../contracts/useInstallationContext'
 import { createListRequestSeq, httpStatusOf } from '@/plugins/api/shared/listRequestSeq'
@@ -65,17 +65,15 @@ const nameInput = ref<HTMLInputElement | null>(null)
 const displayNameError = ref('')
 const displayNameInput = ref<HTMLInputElement | null>(null)
 let formEpoch = 0
-const capacity = ref<SandboxCapacity | null>(null)
+const resources = getFeatures().widgets('identity.resources')
 const loading = ref(true)
 const hasInitialLoaded = ref(false)
 const loadFailed = ref(false)
 const loadDenied = ref(false)
 const saving = ref(false)
 const error = ref('')
-const usageError = ref('')
 const savedAt = ref(0)
 const settingsSeq = createListRequestSeq()
-const usageSeq = createListRequestSeq()
 const showRefreshProgress = computed(
   () => loading.value && hasInitialLoaded.value && items.value.length > 0,
 )
@@ -88,7 +86,6 @@ const showSkeleton = computed(() => {
   return !installation.value
 })
 
-let poll: number | undefined
 
 function itemOf(key: string): SettingItem | undefined {
   return items.value.find((it) => it.key === key)
@@ -130,18 +127,6 @@ function clearInstallationDraft() {
   displayNameError.value = ''
 }
 
-const capacityRatio = computed(() => capacity.value ? capacity.value.used / Math.max(1, capacity.value.limit) : 0)
-
-function usageBarClass(ratio: number): string {
-  if (ratio >= 1) return 'bg-err'
-  if (ratio >= 0.8) return 'bg-warn'
-  return 'bg-accent-2'
-}
-
-function barWidth(ratio: number): string {
-  return `${Math.min(100, ratio * 100)}%`
-}
-
 async function loadSettings() {
   const localSeq = settingsSeq.beginListRequest()
   loading.value = true
@@ -167,19 +152,6 @@ async function loadSettings() {
     if (!settingsSeq.isCurrentSeq(localSeq)) return
     loading.value = false
     hasInitialLoaded.value = true
-  }
-}
-
-async function pollUsage() {
-  const seq = usageSeq.beginListRequest()
-  try {
-    const next = await sandboxApi.sandboxCapacity()
-    if (!usageSeq.isCurrentSeq(seq)) return
-    capacity.value = next
-    usageError.value = ''
-  } catch (cause) {
-    if (!usageSeq.isCurrentSeq(seq)) return
-    usageError.value = failureText(cause, t('pages.settings.usageRefreshFailed'))
   }
 }
 
@@ -332,14 +304,10 @@ watch(installation, (next, prev) => {
 onMounted(() => {
   void loadSettings()
   void ensureLoaded()
-  void pollUsage()
-  poll = window.setInterval(pollUsage, 5000)
 })
 
 onBeforeUnmount(() => {
   formEpoch++
-  usageSeq.beginListRequest()
-  if (poll) clearInterval(poll)
 })
 </script>
 
@@ -503,25 +471,7 @@ onBeforeUnmount(() => {
         </SettingsSection>
 
         <SettingsSection icon="server" :title="t('pages.settings.resourcesTitle')" data-testid="sandbox-settings-group">
-          <div class="settings-capacity" data-testid="settings-capacity-usage">
-            <div class="mb-2 flex items-baseline gap-2">
-              <span id="capacity-label" class="text-sm font-medium text-txt2">{{ t('pages.settings.capacity.activeSandboxes') }}</span>
-              <span class="text-base font-semibold tabular-nums text-txt" data-testid="sandbox-capacity-total">{{ capacity ? `${capacity.used} / ${capacity.limit}` : '—' }}</span>
-            </div>
-            <div
-              class="h-1.5 overflow-hidden rounded-full bg-line"
-              role="progressbar"
-              aria-labelledby="capacity-label"
-              :aria-valuenow="capacity ? Math.min(capacity.used, capacity.limit) : undefined"
-              :aria-valuemax="capacity?.limit"
-              :aria-valuetext="capacity ? `${capacity.used} / ${capacity.limit}` : undefined"
-              :aria-valuemin="0"
-            >
-              <div class="h-full rounded-full transition-[width] duration-300 ease-out" :class="usageBarClass(capacityRatio)" :style="{ width: barWidth(capacityRatio) }" />
-            </div>
-            <p v-if="usageError" role="status" class="mt-2 text-xs text-err">{{ usageError }}</p>
-          </div>
-
+          <component v-for="item in resources" :is="item.component" :key="item.id" />
           <div v-if="resourceItems.length" class="settings-fields">
             <div v-for="item in resourceItems" :key="item.key">
               <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
@@ -606,7 +556,6 @@ onBeforeUnmount(() => {
 }
 .settings-clear:hover { color: rgb(var(--c-txt)); }
 .settings-clear:focus-visible, .resource-help summary:focus-visible { outline: 2px solid rgb(var(--c-accent-2)); outline-offset: -2px; }
-.settings-capacity { padding-block: 16px 20px; border-bottom: 1px solid rgb(var(--c-line) / .6); }
 .settings-number-control { position: relative; width: min(100%, 10rem); }
 .settings-managed-control { position: relative; width: min(100%, 13rem); }
 .settings-fields .settings-managed-input:disabled {

@@ -1,6 +1,13 @@
+import { defineAsyncComponent } from 'vue'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
+  widgets: [
+    {
+      id: 'agent.overlay', target: 'shell.overlay', order: 40,
+      component: defineAsyncComponent(() => import('./components/shell/OnboardingHost.vue')),
+    },
+  ],
   pages: [
     {
       id: 'agent.agents', name: 'agents', path: '/agents',

@@ -1,6 +1,17 @@
+import { defineAsyncComponent } from 'vue'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
+  widgets: [
+    {
+      id: 'projects.overlay', target: 'shell.overlay', order: 30,
+      component: defineAsyncComponent(() => import('./components/shell/ProjectsShell.vue')),
+    },
+    {
+      id: 'projects.sidebar', target: 'shell.sidebar', order: 10,
+      component: defineAsyncComponent(() => import('./contracts/ProjectTree.vue')),
+    },
+  ],
   pages: [
     {
       id: 'projects.repositories', name: 'repositories', path: '/settings/repositories',

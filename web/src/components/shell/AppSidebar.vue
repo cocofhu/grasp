@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { signOut } from '@/lib/shared/authGuard'
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -8,9 +9,7 @@ import BrandLogo from '../ui/BrandLogo.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
 import SidebarAccountMenu from './SidebarAccountMenu.vue'
-import { authApi } from '@plugins/identity/web/contracts/client'
 import { useAuth } from '@/plugins/api/composables/useAuth'
-import { clearAllEmbedSessions } from '@plugins/conversation/web/contracts/embedChat'
 import { isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
 import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
@@ -23,7 +22,7 @@ import {
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const { user, clearUser } = useAuth()
+const { user } = useAuth()
 const { isMobile } = useBreakpoint()
 const { settingsChrome, settingsToggleTo, requestMode } = useSidebarNavigation()
 const railItems = sidebarNavGroups[0]?.items.filter((item) => item.to !== '/settings') ?? []
@@ -40,13 +39,7 @@ const initials = computed(() => {
 })
 
 async function logout() {
-  try {
-    await authApi.logout()
-  } catch {
-    // ignore — cookie cleared server-side when possible
-  }
-  clearUser()
-  clearAllEmbedSessions()
+  await signOut()
   await router.push('/login')
 }
 

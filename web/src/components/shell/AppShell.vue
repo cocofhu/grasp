@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getFeatures } from '@/plugins/api/features'
 import { useRoute } from 'vue-router'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -8,12 +9,6 @@ import BrandLogo from '../ui/BrandLogo.vue'
 import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
-import SessionAvatarEditor from '@plugins/conversation/web/contracts/SessionAvatarEditor.vue'
-import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
-import ProjectIconEditor from '@plugins/projects/web/contracts/ProjectIconEditor.vue'
-import ProjectManager from '@plugins/projects/web/contracts/ProjectManager.vue'
-import { useHandoffNotifications } from '@plugins/conversation/web/contracts/useHandoffNotifications'
-import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 import {
   drainToast,
   formatGrace,
@@ -29,14 +24,12 @@ import { useRoutePending } from '@/lib/shared/routePending'
 import ServiceCommitBadge from './ServiceCommitBadge.vue'
 import { sidebarHidden } from '@/lib/shared/sidebarHidden'
 import { provideMobileNavOpener } from '@/plugins/api/shared/mobileNav'
-import { loadBrandSettings } from '@plugins/identity/web/contracts/useBrandSettings'
 import { provideSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 
+const { widgets } = getFeatures()
 const { settingsChrome, chatFilter } = provideSidebarNavigation()
-useHandoffNotifications()
 
 const route = useRoute()
-const { manager } = useProjects()
 const { t } = useI18n()
 const full = computed(() => route.meta.full === true)
 const draining = computed(() => isDraining())
@@ -53,14 +46,6 @@ const mainAriaBusy = computed(() => {
 })
 
 const drawerOpen = ref(false)
-
-watch(
-  () => auth.user.value,
-  (user) => {
-    if (user) void loadBrandSettings()
-  },
-  { immediate: true },
-)
 
 watch(
   () => route.path,
@@ -81,7 +66,6 @@ provideMobileNavOpener(openDrawer)
 
 onMounted(() => startShutdownPolling(4000))
 onUnmounted(() => stopShutdownPolling())
-const { avatarTarget } = useConversations()
 </script>
 
 <template>
@@ -213,9 +197,7 @@ const { avatarTarget } = useConversations()
       </Transition>
     </Teleport>
 
-    <SessionAvatarEditor v-if="avatarTarget?.avatar" :key="avatarTarget.id" :session="avatarTarget" :avatar="avatarTarget.avatar" @close="avatarTarget = null" />
-    <ProjectIconEditor />
-    <ProjectManager v-if="manager" :key="manager.kind" />
+    <component v-for="item in widgets('shell.overlay')" :key="item.id" :is="item.component" />
   </div>
 </template>
 

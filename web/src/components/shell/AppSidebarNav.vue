@@ -1,27 +1,23 @@
 <script setup lang="ts">
+import { getFeatures } from '@/plugins/api/features'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '../ui/Icon.vue'
 import { sidebarNavGroups } from '@/data/sidebarNav'
 import { settingsItemActive, settingsNavItems } from '@/data/settingsNav'
-import { useSessionNotifications } from '@plugins/conversation/web/contracts/useSessionNotifications'
 import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
-import ProjectTree from '@plugins/projects/web/contracts/ProjectTree.vue'
 
 defineProps<{ rail?: boolean; workspaceLists?: boolean }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { unreadCount } = useSessionNotifications()
+const { widgets } = getFeatures()
 const { settingsChrome: inSettings, requestMode, newRequestPending, chatFilter } = useSidebarNavigation()
 const settingsChrome = computed(() => inSettings.value && !chatFilter.value)
 const navRoot = ref<HTMLElement | null>(null)
 
-function badgeFor(to: string) {
-  return to === '/notifications' ? unreadCount.value : 0
-}
 function isActive(to: string) {
   return route.path === to
 }
@@ -100,10 +96,10 @@ const drawerLinks = sidebarNavGroups[0]?.items.filter(item => item.to !== '/dash
           <Icon :name="item.icon" :size="17" />
           <span class="flex-1">{{ t(item.labelKey) }}</span>
           <span
-            v-if="badgeFor(item.to)"
+            v-if="item.badge?.()"
             class="force-radius-full flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white"
             :data-testid="item.to === '/notifications' ? 'nav-notifications-badge' : undefined"
-          >{{ badgeFor(item.to) }}</span>
+          >{{ item.badge?.() }}</span>
         </RouterLink>
       </template>
     </div>
@@ -134,13 +130,15 @@ const drawerLinks = sidebarNavGroups[0]?.items.filter(item => item.to !== '/dash
         <Icon :name="item.icon" :size="20" />
         <span class="flex-1">{{ t(item.labelKey) }}</span>
         <span
-          v-if="badgeFor(item.to)"
+          v-if="item.badge?.()"
           class="force-radius-full flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white"
-        >{{ badgeFor(item.to) }}</span>
+        >{{ item.badge?.() }}</span>
       </RouterLink>
     </div>
 
-    <ProjectTree v-if="workspaceLists" @navigate="onNavigate" />
+    <template v-if="workspaceLists">
+      <component v-for="item in widgets('shell.sidebar')" :key="item.id" :is="item.component" @navigate="onNavigate" />
+    </template>
     </div>
     </Transition>
     </div>

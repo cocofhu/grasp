@@ -152,7 +152,8 @@
     "plugins/identity/web/contracts": [
       "client.ts",
       "useBrandSettings.ts",
-      "useInstallationContext.ts"
+      "useInstallationContext.ts",
+      "useSSHGateway.ts"
     ],
     "plugins/identity/web/lib/shared": [
       "auditPayload.ts"
@@ -179,8 +180,7 @@
       "client.ts",
       "sandboxDisplayState.ts",
       "sandboxInfoToolbar.ts",
-      "useDesktopImage.ts",
-      "useSSHGateway.ts"
+      "useDesktopImage.ts"
     ],
     "plugins/sandbox/web/lib/sandbox": [
       "sshConnect.ts",
@@ -291,14 +291,14 @@
     "plugins/conversation/web/lib/conversation": 21,
     "plugins/conversation/web/lib/inbox": 7,
     "plugins/identity/web/api": 3,
-    "plugins/identity/web/contracts": 3,
+    "plugins/identity/web/contracts": 4,
     "plugins/identity/web/lib/shared": 1,
     "plugins/projects/web/api": 1,
     "plugins/projects/web/contracts": 3,
     "plugins/projects/web/lib/projects": 1,
     "plugins/sandbox/web/api": 1,
     "plugins/sandbox/web/composables": 2,
-    "plugins/sandbox/web/contracts": 5,
+    "plugins/sandbox/web/contracts": 4,
     "plugins/sandbox/web/lib/sandbox": 2,
     "plugins/sandbox/web/lib/shared": 3,
     "web/src/lib/icons": 2,

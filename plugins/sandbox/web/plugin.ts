@@ -1,6 +1,10 @@
+import CapacityUsage from './components/sandbox/CapacityUsage.vue'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
+  widgets: [
+    { id: 'sandbox.capacity', target: 'identity.resources', order: 10, component: CapacityUsage },
+  ],
   pages: [
     {
       id: 'sandbox.sandboxes', name: 'sandboxes', path: '/sandboxes',

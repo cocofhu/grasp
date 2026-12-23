@@ -534,6 +534,7 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
     revision: historyOnly.value ? 'archived' : status.value + ':' + sandboxId.value + ':' + (latestChangeTurn.value || ''),
   } : undefined,
   sandboxInfo: session.value && !historyOnly.value ? {
+    loadTask: conversationApi.getConversationTaskInfo,
     session: session.value,
     busy: busy.value,
     queued: queued.value.length,

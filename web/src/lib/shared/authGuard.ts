@@ -1,3 +1,4 @@
+import { getFeatures } from '@/plugins/api/features'
 import type { Router } from 'vue-router'
 import { authApi } from '@plugins/identity/web/contracts/client'
 import { authRedirectPath, getAuthState, markAuthReady, useAuth } from '@/plugins/api/composables/useAuth'
@@ -59,4 +60,14 @@ export function installAuthGuard(router: Router) {
     markAuthReady()
     return true
   })
+}
+
+export async function signOut() {
+  try {
+    await authApi.logout()
+  } catch {
+    // Clear local session state even when the server cannot be reached.
+  }
+  useAuth().clearUser()
+  await Promise.allSettled(getFeatures().plugins.map(async ({ plugin }) => plugin.onSignOut?.()))
 }

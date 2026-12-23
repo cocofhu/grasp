@@ -1,6 +1,14 @@
+import { defineAsyncComponent } from 'vue'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
+  provides: ['identity.resources'],
+  widgets: [
+    {
+      id: 'identity.overlay', target: 'shell.overlay', order: 10,
+      component: defineAsyncComponent(() => import('./components/shell/IdentityShell.vue')),
+    },
+  ],
   pages: [
     {
       id: 'identity.login', name: 'login', path: '/login',

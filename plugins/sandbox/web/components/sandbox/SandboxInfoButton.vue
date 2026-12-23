@@ -8,7 +8,6 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
-import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import type { Conversation, ConversationTaskInfo } from '@/plugins/api/transport/apiTypes'
 import { fmtTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
@@ -17,13 +16,14 @@ import { formatBytes, relTime } from '@/plugins/api/shared/format'
 import { sessionRepos } from '@plugins/conversation/web/contracts/sessionRepos'
 import { sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '../../contracts/sandboxDisplayState'
 import { SANDBOX_WORKSPACE } from '../../lib/sandbox/sshConnect'
-import { useSSHGateway } from '../../contracts/useSSHGateway'
+import { useSSHGateway } from '@plugins/identity/web/contracts/useSSHGateway'
 import { formatRemaining } from './idleCountdown'
 import SandboxIdeMenu from './SandboxIdeMenu.vue'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
 const props = withDefaults(defineProps<{
   session: Conversation
+  loadTask: (id: string, signal: AbortSignal) => Promise<ConversationTaskInfo>
   busy: boolean
   queued?: number
   paused: boolean
@@ -160,7 +160,7 @@ watch(
       if (loading) return
       loading = true
       try {
-        const next = await conversationApi.getConversationTaskInfo(sessionId, controller.signal)
+        const next = await props.loadTask(sessionId, controller.signal)
         if (!controller.signal.aborted) taskInfo.value = next
       } catch {
         if (!controller.signal.aborted) taskInfoFailed.value = true
