@@ -468,8 +468,9 @@ def checkout_lock(row):
         os.close(fd)
 
 
-def checkout_receipt(row):
-    # Read only. A transport failure can hide a successful clone or worktree add.
+def checkout_receipt(row, *, repair=False):
+    # Standalone probes are read-only. Only a published snapshot retry
+    # can restore the paired links after a cold move.
     target = repo_path(row)
     if row["space"]:
         require(UUID.fullmatch(row["space"]))
@@ -480,7 +481,7 @@ def checkout_receipt(row):
     if not row["space"]:
         return root_receipt(base_repo(row), row["branch"])
     result = {}
-    linked(base_repo(row), row, receipt=result)
+    linked(base_repo(row), row, receipt=result, repair=repair)
     return result
 
 

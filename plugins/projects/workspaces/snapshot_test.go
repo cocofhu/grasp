@@ -112,6 +112,30 @@ func TestSnapshotReceiptRequiresPublishedCopy(t *testing.T) {
 	check(false)
 }
 
+func TestSnapshotIndexFlags(t *testing.T) {
+	f := newFixture(t, "web")
+	a := f.create(api.SpaceInput{Name: "Task"})
+	src := f.path(a.ID, "web")
+	f.git(src, "update-index", "--skip-worktree", "price.txt")
+	if err := os.Remove(filepath.Join(src, "price.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(src, "local\nfile"), "index")
+	f.git(src, "add", "local\nfile")
+	f.git(src, "update-index", "--assume-unchanged", "local\nfile")
+	write(t, filepath.Join(src, "local\nfile"), "disk")
+	b := f.create(api.SpaceInput{Name: "Review", SourceSpaceID: a.ID, Isolated: true})
+	if !b.Ready {
+		t.Fatal(b)
+	}
+	for _, args := range [][]string{{"ls-files", "-v", "-z"}, {"status", "--porcelain", "-z"}} {
+		want, got := f.git(src, args...), f.git(f.path(b.ID, "web"), args...)
+		if want != got {
+			t.Fatalf("%v source %q, target %q", args, want, got)
+		}
+	}
+}
+
 func TestSnapshotIntentToAdd(t *testing.T) {
 	f := newFixture(t, "web")
 	a := f.create(api.SpaceInput{Name: "Task"})

@@ -84,7 +84,12 @@ def repo_files(source):
                 raise NestedRepository(source.name / rel)
         else:
             files[rel] = entry
-    return commit(source), index, intent_paths(source, limit), files
+    # The stage listing omits per-entry flags. Manual skip-worktree
+    # entries also occur outside sparse checkouts, including absent paths.
+    marked = git(source, "ls-files", "-v", "-z", limit=limit).split(b"\0")
+    flags = tuple(b"".join(item[2:] + b"\0" for item in marked if item and flag(item[:1]))
+                  for flag in (lambda tag: tag.upper() == b"S", bytes.islower))
+    return commit(source), index, intent_paths(source, limit), flags, files
 
 
 def restore_intent(tree, index, intent):
@@ -143,8 +148,10 @@ def snapshot_digest(snapshot, plain, states):
             digest.update(json.dumps([str(path), mode, content]).encode())
 
     add_files(plain)
-    for head, index, intent, entries in states:
+    for head, index, intent, flags, entries in states:
         digest.update(json.dumps([head, hashlib.sha256(index).hexdigest(), hashlib.sha256(intent).hexdigest()]).encode())
+        if any(flags):
+            digest.update(json.dumps([hashlib.sha256(paths).hexdigest() for paths in flags]).encode())
         add_files(entries)
     return digest.hexdigest()
 
@@ -162,9 +169,9 @@ def snapshot_workspace(row):
         # Only a previously published batch can be reused after loss of
         # the SSH response. A partially checked out directory is never ready.
         directory(target)
-        results = [checkout_receipt(member) for member in members]
-        require(all(result.get("base") for result in results))
         require(receipt.is_file() and not receipt.is_symlink())
+        results = [checkout_receipt(member, repair=True) for member in members]
+        require(all(result.get("base") for result in results))
         plain = ordinary_files(target, names)
         states = [repo_files(target / member["repo"]) for member in members]
         with os.fdopen(os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "r") as stamp:
@@ -197,7 +204,7 @@ def snapshot_workspace(row):
         stage = directory(Path(tmp) / "copy", True)
         try:
             copy_entries(source, stage, plain)
-            for member, (base, origin), (head, index, intent, entries) in zip(members, roots, states):
+            for member, (base, origin), (head, index, intent, flags, entries) in zip(members, roots, states):
                 tree = stage / origin.name
                 result = dict(space=row["space"], requestedBranch=member["branch"],
                               ref=member["ref"], base=head, skipped=[], truncated=False)
@@ -217,8 +224,11 @@ def snapshot_workspace(row):
                 if intent:
                     restore_intent(tree, index, intent)
                 copy_entries(origin, tree, entries)
-                if intent:
-                    require(repo_files(tree) == (head, index, intent, entries), "snapshotChanged")
+                for option, paths in zip(("--skip-worktree", "--assume-unchanged"), flags):
+                    if paths:
+                        git(tree, "update-index", option, "-z", "--stdin", payload=paths)
+                if intent or any(flags):
+                    require(repo_files(tree) == (head, index, intent, flags, entries), "snapshotChanged")
                 results.append(result)
             for (_, origin), state in zip(roots, states):
                 require(repo_files(origin) == state, "snapshotChanged")

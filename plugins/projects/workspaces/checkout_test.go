@@ -418,6 +418,15 @@ func TestRetryUsesOriginalCheckoutSource(t *testing.T) {
 }
 
 func TestRecoverPublishedSnapshotWithoutSource(t *testing.T) {
+	recoverPublishedSnapshot(t, false)
+}
+
+func TestRecoverPublishedSnapshotAfterColdMove(t *testing.T) {
+	recoverPublishedSnapshot(t, true)
+}
+
+func recoverPublishedSnapshot(t *testing.T, coldMove bool) {
+	t.Helper()
 	f := newFixture(t, "web")
 	f.service.SetWorkspaceSessions(new(sessionRemoval))
 	task := f.create(api.SpaceInput{Name: "Task"})
@@ -442,7 +451,12 @@ func TestRecoverPublishedSnapshotWithoutSource(t *testing.T) {
 	first := createPending(input)
 	input.Name, input.RequestID = "Next", uuid.NewString()
 	second := createPending(input)
-	if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, source.ID, api.DeleteInput{}); err != nil {
+	if coldMove {
+		coldRestoreProjectTo(t, f, t.TempDir())
+		if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
+			t.Fatal(err)
+		}
+	} else if _, err := f.service.DeleteSpace(t.Context(), "alice", f.root.ID, source.ID, api.DeleteInput{}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.service.Retry(t.Context(), "alice", f.root.ID, first.ID, api.RetryInput{})
