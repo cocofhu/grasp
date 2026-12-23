@@ -120,6 +120,8 @@ describe('ChatUserMessage markdown', () => {
     try {
       await nextTick()
       await w.get('a.ref-chip--artifact').trigger('click')
+      // The artifact plugin imports the preview component on the first click.
+      await vi.dynamicImportSettled()
       await flushPromises()
       await vi.waitFor(() => expect(dialog()?.querySelector('img')).toBeTruthy())
       const opened = dialog()

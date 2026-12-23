@@ -323,11 +323,6 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("ingest attachments: %w", err)
 	}
-	discard := func() {
-		if r.ports.DiscardImages != nil {
-			r.ports.DiscardImages(input, images)
-		}
-	}
 	turn.ID = uuid.NewString()
 	turn.Claim = uuid.NewString()
 	turn.Preparing = !turn.Command.ChangesContext()
@@ -342,7 +337,21 @@ func (r *Runtime[C]) Enqueue(id string, turn *Turn) (int, error) {
 		turn.Admission.TurnID, turn.Admission.Attachments = turn.ID, refs
 	}
 	n, err := r.admitPrepared(id, turn)
-	if err != nil && turn.ClientMessageID != "" {
+	if err == nil {
+		return n, nil
+	}
+	discard := func() {
+		if r.ports.DiscardImages != nil {
+			r.ports.DiscardImages(input, images)
+		}
+	}
+	return r.resolveAdmissionError(id, turn, n, err, discard)
+}
+
+// resolveAdmissionError distinguishes a lost acknowledgement from a rejected
+// write. Only discard images when the pending row cannot own them.
+func (r *Runtime[C]) resolveAdmissionError(id string, turn *Turn, n int, err error, discard func()) (int, error) {
+	if turn.ClientMessageID != "" {
 		// A peer can win the receipt insert after both preflight reads.
 		original, readErr := r.pending.Receipt(context.Background(), id, turn.ClientMessageID, turn.RequestDigest)
 		if app, ok := errors.AsType[*apperr.Error](readErr); ok && app.Code == apperr.RequestConflict {
@@ -727,19 +736,34 @@ func recoveringTurn() error {
 	return apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "waiting to reconnect to the active turn", nil)
 }
 
+// localPending runs under admission. A peer may have changed the durable
+// waiting order since the local pump last tried to acquire capacity.
+func (r *Runtime[C]) localPending(id string) (*turnqueue.Session[*Turn], error) {
+	chat := r.Lookup(id)
+	if chat == nil {
+		return nil, nil
+	}
+	queue := r.ports.QueueOf(chat)
+	if err := queue.RefreshWaiting(); err != nil {
+		return nil, err
+	}
+	if queue.Ready() {
+		return nil, nil
+	}
+	return queue, nil
+}
+
 // CancelTurns selects a single worker under the admission lock. Do not
 // cancel a local successor after dispatching a request to another worker.
 func (r *Runtime[C]) CancelTurns(id string) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	if chat := r.Lookup(id); chat != nil {
-		queue := r.ports.QueueOf(chat)
-		if err := queue.RefreshWaiting(); err != nil {
-			return err
-		}
-		if !queue.Ready() {
-			return queue.CancelChecked(true)
-		}
+	queue, err := r.localPending(id)
+	if err != nil {
+		return err
+	}
+	if queue != nil {
+		return queue.CancelChecked(true)
 	}
 	return r.stopRemote(id, nil)
 }
@@ -763,8 +787,11 @@ func cancelBeforeDispatch(started bool, payload []byte) (bool, error) {
 func (r *Runtime[C]) StopClosing(id string, guard func(context.Context) error) error {
 	_, unlock := r.lockSession(id)
 	defer unlock()
-	if chat := r.Lookup(id); chat != nil && !r.ports.QueueOf(chat).Ready() {
-		queue := r.ports.QueueOf(chat)
+	queue, err := r.localPending(id)
+	if err != nil {
+		return err
+	}
+	if queue != nil {
 		if err := guard(context.Background()); err != nil {
 			return err
 		}

@@ -110,7 +110,7 @@ func TestPeerAdmissionRecoversLostAcknowledgement(t *testing.T) {
 	if err := owner.db.Callback().Query().After("gorm:query").Register("test:lost-admission-ack", func(tx *gorm.DB) {
 		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit)
 		if ok && row.Taken && row.Done && row.ErrorCode == "" && lost.CompareAndSwap(false, true) {
-			tx.AddError(errors.New("lost acknowledgement"))
+			_ = tx.AddError(errors.New("lost acknowledgement"))
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -375,7 +375,7 @@ func TestPeerAdmissionPreservesQueueFull(t *testing.T) {
 }
 
 func TestPeerEditsWhileWaitingForCapacity(t *testing.T) {
-	for _, first := range []string{"reorder", "append", "remove", "cancel"} {
+	for _, first := range []string{"reorder", "append", "remove", "cancel", "close"} {
 		t.Run(first, func(t *testing.T) { checkPeerWaiting(t, first) })
 	}
 }
@@ -406,25 +406,13 @@ func checkPeerWaiting(t *testing.T, first string) {
 	if first == "append" {
 		three = submit(peer, "three")
 	}
-	if first == "reorder" || first == "cancel" {
+	if first == "reorder" || first == "cancel" || first == "close" {
 		if err := peer.ReorderQueued(id, "alice", []string{two, one}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if first == "cancel" {
-		if err := owner.Cancel(id, "alice"); err != nil {
-			t.Fatal(err)
-		}
-		if total, _ := pendingTurnCount(t, peer, id); total != 0 {
-			t.Fatalf("cancel left %d turns", total)
-		}
-		if err := holder.Save("occupied", nil); err != nil {
-			t.Fatal(err)
-		}
-		waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
-		if chat.count() != 0 {
-			t.Fatalf("unexpected prompts %v", chat.snapshot())
-		}
+	if first == "cancel" || first == "close" {
+		checkWaitingStop(t, first, owner, peer, id, holder, chat)
 		return
 	}
 	if first == "reorder" {
@@ -451,6 +439,29 @@ func checkPeerWaiting(t *testing.T, first string) {
 		t.Fatalf("prompts %v", got)
 	}
 	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
+}
+
+func checkWaitingStop(t *testing.T, first string, owner, peer *Service, id string, holder *turnqueue.PendingStore, chat *gateChat) {
+	t.Helper()
+	var err error
+	if first == "close" {
+		_, err = owner.Close(t.Context(), id, "alice")
+	} else {
+		err = owner.Cancel(id, "alice")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total, _ := pendingTurnCount(t, peer, id); total != 0 {
+		t.Fatalf("stop left %d turns", total)
+	}
+	if err := holder.Save("occupied", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
+	if chat.count() != 0 {
+		t.Fatalf("unexpected prompts %v", chat.snapshot())
+	}
 }
 
 func assertInlineObjects(t *testing.T, root string, want int) {
