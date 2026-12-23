@@ -10,6 +10,7 @@
 
 - 核心 API 的路由从 [router.go](router/router.go) 进入，具体处理在 [handlers](handlers/)。会话订阅见 [chat_subscription.go](handlers/chat_subscription.go)。
 - 可裁剪功能通过[生成的挂载表](router/mounts_gen.go) 调用各自的 `routes.Mount`。例如[工作区改动](../workspace-changes/routes/routes.go)自己定义授权分组和路径。
+- [Page Harness](../page-harness/README.md) 通过 `http.page-harness` 安装页面工具栏。两种预览共用一份脚本，域名路由、票据校验和内容安全策略由 HTTP 处理。
 - 浏览器首页和静态资源由 [Web](../web/README.md) 挂载。排查首页访问与 API 访问时分别检查对应入口。
 
 ## 新增路由

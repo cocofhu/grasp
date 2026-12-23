@@ -20,6 +20,7 @@ import (
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
@@ -55,7 +56,7 @@ type Handlers struct {
 	Conversation     ports.Conversation
 	ConversationRefs conversationwire.ReferenceSearcher
 	Preview          previewapi.Access
-	PageHarness      PageHarness
+	PageHarness      *mount.PageHarness
 
 	Issues              previewapi.Feedback
 	Notifications       notificationapi.Service

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/plugins/http/mount"
 )
 
 func htmlResponse(body string) *http.Response {
@@ -134,17 +136,18 @@ func TestIsRootAbsolute(t *testing.T) {
 }
 
 func TestServerPreviewHarness(t *testing.T) {
+	const tag = `<script defer src="/preview-pick.js"></script>`
 	for _, enabled := range []bool{false, true} {
 		h := &Handlers{}
 		if enabled {
-			h.PageHarness = PreviewPicker
+			h.PageHarness = &mount.PageHarness{Head: tag}
 		}
 		r := htmlResponse(`<html><head></head><body><img src="/app.png"></body></html>`)
 		if err := h.previewRewriter("/preview/s/3000/")(r); err != nil {
 			t.Fatal(err)
 		}
 		data, err := io.ReadAll(r.Body)
-		if err != nil || strings.Contains(string(data), PreviewPicker()) != enabled || !strings.Contains(string(data), `src="/preview/s/3000/app.png"`) {
+		if err != nil || strings.Contains(string(data), tag) != enabled || !strings.Contains(string(data), `src="/preview/s/3000/app.png"`) {
 			t.Fatal("unexpected preview markup", err)
 		}
 		r = htmlResponse("app()")

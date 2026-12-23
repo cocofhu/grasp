@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { selectedPlugins } from '@/plugins/selection.generated'
 import { defineComponent } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -167,7 +168,7 @@ describe('AppPreviewPanel', () => {
     wrapper.unmount()
   })
 
-  it('direct mode keeps noVNC and adds a new-tab button carrying a drawer ticket', async () => {
+  it('direct mode keeps noVNC and only requests a drawer ticket with Page Harness', async () => {
     apiMocks.sessionPreview.mockResolvedValue({
       preview: {
         port: 18081,
@@ -189,9 +190,14 @@ describe('AppPreviewPanel', () => {
     await wrapper.get('[data-testid="app-preview-direct-open"]').trigger('click')
     await flushPromises()
     expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank')
-    expect(apiMocks.conversationEmbedTicket).toHaveBeenCalledWith('session-1')
     expect(tab.opener).toBeNull()
-    expect(tab.location.href).toBe(`http://127.0.0.1:18081/#__grasp_embed&sessionId=run-1&ticket=tk&theme=dark&lang=${locale.value}`)
+    if (selectedPlugins.has('page-harness')) {
+      expect(apiMocks.conversationEmbedTicket).toHaveBeenCalledWith('session-1')
+      expect(tab.location.href).toBe(`http://127.0.0.1:18081/#__grasp_embed&sessionId=run-1&ticket=tk&theme=dark&lang=${locale.value}`)
+    } else {
+      expect(apiMocks.conversationEmbedTicket).not.toHaveBeenCalled()
+      expect(tab.location.href).toBe('http://127.0.0.1:18081/')
+    }
     openSpy.mockRestore()
     wrapper.unmount()
   })

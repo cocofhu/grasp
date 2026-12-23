@@ -2,6 +2,7 @@ import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { pageHarness } from './vite-plugins/pageHarness'
 import { pluginCoverageGlobs } from './vite-plugins/pluginCoverage'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
 
@@ -19,7 +20,7 @@ export default defineConfig(({ command }) => {
   const port = Number(process.env.GRASP_PREVIEW_PORT) || (command === 'serve' ? 5173 : 4173)
   return {
     base: '/',
-    plugins: [vue(), stripNovncSecureContext()],
+    plugins: [vue(), pageHarness(), stripNovncSecureContext()],
     resolve: {
       dedupe: ['vue', 'vue-i18n', 'vue-router'],
       alias: {
@@ -98,7 +99,6 @@ export default defineConfig(({ command }) => {
         // App preview reverse-proxy lives at /preview/:sessionId/:port/* (outside
         // /api). Without this, Vite dev swallows iframe requests and returns SPA HTML.
         '/preview/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true, ws: true },
-        '/preview-pick.js': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true },
         // The signed-in preview drawer checks the original Host when redeeming tickets.
         '/embed-api/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
       },

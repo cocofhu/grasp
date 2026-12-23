@@ -45,7 +45,7 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkReferenceContract(t, name, at(api.Components, "schemas"))
-			for owner, path := range map[string]string{"web": "/", "reference": "/conversations/{id}/references/search", "artifact": "/artifacts", "workspace-changes": "/conversations/{id}/changes", "conversation": "/conversations/{id}/messages"} {
+			for owner, path := range map[string]string{"web": "/", "page-harness": "/preview-pick.js", "reference": "/conversations/{id}/references/search", "artifact": "/artifacts", "workspace-changes": "/conversations/{id}/changes", "conversation": "/conversations/{id}/messages"} {
 				if _, ok := api.Paths[path]; ok != slices.Contains(profile.Plugins, owner) {
 					t.Fatalf("unexpected %s availability %t", path, ok)
 				}
@@ -95,5 +95,36 @@ func checkReferenceContract(t *testing.T, name string, schemas object) {
 		if refs[i].(object)["$ref"] != refSchema(key)["$ref"] {
 			t.Fatalf("unexpected candidate %v", refs[i])
 		}
+	}
+}
+
+func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
+	out := t.TempDir()
+	const profile = "cmd/gen-plugins/testdata/without-page-harness.yaml"
+	if err := writeProduct("../..", profile, out); err != nil {
+		t.Fatal(err)
+	}
+	var inventory product
+	var api struct {
+		Paths      map[string]json.RawMessage
+		Components object
+	}
+	for file, dst := range map[string]any{"profile.json": &inventory, "openapi.json": &api} {
+		data, err := os.ReadFile(filepath.Join(out, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(data, dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if slices.Contains(inventory.Plugins, "page-harness") || slices.Contains(inventory.Routes, "GET /preview-pick.js") || api.Paths["/preview-pick.js"] != nil {
+		t.Fatal("excluded picker leaked into the product")
+	}
+	if at(api.Components, "responses", "PageBridgeScript") != nil {
+		t.Fatal("orphaned Page Harness response definition")
+	}
+	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil || api.Paths["/preview/{sessionId}/{port}/{path}"] == nil {
+		t.Fatal("Web or mounted preview lost when excluding the picker")
 	}
 }

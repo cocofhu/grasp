@@ -1,0 +1,27 @@
+package httpplugin
+
+import (
+	"testing"
+
+	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/http/mount"
+)
+
+func TestPageHarnessOwnership(t *testing.T) {
+	harness := mount.PageHarness{Head: "<script></script>", Script: []byte("app()")}
+	for range 2 {
+		http, err := Register(registry.Env{}, Inputs{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := http.InstallPageHarness(mount.PageHarness{}); err == nil {
+			t.Fatal("accepted empty harness")
+		}
+		if err := http.InstallPageHarness(harness); err != nil {
+			t.Fatal(err)
+		}
+		if err := http.InstallPageHarness(harness); err == nil {
+			t.Fatal("registered twice")
+		}
+	}
+}

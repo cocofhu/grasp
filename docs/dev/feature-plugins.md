@@ -43,6 +43,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [artifact](../../plugins/artifact/README.md) | 产物版本、文件交付和读写接口 |
 | [reference](../../plugins/reference/README.md) | 引用搜索、来源注册和前端组件 |
 | [workspace-changes](../../plugins/workspace-changes/README.md) | 改动捕获、快照查询和归档回收 |
+| [page-harness](../../plugins/page-harness/README.md) | HTML 预览中的元素选取、聊天抽屉和同源脚本 |
 | [http](../../plugins/http/README.md) | HTTP 路由、中间件与 WebSocket |
 | [mcp](../../plugins/mcp/README.md) | 会话授权、工具发现与调用 |
 | [web](../../plugins/web/README.md) | 浏览器入口、静态文件与前端路由 |
@@ -51,10 +52,14 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 14 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 13 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
-| development | 13 | 15 | 有 | 会话、产物 | 有 | 无 |
-| minimal | 9 | 6 | 无 | 无 | 无 | 无 |
+| full | 15 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 14 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 14 | 15 | 有 | 会话、产物 | 有 | 无 |
+| minimal | 10 | 6 | 无 | 无 | 无 | 无 |
+
+四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。生成器同步更新路由、产品 OpenAPI 和 `web/src/plugins/selection.generated.ts`。前端按同一选择决定是否发布脚本和申请聊天抽屉票据。
+
+安装兼容性沿用原有的产品标识。HTTP 1.0.0 自带脚本，HTTP 1.1.0 与 Page Harness 1.0.0 的原始路由组合对外提供相同能力。[生成器](../../cmd/gen-plugins/schema.go) 在计算标识时保留这一组合的历史身份，`profile.json` 仍列出实际插件。移除脚本、改变接口或升级上述版本会得到不同标识。数据库仍严格核对产品与表结构。
 
 表中是可绑定工具数。用户最终可见的列表还要通过会话授权、工具用途与当前资源的检查。minimal 保留任务执行、项目、沙箱、HTTP、MCP 和交接，移除产物与引用等可选实现。编码工具的选择独立使用 `codingTools`，省略时选择全部。
 
@@ -138,7 +143,7 @@ type Outputs struct {
 | 阶段 | 选择条件与插件 | 输入从哪里来 |
 | --- | --- | --- |
 | 基础服务 | `service: true`。Storage、Identity、Agent、Projects、Redis、Conversation | [openServices](../../cmd/grasp/services_gen.go) 提供上下文、启动配置及声明过的 `Options`，并把前序服务的输出传给下游。`grasp init` 到此为止。 |
-| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、HTTP、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 可使用启动上下文、配置、基础服务和前序节点插件的输出。 |
+| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 可使用启动上下文、配置、基础服务和前序节点插件的输出。 |
 | 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 项目和会话就绪后，[loadFeatures](../../cmd/grasp/plugins_gen.go) 使用项目适配器和本阶段前序插件的输出。测试也可以单独装配这一阶段。 |
 
 同一插件只属于一个阶段。提前请求后续阶段的能力会在生成时失败。选用 `optional:"true"` 也不能反向依赖已经入选的后续插件。

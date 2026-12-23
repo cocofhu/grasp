@@ -6,6 +6,7 @@ import (
 	routes_artifact "github.com/cocofhu/grasp/plugins/artifact/routes"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
+	routes_page_harness "github.com/cocofhu/grasp/plugins/page-harness/routes"
 	routes_reference "github.com/cocofhu/grasp/plugins/reference/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
@@ -15,5 +16,6 @@ func mountRoutes(groups mount.Groups, h *handlers.Handlers) {
 	routes_artifact.Mount(groups, h)
 	routes_reference.Mount(groups, h)
 	routes_workspace_changes.Mount(groups, h)
+	routes_page_harness.Mount(groups, h)
 	routes_web.Mount(groups, h)
 }

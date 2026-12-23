@@ -95,12 +95,26 @@ func run(root, manifest string, check bool) error {
 		{"cmd/grasp/plugins_gen.go", server},
 		{"internal/plugintest/registry_gen.go", tests},
 		{"web/src/plugins/registry.generated.ts", renderWeb(plugins)},
+		{"web/src/plugins/selection.generated.ts", renderSelection(plugins)},
 	}
 	var failures []error
 	for _, out := range outputs {
 		failures = append(failures, writeRegistry(filepath.Join(root, out.path), out.data, check))
 	}
 	return errors.Join(failures...)
+}
+
+// The browser and the build tool need to agree on optional server assets.
+// Keep this module free of Vue imports so Vite can use it at config time.
+func renderSelection(plugins []buildmanifest.Plugin) []byte {
+	var source strings.Builder
+	source.WriteString(generated)
+	source.WriteString("export const selectedPlugins: ReadonlySet<string> = new Set([\n")
+	for _, plugin := range plugins {
+		fmt.Fprintf(&source, "  '%s',\n", plugin.Name)
+	}
+	source.WriteString("])\n")
+	return []byte(source.String())
 }
 
 func renderWeb(plugins []buildmanifest.Plugin) []byte {

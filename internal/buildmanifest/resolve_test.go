@@ -66,7 +66,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 14, 15, true, true, true}, {"minimal", 9, 6, false, false, false}, {"headless", 13, 15, false, true, true}, {"development", 13, 15, true, false, false},
+		{"full", 15, 15, true, true, true},
+		{"minimal", 10, 6, false, false, false},
+		{"headless", 14, 15, false, true, true},
+		{"development", 14, 15, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
@@ -85,6 +88,9 @@ func TestRepositoryProfiles(t *testing.T) {
 						t.Fatalf("unsafe default grant %s", tool.Name)
 					}
 				}
+			}
+			if !slices.Contains(profile.Plugins, "page-harness") {
+				t.Fatal("default product lost Page Harness")
 			}
 			if len(plugins) != tc.count || tools != tc.tools || slices.Contains(profile.Plugins, "web") != tc.web || slices.Contains(profile.Plugins, "redis") != tc.redis || slices.Contains(profile.Parts["reference"], "github") != tc.github {
 				t.Fatalf("invalid profile %+v, tools=%d", profile, tools)

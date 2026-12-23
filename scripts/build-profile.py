@@ -106,7 +106,7 @@ def compile_product(source, output, profile, verify):
         run(web, "npm", "ci", "--no-audit", "--no-fund")
         if verify:
             run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts",
-                "src/components/agent/AgentCapabilitiesPanel.test.ts")
+                "src/components/agent/AgentCapabilitiesPanel.test.ts", "src/components/conversation/AppPreviewPanel.test.ts")
         run(web, "npm", "run", "build")
         shutil.copytree(web / "dist", output / "web/dist")
     product["Files"] = {}

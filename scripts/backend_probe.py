@@ -55,6 +55,25 @@ def wait_ready(url, process, timeout):
     raise RuntimeError(f"server not ready after {timeout}s")
 
 
+def check_page_harness(url, product, plugins):
+    """Compare the real route with the build selection and the published Web asset."""
+    enabled = "page-harness" in plugins
+    asset = product / "web/dist/preview-pick.js"
+    if asset.is_file() != (enabled and "web" in plugins):
+        raise RuntimeError("Page Harness asset does not match the selected plugins")
+    try:
+        with urlopen(url + "/preview-pick.js", timeout=10) as response:
+            if not enabled or response.headers.get_content_type() != "application/javascript":
+                raise RuntimeError("unexpected Page Harness route")
+            script = response.read()
+    except HTTPError as error:
+        if not enabled and error.code == 404:
+            return
+        raise RuntimeError(f"unexpected Page Harness status {error.code}") from error
+    if b"__graspPreviewPick" not in script or (asset.is_file() and asset.read_bytes() != script):
+        raise RuntimeError("Page Harness script is missing or differs from the Web build")
+
+
 def exercise_api(url, setup_code, plugins, switch=None):
     client = build_opener(HTTPCookieProcessor(CookieJar()))
 

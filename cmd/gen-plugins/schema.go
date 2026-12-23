@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/format"
+	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -74,6 +75,31 @@ func renderTables(plugins []buildmanifest.Plugin, codingTools []string) ([]byte,
 	return format.Source([]byte(code.String()))
 }
 
+// HTTP 1.0.0 shipped the picker unconditionally. The exact split pair
+// has the same installed contract. Keep the real selection in profile.json.
+// HTTP alone, new versions and any changes to the picker contract remain
+// distinct. Database startup still requires an exact product ID match.
+func installedPlugins(plugins []buildmanifest.Plugin) []buildmanifest.Plugin {
+	const (
+		httpPlugin        = "http"
+		pageHarnessPlugin = "page-harness"
+		builtInVersion    = "1.0.0"
+		splitVersion      = "1.1.0"
+	)
+	http := slices.IndexFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == httpPlugin && p.Version == splitVersion })
+	picker := slices.IndexFunc(plugins, func(p buildmanifest.Plugin) bool {
+		return p.Name == pageHarnessPlugin && p.Version == builtInVersion &&
+			slices.Equal(p.Routes, []string{"GET /preview-pick.js"}) &&
+			len(p.Parts) == 0 && len(p.Provides) == 0 && len(p.Tools) == 0
+	})
+	if http < 0 || picker < 0 {
+		return plugins
+	}
+	installed := slices.Clone(plugins)
+	installed[http].Version = builtInVersion
+	return slices.Delete(installed, picker, picker+1)
+}
+
 // Bind the installed product to its public capabilities, not source paths,
 // descriptions or build timestamps. Version changes signal contract changes.
 func productID(plugins []buildmanifest.Plugin, codingTools []string) (string, error) {
@@ -83,7 +109,7 @@ func productID(plugins []buildmanifest.Plugin, codingTools []string) (string, er
 		Tools                   []buildmanifest.Tool
 	}
 	var selected []contract
-	for _, p := range plugins {
+	for _, p := range installedPlugins(plugins) {
 		selected = append(selected, contract{p.Name, p.Version, p.Parts, p.Routes, p.Provides, p.Tools})
 	}
 	data, err := json.Marshal(struct {

@@ -31,7 +31,8 @@ func Mount(g mount.Groups, h Handlers) {
 	// deep links work; real API/asset/mcp misses still 404.
 	r.NoRoute(func(c *gin.Context) {
 		p := c.Request.URL.Path
-		if strings.HasPrefix(p, "/assets/") ||
+		if p == "/preview-pick.js" ||
+			strings.HasPrefix(p, "/assets/") ||
 			strings.HasPrefix(p, "/fonts/") ||
 			strings.HasPrefix(p, "/api/") ||
 			strings.HasPrefix(p, "/mcp/") ||

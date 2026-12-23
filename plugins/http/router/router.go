@@ -262,9 +262,6 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	// requests cannot carry cf_session; sessionId+port acts as the credential.
 	r.Match(methods, "/preview/:sessionId/:port/*path", h.PreviewProxy)
 
-	// Cooperative pick.js for proxied preview (public static).
-	r.GET("/preview-pick.js", h.PreviewPickScript)
-
 	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
 	// CDP Pick/navigate control. App ports are pages on this desktop.
 	r.GET("/sandbox-vnc/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxVNC)

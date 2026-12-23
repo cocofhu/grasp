@@ -22,6 +22,14 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	if err := run(root, "", true); err != nil {
 		t.Fatal(err)
 	}
+	assertSelection := func(want string) {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, "web/src/plugins/selection.generated.ts"))
+		if err != nil || !strings.Contains(string(data), "new Set([\n"+want+"])") {
+			t.Fatalf("unexpected Web selection: %v\n%s", err, data)
+		}
+	}
+	assertSelection("  'second',\n  'first',\n")
 	for _, path := range []string{"cmd/grasp/plugins_gen.go", "internal/plugintest/registry_gen.go", "web/src/plugins/registry.generated.ts"} {
 		got, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
@@ -43,6 +51,7 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	if err := run(root, filepath.Join(root, "profiles/minimal.yaml"), false); err != nil {
 		t.Fatal(err)
 	}
+	assertSelection("")
 	for _, path := range []string{"cmd/grasp/plugins_gen.go", "internal/plugintest/registry_gen.go", "web/src/plugins/registry.generated.ts"} {
 		got, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil || strings.Contains(string(got), "feature_") {

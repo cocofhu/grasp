@@ -101,5 +101,6 @@ var selectedPlugins = map[string]bool{
 	"reference/github":       true,
 	"reference/artifact":     true,
 	"workspace-changes":      true,
+	"page-harness":           true,
 	"web":                    true,
 }

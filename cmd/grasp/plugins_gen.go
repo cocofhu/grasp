@@ -11,6 +11,7 @@ import (
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	pluginHttp "github.com/cocofhu/grasp/plugins/http"
 	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
+	pluginPageHarness "github.com/cocofhu/grasp/plugins/page-harness"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
@@ -21,11 +22,12 @@ import (
 )
 
 type runtimePlugins struct {
-	Mcp       pluginMcp.Outputs
-	Sandbox   pluginSandbox.Outputs
-	AgentLoop pluginAgentLoop.Outputs
-	Http      pluginHttp.Outputs
-	Web       pluginWeb.Outputs
+	Mcp         pluginMcp.Outputs
+	Sandbox     pluginSandbox.Outputs
+	AgentLoop   pluginAgentLoop.Outputs
+	Http        pluginHttp.Outputs
+	PageHarness pluginPageHarness.Outputs
+	Web         pluginWeb.Outputs
 }
 
 func loadRuntime(host *registry.Host, boot featurewire.Bootstrap, out services) (runtimePlugins, error) {
@@ -87,11 +89,20 @@ func loadRuntime(host *registry.Host, boot featurewire.Bootstrap, out services) 
 	if err != nil {
 		return runtimePlugins{}, err
 	}
+	if result.Http.InstallPageHarness == nil {
+		return runtimePlugins{}, fmt.Errorf("http.Outputs.InstallPageHarness is nil")
+	}
 	if result.Http.Router == nil {
 		return runtimePlugins{}, fmt.Errorf("http.Outputs.Router is nil")
 	}
 	if result.Http.SetFrameAncestors == nil {
 		return runtimePlugins{}, fmt.Errorf("http.Outputs.SetFrameAncestors is nil")
+	}
+	result.PageHarness, err = registry.Register(host, "page-harness", pluginPageHarness.Inputs{
+		Install: result.Http.InstallPageHarness,
+	}, pluginPageHarness.Register)
+	if err != nil {
+		return runtimePlugins{}, err
 	}
 	result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
 		Config:            boot.Config,

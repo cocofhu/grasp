@@ -1,11 +1,9 @@
 package handlers_test
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -88,31 +86,4 @@ func TestRunMCPTransportHTTPContract(t *testing.T) {
 	hn.h.MCP = nil
 	contract.record("missing_host", call(ctx, http.MethodPost, authorization, "", "", "", ""), http.StatusUnauthorized)
 	contract.assertGolden("mcp_session_http_contract.json")
-}
-
-func TestPageBridgeScriptHTTPContract(t *testing.T) {
-	hn := newHarness(t)
-	for _, name := range []string{"preview-pick.js"} {
-		t.Run(name, func(t *testing.T) {
-			script, err := os.ReadFile(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			w := httptest.NewRecorder()
-			hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+name, nil))
-			if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), script) {
-				t.Fatalf("script response status %d and size %d, want %d and %d bytes", w.Code, w.Body.Len(), http.StatusOK, len(script))
-			}
-			for key, want := range map[string]string{
-				"Content-Type":                 "application/javascript; charset=utf-8",
-				"Cache-Control":                "public, max-age=300",
-				"Access-Control-Allow-Origin":  "*",
-				"Cross-Origin-Resource-Policy": "cross-origin",
-			} {
-				if got := w.Header().Get(key); got != want {
-					t.Errorf("%s = %q, want %q", key, got, want)
-				}
-			}
-		})
-	}
 }

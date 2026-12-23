@@ -128,6 +128,9 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 					resp.Header.Set("Location", parsed.String())
 				}
 			}
+			if h.PageHarness == nil {
+				return nil
+			}
 			return previewrouting.InjectPicker(resp, publicOrigin, h.PublicAdvertise, reg.SessionID)
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
@@ -141,20 +144,22 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 // servePreviewEmbedResource handles the two Grasp-owned paths after the
 // preview registration and its upstream have been validated.
 func (h *Handlers) servePreviewEmbedResource(c *gin.Context, sessionID string) bool {
-	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+	path := c.Request.URL.Path
+	if path != previewrouting.ScriptPath && path != previewrouting.EmbedOriginPath {
 		return false
 	}
-	switch c.Request.URL.Path {
-	case previewrouting.ScriptPath:
-		c.Data(http.StatusOK, "application/javascript; charset=utf-8", previewPickJS)
-	case previewrouting.EmbedOriginPath:
-		if c.Query("sessionId") != sessionID {
-			c.Status(http.StatusNotFound)
-			return true
-		}
+	// These endpoints remain reserved even without the plugin. Never forward a
+	// stale drawer ticket to the upstream application.
+	if h.PageHarness == nil || (c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead) {
+		c.Status(http.StatusNotFound)
+		return true
+	}
+	if path == previewrouting.ScriptPath {
+		c.Data(http.StatusOK, "application/javascript; charset=utf-8", h.PageHarness.Script)
+	} else if c.Query("sessionId") != sessionID {
+		c.Status(http.StatusNotFound)
+	} else {
 		h.writeEmbedTicketOrigin(c, sessionID)
-	default:
-		return false
 	}
 	return true
 }

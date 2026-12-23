@@ -8,15 +8,12 @@ import {
   EMBED_READY_MESSAGE,
   EMBED_SESSION_MESSAGE,
   EMBED_THEME_MESSAGE,
-} from '@/lib/inbox/embedChat'
-import { PICK_HTML_MAX, PICK_TEXT_MAX } from './previewPickUrl'
+  PICK_HTML_MAX,
+  PICK_TEXT_MAX,
+} from '@/plugins/api/page-harness'
 
-const repo = resolve(__dirname, '../../../..')
-const COPIES = [
-  'web/public/preview-pick.js',
-  'plugins/http/handlers/preview-pick.js',
-]
-const SCRIPT = readFileSync(resolve(repo, COPIES[0]), 'utf8')
+const repo = resolve(__dirname, '../../..')
+const SCRIPT = readFileSync(resolve(__dirname, '../assets/preview-pick.js'), 'utf8')
 const GRASP = 'https://grasp.example'
 
 type Msg = Record<string, unknown> & { type: string }
@@ -110,12 +107,7 @@ afterEach(async () => {
   for (const w of opened.splice(0)) await w.happyDOM.close()
 })
 
-describe('preview-pick.js copies', () => {
-  it('server and web serve the same bytes', () => {
-    for (const rel of COPIES.slice(1)) {
-      expect(readFileSync(resolve(repo, rel), 'utf8'), rel).toBe(SCRIPT)
-    }
-  })
+describe('preview-pick.js', () => {
 
   it('keeps light chat hover purple with white text above the generic light button hover', () => {
     expect(SCRIPT).toContain(

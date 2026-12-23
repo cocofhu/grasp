@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { selectedPlugins } from '@/plugins/selection.generated'
 import { api, type PreviewPort } from '@/lib/api/api'
 import type { AppPreviewPickPayload } from '@/lib/shared/previewPickUrl'
 import NovncPreviewPanel from './NovncPreviewPanel.vue'
@@ -202,7 +203,7 @@ onUnmounted(() => {
 
 const issueDirectTicket = computed(() => {
   const id = props.sessionId
-  return id ? () => api.conversationEmbedTicket(id) : undefined
+  return id && selectedPlugins.has('page-harness') ? () => api.conversationEmbedTicket(id) : undefined
 })
 </script>
 

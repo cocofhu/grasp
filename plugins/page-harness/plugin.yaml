@@ -1,0 +1,9 @@
+name: page-harness
+version: 1.0.0
+description: Element picking and the embedded chat drawer in HTML previews.
+server: true
+exports: [page-harness]
+requires: [http]
+mount: true
+routes:
+  - GET /preview-pick.js

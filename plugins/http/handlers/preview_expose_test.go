@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/previewexpose"
 	"github.com/cocofhu/grasp/internal/previewexpose/origin"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -349,6 +350,16 @@ func TestSubdomainPickerBelongsToRegistration(t *testing.T) {
 		return serve(hn, req)
 	}
 	w := get("/")
+	if w.Code != http.StatusOK || w.Body.String() != "<html><body>app</body></html>" || w.Header().Get("Content-Security-Policy") != "default-src 'self'; object-src 'none'" {
+		t.Fatalf("preview changed without picker: %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+	for _, path := range []string{"/__grasp/preview-pick.js", "/__grasp/embed-origin?sessionId=chat-sub&ticket=x"} {
+		if got := get(path); got.Code != http.StatusNotFound {
+			t.Fatalf("reserved path %s returned %d", path, got.Code)
+		}
+	}
+	hn.h.PageHarness = &mount.PageHarness{Script: []byte("window.__graspPreviewPick = true")}
+	w = get("/")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "https://"+host+"/__grasp/preview-pick.js") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "object-src 'none'") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "https://grasp.example.com/embed/sessions/chat-sub/") {
 		t.Fatalf("picker missing or unscoped %s %s", w.Body.String(), w.Header())
 	}

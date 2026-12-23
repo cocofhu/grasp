@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 
-from backend_probe import SAFE_ENV, exercise_api, free_port, wait_ready, write_config
+from backend_probe import SAFE_ENV, check_page_harness, exercise_api, free_port, wait_ready, write_config
 
 
 HERE = Path(__file__).resolve().parent
@@ -75,6 +75,7 @@ def main():
             process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_RUNNER_SECRET=key), stdout=log, stderr=subprocess.STDOUT)
             try:
                 wait_ready(url, process, args.timeout)
+                check_page_harness(url, product, plugins)
                 setup_code = subprocess.run([server, "setup-code", config], cwd=work, env=SAFE_ENV, check=True,
                                             capture_output=True, text=True).stdout.strip()
                 if "web" not in plugins:

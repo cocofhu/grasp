@@ -124,7 +124,9 @@ jobs:
           grep -qx "min_image=$(tr -d '[:space:]' <sandbox-gateway/sandbox/IMAGE_LEVEL)" out/x/MANIFEST
           test -x out/x/bin/backend
           test -f out/x/share/backend/web/index.html
-          cmp web/public/preview-pick.js plugins/http/handlers/preview-pick.js
+          # Go embeds the same plugin asset that Vite publishes. Reject duplicate copies.
+          test "$(git ls-files '*/preview-pick.js')" = plugins/page-harness/assets/preview-pick.js
+          test -s plugins/page-harness/assets/preview-pick.js
           for s in startup vnc-preview services claude-env; do test -x "out/x/scripts/$s.sh"; done
       - uses: actions/upload-artifact@v7
         with:

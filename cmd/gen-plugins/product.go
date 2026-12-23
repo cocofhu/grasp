@@ -145,6 +145,9 @@ func (p *product) project(doc object, owners []buildmanifest.Plugin) error {
 	if len(omit) > 0 {
 		return fmt.Errorf("unmatched plugin routes %v", omit)
 	}
+	if !slices.Contains(p.Plugins, "page-harness") {
+		delete(at(doc, "components", "responses"), "PageBridgeScript")
+	}
 	slices.Sort(p.Routes)
 	return p.projectReferences(doc)
 }

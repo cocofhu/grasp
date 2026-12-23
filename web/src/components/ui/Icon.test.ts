@@ -5,6 +5,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { iconDefinitions, iconNames } from '@/lib/icons/catalog'
+import { selectedPlugins } from '@/plugins/selection.generated'
 import Icon from './Icon.vue'
 
 const wrappers: VueWrapper[] = []
@@ -122,8 +123,7 @@ describe('Icon geometry and compatibility', () => {
   it('keeps generated icon copies on the tightened board geometry', () => {
     const repo = join(process.cwd(), '..')
     const copies = [
-      'web/public/preview-pick.js',
-      'plugins/http/handlers/preview-pick.js',
+      ...(selectedPlugins.has('page-harness') ? ['plugins/page-harness/assets/preview-pick.js'] : []),
       'sandbox-gateway/sandbox/web/static/js/ui/icons.js',
     ]
     for (const file of copies) {
