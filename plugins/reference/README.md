@@ -2,13 +2,19 @@
 
 引用插件为会话、新建会话页面和预览抽屉提供候选搜索、输入中的标签和引用读取。会话、代码托管与产物来源分别登记，GitHub Issue 与 PR 共用搜索通道。
 
-服务端的引用调度由 `module.go` 提供，前端选择器和标签由 `web/` 提供。默认构建通过根 `profiles/full.yaml` 启用引用。数据读取复用核心的会话范围、仓库权限、凭据及产物版本检查，记录由原模块保存。
+服务端的引用调度由 [module.go](module.go) 提供，前端选择器和标签由 [web/](web/) 提供。数据读取复用核心的会话范围、仓库权限、凭据及产物版本检查，记录由原模块保存。
+
+## 来源如何装配
+
+[插件清单](plugin.yaml) 声明可用来源。构建时，生成器按产品中的 `parts.reference` 顺序把各来源的 `Install` 传给 `Plugin`。注册时插件收集来源，通过 `conversationwire.ReferenceProvider` 提供统一的查询与读取入口。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
+
+`full` 和 `headless` 包含会话、GitHub 和产物来源，其中 `headless` 不提供浏览器页面。`development` 只保留会话和产物来源。`minimal` 移除整个引用插件。
 
 会话仅暴露授权范围和引用读写契约。注册表、查找、去重和实际来源都由插件装配。
 
-- 会话来源位于 `parts/conversation/actions.go`，通过 `conversationapi.References` 搜索和固定会话，通过 `conversationapi.ReferenceHistory` 渲染摘要并读取被引用的对话。
-- GitHub 来源位于 `parts/github/actions.go`，通过 `hostingapi.GitHubReferenceCapability` 取得客户端和仓库凭据。
-- 产物来源位于 `parts/artifact/actions.go`，通过 `artifactapi.References` 访问产物。
+- [会话来源](parts/conversation/actions.go)通过 `conversationapi.References` 搜索和固定会话，通过 `conversationapi.ReferenceHistory` 渲染摘要并读取被引用的对话。
+- [GitHub 来源](parts/github/actions.go)通过 `hostingapi.GitHubReferenceCapability` 取得客户端和仓库凭据。
+- [产物来源](parts/artifact/actions.go)通过 `artifactapi.References` 读取[产物插件](../artifact/README.md)提供的版本和文件。
 
 候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
 
@@ -23,4 +29,12 @@
 3. 在 `web/parts/guide.ts` 导出来源列表。`kind`、`lane` 和 `tab` 使用同一个满足 `^x_[a-z][a-z0-9_]*$` 的标识。提供本地化 `tabLabel`、键、标题、图标和跳转函数。没有安全的跳转目标时让 `href` 返回空字符串。按可用范围声明 `workspace`。
 4. 在本插件的 `plugin.yaml` 和所需产品的 `parts.reference` 清单中加入 `guide`，重新生成并构建。使用其他来源时替换来源名称和标识。
 
-可运行的最小示例位于 `testdata/guide`。执行 `cd web && npm ci` 后，回到仓库根执行 `python3 scripts/check-reference-source.py`。脚本在独立目录加入示例，用真实 Go 搜索结果测试选择器和引用标签，随后物理删除示例并验证未再编入或发出请求。示例只读取固定公开文本，不示范第三方鉴权。四种发布配置都不包含示例。
+## 验证
+
+在仓库根目录运行来源注册的契约测试。
+
+```bash
+go test ./plugins/reference -run '^TestSourceContributedThroughConstructor$' -count=1
+```
+
+可运行的最小示例位于 [testdata/guide](testdata/guide/)。执行 `cd web && npm ci` 后，回到仓库根执行 `python3 scripts/check-reference-source.py`。脚本在独立目录加入示例，用真实 Go 搜索结果测试选择器和引用标签，随后物理删除示例并验证未再编入或发出请求。示例只读取固定公开文本，不示范第三方鉴权。四种发布配置都不包含示例。

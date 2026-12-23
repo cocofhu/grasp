@@ -1,0 +1,23 @@
+# 存储
+
+所有构建配置都通过 [Storage](plugin.yaml) 打开当前安装的数据库连接池，管理消息负载、附件和沙箱恢复点。业务插件通过各自的 `schemas` 声明表模型，Storage 负责执行所选产品的数据库初始化。
+
+## 启动与资源归属
+
+1. [进程入口](../../cmd/grasp/main.go) 把选定的表模型和新安装需要检查的目录传入 `Options`。
+2. [New](service.go) 检查已有卷的安装标识，通过 [数据库模块](database/) 打开连接并校验目录归属。节点加入已有安装时，挂错数据卷会使启动失败。
+3. 业务插件通过 `Database()` 取得共享连接。`Blobs` 给附件读写使用，`Backups` 给沙箱备份与恢复使用。依赖方退出后，`Service.Close` 统一关闭连接池。
+
+## 文件存到哪里
+
+- [消息负载](filestore/) 使用 `storage.blobs_root` 下的 `payloads` 目录。
+- [附件](blob/) 默认使用 `storage.blobs_root` 下的 `attachments/<安装标识>`。恢复点使用 `sandbox_backup.local_dir` 下的安装目录，未指定时使用 `storage.blobs_root` 下的 `backups/<安装标识>`。
+- 开启 `storage.s3` 后，[对象存储](objectstore/) 在同一个桶中为附件和恢复点分别划分前缀。切换后仍需保留消息负载目录。
+
+## 验证
+
+在仓库根目录验证共享连接池的关闭行为，以及节点加入时对已有卷的检查。
+
+```bash
+go test ./plugins/storage -run '^TestStorageOwnsOnePoolAndItsFiles$' -count=1
+```

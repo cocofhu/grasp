@@ -1,0 +1,22 @@
+# 项目、仓库与工作区
+
+[Projects](plugin.yaml) 管理仓库目录、项目以及项目中的工作区。所有构建配置都包含它。同一项目使用共享沙箱，任务可以沿用现有工作区，也可以从当前工作区复制独立快照。
+
+## 启动分两步
+
+- [New](service.go) 先从 Storage 获取数据库，从 Agent 获取 Git 凭据解析函数。它创建[仓库目录](repositories/MODULE.md)，并在仓库变更时协调工作区对仓库的引用。
+- 宿主创建[沙箱管理服务](../sandbox/README.md)后，调用 `Service.Open` 传入 `AcquireProject`。此时[工作区服务](workspaces/MODULE.md)才具备检出和准备工作目录的能力。会话服务随后接入，用于检查工作区的使用情况。
+
+## 修改与排查
+
+- 通过 [workspace_create](tools/tools.go) 新建工作区时需要显式授权。再次提交同一创建请求前，先查看各仓库已记录的检出结果。
+- 独立副本的创建与恢复从 [snapshot.go](workspaces/snapshot.go) 开始排查。检查原始检出来源和目标工作区的快照状态。
+- 需要查看用户界面上的文件差异时，转到[工作区改动插件](../workspace-changes/README.md)。
+
+## 验证
+
+在仓库根目录验证独立快照如何复制多仓库中的暂存、未暂存和已删除文件。
+
+```bash
+go test ./plugins/projects/workspaces -run '^TestIsolatedSnapshot$' -count=1
+```

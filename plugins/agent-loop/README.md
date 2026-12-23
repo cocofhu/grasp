@@ -1,0 +1,21 @@
+# Agent 任务执行与交接
+
+[Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
+
+## 跟踪一条消息
+
+1. [会话服务](execution/session/service.go) 接入项目、沙箱、Agent 目录、队列和成员检查。创建会话时确认工作区与模型，发送请求时通过[提交逻辑](execution/submit.go)进入队列。
+2. [执行模块](execution/MODULE.md) 按会话处理轮次。即使两个会话共用同一工作区，取消其中一个也应只影响该会话的工作进程。
+3. 断线后沿用原请求 ID 查询回执。排查重复回复时，对照[订阅](execution/subscription.go)、[恢复](execution/recovery_process.go)和队列中已有的记录。
+
+## 插件提供的操作
+
+[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[预览](preview/MODULE.md)和[浏览器](browser/MODULE.md)各自维护访问所需的会话状态。
+
+## 验证
+
+在仓库根目录验证同一工作区的两个会话独立执行，取消或关闭一个会话后另一个仍能完成任务。
+
+```bash
+go test ./plugins/agent-loop/execution/session -run '^TestIndependentTurnsInOneWorkspace$' -count=1
+```

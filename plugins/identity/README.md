@@ -1,0 +1,23 @@
+# 安装身份、账户与权限
+
+[Identity](plugin.yaml) 为当前节点确定所属安装，提供账户认证、成员权限、安装设置、用量和审计服务。所有构建配置都包含它。排查“谁可以访问某个资源”时，先看账户和资源所属模块的检查，再查看审计记录。
+
+## 从启动到关闭
+
+[New](service.go) 接收 Storage 的数据库连接和 `Options.Config` 配置读取函数。宿主传入当前配置的读取入口，缺省时使用启动快照。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。
+
+[用量模块](usage/MODULE.md) 在 `storage.blobs_root/token-ledger/<安装标识>` 下启动本地账本，退出时由 `Service.Close` 停止。数据库连接由 Storage 统一回收。
+
+## 按问题找代码
+
+- [账户与成员](accounts/MODULE.md) 检查登录、权限和账户变更。[审计模块](audit/MODULE.md) 记录变更的操作者与目标。
+- [安装设置](installation/MODULE.md) 管理安装级策略和容量。[分享模块](share/MODULE.md) 处理分享访问范围。
+- 初次安装时，账户和安装模块通过清单中的 `seeds` 初始化数据。
+
+## 验证
+
+在仓库根目录验证账户变更与审计记录的一致性。
+
+```bash
+go test ./plugins/identity -run '^TestAccountMutationRequiresAudit$' -count=1
+```

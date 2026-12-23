@@ -15,19 +15,7 @@ cmd/
   grasp/                          进程入口、运维命令、跨域编排与生成的构造调用
 profiles/                         full、headless、development、minimal
 deploy/                           运行配置与故障演练说明
-plugins/
-  storage/                        一个连接池、事务、消息文件与对象存储
-  identity/                       账户、权限、安装、审计、用量和分享
-  agent/                          工具授权、目录、模型、凭据、引导与生命周期
-  projects/                       项目、仓库、多仓工作区
-  sandbox/                        预留、网关、运行时、恢复与 SSH
-  conversation/                   会话、消息、队列、租约、回执和事件
-  agent-loop/                     执行、交接、预览、浏览器和对账
-  artifact/                       产物版本、文件传输、HTTP 与 MCP
-  reference/                      引用协议实现、来源、路由、工具和组件
-  workspace-changes/              变更捕获、归档、回收、路由和组件
-  http/   mcp/   web/             接入、工具协议和 Web 资源
-  redis/                          可选通知加速
+plugins/<name>/                   每个插件的 README.md、清单、实现与测试
 internal/                         共享数据类型、配置、生成器支持和工程检查
 architecture.json                 全局分层、共享包、跨模块事务及扩展点
 web/                              前端应用、公共组件和测试
@@ -37,6 +25,27 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 根模块覆盖 Grasp 应用。网关、沙箱内部程序和连接协议有独立的构建、镜像和测试流程。目录中的一个 Go 包只要承担了具体职责就有保留价值，只有文档的空业务包无需存在。`plugin.yaml` 描述可编译的功能和构造依赖。插件目录下的 `architecture.json` 记录模块职责、允许的依赖和 HTTP 路由前缀，供开发检查和覆盖率统计使用。
 
 模块的 `dir` 相对当前清单目录解析，子包归最近的模块。只有归属不同的包才需要写入 `packages`，例外仅对该包生效。比如 `plugins/conversation/queue` 下新增的存储子包自动归入 `turnqueue`。各表的归属取自插件注册的 Schema，检查时还会核对模型定义所在的包。裁剪构建只装配入选插件，仓库级检查仍覆盖全部模块。
+
+## 插件目录
+
+每个含 `plugin.yaml` 的插件根目录都应有一份 `README.md`，与清单和代码一起维护。说明插件的职责和启用范围、依赖从哪里来、提供哪些能力、配置或启停时要注意什么，并给出从仓库根目录可运行的验证命令。详细的表归属、模块边界和扩展契约可链接到相应的 `MODULE.md` 或 `SEAM.md`。
+
+| 插件 README | 从这里查什么 |
+| --- | --- |
+| [storage](../../plugins/storage/README.md) | 数据库连接池、表模型、消息负载、附件和恢复点 |
+| [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计、用量和分享 |
+| [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
+| [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
+| [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |
+| [conversation](../../plugins/conversation/README.md) | 会话、消息、队列、租约、回执和事件 |
+| [redis](../../plugins/redis/README.md) | 可选的跨节点通知与轮询 |
+| [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接、预览与浏览器 |
+| [artifact](../../plugins/artifact/README.md) | 产物版本、文件交付和读写接口 |
+| [reference](../../plugins/reference/README.md) | 引用搜索、来源注册和前端组件 |
+| [workspace-changes](../../plugins/workspace-changes/README.md) | 改动捕获、快照查询和归档回收 |
+| [http](../../plugins/http/README.md) | HTTP 路由、中间件与 WebSocket |
+| [mcp](../../plugins/mcp/README.md) | 会话授权、工具发现与调用 |
+| [web](../../plugins/web/README.md) | 浏览器入口、静态文件与前端路由 |
 
 ## 选定产品
 

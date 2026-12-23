@@ -1,0 +1,23 @@
+# HTTP 与 WebSocket 接入
+
+[HTTP](plugin.yaml) 在所有产品中提供服务端路由、中间件和会话事件流。即使构建时移除浏览器应用，服务端 API 仍然可用。
+
+## 从请求找到实现
+
+[router.New](router/router.go) 接收宿主组装的处理器和当前配置读取函数，区分预览域名与平台请求。平台路由安装中间件后，把不同访问范围的[路由组](mount/groups.go)交给所选插件。
+
+- 核心 API 的路由从 [router.go](router/router.go) 进入，具体处理在 [handlers](handlers/)。会话订阅见 [chat_subscription.go](handlers/chat_subscription.go)。
+- 可裁剪功能通过[生成的挂载表](router/mounts_gen.go) 调用各自的 `routes.Mount`。例如[工作区改动](../workspace-changes/routes/routes.go)自己定义授权分组和路径。
+- 浏览器首页和静态资源由 [Web](../web/README.md) 挂载。排查首页访问与 API 访问时分别检查对应入口。
+
+## 新增路由
+
+在所属插件声明方法与路径，选择合适的鉴权分组，并同步维护 [OpenAPI](../../server/openapi/) 和相关契约测试。重新运行 [gen-plugins](../../cmd/gen-plugins/) 后检查挂载结果。路由分工与边界见 [MODULE.md](MODULE.md)。
+
+## 验证
+
+在仓库根目录验证健康检查、跨域预检以及未知 API 路径的 404 响应。
+
+```bash
+go test ./plugins/http/router -run '^TestNewBuildsAndCORS$' -count=1
+```

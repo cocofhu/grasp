@@ -1,0 +1,23 @@
+# 项目沙箱
+
+[Sandbox](plugin.yaml) 为项目分配和恢复共享运行环境。所有构建配置都包含它。同一项目下的工作区可以共享沙箱，聊天进程、凭据和工具权限仍按会话隔离。关闭一个聊天时，其他聊天可以继续使用该环境。
+
+## 从分配到恢复
+
+1. [宿主装配](../../cmd/grasp/services.go) 把 Runner 连接、Agent 目录、凭据解析、MCP、安装标识及存储交给管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。
+2. [AcquireProject](manager/resident/project.go) 为项目操作提供有期限的访问权。[会话桥接](manager/resident/session_bridge.go) 负责单个聊天的绑定、运行和关闭。Git 检出与工作区校验由 [Projects](../projects/README.md) 负责。
+3. [启动对账](manager/startup_reconcile.go) 核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
+
+## 按问题找代码
+
+- Runner 连接与运行包分发见[网关](gateway/MODULE.md)。沙箱内的程序和镜像在[独立目录](../../sandbox-gateway/sandbox/README.md)维护。
+- 分配状态见[持久化记录](records/MODULE.md)。恢复点的验证与清理见[归档恢复](manager/recovery_archive.go)，存储后端由 Storage 提供。
+- 沙箱内 Agent 启动参数、文件交付与会话释放见[管理模块](manager/MODULE.md)。
+
+## 验证
+
+在仓库根目录验证启动对账会保留其他安装拥有的沙箱。
+
+```bash
+go test ./plugins/sandbox/manager/resident -run '^TestStartupPreservesUnownedGuests$' -count=1
+```
