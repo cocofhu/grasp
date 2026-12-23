@@ -257,10 +257,14 @@ func (j *journal) committed(tx *gorm.DB, ev *Event) (bool, error) {
 	if err := json.Unmarshal(row.Body, &saved); err != nil {
 		return false, err
 	}
-	if saved.Position != prev.Position || saved.Epoch != prev.Epoch || saved.TurnID != prev.TurnID {
+	if saved.Position != prev.Position || saved.Epoch != prev.Epoch || saved.TurnID != prev.TurnID ||
+		saved.Type != prev.Type || saved.Event != prev.Event {
 		return false, nil
 	}
-	if !bytes.Equal(saved.Data, ev.Data) {
+	// writeFrame marshals RawMessage inside Event. Compare the same wire
+	// encoding, including whitespace compaction, HTML escapes and null.
+	expected, err := json.Marshal(ev.Data)
+	if err != nil || !bytes.Equal(saved.Data, expected) {
 		return false, ErrQueueReplaced
 	}
 	ev.Seq = prev.Seq

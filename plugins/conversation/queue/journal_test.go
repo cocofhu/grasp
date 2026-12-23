@@ -371,12 +371,12 @@ func TestCommittedBodySurvivesFailedLocalCatchUp(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	data := json.RawMessage(`{"text":"once"}`)
-	if !stream.PublishAcp(data, 1) && !stream.PublishAcp(data, 1) {
-		t.Fatal("retry failed")
+	data := json.RawMessage(`{"text": "before <div> & after"}`)
+	if stream.PublishAcp(data, 1) || !failed {
+		t.Fatal("expected the first local catch-up to fail")
 	}
-	if !failed || stream.LastSeq() != 2 {
-		t.Fatalf("local cursor %d, read failed %t", stream.LastSeq(), failed)
+	if !stream.PublishAcp(data, 1) || stream.LastSeq() != 2 {
+		t.Fatalf("retry failed or repeated the body at %d", stream.LastSeq())
 	}
 	reader := NewStream(8)
 	reader.Bind(NewPendingStore(db), key)
@@ -393,7 +393,28 @@ func TestCommittedBodySurvivesFailedLocalCatchUp(t *testing.T) {
 		t.Fatalf("replayed %d frames", len(ch))
 	}
 	first, second := <-ch, <-ch
-	if first.Event != EventArtifact || second.Position != 1 || string(second.Data) != string(data) {
+	var body struct{ Text string }
+	if first.Event != EventArtifact || second.Position != 1 || json.Unmarshal(second.Data, &body) != nil || body.Text != "before <div> & after" {
 		t.Fatalf("unexpected replay %+v %+v", first, second)
+	}
+}
+
+func TestJournalReconcilesLostBeginReply(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	owner := NewPendingStore(db).Fenced()
+	const key = "lost-begin"
+	if err := owner.Save(key, executionHead("writer")); err != nil {
+		t.Fatal(err)
+	}
+	stream := NewStream(8)
+	stream.Bind(owner, key)
+	begin := Event{Type: FrameSession, Event: EventTurnBegin}
+	if err := stream.journal.append(t.Context(), &begin, KeepBegin); err != nil {
+		t.Fatal(err)
+	}
+	stream.journal.pendingAck = &begin
+	stream.Session(EventTurnBegin, nil, KeepBegin)
+	if stream.LastSeq() != 0 || stream.journal.pendingAck != nil {
+		t.Fatalf("begin was lost or repeated at %d", stream.LastSeq())
 	}
 }
