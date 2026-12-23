@@ -21,9 +21,8 @@ import (
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
-// Every resource URL is user-controlled, including file IDs, revision IDs
-// and archive paths. A shared catalog never grants access to another owner.
-func TestCatalogIsolation(t *testing.T) {
+func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
+	t.Helper()
 	db := databasetest.TemporarySQLite(t)
 	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
 		DB: db, LockSession: func(context.Context, string) error { return nil },
@@ -31,7 +30,6 @@ func TestCatalogIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, refs := out.Service, out.References
 	ctx := t.Context()
 	var otherID string
 	for _, owner := range []string{"alice", "bob"} {
@@ -41,7 +39,7 @@ func TestCatalogIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, content := range []string{"previous", "current"} {
-			id, err := service.Save(ctx, sessionID, "same.txt", "text", owner+" "+content)
+			id, err := out.Service.Save(ctx, sessionID, "same.txt", "text", owner+" "+content)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -50,6 +48,15 @@ func TestCatalogIsolation(t *testing.T) {
 			}
 		}
 	}
+	return out, otherID
+}
+
+// Every resource URL is user-controlled, including file IDs, revision IDs
+// and archive paths. A shared catalog never grants access to another owner.
+func TestCatalogIsolation(t *testing.T) {
+	out, otherID := sharedCatalog(t)
+	service, refs := out.Service, out.References
+	ctx := t.Context()
 	if _, err := refs.ArtifactReferenceRecord(ctx, "alice", otherID); !errors.Is(err, attachments.ErrReferenceNotFound) {
 		t.Fatalf("foreign reference = %v", err)
 	}
