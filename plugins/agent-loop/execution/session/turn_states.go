@@ -13,7 +13,7 @@ func (s *Service) TurnStates(ctx context.Context, id, user string, ids []string)
 	if err != nil {
 		return nil, err
 	}
-	if s.runtime.ConversationRecoveryPending(id) {
+	if !s.runtime.TurnStatesKnown(ctx, id) {
 		states := make(map[string]conversationapi.TurnState, len(ids))
 		for _, key := range ids {
 			states[key] = conversationapi.TurnUnknown

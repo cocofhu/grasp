@@ -34,8 +34,11 @@ func (s *Service) CheckInstallationMaintenance(ctx context.Context) error {
 		return err
 	}
 	for _, row := range rows {
-		if row.StartState != sandboxstate.SandboxStartNormal || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset || row.CleanupPending ||
-			(row.Status != sandboxstate.SandboxStatusStopped && row.Status != sandboxstate.SandboxStatusError) {
+		// A failed restore can leave a live guest in error. Only a released
+		// launch reservation confirms that no guest remains for that failure.
+		stopped := row.Status == sandboxstate.SandboxStatusStopped && row.StartState == sandboxstate.SandboxStartNormal
+		released := row.Status == sandboxstate.SandboxStatusError && row.StartState == sandboxstate.SandboxStartReleased
+		if (!stopped && !released) || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset || row.CleanupPending {
 			return fmt.Errorf("sandbox %d not archived (status %s)", row.ID, row.Status)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestOfflineTakeoverOfCompletedReply(t *testing.T) {
-	for _, scenario := range []string{"close", "background", "concurrent"} {
+	for _, scenario := range []string{"close", "background", "concurrent", "waiters"} {
 		t.Run(scenario, func(t *testing.T) { checkOfflineReply(t, scenario) })
 	}
 }
@@ -65,6 +66,16 @@ func checkOfflineReply(t *testing.T, scenario string) {
 	if err := json.Unmarshal(saved[0].Payload, &head); err != nil || head.PendingResult == nil {
 		t.Fatal("expected a saved completed reply", err)
 	}
+	var waiters []string
+	if scenario == "waiters" {
+		for _, text := range []string{"second", "third"} {
+			ack, err := owner.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: text, Text: text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waiters = append(waiters, ack.UserMsgID)
+		}
+	}
 	leaveAbandonedHead(t, owner, row.ID)
 	next, _ := newSiblingController(t, owner)
 	if err := owner.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.SandboxID).Update("status", sandboxstate.SandboxStatusStopped).Error; err != nil {
@@ -79,7 +90,7 @@ func checkOfflineReply(t *testing.T, scenario string) {
 			t.Fatal("closed while the completed reply could not be persisted")
 		}
 	}
-	if n, _ := pendingTurnCount(t, next, row.ID); n != 1 {
+	if n, _ := pendingTurnCount(t, next, row.ID); n != 1+len(waiters) {
 		t.Fatalf("checkpoint lost during storage outage: %d pending", n)
 	}
 	writable.Store(true)
@@ -88,7 +99,7 @@ func checkOfflineReply(t *testing.T, scenario string) {
 		if _, err := next.Close(t.Context(), row.ID, row.UserID); err != nil {
 			t.Fatal(err)
 		}
-	case "background":
+	case "background", "waiters":
 		next.RestoreQueuedTurns()
 	case "concurrent":
 		closer, _ := newSiblingController(t, owner)
@@ -99,6 +110,9 @@ func checkOfflineReply(t *testing.T, scenario string) {
 	msgs, err := next.Messages(row.ID, row.UserID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if scenario == "waiters" {
+		checkOfflineWaiters(t, next, row.ID, row.UserID, receipt.UserMsgID, waiters)
 	}
 	n, _ := pendingTurnCount(t, next, row.ID)
 	if len(msgs) != 2 || msgs[1].TurnID != receipt.UserMsgID || msgs[1].Content != "reply to save this reply" || n != 0 || sent.Load() != 1 {
@@ -121,5 +135,29 @@ func closeDuringRecovery(t *testing.T, next, closer *Service, id, user string) {
 		if _, retryErr := closer.Close(t.Context(), id, user); retryErr != nil {
 			t.Fatalf("close during recovery: %v, retry: %v", err, retryErr)
 		}
+	}
+}
+
+func checkOfflineWaiters(t *testing.T, next *Service, id, user, completed string, waiters []string) {
+	t.Helper()
+	if n, active := pendingTurnCount(t, next, id); n != 2 || active != 0 || !next.runtime.Deferred(id) {
+		t.Fatalf("completed head still blocks waiting inputs: %d pending, %d started", n, active)
+	}
+	states, err := next.TurnStates(t.Context(), id, user, append([]string{completed}, waiters...))
+	if err != nil || states[completed] != conversationapi.TurnSucceeded || states[waiters[0]] != conversationapi.TurnQueued || states[waiters[1]] != conversationapi.TurnQueued {
+		t.Fatalf("offline states: %v, %v", states, err)
+	}
+	if err := next.ReorderQueued(id, user, []string{waiters[1], waiters[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if err := next.RemoveQueued(id, user, waiters[0]); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := next.runtime.PendingStore().ReadQueue(t.Context(), id, false)
+	if err != nil || len(rows) != 1 || rows[0].ID != waiters[1] || rows[0].Started || next.findQueue(id) != nil {
+		t.Fatalf("offline edit started or lost a waiter: %+v, %v", rows, err)
+	}
+	if err := next.Cancel(id, user); err != nil || next.runtime.Deferred(id) {
+		t.Fatalf("could not clear remaining offline input: %v", err)
 	}
 }

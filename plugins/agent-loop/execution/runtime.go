@@ -149,6 +149,26 @@ func (r *Runtime[C]) ConversationRecoveryPending(id string) bool {
 	return r.recoveryPendingLocked(id)
 }
 
+// TurnStatesKnown permits status reads for an offline queue after the
+// completed head has retired. A failed scan, unreadable FIFO or unresolved
+// activation still has an ambiguous outcome.
+func (r *Runtime[C]) TurnStatesKnown(ctx context.Context, id string) bool {
+	_, unlock := r.lockSession(id)
+	defer unlock()
+	if !r.recoveryPendingLocked(id) {
+		return true
+	}
+	if !r.Deferred(id) {
+		return false
+	}
+	rows, err := r.pending.ReadQueue(ctx, id, true)
+	if err != nil || len(rows) == 0 || rows[0].Started {
+		return false
+	}
+	_, err = decodeSavedQueue(rows)
+	return err == nil
+}
+
 func (r *Runtime[C]) recoveryPendingLocked(id string) bool {
 	r.restoreMu.Lock()
 	defer r.restoreMu.Unlock()
@@ -478,6 +498,35 @@ func (r *Runtime[C]) canRestoreHead(id string, payload []byte) bool {
 	return allowed
 }
 
+func (r *Runtime[C]) sandboxOffline(target RestoreTarget) bool {
+	if r.ports.SandboxState == nil || target.SandboxID == 0 {
+		return false
+	}
+	state, err := r.ports.SandboxState(target.SandboxID)
+	return err != nil || state != sandboxstate.SandboxStatusRunning
+}
+
+// A completed head has already committed its reply. Release its expired
+// execution and retain unstarted inputs in the same fenced FIFO edit. A
+// steering intent may have reached that operation and cannot run on its own.
+func (r *Runtime[C]) retireCompletedHead(id string, stored []turnqueue.PendingTurn, snapshot []*Turn) {
+	waiters := make([]turnqueue.PendingTurn, 0, len(stored)-1)
+	for i := 1; i < len(stored); i++ {
+		if snapshot[i].SteerTargetID == "" {
+			waiters = append(waiters, stored[i])
+		}
+	}
+	store := r.pending.Fenced()
+	store.Expect(stored)
+	if err := store.Save(id, waiters); err != nil {
+		log.Warn().Err(err).Str("session", id).Msg("conversation: retry retiring completed turn")
+		return
+	}
+	if len(waiters) == 0 {
+		r.finishRecovery(id)
+	}
+}
+
 func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
@@ -513,11 +562,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		}
 	}
 	terminal := err != nil || target.Status == sessionstate.Closing || target.Status == sessionstate.Closed || target.Status == sessionstate.Error
-	offline := false
-	if !terminal && r.ports.SandboxState != nil && target.SandboxID != 0 {
-		state, stateErr := r.ports.SandboxState(target.SandboxID)
-		offline = stateErr != nil || state != sandboxstate.SandboxStatusRunning
-	}
+	offline := !terminal && r.sandboxOffline(target)
 	// A running sandbox uses the normal worker takeover and retry loop.
 	// With no worker, persist a completed reply before clearing or deferring
 	// the FIFO. Waiters must still wait for a running sandbox.
@@ -526,8 +571,8 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 			log.Warn().Err(err).Str("session", id).Msg("conversation: retry saved reply")
 			return
 		}
-		if len(stored) == 1 {
-			_ = r.clearDeferredLocked(id, nil, stored)
+		if offline || len(stored) == 1 {
+			r.retireCompletedHead(id, stored, snapshot)
 			return
 		}
 	}

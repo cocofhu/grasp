@@ -119,9 +119,15 @@ func (r *Runtime[C]) EditWaiting(ctx context.Context, id string, action turnqueu
 		if errors.Is(err, turnqueue.ErrQueueReplaced) {
 			continue
 		}
-		if err == nil && len(next) > 0 {
-			// The edit is committed. Another pump winning this claim is harmless.
-			_ = r.ports.QueueOf(r.acquireLocked(id)).ClaimSaved(turns, next)
+		if err == nil && len(next) == 0 {
+			r.finishRecovery(id)
+		} else if err == nil && !r.recoveryPendingLocked(id) {
+			// Editing an offline FIFO must not start a worker, even on a
+			// peer that has yet to discover the deferred queue.
+			target, readErr := r.ports.LoadSession(id)
+			if readErr == nil && !r.sandboxOffline(target) {
+				_ = r.ports.QueueOf(r.acquireLocked(id)).ClaimSaved(turns, next)
+			}
 		}
 		return true, err
 	}
