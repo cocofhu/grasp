@@ -12,9 +12,9 @@ Identity 是当前产品的必需插件。[账户主键](accounts/internal/store
 
 ## 从启动到关闭
 
-[New](service.go) 接收数据库连接、账本根目录和 `Inputs.CurrentConfig`。该函数每次从同一份最新快照中提取[会话时长、SSH 管理员限制和安装容量默认值](settings/settings.go)，不传递数据库口令或 Runner 连接信息。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。
+[New](service.go) 接收启动上下文、`Inputs.CurrentConfig`、用量报告存储 `Inputs.UsageBucket` 和数据库服务 `Inputs.Storage`。该函数每次从同一份最新快照中提取[会话时长、SSH 管理员限制和安装容量默认值](settings/settings.go)，不传递数据库口令或 Runner 连接信息。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。
 
-[用量模块](usage/MODULE.md) 将报告写入 S3 的 `usage/reports/`，数据库凭收据幂等入账。控制器可重放未确认报告，最终报告优先于部分报告。
+[用量模块](usage/MODULE.md) 先尝试将报告写入 S3 的 `usage/reports/`，再独立尝试写入数据库。数据库凭收据幂等入账，控制器可重放未确认报告。两处均不可用时，当前进程保留报告并重试。
 
 ## 按问题找代码
 

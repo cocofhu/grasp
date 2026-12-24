@@ -31,7 +31,7 @@ Reporting and Conversation own pricing, time windows, page output, and API respo
 
 ## Invariants
 
-Persist the journal before committing the receipt and event in one transaction. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Conversation queries use the caller's existing read-only transaction.
+The recorder first tries to journal a report to S3. It then tries to commit the receipt and event in one SQL transaction even if journaling failed. A failed SQL commit leaves a successful journal entry available for replay. If both writes fail, only the running recorder retains the report for retry. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Conversation queries use the caller's existing read-only transaction.
 
 ## In-process state
 
