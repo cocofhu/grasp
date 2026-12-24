@@ -68,7 +68,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 ## 选定产品
 
-先按[必需与可选的设计准则](plugin-design.md)判断能力缺席时产品还能否完成原有操作。必需的业务能力留在提供方插件中。消费者通过 `Inputs` 取得公开操作，跨插件读取沿用所属模块提供的查询和当前事务。以 [Artifact](../../plugins/artifact/plugin.go) 为例，产品可以裁掉它，启用它时必须同时注入会话目录范围和会话写入锁。
+先查 [Core 插件规约与可裁剪清单](plugin-design.md#grasp-服务端的-core-插件规约)，确认目标产品的必需能力和选装功能缺席时的行为。必需的业务能力留在提供方插件中。消费者通过 `Inputs` 取得公开操作，跨插件读取沿用所属模块提供的查询和当前事务。以 [Artifact](../../plugins/artifact/plugin.go) 为例，产品可以裁掉它，启用它时必须同时注入会话目录范围和会话写入锁。
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
@@ -101,6 +101,13 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 ```
 
 发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
+
+要验证只含 Core 的服务端，在独立的 Git 副本中复制 `profiles/minimal.yaml` 为 `profiles/core-check.yaml`，只从新文件的 `plugins` 列表中去掉 `page-harness`。按 [CI 配置](../../.github/workflows/ci.yml)准备带 `moto[server]` 的 Python 环境，用本地模拟的 S3 服务完成启动检查。在该副本的根目录运行以下命令，临时清单无需提交。
+
+```bash
+git add -- profiles/core-check.yaml
+python3 scripts/build-profile.py core-check --output "$(mktemp -d)/product" --verify --smoke
+```
 
 ## 依赖怎样进入二进制
 
