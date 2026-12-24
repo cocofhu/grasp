@@ -143,7 +143,7 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 	repoLifecycle := projectlifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
 	onboardingRepositories := repositories.New(db, onboardingCredentials.ResolveGitValue, repoLifecycle)
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
-	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, sbx.GitCredentialResolver())
+	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, nil)
 	sbx.SetProjectValidator(projectSvc.Validate)
 	conversationSvc := sessionapp.New(db, sbx, skills, onboardingRepositories, options...)
 	projectSvc.SetWorkspaceSessions(conversationSvc)

@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/reference/api"
+	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
 
 type Project interface {
@@ -19,7 +20,7 @@ type Inputs struct {
 
 type Outputs struct {
 	Search     chatref.ReferenceSearcher
-	ReadHelp   api.ReadHelp
+	ReadHelp   referencemsg.ReadHelp
 	References chatref.ReferenceService
 }
 
@@ -32,13 +33,13 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if registry.IsNil(in.Project) {
 		return Outputs{}, errors.New("missing reference project")
 	}
-	out := Outputs{References: m, Search: in.Project.ReferenceSearch()}
+	out := Outputs{References: m, Search: in.Project.ReferenceSearch(), ReadHelp: referencemsg.ReadHelp{}}
 	if registry.IsNil(out.Search) {
 		return Outputs{}, errors.New("missing reference search")
 	}
 	for _, src := range in.Sources {
 		if src.Help.String() != "" {
-			out.ReadHelp.Notes = append(out.ReadHelp.Notes, src.Help)
+			out.ReadHelp = append(out.ReadHelp, src.Help)
 		}
 	}
 	return out, nil

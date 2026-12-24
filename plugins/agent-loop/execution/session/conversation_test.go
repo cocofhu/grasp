@@ -134,24 +134,25 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}
 	host := mcptest.NewHost(nil)
 	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
+	resolveGit := func(id string) (envauth.GitCredentialValue, bool) {
+		if id == "cred-proj" {
+			return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
+		}
+		return envauth.GitCredentialValue{}, false
+	}
 	sbx := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, host, SandboxOptions{
 		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: maxConversation,
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			return fixture.resolve(backend, binding)
 		},
-		GitCredential: func(id string) (envauth.GitCredentialValue, bool) {
-			if id == "cred-proj" {
-				return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
-			}
-			return envauth.GitCredentialValue{}, false
-		},
+		GitCredential: resolveGit,
 	}, ledgertest.Writer(db))
 	fixture.SandboxService = sbx
 	repositories := repositories.New(db, nil, lifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db)))
 	conversation := New(db, fixture, skills, repositories)
 
-	projectSvc := projects.New(db, repositories, sbx.AcquireProject, sbx.GitCredentialResolver())
+	projectSvc := projects.New(db, repositories, sbx.AcquireProject, resolveGit)
 	sbx.SetProjectValidator(projectSvc.Validate)
 	conversation.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)

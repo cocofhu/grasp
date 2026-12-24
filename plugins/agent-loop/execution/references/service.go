@@ -19,9 +19,6 @@ type repositories interface {
 	Snapshot([]reporef.RepoChoice) ([]reporef.SessionRepo, error)
 }
 
-// TokenLookup resolves a token for repositories already in the authorized scope.
-type TokenLookup func([]reporef.SessionRepo, string, string) string
-
 // Summary renders the saved user instructions pinned to a particular reference.
 type Summary func(i18n.Tag, []turn.Instruction, int, string) string
 
@@ -30,13 +27,12 @@ type Summary func(i18n.Tag, []turn.Instruction, int, string) string
 type Service struct {
 	records      records
 	repositories repositories
-	token        TokenLookup
 	sources      chatref.ReferenceService
 	summary      Summary
 }
 
 // New starts with no installed sources. The composition root provides the
-// source registry after it has registered the history and GitHub capabilities.
-func New(rows records, repos repositories, token TokenLookup, summary Summary) *Service {
-	return &Service{records: rows, repositories: repos, token: token, summary: summary, sources: chatref.Unavailable()}
+// source registry after installing the selected parts.
+func New(rows records, repos repositories, summary Summary) *Service {
+	return &Service{records: rows, repositories: repos, summary: summary, sources: chatref.Unavailable()}
 }

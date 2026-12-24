@@ -26,12 +26,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
-	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -162,13 +160,7 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 		apply(s)
 	}
 	if s.References == nil {
-		var token references.TokenLookup
-		if sbx != nil {
-			token = func(repos []reporef.SessionRepo, owner, repo string) string {
-				return runtime.GitHubReferenceToken(sbx.GitCredentialResolver(), sbx.RepositoryCommitLookup(), repos, owner, repo)
-			}
-		}
-		s.References = references.New(s.Records, repositories, token, history.ReferenceInstructions)
+		s.References = references.New(s.Records, repositories, history.ReferenceInstructions)
 	}
 	if s.queueStore == nil {
 		s.queueStore = turnqueue.NewPendingStore(db)

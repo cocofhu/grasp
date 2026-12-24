@@ -9,9 +9,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 )
 
-// ReadHelp carries source-owned fragments for the read_reference catalog.
-type ReadHelp struct{ Notes []i18n.Key }
-
 type Contribution struct {
 	Help  i18n.Key
 	Kind  chatref.ReferenceKind

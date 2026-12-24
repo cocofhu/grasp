@@ -3,21 +3,19 @@ package tools
 
 import (
 	"context"
-	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	"github.com/cocofhu/grasp/plugins/reference/api"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
 
 type Host interface {
 	ReadReference(context.Context, toolapi.Invocation) (string, bool)
 }
-type Inputs struct{ ReadHelp api.ReadHelp }
+type Inputs struct{ ReadHelp referencemsg.ReadHelp }
 
 type actions struct {
-	Help          api.ReadHelp
+	Help          referencemsg.ReadHelp
 	ReadReference toolapi.Handler
 }
 
@@ -32,14 +30,9 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "read_reference", OmitBody: "reference", Group: toolapi.Conversation, Call: actions.ReadReference, Metadata: func(l i18n.Tag) map[string]any { return declareReadReference(l, actions.Help) }},
 	}
 }
-func declareReadReference(l i18n.Tag, help api.ReadHelp) map[string]any {
-	notes := []string{i18n.Text(l, referencemsg.ToolReadReferenceDescription, nil)}
-	for _, key := range help.Notes {
-		notes = append(notes, i18n.Text(l, key, nil))
-	}
+func declareReadReference(l i18n.Tag, help referencemsg.ReadHelp) map[string]any {
 	return map[string]any{
-
-		"description": strings.Join(notes, " "),
+		"description": help.Description(l),
 		"annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		"inputSchema": map[string]any{
 			"type": "object", "additionalProperties": false, "required": []string{"ref"},

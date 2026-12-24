@@ -71,7 +71,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		})
 		return func(context.Context) error { manager.Stop(); return nil }, nil
 	})
-	refs := references.New(in.Records, in.Repositories, nil, history.ReferenceInstructions)
+	refs := references.New(in.Records, in.Repositories, history.ReferenceInstructions)
 	// MCP authorization stays unavailable until the live preview service is bound.
 	var live atomic.Pointer[preview.Service]
 	reader := history.New(in.Records, func(id string) (sandboxapi.PreviewBinding, bool) {

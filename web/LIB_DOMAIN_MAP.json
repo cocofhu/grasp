@@ -170,6 +170,9 @@
     "plugins/projects/web/lib/projects": [
       "repositoryForm.ts"
     ],
+    "plugins/reference/web/contracts": [
+      "client.ts"
+    ],
     "plugins/reference/web/lib": [
       "reference-ui.ts",
       "referenceDrop.ts"
@@ -299,6 +302,7 @@
     "plugins/projects/web/api": 1,
     "plugins/projects/web/contracts": 3,
     "plugins/projects/web/lib/projects": 1,
+    "plugins/reference/web/contracts": 1,
     "plugins/reference/web/lib": 2,
     "plugins/sandbox/web/api": 1,
     "plugins/sandbox/web/composables": 2,

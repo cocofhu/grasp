@@ -24,7 +24,6 @@ import (
 // capabilities are the core services behind the plugin feature outputs.
 type capabilities struct {
 	groups   NodeGroups
-	github   hostingapi.GitHubReferenceAccess
 	endpoint hostingapi.GitHubEndpoint
 	reads    conversationReads
 	summary  conversationSummary
@@ -84,12 +83,13 @@ type runtimePlugins struct {
 }
 
 type testProject struct {
-	github  hostingapi.GitHubReferenceAccess
 	history conversationapi.ReferenceReader
 }
 
-func (p testProject) GitHubReferences() hostingapi.GitHubReferenceAccess { return p.github }
-func (p testProject) ReferenceHistory() conversationapi.ReferenceReader  { return p.history }
+func (testProject) GitHubReferences() hostingapi.GitHubReferenceAccess {
+	return func([]gitref.SessionRepo, string, string) string { return "" }
+}
+func (p testProject) ReferenceHistory() conversationapi.ReferenceReader { return p.history }
 
 // The isolated harness does not mount HTTP routes.
 func (p testProject) ReferenceSearch() chatref.ReferenceSearcher { return p }
@@ -101,9 +101,6 @@ func (testProject) SearchLaunchReferences(context.Context, string, string, []str
 }
 
 func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
-	if c.github == nil {
-		c.github = func([]gitref.SessionRepo, string, string) string { return "" }
-	}
 	if c.reads == nil {
 		c.reads = unavailableHistory{}
 	}
@@ -129,7 +126,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Projects.Members = projects.ReadyMembers
 	out.Conversation.LockSession = records.LockSession
 	out.Conversation.Conversations = conversation.ReferenceIndex(records)
-	runtime.AgentLoop.Project = testProject{c.github, conversationReader{c.reads, c.summary}}
+	runtime.AgentLoop.Project = testProject{conversationReader{c.reads, c.summary}}
 	return out, runtime
 }
 
@@ -138,16 +135,7 @@ type ReferenceUser interface {
 	UseReferences(chatref.ReferenceService)
 }
 
-// GitHubOwner supplies the GitHub capability, as the Conversation service does with
-// its sandbox credentials and test API.
-type GitHubOwner interface {
-	GitHubReferences() hostingapi.GitHubReferenceAccess
-}
-
-// UseReferences gives the services one reference service, as the composition
-// root does. The Conversation service supplies the GitHub capability and pinned
-// summaries; conversation history supplies reads of referenced sessions. The
-// result contains the optional inputs from that same assembly.
+// UseReferences connects the test readers to a shared reference service.
 func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) Assembly {
 	t.Helper()
 	return useReferences(t, db, capabilities{}, users...)
@@ -162,9 +150,6 @@ func UseGitHub(t testing.TB, db *gorm.DB, base string, client *http.Client, user
 func useReferences(t testing.TB, db *gorm.DB, c capabilities, users ...ReferenceUser) Assembly {
 	t.Helper()
 	for _, user := range users {
-		if g, ok := user.(GitHubOwner); ok {
-			c.github = g.GitHubReferences()
-		}
 		if r, ok := user.(conversationReads); ok {
 			c.reads = r
 		}

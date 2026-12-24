@@ -4,7 +4,6 @@ import (
 	"context"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -47,8 +46,6 @@ type conversationResidentHooks interface {
 
 type conversationResidentWorkspace interface {
 	WorkspaceCaptureBinder() captureapi.BindCapture
-	GitCredentialResolver() envauth.GitCredentialFunc
-	RepositoryCommitLookup() envauth.RepositoryLookup
 }
 
 type conversationResidentChat interface {

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -26,14 +25,6 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*gateway.Sandbox
 
 func (s *Service) WorkspaceCaptureBinder() captureapi.BindCapture {
 	return s.changes.Bind
-}
-
-func (s *Service) GitCredentialResolver() envauth.GitCredentialFunc {
-	return s.gitCredential
-}
-
-func (s *Service) RepositoryCommitLookup() envauth.RepositoryLookup {
-	return s.repository
 }
 
 func (s *Service) SetConversationBusyLookup(lookup func(uint) bool) {
