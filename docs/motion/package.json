@@ -9,8 +9,8 @@
     "render": "node render.mjs"
   },
   "dependencies": {
-    "@remotion/bundler": "^4.0.548",
-    "@remotion/cli": "^4.0.548",
+    "@remotion/bundler": "^4.0.551",
+    "@remotion/cli": "^4.0.551",
     "@remotion/renderer": "^4.0.548",
     "@types/react": "^18.3.12",
     "react": "^18.3.1",
