@@ -188,6 +188,43 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     __resetNotificationsPageEntryForTests()
   })
 
+  it('offers a retry instead of an empty state after a failed first load', async () => {
+    vi.mocked(api.listNotifications).mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountView(makeItems(1))
+    try {
+      expect(wrapper.get('[role="alert"]').text()).toContain('无法加载会话通知')
+      expect(wrapper.text()).not.toContain('暂无通知')
+      await wrapper.get('[data-testid="notifications-retry"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.findAll('[data-testid="notifications-item"]')).toHaveLength(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('allows switching to unread while the initial load is pending, then clears that list on mark-all', async () => {
+    vi.mocked(api.listNotifications).mockReturnValueOnce(new Promise(() => {}))
+    const { wrapper } = await mountView(makeItems(22, 21))
+    try {
+      expect(wrapper.find('[data-testid="notifications-loading"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('[data-testid="notifications-item"]')).toHaveLength(20)
+      expect(wrapper.find('[data-testid="notifications-pagination"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('[data-testid="notifications-item"]')).toHaveLength(0)
+      expect(wrapper.find('[data-testid="notifications-pagination"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="notifications-filter-read"]').text()).toContain('22')
+      await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('[data-testid="notifications-item"]')).toHaveLength(20)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('N=20 has no pager and no duplicated page range in the header (g1.2 / g2.1 / g4.1)', async () => {
     const { wrapper } = await mountView(makeItems(20))
     expect(wrapper.findAll('[data-testid="notifications-item"]')).toHaveLength(20)
@@ -311,13 +348,13 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
   it('hides the annotated subtitle and keeps filters, mark-all, and the empty state', async () => {
     expect(viewSrc).not.toContain('pages.notifications.subtitle')
     const { wrapper } = await mountView([])
-    expect(wrapper.get('.notifications-header').text()).toBe('通知')
+    expect(wrapper.get('.notifications-header').text()).toBe('会话通知')
     expect(wrapper.get('[data-testid="notifications-filter-all"]').text()).toContain('全部')
     expect(wrapper.get('[data-testid="notifications-filter-unread"]').text()).toContain('未读')
     expect(wrapper.get('[data-testid="notifications-filter-read"]').text()).toContain('已读')
     expect(wrapper.get('[data-testid="notifications-mark-all"]').text()).toContain('全部已读')
     expect(wrapper.text()).toContain('暂无通知')
-    expect(wrapper.text()).toContain('执行完成或失败后才会出现在这里')
+    expect(wrapper.text()).toContain('会话关闭或发生异常后会出现在这里')
     wrapper.unmount()
   })
 

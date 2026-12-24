@@ -57,6 +57,8 @@ test('the preview is capped and marking all applies to the whole list after a re
   const posted = page.waitForResponse('**/api/notifications/read-all')
   await page.getByTestId('notifications-mark-all').click()
   await posted
+  await expect(rows).toHaveCount(20)
+  await expect(page.getByTestId('notifications-filter-read')).toContainText('22')
   await page.reload()
   await expect(rows).toHaveCount(20)
   await expect(page.getByTestId('session-notifications-badge')).toHaveCount(0)
@@ -69,6 +71,7 @@ for (const status of ['failed', 'completed']) {
     await openNotifications(page, 3)
     const item = page.getByTestId('notifications-item').and(page.locator(`[data-status="${status}"]`)).first()
     await expect(item).toHaveAttribute('data-unread', 'true')
+    await expect(item.locator('.notification-status')).toHaveText(status === 'completed' ? '已关闭' : '异常')
     const posted = page.waitForRequest('**/api/notifications/read')
     await item.click()
     expect((await posted).postDataJSON()).toEqual({ sessionId: status === 'completed' ? 's0' : 's1' })

@@ -9,7 +9,9 @@ keywords: [notifications, artifacts, usage, tokens, cost, pricing, audit, export
 
 ## Notifications {#notifications}
 
-Notifications list closed chats and chats that failed on your account. Filter by all, unread or read. Chats that had already ended before your first visit start as read.
+Conversation notifications list your closed chats and chats that ended with an error. A chat can remain open after a reply. **Closed** includes manual closure and gives no indication of task success.
+
+The bell shows your five most recent notifications. Open the list to filter by all, unread or read. Chats that ended before your account first loaded notifications start as read. **Mark all as read** covers every page. If you reopen a chat, you will receive another notification when it ends again.
 
 ## Artifacts {#artifacts}
 

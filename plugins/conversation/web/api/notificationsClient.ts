@@ -24,13 +24,15 @@ export const notificationsClient = {
       opts?.signal ? { signal: opts.signal } : undefined,
     )
   },
-  markNotificationRead: (sessionId: string) =>
+  markNotificationRead: (sessionId: string, signal?: AbortSignal) =>
     req<NotificationMarkResult>('/notifications/read', {
       method: 'POST',
+      signal,
       body: JSON.stringify({ sessionId } satisfies MarkNotificationReadInput),
     }),
-  markAllNotificationsRead: () =>
+  markAllNotificationsRead: (signal?: AbortSignal) =>
     req<NotificationMarkResult>('/notifications/read-all', {
       method: 'POST',
+      signal,
     }),
 }

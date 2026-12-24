@@ -238,7 +238,7 @@
       }
     },
     "notifications": {
-      "title": "Notifications",
+      "title": "Conversation notifications",
       "loading": "Loading notifications…",
       "filterEmpty": "No notifications match this filter",
       "filterEmptyHint": "Try All / Unread / Read",
@@ -709,24 +709,27 @@
       "cardSessionTitle": "Active chats"
     },
     "notifications": {
-      "title": "Notifications",
+      "title": "Conversation notifications",
       "unreadCount": "{n} unread",
       "empty": "No notifications",
-      "emptyHint": "Completed and failed tasks appear here.",
+      "emptyHint": "Conversations appear here when they close or encounter an error.",
       "moreHint": "{n} more not shown",
       "viewAll": "View all notifications",
       "markAllRead": "Mark all read",
       "beforeBaseline": "Before baseline · not unread",
       "clickForDetail": "Open conversation",
       "neutralTitle": "{name} · {status}",
-      "emptySessionsHint": "Open the conversation to view work in progress."
+      "emptySessionsHint": "Open a conversation to follow work in progress.",
+      "loadError": "Could not load conversation notifications",
+      "saveError": "Could not save read status. Try again.",
+      "status": {
+        "completed": "Closed",
+        "failed": "Error",
+        "unknown": "Unknown status"
+      }
     }
   },
   "common": {
-    "status": {
-      "completed": "Completed",
-      "failed": "Failed"
-    },
     "steer": {
       "image": "{n} image",
       "images": "{n} images",

@@ -145,7 +145,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     __resetNotificationsPageEntryForTests()
   })
 
-  it('renders chrome with theme toggle and bell aria titled 通知', async () => {
+  it('renders chrome with theme toggle and bell aria titled 会话通知', async () => {
     const wrapper = mountChrome()
     await flushPromises()
     expect(wrapper.find('[data-testid="shell-chrome-controls"]').exists()).toBe(true)
@@ -158,7 +158,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     const bell = wrapper.find('[data-testid="session-notifications-bell"]')
     expect(bell.exists()).toBe(true)
     expect(bell.classes()).toContain('h-8')
-    expect(bell.attributes('aria-label')).toBe('通知')
+    expect(bell.attributes('aria-label')).toBe('会话通知')
     expect(bell.attributes('aria-haspopup')).toBe('true')
     expect(bell.attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('[data-testid="session-notifications-badge"]').exists()).toBe(false)
@@ -173,7 +173,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     expect(wrapper.find('[data-testid="session-notifications-panel"]').exists()).toBe(true)
     const empty = wrapper.find('[data-testid="session-notifications-empty"]')
     expect(empty.text()).toContain('暂无通知')
-    expect(empty.text()).toContain('执行完成或失败后才会出现')
+    expect(empty.text()).toContain('会话关闭或发生异常后会出现')
     expect(empty.text()).toContain('会话')
     expect(empty.find('a').exists()).toBe(false)
     expect(empty.find('button').exists()).toBe(false)
@@ -290,7 +290,7 @@ describe('ShellChromeControls notifications (g1.2)', () => {
     expect(wrapper.find('[data-testid="session-notifications-unread"]').text()).toBe('1 条未读')
     const [read, unread] = wrapper.findAll('[data-testid="session-notifications-item"]')
     // No bordered status chip, no "click to view" hint; status leads the meta line.
-    expect(read.find('[data-testid="session-notifications-status"]').text()).toBe('已完成')
+    expect(read.find('[data-testid="session-notifications-status"]').text()).toBe('已关闭')
     expect(read.find('[data-testid="session-notifications-status"]').classes()).not.toContain('text-err')
     expect(read.text()).not.toContain('点击查看')
     expect(read.html()).not.toMatch(/border-ok|border-err/)

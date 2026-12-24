@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { useNotificationsPageEntry } from '../contracts/useNotificationsPageEntry'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { relTime } from '@/plugins/api/shared/format'
 import {
+  notificationStatus,
   NOTIFICATION_PAGE_SIZE,
+  useNotificationLabels,
   useSessionNotifications,
 } from '../contracts/useSessionNotifications'
 import type { NotificationReadFilter } from '../api/notificationsClient'
@@ -18,7 +21,9 @@ type ReadFilter = NotificationReadFilter
 const PAGE_SIZE = NOTIFICATION_PAGE_SIZE
 
 const { t } = useI18n()
+const { statusLabel, statusIcon, itemTitle } = useNotificationLabels()
 const router = useRouter()
+const { ready, user } = useAuth()
 const { enterNonce } = useNotificationsPageEntry()
 
 const {
@@ -30,8 +35,9 @@ const {
   markRead,
   markAllRead,
   refreshPage,
-  ensureUsername,
-  loading,
+  leavePage,
+  pageError,
+  writeError,
   pageLoading,
 } = useSessionNotifications()
 
@@ -56,7 +62,7 @@ const pagerSummary = computed(() =>
 )
 
 const showLoading = computed(
-  () => (loading.value || pageLoading.value) && !listItems.value.length,
+  () => pageLoading.value && !listItems.value.length,
 )
 
 function setFilter(next: ReadFilter) {
@@ -72,16 +78,8 @@ function resetToAllFirstPage() {
 }
 
 function clampPage() {
-  const n = filteredTotal.value
-  if (n <= 0) {
-    page.value = 1
-    return
-  }
-  const last = Math.ceil(n / PAGE_SIZE)
-  if (page.value > last || pagedItems.value.length === 0) {
-    page.value = last
-    void refreshPage({ page: last, filter: filter.value, source: 'page' })
-  }
+  const last = Math.max(1, Math.ceil(filteredTotal.value / PAGE_SIZE))
+  if (page.value > last) page.value = last
 }
 
 watch(enterNonce, () => {
@@ -93,38 +91,18 @@ watch(page, (next, prev) => {
   void refreshPage({ page: next, filter: filter.value, source: 'page' })
 })
 
-watch(filteredTotal, () => {
-  clampPage()
+watch([filteredTotal, pageLoading], () => {
+  if (!pageLoading.value && !pageError.value) clampPage()
 })
-
-function statusLabel(status: string) {
-  return status === 'failed' ? t('common.status.failed') : t('common.status.completed')
-}
-
-function itemTitle(item: {
-  title: string
-  titleNeutral?: boolean
-  sessionId: string
-  status: 'completed' | 'failed'
-}) {
-  if (item.titleNeutral) {
-    return t('shell.notifications.neutralTitle', {
-      name: item.sessionId,
-      status: statusLabel(item.status),
-    })
-  }
-  return item.title
-}
 
 async function onItemClick(item: { sessionId: string }) {
   markRead(item.sessionId)
   await router.push('/conversations/' + encodeURIComponent(item.sessionId))
 }
 
-onMounted(() => {
-  ensureUsername()
-  void refreshPage({ page: 1, filter: 'all', source: 'manual' })
-})
+watch(() => ready.value ? user.value?.username : undefined, resetToAllFirstPage, { immediate: true })
+
+onBeforeUnmount(leavePage)
 
 defineExpose({
   page,
@@ -166,9 +144,16 @@ defineExpose({
       </div>
     </div>
 
+    <p v-if="writeError" role="alert" class="py-2 text-sm text-err">{{ t('shell.notifications.saveError') }}</p>
     <div class="notifications-body flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div class="notifications-scroll min-h-0 flex-1 overflow-y-auto">
-        <div v-if="showLoading" class="flex h-full items-center justify-center px-6 py-14 text-center text-sm text-txt3" data-testid="notifications-loading">
+        <div v-if="pageError" role="alert" class="flex items-center justify-center gap-2 py-8 text-sm">
+          {{ t('shell.notifications.loadError') }}
+          <button type="button" class="text-accent" data-testid="notifications-retry" @click="refreshPage({ page, filter })">
+            {{ t('common.loading.retry') }}
+          </button>
+        </div>
+        <div v-else-if="showLoading" class="flex h-full items-center justify-center px-6 py-14 text-center text-sm text-txt3" data-testid="notifications-loading">
           {{ t('pages.notifications.loading') }}
         </div>
         <div v-else-if="!pagedItems.length" class="flex h-full items-center justify-center px-6 py-14">
@@ -183,7 +168,7 @@ defineExpose({
               <button
                 v-for="item in pagedItems" :key="item.sessionId" type="button" class="notification-row"
                 :class="{ 'is-unread': item.unread }" data-testid="notifications-item"
-                :data-session-id="item.sessionId" :data-status="item.status" :data-unread="item.unread ? 'true' : 'false'"
+                :data-session-id="item.sessionId" :data-status="notificationStatus(item.status)" :data-unread="item.unread ? 'true' : 'false'"
                 :data-before-baseline="item.beforeBaseline ? 'true' : 'false'" @click="onItemClick(item)"
               >
                 <span class="notification-signal" aria-hidden="true" />
@@ -192,7 +177,7 @@ defineExpose({
                   <span class="notification-title" :title="itemTitle(item)">{{ itemTitle(item) }}</span>
                   <span class="notification-meta">
                     <span class="notification-status">
-                      <Icon :key="item.status" :name="item.status === 'failed' ? 'alert' : 'check'" :size="12" />{{ statusLabel(item.status) }}
+                      <Icon :key="item.status" :name="statusIcon(item.status)" :size="12" />{{ statusLabel(item.status) }}
                     </span>
                     <span class="notification-source" :title="item.sessionId">{{ item.sessionId }}</span>
                     <span class="notification-session-id" :title="item.sessionId">{{ item.sessionId }}</span>
@@ -408,7 +393,7 @@ defineExpose({
   flex: none;
   align-items: center;
   gap: 5px;
-  color: rgb(var(--c-ok));
+  color: rgb(var(--c-txt2));
 }
 
 .notification-row[data-status="failed"] .notification-status {

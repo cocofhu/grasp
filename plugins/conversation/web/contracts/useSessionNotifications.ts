@@ -1,11 +1,11 @@
 import { formatUnreadBadge } from '@/plugins/api/shared/format'
 export { formatUnreadBadge } from '@/plugins/api/shared/format'
-import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { computed, effectScope, ref, shallowReactive, watch } from 'vue'
 import { api } from '@plugins/conversation/web/contracts/client'
 import type { NotificationListItem, NotificationListResponse } from '@/plugins/api/transport/apiTypes'
 import type { NotificationReadFilter } from '../api/notificationsClient'
-import { createTimeoutController, isAbortError } from '@/plugins/api/shared/loadingRequest'
-import { DEFAULT_LOADING_TIMEOUT_MS } from '@/plugins/api/shared/loadingTypes'
+import { runWithTimeout } from '@/plugins/api/shared/loadingRequest'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 
 /** Notifications page default page size (matches server). */
@@ -33,325 +33,260 @@ export function isBeforeBaseline(
   return ft <= bt
 }
 
-const previewPool = ref<SessionNotificationItem[]>([])
-const pageItems = ref<SessionNotificationItem[]>([])
+/** Older servers sent the session state directly. Unrecognized states carry no success signal. */
+export function notificationStatus(status: unknown) {
+  if (status === 'completed' || status === 'closed') return 'completed'
+  if (status === 'failed' || status === 'error') return 'failed'
+  return 'unknown'
+}
+
+export function useNotificationLabels() {
+  const { t } = useI18n()
+  const statusLabel = (status: string) => t(`shell.notifications.status.${notificationStatus(status)}`)
+  const statusIcon = (status: string) => ({ completed: 'lock', failed: 'alert', unknown: 'help' })[notificationStatus(status)]
+  function itemTitle(item: NotificationListItem) {
+    return item.titleNeutral
+      ? t('shell.notifications.neutralTitle', { name: item.sessionId, status: statusLabel(item.status) })
+      : item.title
+  }
+  return { statusLabel, statusIcon, itemTitle }
+}
+
+const previewRows = ref<SessionNotificationItem[]>([])
+const pageRows = ref<SessionNotificationItem[]>([])
 const pageTotal = ref(0)
 const pageNumber = ref(1)
 const pageFilter = ref<NotificationReadFilter>('all')
-const serverAllCount = ref(0)
+const allCount = ref(0)
 const serverUnreadCount = ref(0)
-/** Shared event sequence: initial hydration and identical polling stay quiet. */
-const notificationMotionKey = ref(0)
-let unreadCountHydrated = false
-let lastServerUnreadCount = 0
-let lastNotificationMotionAt = Number.NEGATIVE_INFINITY
 const serverReadCount = ref(0)
-
-const usernameKey = ref('anonymous')
-const error = ref<string | null>(null)
+const notificationMotionKey = ref(0)
 const lastRefreshSource = ref<NotificationRefreshSource | null>(null)
 const lastPeekAt = ref(0)
-const loading = ref(false)
-const pageLoading = ref(false)
-
-let refreshPromise: Promise<void> | null = null
-let pagePromise: Promise<void> | null = null
-let refreshGeneration = 0
-let pageGeneration = 0
-let abortCtrl: AbortController | null = null
-let pageAbortCtrl: AbortController | null = null
+const writeError = ref<string | null>(null)
+let unreadCountHydrated = false
+let lastNotificationMotionAt = Number.NEGATIVE_INFINITY
+let username = ''
 let pollTimer: number | undefined
-let listenersAttached = false
-let authWatchInstalled = false
-let lastSettledName: string | null = null
+let polling: ReturnType<typeof effectScope> | undefined
+let sequence = 0
+let countsSequence = 0
+let pageActive = false
 
-/**
- * Resolve the username only after auth has settled.
- * Avoid fetching as `anonymous` while /auth/me is in flight.
- */
-function resolveUsername(): { name: string; settled: boolean } {
-  const { user, ready } = useAuth()
-  const name = user.value?.username?.trim() || ''
-  if (name) return { name, settled: true }
-  if (!ready.value) return { name: '', settled: false }
-  return { name: 'anonymous', settled: true }
-}
-
-const unreadCount = computed(() => serverUnreadCount.value)
-
-const hasUnreadFailed = computed(() => previewPool.value.some((n) => n.unread && n.status === 'failed'))
-
+// Keep the server snapshot intact until a read marker is acknowledged. A failed
+// write drops its own optimistic change without undoing other concurrent writes.
+const ALL = ''
+const writes = shallowReactive(new Map<string, Promise<void>>())
+const pendingCount = computed(() => writes.has(ALL)
+  ? serverUnreadCount.value : Math.min(serverUnreadCount.value, writes.size))
+const unreadCount = computed(() => serverUnreadCount.value - pendingCount.value)
+const readCount = computed(() => serverReadCount.value + pendingCount.value)
 const badgeLabel = computed(() => formatUnreadBadge(unreadCount.value))
+const remainingCount = computed(() => Math.max(allCount.value - NOTIFICATION_PANEL_LIMIT, 0))
 
+function withReadMarkers(items: SessionNotificationItem[]) {
+  if (!writes.size) return items
+  return items.map(item => item.unread && (writes.has(ALL) || writes.has(item.sessionId))
+    ? { ...item, unread: false } : item)
+}
+
+const previewPool = computed(() => withReadMarkers(previewRows.value))
 const previewItems = computed(() => previewPool.value.slice(0, NOTIFICATION_PANEL_LIMIT))
+const hasUnreadFailed = computed(() => previewItems.value.some(item =>
+  item.unread && notificationStatus(item.status) === 'failed'))
+const listItems = computed(() => {
+  const rows = withReadMarkers(pageRows.value)
+  return pageFilter.value === 'unread' ? rows.filter(item => item.unread) : rows
+})
+const listTotal = computed(() => {
+  if (pageFilter.value !== 'unread') return pageTotal.value
+  return writes.has(ALL) ? 0 : Math.max(0, pageTotal.value - pendingCount.value)
+})
 
-/** Current notifications-page slice (server-paginated). */
-const listItems = computed(() => pageItems.value)
-
-const listTotal = computed(() => pageTotal.value)
-
-const remainingCount = computed(() => Math.max(serverAllCount.value - NOTIFICATION_PANEL_LIMIT, 0))
-
-const poolTotal = computed(() => serverAllCount.value)
-
-const allCount = computed(() => serverAllCount.value)
-const readCount = computed(() => serverReadCount.value)
-
-/**
- * Ensure auth identity is settled before fetch/write.
- * @returns true when auth identity is settled.
- */
-function ensureUsername(): boolean {
-  const { name, settled } = resolveUsername()
-  if (!settled) return false
-  if (name !== usernameKey.value) {
-    usernameKey.value = name
-    unreadCountHydrated = false
-    lastServerUnreadCount = 0
-    lastNotificationMotionAt = Number.NEGATIVE_INFINITY
-    previewPool.value = []
-    pageItems.value = []
-    serverAllCount.value = 0
-    serverUnreadCount.value = 0
-    serverReadCount.value = 0
-    pageTotal.value = 0
-  }
-  return true
-}
-
-function onAuthIdentityChange() {
-  const { name, settled } = resolveUsername()
-  if (!settled) {
-    lastSettledName = null
-    return
-  }
-  if (name !== usernameKey.value) {
-    usernameKey.value = name
-    unreadCountHydrated = false
-    lastServerUnreadCount = 0
-    lastNotificationMotionAt = Number.NEGATIVE_INFINITY
-    previewPool.value = []
-    pageItems.value = []
-    serverAllCount.value = 0
-    serverUnreadCount.value = 0
-    serverReadCount.value = 0
-    pageTotal.value = 0
-  }
-  // Rehydrate as soon as auth paints — do not wait for focus/15s poll.
-  if (lastSettledName !== name) {
-    lastSettledName = name
-    void refresh({ source: 'auth' })
-  }
-}
-
-function installAuthWatch() {
-  if (authWatchInstalled) return
-  authWatchInstalled = true
-  const { user, ready } = useAuth()
-  watch(
-    () => [ready.value, user.value?.username?.trim() || ''] as const,
-    () => {
-      onAuthIdentityChange()
-    },
-    { flush: 'sync' },
-  )
-}
-
-function applyCounts(data: NotificationListResponse) {
-  if (unreadCountHydrated && data.unreadCount > lastServerUnreadCount) {
-    // Merge an arriving burst into the bell's current, finite swing.
+function applyCounts(data: NotificationListResponse, order: number) {
+  // Page and bell requests can finish out of order, but share one badge.
+  if (order < countsSequence) return
+  countsSequence = order
+  if (unreadCountHydrated && data.unreadCount > serverUnreadCount.value) {
     const now = Date.now()
     if (now - lastNotificationMotionAt >= 650) {
-      notificationMotionKey.value += 1
+      notificationMotionKey.value++
       lastNotificationMotionAt = now
     }
   }
   unreadCountHydrated = true
-  lastServerUnreadCount = data.unreadCount
   serverUnreadCount.value = data.unreadCount
-  serverAllCount.value = data.allCount
+  allCount.value = data.allCount
   serverReadCount.value = data.readCount
 }
 
-function markReadLocal(sessionId: string) {
-  if (!sessionId) return
-  const pageHit = pageItems.value.find((n) => n.sessionId === sessionId)
-  const previewHit = previewPool.value.find((n) => n.sessionId === sessionId)
-  const wasUnread = Boolean(pageHit?.unread || previewHit?.unread)
-  previewPool.value = previewPool.value.map((n) =>
-    n.sessionId === sessionId && n.unread ? { ...n, unread: false } : n,
-  )
-  pageItems.value = pageItems.value.map((n) => (n.sessionId === sessionId && n.unread ? { ...n, unread: false } : n))
-  if (wasUnread && pageFilter.value === 'unread') {
-    pageItems.value = pageItems.value.filter((n) => n.sessionId !== sessionId)
-    pageTotal.value = Math.max(0, pageTotal.value - 1)
+type Query = { page: number; pageSize: number; filter: NotificationReadFilter }
+
+/** The bell and page each cancel superseded queries and deduplicate identical requests. */
+function notificationRequests() {
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+  let active: { key: string; controller: AbortController; promise: Promise<void> } | undefined
+
+  function cancel() {
+    active?.controller.abort()
+    active = undefined
+    loading.value = false
+    error.value = null
   }
-  if (wasUnread && serverUnreadCount.value > 0) {
-    serverUnreadCount.value -= 1
-    lastServerUnreadCount = serverUnreadCount.value
-    serverReadCount.value += 1
+
+  function load(query: Query, source: NotificationRefreshSource, apply: (data: NotificationListResponse) => void) {
+    const key = JSON.stringify(query)
+    if (active?.key === key) return active.promise
+    cancel()
+    const controller = new AbortController()
+    const order = ++sequence
+    loading.value = true
+    async function request() {
+      if (writes.size) await Promise.all(writes.values())
+      if (controller.signal.aborted || !ensureUsername() || !username) return
+      const result = await runWithTimeout(signal => api.listNotifications({ ...query, signal }), { signal: controller.signal })
+      if (!ensureUsername() || controller.signal.aborted) return
+      if (result.status === 'error') {
+        error.value = String(result.error)
+      } else if (result.value) {
+        apply(result.value)
+        applyCounts(result.value, order)
+        lastRefreshSource.value = source
+        lastPeekAt.value = Date.now()
+      }
+    }
+    const promise = request().finally(() => {
+      if (active?.controller !== controller) return
+      active = undefined
+      loading.value = false
+    })
+    active = { key, controller, promise }
+    return promise
+  }
+  return { loading, error, load, cancel }
+}
+
+const preview = notificationRequests()
+const pageRequests = notificationRequests()
+const error = computed(() => writeError.value ?? pageRequests.error.value ?? preview.error.value)
+
+function clearInbox() {
+  preview.cancel()
+  pageRequests.cancel()
+  writes.clear()
+  previewRows.value = []
+  pageRows.value = []
+  pageTotal.value = 0
+  pageNumber.value = 1
+  pageFilter.value = 'all'
+  allCount.value = 0
+  serverUnreadCount.value = 0
+  serverReadCount.value = 0
+  unreadCountHydrated = false
+  lastNotificationMotionAt = Number.NEGATIVE_INFINITY
+  notificationMotionKey.value = 0
+  writeError.value = null
+  lastRefreshSource.value = null
+  lastPeekAt.value = 0
+  pageActive = false
+}
+
+/** Never send an inbox request while the session probe is pending or after logout. */
+function ensureUsername(): boolean {
+  const { user, ready } = useAuth()
+  const name = ready.value ? user.value?.username.trim() ?? '' : ''
+  if (name !== username) {
+    clearInbox()
+    username = name
+  }
+  return ready.value
+}
+
+async function refresh(opts?: { source?: NotificationRefreshSource }) {
+  if (!ensureUsername() || !username) return
+  return preview.load({ page: 1, pageSize: NOTIFICATION_PANEL_LIMIT, filter: 'all' }, opts?.source ?? 'manual',
+    data => { previewRows.value = data.items })
+}
+
+async function refreshPage(opts?: { page?: number; filter?: NotificationReadFilter; source?: NotificationRefreshSource }) {
+  if (!ensureUsername() || !username) return
+  const page = opts?.page ?? pageNumber.value
+  const filter = opts?.filter ?? pageFilter.value
+  if (page !== pageNumber.value || filter !== pageFilter.value) pageRows.value = []
+  if (filter !== pageFilter.value) pageTotal.value = 0
+  pageActive = true
+  pageNumber.value = page
+  pageFilter.value = filter
+  return pageRequests.load({ page, pageSize: NOTIFICATION_PAGE_SIZE, filter }, opts?.source ?? 'page', data => {
+    pageRows.value = data.items
+    pageTotal.value = data.total
+  })
+}
+
+function leavePage() {
+  pageActive = false
+  pageRequests.cancel()
+}
+
+function acknowledge(id: string) {
+  const mark = (row: SessionNotificationItem) => row.unread && (id === ALL || row.sessionId === id)
+    ? { ...row, unread: false } : row
+  previewRows.value = previewRows.value.map(mark)
+  pageRows.value = pageRows.value.map(mark)
+  const count = id === ALL ? serverUnreadCount.value : Math.min(1, serverUnreadCount.value)
+  serverUnreadCount.value -= count
+  serverReadCount.value += count
+  if (pageFilter.value === 'unread') {
+    pageRows.value = pageRows.value.filter(item => item.unread)
+    pageTotal.value = id === ALL ? 0 : Math.max(0, pageTotal.value - count)
   }
 }
 
-function markAllReadLocal() {
-  previewPool.value = previewPool.value.map((n) => (n.unread ? { ...n, unread: false } : n))
-  pageItems.value = pageItems.value.map((n) => (n.unread ? { ...n, unread: false } : n))
-  serverUnreadCount.value = 0
-  lastServerUnreadCount = 0
-  serverReadCount.value = serverAllCount.value
+function saveRead(id: string) {
+  if (writes.has(ALL) || writes.has(id)) return
+  writeError.value = null
+  const write = runWithTimeout(signal => id === ALL
+    ? api.markAllNotificationsRead(signal)
+    : api.markNotificationRead(id, signal)
+  ).then(result => {
+    if (!ensureUsername() || writes.get(id) !== write) return
+    writes.delete(id)
+    if (result.status === 'success') {
+      if (id === ALL) writes.clear()
+      acknowledge(id)
+    } else {
+      writeError.value = String(result.error)
+    }
+  })
+  writes.set(id, write)
+
+  // A GET started before the mutation cannot safely restore the previous flags.
+  // Reissue it after the write, or refill a filtered page whose membership changed.
+  if (preview.loading.value) {
+    preview.cancel()
+    void refresh()
+  }
+  if (pageActive && (pageRequests.loading.value || pageFilter.value !== 'all')) {
+    pageRequests.cancel()
+    void refreshPage()
+  }
+  return write
 }
 
 function markRead(sessionId: string) {
-  if (!sessionId) return
-  const { settled } = resolveUsername()
-  if (!settled) return
-  const inPreview = previewPool.value.find((n) => n.sessionId === sessionId)
-  const inPage = pageItems.value.find((n) => n.sessionId === sessionId)
-  if (!inPreview?.unread && !inPage?.unread) return
-  markReadLocal(sessionId)
-  void (async () => {
-    try {
-      await api.markNotificationRead(sessionId)
-    } catch (err) {
-      error.value = err instanceof Error && err.message ? err.message : String(err || 'mark read failed')
-    }
-  })()
+  if (!sessionId || !ensureUsername() || !username) return
+  const matches = (row: SessionNotificationItem) => row.sessionId === sessionId && row.unread
+  if (previewRows.value.some(matches) || pageRows.value.some(matches)) return saveRead(sessionId)
 }
 
 function markAllRead() {
-  const { settled } = resolveUsername()
-  if (!settled) return
-  markAllReadLocal()
-  void (async () => {
-    try {
-      await api.markAllNotificationsRead()
-    } catch (err) {
-      error.value = err instanceof Error && err.message ? err.message : String(err || 'mark all read failed')
-    }
-  })()
-}
-
-async function fetchPreview(signal?: AbortSignal): Promise<void> {
-  const data = await api.listNotifications({
-    signal,
-    page: 1,
-    pageSize: NOTIFICATION_PANEL_LIMIT,
-    filter: 'all',
-  })
-  previewPool.value = data.items
-  applyCounts(data)
-}
-
-async function fetchPage(page: number, filter: NotificationReadFilter, signal?: AbortSignal): Promise<void> {
-  const data = await api.listNotifications({
-    signal,
-    page,
-    pageSize: NOTIFICATION_PAGE_SIZE,
-    filter,
-  })
-  pageItems.value = data.items
-  pageTotal.value = data.total
-  pageNumber.value = data.page
-  pageFilter.value = filter
-  applyCounts(data)
-}
-
-async function refresh(opts?: { source?: NotificationRefreshSource }): Promise<void> {
-  installAuthWatch()
-  const { settled } = resolveUsername()
-  // Auth still in flight: keep pool empty of unread semantics until identity settles.
-  if (!settled && opts?.source !== 'auth') {
-    return
-  }
-  if (refreshPromise) {
-    // Identity flip must not join the prior flight that may have started pre-auth.
-    if (opts?.source === 'auth') {
-      refreshGeneration++
-      abortCtrl?.abort()
-      refreshPromise = null
-    } else {
-      return refreshPromise
-    }
-  }
-
-  const gen = ++refreshGeneration
-  abortCtrl?.abort()
-  abortCtrl = new AbortController()
-  const tc = createTimeoutController(DEFAULT_LOADING_TIMEOUT_MS, abortCtrl.signal)
-
-  const holder: { flight: Promise<void> | null } = { flight: null }
-  holder.flight = (async () => {
-    loading.value = true
-    try {
-      if (!ensureUsername() && opts?.source !== 'auth') return
-      await fetchPreview(tc.signal)
-      if (gen !== refreshGeneration) return
-      error.value = null
-      lastRefreshSource.value = opts?.source ?? null
-      lastPeekAt.value = Date.now()
-    } catch (err) {
-      if (gen !== refreshGeneration) return
-      if (isAbortError(err) && !tc.timedOut) return
-      error.value = err instanceof Error && err.message ? err.message : String(err || 'load failed')
-    } finally {
-      tc.clear()
-      if (refreshPromise === holder.flight) refreshPromise = null
-      loading.value = false
-    }
-  })()
-  refreshPromise = holder.flight
-  return holder.flight
-}
-
-async function refreshPage(opts?: {
-  page?: number
-  filter?: NotificationReadFilter
-  source?: NotificationRefreshSource
-}): Promise<void> {
-  installAuthWatch()
-  const { settled } = resolveUsername()
-  if (!settled) return
-
-  const page = opts?.page ?? pageNumber.value
-  const filter = opts?.filter ?? pageFilter.value
-
-  if (pagePromise) {
-    return pagePromise
-  }
-
-  const gen = ++pageGeneration
-  pageAbortCtrl?.abort()
-  pageAbortCtrl = new AbortController()
-  const tc = createTimeoutController(DEFAULT_LOADING_TIMEOUT_MS, pageAbortCtrl.signal)
-
-  const holder: { flight: Promise<void> | null } = { flight: null }
-  holder.flight = (async () => {
-    pageLoading.value = true
-    try {
-      if (!ensureUsername()) return
-      await fetchPage(page, filter, tc.signal)
-      if (gen !== pageGeneration) return
-      error.value = null
-      lastRefreshSource.value = opts?.source ?? 'page'
-      lastPeekAt.value = Date.now()
-    } catch (err) {
-      if (gen !== pageGeneration) return
-      if (isAbortError(err) && !tc.timedOut) return
-      error.value = err instanceof Error && err.message ? err.message : String(err || 'load failed')
-    } finally {
-      tc.clear()
-      if (pagePromise === holder.flight) pagePromise = null
-      pageLoading.value = false
-    }
-  })()
-  pagePromise = holder.flight
-  return holder.flight
+  if (!ensureUsername() || !username || !unreadCount.value) return
+  return saveRead(ALL)
 }
 
 function onVisibility() {
-  if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-    void refresh({ source: 'visibility' })
-  }
+  if (document.visibilityState === 'visible') void refresh({ source: 'visibility' })
 }
 
 function onFocus() {
@@ -359,70 +294,44 @@ function onFocus() {
 }
 
 function startPolling() {
-  installAuthWatch()
-  stopPolling()
-  // If auth is not ready yet, skip mount fetch; auth watch will refresh on settle.
+  if (polling || typeof window === 'undefined') return
+  // The desktop and mobile shells may overlap. Bind auth to the polling lifetime.
+  polling = effectScope(true)
+  polling.run(() => {
+    const { user, ready } = useAuth()
+    watch(() => ready.value ? user.value?.username : undefined, () => {
+      void refresh({ source: 'auth' })
+    }, { flush: 'sync' })
+  })
   void refresh({ source: 'mount' })
-  if (typeof window === 'undefined') return
-  pollTimer = window.setInterval(() => {
-    void refresh({ source: 'sidebar-poll' })
-  }, NOTIFICATION_POLL_MS)
-  if (!listenersAttached) {
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('focus', onFocus)
-    listenersAttached = true
-  }
+  pollTimer = window.setInterval(() => { void refresh({ source: 'sidebar-poll' }) }, NOTIFICATION_POLL_MS)
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('focus', onFocus)
 }
 
 function stopPolling() {
+  polling?.stop()
+  polling = undefined
   if (pollTimer != null) {
-    clearInterval(pollTimer)
+    window.clearInterval(pollTimer)
     pollTimer = undefined
-  }
-  if (listenersAttached && typeof window !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('focus', onFocus)
-    listenersAttached = false
   }
-  abortCtrl?.abort()
-  abortCtrl = null
-  pageAbortCtrl?.abort()
-  pageAbortCtrl = null
+  preview.cancel()
 }
 
 /** Test helper: reset module singleton state. */
 export function __resetSessionNotificationsForTests() {
   stopPolling()
-  previewPool.value = []
-  pageItems.value = []
-  pageTotal.value = 0
-  pageNumber.value = 1
-  pageFilter.value = 'all'
-  serverAllCount.value = 0
-  serverUnreadCount.value = 0
-  serverReadCount.value = 0
-  usernameKey.value = 'anonymous'
-  unreadCountHydrated = false
-  lastServerUnreadCount = 0
-  lastNotificationMotionAt = Number.NEGATIVE_INFINITY
-  notificationMotionKey.value = 0
-  error.value = null
-  lastRefreshSource.value = null
-  lastPeekAt.value = 0
-  loading.value = false
-  pageLoading.value = false
-  refreshPromise = null
-  pagePromise = null
-  refreshGeneration = 0
-  pageGeneration = 0
-  lastSettledName = null
-  // Keep authWatchInstalled: watch is idempotent and must survive test resets.
+  clearInbox()
+  username = ''
 }
 
 export function useSessionNotifications() {
   return {
     pool: previewPool,
-    poolTotal,
+    poolTotal: allCount,
     previewItems,
     listItems,
     listTotal,
@@ -434,14 +343,18 @@ export function useSessionNotifications() {
     hasUnreadFailed,
     badgeLabel,
     error,
-    loading,
-    pageLoading,
+    previewError: preview.error,
+    pageError: pageRequests.error,
+    writeError,
+    loading: preview.loading,
+    pageLoading: pageRequests.loading,
     lastRefreshSource,
     lastPeekAt,
     markRead,
     markAllRead,
     refresh,
     refreshPage,
+    leavePage,
     startPolling,
     stopPolling,
     ensureUsername,

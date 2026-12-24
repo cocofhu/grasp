@@ -11,7 +11,7 @@ import Icon from '@/components/ui/Icon.vue'
 import { requestNotificationsPageReset } from '../../contracts/useNotificationsPageEntry'
 
 import { relTime } from '@/plugins/api/shared/format'
-import { useSessionNotifications } from '../../contracts/useSessionNotifications'
+import { notificationStatus, useNotificationLabels, useSessionNotifications } from '../../contracts/useSessionNotifications'
 
 withDefaults(
   defineProps<{
@@ -23,6 +23,7 @@ withDefaults(
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const { itemTitle, statusLabel } = useNotificationLabels()
 const panelOpen = ref(false)
 const bellWrapEl = ref<HTMLElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
@@ -35,6 +36,10 @@ const {
   hasUnreadFailed,
   badgeLabel,
   markAllRead,
+  refresh,
+  loading,
+  previewError,
+  writeError,
   startPolling,
   stopPolling,
 } = useSessionNotifications()
@@ -45,8 +50,6 @@ watch(
     panelOpen.value = false
   },
 )
-
-
 
 function placePanel() {
   const root = bellWrapEl.value
@@ -105,27 +108,6 @@ function onDocKeydown(ev: KeyboardEvent) {
 
 function onResize() {
   if (panelOpen.value) placePanel()
-}
-
-function statusLabel(status: string) {
-  return status === 'failed'
-    ? t('common.status.failed')
-    : t('common.status.completed')
-}
-
-function itemTitle(item: {
-  title: string
-  titleNeutral?: boolean
-  sessionId: string
-  status: 'completed' | 'failed'
-}) {
-  if (item.titleNeutral) {
-    return t('shell.notifications.neutralTitle', {
-      name: item.sessionId,
-      status: statusLabel(item.status),
-    })
-  }
-  return item.title
 }
 
 function itemContext(item: { sessionId: string; title: string }) {
@@ -229,8 +211,16 @@ defineExpose({
         </div>
       </div>
       <div class="min-h-0 flex-1 overflow-auto">
+        <p v-if="writeError" role="alert" class="px-3 py-2 text-xs text-err">{{ t('shell.notifications.saveError') }}</p>
+        <div v-if="previewError" role="alert" class="flex items-center justify-center gap-2 py-4 text-xs">
+          {{ t('shell.notifications.loadError') }}
+          <button type="button" class="text-accent" data-testid="session-notifications-retry" @click="refresh()">
+            {{ t('common.loading.retry') }}
+          </button>
+        </div>
+        <p v-else-if="loading && !previewItems.length" role="status" class="p-4 text-center text-sm">{{ t('pages.notifications.loading') }}</p>
         <div
-          v-if="!previewItems.length"
+          v-else-if="!previewItems.length"
           class="px-5 py-9 text-center"
           data-testid="session-notifications-empty"
         >
@@ -245,7 +235,7 @@ defineExpose({
           class="session-notifications-action relative block w-full rounded-[7px] py-2 pl-2 pr-6 text-left"
           data-testid="session-notifications-item"
           :data-session-id="item.sessionId"
-          :data-status="item.status"
+          :data-status="notificationStatus(item.status)"
           :data-unread="item.unread ? 'true' : 'false'"
           :data-before-baseline="item.beforeBaseline ? 'true' : 'false'"
           @click="onItemClick()"
@@ -263,7 +253,7 @@ defineExpose({
           >{{ itemTitle(item) }}</div>
           <div class="truncate text-[11px] text-txt3" data-testid="session-notifications-meta">
             <span
-              :class="item.status === 'failed' ? 'text-err' : ''"
+              :class="notificationStatus(item.status) === 'failed' ? 'text-err' : ''"
               data-testid="session-notifications-status"
             >{{ statusLabel(item.status) }}</span>
             · {{ itemContext(item) }}

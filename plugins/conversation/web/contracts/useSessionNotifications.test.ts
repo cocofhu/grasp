@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { notification, type SessionEvent } from '@/test/notification'
-import type { NotificationListItem } from '@/plugins/api/transport/apiTypes'
+import { DEFAULT_LOADING_TIMEOUT_MS } from '@/plugins/api/shared/loadingTypes'
+import type { NotificationListItem, NotificationListResponse } from '@/plugins/api/transport/apiTypes'
 
 const authUser = ref<{ username: string; expiresAt: string } | null>({
   username: 'alice',
@@ -83,6 +84,12 @@ function item(r: SessionEvent, extra: Partial<SessionNotificationItem> = {}): Se
 
 function seedList(items: SessionNotificationItem[]) {
   serverItems.value = items.map((x) => ({ ...x }))
+}
+
+function deferred<T>() {
+  let resolve!: (data: T) => void
+  const promise = new Promise<T>(done => { resolve = done })
+  return { promise, resolve }
 }
 
 describe('formatUnreadBadge', () => {
@@ -234,7 +241,7 @@ describe('useSessionNotifications', () => {
     expect(n.unreadCount.value).toBe(1)
     expect(n.hasUnreadFailed.value).toBe(false)
     await vi.waitFor(() => {
-      expect(api.markNotificationRead).toHaveBeenCalledWith('a')
+      expect(api.markNotificationRead).toHaveBeenCalledWith('a', expect.any(AbortSignal))
       expect(serverItems.value.find((x) => x.sessionId === 'a')?.unread).toBe(false)
     })
     expect(n.previewItems.value.find((x) => x.sessionId === 'b')?.unread).toBe(true)
@@ -249,7 +256,7 @@ describe('useSessionNotifications', () => {
     expect(n.unreadCount.value).toBe(0)
     expect(n.badgeLabel.value).toBe('')
     await vi.waitFor(() => {
-      expect(api.markAllNotificationsRead).toHaveBeenCalledWith()
+      expect(api.markAllNotificationsRead).toHaveBeenCalledWith(expect.any(AbortSignal))
       expect(serverItems.value.every((x) => x.unread === false)).toBe(true)
     })
   })
@@ -274,6 +281,128 @@ describe('useSessionNotifications', () => {
     expect(n.listItems.value).toHaveLength(5)
     expect(n.listTotal.value).toBe(25)
     expect(n.allCount.value).toBe(25)
+  })
+
+  it('deduplicates equal queries and cancels a slower page when the filter changes', async () => {
+    seedList([item(run({ id: 'read', status: 'failed' }), { unread: false }), item(run({ id: 'new', status: 'completed' }))])
+    const stale = await api.listNotifications()
+    const pending = deferred<NotificationListResponse>()
+    const list = vi.mocked(api.listNotifications).mockClear().mockReturnValueOnce(pending.promise)
+    const n = useSessionNotifications()
+    const first = n.refreshPage({ filter: 'all' })
+    const duplicate = n.refreshPage({ page: 1, filter: 'all' })
+    expect(list).toHaveBeenCalledTimes(1)
+    await n.refreshPage({ filter: 'unread' })
+    expect(list.mock.calls[0][0]?.signal?.aborted).toBe(true)
+    pending.resolve(stale)
+    await Promise.all([first, duplicate])
+    expect(n.pageLoading.value).toBe(false)
+    expect(n.listItems.value.map(row => row.sessionId)).toEqual(['new'])
+    expect(n.listTotal.value).toBe(1)
+  })
+
+  it('keeps newer shared counts when the bell finishes after the page', async () => {
+    const stale = await api.listNotifications()
+    const pending = deferred<NotificationListResponse>()
+    vi.mocked(api.listNotifications).mockReturnValueOnce(pending.promise)
+    const n = useSessionNotifications()
+    const old = n.refresh()
+    seedList([item(run({ id: 'new', status: 'failed' }))])
+    await n.refreshPage()
+    pending.resolve(stale)
+    await old
+    expect(n.unreadCount.value).toBe(1)
+    expect(n.allCount.value).toBe(1)
+  })
+
+  it('does not restore an old unread flag from a poll that started before the read', async () => {
+    seedList([item(run({ id: 'a', status: 'failed' }))])
+    const n = useSessionNotifications()
+    await n.refresh()
+    const stale = await api.listNotifications()
+    const pending = deferred<NotificationListResponse>()
+    vi.mocked(api.listNotifications).mockReturnValueOnce(pending.promise)
+    const old = n.refresh()
+    await n.markRead('a')
+    pending.resolve(stale)
+    await Promise.all([old, n.refresh()])
+    expect(n.unreadCount.value).toBe(0)
+    expect(n.previewItems.value[0].unread).toBe(false)
+  })
+
+  it('rolls back only the failed read and lets the user retry a failed mark-all', async () => {
+    seedList([item(run({ id: 'a', status: 'failed' })), item(run({ id: 'b', status: 'completed' }))])
+    const n = useSessionNotifications()
+    await n.refresh()
+    await n.refreshPage()
+    vi.mocked(api.markNotificationRead).mockRejectedValueOnce(new Error('offline'))
+    const first = n.markRead('a')
+    const second = n.markRead('b')
+    expect(n.unreadCount.value).toBe(0)
+    await Promise.all([first, second])
+    expect(n.writeError.value).toContain('offline')
+    expect(n.listItems.value.map(row => row.unread)).toEqual([true, false])
+    expect(n.previewItems.value.map(row => row.unread)).toEqual([true, false])
+    expect(n.unreadCount.value).toBe(1)
+    vi.mocked(api.markAllNotificationsRead).mockRejectedValueOnce(new Error('server busy'))
+    await n.markAllRead()
+    expect(n.writeError.value).toContain('server busy')
+    expect(n.unreadCount.value).toBe(1)
+    expect(n.readCount.value).toBe(1)
+    await n.markAllRead()
+    expect(n.unreadCount.value).toBe(0)
+    expect(n.writeError.value).toBeNull()
+  })
+
+  it('releases waiting queries when the write times out', async () => {
+    vi.useFakeTimers()
+    try {
+      seedList([item(run({ id: 'a', status: 'failed' }))])
+      const n = useSessionNotifications()
+      await n.refresh()
+      vi.mocked(api.markAllNotificationsRead).mockReturnValueOnce(new Promise(() => {}))
+      const write = n.markAllRead()
+      const page = n.refreshPage({ filter: 'unread' })
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_TIMEOUT_MS)
+      await Promise.all([write, page])
+      expect(n.writeError.value).toContain('timed out')
+      expect(n.listTotal.value).toBe(1)
+      expect(n.unreadCount.value).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops earlier reads and pages on logout without polling as a guest', async () => {
+    seedList([item(run({ id: 'alice', status: 'failed' }))])
+    const n = useSessionNotifications()
+    n.startPolling()
+    try {
+      await n.refresh()
+      const stale = await api.listNotifications()
+      const pending = deferred<NotificationListResponse>()
+      const write = deferred<{ status: 'ok' }>()
+      vi.mocked(api.listNotifications).mockReturnValueOnce(pending.promise)
+      vi.mocked(api.markAllNotificationsRead).mockReturnValueOnce(write.promise)
+      const first = n.refreshPage()
+      const old = n.markAllRead()
+      const calls = vi.mocked(api.listNotifications).mock.calls.length
+      authUser.value = null
+      await n.refresh()
+      expect(api.listNotifications).toHaveBeenCalledTimes(calls)
+      expect(n.pool.value).toHaveLength(0)
+      seedList([item(run({ id: 'bob', status: 'completed' }))])
+      authUser.value = { username: 'bob', expiresAt: 't' }
+      await n.refreshPage()
+      pending.resolve(stale)
+      write.resolve({ status: 'ok' })
+      await Promise.all([old, first, n.refresh()])
+      expect(n.unreadCount.value).toBe(1)
+      expect(n.previewItems.value.map(row => row.sessionId)).toEqual(['bob'])
+      expect(n.listItems.value.map(row => row.sessionId)).toEqual(['bob'])
+    } finally {
+      n.stopPolling()
+    }
   })
 
   it('marks post-baseline items without beforeBaseline and keeps them unread until read', async () => {

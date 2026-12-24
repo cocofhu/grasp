@@ -238,7 +238,7 @@
       }
     },
     "notifications": {
-      "title": "通知",
+      "title": "会话通知",
       "loading": "正在加载通知…",
       "filterEmpty": "没有符合筛选的通知",
       "filterEmptyHint": "试试切换全部 / 未读 / 已读",
@@ -709,24 +709,27 @@
       "cardSessionTitle": "活跃会话"
     },
     "notifications": {
-      "title": "通知",
+      "title": "会话通知",
       "unreadCount": "{n} 条未读",
       "empty": "暂无通知",
-      "emptyHint": "执行完成或失败后才会出现在这里",
+      "emptyHint": "会话关闭或发生异常后会出现在这里。",
       "moreHint": "还有 {n} 条未展示",
       "viewAll": "查看全部通知",
       "markAllRead": "全部已读",
       "beforeBaseline": "基线前·不计未读",
       "clickForDetail": "查看会话",
       "neutralTitle": "{name} · {status}",
-      "emptySessionsHint": "进行中的任务请前往对应会话查看"
+      "emptySessionsHint": "进行中的任务请前往对应会话查看。",
+      "loadError": "无法加载会话通知",
+      "saveError": "未能保存已读状态，请重试。",
+      "status": {
+        "completed": "已关闭",
+        "failed": "异常",
+        "unknown": "状态未知"
+      }
     }
   },
   "common": {
-    "status": {
-      "completed": "已完成",
-      "failed": "失败"
-    },
     "steer": {
       "image": "图片 ×{n}",
       "images": "图片 ×{n}",
