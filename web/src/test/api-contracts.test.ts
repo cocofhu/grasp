@@ -95,6 +95,20 @@ describe('api req helpers', () => {
     ])
   })
 
+  it('exposes picker requests only through the selected reference plugin', async () => {
+    expect(conversationApi).not.toHaveProperty('searchLaunchReferences')
+    expect(conversationApi).not.toHaveProperty('searchConversationReferences')
+    const reference = getFeatures().reference
+    expect(Boolean(reference)).toBe(!withoutReference)
+    if (!reference) return
+
+    const scoped = vi.fn().mockResolvedValue({ items: [] })
+    const signal = new AbortController().signal
+    await reference.client.scoped(scoped)('ignored', { lane: 'conversation', q: 'a b' }, signal)
+    expect(scoped).toHaveBeenCalledWith('/references/search?lane=conversation&q=a+b', { signal })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it.skipIf(withoutReference)('scopes reference searches to the launch repositories or a specific conversation', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ lane: 'github', items: [] })))
     const client = getFeatures().reference!.client

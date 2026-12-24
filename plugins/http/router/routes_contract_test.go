@@ -66,6 +66,16 @@ func TestRoutesContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRouteOwners(t, owners, h)
+	checkOptionalOperations(t, routes, owners, operations)
+	for _, problem := range routeContractProblems(routes, prefixes, operations, allowlist) {
+		t.Error(problem)
+	}
+	t.Logf("%d Gin routes, %d route prefixes, %d OpenAPI operations, %d allowlist entries",
+		len(routes), len(prefixes), len(operations), len(allowlist))
+}
+
+func checkOptionalOperations(t *testing.T, routes gin.RoutesInfo, owners []buildmanifest.Plugin, operations map[string][]string) {
+	t.Helper()
 	mounted := map[string]bool{}
 	for _, r := range routes {
 		mounted[r.Method+" "+r.Path] = true
@@ -90,11 +100,6 @@ func TestRoutesContract(t *testing.T) {
 			}
 		}
 	}
-	for _, problem := range routeContractProblems(routes, prefixes, operations, allowlist) {
-		t.Error(problem)
-	}
-	t.Logf("%d Gin routes, %d route prefixes, %d OpenAPI operations, %d allowlist entries",
-		len(routes), len(prefixes), len(operations), len(allowlist))
 }
 
 func routeContractPrefixes(t *testing.T) map[string]string {
