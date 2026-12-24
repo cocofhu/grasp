@@ -468,7 +468,7 @@ func (h *Host) setPreviewURL(ctx context.Context, sessionID, rawURL, label strin
 func parsePreviewPort(v any) (int, error) {
 	switch t := v.(type) {
 	case json.Number:
-		return strconv.Atoi(t.String())
+		return exactJSONInt(t)
 	case float64:
 		return int(t), nil
 	case int:
