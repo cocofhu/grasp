@@ -24,6 +24,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
@@ -369,7 +370,8 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 	agent := newRestoreChat(false)
 	s.SetChatterForTest(agent)
 	ctx := t.Context()
-	if err := s.residentRecords.AcquireWorkspace(ctx, row.SandboxID, "other-controller", true, time.Minute); err != nil {
+	leases := sandboxrecords.NewRecords(s.db)
+	if err := leases.AcquireWorkspace(ctx, row.SandboxID, "other-controller", true, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
@@ -387,7 +389,7 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 		}
 		assertInlineObjects(t, root, 0)
 	}
-	if err := s.residentRecords.ReleaseWorkspace(ctx, row.SandboxID, "other-controller"); err != nil {
+	if err := leases.ReleaseWorkspace(ctx, row.SandboxID, "other-controller"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.QueueTurn(row.ID, row.UserID, input); err != nil {

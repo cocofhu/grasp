@@ -7,11 +7,18 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
+	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
+
+// New uses real queue guards and resident locks in package-local tests.
+func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
+	return Open(sessiontest.Stores(db), sbx, agents, repositories, opts...)
+}
 
 type SandboxService = resident.Service
 type SandboxOptions = resident.Options

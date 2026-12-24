@@ -15,11 +15,11 @@ import (
 type previewRecords struct {
 	checkMembership func(context.Context, string) error
 	sessions        conversationapi.PreviewSessions
-	residents       sandboxstorage.Inventory
+	residents       sandboxstorage.ResidentLookup
 }
 
 func (s *previewRecords) binding(ctx context.Context, sessionID, user string) (sandboxapi.PreviewBinding, conversationapi.ChatBinding, bool) {
-	if s.sessions == nil || sessionID == "" {
+	if s.sessions == nil || s.residents == nil || sessionID == "" {
 		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	chat, err := s.sessions.ChatBinding(ctx, sessionID)
@@ -31,7 +31,7 @@ func (s *previewRecords) binding(ctx context.Context, sessionID, user string) (s
 		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	sb, err := s.residents.Get(chat.SandboxID)
-	if err != nil || sb.CleanupPending || !sb.OwnedBy(chat.UserID) || sb.ProjectID != chat.ProjectID ||
+	if err != nil || sb == nil || sb.CleanupPending || !sb.OwnedBy(chat.UserID) || sb.ProjectID != chat.ProjectID ||
 		strings.TrimSpace(sb.Name) == "" {
 		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}

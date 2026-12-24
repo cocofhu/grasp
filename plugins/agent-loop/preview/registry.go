@@ -46,13 +46,14 @@ type Options struct {
 
 	CheckMembership func(context.Context, string) error
 	Sessions        conversationapi.PreviewSessions
+	Residents       sandboxstorage.ResidentLookup
 	ShowDesktopURL  func(ctx context.Context, sandboxName, ip, url string) error
 }
 
 // New opens preview registrations on the application's database connection.
 func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
 	return &Service{db: db, mgr: mgr, opts: opts, bindings: previewRecords{
-		sessions: opts.Sessions, checkMembership: opts.CheckMembership, residents: sandboxstorage.NewRecords(db),
+		sessions: opts.Sessions, checkMembership: opts.CheckMembership, residents: opts.Residents,
 	}}
 }
 

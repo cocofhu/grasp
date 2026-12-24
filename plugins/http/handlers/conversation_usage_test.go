@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -13,7 +14,7 @@ import (
 
 func TestListConversationsReportsWorkspaceWideUsage(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, nil)
 	for _, row := range []sandboxschema.Sandbox{
 		{Name: "own-usage", Status: "running", ProjectID: "own-project", ProjectOwner: "admin"},
 		{Name: "other-usage", Status: "running", ProjectID: "other-project", ProjectOwner: "someone-else"},

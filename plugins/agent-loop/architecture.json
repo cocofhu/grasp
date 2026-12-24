@@ -98,6 +98,7 @@
     "settings": "platform",
     ".": "root",
     "codexlogin/codexlogintest": "testkit",
+    "execution/session/sessiontest": "testkit",
     "history/historytest": "testkit",
     "preview/previewtest": "testkit",
     "tools": "mcp",

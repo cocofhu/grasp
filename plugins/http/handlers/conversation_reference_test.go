@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
@@ -18,7 +19,7 @@ import (
 func TestConversationReferenceEndpoints(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
-	conversation := sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	conversation := sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
 	hn.useReferences(t, conversation.References)
 	hn.h.ConversationRefs = conversation.References
 	hn.h.Conversation = conversation

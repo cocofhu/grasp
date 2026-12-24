@@ -22,7 +22,7 @@ type Outputs struct {
 	Reporting           *reporting.Service
 	Dashboard           *reporting.Dashboard
 	Queues              *turnqueue.PendingStore
-	Records             records.Records
+	ExecutionRecords    *turnqueue.ExecutionRecords
 	ProjectSessions     api.ProjectSessions
 	FileDeliveryReplies api.FileDeliveryReplies
 	Notifications       *notification.Service               `cap:"conversation.notifications"`
@@ -38,7 +38,8 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	db := in.Storage.Database()
 	return Outputs{
 		Reporting: reporting.New(db), Dashboard: reporting.NewDashboard(db), Queues: s.Queues,
-		Records: s.Records, ProjectSessions: s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
+		ExecutionRecords: turnqueue.NewExecutionRecords(db),
+		ProjectSessions:  s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
 		Notifications: s.Notifications,
 		LockSession:   s.Records.LockSession, Conversations: records.ReferenceIndex(s.Records),
 	}, nil

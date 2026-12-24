@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -23,7 +24,7 @@ import (
 func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetArtifactPreviewHook(artifact.BindWorkspace(preview.ActiveWorkspace).PinConversationArtifact)

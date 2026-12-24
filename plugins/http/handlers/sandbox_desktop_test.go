@@ -15,6 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/artifact"
@@ -50,7 +51,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	agents := agentcatalogtest.New(t.TempDir())
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, agents, mcptest.NewHost(artifact.New(db, 0).API()), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{fg: fg, db: db, clipboard: make(chan string, 1)}
-	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.New(db, nil, agents, nil)}
+	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.Open(sessiontest.Stores(db), nil, agents, nil)}
 	f.r = gin.New()
 	f.r.Use(func(c *gin.Context) {
 		if u := c.GetHeader("X-Test-User"); u != "" {

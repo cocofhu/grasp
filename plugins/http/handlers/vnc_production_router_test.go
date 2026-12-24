@@ -13,6 +13,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
@@ -90,7 +91,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 
 func TestProductionSandboxClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
 	defer platform.Close()
 	var calls atomic.Int32

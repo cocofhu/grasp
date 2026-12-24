@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -24,7 +25,7 @@ func assertTurnStates(t *testing.T, w *httptest.ResponseRecorder, want map[strin
 
 func TestConversationTurnStates(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), hn.sandboxService(), hn.h.Agents, nil)
 	const id = "turn-states"
 	const url = "/api/conversations/" + id
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: id, UserID: "admin", Status: sessionstate.Running}, &conversationschema.Conversation{ID: "another", UserID: "someone", Status: sessionstate.Running},

@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
@@ -145,7 +146,7 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, nil)
 	sbx.SetProjectValidator(projectSvc.Validate)
-	conversationSvc := sessionapp.New(db, sbx, skills, onboardingRepositories, options...)
+	conversationSvc := sessionapp.Open(sessiontest.Stores(db), sbx, skills, onboardingRepositories, options...)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)

@@ -56,7 +56,6 @@ type conversationAgentCatalog interface {
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
 	checkMembership     func(context.Context, string) error
-	queueStore          *turnqueue.PendingStore
 	fileDeliveryReplies conversationapi.FileDeliveryReplies
 	projects            projectapi.Service
 	env                 sandboxops.ProjectRuntime
@@ -134,15 +133,13 @@ func WithFileDeliveryReplies(replies conversationapi.FileDeliveryReplies) Option
 	return func(s *Service) { s.fileDeliveryReplies = replies }
 }
 
-func WithQueueStore(store *turnqueue.PendingStore) Option {
-	return func(s *Service) { s.queueStore = store }
-}
-
-// New builds the service. sbx may be nil in tests that only touch
-// persistence.
-func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
+// Open builds the service using the installed owners' transaction guards.
+// sbx may be nil in tests that only touch persistence.
+func Open(stores conversationops.SessionStores, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
+	db := stores.DB
 	s := &Service{
-		conversationRows: newConversationRows(db), sbx: sbx, agents: agents, repositories: repositories,
+		conversationRows: conversationRows{db: db, Records: stores.Turns.Active, residentRecords: stores.Residents},
+		sbx:              sbx, agents: agents, repositories: repositories,
 		pausedSandboxes: map[uint]bool{},
 	}
 	s.selection = selection.Resolver{Catalog: modelcatalog.NewSelection(db), Agents: agents}
@@ -162,10 +159,7 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 	if s.References == nil {
 		s.References = references.New(s.Records, repositories, history.ReferenceInstructions)
 	}
-	if s.queueStore == nil {
-		s.queueStore = turnqueue.NewPendingStore(db)
-	}
-	s.runtime = s.newConversationRuntime()
+	s.runtime = s.newConversationRuntime(stores.Queues, stores.Turns.Interrupted)
 	if sbx != nil {
 		sbx.SetConversationSandboxDestroyHook(s.onSandboxGone)
 		sbx.SetConversationSandboxRecoveredHook(s.onSandboxRecovered)

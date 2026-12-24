@@ -17,6 +17,7 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	config "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -45,11 +46,12 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Bundles          *gateway.BundleStore
-	Logins           *runtime.CodexLoginHub
-	ConfigureGateway func()
-	OpenResidents    func(*gateway.GatewayClient, string) *resident.Service
-	Reconcile        func(context.Context, *resident.Service)
+	ExecutionResidents sandboxrecords.ExecutionResidents
+	Bundles            *gateway.BundleStore
+	Logins             *runtime.CodexLoginHub
+	ConfigureGateway   func()
+	OpenResidents      func(*gateway.GatewayClient, string) *resident.Service
+	Reconcile          func(context.Context, *resident.Service)
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -58,8 +60,10 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	bundle := gateway.NewRuntimeBundle(cfg.Sandbox.SandboxRuntimeBundle())
 	key := gateway.DataPlaneKeyPath(cfg.SecretsKeyFile)
 	logins := runtime.NewCodexLoginHub(nil)
+	records := sandboxrecords.NewRecords(in.DB)
 	return Outputs{
-		Bundles: bundles, Logins: logins,
+		ExecutionResidents: records,
+		Bundles:            bundles, Logins: logins,
 		// Publish process defaults only after all server plugins have started.
 		ConfigureGateway: func() {
 			if _, _, err := bundle.Current(); err != nil {
@@ -70,7 +74,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			gateway.HomeBaseDir = cfg.Sandbox.WorkDir
 		},
 		OpenResidents: func(client *gateway.GatewayClient, installationID string) *resident.Service {
-			manager := in.newManager(client, installationID, bundles, bundle, key)
+			manager := in.newManager(client, installationID, bundles, bundle, key, records.DataPlanePassword)
 			service := in.newResidents(manager)
 			service.SetCodexLogins(logins)
 			return service

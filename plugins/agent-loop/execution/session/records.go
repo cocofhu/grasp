@@ -19,19 +19,8 @@ type conversationRows struct {
 	deliveries      attachments.ConversationReads
 	retire          func(*gorm.DB, []string) error
 	db              *gorm.DB
-	residentRecords sandboxrecords.Records
+	residentRecords sandboxrecords.ExecutionResidents
 	conversationrecords.Records
-}
-
-func newConversationRows(db *gorm.DB) conversationRows {
-	records := conversationrecords.NewGuardedRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
-		ok, err := turnqueue.OwnsTurn(tx, id, turn, claim)
-		if err == nil && !ok {
-			err = turnqueue.ErrQueueReplaced
-		}
-		return err
-	})
-	return conversationRows{db: db, Records: records, residentRecords: sandboxrecords.NewRecords(db)}
 }
 
 // publishSession serializes session changes with workspace deletion. The

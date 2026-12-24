@@ -212,8 +212,8 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Queues == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Queues is nil")
 			}
-			if registry.IsNil(value.Records) {
-				return stop, fmt.Errorf("conversation.Outputs.Records is nil")
+			if value.ExecutionRecords == nil {
+				return stop, fmt.Errorf("conversation.Outputs.ExecutionRecords is nil")
 			}
 			if registry.IsNil(value.ProjectSessions) {
 				return stop, fmt.Errorf("conversation.Outputs.ProjectSessions is nil")

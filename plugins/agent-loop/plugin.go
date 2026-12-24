@@ -22,11 +22,11 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -48,7 +48,8 @@ type Inputs struct {
 	Queues              *turnqueue.PendingStore
 	Repositories        *repositories.Service    `cap:"projects.repositories"`
 	Lookup              envauth.RepositoryLookup `cap:"projects.lookup"`
-	Records             records.Records
+	ExecutionRecords    *turnqueue.ExecutionRecords
+	ExecutionResidents  sandboxrecords.ExecutionResidents
 	FileDeliveryReplies conversationapi.FileDeliveryReplies
 	CheckMembership     func(context.Context, string) error `cap:"identity.membership"`
 }
@@ -71,10 +72,10 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		})
 		return func(context.Context) error { manager.Stop(); return nil }, nil
 	})
-	refs := references.New(in.Records, in.Repositories, history.ReferenceInstructions)
+	refs := references.New(in.ExecutionRecords.Active, in.Repositories, history.ReferenceInstructions)
 	// MCP authorization stays unavailable until the live preview service is bound.
 	var live atomic.Pointer[preview.Service]
-	reader := history.New(in.Records, func(id string) (sandboxapi.PreviewBinding, bool) {
+	reader := history.New(in.ExecutionRecords.Active, func(id string) (sandboxapi.PreviewBinding, bool) {
 		service := live.Load()
 		if service == nil {
 			return sandboxapi.PreviewBinding{}, false

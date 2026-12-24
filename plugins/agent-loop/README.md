@@ -26,7 +26,7 @@
 
 ## 边界与评审
 
-负责决定何时派发、取消、恢复或交接。成员有效性由 Identity 提供，持久化执行权由 Conversation 队列提供。修改接管流程时，验证取消的任务不会复活，且在[唤醒前和提交前](execution/session/membership_test.go)重新检查成员资格。替换数据访问对象时保留[写入时的执行权检查](execution/session/records.go)。
+负责决定何时派发、取消、恢复或交接。成员有效性由 Identity 提供，持久化执行权由 Conversation 队列提供。修改接管流程时，验证取消的任务不会复活，且在[唤醒前和提交前](execution/session/membership_test.go)重新检查成员资格。[Conversation 的执行记录](../conversation/queue/execution_records.go)分别在消息写入事务内检查有效及已过期的执行租约。会话只通过 [Sandbox 提供的读取与锁定接口](../sandbox/records/api/storage/execution.go)访问沙箱记录，预览只读取当前分配。测试用 [sessiontest.Stores](execution/session/sessiontest/stores.go) 在同一个测试库上装配这些依赖。
 
 ## 验证
 

@@ -47,7 +47,7 @@ func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 // A peer may still be settling a reply after Close. Recheck inside the
 // transaction once the versioned delete or retirement has locked the rows.
 func checkPendingWriters(db *gorm.DB, ids []string) error {
-	pending, err := turnqueue.NewPendingStore(db).HasAnyPending(ids)
+	pending, err := turnqueue.HasAnyPending(db, ids)
 	if err == nil && pending {
 		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
 	}

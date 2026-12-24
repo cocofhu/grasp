@@ -17,8 +17,42 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
+
+type previewResident struct{ row sandboxrecord.Resident }
+
+func (r *previewResident) Get(id uint) (*sandboxrecord.Resident, error) {
+	if id != r.row.ID {
+		return nil, nil
+	}
+	return &r.row, nil
+}
+
+func TestPreviewUsesInjectedResidentLookup(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	chat := conversationschema.Conversation{
+		ID: "chat", UserID: "owner", ProjectID: "project", SandboxID: 73, Status: sessionstate.Running,
+	}
+	if err := db.Create(&chat).Error; err != nil {
+		t.Fatal(err)
+	}
+	// The allocation exists only in the provider installed by Sandbox.
+	lookup := &previewResident{row: sandboxrecord.Resident{
+		ID: chat.SandboxID, ProjectID: chat.ProjectID, ProjectOwner: chat.UserID,
+		Name: "provider-only", Status: sandboxstate.SandboxStatusRunning,
+	}}
+	svc := previewtest.New(db, nil, preview.Options{Residents: lookup})
+	if row, ok := svc.ConversationPreviewSession(chat.ID, chat.UserID); !ok || row.Name != lookup.row.Name {
+		t.Fatalf("missing provided resident: %+v ok=%t", row, ok)
+	}
+	lookup.row.ProjectOwner = "other"
+	if _, ok := svc.ConversationPreviewSession(chat.ID, chat.UserID); ok {
+		t.Fatal("preview reused a binding after the resident changed owner")
+	}
+}
 
 func TestPreviewServiceCRUD(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)

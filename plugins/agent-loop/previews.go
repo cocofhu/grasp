@@ -27,8 +27,9 @@ func openPreview(in Inputs, manager PreviewSandbox) (*browser.Service, *preview.
 	log.Info().Int("max_tabs", cfg.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	service := preview.New(in.DB, manager, preview.Options{
-		Agents: in.Catalog, Sessions: in.Records, CheckMembership: in.CheckMembership,
-		ShowDesktopURL: desktop.ShowURL,
+		Agents: in.Catalog, Sessions: in.ExecutionRecords.Active, Residents: in.ExecutionResidents,
+		CheckMembership: in.CheckMembership,
+		ShowDesktopURL:  desktop.ShowURL,
 	})
 	in.MCP.SetPreviewStore(service)
 	in.MCP.SetPreviewSandboxOps(service)

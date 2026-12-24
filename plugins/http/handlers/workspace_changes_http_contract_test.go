@@ -18,6 +18,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -160,7 +161,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Resident())
-	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), hn.sandboxService(), hn.h.Agents, nil)
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0
@@ -221,7 +222,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Resident())
-	service := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
+	service := sessionapp.Open(sessiontest.Stores(hn.db), hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Conversation = service
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 	const path = "/api/conversations/changes-conversation/changes"

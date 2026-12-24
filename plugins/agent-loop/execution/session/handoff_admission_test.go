@@ -16,6 +16,7 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
@@ -24,7 +25,8 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	agent := newRestoreChat(false)
 	s.SetChatterForTest(agent)
 	ctx := t.Context()
-	if err := s.residentRecords.AcquireWorkspace(ctx, source.SandboxID, "peer", true, time.Minute); err != nil {
+	leases := sandboxrecords.NewRecords(s.db)
+	if err := leases.AcquireWorkspace(ctx, source.SandboxID, "peer", true, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	args := map[string]any{"requestId": "handoff-save", "prompt": "review", "agentName": source.AgentName}
@@ -33,7 +35,7 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 		t.Fatalf("expected retryable admission conflict: %v", err)
 	}
 	assertSettledHandoffRows(t, s.db, 0, 0)
-	if err := s.residentRecords.ReleaseWorkspace(ctx, source.SandboxID, "peer"); err != nil {
+	if err := leases.ReleaseWorkspace(ctx, source.SandboxID, "peer"); err != nil {
 		t.Fatal(err)
 	}
 	target := runWorkspaceTool(t, s, source, "agent_handoff", args)

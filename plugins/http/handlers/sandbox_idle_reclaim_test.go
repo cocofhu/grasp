@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -28,7 +29,7 @@ func TestSharedProjectIdleReclaimSupportBeforeSweep(t *testing.T) {
 		t.Run(string(tc.driver), func(t *testing.T) {
 			h := newHarness(t)
 
-			h.h.Conversation = sessionapp.New(h.db, h.sandboxService(), h.h.Agents, nil)
+			h.h.Conversation = sessionapp.Open(sessiontest.Stores(h.db), h.sandboxService(), h.h.Agents, nil)
 			h.fg.Driver = tc.driver
 
 			residents := []sandboxschema.Sandbox{

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
@@ -17,7 +18,7 @@ import (
 
 func TestConversationTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
 	configuration := modelconfigtest.Configuration{ID: "fast-codex", Name: "Fast model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"custom"}}}
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)

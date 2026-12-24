@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -50,7 +51,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			got, err := session.New(db, nil, nil, nil).SandboxResources(row.ID, scenario.user)
+			got, err := session.Open(sessiontest.Stores(db), nil, nil, nil).SandboxResources(row.ID, scenario.user)
 			if scenario.wantNotFound {
 				var coded *apperr.Error
 				if !errors.As(err, &coded) || coded.Code != conversationcodes.SessionNotFound || coded.Status != http.StatusNotFound {

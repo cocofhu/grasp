@@ -14,15 +14,13 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
-func (s *Service) newConversationRuntime() *conversationops.Runtime[conversationChat] {
-	interrupted := conversationrecords.NewGuardedRecords(s.db, turnqueue.GuardInterrupted)
+func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interrupted turnqueue.InterruptedTurns) *conversationops.Runtime[conversationChat] {
 	ports := conversationops.RuntimePorts[conversationChat]{
 		NewChat:       s.newChat,
 		QueueOf:       func(c *conversationChat) *turnqueue.Session[*conversationTurn] { return c.sess },
@@ -61,7 +59,7 @@ func (s *Service) newConversationRuntime() *conversationops.Runtime[conversation
 			return row.Status, nil
 		}
 	}
-	pending := s.queueStore.WithDiscard(s.StopDiscardedInputs)
+	pending := queues.WithDiscard(s.StopDiscardedInputs)
 	return conversationops.NewRuntime(&s.mu, pending, ports)
 }
 

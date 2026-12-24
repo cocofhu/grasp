@@ -9,10 +9,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
-	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
-func (in Inputs) newManager(client *gateway.GatewayClient, installationID string, bundles *gateway.BundleStore, bundle *gateway.RuntimeBundle, key string) *gateway.Manager {
+func (in Inputs) newManager(client *gateway.GatewayClient, installationID string, bundles *gateway.BundleStore, bundle *gateway.RuntimeBundle, key string, password func(string) string) *gateway.Manager {
 	cfg := in.Config
 	return gateway.NewManager(client, gateway.ManagerOptions{
 		InstallationID:    installationID,
@@ -24,7 +23,7 @@ func (in Inputs) newManager(client *gateway.GatewayClient, installationID string
 		Blobs:             in.Blobs,
 		Runtime:           bundle,
 		SSHKeyFile:        key,
-		DataPlanePassword: sandboxrecords.NewRecords(in.DB).DataPlanePassword,
+		DataPlanePassword: password,
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	executionapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -34,7 +35,7 @@ func TestDeleteWhileRetrying(t *testing.T) {
 	if pool.Stats().MaxOpenConnections != 1 {
 		t.Fatal("requires the standard SQLite single connection pool")
 	}
-	svc := session.New(f.db, nil, nil, nil)
+	svc := session.Open(sessiontest.Stores(f.db), nil, nil, nil)
 	f.service.SetWorkspaceSessions(svc)
 	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: f.root.ID, SpaceID: space.ID, Status: sessionstate.Closed}
 	if err := svc.CreateSession(&row); err != nil {

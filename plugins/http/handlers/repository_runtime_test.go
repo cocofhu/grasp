@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 )
 
@@ -27,7 +28,7 @@ func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Repositories: repositories.New(db, nil, nil), Conversation: sessionapp.New(db, nil, nil, nil)}
+	h := &Handlers{Repositories: repositories.New(db, nil, nil), Conversation: sessionapp.Open(sessiontest.Stores(db), nil, nil, nil)}
 	r := gin.New()
 	r.POST("/api/repositories", h.RepositoryRoutes().CreateRepository)
 	r.PUT("/api/repositories/:id", h.RepositoryRoutes().UpdateRepository)

@@ -35,7 +35,7 @@ func inspectPluginAssembly(filename string, file *ast.File, info *types.Info, re
 
 // These ports are created once by the plugin owning the data. Match the
 // resolved symbol, including a renamed import or a saved function value.
-// A guarded writer bound to a specific transaction is a different contract.
+// Transaction-scoped operations may still use the database handle directly.
 func pluginAssemblyFinding(file string, obj types.Object) (finding, bool) {
 	fn, ok := obj.(*types.Func)
 	if !ok || fn.Pkg() == nil {
@@ -47,9 +47,15 @@ func pluginAssemblyFinding(file string, obj types.Object) (finding, bool) {
 	}
 	var message string
 	switch pkg + "." + fn.Name() {
-	case "conversation/records/api/storage.NewRecords", "conversation/records/api/storage.ProjectSessions":
-		if strings.HasPrefix(file, "plugins/sandbox/") {
-			message = "inject the Conversation record ports into Sandbox"
+	case "conversation/records/api/storage.NewRecords", "conversation/records/api/storage.ProjectSessions",
+		"conversation/records/api/storage.NewGuardedRecords", "conversation/queue.NewExecutionRecords",
+		"conversation/queue.NewPendingStore", "conversation/queue.OpenPendingStore":
+		if !strings.HasPrefix(file, "plugins/conversation/") {
+			message = "inject records and execution guards from Conversation"
+		}
+	case "sandbox/records/api/storage.NewRecords":
+		if !strings.HasPrefix(file, "plugins/sandbox/") {
+			message = "inject resident access from Sandbox"
 		}
 	case "conversation/records/api/storage.NewFileDeliveryReplies":
 		if !strings.HasPrefix(file, "plugins/conversation/") {
@@ -92,7 +98,14 @@ func TestPluginAssemblyOwnership(t *testing.T) {
 		{"http", "mcp/host", "SetSessionSource", true},
 		{"mcp", "mcp/host", "SetSessionSource", false},
 		{"identity", "identity/installation/api/capacity", "NewLock", false},
-		{"agent-loop", "conversation/records/api/storage", "NewGuardedRecords", false},
+		{"agent-loop", "conversation/records/api/storage", "NewRecords", true},
+		{"agent-loop", "conversation/records/api/storage", "NewGuardedRecords", true},
+		{"agent-loop", "conversation/queue", "NewExecutionRecords", true},
+		{"agent-loop", "conversation/queue", "NewPendingStore", true},
+		{"agent-loop", "conversation/queue", "OpenPendingStore", true},
+		{"agent-loop", "sandbox/records/api/storage", "NewRecords", true},
+		{"conversation", "conversation/queue", "NewExecutionRecords", false},
+		{"conversation", "conversation/records/api/storage", "NewGuardedRecords", false},
 		{"sandbox", "sandbox/records/api/storage", "NewRecords", false},
 	} {
 		pkg := types.NewPackage(pluginImportPrefix+tc.pkg, "alias")

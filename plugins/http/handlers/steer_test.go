@@ -18,6 +18,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -30,7 +31,7 @@ import (
 
 func TestConversationSteerEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
 	if err := hn.db.Create(&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +105,7 @@ func TestInlineSteerAfterPeerDrain(t *testing.T) {
 	defer release()
 	owner := hn.conversationService()
 	sbx := resident.New(sandboxtest.ResidentStores(hn.db), hn.mgr, hn.agents, nil, resident.Options{}, ledgertest.Writer(hn.db))
-	peer := sessionapp.New(hn.db, sbx, hn.h.Agents, nil, sessionapp.WithChatter(chat))
+	peer := sessionapp.Open(sessiontest.Stores(hn.db), sbx, hn.h.Agents, nil, sessionapp.WithChatter(chat))
 	peer.SetProjects(hn.h.Projects, sbx)
 	hn.h.Conversation = peer
 

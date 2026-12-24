@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	executionapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
@@ -77,8 +78,9 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 		return nil, errors.New("missing workspace or sandbox service")
 	}
 	in := p.in
-	service := sessionapp.New(in.DB, residents, in.Catalog, in.Repositories,
-		sessionapp.WithReferences(p.refs), sessionapp.WithQueueStore(in.Queues),
+	stores := conversationops.SessionStores{DB: in.DB, Queues: in.Queues, Turns: in.ExecutionRecords, Residents: in.ExecutionResidents}
+	service := sessionapp.Open(stores, residents, in.Catalog, in.Repositories,
+		sessionapp.WithReferences(p.refs),
 		sessionapp.WithFileDeliveryReplies(in.FileDeliveryReplies), sessionapp.WithMembershipCheck(in.CheckMembership))
 	workspaces.SetWorkspaceSessions(service)
 	service.SetProjects(workspaces, residents)

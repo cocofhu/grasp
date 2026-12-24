@@ -531,11 +531,20 @@ func (p *PendingStore) StartedByID(ctx context.Context, key string, ids []string
 
 // HasAnyPending includes turns admitted by other controllers.
 func (p *PendingStore) HasAnyPending(keys []string) (bool, error) {
-	if !p.enabled() || len(keys) == 0 {
+	if !p.enabled() {
+		return false, nil
+	}
+	return HasAnyPending(p.db, keys)
+}
+
+// HasAnyPending checks a caller's transaction without opening a second queue
+// or escaping the locks held by a workspace or session removal.
+func HasAnyPending(db *gorm.DB, keys []string) (bool, error) {
+	if db == nil || len(keys) == 0 {
 		return false, nil
 	}
 	var n int64
-	err := p.db.Model(&turnqueueschema.ChatPendingTurn{}).Where("session_id IN ?", keys).Count(&n).Error
+	err := db.Model(&turnqueueschema.ChatPendingTurn{}).Where("session_id IN ?", keys).Count(&n).Error
 	return n > 0, err
 }
 

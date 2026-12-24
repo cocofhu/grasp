@@ -74,6 +74,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if err != nil {
 			return err
 		}
+		if registry.IsNil(result.Sandbox.ExecutionResidents) {
+			return fmt.Errorf("sandbox.Outputs.ExecutionResidents is nil")
+		}
 		if result.Sandbox.Bundles == nil {
 			return fmt.Errorf("sandbox.Outputs.Bundles is nil")
 		}
@@ -101,7 +104,8 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Queues:              out.Conversation.Queues,
 			Repositories:        out.Projects.Repositories,
 			Lookup:              out.Projects.Lookup,
-			Records:             out.Conversation.Records,
+			ExecutionRecords:    out.Conversation.ExecutionRecords,
+			ExecutionResidents:  result.Sandbox.ExecutionResidents,
 			FileDeliveryReplies: out.Conversation.FileDeliveryReplies,
 			CheckMembership:     out.Identity.CheckMembership,
 		}, pluginAgentLoop.Register)
