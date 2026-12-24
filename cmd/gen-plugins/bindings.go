@@ -59,6 +59,7 @@ func (set *providers) add(owner, expr string, fields []field) error {
 type bindings struct {
 	early, runtime, late providers
 	deps                 map[string][]string
+	groups               []providers
 }
 
 func (plan *featurePlan) bind() error {
@@ -98,7 +99,30 @@ func (plan *featurePlan) bind() error {
 	if err := checkRegistrationOrder(plan.order); err != nil {
 		return err
 	}
-	return plan.bindAdapters(&bindings{late: b.late})
+	// The typed edges can reorder contributors within a phase. Constructor,
+	// part and late consumers must all observe that same final order.
+	b.deps = nil
+	if err := plan.bindAdapters(&b); err != nil {
+		return err
+	}
+	plan.orderGroups(b.groups)
+	return nil
+}
+
+func (plan *featurePlan) orderGroups(groups []providers) {
+	position := make(map[string]int, len(plan.order))
+	for _, phase := range []map[string]*entry{plan.services, plan.runtime, plan.selected} {
+		for _, p := range plan.order {
+			if phase[p.Name] != nil {
+				position[p.Name] = len(position) + 1
+			}
+		}
+	}
+	for _, group := range groups {
+		slices.SortStableFunc(group, func(a, b provider) int {
+			return position[a.owner] - position[b.owner]
+		})
+	}
 }
 
 // Requires and selected optional capabilities are construction edges even
@@ -205,6 +229,9 @@ func (b *bindings) collect(id string, in *field, available, later providers) err
 			b.deps[id] = append(b.deps[id], src.owner)
 		}
 		in.items = append(in.items, src)
+	}
+	if len(in.items) > 1 {
+		b.groups = append(b.groups, in.items)
 	}
 	return nil
 }

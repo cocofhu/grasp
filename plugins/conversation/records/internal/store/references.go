@@ -46,7 +46,7 @@ func (s *Records) ReadPinnedReferenceAnchor(sessionID string) (string, int, erro
 	return last.ID, int(count), nil
 }
 
-func ProjectInstructions(rows []conversationschema.ConversationMessage) []conversationturn.Instruction {
+func projectInstructions(rows []conversationschema.ConversationMessage) []conversationturn.Instruction {
 	instructions := make([]conversationturn.Instruction, 0, len(rows))
 	for _, row := range rows {
 		instructions = append(instructions, conversationturn.Instruction{ID: row.ID, Content: row.Content, Annotations: row.Annotations})
@@ -66,7 +66,7 @@ func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conver
 		Order("sequence asc").Find(&rows).Error; err != nil {
 		return nil, false
 	}
-	return ProjectInstructions(rows), true
+	return projectInstructions(rows), true
 }
 
 func (s *Records) ReadReferenceCandidatePage(userID, skipID, term string, page int) ([]api.Session, error) {

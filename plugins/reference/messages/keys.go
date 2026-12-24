@@ -31,6 +31,7 @@ var (
 	ReferenceIndexGitHub              = catalog.Key("reference.index_github")
 	ReferenceIndexSession             = catalog.Key("reference.index_session")
 	ReferenceSessionDeleted           = catalog.Key("reference.session_deleted")
+	ReferenceSessionEmpty             = catalog.Key("reference.session_empty")
 	ReferenceSessionEntry             = catalog.Key("reference.session_entry")
 	ReferenceSessionFull              = catalog.Key("reference.session_full")
 	ReferenceSessionSnapshot          = catalog.Key("reference.session_snapshot")

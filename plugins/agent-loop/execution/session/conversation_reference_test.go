@@ -297,7 +297,7 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 	if conversation.References.RenderBlock(i18n.ZH, nil) != "" {
 		t.Fatal("empty block")
 	}
-	if conversation.References.ConversationReferenceSummary(i18n.ZH, chatref.Reference{Target: "x", Anchor: "missing"}, 2000) != "" {
+	if _, ok := conversation.References.ReadReferenceInstructions("x", "missing"); ok {
 		t.Fatal("missing anchor summary")
 	}
 }

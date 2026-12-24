@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -38,7 +39,6 @@ type ReferenceReader interface {
 	// ReadConversationReference reads the referenced session up to its pinned anchor
 	// for read_reference. The reference's sender must still own the session.
 	ReadConversationReference(ctx context.Context, sessionID string, ref chatref.Reference, page message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
-	// ConversationReferenceSummary renders the saved user instructions of a pinned
-	// session within budget runes. It is empty when they cannot be read.
-	ConversationReferenceSummary(l i18n.Tag, ref chatref.Reference, budget int) string
+	ReadReferenceInstructions(targetID, anchorID string) ([]turn.Instruction, bool)
+	RenderInstructions(l i18n.Tag, rows []turn.Instruction, budget int, refID string) string
 }

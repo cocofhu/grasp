@@ -34,10 +34,8 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	}
 	if packageName != pluginTestPackage {
 		plan.renderAdapters(&body)
-	} else if loop := plan.runtime["agent-loop"]; loop != nil && loop.connect != nil {
-		// Tests exercise the same optional bindings without importing the
-		// running service (which would create cycles in its own tests).
-		fmt.Fprintf(&body, "result.bind(Bindings{%s})\n", loop.connect.argumentsFor("Bindings"))
+	} else {
+		plan.renderTestConnections(&body)
 	}
 	fmt.Fprintln(&body, "return nil\n})\n}")
 	if strings.Contains(body.String(), "fmt.Errorf(") {

@@ -36,6 +36,11 @@ type Inputs struct {
  Many []reader `+"`group:\"readers\"`"+`
 }
 type Outputs struct{}
+type Bindings struct { Count func() int }
+func (Outputs) Connect(in Bindings) error {
+ if in.Count()!=42{return errors.New("client count")}
+ return nil
+}
 func Register(_ registry.Env,in Inputs)(Outputs,error){
  if in.Extras!=nil&&*in.Extras{return Outputs{},errors.New("optional override")}
  if in.Source.Read()!=42||len(in.Parts)!=1||in.Parts[0]!=42||len(in.Many)!=1||in.Many[0].Read()!=42{return Outputs{},errors.New("wrong inputs")}
@@ -131,10 +136,14 @@ func TestAssembly(t *testing.T){
  inputs.For_feature_client.Many=append(inputs.For_feature_client.Many,(*fake)(nil))
  missing("For_feature_client.Many[0]")
  inputs.For_feature_client.Many[0]=&fake{}
+ missing("Bindings_feature_client.Count")
+ inputs.Bindings_feature_client.Count=func()int{return 0}
  missing("For_part_client_0_source.Read")
  inputs.For_part_client_0_source.Read=func()int{return 42}
  missing("AgentLoop.Count")
  inputs.AgentLoop.Count=func()int{return 42}
+ missing("connect client: client count")
+ inputs.Bindings_feature_client.Count=func()int{return 42}
  if err:=load();err!=nil{t.Fatal(err)}
  if result.bound.Count==nil||result.bound.Count()!=42{t.Fatal("missing late binding")}
  extra:=true

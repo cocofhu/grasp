@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
-	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 )
 
 // UseReferences sets the reference service shared with conversation history.
@@ -30,14 +30,7 @@ type conversationReferenceReader struct {
 	*Service
 }
 
-// ConversationReferenceSummary is the user-requirement brief of a pinned Conversation reference.
-func (s *Service) ConversationReferenceSummary(l i18n.Tag, ref chatref.Reference, budget int) string {
-	if ref.Anchor == "" {
-		return i18n.Text(l, agentloopmsg.ReferenceSessionEmpty, nil)
-	}
-	instructions, ok := s.records.ReadReferenceInstructions(ref.Target, ref.Anchor)
-	if !ok {
-		return ""
-	}
-	return s.summary(l, instructions, budget, ref.ID)
+// RenderInstructions uses the same budget and formatting as conversation history.
+func (s *Service) RenderInstructions(l i18n.Tag, rows []turn.Instruction, budget int, refID string) string {
+	return s.summary(l, rows, budget, refID)
 }

@@ -7,7 +7,7 @@ server: true
 web: true
 extension: true
 exports: [reference]
-imports: [agent, code-hosting, mcp]
+imports: [agent, code-hosting, mcp, projects]
 requires: [conversation, http]
 parts: [conversation, github, artifact]
 routes:

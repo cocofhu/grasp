@@ -54,15 +54,6 @@ func (p *Reply) Tools() []ReplyTool {
 	return out
 }
 
-// AggregateFrames folds raw event frames into AcpEvents.
-func AggregateFrames(frames []json.RawMessage) []messageapi.AcpEvent {
-	result := &ChatResult{}
-	for _, frame := range frames {
-		dispatchFrame(frame, result)
-	}
-	return result.AcpEvents()
-}
-
 // dispatchFrame folds one persisted frame into a display
 // aggregate. Usage is ledgered from live turns and ReplayTurn only, never
 // from these display reads.

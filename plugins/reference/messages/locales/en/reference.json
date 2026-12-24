@@ -17,6 +17,7 @@
   "index_github": "- GitHub {{.Target}}  {{.URL}}: {{.Commands}}",
   "index_session": "- {{.ID}}  Session \"{{.Title}}\": {{.Tool}}",
   "session_deleted": "- {{.ID}}  Session \"{{.Title}}\" ⚠ was deleted and cannot be read\n",
+  "session_empty": "(The session had no messages when it was referenced.)",
   "session_entry": "- {{.ID}}  Session \"{{.Title}}\" ({{.Messages}} {{if eq .Messages 1}}message{{else}}messages{{end}}",
   "session_full": "  Full conversation: grasp-tool.read_reference(ref={{.Ref}}, view=\"messages\")\n",
   "session_snapshot": ", snapshot {{.At}}",

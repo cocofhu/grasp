@@ -104,6 +104,17 @@ func pinSession(ctx context.Context, sessions conversationapi.ReferenceIndex, sc
 	return ref
 }
 
+func sessionSummary(l i18n.Tag, ref chatref.Reference, history conversationapi.ReferenceReader) string {
+	if ref.Anchor == "" {
+		return i18n.Text(l, referencemsg.ReferenceSessionEmpty, nil)
+	}
+	instructions, ok := history.ReadReferenceInstructions(ref.Target, ref.Anchor)
+	if !ok {
+		return ""
+	}
+	return history.RenderInstructions(l, instructions, referenceSummaryBudget, ref.ID)
+}
+
 func renderSession(l i18n.Tag, ref chatref.Reference, history conversationapi.ReferenceReader) string {
 	entry := i18n.Args{"ID": ref.ID, "Title": ref.Title}
 	switch ref.Error {
@@ -120,7 +131,7 @@ func renderSession(l i18n.Tag, ref chatref.Reference, history conversationapi.Re
 		b.WriteString(i18n.Text(l, referencemsg.ReferenceSessionSnapshot, i18n.Args{"At": ref.CreatedAt.Local().Format("2006-01-02 15:04")}))
 	}
 	b.WriteString(")\n")
-	summary := strings.TrimSpace(history.ConversationReferenceSummary(l, ref, referenceSummaryBudget))
+	summary := strings.TrimSpace(sessionSummary(l, ref, history))
 	if runes := []rune(summary); len(runes) > referenceSummaryBudget {
 		summary = string(runes[:referenceSummaryBudget]) + i18n.Text(l, referencemsg.ReferenceSessionTruncated, nil)
 	}

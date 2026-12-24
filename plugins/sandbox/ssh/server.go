@@ -308,18 +308,6 @@ func (s *Server) DisconnectFingerprint(fingerprint string) int {
 	return s.disconnect(func(c *gatewayConn) bool { return c.identity.Fingerprint == fingerprint }, "key removed")
 }
 
-// DisconnectUser closes every connection owned by username.
-func (s *Server) DisconnectUser(username string) int {
-	return s.disconnect(func(c *gatewayConn) bool { return c.identity.Username == username }, "account removed")
-}
-
-// Connections reports open connections to sandbox id.
-func (s *Server) Connections(id uint) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.bySandbox[id]
-}
-
 func (s *Server) disconnect(match func(*gatewayConn) bool, reason string) int {
 	s.mu.Lock()
 	var hit []*gatewayConn

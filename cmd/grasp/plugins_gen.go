@@ -210,7 +210,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("artifact.Outputs.Provider is nil")
 		}
 		feature_referenceIn := feature_reference.Inputs{
-			Project: result.AgentLoop.Project,
+			Repositories: out.Projects.Repositories,
+			Project:      result.AgentLoop.Project,
 		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
 			Sessions: out.Conversation.Conversations,

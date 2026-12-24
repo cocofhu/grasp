@@ -16,6 +16,7 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -159,11 +160,11 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	if err != nil || !strings.Contains(page.Summary, "改用 React，取消支付功能") {
 		t.Fatalf("summary lost correction: %+v %v", page, err)
 	}
-	var users []conversationschema.ConversationMessage
+	var users []conversationturn.Instruction
 	for i := range 20 {
-		users = append(users, conversationschema.ConversationMessage{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
+		users = append(users, conversationturn.Instruction{ID: fmt.Sprint(i), Content: strings.Repeat("要求", 1000)})
 	}
-	ledger := historytest.RenderInstructions(i18n.ZH, conversationrecords.ProjectInstructions(users), 3000)
+	ledger := historytest.RenderInstructions(i18n.ZH, users, 3000)
 	if !strings.Contains(ledger, "条用户消息未装入") || !strings.Contains(ledger, "[用户要求 · 19]") {
 		t.Fatalf("missing budget disclosure/latest decision: %s", ledger)
 	}

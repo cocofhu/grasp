@@ -17,6 +17,7 @@
   "index_github": "- GitHub {{.Target}}  {{.URL}}：{{.Commands}}",
   "index_session": "- {{.ID}}  会话「{{.Title}}」：{{.Tool}}",
   "session_deleted": "- {{.ID}}  会话「{{.Title}}」⚠ 已被删除，无法读取\n",
+  "session_empty": "（该会话在引用时还没有消息）",
   "session_entry": "- {{.ID}}  会话「{{.Title}}」({{.Messages}} 条消息",
   "session_full": "  完整对话：grasp-tool.read_reference(ref={{.Ref}}, view=\"messages\")\n",
   "session_snapshot": "，快照 {{.At}}",

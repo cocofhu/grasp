@@ -25,16 +25,12 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	if err := repositorytest.First(db.Where("name = ?", "web"), &repo); err != nil {
 		t.Fatal(err)
 	}
-	scope, err := conversation.References.LaunchReferenceScope("alice", " agentA ", []string{" " + repo.ID, " "})
-	if err != nil || scope.AgentName != "agentA" || len(scope.Repos) != 1 {
-		t.Fatalf("scope: %+v", scope)
-	}
-	res, err := plugins.References.Search(ctx, scope, chatref.ReferenceSearchQuery{Lane: "conversation"})
+	res, err := plugins.Searcher().SearchLaunchReferences(ctx, "alice", " agentA ", []string{" " + repo.ID, " "}, chatref.ReferenceSearchQuery{Lane: "conversation"})
 	items := res.Items.([]chatref.ConversationCandidate)
 	if err != nil || len(items) != 1 || items[0].Target != id {
 		t.Fatalf("own sessions only: %+v %v", items, err)
 	}
-	res, err = plugins.References.Search(ctx, scope, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, err = plugins.Searcher().SearchLaunchReferences(ctx, "alice", " agentA ", []string{" " + repo.ID, " "}, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if err != nil || res.Error != nil || res.Source != "search" {
 		t.Fatalf("github lane: %+v %v", res, err)
 	}
@@ -46,6 +42,11 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 		t.Fatalf("no repos: %+v", res)
 	}
 
+	repos, err := conversation.References.SessionReferenceScope(id, "alice")
+	if err != nil || len(repos.Repos) == 0 {
+		t.Fatalf("session repositories: %v %+v", err, repos)
+	}
+	scope := chatref.ReferenceScope{UserID: "alice", AgentName: "agentA", Repos: repos.Repos}
 	refs, err := prepareFixtureReferences(conversation, ctx, scope, []chatref.ReferenceInput{{Kind: "conversation", Target: id}, {Kind: "github_pr", Target: "acme/web#7"}})
 	if err != nil || len(refs) != 2 || refs[0].UserID != "alice" || refs[1].UserID != "alice" || refs[0].ID == "" {
 		t.Fatalf("prepared: %+v %v", refs, err)

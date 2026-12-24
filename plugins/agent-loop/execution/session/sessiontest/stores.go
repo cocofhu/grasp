@@ -15,7 +15,7 @@ import (
 func Stores(db *gorm.DB, repos repositoryapi.Repositories) conversationops.SessionStores {
 	turns := turnqueue.NewExecutionRecords(db)
 	return conversationops.SessionStores{
-		References: references.New(turns.Active, repos, history.ReferenceInstructions), Repositories: repos,
+		References: references.New(turns.Active, history.ReferenceInstructions), Repositories: repos,
 		DB: db, Queues: turnqueue.NewPendingStore(db),
 		Turns: turns, Residents: sandboxrecords.NewRecords(db),
 	}

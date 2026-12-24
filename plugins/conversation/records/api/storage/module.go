@@ -4,15 +4,7 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
-	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
-	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
-
-// ProjectInstructions selects the user instruction fields for history assembly.
-func ProjectInstructions(rows []conversationschema.ConversationMessage) []conversationturn.Instruction {
-	return store.ProjectInstructions(rows)
-}
 
 // ReferenceIndex exposes the records' reference queries through the Conversation API.
 func ReferenceIndex(records Records) api.ReferenceIndex { return referenceIndex{records} }

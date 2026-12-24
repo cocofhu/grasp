@@ -18,6 +18,9 @@ func (plan featurePlan) testAssembly(body *strings.Builder) *featurePlan {
 	for _, p := range plan.order {
 		if e := plan.selected[p.Name]; e != nil {
 			clone := plan.testInputs(&nodes, *e, "For_"+e.alias, e.alias+".Inputs")
+			if e.connect != nil {
+				clone.connect = plan.testInputs(&nodes, *e.connect, "Bindings_"+e.alias, e.alias+".Bindings")
+			}
 			clone.parts = slices.Clone(e.parts)
 			for i, part := range clone.parts {
 				clone.parts[i] = plan.testInputs(&nodes, *part, "For_"+part.alias, part.alias+".Inputs")
@@ -101,4 +104,17 @@ func (plan featurePlan) testGroup(in field, typ, expr string, first int) string 
 	initial := appendValues(typ+"{}."+in.name, in.items[:first])
 	injected := "append(" + initial + ", " + expr + "...)"
 	return appendValues(injected, in.items[end:])
+}
+
+// Project extensions run their real Connect methods. The harness substitutes
+// node outputs and captures the bindings for the absent Agent Loop.
+func (plan *featurePlan) renderTestConnections(body *strings.Builder) {
+	for _, p := range plan.order {
+		if e := plan.selected[p.Name]; e != nil {
+			e.renderConnect(body, p.Name, e.alias+"Out")
+		}
+	}
+	if loop := plan.runtime["agent-loop"]; loop != nil && loop.connect != nil {
+		fmt.Fprintf(body, "result.bind(Bindings{%s})\n", loop.connect.argumentsFor("Bindings"))
+	}
 }

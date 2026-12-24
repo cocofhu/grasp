@@ -3,6 +3,7 @@ package reference
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"testing"
 
 	"github.com/cocofhu/grasp/kernel/registry"
@@ -17,8 +18,8 @@ func (p projectFixture) ReferenceScopes() chatref.ReferenceScopes { return p }
 func (p projectFixture) SessionReferenceScope(id, user string) (chatref.ReferenceScope, error) {
 	return chatref.ReferenceScope{SessionID: id, UserID: user}, p.denied
 }
-func (p projectFixture) LaunchReferenceScope(user, agent string, _ []string) (chatref.ReferenceScope, error) {
-	return chatref.ReferenceScope{AgentName: agent, UserID: user}, p.denied
+func (p projectFixture) Snapshot(_ []reporef.RepoChoice) ([]reporef.SessionRepo, error) {
+	return nil, p.denied
 }
 
 func TestReferenceSearchUsesProjectScopesBeforeSource(t *testing.T) {
@@ -31,14 +32,14 @@ func TestReferenceSearchUsesProjectScopesBeforeSource(t *testing.T) {
 	q := chatref.ReferenceSearchQuery{Lane: source.Entry.Lane}
 	denied := errors.New("scope unavailable")
 	for _, expected := range []error{denied, nil} {
-		out, err := Register(registry.Env{}, Inputs{Project: projectFixture{denied: expected}, Sources: []api.Contribution{source}})
+		out, err := Register(registry.Env{}, Inputs{Repositories: projectFixture{denied: expected}, Project: projectFixture{denied: expected}, Sources: []api.Contribution{source}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := out.Search.SearchReferences(t.Context(), "session", "owner", q); !errors.Is(err, expected) {
 			t.Fatalf("session scope: got %v, want %v", err, expected)
 		}
-		if _, err := out.Search.SearchLaunchReferences(t.Context(), "owner", "agent", nil, q); !errors.Is(err, expected) {
+		if _, err := out.Search.SearchLaunchReferences(t.Context(), "owner", " agent ", []string{" "}, q); !errors.Is(err, expected) {
 			t.Fatalf("launch scope: got %v, want %v", err, expected)
 		}
 		if expected != nil && len(calls) != 0 {
@@ -58,7 +59,7 @@ func TestReferenceRequiresProject(t *testing.T) {
 
 func TestSourceContributedThroughConstructor(t *testing.T) {
 	referencetest.RunContractTests(t, func(actions api.Actions) api.Entry {
-		in := Inputs{Project: projectFixture{}, Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
+		in := Inputs{Repositories: projectFixture{}, Project: projectFixture{}, Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
 		out, err := registry.Register(registry.NewHost(), "reference", in, Register)
 		if err != nil {
 			t.Fatal(err)
@@ -79,7 +80,7 @@ func TestBrokenSourceStopsRegistration(t *testing.T) {
 	item := api.Contribution{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: api.Actions{}, Key: api.ScopedKey}}
 	for _, sources := range [][]api.Contribution{{{}}, {item, item}} {
 		h := registry.NewHost()
-		out, err := registry.Register(h, "reference", Inputs{Project: projectFixture{}, Sources: sources}, Register)
+		out, err := registry.Register(h, "reference", Inputs{Repositories: projectFixture{}, Project: projectFixture{}, Sources: sources}, Register)
 		if err == nil || out.References != nil {
 			t.Fatal("published invalid sources")
 		}

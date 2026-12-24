@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func TestReplyReadsEventEnvelopes(t *testing.T) {
@@ -144,4 +146,13 @@ func TestAggregateFrames(t *testing.T) {
 	if len(ev) == 0 {
 		t.Fatal("expected aggregated events")
 	}
+}
+
+// AggregateFrames folds raw event frames into AcpEvents.
+func AggregateFrames(frames []json.RawMessage) []messageapi.AcpEvent {
+	result := &ChatResult{}
+	for _, frame := range frames {
+		dispatchFrame(frame, result)
+	}
+	return result.AcpEvents()
 }

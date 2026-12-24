@@ -21,7 +21,7 @@ import (
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -100,11 +100,11 @@ func conversationContextSnapshot(t *testing.T, l i18n.Tag) map[string]string {
 		t.Fatal(err)
 	}
 	out["summary"] = page.Summary
-	ledger := make([]conversationschema.ConversationMessage, 12)
+	ledger := make([]conversationturn.Instruction, 12)
 	for i := range ledger {
-		ledger[i] = conversationschema.ConversationMessage{ID: fmt.Sprintf("l%02d", i), Role: "user", Content: strings.Repeat(say("约束", "rq"), 150)}
+		ledger[i] = conversationturn.Instruction{ID: fmt.Sprintf("l%02d", i), Content: strings.Repeat(say("约束", "rq"), 150)}
 	}
-	out["summary_ledger_overflow"] = historytest.RenderSummary(l, title, conversationrecords.ProjectInstructions(ledger))
+	out["summary_ledger_overflow"] = historytest.RenderSummary(l, title, ledger)
 	out["summary_empty"] = emptySummary(t, l, title, "")
 	out["summary_new_context"] = emptySummary(t, l, title, "ctx-2")
 	out["steers_overflow"] = historytest.RenderSteers(l, []string{say("第一条补充", "first addition"), strings.Repeat(say("长", "x"), 300), say("第三条", "third")}, 200)

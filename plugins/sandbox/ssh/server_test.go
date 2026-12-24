@@ -74,11 +74,11 @@ func TestExecRelaysOutputStderrAndExitStatus(t *testing.T) {
 		t.Fatalf("stdin/EOF not relayed: %q %v", out, err)
 	}
 
-	if h.sbx.activeFor(1) != 1 || h.srv.Connections(1) != 1 {
-		t.Fatalf("connection not tracked: active=%d conns=%d", h.sbx.activeFor(1), h.srv.Connections(1))
+	if h.sbx.activeFor(1) != 1 || h.srv.connections(1) != 1 {
+		t.Fatalf("connection not tracked: active=%d conns=%d", h.sbx.activeFor(1), h.srv.connections(1))
 	}
 	_ = cli.Close()
-	waitUntil(t, "release", func() bool { return h.sbx.activeFor(1) == 0 && h.srv.Connections(1) == 0 })
+	waitUntil(t, "release", func() bool { return h.sbx.activeFor(1) == 0 && h.srv.connections(1) == 0 })
 }
 
 func TestShellWithPTYAndBlockedAgentForwarding(t *testing.T) {
@@ -261,7 +261,7 @@ func TestSandboxUnavailableIsExplained(t *testing.T) {
 func TestPerSandboxConnectionLimit(t *testing.T) {
 	h := newHarness(t, Options{MaxConnsPerSandbox: 1})
 	h.mustDial(t, "sbx-1")
-	waitUntil(t, "first connection", func() bool { return h.srv.Connections(1) == 1 })
+	waitUntil(t, "first connection", func() bool { return h.srv.connections(1) == 1 })
 	second := h.mustDial(t, "sbx-1")
 	sess, err := second.NewSession()
 	if err != nil {
@@ -273,13 +273,13 @@ func TestPerSandboxConnectionLimit(t *testing.T) {
 		t.Fatalf("second connection = %v %q", err, stderr.String())
 	}
 	h.mustDial(t, "sbx-2") // other sandboxes are unaffected
-	waitUntil(t, "other sandbox", func() bool { return h.srv.Connections(2) == 1 })
+	waitUntil(t, "other sandbox", func() bool { return h.srv.connections(2) == 1 })
 }
 
 func TestGlobalConnectionLimit(t *testing.T) {
 	h := newHarness(t, Options{MaxConns: 1})
 	h.mustDial(t, "sbx-1")
-	waitUntil(t, "first connection", func() bool { return h.srv.Connections(1) == 1 })
+	waitUntil(t, "first connection", func() bool { return h.srv.connections(1) == 1 })
 	second := h.mustDial(t, "sbx-2")
 	sess, err := second.NewSession()
 	if err != nil {
@@ -312,7 +312,7 @@ func TestUnauthenticatedHandshakesCannotTakeAuthenticatedSlots(t *testing.T) {
 	})
 	// Two stalled handshakes do not use the single authenticated slot.
 	h.mustDial(t, "sbx-1")
-	waitUntil(t, "authenticated", func() bool { return h.srv.Connections(1) == 1 })
+	waitUntil(t, "authenticated", func() bool { return h.srv.connections(1) == 1 })
 
 	third, err := net.Dial("tcp", h.addr)
 	if err != nil {
@@ -419,16 +419,16 @@ func TestDisconnectByFingerprintAndUser(t *testing.T) {
 	h.mustDial(t, "sbx-1")
 	h.mustDial(t, "sbx-2")
 	waitUntil(t, "connected", func() bool { return h.sbx.activeFor(1) == 1 && h.sbx.activeFor(2) == 1 })
-	if n := h.srv.DisconnectUser("bob"); n != 0 {
+	if n := h.srv.disconnectUser("bob"); n != 0 {
 		t.Fatalf("disconnected %d connections of another user", n)
 	}
 	if n := h.srv.DisconnectFingerprint(ssh.FingerprintSHA256(h.userKey.PublicKey())); n != 2 {
 		t.Fatalf("fingerprint disconnect = %d", n)
 	}
-	waitUntil(t, "closed", func() bool { return h.srv.Connections(1) == 0 && h.srv.Connections(2) == 0 })
+	waitUntil(t, "closed", func() bool { return h.srv.connections(1) == 0 && h.srv.connections(2) == 0 })
 	h.mustDial(t, "sbx-1")
 	waitUntil(t, "reconnected", func() bool { return h.sbx.activeFor(1) == 1 })
-	if n := h.srv.DisconnectUser("alice"); n != 1 {
+	if n := h.srv.disconnectUser("alice"); n != 1 {
 		t.Fatalf("user disconnect = %d", n)
 	}
 }
@@ -436,7 +436,7 @@ func TestDisconnectByFingerprintAndUser(t *testing.T) {
 func TestSandboxDisconnectClosesClient(t *testing.T) {
 	h := newHarness(t, Options{})
 	cli := h.mustDial(t, "sbx-1")
-	waitUntil(t, "connected", func() bool { return h.srv.Connections(1) == 1 })
+	waitUntil(t, "connected", func() bool { return h.srv.connections(1) == 1 })
 	h.srv.mu.Lock()
 	var c *gatewayConn
 	for k := range h.srv.conns {
@@ -664,4 +664,16 @@ func TestCloseDoesNotWaitForRefusedClients(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > 3*time.Second {
 		t.Fatalf("Close waited %s for a refused client", elapsed)
 	}
+}
+
+// disconnectUser closes every connection owned by username.
+func (s *Server) disconnectUser(username string) int {
+	return s.disconnect(func(c *gatewayConn) bool { return c.identity.Username == username }, "account removed")
+}
+
+// connections reports open connections to sandbox id.
+func (s *Server) connections(id uint) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.bySandbox[id]
 }

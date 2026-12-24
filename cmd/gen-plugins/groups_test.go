@@ -239,3 +239,29 @@ func TestRejectTypedNilGroupMember(t *testing.T) {
 	}
 	checkAssembly(t, root, plan, "source.Outputs.Value is nil")
 }
+
+func TestGroupsFollowTypedDependencies(t *testing.T) {
+	root := featureFixture(t)
+	const tag = " `group:\"listeners\"`"
+	featureSource(t, root, "a", "AfterB bool", "A int"+tag)
+	featureSource(t, root, "b", "", "Ready bool; B int"+tag)
+	featureSource(t, root, "client", "List []int"+tag, "")
+	fixture(t, root, "plugins/client/late.go", "package example\ntype Bindings struct{ All []int"+tag+" }\nfunc(Outputs) Connect(Bindings) error{return nil}")
+	plan, err := planFeatures(root, []buildmanifest.Plugin{selectedFeature("a"), selectedFeature("b"), selectedFeature("client")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.order[0].Name != "b" {
+		t.Fatal("typed dependency did not move b before a")
+	}
+	for _, pkg := range []string{"main", pluginTestPackage} {
+		src, err := renderGo(pkg, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(string(src), "feature_bOut.B, feature_aOut.A") != 2 {
+			t.Fatalf("constructor and Connect groups must both follow b, a in %s:\n%s", pkg, src)
+		}
+	}
+	checkGenerated(t, root, plan)
+}

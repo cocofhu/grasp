@@ -99,7 +99,7 @@ func (s *Records) HistoryPage(ctx context.Context, q transcript.Query) (transcri
 			Order("sequence asc").Find(&anchors).Error; err != nil {
 			return page, err
 		}
-		page.Instructions = ProjectInstructions(anchors)
+		page.Instructions = projectInstructions(anchors)
 	}
 	var rows []conversationschema.ConversationMessage
 	if err := query.Order("sequence desc").Limit(q.Limit).Find(&rows).Error; err != nil {
@@ -124,7 +124,7 @@ func (s *Records) HistoryPreamble(ctx context.Context, sessionID, contextID, exc
 		return result, err
 	}
 	result.Recent = historyMessages(recent)
-	result.Instructions = ProjectInstructions(anchors)
+	result.Instructions = projectInstructions(anchors)
 	for _, row := range anchors {
 		result.References = append(result.References, row.References...)
 	}

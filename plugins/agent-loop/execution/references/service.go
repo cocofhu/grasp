@@ -1,4 +1,4 @@
-// Package references resolves conversation and launch scopes, pins references
+// Package references resolves conversation scopes, pins references
 // for queued turns and renders them through the installed reference sources.
 package references
 
@@ -7,7 +7,6 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 type records interface {
@@ -15,24 +14,19 @@ type records interface {
 	ReadReferenceInstructions(targetID, anchorID string) ([]turn.Instruction, bool)
 }
 
-type repositories interface {
-	Snapshot([]reporef.RepoChoice) ([]reporef.SessionRepo, error)
-}
-
 // Summary renders the saved user instructions pinned to a particular reference.
 type Summary func(i18n.Tag, []turn.Instruction, int, string) string
 
-// Service needs read access to owned conversations and repository metadata.
+// Service needs read access to owned conversations.
 // It cannot start a sandbox, enqueue a turn or change a conversation.
 type Service struct {
-	records      records
-	repositories repositories
-	sources      chatref.ReferenceService
-	summary      Summary
+	records
+	sources chatref.ReferenceService
+	summary Summary
 }
 
 // New starts with no installed sources. The composition root provides the
 // source registry after installing the selected parts.
-func New(rows records, repos repositories, summary Summary) *Service {
-	return &Service{records: rows, repositories: repos, summary: summary, sources: chatref.Unavailable()}
+func New(rows records, summary Summary) *Service {
+	return &Service{records: rows, summary: summary, sources: chatref.Unavailable()}
 }

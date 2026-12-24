@@ -2,6 +2,7 @@ package reference
 
 import (
 	"errors"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -13,9 +14,14 @@ type Project interface {
 	ReferenceScopes() chatref.ReferenceScopes
 }
 
+type Repositories interface {
+	Snapshot([]reporef.RepoChoice) ([]reporef.SessionRepo, error)
+}
+
 type Inputs struct {
-	Project Project            `cap:"agent-loop.project"`
-	Sources []api.Contribution `parts:"true"`
+	Repositories Repositories       `cap:"projects.repositories"`
+	Project      Project            `cap:"agent-loop.project"`
+	Sources      []api.Contribution `parts:"true"`
 }
 
 type Outputs struct {
@@ -33,6 +39,10 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if registry.IsNil(in.Project) {
 		return Outputs{}, errors.New("missing reference project")
 	}
+	if registry.IsNil(in.Repositories) {
+		return Outputs{}, errors.New("missing reference repository reader")
+	}
+	m.repositories = in.Repositories
 	m.scopes = in.Project.ReferenceScopes()
 	if registry.IsNil(m.scopes) {
 		return Outputs{}, errors.New("missing reference scopes")

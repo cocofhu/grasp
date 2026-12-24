@@ -3,6 +3,8 @@ package plugintest
 import (
 	"context"
 	"errors"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	"net/http"
 	"testing"
 
@@ -35,7 +37,8 @@ type conversationReads interface {
 }
 
 type conversationSummary interface {
-	ConversationReferenceSummary(i18n.Tag, chatref.Reference, int) string
+	ReadReferenceInstructions(string, string) ([]turn.Instruction, bool)
+	RenderInstructions(i18n.Tag, []turn.Instruction, int, string) string
 }
 
 type conversationReader struct {
@@ -99,9 +102,6 @@ type unavailableScopes struct{}
 func (unavailableScopes) SessionReferenceScope(string, string) (chatref.ReferenceScope, error) {
 	return chatref.ReferenceScope{}, errors.New("session scope is not part of this test")
 }
-func (unavailableScopes) LaunchReferenceScope(string, string, []string) (chatref.ReferenceScope, error) {
-	return chatref.ReferenceScope{}, errors.New("launch scope is not part of this test")
-}
 
 // Searcher returns the picker of the installed reference module, if selected.
 func (a Assembly) Searcher() chatref.ReferenceSearcher {
@@ -134,6 +134,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 		}
 		return pool.PingContext(ctx)
 	}
+	out.Projects.Repositories = repositories.New(db, nil, nil)
 	out.Projects.LockSpace = projects.LockSpace
 	out.Projects.Members = projects.ReadyMembers
 	out.Conversation.LockSession = records.LockSession
@@ -214,6 +215,10 @@ func (unavailableHistory) ReadConversationReference(context.Context, string, cha
 	return message.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")
 }
 
-func (unavailableHistory) ConversationReferenceSummary(i18n.Tag, chatref.Reference, int) string {
+func (unavailableHistory) ReadReferenceInstructions(string, string) ([]turn.Instruction, bool) {
+	return nil, false
+}
+
+func (unavailableHistory) RenderInstructions(i18n.Tag, []turn.Instruction, int, string) string {
 	return ""
 }

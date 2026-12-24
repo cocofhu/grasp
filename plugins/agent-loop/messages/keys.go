@@ -36,7 +36,6 @@ var (
 	ReferenceBlockOpen                 = catalog.Key("reference.block_open")
 	ReferenceGitHubGuide               = catalog.Key("reference.github_guide")
 	ReferenceIndexHeader               = catalog.Key("reference.index_header")
-	ReferenceSessionEmpty              = catalog.Key("reference.session_empty")
 	ConversationAttachment             = catalog.Key("conversation.attachment")
 	ConversationAttachmentResent       = catalog.Key("conversation.attachment_resent")
 	ConversationRestoreHeader          = catalog.Key("conversation.restore_header")

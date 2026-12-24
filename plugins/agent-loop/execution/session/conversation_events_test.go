@@ -73,10 +73,12 @@ func TestConversationEventLogFoldsChunksWithoutChangingTheReply(t *testing.T) {
 	if len(saved) > 30 {
 		t.Fatalf("saved %d frames for %d streamed", len(saved), len(raw))
 	}
-	if got, want := gateway.AggregateFrames(saved), gateway.AggregateFrames(raw); !reflect.DeepEqual(got, want) {
-		t.Fatalf("aggregate differs:\n got %+v\nwant %+v", got, want)
-	}
 	got, want := conversationReplyOf(saved), conversationReplyOf(raw)
+	// Compare the entire production accumulator, including the timeline,
+	// tool bodies and steer metadata hidden by the text projection.
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("folding changed the accumulated reply")
+	}
 	if got.Text() != want.Text() || !reflect.DeepEqual(got.Steers(), want.Steers()) || !reflect.DeepEqual(got.Tools(), want.Tools()) {
 		t.Fatalf("reply differs: %q %v %v, want %q %v %v", got.Text(), got.Steers(), got.Tools(), want.Text(), want.Steers(), want.Tools())
 	}
