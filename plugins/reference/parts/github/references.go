@@ -497,7 +497,12 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 // repositories that share a credential. Merge prefixes before slicing.
 func (c *githubRefClient) recentPage(ctx context.Context, req githubSearchRequest, page int, want map[gitref.ReferenceKind]bool, token string, grouped bool) (githubSearchResult, error) {
 	upstream, size := page, githubPageSize
-	if grouped || len(req.Repos) > 1 {
+	filtered := len(want) == 1
+	if filtered {
+		// The quota fallback mixes issues and pull requests. Fetch the bounded
+		// prefix once per repository, then slice only the matching items.
+		upstream, size = 1, githubMaxDepth
+	} else if grouped || len(req.Repos) > 1 {
 		upstream, size = 1, page*githubPageSize
 	}
 	res, err := c.recent(ctx, req.Repos, req.State, upstream, size, want, token)
@@ -507,7 +512,7 @@ func (c *githubRefClient) recentPage(ctx context.Context, req githubSearchReques
 	if page == 1 && !res.Incomplete {
 		res.Counts = c.counts(ctx, req.Repos, req.State, nil, "", token, nil)
 	}
-	if !grouped && len(req.Repos) > 1 {
+	if !grouped && (filtered || len(req.Repos) > 1) {
 		return mergeRepositoryPages([]repositoryBatch{{page: res}}, page)
 	}
 	return res, nil
@@ -537,8 +542,12 @@ func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state 
 			continue
 		}
 		succeeded = true
-		if len(body) >= size && page*size < githubMaxDepth {
-			res.NextPage = page + 1
+		if len(body) >= size {
+			if page*size < githubMaxDepth {
+				res.NextPage = page + 1
+			} else if len(want) == 1 {
+				res.Incomplete = true
+			}
 		}
 		for _, it := range body {
 			if item := it.item(githubTarget{Owner: r.Owner, Repo: r.Repo, Number: it.Number}); want[item.Kind] {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 )
 
@@ -30,12 +31,15 @@ type Registry struct {
 }
 
 func (r *Registry) Register(kind chatref.ReferenceKind, entry Entry) error {
+	if registry.IsNil(entry.Source) {
+		return fmt.Errorf("reference source %q (%T) is nil", kind, entry.Source)
+	}
 	if r.sources == nil {
 		r.sources = make(map[chatref.ReferenceKind]Entry)
 		r.lanes = make(map[chatref.SearchLane]Source)
 	}
 	var unsetLane chatref.SearchLane
-	if _, duplicate := r.sources[kind]; duplicate || kind == chatref.ReferenceKindUnset || entry.Source == nil || entry.Key == nil || entry.Lane == unsetLane {
+	if _, duplicate := r.sources[kind]; duplicate || kind == chatref.ReferenceKindUnset || entry.Key == nil || entry.Lane == unsetLane {
 		return fmt.Errorf("invalid or duplicate reference source: %q", kind)
 	}
 	r.sources[kind] = entry
