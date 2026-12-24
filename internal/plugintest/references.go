@@ -23,7 +23,7 @@ import (
 
 // capabilities are the core services behind the plugin feature outputs.
 type capabilities struct {
-	groups   NodeGroups
+	inputs   NodeInputs
 	endpoint hostingapi.GitHubEndpoint
 	reads    conversationReads
 	summary  conversationSummary
@@ -52,14 +52,14 @@ type Assembly struct {
 
 func Assemble(t testing.TB, db *gorm.DB) Assembly {
 	t.Helper()
-	return AssembleWithNodeGroups(t, db, NodeGroups{})
+	return AssembleWithNodeInputs(t, db, NodeInputs{})
 }
 
-// AssembleWithNodeGroups replaces contributions from node plugins that the
-// isolated project fixture does not start. Services and features keep their order.
-func AssembleWithNodeGroups(t testing.TB, db *gorm.DB, groups NodeGroups) Assembly {
+// AssembleWithNodeInputs supplies single values and collections from node
+// plugins that the isolated project fixture does not start.
+func AssembleWithNodeInputs(t testing.TB, db *gorm.DB, inputs NodeInputs) Assembly {
 	t.Helper()
-	return assemble(t, db, capabilities{groups: groups})
+	return assemble(t, db, capabilities{inputs: inputs})
 }
 
 func assemble(t testing.TB, db *gorm.DB, c capabilities) Assembly {
@@ -77,9 +77,8 @@ func assemble(t testing.TB, db *gorm.DB, c capabilities) Assembly {
 func (p runtimePlugins) bind(b Bindings) { *p.bindings = b }
 
 type runtimePlugins struct {
-	groups    NodeGroups
-	bindings  *Bindings
-	AgentLoop struct{ Project testProject }
+	inputs   NodeInputs
+	bindings *Bindings
 }
 
 type testProject struct {
@@ -109,7 +108,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	}
 	records := conversation.NewRecords(db)
 	var out services
-	runtime := runtimePlugins{bindings: new(Bindings), groups: c.groups}
+	runtime := runtimePlugins{bindings: new(Bindings), inputs: c.inputs}
 	out.CodeHosting.GitHub.BaseURL = hostingapi.PublicGitHubAPI
 	if c.endpoint.BaseURL != "" {
 		out.CodeHosting.GitHub = c.endpoint
@@ -126,7 +125,9 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Projects.Members = projects.ReadyMembers
 	out.Conversation.LockSession = records.LockSession
 	out.Conversation.Conversations = conversation.ReferenceIndex(records)
-	runtime.AgentLoop.Project = testProject{conversationReader{c.reads, c.summary}}
+	// One substitute satisfies the narrow interfaces requested by the
+	// installed reference sources. Explicit per-consumer inputs win.
+	runtime.inputs.applyDefaults("agent-loop.project", testProject{conversationReader{c.reads, c.summary}})
 	return out, runtime
 }
 

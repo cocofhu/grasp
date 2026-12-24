@@ -59,6 +59,7 @@ func TestRejectedAdapterBindings(t *testing.T) {
 		{"missing HTTP", "type Inputs struct{};func Mount(g any,in Inputs){}", "adapter needs http"},
 		{"ignored error", "func Mount(g,h any)error{return nil}", "invalid Mount signature"},
 		{"dropped inputs", "type Inputs struct{};func Mount(g,h any){}", "last Mount argument must be Inputs"},
+		{"pointer connect", "type Bindings struct{};func(o *Outputs) Connect(Bindings)error{o.Answer=0;return nil}", "func (Outputs) Connect(Bindings) error"},
 		{"invalid connect", "type Bindings struct{};func(Outputs) Connect(Bindings){}", "Connect(Bindings) error"},
 		{"unresolved connect", "type Bindings struct{Missing string};func(Outputs) Connect(Bindings)error{return nil}", "missing provider"},
 	} {

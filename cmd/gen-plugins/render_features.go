@@ -24,6 +24,9 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	}
 	fmt.Fprintln(&body, "func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {")
 	fmt.Fprintln(&body, "return host.Assemble(func() error {")
+	if packageName == pluginTestPackage {
+		body.WriteString("if err:=result.inputs.validate();err!=nil{return err}\n")
+	}
 	for _, p := range plan.order {
 		if e := plan.selected[p.Name]; e != nil {
 			e.render(&body, p)

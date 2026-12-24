@@ -20,7 +20,11 @@ func (e *entry) readConnect(pkg *packages.Package) error {
 	}
 	if method, ok := fn.(*types.Func); ok && in != nil {
 		sig := method.Signature()
-		if !sig.Variadic() && sig.Params().Len() == 1 && types.Identical(sig.Params().At(0).Type(), in.Type()) && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type()) {
+		// A pointer receiver could replace an already validated output, so
+		// constructors and late consumers would see different capabilities.
+		if types.Identical(sig.Recv().Type(), out.Type()) && !sig.Variadic() &&
+			sig.Params().Len() == 1 && types.Identical(sig.Params().At(0).Type(), in.Type()) &&
+			sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type()) {
 			fields, err := readFields(pkg, "Bindings")
 			if err != nil {
 				return err

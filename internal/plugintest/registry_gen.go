@@ -22,8 +22,41 @@ import (
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
-type NodeGroups struct {
+type NodeInputs struct {
+	For_feature_reference             feature_reference.Inputs
+	For_part_reference_0_conversation part_reference_0_conversation.Inputs
+	For_part_reference_1_github       part_reference_1_github.Inputs
 }
+
+func setNodeDefault[T any](dst *T, value any) {
+	if v, ok := value.(T); ok {
+		*dst = v
+	}
+}
+func (n *NodeInputs) applyDefaults(capability string, value any) {
+	if capability == "agent-loop.project" && n.For_feature_reference.Project == nil {
+		setNodeDefault(&n.For_feature_reference.Project, value)
+	}
+	if capability == "agent-loop.project" && n.For_part_reference_0_conversation.Project == nil {
+		setNodeDefault(&n.For_part_reference_0_conversation.Project, value)
+	}
+	if capability == "agent-loop.project" && n.For_part_reference_1_github.Project == nil {
+		setNodeDefault(&n.For_part_reference_1_github.Project, value)
+	}
+}
+func (n *NodeInputs) validate() error {
+	if registry.IsNil(n.For_feature_reference.Project) {
+		return fmt.Errorf("missing NodeInputs.For_feature_reference.Project for plugins/reference.Inputs.Project")
+	}
+	if registry.IsNil(n.For_part_reference_0_conversation.Project) {
+		return fmt.Errorf("missing NodeInputs.For_part_reference_0_conversation.Project for plugins/reference/parts/conversation.Inputs.Project")
+	}
+	if registry.IsNil(n.For_part_reference_1_github.Project) {
+		return fmt.Errorf("missing NodeInputs.For_part_reference_1_github.Project for plugins/reference/parts/github.Inputs.Project")
+	}
+	return nil
+}
+
 type services struct {
 	Storage      pluginStorage.Outputs
 	CodeHosting  pluginCodeHosting.Outputs
@@ -36,6 +69,9 @@ type services struct {
 
 func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {
 	return host.Assemble(func() error {
+		if err := result.inputs.validate(); err != nil {
+			return err
+		}
 		feature_artifactIn := feature_artifact.Inputs{
 			DB:           out.Storage.DB,
 			MaxFileBytes: out.Storage.MaxFileBytes,
@@ -55,11 +91,11 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("artifact.Outputs.Provider is nil")
 		}
 		feature_referenceIn := feature_reference.Inputs{
-			Project: result.AgentLoop.Project,
+			Project: result.inputs.For_feature_reference.Project,
 		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
 			Sessions: out.Conversation.Conversations,
-			Project:  result.AgentLoop.Project,
+			Project:  result.inputs.For_part_reference_0_conversation.Project,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/conversation: %w", err)
@@ -67,7 +103,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
 		part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
 			Endpoint: out.CodeHosting.GitHub,
-			Project:  result.AgentLoop.Project,
+			Project:  result.inputs.For_part_reference_1_github.Project,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/github: %w", err)

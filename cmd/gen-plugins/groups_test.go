@@ -184,14 +184,14 @@ func TestGroupsAcrossBothAssemblyRoots(t *testing.T) {
 	}
 	for _, tc := range []struct{ pkg, path, setup string }{
 		{pluginTestPackage, "internal/plugintest", `
- type runtimePlugins struct{ groups NodeGroups }
+ type runtimePlugins struct{ inputs NodeInputs }
  func TestAssembly(t *testing.T){
   var out services
   out.Base.Value=1
   var result runtimePlugins
-  result.groups.For_feature_client.List=[]int{2}
+  result.inputs.For_feature_client.List=[]int{2}
   if err:=loadFeatures(&registry.Host{},config.Bootstrap{},out,result);err!=nil{t.Fatal(err)}
-  if result.groups.For_feature_client.List[0]!=2{t.Fatal("fixture mutated")}
+  if result.inputs.For_feature_client.List[0]!=2{t.Fatal("fixture mutated")}
  }
 `},
 		{"main", "cmd/grasp", `

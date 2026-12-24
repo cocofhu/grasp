@@ -180,6 +180,7 @@ func (b *bindings) connect(id string, e *entry, available, later providers, allo
 			b.deps[id] = append(b.deps[id], src.owner)
 		}
 		e.inputs[i].expr = src.expr
+		e.inputs[i].bindingOwner = src.owner
 	}
 	return nil
 }

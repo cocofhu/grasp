@@ -171,7 +171,8 @@ type Outputs struct {
 - 生成时依次收集基础服务、节点插件和项目扩展，同一阶段按产品清单解析后的顺序收集。消费者的构造依赖包含全部提供者，循环依赖或需要晚期提供者会使生成失败。后者可以改用 `Bindings` 在 `Connect` 接收完整集合。
 - 每个消费字段获得独立切片，引用同一批已经注册的服务。没有入选提供者时切片为 `nil`，长度为零，可直接遍历。业务必须有实现时由消费者校验。移除提供者后重新生成并构建，无需在请求中发现插件。
 - 插件、部件、HTTP 路由和 MCP 工具的 `Inputs` 都可接收组。插件自身的可选部件仍用 `parts`。需要按键检索、拒绝重名并冻结映射时使用 [registry.Table](../../kernel/registry/registry.go)。不要再把已经注入的服务发布到全局表。
-- [独立项目测试](../../internal/plugintest/references.go)不会启动节点服务。涉及节点贡献时，可用 `AssembleWithNodeGroups` 向生成的 `NodeGroups` 填入消费方期望的测试实现。省略时该阶段贡献为空。基础服务、节点和项目贡献仍按原顺序组合，正式服务器始终使用真实节点输出。
+- [独立项目测试](../../internal/plugintest/references.go)不启动节点服务。用 `AssembleWithNodeInputs` 给生成的 `NodeInputs` 传入测试实现。功能入口和部件按各自的 `Inputs` 填写，Agent Loop 按 `Bindings` 填写。单项支持类型或 `cap` 匹配，集合只替换节点贡献，保留基础服务、节点和项目贡献的原有顺序。生产装配始终使用真实节点输出。
+- 测试时，未填写的引用历史与 GitHub 访问接口按类型使用现有替身，带 `cap` 的字段不套用这些默认值。缺失必需指针、接口或函数会在构造前报出具体字段。可选依赖可以省略，集合缺省为空，集合里的空实现会被拒绝。见[双装配入口测试](../../cmd/gen-plugins/test_assembly_test.go)。
 - 构造顺序、组合变化、切片隔离与失败用例见[集合装配测试](../../cmd/gen-plugins/groups_test.go)和[协议适配器测试](../../cmd/gen-plugins/adapters_test.go)。
 
 [生成器](../../cmd/gen-plugins/bindings.go) 从 [Storage](../../plugins/storage/plugin.go) 的 `DB`、`MaxFileBytes` 和 [Projects](../../plugins/projects/plugin.go) 的 `LockSpace`、`Members` 直接填充这四个字段。`Members` 只返回已就绪的仓库。
@@ -217,7 +218,7 @@ func Mount(g mount.Groups, in Inputs) {
 }
 ```
 
-需要在全部构造完成后接收项目能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。只有完整服务器会执行这一阶段。`grasp init` 只打开基础服务。连接阶段不能新增提供者，也不应发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
+需要在全部构造完成后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。只有完整服务器会执行这一阶段。`grasp init` 只打开基础服务。`Connect` 必须用 `Outputs` 值接收器，指针接收器可替换已校验的字段，生成时会被拒绝。连接阶段只能把依赖交给已创建的服务，不应发布新的输出或发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
 
 [生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务和 SSH 状态确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
 

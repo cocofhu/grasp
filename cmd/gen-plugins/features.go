@@ -98,7 +98,7 @@ type field struct {
 	group                             string
 	items                             providers
 	// Bound expressions refer to a prior result or an explicitly optional nil.
-	expr string
+	expr, bindingOwner string
 }
 
 type entry struct {
