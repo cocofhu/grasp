@@ -71,6 +71,8 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 Each started head has a claim and a database execution lease. The owner renews the matching epoch on the primary database clock. If renewal fails or a fenced edit loses ownership, the local worker stops observing without sending a native cancellation or settling the peer's transcript. Recovery skips busy local workers, selects expired leases and rechecks the claim and FIFO in the takeover transaction. Missing execution rows and unreadable payloads defer recovery. S3 holds the payloads and transfer objects. The locked head carries the activation claim and digest, so ownership checks require only SQL.
 
+`PendingStore.Abandoned` returns `ErrClaimMissing` if the observed claim disappears. The worker may have finished after the caller read the queue. Cancellation can proceed only after confirming the queue is empty and checking that same empty snapshot again in the transaction. An existing entry still requires its own ownership check.
+
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 
 A terminal event ends the subscription. The socket writer drains through that event within its write deadline, even when the event channel closes before the write completes. Ordinary unsubscribe still interrupts blocked writes.

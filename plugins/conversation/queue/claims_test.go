@@ -257,8 +257,8 @@ func TestActivationAfterLostCommitResponse(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := store.Abandoned([]byte(`{"Claim":"owner"}`)); !errors.Is(err, sql.ErrNoRows) {
-				t.Fatalf("claim leaked after settlement: %v", err)
+			if expired, err := store.Abandoned([]byte(`{"Claim":"owner"}`)); expired || !errors.Is(err, ErrClaimMissing) || !errors.Is(err, sql.ErrNoRows) {
+				t.Fatalf("unexpected retired claim: expired=%v err=%v", expired, err)
 			}
 		})
 	}

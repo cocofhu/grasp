@@ -2,6 +2,7 @@ package turnqueue
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,6 +122,10 @@ func activationClaim(turn PendingTurn) (claim, digest string) {
 	return head.Claim, fmt.Sprintf("%x", sha256.Sum256(turn.Payload))
 }
 
+// ErrClaimMissing means the observed activation has no execution record.
+// Its worker may have retired since the FIFO was read.
+var ErrClaimMissing = errors.New("queue activation claim not found")
+
 // Missing execution records and database failures never authorize takeover.
 func (p *PendingStore) Abandoned(payload []byte) (bool, error) {
 	claim := claimOf(payload)
@@ -129,6 +134,9 @@ func (p *PendingStore) Abandoned(payload []byte) (bool, error) {
 	}
 	var expired bool
 	err := p.db.Model(&turnqueueschema.ChatExecution{}).Select("expires_at <= "+clockMillis(p.db)).Where("claim = ?", claim).Row().Scan(&expired)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: %w", ErrClaimMissing, err)
+	}
 	return expired, err
 }
 
