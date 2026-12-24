@@ -186,7 +186,6 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	if err != nil {
 		return err
 	}
-	fields := "id, position, started, activation_claim, activation_digest, payload AS payload_ref"
 	var epoch int64
 	var staged bool
 	options := &sql.TxOptions{}
@@ -194,18 +193,8 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		options.Isolation = sql.LevelReadCommitted
 	}
 	err = p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockQueueEdit(tx, key, guard); err != nil {
-			return err
-		}
-		var existing []turnqueueschema.ChatPendingTurn
-		query := tx.Select(fields).Where("session_id = ?", key).Order("position asc")
-		// A first admission can be nested in a handoff transaction at the
-		// default isolation level. The MySQL anchor already holds the FIFO;
-		// locking its empty secondary-index range would reintroduce gap locks.
-		if tx.Name() != string(config.DatabaseDriverMySQL) {
-			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
-		}
-		if err := query.Find(&existing).Error; err != nil {
+		existing, err := lockAndReadQueue(tx, key, guard)
+		if err != nil {
 			return err
 		}
 		if !restorePrepared(existing, snapshot) {
@@ -214,7 +203,6 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		if p.fenced && !samePending(existing, p.expected) {
 			return snapshotConflict(existing, p.expected, turns)
 		}
-		var err error
 		epoch, err = p.transitionExecution(tx, key, existing, turns, p.fenced && policy != nil && len(turns) == 0)
 		if err != nil {
 			return err
@@ -248,6 +236,27 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		p.Expect(turns)
 	}
 	return err
+}
+
+// Acquire the session edit lock before reading the FIFO. Keep payloads as
+// references to avoid object storage requests inside the transaction.
+func lockAndReadQueue(tx *gorm.DB, key string, guard func(context.Context) error) ([]turnqueueschema.ChatPendingTurn, error) {
+	if err := lockQueueEdit(tx, key, guard); err != nil {
+		return nil, err
+	}
+	const fields = "id, position, started, activation_claim, activation_digest, payload AS payload_ref"
+	var existing []turnqueueschema.ChatPendingTurn
+	query := tx.Select(fields).Where("session_id = ?", key).Order("position asc")
+	// A first admission can be nested in a handoff transaction at the
+	// default isolation level. The MySQL anchor already holds the FIFO.
+	// Locking its empty secondary-index range would reintroduce gap locks.
+	if tx.Name() != string(config.DatabaseDriverMySQL) {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := query.Find(&existing).Error; err != nil {
+		return nil, err
+	}
+	return existing, nil
 }
 
 // Settle discarded inputs and update the FIFO in the same transaction.

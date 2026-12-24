@@ -36,3 +36,13 @@ func (s *Store) PrepareBytes(ctx context.Context, bodies [][]byte) (context.Cont
 	}
 	return context.WithValue(ctx, preparedKey{}, stage), nil
 }
+
+// Only reuse objects staged by this store for the current archive.
+func (s *Store) preparedByteRef(ctx context.Context, body []byte) (string, bool) {
+	stage, _ := ctx.Value(preparedKey{}).(*preparedBytes)
+	if stage == nil || stage.store != s || stage.archive != api.ArchiveID(ctx) {
+		return "", false
+	}
+	ref, ok := stage.refs[sha256.Sum256(body)]
+	return ref, ok
+}

@@ -3,7 +3,6 @@ package filestore
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -271,10 +270,8 @@ func (p payloadSerializer) Value(ctx context.Context, field *schema.Field, dst r
 		return nil, err
 	}
 	if p.bytes {
-		if prepared, ok := ctx.Value(preparedKey{}).(*preparedBytes); ok && prepared.store == s && prepared.archive == api.ArchiveID(ctx) {
-			if ref, ok := prepared.refs[sha256.Sum256(data)]; ok {
-				return ref, nil
-			}
+		if ref, ok := s.preparedByteRef(ctx, data); ok {
+			return ref, nil
 		}
 	}
 	ref, _, err := s.Put(ctx, bytes.NewReader(data), encoding)
