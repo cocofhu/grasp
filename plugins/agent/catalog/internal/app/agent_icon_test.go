@@ -68,7 +68,10 @@ func TestSaveListAndClearIdentityIcon(t *testing.T) {
 	if !ok || got.Icon == nil || got.Icon.IconID != "flask" || got.Icon.Color != "purple" {
 		t.Fatalf("get %+v ok=%v", got.Icon, ok)
 	}
-	listed := s.List()
+	listed, listErr := s.List()
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
 	if len(listed) != 1 || listed[0].Icon == nil || listed[0].Icon.IconID != "flask" {
 		t.Fatalf("list %+v", listed)
 	}

@@ -34,7 +34,7 @@ func TestSave_writeFailureRollsBackNewAgent(t *testing.T) {
 	if s.Exists("probe") {
 		t.Fatal("half-written new agent left on disk")
 	}
-	if got := s.List(); len(got) != 0 {
+	if got, listErr := s.List(); listErr != nil || len(got) != 0 {
 		t.Fatalf("List() = %v, want empty", got)
 	}
 }

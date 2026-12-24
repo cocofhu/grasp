@@ -29,16 +29,34 @@ type Config struct {
 }
 
 func (h Config) ListAgents(c *gin.Context) {
-	c.JSON(http.StatusOK, h.Agents().List())
+	agents, err := h.Agents().List()
+	if err != nil {
+		h.WriteError(c, catalogUnavailable(err))
+		return
+	}
+	c.JSON(http.StatusOK, agents)
+}
+
+func catalogUnavailable(err error) error {
+	return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not read the agent catalog", nil)
+}
+
+func (h Config) lookupAgent(c *gin.Context, name string) (agentapi.Agent, bool) {
+	a, ok, err := h.Agents().Lookup(name)
+	if err != nil {
+		h.WriteError(c, catalogUnavailable(err))
+		return agentapi.Agent{}, false
+	}
+	if !ok {
+		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": name}))
+	}
+	return a, ok
 }
 
 func (h Config) GetAgent(c *gin.Context) {
-	a, ok := h.Agents().Get(c.Param("name"))
-	if !ok {
-		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
-		return
+	if a, ok := h.lookupAgent(c, c.Param("name")); ok {
+		c.JSON(http.StatusOK, a)
 	}
-	c.JSON(http.StatusOK, a)
 }
 
 type agentBody struct {
@@ -162,8 +180,7 @@ func (h Config) RenameAgent(c *gin.Context) {
 		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	if !h.Agents().Exists(old) {
-		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+	if _, ok := h.lookupAgent(c, old); !ok {
 		return
 	}
 	if name != old && h.Agents().Exists(name) {
@@ -174,7 +191,10 @@ func (h Config) RenameAgent(c *gin.Context) {
 		h.WriteError(c, err)
 		return
 	}
-	a, _ := h.Agents().Get(name)
+	a, ok := h.lookupAgent(c, name)
+	if !ok {
+		return
+	}
 	c.JSON(http.StatusOK, renameAgentResp{Agent: a})
 }
 

@@ -5,16 +5,12 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-
-	apperr "github.com/cocofhu/grasp/kernel/errors"
-	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 )
 
 // ListAgentWorkspaceRevisions handles GET /api/agents/:name/workspace/revisions
 func (h Config) ListAgentWorkspaceRevisions(c *gin.Context) {
 	name := c.Param("name")
-	if _, ok := h.Agents().Get(name); !ok {
-		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+	if _, ok := h.lookupAgent(c, name); !ok {
 		return
 	}
 	revs, err := h.AgentWorkspace().ListRevisions(name, 100)
@@ -29,8 +25,7 @@ func (h Config) ListAgentWorkspaceRevisions(c *gin.Context) {
 func (h Config) GetAgentWorkspaceRevisionDiff(c *gin.Context) {
 	name := c.Param("name")
 	sha := c.Param("sha")
-	if _, ok := h.Agents().Get(name); !ok {
-		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+	if _, ok := h.lookupAgent(c, name); !ok {
 		return
 	}
 	diff, err := h.AgentWorkspace().DiffRevision(name, sha)
@@ -49,8 +44,7 @@ type restoreWorkspaceBody struct {
 func (h Config) RestoreAgentWorkspaceRevision(c *gin.Context) {
 	name := c.Param("name")
 	sha := c.Param("sha")
-	if _, ok := h.Agents().Get(name); !ok {
-		h.WriteError(c, apperr.New(http.StatusNotFound, agentcodes.AgentNotFound, "agent not found", map[string]any{"agent": c.Param("name")}))
+	if _, ok := h.lookupAgent(c, name); !ok {
 		return
 	}
 	var b restoreWorkspaceBody
@@ -63,6 +57,9 @@ func (h Config) RestoreAgentWorkspaceRevision(c *gin.Context) {
 		h.WriteError(c, err)
 		return
 	}
-	a, _ := h.Agents().Get(name)
+	a, ok := h.lookupAgent(c, name)
+	if !ok {
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"status": "restored", "sha": newSha, "agent": a})
 }

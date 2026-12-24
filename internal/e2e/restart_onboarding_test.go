@@ -90,7 +90,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	if old.Code != http.StatusBadRequest || !strings.Contains(old.Body.String(), "modelConfigurationId is required") {
 		t.Fatalf("old bootstrap request was not rejected: %d", old.Code)
 	}
-	if len(agents.List()) != 0 {
+	if roster, listErr := agents.List(); listErr != nil || len(roster) != 0 {
 		t.Fatal("rejected bootstrap created partial resources")
 	}
 
@@ -164,8 +164,8 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	if connection.Protocol != modelrouting.ProtocolChat || connection.ProviderID != "deepseek" || connection.BaseURL != "https://api.deepseek.com/v1" || connection.Auth.Scheme != "bearer" || len(connection.Models) != 1 || connection.Models[0].ID != model {
 		t.Fatal("fixture did not persist the explicit DeepSeek Chat service")
 	}
-	if len(agents.List()) != 1 {
-		t.Fatalf("expected just the Assistant, got %d agents", len(agents.List()))
+	if roster, listErr := agents.List(); listErr != nil || len(roster) != 1 {
+		t.Fatalf("expected just the Assistant, got %v (%v)", roster, listErr)
 	}
 	name := "Assistant"
 	agent, ok := agents.Get(name)

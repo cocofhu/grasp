@@ -26,7 +26,7 @@ func TestOnboardingCreatesDefaultAgentWithExplicitGrants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.DefaultAgentID != onboarding.DefaultAgentName || len(svc.Skills.List()) != 1 {
+	if roster, listErr := svc.Skills.List(); listErr != nil || result.DefaultAgentID != onboarding.DefaultAgentName || len(roster) != 1 {
 		t.Fatalf("expected only the default Assistant: %+v", result)
 	}
 	assistant, ok := svc.Skills.Get(result.DefaultAgentID)
@@ -63,8 +63,8 @@ func TestOnboardingKeepsExistingDefaultAgent(t *testing.T) {
 	if !ok || !reflect.DeepEqual(after, before) {
 		t.Fatalf("existing DefaultAgent changed: before=%+v after=%+v", before, after)
 	}
-	if len(svc.Skills.List()) != 1 {
-		t.Fatalf("bootstrap should keep only the existing Assistant: %d", len(svc.Skills.List()))
+	if roster, listErr := svc.Skills.List(); listErr != nil || len(roster) != 1 {
+		t.Fatalf("bootstrap should keep only the existing Assistant: %v (%v)", roster, listErr)
 	}
 }
 

@@ -55,7 +55,7 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 			t.Fatal(err)
 		}
-		if res.DefaultAgentID != onboarding.DefaultAgentName || len(hn.agents.List()) != 1 || strings.Contains(w.Body.String(), "agentIds") {
+		if roster, listErr := hn.agents.List(); listErr != nil || res.DefaultAgentID != onboarding.DefaultAgentName || len(roster) != 1 || strings.Contains(w.Body.String(), "agentIds") {
 			t.Fatalf("expected Assistant alone, got %s", w.Body.String())
 		}
 	}

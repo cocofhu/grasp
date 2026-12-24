@@ -36,8 +36,8 @@ func TestOnboardingBootstrapRequiresModelConfiguration(t *testing.T) {
 	if err != onboardingapi.ErrOnboardingModelRequired {
 		t.Fatalf("want ErrOnboardingModelRequired, got %v", err)
 	}
-	if n := len(svc.Skills.List()); n != 0 {
-		t.Fatalf("no agents should be created without a model configuration, got %d", n)
+	if roster, listErr := svc.Skills.List(); listErr != nil || len(roster) != 0 {
+		t.Fatalf("no agents should be created without a model configuration, got %v (%v)", roster, listErr)
 	}
 }
 
@@ -70,8 +70,8 @@ func TestOnboardingRetryPreservesExistingRoleAndDoesNotRecreateOthers(t *testing
 			t.Fatal(err)
 		}
 		agent, ok := svc.Skills.Get(existing.Name)
-		if !ok || len(svc.Skills.List()) != 2 || agent.ModelBinding == nil || agent.ModelBinding.ConfigurationID != existing.ModelBinding.ConfigurationID {
-			t.Fatalf("setup modified the role roster: %+v", svc.Skills.List())
+		if roster, listErr := svc.Skills.List(); listErr != nil || !ok || len(roster) != 2 || agent.ModelBinding == nil || agent.ModelBinding.ConfigurationID != existing.ModelBinding.ConfigurationID {
+			t.Fatalf("setup modified the role roster: %+v (%v)", roster, listErr)
 		}
 	}
 }
@@ -143,7 +143,7 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 func TestOnboardingRejectsInvalidAlternateBeforeSaving(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", ModelConfigurationIDs: []string{"model-onboarding", "missing"}})
-	if err == nil || len(svc.Skills.List()) != 0 || len(svc.SharedAgent.Get().MCP) != 0 {
+	if roster, listErr := svc.Skills.List(); listErr != nil || err == nil || len(roster) != 0 || len(svc.SharedAgent.Get().MCP) != 0 {
 		t.Fatalf("invalid alternate should leave setup untouched: %v", err)
 	}
 }
@@ -172,7 +172,7 @@ func TestOnboardingRejectsRevokedOrMissingReferences(t *testing.T) {
 			if _, err := svc.Bootstrap(request); err == nil {
 				t.Fatal("unavailable reference accepted")
 			}
-			if len(svc.Skills.List()) != 0 {
+			if roster, listErr := svc.Skills.List(); listErr != nil || len(roster) != 0 {
 				t.Fatal("unavailable reference created partial resources")
 			}
 		})

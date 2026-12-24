@@ -64,7 +64,10 @@ func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVc
 		if err := s.vcs.EnsureBaseline(a.Name); err != nil {
 			return nil, err
 		}
-		before = s.readFiles(a.Name)
+		before, err = s.readFiles(a.Name)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if !recordVcs || s.vcs == nil {
 		return nil, w.publish(nil)

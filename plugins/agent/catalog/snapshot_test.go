@@ -111,3 +111,57 @@ func TestStaleCatalogCannotPublish(t *testing.T) {
 		t.Fatalf("winner %s %v", data, err)
 	}
 }
+
+// A writer may disappear after replacing only the workspace, or after
+// completing the checkout but before publishing the SQL head.
+func TestIncompleteEditsNeverReachCatalogReaders(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	agents, _, err := agentcatalog.Open(db, agentcatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = agents.Close(t.Context()) }()
+	saved := agentapi.Agent{Name: "editor", AcpBackend: clicatalog.BackendCodex, Env: map[string]string{"MARK": "old"}, Files: []agentapi.AgentFile{{Path: "instructions.md", Content: "old"}}}
+	if err := agents.Save(saved); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := store.New(db, "profiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Close() }()
+	stopped := errors.New("interrupted edit")
+	for _, complete := range []bool{false, true} {
+		err := writer.Edit(func(dir string) error {
+			if err := os.WriteFile(filepath.Join(dir, "editor", "workspace", "instructions.md"), []byte("new"), 0600); err != nil {
+				return err
+			}
+			if complete {
+				if err := os.WriteFile(filepath.Join(dir, "editor", "agent.json"), []byte(`{"env":{"MARK":"new"}}`), 0600); err != nil {
+					return err
+				}
+			}
+			checkCatalogRevision(t, agents)
+			return stopped
+		})
+		if !errors.Is(err, stopped) {
+			t.Fatal(err)
+		}
+		peer, _, err := agentcatalog.Open(db, agentcatalog.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkCatalogRevision(t, peer)
+		if err := peer.Close(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func checkCatalogRevision(t *testing.T, agents *agentcatalog.Service) {
+	t.Helper()
+	a, ok, err := agents.Lookup("editor")
+	if err != nil || !ok || len(a.Files) != 1 || a.Env["MARK"] != "old" || a.Files[0].Content != "old" {
+		t.Fatalf("partially published agent: %+v %v", a, err)
+	}
+}

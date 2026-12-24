@@ -39,7 +39,12 @@ func (h *Handlers) GetSharedAgent(c *gin.Context) {
 		writeError(c, apperr.New(http.StatusNotFound, agentcodes.SharedAgentUnavailable, "Shared Agent settings are unavailable", nil))
 		return
 	}
-	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))
+	cfg, err := h.SharedAgent.Load()
+	if err != nil {
+		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not read the shared agent settings", nil))
+		return
+	}
+	c.JSON(http.StatusOK, sharedAgentDTO(cfg))
 }
 
 // PutSharedAgent replaces the shared Agent baseline.
@@ -64,5 +69,5 @@ func (h *Handlers) PutSharedAgent(c *gin.Context) {
 		writeErrorStatus(c, status, err)
 		return
 	}
-	c.JSON(http.StatusOK, sharedAgentDTO(h.SharedAgent.Get()))
+	h.GetSharedAgent(c)
 }

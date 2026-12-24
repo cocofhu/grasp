@@ -258,6 +258,7 @@ export interface operations {
             };
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     createAgent: {
@@ -364,6 +365,7 @@ export interface operations {
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
             404: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     saveAgent: {
@@ -495,7 +497,7 @@ export interface operations {
             404: components["responses"]["AgentCatalogFailure"];
             409: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
-            503: components["responses"]["AgentCatalogDraining"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     listAgentWorkspaceRevisions: {
@@ -524,6 +526,7 @@ export interface operations {
             403: components["responses"]["AgentCatalogFailure"];
             404: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     getAgentWorkspaceRevisionDiff: {
@@ -554,6 +557,7 @@ export interface operations {
             403: components["responses"]["AgentCatalogFailure"];
             404: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     restoreAgentWorkspaceRevision: {
@@ -593,7 +597,7 @@ export interface operations {
             403: components["responses"]["AgentCatalogFailure"];
             404: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
-            503: components["responses"]["AgentCatalogDraining"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     exportInstallationAgents: {
@@ -700,6 +704,7 @@ export interface operations {
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
             404: components["responses"]["AgentCatalogFailure"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     putSharedAgent: {
@@ -728,7 +733,7 @@ export interface operations {
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
-            503: components["responses"]["AgentCatalogDraining"];
+            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     listMCPPresets: {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,20 +50,36 @@ func (s *SharedAgentService) Root() string {
 
 // Get returns the shared config. Missing files → empty valid config.
 func (s *SharedAgentService) Get() SharedAgentConfig {
+	cfg, err := s.Load()
+	if err != nil {
+		reportRead(err)
+	}
+	return cfg
+}
+
+// Load reports failures separately from an installation with no defaults.
+func (s *SharedAgentService) Load() (SharedAgentConfig, error) {
 	if s.versions != nil {
 		root, err := s.versions.View()
 		if err != nil {
-			reportRead(err)
-			return SharedAgentConfig{}
+			return SharedAgentConfig{}, err
 		}
 		s = &SharedAgentService{root: root}
 	}
 	unlock, err := lockCheckout(s.root)
 	if err != nil {
-		return SharedAgentConfig{}
+		return SharedAgentConfig{}, err
 	}
 	defer unlock()
-	cfg := s.readConfig()
+	var cfg sharedAgentDisk
+	b, err := os.ReadFile(filepath.Join(s.root, "agent.json"))
+	if err == nil {
+		if err := json.Unmarshal(b, &cfg); err != nil {
+			return SharedAgentConfig{}, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return SharedAgentConfig{}, err
+	}
 	layout := AgentLayout{}
 	if cfg.Layout != nil {
 		layout = *cfg.Layout
@@ -72,7 +89,10 @@ func (s *SharedAgentService) Get() SharedAgentConfig {
 	if env == nil {
 		env = map[string]string{}
 	}
-	files := s.readFiles()
+	files, err := readTreeIfDir(filepath.Join(s.root, profile.WorkDirName))
+	if err != nil {
+		return SharedAgentConfig{}, err
+	}
 	if files == nil {
 		files = []AgentFile{}
 	}
@@ -85,7 +105,7 @@ func (s *SharedAgentService) Get() SharedAgentConfig {
 		MCP:    mcps,
 		Env:    env,
 		Layout: layout,
-	}
+	}, nil
 }
 
 // Save writes the shared config (full replace of workspace + agent.json).
@@ -237,20 +257,4 @@ func mergeLayout(base, overlay AgentLayout) AgentLayout {
 		ConfigRoot:   pickNonEmpty(overlay.ConfigRoot, base.ConfigRoot),
 		WorkspaceDir: pickNonEmpty(overlay.WorkspaceDir, base.WorkspaceDir),
 	}
-}
-
-func (s *SharedAgentService) readConfig() sharedAgentDisk {
-	var cfg sharedAgentDisk
-	b, err := os.ReadFile(filepath.Join(s.root, "agent.json"))
-	if err != nil {
-		return cfg
-	}
-	if err := json.Unmarshal(b, &cfg); err != nil {
-		return sharedAgentDisk{}
-	}
-	return cfg
-}
-
-func (s *SharedAgentService) readFiles() []AgentFile {
-	return readTreeIfDir(filepath.Join(s.root, profile.WorkDirName))
 }

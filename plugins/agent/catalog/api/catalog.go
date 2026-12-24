@@ -11,8 +11,9 @@ type Getter interface {
 
 // Profiles is the Agent definition port used by the Studio API.
 type Profiles interface {
+	Lookup(name string) (Agent, bool, error)
 	Getter
-	List() []Agent
+	List() ([]Agent, error)
 	Effective(Agent) Agent
 	Exists(name string) bool
 	Create(Agent) (Agent, error)
@@ -36,6 +37,7 @@ type Workspace interface {
 // SharedSettings reads and replaces the installation's Agent defaults.
 type SharedSettings interface {
 	Get() SharedAgentConfig
+	Load() (SharedAgentConfig, error)
 	Save(SharedAgentConfig) error
 }
 
@@ -51,7 +53,7 @@ type RuntimeProfiles interface {
 type Provisioning interface {
 	Getter
 	Save(Agent) error
-	List() []Agent
+	List() ([]Agent, error)
 	WorkDir(name string) string
 	EnsureDefaultAgent(func() Agent) error
 }

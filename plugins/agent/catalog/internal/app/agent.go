@@ -90,62 +90,78 @@ type agentConfig struct {
 	Icon               *AgentIcon                 `json:"icon,omitempty"`
 }
 
-// List returns all agents, sorted by name.
-func (s *AgentService) List() []Agent {
-	s, viewErr := s.view()
-	if viewErr != nil {
-		reportRead(viewErr)
-		return nil
+// List returns a complete catalog in name order or a read error.
+func (s *AgentService) List() ([]Agent, error) {
+	s, err := s.view()
+	if err != nil {
+		return nil, err
 	}
 	unlock, err := lockCheckout(s.root)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer unlock()
-	return s.listUnlocked()
-}
-
-func (s *AgentService) listUnlocked() []Agent {
-	out := []Agent{}
-	entries, err := os.ReadDir(s.root)
+	names, err := s.agentNames()
 	if err != nil {
-		return out
+		return nil, err
 	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".agent-save-") {
-			continue
+	out := make([]Agent, 0, len(names))
+	for _, name := range names {
+		a, ok, err := s.getUnlocked(name)
+		if err != nil {
+			return nil, err
 		}
-		if a, ok := s.getUnlocked(e.Name()); ok {
-			out = append(out, a)
+		if !ok {
+			return nil, ErrWorkspaceAgentMissing
 		}
+		out = append(out, a)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return out, nil
 }
 
-// Get returns one agent (working-dir files + mcp + env).
+// Get implements the runtime getter. An unreadable profile cannot be launched.
 func (s *AgentService) Get(name string) (Agent, bool) {
-	s, viewErr := s.view()
-	if viewErr != nil {
-		reportRead(viewErr)
-		return Agent{}, false
+	a, ok, err := s.Lookup(name)
+	if err != nil {
+		reportRead(err)
+	}
+	return a, ok
+}
+
+// Lookup distinguishes an absent profile from an unavailable catalog.
+func (s *AgentService) Lookup(name string) (Agent, bool, error) {
+	s, err := s.view()
+	if err != nil {
+		return Agent{}, false, err
 	}
 	unlock, err := lockCheckout(s.root)
 	if err != nil {
-		return Agent{}, false
+		return Agent{}, false, err
 	}
 	defer unlock()
 	return s.getUnlocked(name)
 }
 
-func (s *AgentService) getUnlocked(name string) (Agent, bool) {
-	dir := filepath.Join(s.root, sanitize(name))
-	if _, err := os.Stat(dir); err != nil {
-		return Agent{}, false
+func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
+	n := sanitize(name)
+	if n == "" {
+		return Agent{}, false, nil
 	}
-	cfg, ok := s.readConfig(name)
-	if !ok {
-		return Agent{}, false
+	dir := filepath.Join(s.root, n)
+	if info, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return Agent{}, false, nil
+	} else if err != nil {
+		return Agent{}, false, err
+	} else if !info.IsDir() {
+		return Agent{}, false, nil
+	}
+	cfg, err := s.readConfig(n)
+	if err != nil {
+		return Agent{}, false, err
+	}
+	files, err := s.readFiles(n)
+	if err != nil {
+		return Agent{}, false, err
 	}
 	layout := AgentLayout{}
 	if cfg.Layout != nil {
@@ -168,52 +184,56 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool) {
 		CredentialBindings: cfg.CredentialBindings,
 		ModelBinding:       cfg.ModelBinding,
 		AcpBackend:         backend,
-		Files:              s.readFiles(name),
+		Files:              files,
 		MCP:                cfg.MCP,
 		Env:                env,
 		Layout:             layout,
 		Capabilities:       cfg.Capabilities,
 		Icon:               cloneAgentIcon(cfg.Icon),
-	}, true
+	}, true, nil
 }
 
 // readFiles loads the agent's working-dir tree from workspace/.
-func (s *AgentService) readFiles(name string) []AgentFile {
+func (s *AgentService) readFiles(name string) ([]AgentFile, error) {
 	dir := filepath.Join(s.root, sanitize(name))
 	return readTreeIfDir(filepath.Join(dir, profile.WorkDirName))
 }
 
-func readTreeIfDir(dir string) []AgentFile {
+func readTreeIfDir(dir string) ([]AgentFile, error) {
 	fi, err := os.Stat(dir)
-	if err != nil || !fi.IsDir() {
-		return nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return readTree(dir)
-}
-
-// readTree walks dir and returns every file as a slash-relative AgentFile.
-func readTree(dir string) []AgentFile {
+	if err != nil {
+		return nil, err
+	}
+	if !fi.IsDir() {
+		return nil, errors.New("agent workspace is not a directory")
+	}
 	var out []AgentFile
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return nil
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		if isWorkspacePlaceholder(d.Name()) {
+		if d.IsDir() || isWorkspacePlaceholder(d.Name()) {
 			return nil
 		}
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
-			return nil
+			return err
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
-			return nil
+			return err
 		}
 		out = append(out, AgentFile{Path: filepath.ToSlash(rel), Content: string(b)})
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out
+	return out, nil
 }
 
 // safeRel cleans a working-dir-relative path and rejects traversal/absolute paths.
@@ -258,17 +278,20 @@ func underRoot(root, rel string) (string, error) {
 	return absFull, nil
 }
 
-func (s *AgentService) readConfig(name string) (agentConfig, bool) {
+func (s *AgentService) readConfig(name string) (agentConfig, error) {
 	var cfg agentConfig
 	b, err := os.ReadFile(filepath.Join(s.root, sanitize(name), "agent.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return cfg, nil
+	}
 	if err != nil {
-		return cfg, errors.Is(err, fs.ErrNotExist)
+		return cfg, err
 	}
 	// An invalid binding must not turn into an unconfigured draft.
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		return agentConfig{}, false
+		return agentConfig{}, err
 	}
-	return cfg, true
+	return cfg, nil
 }
 
 // Create holds the catalog lock from name arbitration through publication
@@ -288,7 +311,10 @@ func (s *AgentService) Create(a Agent) (Agent, error) {
 	if err := s.saveUnlocked(a); err != nil {
 		return Agent{}, err
 	}
-	saved, ok := s.getUnlocked(a.Name)
+	saved, ok, err := s.getUnlocked(a.Name)
+	if err != nil {
+		return Agent{}, err
+	}
 	if !ok {
 		return Agent{}, errors.New("cannot read created agent")
 	}

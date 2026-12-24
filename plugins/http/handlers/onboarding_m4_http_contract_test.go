@@ -30,7 +30,7 @@ func TestM4OnboardingHTTPContract(t *testing.T) {
 	if first["defaultAgentId"] != onboarding.DefaultAgentName || !reflect.DeepEqual(first, retry) {
 		t.Fatalf("changed bootstrap result: %v, retry %v", first, retry)
 	}
-	if agents := hn.agents.List(); len(agents) != 1 || agents[0].Name != onboarding.DefaultAgentName {
+	if agents, listErr := hn.agents.List(); listErr != nil || len(agents) != 1 || agents[0].Name != onboarding.DefaultAgentName {
 		t.Fatalf("expected one Assistant, got %+v", agents)
 	}
 

@@ -82,9 +82,12 @@ func (s *AgentService) ExportZIP(name string) ([]byte, error) {
 
 // writeAgentToZip writes one agent's export snapshot into zw under prefix
 // ("" for single-agent ZIP, "agents/{name}/" for installation packages).
-// agent.json is stored uncompressed. Caller must hold s.mu.
+// agent.json is stored uncompressed. Caller must hold the catalog lock.
 func (s *AgentService) writeAgentToZip(zw *zip.Writer, name, prefix string) error {
-	a, ok := s.getUnlocked(name)
+	a, ok, err := s.getUnlocked(name)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return fmt.Errorf("agent %q not found", name)
 	}
@@ -256,7 +259,7 @@ func readAgentMetadata(f *zip.File, budget *agentZIPBudget) (agentExportJSON, er
 	return export, nil
 }
 
-// applyAgentExport writes a parsed export to disk. Caller must hold s.mu.
+// applyAgentExport writes a parsed export to disk. Caller must hold the catalog lock.
 func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFile, targetName string, mode ImportZIPMode) (Agent, error) {
 	targetName = strings.TrimSpace(targetName)
 	if targetName == "" {
@@ -309,7 +312,10 @@ func (s *AgentService) applyAgentExport(export agentExportJSON, files []AgentFil
 	if err := s.saveUnlocked(agent); err != nil {
 		return Agent{}, err
 	}
-	out, ok := s.getUnlocked(targetName)
+	out, ok, err := s.getUnlocked(targetName)
+	if err != nil {
+		return Agent{}, err
+	}
 	if !ok {
 		return Agent{}, fmt.Errorf("import succeeded but agent %q missing", targetName)
 	}

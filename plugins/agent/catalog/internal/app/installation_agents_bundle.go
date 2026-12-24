@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -50,14 +49,20 @@ type installationAgentsManifest struct {
 	AgentNames    []string `json:"agentNames"`
 }
 
-// agentNames lists every Agent name, sorted.
-func (s *AgentService) agentNames() []string {
-	names := []string{}
-	for _, a := range s.listUnlocked() {
-		names = append(names, a.Name)
+// agentNames enumerates directories once in ReadDir's lexical order.
+// Pending saves and unrelated installation data are not profile names.
+func (s *AgentService) agentNames() ([]string, error) {
+	entries, err := os.ReadDir(s.root)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(names)
-	return names
+	names := []string{}
+	for _, e := range entries {
+		if e.IsDir() && sanitize(e.Name()) == e.Name() {
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
 }
 
 // ExportInstallationAgentsZIP builds an installation package with every Agent.
@@ -72,7 +77,10 @@ func (s *AgentService) ExportInstallationAgentsZIP() ([]byte, error) {
 	}
 	defer unlock()
 
-	names := s.agentNames()
+	names, err := s.agentNames()
+	if err != nil {
+		return nil, err
+	}
 	manifest := installationAgentsManifest{
 		Kind:          InstallationAgentsBundleKind,
 		SchemaVersion: InstallationAgentsBundleSchemaVersion,
@@ -234,8 +242,12 @@ func validateBundleLayout(zr *zip.Reader) error {
 
 func (s *AgentService) planAgentImport(names []string, mode ImportInstallationAgentsMode) (map[string]string, ImportInstallationAgentsResult, error) {
 	existingNames := map[string]struct{}{}
-	for _, a := range s.listUnlocked() {
-		existingNames[a.Name] = struct{}{}
+	current, err := s.agentNames()
+	if err != nil {
+		return nil, ImportInstallationAgentsResult{}, err
+	}
+	for _, name := range current {
+		existingNames[name] = struct{}{}
 	}
 
 	nameMap := map[string]string{}

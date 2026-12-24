@@ -11,7 +11,7 @@ func TestAgentServiceCRUD(t *testing.T) {
 	root := t.TempDir()
 	s := NewAgentService(root)
 
-	if len(s.List()) != 0 {
+	if roster, listErr := s.List(); listErr != nil || len(roster) != 0 {
 		t.Fatal("empty list")
 	}
 	if s.Exists("nope") {
@@ -24,7 +24,7 @@ func TestAgentServiceCRUD(t *testing.T) {
 	if err := s.Save(Agent{AcpBackend: clicatalog.BackendCursor, Name: "a2"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.List(); len(got) != 2 || got[0].Name != "a1" {
+	if got, listErr := s.List(); listErr != nil || len(got) != 2 || got[0].Name != "a1" {
 		t.Fatalf("list sorted: %+v", got)
 	}
 	if !s.Exists("a1") {
