@@ -28,7 +28,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-沙箱网关的数据库需单独配置（`SBGW_DB_DRIVER`、`SBGW_DB_DSN`）。两端的 `sandboxes` 表结构不同，共用同一数据库实例时须各自创建独立库，并为各自账号授予本库的建表、建索引及读写权限。网关使用 MySQL 时，可选择 DSN 或分项配置，两种写法不能混用。分项配置须提供 `database.host`、`user` 和 `name`，可选 `port` 和 `password`。未指定 `params` 时自动附加 `charset=utf8mb4&parseTime=True&loc=Local`。
+沙箱网关**仅支持 PostgreSQL**。设置 `SBGW_DB_DRIVER=postgres`，并通过 `SBGW_DB_DSN` 为每个资源池指定独立数据库。Grasp Server 和网关可以共用 PostgreSQL 实例，但两者的 `sandboxes` 表结构不同，需要分库并分别授予本库的建表、建索引和读写权限。E2B 和共享模式的 Kubernetes 网关还需要配置 `SBGW_REDIS_URL` 和固定的 `SBGW_STATE_KEY`，同一资源池的所有副本使用相同配置。
 
 ## 凭据加密主密钥 {#secrets-key}
 
@@ -114,7 +114,7 @@ GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 | Grasp 数据库 | PostgreSQL 库 `grasp` 或外部数据库 |
 | S3 | 整个 `<prefix>/<tenant>/`，包括安装标记和未完成的清理、补报记录 |
 | 密钥 | `GRASP_SECRETS_KEY`、沙箱 SSH 密钥和可选的 SSH 网关主机密钥 |
-| 网关数据库 | 如 Docker 示例中的 `grasp_gateway` |
+| 网关数据库 | 如 Docker 示例中的 `grasp_gateway`。启用加密时还需单独备份 `SBGW_STATE_KEY`。 |
 | 部署配置 | Grasp 与沙箱网关的 YAML、`.env` |
 
 暂停写入后，备份同一时间点的数据库、对象版本和 Runner 状态。先在隔离环境恢复，验证历史消息、附件下载、Agent 版本和沙箱恢复点，再开放写入。

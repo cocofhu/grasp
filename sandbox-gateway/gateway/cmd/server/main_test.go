@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,8 +80,87 @@ func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
 		{"kubernetes", ":8090", "redis://localhost", true},
 		{"e2b", ":8090", "redis://localhost", true},
 	} {
-		if err := validateControlMode(tc.driver, tc.addr, tc.redis); (err == nil) != tc.ok {
+		if err := validateControlMode(tc.driver, tc.addr, tc.redis, ""); (err == nil) != tc.ok {
 			t.Errorf("control mode %+v: %v", tc, err)
 		}
+	}
+}
+
+func TestRejectStateKeyWithoutCoordination(t *testing.T) {
+	for _, backend := range []string{"docker", "kubernetes"} {
+		if err := validateControlMode(backend, "", "", "key"); err == nil {
+			t.Fatal(backend, "accepted unused key")
+		}
+	}
+}
+
+func TestControlProbesDuringDrain(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var failure error
+	h := controlHandler(ctx, func(context.Context) error { return failure }, http.NotFoundHandler())
+	check := func(path string, want int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != want {
+			t.Fatalf("GET %s: %d, want %d", path, rec.Code, want)
+		}
+	}
+	check("/healthz", 200)
+	check("/readyz", 200)
+	check("/unknown", 404)
+	failure = context.DeadlineExceeded
+	check("/readyz", 503)
+	failure = nil
+	stop()
+	check("/readyz", 503)
+	check("/healthz", 200)
+}
+
+type observedListener struct {
+	net.Listener
+	closed chan struct{}
+}
+
+func (l *observedListener) Close() error {
+	err := l.Listener.Close()
+	close(l.closed)
+	return err
+}
+func TestControlShutdownFinishesInflightRequest(t *testing.T) {
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &observedListener{Listener: tcp, closed: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		select {
+		case <-l.closed:
+			w.WriteHeader(http.StatusNoContent)
+		case <-r.Context().Done():
+			t.Error("request interrupted by shutdown")
+		}
+	})
+	go func() { done <- serveControl(ctx, l, handler) }()
+	client := http.Client{Timeout: 5 * time.Second}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+l.Addr().String()+"/active", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatal(resp.StatusCode)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

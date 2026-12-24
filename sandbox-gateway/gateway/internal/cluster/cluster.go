@@ -10,9 +10,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 )
 
 type Cluster struct {
@@ -20,6 +23,9 @@ type Cluster struct {
 	cache  *redis.Client
 	prefix string
 	seal   cipher.AEAD
+	// The nesting order is sweep -> lifecycle -> provider. Separate budgets
+	// leave capacity for each nested operation and ordinary database writes.
+	sweeps, lifecycles, probes, providers chan struct{}
 }
 
 func NewJournal(db *sql.DB, owner, key string) (*Cluster, error) {
@@ -51,6 +57,12 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	options.ContextTimeoutEnabled = true
 	options.DialTimeout = 2 * time.Second
 	c.cache = redis.NewClient(options)
+	c.sweeps = make(chan struct{}, 2)
+	c.lifecycles = make(chan struct{}, 8)
+	// Even if all foreground lifecycle slots hold long-running creates,
+	// another sandbox can still be recovered on this replica.
+	c.probes = make(chan struct{}, 2)
+	c.providers = make(chan struct{}, 12)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Concurrent first starts may race. Only the first insert wins, and every
@@ -96,67 +108,65 @@ func (c *Cluster) Decode(name, encoded string) (string, error) {
 	return string(plain), nil
 }
 
-// Keep the database lock until release even during a Redis restart. The
-// transaction only owns the lock. Journal writes commit before provider calls.
-func (c *Cluster) Lock(ctx context.Context, name string) (func(), error) {
+// CheckPlain prevents an empty encrypted installation from silently reverting
+// to plaintext after an environment variable or configuration is removed.
+func CheckPlain(ctx context.Context, db *sql.DB) error {
+	var exists bool
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1)", keyCheck).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return errors.New("encrypted gateway database requires SBGW_STATE_KEY and SBGW_REDIS_URL")
+	}
+	return nil
+}
+
+// Guard bounds both request work and any asynchronous handoff. Lifetime
+// outlives the initiating HTTP request, but never the database lock.
+type Guard struct {
+	Context  context.Context
+	Lifetime context.Context
+	Release  func()
+}
+
+func (c *Cluster) Lock(ctx context.Context, name string) (*Guard, error) {
 	return c.acquire(ctx, name, true)
 }
 
-// TryLock attempts both coordination layers once. A nil release and nil error
-// mean that a lifecycle operation already owns the resource.
-func (c *Cluster) TryLock(ctx context.Context, name string) (func(), error) {
+// TryLock returns a nil guard without an error when the resource is busy.
+func (c *Cluster) TryLock(ctx context.Context, name string) (*Guard, error) {
 	return c.acquire(ctx, name, false)
 }
 
-func (c *Cluster) acquire(ctx context.Context, name string, wait bool) (func(), error) {
+func (c *Cluster) acquire(ctx context.Context, name string, wait bool) (*Guard, error) {
 	key, token := c.prefix+"lock:"+name, rand.Text()
+	slots := c.lifecycles
+	switch {
+	case strings.HasPrefix(name, "provider/"):
+		slots = c.providers
+	case name == "orphan-gc" || name == "reconcile":
+		slots = c.sweeps
+	case !wait:
+		slots = c.probes
+	}
 	bounded, stop := context.WithTimeout(ctx, 55*time.Second)
 	defer stop()
+	delay := 100 * time.Millisecond
 	for {
 		if err := bounded.Err(); err != nil {
 			return nil, err
 		}
-		ok, err := c.cache.SetNX(bounded, key, token, 30*time.Second).Result()
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			tx, e := c.DB.BeginTx(context.Background(), nil)
-			var held bool
-			if e == nil {
-				e = tx.QueryRowContext(bounded, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", key).Scan(&held)
+		select {
+		case slots <- struct{}{}:
+			guard, err := c.tryHold(ctx, bounded, key, token, slots)
+			if guard != nil {
+				return guard, nil
 			}
-			if e == nil && held {
-				done, stopped := make(chan struct{}), make(chan struct{})
-				go func() {
-					defer close(stopped)
-					tick := time.NewTicker(8 * time.Second)
-					defer tick.Stop()
-					for {
-						select {
-						case <-done:
-							return
-						case <-tick.C:
-							check, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-							_, ping := tx.ExecContext(check, "SELECT 1")
-							if ping != nil {
-								// Never continue provider work after losing the fencing connection.
-								panic("gateway lost PostgreSQL coordination connection")
-							}
-							_ = c.cache.Eval(check, renew, []string{key}, token).Err()
-							cancel()
-						}
-					}
-				}()
-				return func() { close(done); <-stopped; _ = tx.Rollback(); c.release(key, token) }, nil
+			<-slots
+			if err != nil {
+				return nil, err
 			}
-			if tx != nil {
-				_ = tx.Rollback()
-			}
-			c.release(key, token)
-			if e != nil {
-				return nil, e
-			}
+		default:
 		}
 		if !wait {
 			return nil, nil
@@ -164,12 +174,114 @@ func (c *Cluster) acquire(ctx context.Context, name string, wait bool) (func(), 
 		select {
 		case <-bounded.Done():
 			return nil, bounded.Err()
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(delay):
+			delay = min(2*delay, time.Second)
 		}
 	}
 }
 
-const renew = "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('pexpire',KEYS[1],30000) end"
+func (c *Cluster) tryHold(ctx, bounded context.Context, key, token string, slots chan struct{}) (*Guard, error) {
+	ok, err := c.cache.SetNX(bounded, key, token, 30*time.Second).Result()
+	if err != nil || !ok {
+		return nil, err
+	}
+	// BeginTx must remain live after an HTTP 202, but waiting for an available
+	// connection or an advisory lock must respect the acquisition deadline.
+	life, cancel := context.WithCancel(context.Background())
+	detach := context.AfterFunc(bounded, cancel)
+	tx, err := c.DB.BeginTx(life, nil)
+	var held bool
+	if err == nil {
+		err = tx.QueryRowContext(bounded, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", key).Scan(&held)
+	}
+	if !detach() {
+		err = bounded.Err()
+	}
+	if err != nil || !held {
+		cancel()
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+		c.release(key, token)
+		return nil, err
+	}
+	request, stop := context.WithCancel(ctx)
+	heartbeat, stopHeartbeat := context.WithCancel(life)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer stopHeartbeat()
+		tick := time.NewTicker(8 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-heartbeat.Done():
+				return
+			case <-tick.C:
+				if !c.heartbeat(heartbeat, tx, key, token) {
+					if heartbeat.Err() == nil {
+						stop()
+						cancel()
+					}
+					return
+				}
+			}
+		}
+	}()
+	return &Guard{Context: request, Lifetime: life, Release: sync.OnceFunc(func() {
+		stopHeartbeat()
+		<-done
+		stop()
+		_ = tx.Rollback()
+		cancel()
+		c.release(key, token)
+		<-slots
+	})}, nil
+}
+
+// PostgreSQL owns exclusion even if Redis restarts. Recreate a missing
+// accelerator key only after checking the database and never replace a peer.
+func (c *Cluster) heartbeat(ctx context.Context, tx *sql.Tx, key, token string) bool {
+	check, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if _, err := tx.ExecContext(check, "SELECT 1"); err != nil {
+		if ctx.Err() == nil {
+			log.Error().Msg("lost PostgreSQL gateway lock, cancelling operation")
+		}
+		return false
+	}
+	renewed, err := c.cache.Eval(check, renew, []string{key}, token).Int()
+	if ctx.Err() == nil && (err != nil || renewed == 0) {
+		log.Warn().Msg("gateway Redis lock renewal failed, retaining PostgreSQL lock")
+	}
+	return true
+}
+
+const renew = `local v = redis.call('get',KEYS[1])
+if not v then redis.call('psetex',KEYS[1],30000,ARGV[1]) return 1 end
+if v == ARGV[1] then return redis.call('pexpire',KEYS[1],30000) end
+return 0`
+
+// Periodic skips overlapping runs even when a previous run exceeds its
+// interval. A busy sweep must not claim the next interval.
+func (c *Cluster) Periodic(ctx context.Context, name string, interval time.Duration, run func(context.Context)) {
+	if c == nil {
+		run(ctx)
+		return
+	}
+	guard, err := c.TryLock(ctx, name)
+	if err != nil {
+		log.Warn().Err(err).Str("task", name).Msg("acquire periodic gateway lock")
+		return
+	}
+	if guard == nil {
+		return
+	}
+	defer guard.Release()
+	if c.Due(guard.Context, name, interval) {
+		run(guard.Context)
+	}
+}
 
 func (c *Cluster) release(key, token string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

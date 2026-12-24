@@ -36,8 +36,8 @@ can still bind their own ports inside the sandbox.
 
 Use a shared Kubernetes cluster and namespace or a shared E2B provider for
 all replicas of one pool. Docker requires one outbound Runner per database.
-Leave `SBGW_CONTROL_ADDR` and `SBGW_REDIS_URL` unset for Docker. Separate Docker
-daemons cannot confirm deletion of each other's containers.
+Leave `SBGW_CONTROL_ADDR`, `SBGW_REDIS_URL` and `SBGW_STATE_KEY` unset for Docker.
+Separate Docker daemons cannot confirm deletion of each other's containers.
 
 For a fresh Kubernetes or E2B installation, run two or more interchangeable
 Gateway instances behind a private Service. Set
@@ -75,9 +75,20 @@ local journals.
 The lock for a sandbox spans its asynchronous provisioning worker. Other
 replicas can process unrelated sandboxes. Redis ownership expires on worker
 failure. A PostgreSQL advisory transaction prevents a second owner during
-Redis failover. A worker exits if its lock connection fails. Size PostgreSQL
-for active operations plus normal queries. Database and Redis availability
-are prerequisites for new lifecycle work.
+Redis failover. Losing that connection cancels the affected operation.
+A periodic recovery pass skips busy guests and checks each interrupted
+creation once. Subsequent passes pick up work that is still pending.
+
+Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
+coordination locks, leaving at least eight slots for ordinary queries.
+Size the database for all replicas, including extra pods during a rollout.
+New lifecycle operations require both PostgreSQL and Redis.
+
+On SIGTERM or SIGINT the HTTP control endpoint stops reporting readiness
+and allows up to 10 seconds for requests to finish. Once scans stop, the
+gateway gives asynchronous provisioning up to 12 seconds to finish before
+cancelling outstanding work and closing the driver. A surviving replica
+can recover unfinished records on the next pass.
 
 ## Set up an isolated pool
 

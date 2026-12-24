@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 	"errors"
-	"sandbox-gateway/internal/cluster"
 
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/models"
 
 	"gorm.io/gorm"
@@ -75,10 +75,10 @@ func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
 }
 
 // TransitionStatus sets status and error only while the record still has the
-// status from, so a concurrent lifecycle write or delete wins. It reports
+// observed status and version, so a concurrent lifecycle write wins. It reports
 // whether the record changed.
-func (s *Store) TransitionStatus(ctx context.Context, id, from, to, reason string) (bool, error) {
-	res := s.sess(ctx).Model(&models.Sandbox{}).Where("id = ? AND status = ?", id, from).
+func (s *Store) TransitionStatus(ctx context.Context, observed *models.Sandbox, to, reason string) (bool, error) {
+	res := s.sess(ctx).Model(&models.Sandbox{}).Where("id = ? AND status = ? AND updated_at = ?", observed.ID, observed.Status, observed.UpdatedAt).
 		Updates(map[string]any{"status": to, "error": reason})
 	return res.RowsAffected > 0, res.Error
 }
@@ -101,7 +101,10 @@ func (s *Store) Get(ctx context.Context, id string) (*models.Sandbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sb, s.decode(&sb)
+	if err := s.decode(&sb); err != nil {
+		return nil, err
+	}
+	return &sb, nil
 }
 
 // GetByName returns a sandbox by driver-native name (e.g. sbx-<id>).
@@ -114,7 +117,10 @@ func (s *Store) GetByName(ctx context.Context, name string) (*models.Sandbox, er
 	if err != nil {
 		return nil, err
 	}
-	return &sb, s.decode(&sb)
+	if err := s.decode(&sb); err != nil {
+		return nil, err
+	}
+	return &sb, nil
 }
 
 // ListFilter selects sandboxes. Empty Labels means no label filter.

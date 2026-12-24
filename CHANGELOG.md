@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 多副本 Sandbox Gateway 巡检时会跳过正在启停的沙箱，避免阻塞其他沙箱的恢复与清理。直连控制面收到停机信号后会停止接收新请求，等待在途操作结束。
+
 - Kubernetes 和 E2B 新安装可通过集群内 Service 部署多个 Sandbox Gateway。Docker 每个数据库只运行一个主动连接的 Runner。Gateway 统一使用 PostgreSQL。E2B 的恢复记录和连接凭据加密存入数据库，共享模式及 E2B 需要配置 Redis 和独立密钥。沙箱内的 Runtime 继续通过 WSS 连接 Grasp Server。
 
 - Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Runner 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。

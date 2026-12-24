@@ -329,3 +329,10 @@ func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
 		return
 	}
 }
+
+func TestRemovedE2BDirectoryNamesSharedSettings(t *testing.T) {
+	t.Setenv("SBGW_E2B_STATE_DIR", "/unused")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "SBGW_STATE_KEY") {
+		t.Fatal(err)
+	}
+}

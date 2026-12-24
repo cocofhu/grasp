@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/logging"
@@ -64,6 +65,11 @@ type SandboxService struct {
 	// Process-local attempts distinguish an active async handoff from a
 	// creating record left behind by an earlier crashed gateway process.
 	provisioning sync.Map
+	workers      sync.WaitGroup
+	workerMu     sync.Mutex
+	draining     bool
+	workCtx      context.Context
+	cancelWork   context.CancelFunc
 }
 
 type imagePullFlight struct {
@@ -79,12 +85,61 @@ func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
 	if cfg.FinalizeTimeout == 0 {
 		cfg.FinalizeTimeout = 5 * time.Minute
 	}
+	workCtx, cancelWork := context.WithCancel(context.Background())
 	return &SandboxService{
+		workCtx:       workCtx,
+		cancelWork:    cancelWork,
 		drv:           drv,
 		store:         st,
 		cfg:           cfg,
 		imagePullWait: map[string]*imagePullFlight{},
 	}
+}
+
+// Drain is called after HTTP admission and periodic work have stopped. Give
+// in-flight creates a chance to commit, then leave unfinished rows for recovery.
+func (s *SandboxService) Drain(ctx context.Context) error {
+	s.workerMu.Lock()
+	s.draining = true
+	s.workerMu.Unlock()
+	defer s.cancelWork()
+	done := make(chan struct{})
+	go func() { s.workers.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		s.cancelWork()
+		// Allow cancelled provider requests to release their coordination locks
+		// before the driver and database connections are closed.
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
+		return ctx.Err()
+	}
+}
+
+func (s *SandboxService) handoff(guard *cluster.Guard, id string, attempt *provisioningAttempt, run func(context.Context)) {
+	s.workerMu.Lock()
+	defer s.workerMu.Unlock()
+	if s.draining {
+		s.finishProvisioning(id, attempt)
+		guard.Release()
+		return
+	}
+	s.workers.Go(func() {
+		defer guard.Release()
+		defer s.finishProvisioning(id, attempt)
+		if !s.ownsProvisioning(id, attempt) {
+			return
+		}
+		life, cancel := context.WithCancel(guard.Lifetime)
+		defer cancel()
+		stop := context.AfterFunc(s.workCtx, cancel)
+		defer stop()
+		run(life)
+	})
 }
 
 // CreateRequest is the caller-supplied sandbox creation input.
@@ -181,13 +236,13 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	persistCtx, persistCancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer persistCancel()
 	log.Info().Str("sandbox_id", id).Msg("persist creating record")
-	unlock, err := s.acquire(persistCtx, id)
+	guard, err := s.acquire(persistCtx, id, true)
 	if err != nil {
 		return nil, err
 	}
 	attempt := s.beginProvisioning(id)
-	if err := s.store.Create(persistCtx, sb); err != nil {
-		unlock()
+	if err := s.store.Create(guard.Context, sb); err != nil {
+		guard.Release()
 		s.finishProvisioning(id, attempt)
 		log.Error().Err(err).Str("sandbox_id", id).Msg("persist creating record failed")
 		return nil, fmt.Errorf("persist creating record: %w", err)
@@ -196,17 +251,12 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 
 	// Detach from the request context so ingress/client cancel cannot leave a
 	// half-applied Deployment/PVC without a matching store error flip.
-	go func() {
-		defer unlock()
-		defer s.finishProvisioning(id, attempt)
-		if !s.ownsProvisioning(id, attempt) {
-			return
-		}
-		current, err := s.store.Get(context.Background(), id)
+	s.handoff(guard, id, attempt, func(life context.Context) {
+		current, err := s.store.Get(life, id)
 		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
-		bg, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+		bg, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 		defer cancel()
 		log.Info().
 			Str("sandbox_id", id).
@@ -216,24 +266,24 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 			Int64("disk_gi", disk).
 			Msg("sandbox provision starting")
 		if err := s.ensureImageBeforeCreate(bg, current, image); err != nil {
-			s.fail(id, fmt.Sprintf("pull image: %v", err))
+			s.fail(life, id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
 		h, err := s.drv.Create(bg, spec)
 		if err != nil {
-			s.fail(id, fmt.Sprintf("create: %v", err))
+			s.fail(life, id, fmt.Sprintf("create: %v", err))
 			return
 		}
-		cur, getErr := s.store.Get(context.Background(), id)
+		cur, getErr := s.store.Get(life, id)
 		if getErr != nil {
 			log.Error().Err(getErr).Str("sandbox_id", id).Msg("create: reload after provision failed")
 			return
 		}
 		cur.Name = h.Name
 		cur.Namespace = h.Namespace
-		s.persist(cur, "persist create provisional status")
-		s.finalize(id)
-	}()
+		s.persist(life, cur, "persist create provisional status")
+		s.finalize(life, id)
+	})
 
 	return sb, nil
 }
@@ -300,28 +350,31 @@ func (s *SandboxService) pullImageOnce(ctx context.Context, image string, ensure
 }
 
 // finalize observes provider readiness independently of Runtime registration.
-func (s *SandboxService) finalize(id string) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+func (s *SandboxService) finalize(life context.Context, id string) {
+	ctx, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 	defer cancel()
 
-	s.finalizeRuntime(ctx, id)
+	s.finalizeRuntime(ctx, life, id)
 }
 
-func (s *SandboxService) fail(id, msg string) {
-	sb, err := s.store.Get(context.Background(), id)
+func (s *SandboxService) fail(ctx context.Context, id, msg string) {
+	if ctx.Err() != nil {
+		return
+	}
+	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		log.Error().Err(err).Str("sandbox_id", id).Str("fail_reason", msg).Msg("fail: load sandbox failed")
 		return
 	}
 	sb.Status = models.StatusError
 	sb.Error = msg
-	s.persist(sb, "persist error status")
+	s.persist(ctx, sb, "persist error status")
 	log.Error().Str("sandbox_id", id).Str("err", msg).Msg("sandbox failed")
 }
 
 // persist writes sb and records any store error (logging-spec: never silence failures).
-func (s *SandboxService) persist(sb *models.Sandbox, msg string) {
-	logging.SaveErr(s.store.Save(context.Background(), sb), msg, map[string]any{"sandbox_id": sb.ID, "status": sb.Status})
+func (s *SandboxService) persist(ctx context.Context, sb *models.Sandbox, msg string) {
+	logging.SaveErr(s.store.Save(ctx, sb), msg, map[string]any{"sandbox_id": sb.ID, "status": sb.Status})
 }
 
 // Get returns a sandbox record, refreshing endpoints if it is running.
@@ -353,14 +406,15 @@ func (s *SandboxService) lookup(ctx context.Context, idOrName string) (*models.S
 // (kubernetes) / anonymous volumes (docker); workspace wipe deletes them.
 // Host-mounted shared config (ConfigInject.HostPath / .cursor) is never removed.
 func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData bool) error {
-	unlock, lockErr := s.acquire(ctx, id)
+	guard, lockErr := s.acquire(ctx, id, true)
 	if lockErr != nil {
 		return lockErr
 	}
+	ctx = guard.Context
 	handed := false
 	defer func() {
 		if !handed {
-			unlock()
+			guard.Release()
 		}
 	}()
 	sb, err := s.store.Get(ctx, id)
@@ -388,34 +442,29 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		return err
 	}
 	handed = true
-	go func() {
-		defer unlock()
-		defer s.finishProvisioning(id, attempt)
-		if !s.ownsProvisioning(id, attempt) {
-			return
-		}
-		bg, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+	s.handoff(guard, id, attempt, func(life context.Context) {
+		bg, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 		defer cancel()
 		current, err := s.store.Get(bg, id)
 		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
 		if err := s.ensureImageBeforeCreate(bg, current, spec.Image); err != nil {
-			s.fail(id, fmt.Sprintf("pull image: %v", err))
+			s.fail(life, id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
 		if err := s.drv.Reinstall(bg, spec, preserveData); err != nil {
-			s.fail(id, fmt.Sprintf("reinstall: %v", err))
+			s.fail(life, id, fmt.Sprintf("reinstall: %v", err))
 			return
 		}
-		s.finalize(id)
-	}()
+		s.finalize(life, id)
+	})
 	return nil
 }
 
 // Status returns the live driver status of a sandbox.
 func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, error) {
-	sb, err := s.store.Get(context.Background(), id)
+	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -436,10 +485,10 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	if err != nil {
 		return st, err
 	}
-	if a, ok := attempt.(*provisioningAttempt); ok && a.recovery != nil {
-		s.observeRecovery(a, st, false)
+	if a, ok := attempt.(*provisioningAttempt); s.store.C == nil && ok && a.recovery != nil {
+		s.observeRecovery(ctx, a, st, false)
 	} else {
-		s.syncObservedStatus(sb, st)
+		s.syncObservedStatus(ctx, sb, st, false)
 	}
 	return st, nil
 }
@@ -448,7 +497,7 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 // such as an expiry pause or kill, so List stops reporting a stale running.
 // Creating and pulling records belong to finalize and are left alone, and the
 // update applies only if no lifecycle call changed or deleted the record since.
-func (s *SandboxService) syncObservedStatus(sb *models.Sandbox, st driver.Status) {
+func (s *SandboxService) syncObservedStatus(ctx context.Context, sb *models.Sandbox, st driver.Status, held bool) {
 	next, reason := "", ""
 	switch {
 	case st == driver.StatusStopped && sb.Status == models.StatusRunning:
@@ -460,7 +509,19 @@ func (s *SandboxService) syncObservedStatus(sb *models.Sandbox, st driver.Status
 	default:
 		return
 	}
-	changed, err := s.store.TransitionStatus(context.Background(), sb.ID, sb.Status, next, reason)
+	if s.store.C != nil && !held {
+		guard, err := s.acquire(ctx, sb.ID, false)
+		if err != nil {
+			log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("guard observed status")
+			return
+		}
+		if guard == nil {
+			return
+		}
+		defer guard.Release()
+		ctx = guard.Context
+	}
+	changed, err := s.store.TransitionStatus(ctx, sb, next, reason)
 	if err != nil {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("persist observed status")
 		return
@@ -541,28 +602,48 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 				Msg("orphan gc: skip young workload")
 			continue
 		}
-		// A record may have appeared since the inventory query. Only a confirmed
-		// not-found authorizes deletion; database failures stop the sweep.
-		if _, err := s.store.Get(ctx, h.ID); err == nil {
-			continue
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return removed, fmt.Errorf("recheck orphan %s: %w", h.ID, err)
-		}
-		log.Info().
-			Str("sandbox_id", h.ID).
-			Str("name", h.Name).
-			Str("driver", s.drv.Name()).
-			Msg("orphan gc: destroying workload with no store record")
-		bg, cancel := context.WithTimeout(ctx, destroyDriverTimeout)
-		err := s.drv.Destroy(bg, h.ID)
-		cancel()
+		deleted, err := s.sweepOne(ctx, h)
 		if err != nil {
-			log.Warn().Err(err).Str("sandbox_id", h.ID).Msg("orphan gc: destroy failed")
-			continue
+			return removed, err
 		}
-		removed++
+		if deleted {
+			removed++
+		}
 	}
 	return removed, nil
+}
+
+func (s *SandboxService) sweepOne(ctx context.Context, h *driver.Handle) (bool, error) {
+	guard, err := s.acquire(ctx, h.ID, false)
+	if err != nil || guard == nil {
+		return false, err
+	}
+	defer guard.Release()
+	// Re-check under the same lifecycle guard that admission uses. Only a
+	// confirmed absence authorizes deletion. A database error stops the sweep.
+	if _, err := s.store.Get(guard.Context, h.ID); err == nil {
+		return false, nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return false, fmt.Errorf("recheck orphan %s: %w", h.ID, err)
+	}
+	log.Info().Str("sandbox_id", h.ID).Str("name", h.Name).Str("driver", s.drv.Name()).Msg("orphan gc: destroying workload with no store record")
+	bg, cancel := context.WithTimeout(guard.Context, destroyDriverTimeout)
+	defer cancel()
+	deleted, err := s.tryDestroy(bg, h.ID)
+	if err != nil {
+		log.Warn().Err(err).Str("sandbox_id", h.ID).Msg("orphan gc: destroy failed")
+	}
+	return deleted && err == nil, nil
+}
+
+// Provider maintenance may already hold a separate lock for this guest.
+func (s *SandboxService) tryDestroy(ctx context.Context, id string) (bool, error) {
+	if provider, ok := s.drv.(interface {
+		TryDestroy(context.Context, string) (bool, error)
+	}); ok {
+		return provider.TryDestroy(ctx, id)
+	}
+	return true, s.drv.Destroy(ctx, id)
 }
 
 // RunOrphanGC periodically calls SweepOrphans until ctx is cancelled.
@@ -577,25 +658,17 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 		Msg("orphan gc started")
 
 	run := func() {
-		if s.store.C != nil {
-			if !s.store.C.Due(ctx, "orphan-gc", interval*3/4) {
+		s.store.C.Periodic(ctx, "orphan-gc", interval*3/4, func(ctx context.Context) {
+			s.retryDeletes(ctx)
+			c, cancel := context.WithTimeout(ctx, destroyDriverTimeout+30*time.Second)
+			defer cancel()
+			n, err := s.SweepOrphans(c)
+			if err != nil {
+				log.Error().Err(err).Msg("orphan gc sweep failed")
 				return
 			}
-			release, e := s.store.C.Lock(ctx, "orphan-gc")
-			if e != nil {
-				return
-			}
-			defer release()
-		}
-		s.retryDeletes(ctx)
-		c, cancel := context.WithTimeout(ctx, destroyDriverTimeout+30*time.Second)
-		defer cancel()
-		n, err := s.SweepOrphans(c)
-		if err != nil {
-			log.Error().Err(err).Msg("orphan gc sweep failed")
-			return
-		}
-		log.Info().Int("removed", n).Msg("orphan gc sweep complete")
+			log.Info().Int("removed", n).Msg("orphan gc sweep complete")
+		})
 	}
 
 	run()
@@ -613,14 +686,17 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 }
 
 func (s *SandboxService) ReconcileOnStartup(ctx context.Context) {
-	records, err := s.store.List(context.Background(), ListFilter{})
+	records, err := s.store.List(ctx, ListFilter{})
 	if err != nil {
 		log.Error().Err(err).Msg("reconcile: list records failed")
 		return
 	}
 	for _, row := range records {
+		if ctx.Err() != nil {
+			return
+		}
 		if row.Status == models.StatusDeleting {
-			if err := s.Destroy(ctx, row.ID); err != nil {
+			if err := s.destroy(ctx, row.ID, true); err != nil {
 				log.Warn().Err(err).Str("sandbox_id", row.ID).Msg("retry sandbox cleanup")
 			}
 			continue
@@ -636,11 +712,12 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	if _, active := s.provisioning.Load(id); active {
 		return
 	}
-	unlock, err := s.acquire(ctx, id)
-	if err != nil {
+	guard, err := s.acquire(ctx, id, false)
+	if err != nil || guard == nil {
 		return
 	}
-	defer unlock()
+	defer guard.Release()
+	ctx = guard.Context
 	if _, active := s.provisioning.Load(id); active {
 		return
 	}
@@ -655,16 +732,35 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	if sb.WorkloadReleased {
 		if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 			sb.Status, sb.Error = models.StatusError, "cold restore interrupted by gateway restart"
-			s.persist(sb, "reconcile: persist interrupted restore")
+			s.persist(ctx, sb, "reconcile: persist interrupted restore")
 		}
 		return
 	}
-	st, err := s.drv.Status(ctx, sb.ID)
+	var st driver.Status
+	if probe, ok := s.drv.(interface {
+		TryStatus(context.Context, string) (driver.Status, bool, error)
+	}); ok {
+		var checked bool
+		st, checked, err = probe.TryStatus(ctx, id)
+		if !checked && err == nil {
+			return
+		}
+	} else {
+		st, err = s.drv.Status(ctx, id)
+	}
 	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 		attempt := &provisioningAttempt{recovery: sb}
 		s.provisioning.Store(id, attempt)
-		if err != nil || !s.observeRecovery(attempt, st, false) {
-			go s.pollRecovery(attempt)
+		if s.store.C != nil {
+			// Every replica uses the persisted start time. Only this guarded probe
+			// can advance the record, with no detached per-replica status pollers.
+			defer s.finishProvisioning(id, attempt)
+			if err != nil {
+				st = driver.StatusPending
+			}
+			s.observeRecovery(ctx, attempt, st, time.Since(sb.UpdatedAt) >= s.cfg.FinalizeTimeout)
+		} else if err != nil || !s.observeRecovery(ctx, attempt, st, false) {
+			s.workers.Go(func() { s.pollRecovery(attempt) })
 		}
 		return
 	}
@@ -672,7 +768,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("reconcile: driver status failed")
 		return
 	}
-	s.syncObservedStatus(sb, st)
+	s.syncObservedStatus(ctx, sb, st, true)
 }
 
 // configInjectEnv translates a URL config bundle into the SANDBOX_INJECT env

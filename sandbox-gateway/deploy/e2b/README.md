@@ -286,6 +286,8 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_STORAGE_S3_BUCKET=grasp

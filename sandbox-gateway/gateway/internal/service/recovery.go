@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
@@ -16,12 +17,16 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (s *SandboxService) acquire(ctx context.Context, id string) (func(), error) {
-	if s.store.C != nil {
-		return s.store.C.Lock(ctx, "lifecycle/"+id)
+func (s *SandboxService) acquire(ctx context.Context, id string, wait bool) (*cluster.Guard, error) {
+	if c := s.store.C; c != nil {
+		if !wait {
+			return c.TryLock(ctx, "lifecycle/"+id)
+		}
+		return c.Lock(ctx, "lifecycle/"+id)
 	}
-	return s.lockLifecycle(id), nil
+	return &cluster.Guard{Context: ctx, Lifetime: context.Background(), Release: s.lockLifecycle(id)}, nil
 }
+
 func (s *SandboxService) lockLifecycle(id string) func() {
 	lock, _ := s.lifecycleLocks.LoadOrStore(id, &sync.Mutex{})
 	mu := lock.(*sync.Mutex)
@@ -84,14 +89,15 @@ func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error 
 // StartPrepared resumes a snapshot or recreates a released workload from the
 // persisted specification. Grasp restores files before admitting new work.
 func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driver.StartOptions) error {
-	unlock, err := s.acquire(ctx, id)
+	guard, err := s.acquire(ctx, id, true)
 	if err != nil {
 		return err
 	}
+	ctx = guard.Context
 	handed := false
 	defer func() {
 		if !handed {
-			unlock()
+			guard.Release()
 		}
 	}()
 	sb, err := s.store.Get(ctx, id)
@@ -126,7 +132,7 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 			return err
 		}
 		handed = true
-		go func() { defer unlock(); s.recreate(id, attempt) }()
+		s.handoff(guard, id, attempt, func(life context.Context) { s.recreate(life, id) })
 		return nil
 	}
 	// Existing retained workloads can still contain the sole copy of their
@@ -157,27 +163,18 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		return err
 	}
 	handed = true
-	go func() {
-		defer unlock()
-		defer s.finishProvisioning(id, attempt)
-		if !s.ownsProvisioning(id, attempt) {
-			return
-		}
-		current, err := s.store.Get(context.Background(), id)
+	s.handoff(guard, id, attempt, func(life context.Context) {
+		current, err := s.store.Get(life, id)
 		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
-		s.finalize(id)
-	}()
+		s.finalize(life, id)
+	})
 	return nil
 }
 
-func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
-	defer s.finishProvisioning(id, attempt)
-	if !s.ownsProvisioning(id, attempt) {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+func (s *SandboxService) recreate(life context.Context, id string) {
+	ctx, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 	defer cancel()
 	sb, err := s.store.Get(ctx, id)
 	if err != nil || sb.Status != models.StatusCreating {
@@ -201,10 +198,10 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 		}
 	}
 	if err != nil {
-		s.fail(id, fmt.Sprintf("restore workload: %v", err))
+		s.fail(life, id, fmt.Sprintf("restore workload: %v", err))
 		return
 	}
-	s.finalize(id)
+	s.finalize(life, id)
 }
 
 // Stop releases runtime resources after the caller has committed its file
@@ -226,11 +223,12 @@ func (f fileStop) value() string {
 // PrepareFileStop invalidates any earlier confirmation before the caller
 // inspects or unlocks a retained workspace. Bind the offer to the persisted workload version.
 func (s *SandboxService) PrepareFileStop(ctx context.Context, id string) (string, bool, error) {
-	unlock, err := s.acquire(ctx, id)
+	guard, err := s.acquire(ctx, id, true)
 	if err != nil {
 		return "", false, err
 	}
-	defer unlock()
+	defer guard.Release()
+	ctx = guard.Context
 	if _, snapshot := s.drv.(driver.SnapshotPauser); snapshot {
 		return "", false, errors.New("snapshot driver cannot release a file archive")
 	}
@@ -272,11 +270,12 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if keep < 1 {
 		return fmt.Errorf("backupKeep must be positive")
 	}
-	unlock, err := s.acquire(ctx, id)
+	guard, err := s.acquire(ctx, id, true)
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer guard.Release()
+	ctx = guard.Context
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		return err
@@ -292,8 +291,8 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 		} else if !s.fileStops.CompareAndDelete(id, offer) {
 			return errors.New("file release preparation changed")
 		}
-	} else {
-		s.fileStops.Delete(id)
+	} else if err := s.clearFileStop(ctx, id); err != nil {
+		return err
 	}
 	if sb.Status == models.StatusDeleting {
 		return fmt.Errorf("sandbox deletion is in progress")
@@ -321,7 +320,7 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 		} else {
 			sb.Error = err.Error()
 		}
-		if saveErr := s.store.Save(context.Background(), sb); saveErr != nil {
+		if saveErr := s.store.Save(guard.Lifetime, sb); saveErr != nil {
 			return errors.Join(err, saveErr)
 		}
 		return err
@@ -329,7 +328,23 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	sb.Status, sb.Error = models.StatusStopped, ""
 	_, snapshot := s.drv.(driver.SnapshotPauser)
 	sb.WorkloadReleased = !snapshot
-	return s.store.Save(context.Background(), sb)
+	return s.store.Save(guard.Lifetime, sb)
+}
+
+func (s *SandboxService) clearFileStop(ctx context.Context, id string) error {
+	if c := s.store.C; c != nil {
+		name := "stop/" + id
+		_, rev, err := c.Read(ctx, name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return c.Delete(ctx, name, rev)
+	}
+	s.fileStops.Delete(id)
+	return nil
 }
 
 // Destroy retains an explicit cleanup intent until the driver confirms success.
@@ -342,17 +357,25 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := s.acquire(ctx, sb.ID)
-	if err != nil {
+	return s.destroy(ctx, sb.ID, false)
+}
+
+func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) error {
+	guard, err := s.acquire(ctx, id, !retry)
+	if err != nil || guard == nil {
 		return err
 	}
-	defer unlock()
-	sb, err = s.store.Get(ctx, sb.ID)
+	defer guard.Release()
+	ctx = guard.Context
+	sb, err := s.store.Get(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if retry && sb.Status != models.StatusDeleting {
+		return nil
 	}
 	// A failed cold recreation may have allocated resources even though its
 	// release flag still preserves eligibility to retry from the saved spec.
@@ -360,14 +383,28 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 	if sb.Status != models.StatusStopped && sb.Status != models.StatusDeleting {
 		sb.WorkloadReleased = false
 	}
-	s.fileStops.Delete(sb.ID)
-	sb.Status = models.StatusDeleting
-	if err := s.store.Save(ctx, sb); err != nil {
-		return err
+	if !retry {
+		sb.Status = models.StatusDeleting
+		if err := s.store.Save(ctx, sb); err != nil {
+			return err
+		}
 	}
-	bg, cancel := context.WithTimeout(context.Background(), destroyDriverTimeout)
+	parent := guard.Lifetime
+	if retry {
+		parent = ctx
+	}
+	bg, cancel := context.WithTimeout(parent, destroyDriverTimeout)
 	defer cancel()
-	if err := s.drv.Destroy(bg, sb.ID); err != nil {
+	if retry {
+		var attempted bool
+		attempted, err = s.tryDestroy(bg, sb.ID)
+		if !attempted {
+			return err
+		}
+	} else {
+		err = s.drv.Destroy(bg, sb.ID)
+	}
+	if err != nil {
 		sb.Error = err.Error()
 		var pending *driver.CleanupPendingError
 		if errors.As(err, &pending) && pending.WorkloadReleased {
@@ -378,15 +415,8 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 		}
 		return err
 	}
-	if c := s.store.C; c != nil {
-		name := "stop/" + sb.ID
-		if _, rev, e := c.Read(bg, name); e == nil {
-			if err = c.Delete(bg, name, rev); err != nil {
-				return err
-			}
-		} else if !errors.Is(e, sql.ErrNoRows) {
-			return e
-		}
+	if err := s.clearFileStop(bg, sb.ID); err != nil {
+		return err
 	}
 	return s.store.Delete(bg, sb.ID)
 }
@@ -401,7 +431,7 @@ func (s *SandboxService) retryDeletes(ctx context.Context) {
 			return
 		}
 		if row.Status == models.StatusDeleting {
-			if err := s.Destroy(ctx, row.ID); err != nil {
+			if err := s.destroy(ctx, row.ID, true); err != nil {
 				log.Warn().Err(err).Str("sandbox_id", row.ID).Msg("sandbox cleanup retry failed")
 			}
 		}

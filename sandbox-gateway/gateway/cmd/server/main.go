@@ -2,14 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
-	"sandbox-gateway/internal/cluster"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
 
 	"sandbox-gateway/internal/api"
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/driver"
@@ -25,7 +31,10 @@ import (
 
 // A Docker daemon only knows its own containers. A second daemon could
 // acknowledge deletion of a workload still running on the first host.
-func validateControlMode(backend, addr, redisURL string) error {
+func validateControlMode(backend, addr, redisURL, key string) error {
+	if key != "" && redisURL == "" {
+		return errors.New("SBGW_STATE_KEY requires SBGW_REDIS_URL")
+	}
 	if backend == "docker" && (addr != "" || redisURL != "") {
 		return fmt.Errorf("Docker requires a single outbound Runner per database; shared control supports Kubernetes and E2B")
 	}
@@ -44,7 +53,7 @@ func main() {
 		log.Fatal().Err(err).Str("config_path", *configPath).Msg("load config failed")
 	}
 	addr := os.Getenv("SBGW_CONTROL_ADDR")
-	if err := validateControlMode(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL")); err != nil {
+	if err := validateControlMode(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY")); err != nil {
 		log.Fatal().Err(err).Msg("invalid gateway control mode")
 	}
 	if *configPath == "" && !*healthcheck {
@@ -69,34 +78,52 @@ func main() {
 		Str("image", cfg.DefaultImage()).
 		Msg("runner starting")
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	if err := runGateway(ctx, cfg, pool, addr); err != nil {
+		log.Fatal().Err(err).Msg("gateway failed")
+	}
+}
+
+func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, addr string) error {
 	db, err := database.Open(cfg.Database)
 	if err != nil {
-		log.Fatal().Err(err).Str("db_driver", cfg.Database.Driver).Msg("open database failed")
+		return fmt.Errorf("open database: %w", err)
 	}
+	pg, err := db.DB()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = pg.Close() }()
 	installationID, err := database.InstallationID(db)
 	if err != nil {
-		log.Fatal().Err(err).Msg("load Gateway installation identity")
+		return fmt.Errorf("load Gateway installation identity: %w", err)
 	}
 	st := store.New(db)
 	var coord *cluster.Cluster
 	if addr != "" || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {
-		pg, e := db.DB()
-		if e != nil {
-			log.Fatal().Err(e).Msg("database pool")
-		}
-		coord, e = cluster.Open(pg, installationID, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY"))
-		if e != nil {
-			log.Fatal().Err(e).Msg("shared gateway state")
+		coord, err = cluster.Open(pg, installationID, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY"))
+		if err != nil {
+			return fmt.Errorf("shared gateway state: %w", err)
 		}
 		defer coord.Close()
 		st.C = coord
+	} else if err := cluster.CheckPlain(parent, pg); err != nil {
+		return err
 	}
-	if err := pool.ValidateStore(context.Background(), st); err != nil {
-		log.Fatal().Err(err).Msg("pool does not own this database")
+	if err := pool.ValidateStore(parent, st); err != nil {
+		return fmt.Errorf("pool does not own this database: %w", err)
 	}
 	drv, err := buildDriver(cfg, installationID, coord)
 	if err != nil {
-		log.Fatal().Err(err).Msg("build driver failed")
+		return fmt.Errorf("build driver failed: %w", err)
+	}
+	if closer, ok := drv.(io.Closer); ok {
+		defer func() {
+			if err := closer.Close(); err != nil {
+				log.Error().Err(err).Msg("close gateway driver")
+			}
+		}()
 	}
 	svc := service.New(drv, st, service.Config{
 		Pool:             pool,
@@ -107,48 +134,87 @@ func main() {
 		OrphanGCMinAge:   cfg.OrphanGCMinAge(),
 	})
 
-	go func() {
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	var background sync.WaitGroup
+	background.Go(func() {
 		tick := time.NewTicker(30 * time.Second)
 		defer tick.Stop()
 		for {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			if coord == nil || coord.Due(ctx, "reconcile", 50*time.Second) {
-				svc.ReconcileOnStartup(ctx)
-			}
+			scan, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			coord.Periodic(scan, "reconcile", 50*time.Second, svc.ReconcileOnStartup)
 			cancel()
 			if coord == nil {
 				return
 			}
-			<-tick.C
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
 		}
-	}()
+	})
 	if cfg.OrphanGC.Enabled {
-		go svc.RunOrphanGC(context.Background())
+		background.Go(func() { svc.RunOrphanGC(ctx) })
 	}
 	router := api.NewControlRouter(api.NewHandler(svc), cfg)
 	if addr == "" {
-		if err := runPool(pool, router); err != nil {
-			log.Fatal().Err(err).Msg("runner failed")
+		err = runPool(ctx, pool, router)
+	} else {
+		var listener net.Listener
+		listener, err = net.Listen("tcp", addr)
+		if err == nil {
+			err = serveControl(ctx, listener, controlHandler(ctx, coord.Ready, router))
 		}
-		return
 	}
-	server := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/readyz" {
-				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-				defer cancel()
-				if coord.Ready(ctx) != nil {
-					http.Error(w, "unavailable", 503)
-					return
-				}
-				w.WriteHeader(http.StatusOK)
+	stop()
+	background.Wait()
+	drain, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	if e := svc.Drain(drain); e != nil {
+		log.Warn().Err(e).Msg("gateway drained with unfinished provisioning")
+	}
+	return err
+}
+
+func controlHandler(lifetime context.Context, ready func(context.Context) error, router http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/healthz":
+			w.WriteHeader(http.StatusOK)
+		case "/readyz":
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if lifetime.Err() != nil || ready(ctx) != nil {
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
 				return
 			}
+			w.WriteHeader(http.StatusOK)
+		default:
 			router.ServeHTTP(w, r)
-		})}
-	if err := server.ListenAndServe(); err != nil {
-		log.Fatal().Err(err).Msg("control server failed")
+		}
+	})
+}
+
+func serveControl(ctx context.Context, listener net.Listener, handler http.Handler) error {
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
 	}
+	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(drain); err != nil {
+		_ = server.Close()
+		return err
+	}
+	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
 
 func buildDriver(cfg *config.Config, installationID string, coord *cluster.Cluster) (driver.Driver, error) {

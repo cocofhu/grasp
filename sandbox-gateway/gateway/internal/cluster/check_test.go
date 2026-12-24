@@ -57,15 +57,15 @@ func TestSharedGateway(t *testing.T) {
 	deadline, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
 	if release, err := s2.C.Lock(deadline, id); err == nil {
-		release()
+		release.Release()
 		t.Fatal("duplicate lock")
 	}
-	first()
+	first.Release()
 	second, err := s2.C.Lock(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second()
+	second.Release()
 	if !s1.C.Due(ctx, id, time.Minute) || s2.C.Due(ctx, id, time.Minute) {
 		t.Fatal("duplicate sweep")
 	}

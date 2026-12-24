@@ -125,10 +125,19 @@ func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 	if err := st.Create(ctx, sb); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := st.TransitionStatus(ctx, "a1", models.StatusStopped, models.StatusRunning, ""); err != nil || changed {
+	stale := *sb
+	stale.Status = models.StatusStopped
+	if changed, err := st.TransitionStatus(ctx, &stale, models.StatusRunning, ""); err != nil || changed {
 		t.Fatalf("stale from-status applied: %v %v", changed, err)
 	}
-	if changed, err := st.TransitionStatus(ctx, "a1", models.StatusRunning, models.StatusError, "gone"); err != nil || !changed {
+	stale = *sb
+	if err := st.Save(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := st.TransitionStatus(ctx, &stale, models.StatusError, "stale"); err != nil || changed {
+		t.Fatalf("stale version applied: %v %v", changed, err)
+	}
+	if changed, err := st.TransitionStatus(ctx, sb, models.StatusError, "gone"); err != nil || !changed {
 		t.Fatalf("matching transition not applied: %v %v", changed, err)
 	}
 	got, err := st.Get(ctx, "a1")
@@ -138,7 +147,7 @@ func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 	if err := st.Delete(ctx, "a1"); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := st.TransitionStatus(ctx, "a1", models.StatusError, models.StatusRunning, ""); err != nil || changed {
+	if changed, err := st.TransitionStatus(ctx, got, models.StatusRunning, ""); err != nil || changed {
 		t.Fatalf("transition touched a deleted record: %v %v", changed, err)
 	}
 	if _, err := st.Get(ctx, "a1"); !errors.Is(err, ErrNotFound) {

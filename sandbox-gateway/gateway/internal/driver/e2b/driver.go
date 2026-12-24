@@ -45,12 +45,13 @@ type Options struct {
 }
 
 type Driver struct {
-	cancel  context.CancelFunc
-	done    chan struct{}
-	opts    Options
-	client  *Client
-	mu      sync.Mutex
-	entries map[string]*entry
+	lifetime context.Context
+	cancel   context.CancelFunc
+	done     chan struct{}
+	opts     Options
+	client   *Client
+	mu       sync.Mutex
+	entries  map[string]*entry
 }
 
 const resumeConnectAttempts = 3
@@ -254,7 +255,7 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 			e.record.IncompleteCreate = true
 			e.record.Phase = "deleting"
 			_ = d.save(&e.record)
-			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+			cleanupCtx, cleanupCancel := context.WithTimeout(d.journalContext(), 30*time.Second)
 			defer cleanupCancel()
 			_ = d.cleanup(cleanupCtx, e)
 		}

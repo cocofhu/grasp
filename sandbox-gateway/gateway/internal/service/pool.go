@@ -44,7 +44,7 @@ func binding(env map[string]string) string {
 
 // finalizeRuntime only records the provider's state. Grasp also requires an
 // authenticated runtime connection before admitting work.
-func (s *SandboxService) finalizeRuntime(ctx context.Context, id string) {
+func (s *SandboxService) finalizeRuntime(ctx, life context.Context, id string) {
 	for {
 		st, err := s.drv.Status(ctx, id)
 		if err == nil && st == driver.StatusRunning {
@@ -53,16 +53,16 @@ func (s *SandboxService) finalizeRuntime(ctx context.Context, id string) {
 				return
 			}
 			sb.Status, sb.Error = models.StatusRunning, ""
-			s.persist(sb, "persist workload status")
+			s.persist(life, sb, "persist workload status")
 			return
 		}
 		if st == driver.StatusStopped || st == driver.StatusError {
-			s.fail(id, "runtime workload stopped")
+			s.fail(life, id, "runtime workload stopped")
 			return
 		}
 		select {
 		case <-ctx.Done():
-			s.fail(id, "runtime workload not ready")
+			s.fail(life, id, "runtime workload not ready")
 			return
 		case <-time.After(500 * time.Millisecond):
 		}
@@ -71,7 +71,7 @@ func (s *SandboxService) finalizeRuntime(ctx context.Context, id string) {
 
 // Both live status requests and the background poller may observe readiness.
 // Commit only against the interrupted record, never a new lifecycle attempt.
-func (s *SandboxService) observeRecovery(attempt *provisioningAttempt, st driver.Status, expired bool) bool {
+func (s *SandboxService) observeRecovery(ctx context.Context, attempt *provisioningAttempt, st driver.Status, expired bool) bool {
 	sb := attempt.recovery
 	if !s.ownsProvisioning(sb.ID, attempt) {
 		return true
@@ -92,7 +92,7 @@ func (s *SandboxService) observeRecovery(attempt *provisioningAttempt, st driver
 		}
 		reason = "runtime workload not ready"
 	}
-	if err := s.store.FinishRuntimeRecovery(context.Background(), sb, next, reason); err != nil {
+	if err := s.store.FinishRuntimeRecovery(ctx, sb, next, reason); err != nil {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("persist runtime recovery")
 		if !expired {
 			return false
@@ -103,7 +103,7 @@ func (s *SandboxService) observeRecovery(attempt *provisioningAttempt, st driver
 }
 
 func (s *SandboxService) pollRecovery(attempt *provisioningAttempt) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
+	ctx, cancel := context.WithTimeout(s.workCtx, s.cfg.FinalizeTimeout)
 	defer cancel()
 	id := attempt.recovery.ID
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -111,14 +111,14 @@ func (s *SandboxService) pollRecovery(attempt *provisioningAttempt) {
 	for {
 		select {
 		case <-ctx.Done():
-			s.observeRecovery(attempt, driver.StatusPending, true)
+			s.observeRecovery(s.workCtx, attempt, driver.StatusPending, true)
 			return
 		case <-ticker.C:
 			if !s.ownsProvisioning(id, attempt) {
 				return
 			}
 			st, err := s.drv.Status(ctx, id)
-			if err == nil && s.observeRecovery(attempt, st, false) {
+			if err == nil && s.observeRecovery(s.workCtx, attempt, st, false) {
 				return
 			}
 		}

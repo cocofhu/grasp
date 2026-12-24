@@ -269,3 +269,27 @@ func testPostgresDialect(t *testing.T) gorm.Dialector {
 	cfg, _ := dbtest.Postgres(t)
 	return postgres.Open(cfg.DSN)
 }
+
+func TestResumeAfterCreatingGatewayState(t *testing.T) {
+	cfg, conn := dbtest.Postgres(t)
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := InstallationID(db)
+	closeDB(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), "UPDATE gateway_bootstrap SET complete=false"); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	if got, err := InstallationID(db); err != nil || got != id {
+		t.Fatal("installation changed during resume", err)
+	}
+}

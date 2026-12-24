@@ -96,8 +96,9 @@ func applyEnv(c *Config) error {
 }
 
 var removedEnv = map[string]string{
-	"SBGW_IMAGE":      "use SBGW_DOCKER_IMAGE or SBGW_K8S_IMAGE for the selected backend; E2B uses e2b.templates",
-	"SBGW_E2B_DOMAIN": "set SBGW_E2B_API_URL and, for a private sandbox proxy, SBGW_E2B_SANDBOX_URL",
+	"SBGW_E2B_STATE_DIR": "use SBGW_DB_DSN, SBGW_REDIS_URL and SBGW_STATE_KEY for the shared journal",
+	"SBGW_IMAGE":         "use SBGW_DOCKER_IMAGE or SBGW_K8S_IMAGE for the selected backend; E2B uses e2b.templates",
+	"SBGW_E2B_DOMAIN":    "set SBGW_E2B_API_URL and, for a private sandbox proxy, SBGW_E2B_SANDBOX_URL",
 }
 
 func splitCSV(value string) []string {

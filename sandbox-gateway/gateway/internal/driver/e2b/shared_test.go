@@ -138,7 +138,7 @@ func TestInterruptedBootstrapBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Model a crash after the provider ID is durable but before bootstrap commits.
-	err := s.with(ctx, id, func(d *Driver) error {
+	err := s.with(ctx, id, func(ctx context.Context, d *Driver) error {
 		r := &d.entries[id].record
 		r.Phase = "creating"
 		return d.save(r)
@@ -152,7 +152,7 @@ func TestInterruptedBootstrapBeforeCleanup(t *testing.T) {
 	if h, err := s.Get(ctx, id); err != nil || h.Status != driver.StatusError {
 		t.Fatalf("incomplete bootstrap returned as ready: %v", err)
 	}
-	if err = s.with(ctx, id, func(d *Driver) error { d.sweepEntry(ctx, d.entries[id]); return nil }); err != nil {
+	if err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { d.sweepEntry(ctx, d.entries[id]); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := s.Status(ctx, id); err != nil || st != driver.StatusNotFound {
@@ -180,7 +180,7 @@ func TestMaintenanceSkipsBusyGuest(t *testing.T) {
 		cancel()
 		<-done
 		if unlock != nil {
-			unlock()
+			unlock.Release()
 		}
 	}()
 	deadline := time.Now().Add(2500 * time.Millisecond)
@@ -191,7 +191,7 @@ func TestMaintenanceSkipsBusyGuest(t *testing.T) {
 		if n > 0 {
 			cancel()
 			<-done
-			unlock()
+			unlock.Release()
 			unlock = nil
 			// A busy guest must not have consumed its renewal interval.
 			if err := s.maintainGuest(t.Context(), "a-busy"); err != nil {
@@ -208,5 +208,40 @@ func TestMaintenanceSkipsBusyGuest(t *testing.T) {
 			t.Fatal("busy guest blocked renewal of an independent guest")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestListSkipsBusyGuest(t *testing.T) {
+	s := newManualMaintenanceGateway(t, newLifecycleProvider(t))
+	for _, id := range []string{"a-busy", "b-running"} {
+		if _, err := s.Create(t.Context(), lifecycleSpec(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock, err := s.opts.Cluster.Lock(t.Context(), "provider/a-busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, checked, err := s.TryStatus(ctx, "a-busy"); err != nil || checked {
+		t.Fatal("busy probe", checked, err)
+	}
+	if st, checked, err := s.TryStatus(ctx, "b-running"); err != nil || !checked || st != driver.StatusRunning {
+		t.Fatal("ready probe", st, checked, err)
+	}
+	if attempted, err := s.TryDestroy(ctx, "a-busy"); err != nil || attempted {
+		t.Fatal("busy cleanup", attempted, err)
+	}
+	live, err := s.List(ctx)
+	unlock.Release()
+	if err != nil || len(live) != 1 || live[0].ID != "b-running" {
+		t.Fatalf("busy guest blocked inventory: %v %v", live, err)
+	}
+	if live, err = s.List(ctx); err != nil || len(live) != 2 {
+		t.Fatalf("incomplete inventory: %v %v", live, err)
+	}
+	if attempted, err := s.TryDestroy(ctx, "a-busy"); err != nil || !attempted {
+		t.Fatal("retry cleanup", attempted, err)
 	}
 }

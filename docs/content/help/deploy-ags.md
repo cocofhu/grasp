@@ -180,7 +180,6 @@ driver: e2b
 e2b:
   dialect: tencent-ags
   apiURL: https://api.ap-guangzhou.tencentags.com
-  stateDir: /data/e2b
   defaultTemplate: standard
   templates:
     standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
@@ -195,12 +194,16 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS API Key>
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=<稳定的加密密钥>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
+
+先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。同一资源池的网关副本须共用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
 
 - `E2B_API_KEY` 填写 AGS API Key，供沙箱网关调用 AGS 控制面。
 - `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
@@ -209,9 +212,10 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 启动服务并签发安装码：
 
 ```bash
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml config --quiet
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+bash deploy/postgres/credentials.sh /absolute/private/postgres.env
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
 在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.runners[]` 中指定 `profile: desktop`。
@@ -234,7 +238,7 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 - 升级环境镜像时，请构建新 tag（切勿覆盖已有 tag），使用新的 `--tool-name` 重新发布，将网关 YAML 中的 `templateID` 替换为新工具 ID 后重启网关。
 - 保留上一版沙箱工具以便快速回滚：出现异常时将 `templateID` 切回旧值并重启网关即可，运行中的既有沙箱不受影响。
 - 灰度验证时可部署独立 Runner，用 `sandbox.default_runner` 指定新沙箱使用的资源池。
-- 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（配置各自的 `apiURL` 与 `stateDir`）。
+- 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（分别配置 `apiURL`、网关数据库和状态密钥）。
 - 废弃的旧工具与预热缓存可在 AGS 控制台删除；仍被活动沙箱引用的预热缓存会被平台保护并拒绝删除。
 
 费用按 AGS 的 CPU、内存运行时长与存储计费，暂停状态、镜像预热与镜像仓库单独计费，详见[腾讯云计费说明](https://cloud.tencent.com/document/product/1814/133249)。

@@ -572,7 +572,7 @@ func TestCreateDriverErrorMarksRecord(t *testing.T) {
 
 func TestFailMissingSandbox(t *testing.T) {
 	svc, _, _ := testService(t)
-	svc.fail("does-not-exist", "ignored")
+	svc.fail(t.Context(), "does-not-exist", "ignored")
 }
 
 func TestDriverOpErrors(t *testing.T) {

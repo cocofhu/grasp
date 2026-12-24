@@ -53,6 +53,14 @@ type entry struct {
 	cancel func()
 }
 
+// Journal commits can survive client disconnects, but must stop on lock loss.
+func (d *Driver) journalContext() context.Context {
+	if d.lifetime != nil {
+		return d.lifetime
+	}
+	return context.Background()
+}
+
 func (d *Driver) save(r *record) error {
 	r.Version, r.Owner = 3, d.opts.OwnerID
 	r.EnvdToken, r.TrafficToken = r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken
@@ -60,7 +68,7 @@ func (d *Driver) save(r *record) error {
 	if err != nil {
 		return errors.New("cannot encode private E2B recovery state")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(d.journalContext(), 8*time.Second)
 	defer cancel()
 	rev, err := d.opts.Cluster.Write(ctx, "e2b/"+r.ID, r.revision, string(data))
 	if err == nil {

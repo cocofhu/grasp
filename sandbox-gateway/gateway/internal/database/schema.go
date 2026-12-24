@@ -90,8 +90,10 @@ func initializeSchema(db *gorm.DB) error {
 			return err
 		}
 	}
-	if err := db.Exec(stateDDL).Error; err != nil {
-		return err
+	if tables["gateway_state"] == nil {
+		if err := db.Exec(stateDDL).Error; err != nil {
+			return err
+		}
 	}
 	if _, err := checkCatalog(db); err != nil {
 		return err
