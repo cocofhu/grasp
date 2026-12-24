@@ -59,6 +59,10 @@ func (e *agentExportJSON) UnmarshalJSON(data []byte) error {
 
 // ExportZIP builds a portable ZIP for one agent from on-disk state.
 func (s *AgentService) ExportZIP(name string) ([]byte, error) {
+	s, viewErr := s.view()
+	if viewErr != nil {
+		return nil, viewErr
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return nil, lockErr
@@ -150,6 +154,9 @@ func (s *AgentService) ImportZIP(raw []byte, targetName string, mode ImportZIPMo
 
 // ImportZIPReader validates the complete archive before applying any changes.
 func (s *AgentService) ImportZIPReader(archive io.ReaderAt, size int64, targetName string, mode ImportZIPMode) (Agent, error) {
+	if s.versions != nil {
+		return editProfile(s, func(w *AgentService) (Agent, error) { return w.ImportZIPReader(archive, size, targetName, mode) })
+	}
 	if size > maxAgentZippedBytes {
 		return Agent{}, profile.ErrAgentZIPBudget
 	}

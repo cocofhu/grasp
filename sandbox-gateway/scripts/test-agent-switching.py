@@ -20,7 +20,7 @@ import signal
 import socket
 import subprocess
 
-from runner_fixture import remove_test_guests, runner_environment
+from runner_fixture import provision_storage, remove_test_guests, runner_environment
 import tempfile
 import time
 import urllib.error
@@ -178,10 +178,10 @@ class E2E:
         self.pool = runner['GRASP_RUNNER_ID']
         gateway_env = {**env, **runner, 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
         self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
-        env.update({'GRASP_BLOBS_ROOT': str(self.data/'blobs'), 'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
+        env.update({'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'runners': [{'id': self.pool, 'api_key': self.runner_key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
-        config['sandbox_backup'] = {'local_dir': str(self.data/'sandbox-backups')}
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'sandbox': {'runners': [{'id': self.pool, 'api_key': self.runner_key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        provision_storage(config, self.data)
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)
         self.launch([str(Path(self.args.server).resolve()), str(config_path)], env, 'server')

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
@@ -30,7 +31,7 @@ func (r *heldSource) Read(p []byte) (int, error) {
 
 func TestCloseRejectsLatePublicationWithoutWaitingForSource(t *testing.T) {
 	root := t.TempDir() + "/files"
-	store, err := filestore.New(root)
+	store, err := filestore.New(databasetest.Bucket(root))
 	if err != nil {
 		t.Fatal(err)
 	}

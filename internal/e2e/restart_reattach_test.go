@@ -167,11 +167,25 @@ func newStack(t *testing.T) *stack {
 	if out, err := exec.Command("bash", filepath.Join(root, "scripts/runner-tls.sh"), filepath.Join(data, "link-tls")).CombinedOutput(); err != nil {
 		t.Fatalf("link TLS: %s %v", out, err)
 	}
+	for _, name := range []string{"sandbox", "gateway"} {
+		keys := filepath.Join(data, "secrets")
+		if err := os.MkdirAll(keys, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", filepath.Join(keys, name)).CombinedOutput(); err != nil {
+			t.Fatalf("test SSH key: %s %v", out, err)
+		}
+	}
+	password := randHex(24)
 	s := &stack{
 		pool: pool,
 		t:    t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
 		env: append(os.Environ(),
 			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
+			"COMPOSE_PROFILES=local-s3", "GRASP_LOCAL_S3_PORT=19001", "GRASP_LOCAL_S3_SECRET="+password,
+			"GRASP_STORAGE_S3_BUCKET=grasp", "GRASP_STORAGE_S3_PATH_STYLE=true",
+			"GRASP_STORAGE_S3_ENDPOINT=http://127.0.0.1:19001", "GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp",
+			"GRASP_STORAGE_S3_SECRET_ACCESS_KEY="+password,
 			"GRASP_IMAGE="+image,
 			"GRASP_PORT="+e2ePort,
 			"GRASP_LINK_TLS_PORT="+e2eLinkPort,

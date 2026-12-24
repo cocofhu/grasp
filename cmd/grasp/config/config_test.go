@@ -69,9 +69,6 @@ func TestDatabaseDriverSelection(t *testing.T) {
 			if cfg.Database.Driver != tc.want || cfg.Database.Path != "/data/grasp.db" || cfg.Database.DSN != tc.dsn {
 				t.Fatalf("unexpected configuration for driver %q", cfg.Database.Driver)
 			}
-			if tc.want != DatabaseDriverSQLite && cfg.SecretsKeyFile() != "" {
-				t.Fatal("network databases require a configured credential encryption key")
-			}
 		})
 	}
 }
@@ -105,14 +102,8 @@ func TestSetDefaults(t *testing.T) {
 	if c.Sandbox.MaxSandboxes != 15 {
 		t.Errorf("default max sandboxes = %d, want 15", c.Sandbox.MaxSandboxes)
 	}
-	if c.Engine.ProfilesRoot != "data/profiles" {
-		t.Errorf("default profiles_root = %q", c.Engine.ProfilesRoot)
-	}
-	if c.Storage.S3.Enabled() {
+	if c.Storage.S3.Bucket != "" {
 		t.Error("default object store must be local")
-	}
-	if c.Storage.BlobsRoot != "data/blobs" {
-		t.Errorf("default storage.blobs_root = %q", c.Storage.BlobsRoot)
 	}
 	if c.Sandbox.ChatIdleTimeoutSeconds != 1200 {
 		t.Errorf("default idle timeout = %d, want 1200", c.Sandbox.ChatIdleTimeoutSeconds)
@@ -465,6 +456,9 @@ func TestClusterRequiresNetworkDatabaseAndSharedKey(t *testing.T) {
 }
 
 func TestDeploymentExamples(t *testing.T) {
+	t.Setenv("GRASP_STORAGE_S3_BUCKET", "test")
+	t.Setenv("GRASP_STORAGE_S3_ACCESS_KEY_ID", "test")
+	t.Setenv("GRASP_STORAGE_S3_SECRET_ACCESS_KEY", "test")
 	for _, env := range []string{"GRASP_DB_DRIVER", "GRASP_CLUSTER", "GRASP_SECRETS_KEY", "GRASP_DB_DSN", "GRASP_TENANT_ID", "GRASP_DB_MAX_OPEN_CONNS", "GRASP_MAX_CONCURRENT_TURNS", "GRASP_DEPLOYMENT_MODE", "GRASP_SANDBOX_RUNNERS", "GRASP_SANDBOX_DEFAULT_RUNNER"} {
 		t.Setenv(env, "")
 	}

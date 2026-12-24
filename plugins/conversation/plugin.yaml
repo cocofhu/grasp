@@ -38,6 +38,7 @@ schemas: [plugins/conversation/records, plugins/conversation/queue, plugins/conv
 tables:
   - chat_capacities
   - chat_executions
+  - chat_reservations
   - chat_pending_turns
   - chat_queue_edits
   - chat_receipts

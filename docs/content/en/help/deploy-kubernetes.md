@@ -82,10 +82,18 @@ Generate secrets for a new deployment with the following commands. When restorin
 
 Verify the key files contain no trailing newline, then create the Secret:
 
+Provision the S3 bucket before starting Grasp. Put `GRASP_STORAGE_S3_BUCKET`, `GRASP_STORAGE_S3_ACCESS_KEY_ID` and `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` in a protected `$grasp_k8s_dir/s3.env` outside the repository. Include endpoint, region and path-style settings when needed. Allow the Grasp Pod to reach the bucket. Back up this installation prefix and both SSH keys with the database. The controller PVC in this example holds SQLite only.
+
 ```bash
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/gateway"
+kubectl -n grasp-system create secret generic grasp-object-store \
+  --from-env-file="$grasp_k8s_dir/s3.env"
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=runner-secret="$grasp_k8s_dir/runner-secret" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
+  --from-file=sandbox="$grasp_k8s_dir/sandbox" \
+  --from-file=gateway="$grasp_k8s_dir/gateway"
 ```
 
 ## 3. Deploy and expose {#deploy}

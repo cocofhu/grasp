@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
@@ -29,10 +30,9 @@ func TestStartSSHGateway(t *testing.T) {
 		t.Fatal("disabled gateway must not start")
 	}
 
-	dir := t.TempDir()
 	cfg := config.SSHGatewayConfig{
 		Enabled: true, Listen: "127.0.0.1:0", PublicHost: "ssh.example.com", PublicPort: 2222,
-		HostKeyPath: filepath.Join(dir, "host_key"), MaxConns: 5, MaxConnsPerSandbox: 2, AdminsOnly: true,
+		HostKeyPath: objecttest.SSHKey(t), MaxConns: 5, MaxConnsPerSandbox: 2, AdminsOnly: true,
 	}
 	srv, info, err = startSSHGateway(cfg, keys, sbx)
 	if err != nil {

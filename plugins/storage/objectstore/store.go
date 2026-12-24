@@ -1,5 +1,4 @@
-// Package objectstore provides atomic object storage for attachments and workspace recovery. An
-// S3-compatible bucket is used when configured; otherwise a local directory.
+// Package objectstore provides installation-scoped S3 storage for application files.
 package objectstore
 
 import (
@@ -15,12 +14,6 @@ import (
 	"unicode"
 )
 
-// Store kinds recorded with each archive.
-const (
-	KindLocal = "local"
-	KindS3    = "s3"
-)
-
 // ErrTooLarge rejects an archive above the configured cap.
 var ErrTooLarge = errors.New("object exceeds the configured size limit")
 
@@ -33,10 +26,16 @@ type Object struct {
 // Store persists one archive per key. Put commits only after the reader ends
 // cleanly: a failed or oversized stream leaves no object behind.
 type Store interface {
-	Kind() string
 	Put(ctx context.Context, key string, r io.Reader) (Object, error)
 	Open(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
+}
+
+// Bucket lists keys relative to the same installation scope used by Store.
+// The prefix denotes a directory, never a partial key.
+type Bucket interface {
+	Store
+	List(context.Context, string) ([]string, error)
 }
 
 func validKey(key string) bool {

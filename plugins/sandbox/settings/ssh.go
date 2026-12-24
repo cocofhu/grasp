@@ -19,7 +19,7 @@ type SSHGatewayConfig struct {
 	// host means the host name the browser used; 0 port means the Listen port.
 	PublicHost string `yaml:"public_host"`
 	PublicPort int    `yaml:"public_port"`
-	// HostKeyPath must be persistent and shared by replicas; it is created on first start.
+	// HostKeyPath selects a read-only Secret shared by replicas.
 	HostKeyPath        string `yaml:"host_key_path"`
 	MaxConns           int    `yaml:"max_conns"`
 	MaxConnsPerSandbox int    `yaml:"max_conns_per_sandbox"`
@@ -70,9 +70,6 @@ func (g *SSHGatewayConfig) SetDefaults() {
 	}
 	if g.PublicPort == 0 {
 		g.PublicPort = g.ListenPort()
-	}
-	if g.HostKeyPath == "" {
-		g.HostKeyPath = "data/ssh-gateway/host_ed25519_key"
 	}
 	if g.MaxConns <= 0 {
 		g.MaxConns = 200

@@ -1,6 +1,7 @@
 package objectstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -75,8 +76,6 @@ func (s *S3) Scope(prefix string, max int64) (*S3, error) {
 	child.max = max
 	return &child, nil
 }
-
-func (s *S3) Kind() string { return KindS3 }
 
 func (s *S3) key(key string) (string, error) {
 	if !validKey(key) {
@@ -180,9 +179,51 @@ type opError struct {
 
 func (e *opError) Error() string {
 	if e.code == "" {
-		return "backup storage " + e.op + " failed"
+		return "object storage " + e.op + " failed"
 	}
-	return "backup storage " + e.op + " failed (" + e.code + ")"
+	return "object storage " + e.op + " failed (" + e.code + ")"
 }
 
 func (e *opError) Unwrap() error { return e.cause }
+
+// Create atomically claims a small marker. A lost reply can be reconciled
+// by reading the marker. It is never overwritten or removed on rollback.
+func (s *S3) Create(ctx context.Context, key string, value []byte) error {
+	physical, err := s.key(key)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(physical), Body: bytes.NewReader(value), IfNoneMatch: aws.String("*"),
+	})
+	var response *smithyhttp.ResponseError
+	if errors.As(err, &response) && response.HTTPStatusCode() == http.StatusPreconditionFailed {
+		return os.ErrExist
+	}
+	return storageError("create", err)
+}
+
+// List only accepts descendants, including on subsequent pages.
+func (s *S3) List(ctx context.Context, dir string) ([]string, error) {
+	prefix, err := s.key(dir)
+	if err != nil {
+		return nil, err
+	}
+	prefix += "/"
+	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket), Prefix: aws.String(prefix)})
+	var keys []string
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, storageError("list", err)
+		}
+		for _, obj := range page.Contents {
+			key := aws.ToString(obj.Key)
+			if !strings.HasPrefix(key, prefix) || !validKey(key) {
+				return nil, errors.New("unexpected object outside requested prefix")
+			}
+			keys = append(keys, dir+"/"+strings.TrimPrefix(key, prefix))
+		}
+	}
+	return keys, nil
+}

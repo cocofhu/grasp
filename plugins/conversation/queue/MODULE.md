@@ -14,7 +14,7 @@ PostgreSQL editors take a transaction-scoped advisory lock for the session befor
 
 The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The transaction also records receipt changes. Unexpected row counts abort the edit.
 
-A shared file lock marks preparation of a request across controllers. Concurrent attempts can hold the same reservation. A receipt lookup checks for preparation before reading the committed receipt. Only a confirmed absence of both can report an absent request. For each forwarded append attempt, the sender locks a unique temporary file containing the prepared input. The worker reads and verifies the bytes, joins the request reservation and checks that the sender still holds the file lock before accepting the edit. This keeps preparation visible through a slow commit and prevents a retry from reviving a detached edit.
+Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
 
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
@@ -41,6 +41,7 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 - `ChatPendingTurn`
 - `ChatQueueEdit`
 - `ChatReceipt`
+- `ChatReservation`
 - `ChatStreamFrame`
 <!-- END GENERATED: owned tables -->
 
@@ -68,7 +69,7 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
 
-Each started head has a claim and a database execution lease. The owner renews the matching epoch on the primary database clock. If renewal fails or a fenced edit loses ownership, the local worker stops observing without sending a native cancellation or settling the peer's transcript. Recovery skips busy local workers, selects expired leases and rechecks the claim and FIFO in the takeover transaction. Missing execution rows and unreadable payloads defer recovery. Shared files hold payloads and request transfers. Their locks do not establish execution ownership.
+Each started head has a claim and a database execution lease. The owner renews the matching epoch on the primary database clock. If renewal fails or a fenced edit loses ownership, the local worker stops observing without sending a native cancellation or settling the peer's transcript. Recovery skips busy local workers, selects expired leases and rechecks the claim and FIFO in the takeover transaction. Missing execution rows and unreadable payloads defer recovery. S3 holds the payloads and transfer objects. The locked head carries the activation claim and digest, so ownership checks require only SQL.
 
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 
@@ -80,7 +81,7 @@ Pending turn revisions and queue ordering are shared across reconnects. Cancella
 
 Per-session workers and replay buffers use the existing queue and stream locks. Each controller shares one poller among active workers. It checks active claims even when the only item is the running prompt, so a peer can append an input or close a session.
 
-A remote edit contains the operation, the active claim and IDs. An append carries a temporary reference with a checksum. The sender unlinks the transfer on return, including rejection, cancellation and timeout. An open reader can finish its read. Startup and periodic recovery remove transfers whose sender has exited. The transfer directory is independent of immutable message objects.
+A remote edit carries the operation, the active claim and IDs. An append also carries the transfer ID. On return, the sender retires the reservation before deleting its private S3 archive. Recovery retries deletion for expired transfers. Shared message objects live under a separate prefix.
 
 The reply records a steering outcome or a known rejection code. Unknown failures leave delivery unconfirmed. Only a confirmed change of ownership permits rerouting after checking the request receipt. The owner reconstructs the admission guard and commits the waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
 

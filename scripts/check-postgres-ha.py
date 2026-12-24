@@ -10,9 +10,9 @@ import subprocess
 import tempfile
 import time
 
-from backend_probe import SAFE_ENV, exercise_api, free_port, wait_ready, write_config
+from backend_probe import SAFE_ENV, test_bucket, exercise_api, free_port, wait_ready, write_config
 
-IMAGE = "postgres:16-alpine"
+IMAGE = "postgres:16"
 
 
 def docker(*args, env=None, data=None, check=True, timeout=60):
@@ -68,7 +68,7 @@ def start_pair(net, primary, replica, password):
 
 def exercise(work, node, db, password, phase):
     port = docker("port", node, "5432/tcp").decode().rsplit(":", 1)[1]
-    env = {**os.environ, "GRASP_DRILL_STAGE": phase, "GRASP_DRILL_DIR": str(work / db),
+    env = {**os.environ, "GRASP_TEST_S3": test_bucket()["endpoint"], "GRASP_DRILL_STAGE": phase, "GRASP_DRILL_DIR": str(work / db),
            "GRASP_DRILL_DATABASE": f"postgres://postgres:{password}@127.0.0.1:{port}/{db}?sslmode=disable"}
     run = subprocess.run([work / "probe", "-test.run=^TestPostgresPromotion$", "-test.v", "-test.timeout=50s"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, timeout=60)
@@ -92,7 +92,7 @@ def node_drill(work, primary, password):
         port = free_port()
         while f"http://127.0.0.1:{port}" in addresses:
             port = free_port()
-        config, url = write_config(root, port, shared=work / "shared", database=database, master_key=master)
+        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, master_key=master)
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
@@ -123,7 +123,8 @@ def node_drill(work, primary, password):
             return proc
 
         launch([work / "runner"], work, runner_env)
-        servers = [launch([server, config], config.parent, common) for config in configs]
+        servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent)))
+                   for config in configs]
         for url, proc in zip(addresses, servers):
             wait_ready(url, proc, 60)
         code = subprocess.run([server, "setup-code", configs[0]], cwd=work, env=common,
@@ -143,6 +144,7 @@ def drill(work, net, primary, replica):
     password = secrets.token_hex(24)
     start_pair(net, primary, replica, password)
     node_drill(work, primary, password)
+    (work / "postgres").mkdir()
     exercise(work, primary, "postgres", password, "commit")
     # Isolate the old writer before promotion. No external database is accepted.
     failure = time.monotonic()
@@ -153,7 +155,9 @@ def drill(work, net, primary, replica):
     # Keep application writes stopped while taking both halves of the recovery point.
     snapshot = subprocess.check_output(["docker", "exec", replica, "pg_dump", "-U", "postgres",
                                        "-Fc", "postgres"], timeout=60)
-    shutil.copytree(work / "postgres", work / "restored")
+    # Only a test manifest is passed between probes. Application files stay in S3.
+    (work / "restored").mkdir()
+    shutil.copyfile(work / "postgres/checkpoint.json", work / "restored/checkpoint.json")
     exercise(work, replica, "postgres", password, "promoted")
     print(f"service_recovery_ms={round((time.monotonic()-failure)*1000)}")
     start = time.monotonic()

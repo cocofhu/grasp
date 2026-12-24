@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -12,7 +13,7 @@ import (
 func reopenSQLite(t *testing.T, path, root string) string {
 	t.Helper()
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path}
-	db, err := testSchema.OpenWithFiles(cfg, root)
+	db, err := databasetest.OpenWithFiles(cfg, root)
 	if err != nil {
 		t.Fatal(err)
 	}

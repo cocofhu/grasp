@@ -18,12 +18,12 @@ import (
 func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Path: filepath.Join(dir, "grasp.db")}
-	payloads := filepath.Join(dir, "payloads")
+
 	ids := make(chan string, 2)
 	var workers sync.WaitGroup
 	for range 2 {
 		workers.Go(func() {
-			db, err := testSchema.OpenWithFiles(cfg, payloads)
+			db, err := testSchema.Open(cfg)
 			if err != nil {
 				t.Error(err)
 				return
@@ -54,7 +54,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	}
 }
 
-func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
+func TestRejectsPreviousSchema(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Path: filepath.Join(dir, "grasp.db")}
 	db, err := database.ConnectForTest(cfg)
@@ -69,7 +69,7 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	}
 	_ = database.Close(db)
 	root := filepath.Join(dir, "files")
-	if rejected, err := testSchema.OpenWithFiles(cfg, root); err == nil || rejected != nil {
+	if rejected, err := testSchema.Open(cfg); err == nil || rejected != nil {
 		t.Fatal("opened a previous schema")
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
@@ -83,13 +83,6 @@ func TestRejectsPreviousSchemaAndNonemptyData(t *testing.T) {
 	var id int
 	if err := db.Raw("SELECT id FROM old_table").Scan(&id).Error; err != nil || id != 7 || db.Migrator().HasTable(&database.BootstrapForTest{}) {
 		t.Fatal("previous database contents changed")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "previous-data"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg.Path = filepath.Join(t.TempDir(), "empty.db")
-	if rejected, err := testSchema.OpenWithFiles(cfg, root, dir); err == nil || rejected != nil {
-		t.Fatal("adopted previous application data")
 	}
 }
 
@@ -106,7 +99,7 @@ func TestPendingInstallationCanResume(t *testing.T) {
 	if err := db.Migrator().CreateTable(identityTables[0]); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.WithSchemaLockForTest(db, func(tx *gorm.DB) error { return testSchema.InitializeSchemaForTest(tx, nil) }); err != nil {
+	if err := database.WithSchemaLockForTest(db, func(tx *gorm.DB) error { return testSchema.InitializeSchemaForTest(tx) }); err != nil {
 		t.Fatal(err)
 	}
 	if ready, err := database.SchemaReadyForTest(testSchema, db); err != nil || !ready {
@@ -128,8 +121,8 @@ func TestInstalledSchemaRejectsDrift(t *testing.T) {
 			case config.DatabaseDriverPostgres:
 				cfg.DSN = databasetest.PostgresDSN(t)
 			}
-			files := filepath.Join(root, "payloads")
-			db, err := testSchema.OpenWithFiles(cfg, files)
+
+			db, err := testSchema.Open(cfg)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +138,7 @@ func TestInstalledSchemaRejectsDrift(t *testing.T) {
 			if err := db.Exec("ALTER TABLE installation_profiles DROP COLUMN description").Error; err != nil {
 				t.Fatal(err)
 			}
-			assertRefused(t, cfg, files)
+			assertRefused(t, cfg)
 			var name string
 			if err := db.Raw("SELECT name FROM installation_profiles").Scan(&name).Error; err != nil || name != "saved" || db.Migrator().HasColumn("installation_profiles", "description") {
 				t.Fatalf("startup modified a divergent installation: name=%q err=%v", name, err)
@@ -154,9 +147,9 @@ func TestInstalledSchemaRejectsDrift(t *testing.T) {
 	}
 }
 
-func assertRefused(t *testing.T, cfg config.DatabaseConfig, files string) {
+func assertRefused(t *testing.T, cfg config.DatabaseConfig) {
 	t.Helper()
-	if db, err := testSchema.OpenWithFiles(cfg, files); err == nil || db != nil {
+	if db, err := testSchema.Open(cfg); err == nil || db != nil {
 		t.Fatal("startup adopted a different schema")
 	}
 	if db, err := testSchema.OpenExisting(cfg); err == nil || db != nil {
@@ -187,12 +180,12 @@ func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
 			if err := db.Exec(query).Error; err != nil {
 				t.Fatal(err)
 			}
-			assertRefused(t, cfg, filepath.Join(root, "payloads"))
+			assertRefused(t, cfg)
 		})
 	}
 }
 
-func TestInterruptedInstallationRequiresMatchingTablesAndEmptyStorage(t *testing.T) {
+func TestInterruptedInstallationRequiresMatchingTables(t *testing.T) {
 	root := t.TempDir()
 	cfg := config.DatabaseConfig{Path: filepath.Join(root, "pending.db")}
 	db, err := database.ConnectForTest(cfg)
@@ -203,15 +196,10 @@ func TestInterruptedInstallationRequiresMatchingTablesAndEmptyStorage(t *testing
 	if err := testSchema.StartBootstrapForTest(db); err != nil {
 		t.Fatal(err)
 	}
-	files := t.TempDir()
-	if err := os.WriteFile(filepath.Join(files, "preserve"), []byte("existing"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	assertRefused(t, cfg, files)
 	if err := db.Exec("CREATE TABLE projects (id INTEGER PRIMARY KEY)").Error; err != nil {
 		t.Fatal(err)
 	}
-	assertRefused(t, cfg, t.TempDir())
+	assertRefused(t, cfg)
 	if db.Migrator().HasTable("installation_profiles") || db.Migrator().HasColumn("projects", "name") {
 		t.Fatal("bootstrap wrote to an unrecognized partial installation")
 	}

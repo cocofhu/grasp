@@ -16,6 +16,10 @@ type ChatPendingTurn struct {
 	// Started marks the active turn. Its payload determines whether recovery
 	// can resume preparation or must observe an existing operation.
 	Started bool
+	// ActivationClaim is projected from a matching started payload during
+	// publication. Writers can check it under a SQL lock without fetching S3.
+	ActivationClaim  string `gorm:"size:64;not null"`
+	ActivationDigest string `gorm:"size:64;not null"`
 	// PayloadRef is the content reference projected by ReadQueue. It lets
 	// peer observers see delivery changes without loading the file.
 	PayloadRef string `gorm:"->;-:migration;column:payload_ref" json:"-"`
@@ -82,6 +86,17 @@ type ChatCapacity struct {
 	MaxConcurrentTurns int    `gorm:"not null"`
 }
 
+// ChatReservation is a renewable, independent hold for a single submission
+// attempt. A transfer owns an isolated payload archive with the same ID.
+type ChatReservation struct {
+	ID         string `gorm:"primaryKey;size:36"`
+	RequestKey string `gorm:"size:64;not null;index"`
+	Transfer   bool   `gorm:"not null"`
+	PayloadRef string `gorm:"type:text"`
+	ExpiresAt  int64  `gorm:"not null;index"`
+	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+}
+
 func Tables() []any {
-	return []any{&ChatCapacity{}, &ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
+	return []any{&ChatCapacity{}, &ChatReservation{}, &ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
 }

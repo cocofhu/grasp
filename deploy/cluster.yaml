@@ -1,5 +1,5 @@
-# Two or more identical replicas. Replace example origins and mount the same
-# tenant volume on every node. Provide secrets through the environment.
+# Two or more identical replicas. Use the same database and S3 prefix.
+# Provide credentials and the installation ID through deployment secrets.
 server:
   port: 8080
   deployment_mode: production
@@ -11,16 +11,17 @@ database:
   driver: postgres
   max_open_conns: 12
 engine:
-  profiles_root: /srv/grasp/shared/profiles
   max_concurrent_turns: 8
 storage:
-  blobs_root: /srv/grasp/shared/blobs
+  # Supply the bucket, credentials and optional endpoint using GRASP_STORAGE_S3_*.
+  s3:
+    prefix: grasp
   max_file_bytes: 134217728
 sandbox_backup:
-  local_dir: /srv/grasp/shared/backups
   max_bytes: 4294967296
   keep: 3
 sandbox:
+  ssh_key_path: /run/grasp-keys/sandbox
   default_runner: primary
   runners:
     - id: primary

@@ -11,6 +11,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
@@ -19,7 +20,7 @@ import (
 
 func TestBoundedImportDoesNotPublishOversizeOrFailedInput(t *testing.T) {
 	root := t.TempDir()
-	s, err := filestore.New(root)
+	s, err := filestore.New(databasetest.Bucket(root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestReferencesSurviveRestartAndCannotBeInjectedByImageInput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = filestore.Attach(db, root); err != nil {
+		if err = filestore.Attach(db, databasetest.Bucket(root)); err != nil {
 			t.Fatal(err)
 		}
 		return db
@@ -112,5 +113,37 @@ func TestReferencesSurviveRestartAndCannotBeInjectedByImageInput(t *testing.T) {
 	_ = os.Remove(name)
 	if err := db.Take(&got, "id = ?", "text").Error; err == nil {
 		t.Fatal("missing payload accepted")
+	}
+}
+
+func TestPreparedBytesStayInTheirArchive(t *testing.T) {
+	db := fileDB(t)
+	if err := db.AutoMigrate(&turnqueueschema.ChatPendingTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	store, err := filestore.FromDB(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "be55ebcb-3a94-413f-9cd2-a911710162bd"
+	ctx, err := store.PrepareWorkspaceArchive(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("prepared for a disposable archive")
+	prepared, err := store.PrepareBytes(ctx, [][]byte{body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := turnqueueschema.ChatPendingTurn{ID: "shared", Payload: body}
+	if err := db.WithContext(filestore.WithSharedReferences(prepared)).Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RemoveWorkspaceArchive(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	var got turnqueueschema.ChatPendingTurn
+	if err := db.Take(&got, "id = ?", row.ID).Error; err != nil || !bytes.Equal(got.Payload, body) {
+		t.Fatalf("shared payload: %q %v", got.Payload, err)
 	}
 }

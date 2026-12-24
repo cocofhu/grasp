@@ -53,6 +53,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.DB == nil {
 				return stop, fmt.Errorf("storage.Outputs.DB is nil")
 			}
+			if registry.IsNil(value.UsageBucket) {
+				return stop, fmt.Errorf("storage.Outputs.UsageBucket is nil")
+			}
 			if registry.IsNil(value.Blobs) {
 				return stop, fmt.Errorf("storage.Outputs.Blobs is nil")
 			}
@@ -74,7 +77,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", true, pluginIdentity.Inputs{
 				Context:       boot.Context,
 				CurrentConfig: boot.Identity,
-				BlobsRoot:     out.Storage.BlobsRoot,
+				UsageBucket:   out.Storage.UsageBucket,
 				Storage:       out.Storage.Service,
 			}, pluginIdentity.Register)
 			if err != nil {
@@ -125,7 +128,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "agent", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "agent", false, pluginAgent.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "agent", true, pluginAgent.Inputs{
 				Context: boot.Context,
 				Config:  boot.Agent,
 				Storage: out.Storage.Service,

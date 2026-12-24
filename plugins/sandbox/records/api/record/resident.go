@@ -93,7 +93,6 @@ func (row Resident) LatestRecoveryPoint() (RecoveryPoint, bool) {
 // RecoveryPoint is a successful workspace save. Deleting entries are
 // never selected for restore; their keys remain until physical cleanup succeeds.
 type RecoveryPoint struct {
-	Store     string    `json:"store"`
 	Key       string    `json:"key"`
 	SHA256    string    `json:"sha256"`
 	Size      int64     `json:"size"`

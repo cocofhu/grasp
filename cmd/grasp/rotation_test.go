@@ -39,7 +39,7 @@ func TestOfflineKeyRotation(t *testing.T) {
 			default:
 				cfg.Database.Path = filepath.Join(t.TempDir(), "rotate.db")
 			}
-			db, err := serverschema.New().OpenWithFiles(cfg.Database, t.TempDir())
+			db, err := serverschema.New().Open(cfg.Database)
 			if err != nil {
 				t.Fatal(err)
 			}

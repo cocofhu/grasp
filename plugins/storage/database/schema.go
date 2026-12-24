@@ -5,8 +5,6 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -113,28 +111,13 @@ func (s *Schema) schemaReady(db *gorm.DB) (bool, error) {
 	return state != nil && state.Complete, err
 }
 
-func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
-	return s.initializeWithVolumes(db, freshDirs, nil)
-}
-
-func (s *Schema) initializeWithVolumes(db *gorm.DB, freshDirs []string, volumes Volumes) error {
+func (s *Schema) initializeSchema(db *gorm.DB, pending bool) error {
 	expected, err := s.expectedSchema(db)
 	if err != nil {
 		return err
 	}
 	tables, state, err := s.inspectSchema(db, expected)
 	if err != nil || state != nil && state.Complete {
-		return err
-	}
-	var pending string
-	if volumes != nil && state != nil && len(tables) == len(s.tables)+1 {
-		// MySQL DDL may have finished without the first seed insert.
-		pending, err = s.installationID(db, "")
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-	}
-	if err := checkFreshDirectories(freshDirs, pending, volumes); err != nil {
 		return err
 	}
 	if state == nil {
@@ -161,7 +144,7 @@ func (s *Schema) initializeWithVolumes(db *gorm.DB, freshDirs []string, volumes 
 	if err := s.seedInstallation(db); err != nil {
 		return err
 	}
-	if volumes != nil {
+	if pending {
 		return nil
 	}
 	return markComplete(db, state)
@@ -185,25 +168,6 @@ func (s *Schema) installationState(tx *gorm.DB, pending string) (*bootstrap, err
 	return state, nil
 }
 
-func (s *Schema) finishInstallation(tx *gorm.DB, pending string, dirs []string, volumes Volumes) (func() error, error) {
-	state, err := s.installationState(tx, pending)
-	if err != nil {
-		return nil, err
-	}
-	if state.Complete {
-		_, err := volumes.Bind(pending, true)
-		return nil, err
-	}
-	if err := checkFreshDirectories(dirs, pending, volumes); err != nil {
-		return nil, err
-	}
-	rollback, err := volumes.Bind(pending, false)
-	if err != nil {
-		return rollback, err
-	}
-	return rollback, markComplete(tx, state)
-}
-
 func markComplete(tx *gorm.DB, state *bootstrap) error {
 	result := tx.Model(state).UpdateColumn("complete", true)
 	if result.Error != nil {
@@ -225,34 +189,6 @@ func (s *Schema) createMissingTables(db *gorm.DB, existing snapshot) error {
 			if err := db.Migrator().CreateTable(model); err != nil {
 				return fmt.Errorf("create Grasp table %q: %w", stmt.Table, err)
 			}
-		}
-	}
-	return nil
-}
-
-func checkFreshDirectories(paths []string, pending string, volumes Volumes) error {
-	for _, path := range paths {
-		path = strings.TrimSpace(path)
-		if path == "" {
-			continue
-		}
-		err := filepath.WalkDir(path, func(name string, d fs.DirEntry, err error) error {
-			if name == path && errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if !d.IsDir() {
-				if pending != "" && d.Type().IsRegular() {
-					return volumes.RecoverMarker(name, pending)
-				}
-				return fmt.Errorf("fresh installation requires an empty data directory at %q", path)
-			}
-			return nil
-		})
-		if err != nil {
-			return err
 		}
 	}
 	return nil

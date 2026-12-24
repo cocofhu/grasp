@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 set -eu
 
 COMPOSE_FILE="${COMPOSE_FILE:-compose.release.yaml}"
@@ -35,6 +35,11 @@ project="$(basename "$GRASP_LOCALDATA_DIR" | tr '[:upper:]' '[:lower:]')"
 export GRASP_LOCALDATA_DIR
 GRASP_RUNNER_SECRET="$(openssl rand -hex 32)"
 export GRASP_RUNNER_SECRET
+GRASP_SECRETS_KEY="$(openssl rand -base64 32)"
+export GRASP_SECRETS_KEY
+# shellcheck source=scripts/local-storage.sh
+source scripts/local-storage.sh
+prepare_local_storage "$GRASP_LOCALDATA_DIR"
 bash scripts/runner-tls.sh "$GRASP_LOCALDATA_DIR/link-tls"
 export GRASP_DB_DRIVER=sqlite SBGW_DB_DRIVER=sqlite GRASP_DB_DSN= SBGW_DB_DSN=
 

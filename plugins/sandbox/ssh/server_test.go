@@ -14,6 +14,8 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 )
 
 func TestParseUser(t *testing.T) {
@@ -496,8 +498,8 @@ func TestDialTimeoutIsExplained(t *testing.T) {
 
 func TestHostKeyPersistence(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "keys", "host_key")
-	a, err := loadOrCreateHostKey(path)
+	path := objecttest.SSHKey(t)
+	a, err := readHostKey(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,28 +507,28 @@ func TestHostKeyPersistence(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("host key mode = %v %v", info, err)
 	}
-	b, err := loadOrCreateHostKey(path)
+	b, err := readHostKey(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(a.PublicKey().Marshal(), b.PublicKey().Marshal()) {
 		t.Fatal("host key changed across restarts")
 	}
-	if _, err := loadOrCreateHostKey(""); err == nil {
+	if _, err := readHostKey(""); err == nil {
 		t.Fatal("empty path accepted")
 	}
 	bad := filepath.Join(dir, "bad")
 	if err := os.WriteFile(bad, []byte("not a key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadOrCreateHostKey(bad); err == nil {
+	if _, err := readHostKey(bad); err == nil {
 		t.Fatal("corrupt host key accepted")
 	}
 	blocker := filepath.Join(dir, "file")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadOrCreateHostKey(filepath.Join(blocker, "host_key")); err == nil {
+	if _, err := readHostKey(filepath.Join(blocker, "host_key")); err == nil {
 		t.Fatal("unwritable host key dir accepted")
 	}
 	if _, err := New(Options{}, &fakeAuth{}, &fakeSandboxes{}); err == nil {
@@ -545,9 +547,9 @@ func TestHostKeyPersistence(t *testing.T) {
 	}
 }
 
-func TestHostKeyConcurrentFirstStart(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "host_key")
+func TestHostKeyConcurrentRead(t *testing.T) {
+	path := objecttest.SSHKey(t)
+	dir := filepath.Dir(path)
 	const replicas = 8
 	keys := make(chan []byte, replicas)
 	errs := make(chan error, replicas)
@@ -556,7 +558,7 @@ func TestHostKeyConcurrentFirstStart(t *testing.T) {
 	for i := 0; i < replicas; i++ {
 		go func() {
 			start.Wait()
-			signer, err := loadOrCreateHostKey(path)
+			signer, err := readHostKey(path)
 			if err != nil {
 				errs <- err
 				return
@@ -627,25 +629,6 @@ func TestRemoteHost(t *testing.T) {
 	}
 	if got := remoteHost(&net.UnixAddr{Name: "sock", Net: "unix"}); got != "sock" {
 		t.Fatal(got)
-	}
-}
-
-func TestHostKeyFallsBackWhenHardLinksFail(t *testing.T) {
-	prev := linkFile
-	linkFile = func(string, string) error { return &os.LinkError{Op: "link", Err: errors.ErrUnsupported} }
-	defer func() { linkFile = prev }()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "host_key")
-	signer, err := loadOrCreateHostKey(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := loadOrCreateHostKey(path)
-	if err != nil || !bytes.Equal(signer.PublicKey().Marshal(), again.PublicKey().Marshal()) {
-		t.Fatalf("fallback key not reused: %v", err)
-	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
-		t.Fatalf("temporary key files left behind: %d entries", len(entries))
 	}
 }
 

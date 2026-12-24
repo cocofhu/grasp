@@ -50,18 +50,15 @@ func TestApplyAllEnvOverrides(t *testing.T) {
 	c := &Config{}
 	t.Setenv("GRASP_MCP_ADVERTISE", "http://adv")
 	t.Setenv("GRASP_DB", "/db")
-	t.Setenv("GRASP_PROFILES_ROOT", "/pr")
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "12")
 	t.Setenv("GRASP_SANDBOX_WORK_DIR", "/wd")
-	t.Setenv("GRASP_BLOBS_ROOT", "/blobs")
 	if err := applyEnvOverrides(c); err != nil {
 		t.Fatal(err)
 	}
 	if c.Server.MCPAdvertise != "http://adv" || c.Database.Path != "/db" ||
-		c.Engine.ProfilesRoot != "/pr" ||
 		c.Sandbox.ChatIdleTimeoutSeconds != 12 ||
 		c.Sandbox.WorkDir != "/wd" ||
-		c.Storage.S3.Enabled() || c.Storage.BlobsRoot != "/blobs" {
+		c.Storage.S3.Bucket != "" {
 		t.Fatalf("env overrides not fully applied: %+v", c)
 	}
 }

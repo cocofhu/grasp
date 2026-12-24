@@ -19,13 +19,12 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
 | `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy |
 | `GRASP_FRAME_ANCESTORS` | `server.frame_ancestors` | origin list | `Not set` | Public | Origins allowed to embed workspace pages in an iframe (space or comma separated, e.g. https://portal.example.com); empty forbids embedding |
-| `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes). Use rotate-secrets offline to change the key. When unset, non-production modes generate secrets.key next to the SQLite database |
+| `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes). Use rotate-secrets offline to change the key. Required at startup. |
 | `GRASP_GITHUB_OAUTH_CLIENT_ID` | `github.oauth_client_id` | string | `Not set` | Public | Client ID of a GitHub OAuth App with Enable Device Flow checked; enables "Sign in with GitHub" for github.com installation credentials (no client secret needed) |
 | `GRASP_CODEX_LOGIN_REFRESH_LEAD` | `codex_login.refresh_lead` | duration | `96h` | Public | How long before the access token expires the platform renews a Codex ChatGPT login |
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |
 | `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start. |
-| `GRASP_PROFILES_ROOT` | `engine.profiles_root` | path | `data/profiles` | Public | Agent profile root |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
@@ -40,13 +39,14 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN` | `sandbox.memory_trim_interval_minutes` | integer | `30` | Public | Minutes between later trims while an E2B guest stays idle |
 | `GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB` | `sandbox.memory_trim_min_cache_mb` | integer | `1024` | Public | Skip a trim while the guest page cache is below this many MiB |
 | `GRASP_SANDBOX_MEMORY_MB` | `sandbox.sandbox_memory_mb` | integer | `0` | Public | Sandbox memory override in MiB; 0 follows the gateway/template, otherwise at least 1024 and E2B must match its template; env overrides and locks the settings page |
+| `GRASP_SANDBOX_SSH_KEY_PATH` | `sandbox.ssh_key_path` | path | `Not set` | Sensitive | Required path to the read-only SSH private key used to reach sandboxes |
 | `GRASP_SANDBOX_WORK_DIR` | `sandbox.work_dir` | path | `Not set` | Public | Host work directory for ConfigHome |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
 | `GRASP_SSH_GATEWAY_ENABLED` | `ssh_gateway.enabled` | boolean | `false` | Public | Enable the built-in SSH gateway so local IDEs (VS Code, Cursor) open sandboxes over Remote-SSH (user sbx-<sandbox id>, keys registered in Settings) |
 | `GRASP_SSH_GATEWAY_LISTEN` | `ssh_gateway.listen` | host:port | `:2222` | Public | SSH gateway listen address; expose this TCP port in the deployment |
 | `GRASP_SSH_GATEWAY_PUBLIC_HOST` | `ssh_gateway.public_host` | string | `Not set` | Public | Gateway host name users put in ~/.ssh/config; empty uses the host name the browser opened Grasp with |
 | `GRASP_SSH_GATEWAY_PUBLIC_PORT` | `ssh_gateway.public_port` | integer | `listen port` | Public | Gateway port users connect to (set when a port mapping or load balancer changes it) |
-| `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `ssh_gateway.host_key_path` | path | `data/ssh-gateway/host_ed25519_key` | Sensitive | Gateway host private key, generated on first start; keep it on a persistent volume shared by all replicas or clients will warn that the host key changed |
+| `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `ssh_gateway.host_key_path` | path | `Not set` | Sensitive | Read-only host private key path required when the SSH gateway is enabled |
 | `GRASP_SSH_GATEWAY_MAX_CONNS` | `ssh_gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
 | `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `ssh_gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
 | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
@@ -56,13 +56,11 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. SQLite always uses one. |
 | `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | Required for MySQL and PostgreSQL. Leave unset for SQLite. |
 | `GRASP_MAX_FILE_BYTES` | `storage.max_file_bytes` | int | `134217728` | Public | Maximum bytes per Agent file import |
-| `GRASP_BLOBS_ROOT` | `storage.blobs_root` | path | `data/blobs` | Public | Local attachment blob root directory |
-| `GRASP_SANDBOX_BACKUP_DIR` | `sandbox_backup.local_dir` | path | `data/sandbox-backups` | Public | Directory for reclaimed sandbox workspace archives when S3 is not configured |
 | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `sandbox_backup.max_bytes` | int | `4294967296` | Public | Maximum bytes of one compressed sandbox workspace archive; larger workspaces cannot stop |
 | `GRASP_SANDBOX_BACKUP_KEEP` | `sandbox_backup.keep` | int | `1` | Public | Successful restore points kept per sandbox, shared by file archives and E2B snapshots; older points are removed only after a new save succeeds |
 | `GRASP_STORAGE_S3_ENDPOINT` | `storage.s3.endpoint` | URL | `Not set` | Public | S3-compatible endpoint origin; empty uses the AWS endpoint for the region |
 | `GRASP_STORAGE_S3_REGION` | `storage.s3.region` | string | `us-east-1` | Public | S3 region |
-| `GRASP_STORAGE_S3_BUCKET` | `storage.s3.bucket` | string | `Not set` | Public | S3 bucket shared by attachments and workspace archives. Empty selects filesystem storage |
+| `GRASP_STORAGE_S3_BUCKET` | `storage.s3.bucket` | string | `Not set` | Public | Required S3 bucket for all persistent application files |
 | `GRASP_STORAGE_S3_PREFIX` | `storage.s3.prefix` | string | `Not set` | Public | S3 object key prefix |
 | `GRASP_STORAGE_S3_ACCESS_KEY_ID` | `storage.s3.access_key_id` | string | `Not set` | Sensitive | S3 access key ID |
 | `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` | `storage.s3.secret_access_key` | string | `Not set` | Sensitive | S3 secret access key |

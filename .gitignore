@@ -49,9 +49,7 @@ server/config.yaml
 /.localdata/
 /release-evidence/
 
-# dev-compose 运行时数据根(docker-compose 里 ./data:/app/data),整棵树都不提交:
-#   profiles/ 与 shared-agent/agent.json 含 API key 等密钥
-#   blobs/ 是附件与剪贴板图片等运行时产物
+# Keep private local databases and runtime data out of Git.
 /data/
 
 # --- Python bytecode (local test and script runs) ---

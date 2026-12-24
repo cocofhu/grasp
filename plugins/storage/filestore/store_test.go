@@ -13,6 +13,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
@@ -24,7 +25,7 @@ func fileDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = filestore.Attach(db, t.TempDir()); err != nil {
+	if err = filestore.Attach(db, databasetest.Bucket(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.AutoMigrate(&artifactschema.Artifact{}, &artifactschema.ArtifactVersion{}, &conversationschema.ConversationMessage{}); err != nil {
@@ -44,7 +45,7 @@ func sharedPayloadPath(t *testing.T, root, ref string) string {
 
 func TestStoreImmutableBytesAndValidation(t *testing.T) {
 	root := t.TempDir()
-	s, err := filestore.New(root)
+	s, err := filestore.New(databasetest.Bucket(root))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,16 +56,6 @@ func (c *Config) GitHubOAuthClientID() string {
 	return strings.TrimSpace(c.GitHub.OAuthClientID)
 }
 
-// SecretsKeyFile is where a non-production server keeps an auto-generated
-// secrets key when none is configured: next to the SQLite database. Empty for
-// production, network databases and in-memory databases, which must configure a key.
-func (c *Config) SecretsKeyFile() string {
-	if strings.EqualFold(strings.TrimSpace(c.Server.DeploymentMode), "production") {
-		return ""
-	}
-	return c.Database.LocalSecretsKeyPath()
-}
-
 // SecretsKey returns the configured at-rest encryption key (base64, 32 bytes),
 // trimmed. Empty when unset.
 func (c *Config) SecretsKey() string {
@@ -214,8 +204,12 @@ func validateDeployment(c *Config) error {
 	if err := c.Sandbox.Validate(); err != nil {
 		return err
 	}
-	if err := c.Storage.S3.Validate(); err != nil {
-		return err
+	// Offline commands can load database settings without an object store.
+	// Storage startup always validates S3, including an absent section.
+	if c.Storage.S3 != (S3Config{}) {
+		if err := c.Storage.S3.Validate(); err != nil {
+			return err
+		}
 	}
 	return c.SSHGateway.Validate()
 }
@@ -290,7 +284,6 @@ func setDefaults(c *Config) {
 		c.Server.DeploymentMode = "development"
 	}
 	c.Database.SetDefaults()
-	c.Engine.SetDefaults()
 	c.Storage.SetDefaults()
 	c.SandboxBackup.SetDefaults()
 	c.SSHGateway.SetDefaults()

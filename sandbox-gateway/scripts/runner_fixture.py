@@ -1,8 +1,18 @@
 """Start a private Docker test pool with the same link TLS as local Compose."""
 
 import secrets
+import sys
 import subprocess
 from pathlib import Path
+
+
+def provision_storage(config, work):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    try:
+        from backend_probe import configure_storage
+        configure_storage(config, work)
+    finally:
+        sys.path.pop(0)
 
 
 def runner_environment(work, key, port, env):

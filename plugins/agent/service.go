@@ -35,7 +35,6 @@ func New(ctx context.Context, cfg config.Config, storage Storage) (*Service, err
 	}
 	s := &Service{
 		Models:   modelconfig.New(storage.Database(), lifecycle.NewConnectionWriter(storage.Database())),
-		Shared:   agentcatalog.NewShared(cfg.SharedAgentRoot),
 		OpenCode: opencodecatalog.New(cfg.OpenCodeCatalogURL),
 	}
 	db := storage.Database()
@@ -44,14 +43,18 @@ func New(ctx context.Context, cfg config.Config, storage Storage) (*Service, err
 	if err := s.Credentials.BindSecretsKey(ctx); err != nil {
 		return nil, err
 	}
-	s.Catalog = agentcatalog.New(cfg.ProfilesRoot, agentcatalog.Options{
-		Shared: s.Shared, ValidateCapabilities: grants.Validate,
+	var err error
+	s.Catalog, s.Shared, err = agentcatalog.Open(db, agentcatalog.Options{
+		ValidateCapabilities:      grants.Validate,
 		ResolveModelConfiguration: s.resolveModelConfiguration,
 		ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
 			_, err := s.ResolveModelBinding(backend, binding)
 			return err
 		},
 	})
+	if err != nil {
+		return nil, err
+	}
 	models := onboarding.NewModelSelection(s.Models.Configurations, s.Models.Connections.ResolveConfiguration)
 	s.Onboarding = onboarding.New(s.Catalog, s.Shared, models)
 	return s, nil

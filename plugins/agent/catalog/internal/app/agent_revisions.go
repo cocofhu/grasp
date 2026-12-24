@@ -4,6 +4,10 @@ import "strings"
 
 // ListRevisions reads the Agent's sidecar history in descending commit order.
 func (s *AgentService) ListRevisions(agent string, limit int) ([]VcsCommitMeta, error) {
+	s, viewErr := s.view()
+	if viewErr != nil {
+		return nil, viewErr
+	}
 	unlock, err := s.lockCatalog()
 	if err != nil {
 		return nil, err
@@ -14,6 +18,10 @@ func (s *AgentService) ListRevisions(agent string, limit int) ([]VcsCommitMeta, 
 
 // DiffRevision returns the recorded change in one Agent revision.
 func (s *AgentService) DiffRevision(agent, sha string) (string, error) {
+	s, viewErr := s.view()
+	if viewErr != nil {
+		return "", viewErr
+	}
 	unlock, err := s.lockCatalog()
 	if err != nil {
 		return "", err
@@ -24,6 +32,9 @@ func (s *AgentService) DiffRevision(agent, sha string) (string, error) {
 
 // RestoreWorkspaceVcs restores workspace to a revision.
 func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error) {
+	if s.versions != nil {
+		return editProfile(s, func(w *AgentService) (string, error) { return w.RestoreWorkspaceVcs(agent, sha, author, reason) })
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return "", lockErr
@@ -34,6 +45,9 @@ func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (s
 
 // SaveAgentWithVcs saves agent files and records one studio revision for the save.
 func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVcs bool) ([]string, error) {
+	if s.versions != nil {
+		return editProfile(s, func(w *AgentService) ([]string, error) { return w.SaveAgentWithVcs(a, author, reason, recordVcs) })
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return nil, lockErr

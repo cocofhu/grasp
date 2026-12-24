@@ -56,14 +56,14 @@ Server、Runner 和运行时包应使用同一提交构建。系统软件、Agen
 
 | 数据 | 位置 |
 | --- | --- |
-| 凭据加密主密钥 | `security.secrets_key`。更换后已有凭据无法解密 |
-| 附件与产物文件 | `storage.blobs_root` |
-| 已停止沙箱的工作区归档 | `sandbox_backup.local_dir`，或配置的 S3 兼容存储 |
-| 智能体配置 | `engine.profiles_root` |
+| 部署密钥 | Secret 注入的主密钥和 SSH 私钥 |
+| 消息、附件、产物和工作区变更 | S3 |
+| 停止沙箱时的恢复点 | S3 归档或 E2B 平台快照 |
+| 智能体、共享配置与 Git 版本 | S3 快照，数据库记录当前版本 |
 | 沙箱记录与创建规格 | Runner 独立的数据库，Docker 示例为 `gateway.db` |
 | 工作区文件与未提交的改动 | 沙箱内。停止时进入归档或快照 |
 
-备份时把 Grasp 数据库、加密主密钥和 `storage.blobs_root` 一起备份。完整配置见[部署配置](/help/configuration/)。
+按同一恢复点备份数据库、S3 对象和密钥。详见[存储与备份](/help/storage/)。
 
 ## 安全边界 {#security}
 

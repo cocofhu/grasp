@@ -87,6 +87,14 @@ table "audit_events"
   index "idx_audit_events_resource_type" ("resource_type") unique=false
   index "idx_audit_events_session_id" ("session_id") unique=false
 
+table "catalog_heads"
+  column "name" type="character varying(32)" nullable=false default=none
+  column "payload" type="text" nullable=false default=none
+  column "revision" type="bigint" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("name", "tenant_id")
+  index "catalog_heads_pkey" ("name", "tenant_id") unique=true
+
 table "chat_capacities"
   column "max_concurrent_turns" type="bigint" nullable=false default=none
   column "tenant_id" type="character varying(32)" nullable=false default=none
@@ -107,6 +115,8 @@ table "chat_executions"
   index "idx_chat_executions_expires_at" ("expires_at") unique=false
 
 table "chat_pending_turns"
+  column "activation_claim" type="character varying(64)" nullable=false default=none
+  column "activation_digest" type="character varying(64)" nullable=false default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "id" type="character varying(191)" nullable=false default=none
   column "payload" type="text" nullable=true default=none
@@ -146,6 +156,18 @@ table "chat_receipts"
   column "turn_id" type="character varying(191)" nullable=false default=none
   primary key ("session_id", "request_id", "tenant_id")
   index "chat_receipts_pkey" ("session_id", "request_id", "tenant_id") unique=true
+
+table "chat_reservations"
+  column "expires_at" type="bigint" nullable=false default=none
+  column "id" type="character varying(36)" nullable=false default=none
+  column "payload_ref" type="text" nullable=true default=none
+  column "request_key" type="character varying(64)" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  column "transfer" type="boolean" nullable=false default=none
+  primary key ("id", "tenant_id")
+  index "chat_reservations_pkey" ("id", "tenant_id") unique=true
+  index "idx_chat_reservations_expires_at" ("expires_at") unique=false
+  index "idx_chat_reservations_request_key" ("request_key") unique=false
 
 table "chat_stream_frames"
   column "body" type="bytea" nullable=false default=none

@@ -9,13 +9,14 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestProjectIconPersistence(t *testing.T) {
 	f := newFixture(t)
-	if err := filestore.Attach(f.db, t.TempDir()); err != nil {
+	if err := filestore.Attach(f.db, databasetest.Bucket(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}
 	icon := api.ProjectIcon{Type: api.IconPreset, Name: "leaf", Color: 4}

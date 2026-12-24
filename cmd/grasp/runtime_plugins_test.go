@@ -16,6 +16,8 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
@@ -32,8 +34,9 @@ func openCompiledServices(t *testing.T) (*config.Config, services) {
 	cfg := &config.Config{}
 	cfg.Database.Driver = config.DatabaseDriverSQLite
 	cfg.Database.Path = filepath.Join(root, "installation.db")
-	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
-	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")
+	cfg.Storage.S3 = databasetest.S3Server(t)
+	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
+
 	cfg.Server.FrameAncestors = "https://frame.example.test invalid"
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()

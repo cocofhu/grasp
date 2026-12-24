@@ -21,8 +21,8 @@ type Outputs struct {
 	Ping         func(context.Context) error `cap:"storage.ping"`
 	Service      *Service                    `cap:"storage"`
 	DB           *gorm.DB
-	BlobsRoot    string `cap:"storage.blobs-root"`
-	MaxFileBytes int64  `cap:"storage.max-file-bytes"`
+	UsageBucket  objectstore.Bucket `cap:"storage.usage"`
+	MaxFileBytes int64              `cap:"storage.max-file-bytes"`
 	Blobs        blob.Store
 	Backups      objectstore.Store
 }
@@ -35,5 +35,5 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, BlobsRoot: in.Config.Storage.BlobsRoot, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups}, nil
+	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, UsageBucket: s.Usage, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups}, nil
 }

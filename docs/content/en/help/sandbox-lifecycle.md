@@ -52,7 +52,7 @@ sandbox_backup:
 
 ## Recovery points and failure handling {#restore-points}
 
-`sandbox_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. File archives write to a local directory by default; see [Storage and backups](/en/help/storage/#s3) to store them on S3-compatible object storage.
+`sandbox_backup.keep` controls the number of successful recovery points retained for both file archives and E2B snapshots (default `1`, accepts any positive integer). Older recovery points are pruned only after a new save succeeds. Restore always selects the latest successful recovery point without a manual version picker and never silently falls back if the newest archive is corrupt. File archives use [S3-compatible storage](/en/help/storage/#s3).
 
 With `keep: 1`, E2B uses native pause and resume. Larger counts commit independent snapshots via the official E2B snapshot API, release the source guest afterwards, and prune older checkpoints once the new save succeeds. Restore prefers the paused guest and falls back to launching from the latest committed snapshot only when the guest is confirmed absent (the provider guest ID changes while the Grasp sandbox identity remains stable). Retaining multiple points increases storage consumption and save duration without adding periodic backups while running.
 

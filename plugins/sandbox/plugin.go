@@ -58,7 +58,10 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	cfg := in.Config
 	bundles := gateway.NewBundleStore()
 	bundle := gateway.NewRuntimeBundle(cfg.Sandbox.SandboxRuntimeBundle())
-	key := gateway.DataPlaneKeyPath(cfg.SecretsKeyFile)
+	key, err := gateway.LoadDataPlaneKey(cfg.Sandbox.SSHKeyPath)
+	if err != nil {
+		return Outputs{}, err
+	}
 	logins := runtime.NewCodexLoginHub(nil)
 	records := sandboxrecords.NewRecords(in.DB)
 	return Outputs{
@@ -69,8 +72,6 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			if _, _, err := bundle.Current(); err != nil {
 				log.Warn().Err(err).Msg("sandbox runtime bundle unavailable; sandbox creation will fail until it exists")
 			}
-			gateway.SetDataPlaneKeyFile(key)
-			log.Info().Str("path", key).Msg("data-plane ssh key file")
 			gateway.HomeBaseDir = cfg.Sandbox.WorkDir
 		},
 		OpenResidents: func(client *gateway.GatewayClient, installationID string) *resident.Service {
@@ -84,7 +85,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			in.BindSandbox(service)
 			service.SetBackupStore(in.Backups)
 			service.SetBackupKeep(cfg.BackupKeep)
-			log.Info().Str("store", in.Backups.Kind()).Int("keep", cfg.BackupKeep).Msg("sandbox recovery storage")
+			log.Info().Int("keep", cfg.BackupKeep).Msg("sandbox recovery storage")
 			service.ReconcileOnStartup(ctx)
 		},
 	}, nil

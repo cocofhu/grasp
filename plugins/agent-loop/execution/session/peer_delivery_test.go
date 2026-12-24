@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
@@ -288,7 +289,8 @@ func checkReceiptRace(t *testing.T, text string) {
 	peer, _ := newSiblingController(t, owner)
 	peer.RestoreQueuedTurns()
 	root := t.TempDir()
-	objects, err := blob.NewLocalFS(root)
+	bucketobjects, err := databasetest.NewBucket(root, 0)
+	objects := blob.New(bucketobjects)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,7 +482,8 @@ func TestDiscardedInlineAttachments(t *testing.T) {
 		defer chat.release()
 		s, id := startSteerConversation(t, chat)
 		root := t.TempDir()
-		objects, err := blob.NewLocalFS(root)
+		bucketobjects, err := databasetest.NewBucket(root, 0)
+		objects := blob.New(bucketobjects)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -519,7 +522,8 @@ func TestUndeliveredPeerEditReleasesInlineFiles(t *testing.T) {
 	owner, id := startSteerConversation(t, chat)
 	peer, _ := newSiblingController(t, owner)
 	root := t.TempDir()
-	objects, err := blob.NewLocalFS(root)
+	bucketobjects, err := databasetest.NewBucket(root, 0)
+	objects := blob.New(bucketobjects)
 	if err != nil {
 		t.Fatal(err)
 	}

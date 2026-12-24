@@ -4,7 +4,6 @@ package settings
 import (
 	"fmt"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -93,10 +92,8 @@ func (c DatabaseConfig) Validate() error {
 
 // StorageConfig selects how attachment bytes are persisted (DB keeps refs only).
 type StorageConfig struct {
-	// S3 is shared by attachments and compressed sandbox restore points.
+	// S3 stores every persistent file for this installation.
 	S3 S3Config `yaml:"s3"`
-	// BlobsRoot is the mounted directory for payloads and local objects.
-	BlobsRoot string `yaml:"blobs_root"`
 	// MaxFileBytes limits one Agent file import (default 128 MiB).
 	MaxFileBytes int64 `yaml:"max_file_bytes"`
 }
@@ -114,13 +111,7 @@ type S3Config struct {
 	PathStyle bool `yaml:"path_style"`
 }
 
-// Enabled selects the shared S3 bucket for attachments and archives.
-func (s S3Config) Enabled() bool { return strings.TrimSpace(s.Bucket) != "" }
-
 func (c *StorageConfig) ApplyEnv(env source.Env) {
-	if v := env("GRASP_BLOBS_ROOT"); v != "" {
-		c.BlobsRoot = v
-	}
 	if v := env("GRASP_MAX_FILE_BYTES"); v != "" {
 		c.MaxFileBytes, _ = strconv.ParseInt(v, 10, 64)
 	}
@@ -142,9 +133,6 @@ func (c *StorageConfig) ApplyEnv(env source.Env) {
 }
 
 func (c *StorageConfig) SetDefaults() {
-	if c.BlobsRoot == "" {
-		c.BlobsRoot = "data/blobs"
-	}
 	if c.MaxFileBytes <= 0 {
 		c.MaxFileBytes = 128 << 20
 	}
@@ -155,19 +143,15 @@ const (
 	httpsScheme = "https"
 )
 
-// Validate fails startup on a half-configured bucket instead of
-// silently keeping archives on local disk.
+// Validate requires a complete S3 backend for every controller.
 func (s S3Config) Validate() error {
-	if !s.Enabled() {
-		if s.Endpoint != "" || s.AccessKeyID != "" || s.SecretAccessKey != "" || s.Region != "" || s.Prefix != "" || s.PathStyle {
-			return fmt.Errorf("storage.s3 requires bucket when endpoint or credentials are set")
-		}
-		return nil
+	if strings.TrimSpace(s.Bucket) == "" {
+		return fmt.Errorf("storage.s3.bucket is required")
 	}
-	if strings.ContainsAny(s.Bucket, "/\\\r\n") {
+	if s.Bucket != strings.TrimSpace(s.Bucket) || strings.ContainsAny(s.Bucket, "/\\\r\n") {
 		return fmt.Errorf("storage.s3.bucket must be a bucket name")
 	}
-	if s.AccessKeyID == "" || s.SecretAccessKey == "" {
+	if strings.TrimSpace(s.AccessKeyID) == "" || strings.TrimSpace(s.SecretAccessKey) == "" {
 		return fmt.Errorf("storage.s3 requires access_key_id and secret_access_key")
 	}
 	if s.Endpoint != "" {
@@ -182,7 +166,6 @@ func (s S3Config) Validate() error {
 
 // SandboxBackupConfig controls workspace restore points and retention.
 type SandboxBackupConfig struct {
-	LocalDir string `yaml:"local_dir"`
 	// MaxBytes caps one compressed archive; a larger workspace cannot stop.
 	MaxBytes int64 `yaml:"max_bytes"`
 	// Keep is the number of successful restore points retained per sandbox, for both files and E2B snapshots. 0 = 1.
@@ -190,9 +173,6 @@ type SandboxBackupConfig struct {
 }
 
 func (b *SandboxBackupConfig) ApplyEnv(env source.Env) {
-	if v := env("GRASP_SANDBOX_BACKUP_DIR"); v != "" {
-		b.LocalDir = v
-	}
 	if v := env("GRASP_SANDBOX_BACKUP_MAX_BYTES"); v != "" {
 		b.MaxBytes, _ = strconv.ParseInt(v, 10, 64)
 	}
@@ -202,28 +182,12 @@ func (b *SandboxBackupConfig) ApplyEnv(env source.Env) {
 }
 
 func (b *SandboxBackupConfig) SetDefaults() {
-	if b.LocalDir == "" {
-		b.LocalDir = "data/sandbox-backups"
-	}
 	if b.MaxBytes <= 0 {
 		b.MaxBytes = 4 << 30
 	}
 	if b.Keep <= 0 {
 		b.Keep = 1
 	}
-}
-
-// LocalSecretsKeyPath selects the key file beside a persistent SQLite database.
-// Ephemeral databases and URI connections require an explicit key.
-func (c DatabaseConfig) LocalSecretsKeyPath() string {
-	if c.Driver != DatabaseDriverSQLite {
-		return ""
-	}
-	p := strings.TrimSpace(c.Path)
-	if p == "" || p == ":memory:" || strings.HasPrefix(p, "file:") {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(p), "secrets.key")
 }
 
 // Config contains the startup sections needed to open storage and backups.

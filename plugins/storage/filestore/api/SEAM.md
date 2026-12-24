@@ -10,13 +10,11 @@ workspace archive. Readers support byte ranges. The `platform` module owns the
 
 | Role | Package or file | Responsibility |
 | --- | --- | --- |
-| Definition | [`filestore/api`](backend.go) | Backend, provider names, registry, and the closed-store error |
-| Provider | [`filestore/local`](../local/store.go) | Local filesystem, atomic publication, locking, and archive directories |
+| Definition | [`filestore/api`](backend.go) | Backend, object key and the closed-store error |
+| Provider | [`filestore/s3`](../s3/store.go) | Scoped S3 objects, bounded staging and archive deletion |
 | Consumer | [`filestore`](../store.go) | Validate reference formats and archive scope, then delegate byte operations |
 
-[`filestore/module.go`](../module.go) registers and selects `local` when the
-payload store opens. The database passes the existing payload directory.
-Storage binds attachments and sandbox backups to scoped local or S3 object stores. The Artifact
+[`filestore/module.go`](../module.go) receives the installation’s payload bucket directly. Storage scopes attachments and sandbox backups separately. The Artifact
 module opens authorized payloads for HTTP, MCP and ZIP, and Workspace Changes
 uses the archive namespace for baselines and cleanup. GORM serializers retain
 their existing names and reference encoding.
@@ -24,8 +22,7 @@ their existing names and reference encoding.
 A provider receives canonical workspace archive IDs and lowercase hex digests
 from `filestore`. An empty archive ID means the shared namespace. `Put` resolves
 the write's archive once the payload is ready to publish and returns the archive
-ID, digest, and byte count after publication. The local provider resolves it
-after syncing and closing the temporary file and computing its digest. A zero
+ID, digest, and byte count after publication. The provider computes the digest before publishing to S3. A zero
 limit leaves the input unbounded. `Close` fences new archive mutations and
 prevents in-flight writes from publishing afterward. Committed payloads remain
 readable.
@@ -35,15 +32,6 @@ readable.
 [`filestoretest.RunContractTests`](../filestoretest/contract.go) checks byte
 counts, digests, random access, namespace isolation, repeated archive removal,
 read failures, size limits, cancellation, and publication after close.
-`TestLocalBackendContract` runs those cases against the filesystem provider.
-`TestRegisteredBackendsRunContract` runs the same cases for every registered
-factory and requires the local provider to be present.
-
-## Add a provider
-
-1. Implement `api.Backend` in a separate provider package.
-2. Add a typed key to `api`, register the factory in `filestore/module.go`, and
-   declare the package under the `filestore` seam in `architecture.json`.
-3. Call `filestoretest.RunContractTests` from the provider package's tests.
-   Run the registration test and archguard so the new factory is covered.
-4. Update the provider table with the selection and any configuration.
+`TestS3BackendContract` exercises the backend with isolated buckets. Run
+`python3 scripts/check-object-store.py` to exercise the SDK, S3 multipart
+uploads, range reads, cross-controller access and cleanup through HTTP.

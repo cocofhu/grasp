@@ -40,7 +40,7 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 	}
 	defer func() { _ = database.Close(db) }()
 	journal := filepath.Join(dir, "journal")
-	r, err := app.Start(db, journal)
+	r, err := app.Start(db, databasetest.Bucket(journal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,15 +56,15 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 	}
 	app.Record(db, app.UsageReport{ID: "actual-turn", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
 	app.Record(db, app.UsageReport{ID: "actual-turn", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 10}})
-	if got := app.Pending(db); got != 1 {
-		t.Fatalf("pending=%d want 1", got)
+	if got := app.Pending(db); got != 2 {
+		t.Fatalf("pending=%d want 2", got)
 	}
 	var receipts int64
 	if err := db.Model(&store.TokenUsageReport{}).Count(&receipts).Error; err != nil || receipts != 0 {
 		t.Fatalf("failed transaction kept receipt: %d err=%v", receipts, err)
 	}
-	files, err := filepath.Glob(filepath.Join(journal, "*.json"))
-	if err != nil || len(files) != 1 {
+	files, err := filepath.Glob(filepath.Join(journal, "reports", "*.json"))
+	if err != nil || len(files) != 2 {
 		t.Fatalf("files=%v err=%v", files, err)
 	}
 	raw, err := os.ReadFile(files[0])
@@ -81,7 +81,7 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db2) }()
-	r2, err := app.Start(db2, journal)
+	r2, err := app.Start(db2, databasetest.Bucket(journal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,17 +91,18 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 		t.Fatalf("pending after restart=%d", got)
 	}
 	// Simulate a successful SQL commit followed by a crash before unlink.
+	if err := os.MkdirAll(filepath.Dir(files[0]), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(files[0], raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r2.Flush()
 	app.Record(db2, app.UsageReport{ID: "actual-turn", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
 	assertLedgerTotal(t, db2, 1, 50)
-	if err := os.WriteFile(filepath.Join(journal, ".report-interrupted"), raw, 0o600); err != nil {
-		t.Fatal(err)
+	if got := app.Pending(db2); got != 0 {
+		t.Fatalf("pending after replay=%d", got)
 	}
-	r2.Flush()
-	assertLedgerTotal(t, db2, 1, 50)
 }
 
 func assertLedgerTotal(t *testing.T, db *gorm.DB, count int, total int64) {
@@ -172,7 +173,7 @@ func TestRecorderRetriesMemoryReportsWhenOnlySQLRecovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	journal := filepath.Join(t.TempDir(), "journal")
-	r, err := app.Start(db, journal)
+	r, err := app.Start(db, databasetest.Bucket(journal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +220,7 @@ func TestMemoryRetryKeepsPeerFinalReport(t *testing.T) {
 	open := func() (*gorm.DB, *app.Recorder) {
 		t.Helper()
 		db := databasetest.TemporarySQLite(t)
-		recorder, err := app.Start(db, journal)
+		recorder, err := app.Start(db, databasetest.Bucket(journal))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,11 +236,11 @@ func TestMemoryRetryKeepsPeerFinalReport(t *testing.T) {
 	}
 	first, a := open()
 	second, _ := open()
-	if err := os.Remove(journal); err != nil {
+	if err := os.WriteFile(filepath.Join(journal, "reports"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	app.Record(first, app.UsageReport{ID: "overlap", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 5}})
-	if err := os.Mkdir(journal, 0700); err != nil {
+	if err := os.Remove(filepath.Join(journal, "reports")); err != nil {
 		t.Fatal(err)
 	}
 	app.Record(second, app.UsageReport{ID: "overlap", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 31}})

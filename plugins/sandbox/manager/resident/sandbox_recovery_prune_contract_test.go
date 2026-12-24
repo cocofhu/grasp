@@ -20,9 +20,9 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 	row := sandboxschema.Sandbox{
 		Name: sandboxtest.LocalID("retained-workspace"), Status: sandboxstate.SandboxStatusStopped,
 		RecoveryPoints: []sandboxrecord.RecoveryPoint{
-			{Store: objectstore.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-			{Store: objectstore.KindLocal, Key: "failed", CreatedAt: created},
-			{Store: objectstore.KindLocal, Key: "already-pending", CreatedAt: created, Deleting: true},
+			{Key: "keep", CreatedAt: created.Add(time.Minute)},
+			{Key: "failed", CreatedAt: created},
+			{Key: "already-pending", CreatedAt: created, Deleting: true},
 		},
 	}
 	if err := db.Create(&row).Error; err != nil {
@@ -57,8 +57,8 @@ func TestSandboxArchivePruningCommitsDeletionIntentBeforeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []sandboxrecord.RecoveryPoint{
-		{Store: objectstore.KindLocal, Key: "keep", CreatedAt: created.Add(time.Minute)},
-		{Store: objectstore.KindLocal, Key: "failed", CreatedAt: created, Deleting: true},
+		{Key: "keep", CreatedAt: created.Add(time.Minute)},
+		{Key: "failed", CreatedAt: created, Deleting: true},
 	}
 	if !slices.Equal(latest.RecoveryPoints, want) || !slices.Equal(row.RecoveryPoints, want) {
 		t.Fatalf("retained archive state was %+v, persisted %+v", row.RecoveryPoints, latest.RecoveryPoints)
@@ -69,8 +69,6 @@ type recoveryPruneObserver struct {
 	objectstore.Store
 	delete func(context.Context, string) error
 }
-
-func (r recoveryPruneObserver) Kind() string { return objectstore.KindLocal }
 
 func (r recoveryPruneObserver) Delete(ctx context.Context, key string) error {
 	return r.delete(ctx, key)

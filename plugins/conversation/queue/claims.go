@@ -1,6 +1,7 @@
 package turnqueue
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,8 +73,8 @@ func snapshotConflict(rows []turnqueueschema.ChatPendingTurn, expected, proposed
 	return ErrQueueReplaced
 }
 
-// Claims uses the payload store shared by the controllers of this FIFO.
-func (p *PendingStore) Claims() filestore.ClaimStore {
+// Claims coordinates independent submissions through database leases.
+func (p *PendingStore) Claims() *Reservations {
 	if !p.enabled() {
 		return nil
 	}
@@ -81,7 +82,7 @@ func (p *PendingStore) Claims() filestore.ClaimStore {
 	if err != nil {
 		return nil
 	}
-	return store.Claims()
+	return &Reservations{db: p.db, files: store}
 }
 
 // The edit router and transcript writers must address the exact same
@@ -96,21 +97,28 @@ func readActiveClaim(tx *gorm.DB, sessionID, turnID string) (string, error) {
 
 func readHeadClaim(tx *gorm.DB, sessionID, turnID string) (string, error) {
 	var row turnqueueschema.ChatPendingTurn
-	err := tx.Select("payload").Where("session_id = ? AND id = ? AND position = ? AND started = ?", sessionID, turnID, 0, true).Take(&row).Error
+	err := tx.Select("activation_claim, activation_digest, payload AS payload_ref").Where("session_id = ? AND id = ? AND position = ? AND started = ?", sessionID, turnID, 0, true).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ErrQueueReplaced
 	}
 	if err != nil {
 		return "", err
 	}
-	var head struct{ ID, Claim string }
-	if err := json.Unmarshal(row.Payload, &head); err != nil {
-		return "", err
-	}
-	if head.ID == "" || head.ID != turnID || head.Claim == "" {
+	if row.ActivationClaim == "" {
 		return "", ErrQueueReplaced
 	}
-	return head.Claim, nil
+	if row.PayloadRef != filestore.Prefix+filestore.Bytes+"/"+row.ActivationDigest {
+		return "", ErrQueueReplaced
+	}
+	return row.ActivationClaim, nil
+}
+
+func activationClaim(turn PendingTurn) (claim, digest string) {
+	var head struct{ ID, Claim string }
+	if !turn.Started || turn.ID == "" || json.Unmarshal(turn.Payload, &head) != nil || head.ID != turn.ID || head.Claim == "" {
+		return "", ""
+	}
+	return head.Claim, fmt.Sprintf("%x", sha256.Sum256(turn.Payload))
 }
 
 // Missing execution records and database failures never authorize takeover.

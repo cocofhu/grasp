@@ -3,9 +3,7 @@ package settings
 
 import (
 	"fmt"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	source "github.com/cocofhu/grasp/kernel/config"
@@ -13,8 +11,6 @@ import (
 
 type EngineConfig struct {
 	MaxConcurrentTurns int `yaml:"max_concurrent_turns"`
-	// ProfilesRoot is where skill profiles (rules) are stored.
-	ProfilesRoot string `yaml:"profiles_root"`
 }
 
 func (engine *EngineConfig) ApplyEnv(env source.Env) {
@@ -25,16 +21,6 @@ func (engine *EngineConfig) ApplyEnv(env source.Env) {
 		}
 		engine.MaxConcurrentTurns = n
 	}
-
-	if v := env("GRASP_PROFILES_ROOT"); v != "" {
-		engine.ProfilesRoot = v
-	}
-}
-
-func (engine *EngineConfig) SetDefaults() {
-	if engine.ProfilesRoot == "" {
-		engine.ProfilesRoot = "data/profiles"
-	}
 }
 
 func (engine EngineConfig) Validate() error {
@@ -42,16 +28,6 @@ func (engine EngineConfig) Validate() error {
 		return fmt.Errorf("engine.max_concurrent_turns must be nonnegative")
 	}
 	return nil
-}
-
-// SharedAgentRoot derives the shared-config root next to profiles
-// (data/profiles → data/shared-agent).
-func (engine EngineConfig) SharedAgentRoot() string {
-	profilesRoot := strings.TrimSpace(engine.ProfilesRoot)
-	if profilesRoot == "" {
-		profilesRoot = "data/profiles"
-	}
-	return filepath.Join(filepath.Dir(profilesRoot), "shared-agent")
 }
 
 // BrowserConfig configures the server-side VNC preview path. Each preview

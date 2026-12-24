@@ -290,10 +290,17 @@ E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
+GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
+
+提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `GRASP_SSH_SECRETS_DIR`，供各控制器只读挂载。多个控制器使用同一组密钥。
 
 在 gateway YAML 填好实际 `apiURL`、`sandboxURL` 和模板。Compose 可通过 `E2B_API_URL` / `E2B_SANDBOX_URL` / `E2B_DIALECT` 覆盖文件中的对应值；不设时保留 YAML。上述两个 key 用途不同：`E2B_API_KEY` 用于 gateway 调用 provider，`GRASP_RUNNER_SECRET` 是 Grasp 和 gateway 共享的鉴权 key。加密密钥的生成见 [Grasp 配置示例](../../../deploy/grasp/config.example.yaml)。不要提交部署文件或密钥。
 

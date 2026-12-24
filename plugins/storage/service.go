@@ -3,15 +3,14 @@ package storage
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -21,15 +20,12 @@ type Service struct {
 	DB          *gorm.DB
 	Blobs       blob.Store
 	Backups     objectstore.Store
+	Usage       objectstore.Bucket
 	stopCleanup func()
 }
 
 // Options contains the schema assembled from the selected business plugins.
-// FreshDirs are checked only for new installations.
-type Options struct {
-	Schema    *database.Schema
-	FreshDirs []string
-}
+type Options struct{ Schema *database.Schema }
 
 func New(ctx context.Context, cfg *config.Config, options Options) (*Service, error) {
 	if err := ctx.Err(); err != nil {
@@ -38,30 +34,49 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	if cfg == nil || options.Schema == nil {
 		return nil, errors.New("storage requires configuration and a schema")
 	}
-	dirs := append([]string{cfg.Storage.BlobsRoot}, options.FreshDirs...)
-	local := cfg.SandboxBackup.LocalDir
-	if local == "" {
-		local = filepath.Join(cfg.Storage.BlobsRoot, "backups")
+	if err := cfg.Storage.S3.Validate(); err != nil {
+		return nil, err
 	}
-	if !cfg.Storage.S3.Enabled() {
-		dirs = append(dirs, local)
+	bucket, err := objectstore.NewS3(cfg.Storage.S3, 0)
+	if err != nil {
+		return nil, err
 	}
-	db, err := options.Schema.OpenWithVolumes(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), volumeSet(dirs), dirs...)
+	db, err := options.Schema.OpenWithNamespace(cfg.Database, func(id string, existing bool) error {
+		return bindNamespace(ctx, bucket, id, existing)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("open storage: %w", err)
 	}
-	blobs, backups, err := objects(cfg, local, database.TenantID(db))
+	service, err := openObjects(db, bucket, cfg.SandboxBackup.MaxBytes)
 	if err != nil {
 		return nil, errors.Join(err, database.Close(db))
 	}
-	service := &Service{DB: db, Blobs: blobs, Backups: backups}
-	if s3 := cfg.Storage.S3; s3.Enabled() {
-		// Changing buckets must never replay one store's deletes on another.
-		namespace := sha256.Sum256([]byte(s3.Endpoint + "\x00" + s3.Region + "\x00" + s3.Bucket + "\x00" + s3.Prefix))
-		dir := filepath.Join(cfg.Storage.BlobsRoot, "attachment-cleanup", database.TenantID(db), fmt.Sprintf("%x", namespace))
-		service.stopCleanup = blobs.StartCleanup(dir)
-	}
 	return service, nil
+}
+
+func openObjects(db *gorm.DB, bucket *objectstore.S3, maxBytes int64) (*Service, error) {
+	prefix := database.TenantID(db) + "/"
+	payloads, err := bucket.Scope(prefix+"payloads", 0)
+	if err != nil {
+		return nil, err
+	}
+	if err := filestore.Attach(db, payloads); err != nil {
+		return nil, err
+	}
+	files, err := bucket.Scope(prefix+"attachments", 0)
+	if err != nil {
+		return nil, err
+	}
+	usage, err := bucket.Scope(prefix+"usage", 0)
+	if err != nil {
+		return nil, err
+	}
+	backups, err := bucket.Scope(prefix+"backups", maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	blobs := blob.New(files)
+	return &Service{DB: db, Blobs: blobs, Usage: usage, Backups: backups, stopCleanup: blobs.StartCleanup(files)}, nil
 }
 
 func (s *Service) Database() *gorm.DB { return s.DB }
@@ -71,27 +86,6 @@ func (s *Service) Close(context.Context) error {
 		s.stopCleanup()
 	}
 	return database.Close(s.DB)
-}
-
-func objects(cfg *config.Config, local, tenant string) (*blob.Objects, objectstore.Store, error) {
-	if !cfg.Storage.S3.Enabled() {
-		files, err := blob.NewLocalFS(filepath.Join(cfg.Storage.BlobsRoot, "attachments", tenant))
-		if err != nil {
-			return nil, nil, err
-		}
-		backups, err := objectstore.NewLocal(filepath.Join(local, tenant), cfg.SandboxBackup.MaxBytes)
-		return files, backups, err
-	}
-	bucket, err := objectstore.NewS3(cfg.Storage.S3, 0)
-	if err != nil {
-		return nil, nil, err
-	}
-	files, err := bucket.Scope(tenant+"/attachments", 0)
-	if err != nil {
-		return nil, nil, err
-	}
-	backups, err := bucket.Scope(tenant+"/backups", cfg.SandboxBackup.MaxBytes)
-	return blob.New(files), backups, err
 }
 
 // Ping checks the same pool that serves the installation.

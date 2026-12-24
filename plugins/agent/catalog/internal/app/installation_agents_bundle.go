@@ -62,6 +62,10 @@ func (s *AgentService) agentNames() []string {
 
 // ExportInstallationAgentsZIP builds an installation package with every Agent.
 func (s *AgentService) ExportInstallationAgentsZIP() ([]byte, error) {
+	s, viewErr := s.view()
+	if viewErr != nil {
+		return nil, viewErr
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return nil, lockErr
@@ -110,6 +114,11 @@ func (s *AgentService) ExportInstallationAgentsZIP() ([]byte, error) {
 // ImportInstallationAgentsZIP imports an installation package. The whole import rolls
 // back on any failure.
 func (s *AgentService) ImportInstallationAgentsZIP(raw []byte, mode ImportInstallationAgentsMode) (ImportInstallationAgentsResult, error) {
+	if s.versions != nil {
+		return editProfile(s, func(w *AgentService) (ImportInstallationAgentsResult, error) {
+			return w.ImportInstallationAgentsZIP(raw, mode)
+		})
+	}
 	if int64(len(raw)) > profile.InstallationAgentsBundleMaxBytes {
 		return ImportInstallationAgentsResult{}, profile.ErrInstallationBundleTooLarge
 	}

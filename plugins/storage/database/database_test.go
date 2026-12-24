@@ -33,7 +33,7 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Driver: "sqlite", Path: filepath.Join(dir, "grasp.db")}
 	root := filepath.Join(dir, "persistent", "payloads")
-	db, err := testSchema.OpenWithFiles(cfg, root)
+	db, err := databasetest.OpenWithFiles(cfg, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = database.Close(db)
-	db, err = testSchema.OpenWithFiles(cfg, root)
+	db, err = databasetest.OpenWithFiles(cfg, root)
 	if err != nil {
 		t.Fatal(err)
 	}

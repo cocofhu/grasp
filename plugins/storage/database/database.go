@@ -43,59 +43,24 @@ func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) e
 	return &Schema{productID: productID, tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
 }
 
-// Open opens the configured database and file store.
+// Open initializes only the relational schema for tooling and tests.
 func (s *Schema) Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	return s.openDatabase(cfg, "", nil)
+	return s.OpenWithNamespace(cfg, nil)
 }
 
-// OpenWithFiles validates application directories before adopting an empty database.
-func (s *Schema) OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs ...string) (*gorm.DB, error) {
-	return s.OpenWithVolumes(cfg, root, nil, freshDirs...)
-}
+// BindNamespace verifies an existing installation or claims a pending one.
+type BindNamespace func(id string, existing bool) error
 
-// Volumes owns marker publication and recovery while the schema lock is held.
-// Bind returns a compensating action for links it created, including on error.
-// The opener must recheck the installation under a new lock before invoking it.
-type Volumes interface {
-	RecoverMarker(path, id string) error
-	Bind(id string, existing bool) (rollback func() error, err error)
-}
-
-// OpenWithVolumes checks volume ownership before attaching the payload store.
-// Only a pending installation may create missing markers.
-func (s *Schema) OpenWithVolumes(cfg config.DatabaseConfig, root string, volumes Volumes, freshDirs ...string) (*gorm.DB, error) {
-	if strings.TrimSpace(root) == "" {
-		return nil, fmt.Errorf("file storage root is required")
-	}
-	return s.openDatabase(cfg, root, volumes, freshDirs...)
-}
-
-func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, volumes Volumes, freshDirs ...string) (*gorm.DB, error) {
+// OpenWithNamespace commits the installation ID before object publication.
+func (s *Schema) OpenWithNamespace(cfg config.DatabaseConfig, bind BindNamespace) (*gorm.DB, error) {
 	backupPath := sqliteBackupPath(cfg)
 	db, err := connect(cfg)
 	if err != nil {
 		return nil, err
 	}
-	if root == "" {
-		if db.Name() == string(config.DatabaseDriverSQLite) {
-			path := strings.SplitN(cfg.Path, "?", 2)[0]
-			if path == ":memory:" || strings.HasPrefix(path, "file:") {
-				root, err = os.MkdirTemp("", "grasp-payloads-*")
-			} else {
-				root = filepath.Join(filepath.Dir(path), "payloads")
-			}
-		} else {
-			root = "data/payloads"
-		}
-	}
-	if err == nil {
-		err = s.prepareInstallation(db, cfg.TenantID, append(freshDirs, root), volumes)
-	}
+	err = s.prepareInstallation(db, cfg.TenantID, bind)
 	if err == nil {
 		err = s.bind(db, cfg.TenantID)
-	}
-	if err == nil {
-		err = filestore.Attach(db, root)
 	}
 	if err != nil {
 		_ = Close(db)
@@ -151,7 +116,7 @@ func Close(db *gorm.DB) error {
 	return conn.Close()
 }
 
-// OpenSQLite opens a SQLite database and its sibling payload directory.
+// OpenSQLite opens a SQLite database.
 func (s *Schema) OpenSQLite(path string) (*gorm.DB, error) {
 	return s.Open(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: path})
 }
@@ -277,10 +242,6 @@ func (s *Schema) OpenSQLiteTest(path string) (*gorm.DB, error) {
 		_ = Close(db)
 		return nil, err
 	}
-	if err := filestore.Attach(db, filepath.Join(filepath.Dir(path), "payloads")); err != nil {
-		_ = Close(db)
-		return nil, err
-	}
 	return db, nil
 }
 
@@ -300,7 +261,7 @@ func (s *Schema) ensureSQLiteTemplate() error {
 			s.sqliteTemplateErr = err
 			return
 		}
-		if err := s.initializeSchema(db, nil); err != nil {
+		if err := s.initializeSchema(db, false); err != nil {
 			s.sqliteTemplateErr = err
 			_ = closeGorm(db)
 			return
@@ -401,7 +362,7 @@ func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gor
 // Commit the pending installation and its identity before publishing any file.
 // A crash or an ambiguous commit can then be reconciled under the same lock on
 // restart, even on drivers that roll back DDL. Another opener may finish first.
-func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, dirs []string, volumes Volumes) error {
+func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, bind BindNamespace) error {
 	var pending string
 	err := withSchemaLock(db, func(tx *gorm.DB) error {
 		ready, err := s.schemaReady(tx)
@@ -409,20 +370,19 @@ func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, dirs []string
 			return err
 		}
 		if ready {
-			if volumes == nil {
+			if bind == nil {
 				return nil
 			}
 			id, err := s.installationID(tx, tenantID)
 			if err != nil {
 				return err
 			}
-			_, err = volumes.Bind(id, true)
-			return err
+			return bind(id, true)
 		}
 		if tenantID != "" {
 			return errors.New("a pinned tenant requires an existing database")
 		}
-		if err := s.initializeWithVolumes(tx, dirs, volumes); err != nil || volumes == nil {
+		if err := s.initializeSchema(tx, bind != nil); err != nil || bind == nil {
 			return err
 		}
 		pending, err = s.installationID(tx, "")
@@ -431,35 +391,19 @@ func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, dirs []string
 	if err != nil || pending == "" {
 		return err
 	}
-	return s.publishVolumes(db, pending, dirs, volumes)
-}
-
-func (s *Schema) publishVolumes(db *gorm.DB, pending string, dirs []string, volumes Volumes) error {
-	var rollback func() error
-	finish := func(tx *gorm.DB) error {
-		var err error
-		rollback, err = s.finishInstallation(tx, pending, dirs, volumes)
-		return err
-	}
-	err := withSchemaLock(db, func(tx *gorm.DB) error {
-		// The MySQL schema lock is connection scoped so DDL can commit.
-		// Only the final update needs a transaction around publication.
-		if tx.Name() == string(config.DatabaseDriverMySQL) {
-			return tx.Transaction(finish)
-		}
-		return finish(tx)
-	})
-	if err == nil || rollback == nil {
-		return err
-	}
-	// Disconnects release the schema lock. A peer may already have adopted
-	// our links, or the server may have committed despite a lost reply.
-	recheck := withSchemaLock(db, func(tx *gorm.DB) error {
+	// Keep the same pending ID after a timeout or ambiguous commit. Never
+	// compensate by deleting a marker another controller may already use.
+	return withSchemaLock(db, func(tx *gorm.DB) error {
 		state, err := s.installationState(tx, pending)
-		if err != nil || state.Complete {
+		if err != nil {
 			return err
 		}
-		return rollback()
+		if err := bind(pending, state.Complete); err != nil {
+			return err
+		}
+		if state.Complete {
+			return nil
+		}
+		return markComplete(tx, state)
 	})
-	return errors.Join(err, recheck)
 }

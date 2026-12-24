@@ -1,11 +1,9 @@
 package delivery_test
 
 import (
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -26,14 +24,13 @@ func activeDelivery(t *testing.T) (*gorm.DB, attachments.DeliveryTarget) {
 	t.Helper()
 	db := databasetest.TemporarySQLite(t)
 	target := attachments.DeliveryTarget{SessionID: "session", ContextID: "context", SandboxID: 3, TurnID: "turn", Claim: "owner"}
-	for _, row := range []any{
-		&conversationschema.Conversation{ID: target.SessionID, ContextID: target.ContextID, SandboxID: target.SandboxID, Status: sessionstate.Running},
-		&turnqueueschema.ChatPendingTurn{ID: target.TurnID, SessionID: target.SessionID, Started: true, Payload: []byte(`{"id":"turn","claim":"owner"}`)},
-		&turnqueueschema.ChatExecution{SessionID: target.SessionID, TurnID: target.TurnID, Claim: &target.Claim, Epoch: 1, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()},
-	} {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatal(err)
-		}
+	conversation := conversationschema.Conversation{ID: target.SessionID, ContextID: target.ContextID, SandboxID: target.SandboxID, Status: sessionstate.Running}
+	if err := db.Create(&conversation).Error; err != nil {
+		t.Fatal(err)
+	}
+	head := turnqueue.PendingTurn{ID: target.TurnID, Started: true, Payload: []byte(`{"id":"turn","claim":"owner"}`)}
+	if err := turnqueue.NewPendingStore(db).Save(target.SessionID, []turnqueue.PendingTurn{head}); err != nil {
+		t.Fatal(err)
 	}
 	return db, target
 }
@@ -77,9 +74,8 @@ func TestDeliveryRejectsLostOwnership(t *testing.T) {
 	if err := db.Model(&turnqueueschema.ChatPendingTurn{}).Where("id = ?", target.TurnID).Update("payload", []byte("{")).Error; err != nil {
 		t.Fatal(err)
 	}
-	var invalid *json.SyntaxError
-	if _, err := commitFile(t, db, target); !errors.As(err, &invalid) {
-		t.Fatalf("unreadable queue payload: %v", err)
+	if _, err := commitFile(t, db, target); !errors.Is(err, turnqueue.ErrQueueReplaced) {
+		t.Fatalf("changed head reference accepted: %v", err)
 	}
 	checkPublication(t, db, 0)
 }

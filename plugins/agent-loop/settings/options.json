@@ -1,4 +1,3 @@
 [
-  {"env": "GRASP_MAX_CONCURRENT_TURNS", "yaml": "engine.max_concurrent_turns", "type": "integer", "default": "0", "zh": "租户跨节点并发回合上限，0 表示不限，首次启动时固定", "en": "Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start."},
-  {"env": "GRASP_PROFILES_ROOT", "yaml": "engine.profiles_root", "type": "path", "default": "data/profiles", "zh": "Agent profile 根目录", "en": "Agent profile root"}
+  {"env": "GRASP_MAX_CONCURRENT_TURNS", "yaml": "engine.max_concurrent_turns", "type": "integer", "default": "0", "zh": "租户跨节点并发回合上限，0 表示不限，首次启动时固定", "en": "Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start."}
 ]

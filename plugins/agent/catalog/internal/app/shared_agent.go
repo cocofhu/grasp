@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/store"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
@@ -24,24 +24,40 @@ type sharedAgentDisk struct {
 //	<root>/workspace/**  -- shared working-dir tree
 //	<root>/agent.json    -- mcp / env / layout / meta
 type SharedAgentService struct {
-	root string
+	root     string
+	versions *store.Versions
 }
 
-// NewSharedAgentService builds the service. defaulting to the local data directory.
+// NewSharedAgentService opens a private workspace.
 func NewSharedAgentService(root string) *SharedAgentService {
-	if strings.TrimSpace(root) == "" {
-		root = filepath.Join("data", "shared-agent")
-	}
 	_ = os.MkdirAll(root, 0o755)
 	return &SharedAgentService{root: root}
 }
 
 // Root returns the on-disk root.
-func (s *SharedAgentService) Root() string { return s.root }
+func (s *SharedAgentService) Root() string {
+	if s.versions != nil {
+		root, err := s.versions.View()
+		if err != nil {
+			reportRead(err)
+			return ""
+		}
+		return root
+	}
+	return s.root
+}
 
 // Get returns the shared config. Missing files → empty valid config.
 func (s *SharedAgentService) Get() SharedAgentConfig {
-	unlock, err := lockProfile(s.root, syscall.LOCK_SH)
+	if s.versions != nil {
+		root, err := s.versions.View()
+		if err != nil {
+			reportRead(err)
+			return SharedAgentConfig{}
+		}
+		s = &SharedAgentService{root: root}
+	}
+	unlock, err := lockCheckout(s.root)
 	if err != nil {
 		return SharedAgentConfig{}
 	}
@@ -74,7 +90,10 @@ func (s *SharedAgentService) Get() SharedAgentConfig {
 
 // Save writes the shared config (full replace of workspace + agent.json).
 func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
-	unlock, err := lockProfile(s.root, syscall.LOCK_EX)
+	if s.versions != nil {
+		return s.versions.Edit(func(root string) error { return NewSharedAgentService(root).Save(cfg) })
+	}
+	unlock, err := lockCheckout(s.root)
 	if err != nil {
 		return err
 	}
@@ -125,6 +144,14 @@ func (s *SharedAgentService) Save(cfg SharedAgentConfig) error {
 
 // WorkDir returns the shared workspace path when it exists.
 func (s *SharedAgentService) WorkDir() string {
+	if s.versions != nil {
+		root, err := s.versions.View()
+		if err != nil {
+			reportRead(err)
+			return ""
+		}
+		s = &SharedAgentService{root: root}
+	}
 	d := filepath.Join(s.root, profile.WorkDirName)
 	if fi, err := os.Stat(d); err == nil && fi.IsDir() {
 		return d

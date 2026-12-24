@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 )
 
-func (in Inputs) newManager(client *gateway.GatewayClient, installationID string, bundles *gateway.BundleStore, bundle *gateway.RuntimeBundle, key string, password func(string) string) *gateway.Manager {
+func (in Inputs) newManager(client *gateway.GatewayClient, installationID string, bundles *gateway.BundleStore, bundle *gateway.RuntimeBundle, key gateway.DataPlaneKey, password func(string) string) *gateway.Manager {
 	cfg := in.Config
 	return gateway.NewManager(client, gateway.ManagerOptions{
 		InstallationID:    installationID,
@@ -22,7 +22,7 @@ func (in Inputs) newManager(client *gateway.GatewayClient, installationID string
 		CreateTimeout:     cfg.Sandbox.SandboxCreateTimeout(),
 		Blobs:             in.Blobs,
 		Runtime:           bundle,
-		SSHKeyFile:        key,
+		SSHKey:            key,
 		DataPlanePassword: password,
 	})
 }

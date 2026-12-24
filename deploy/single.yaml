@@ -7,14 +7,15 @@ database:
   driver: sqlite
   path: data/grasp.db
 engine:
-  profiles_root: data/profiles
   max_concurrent_turns: 2
 storage:
-  blobs_root: data/blobs
+  # Supply the bucket, credentials and optional endpoint using GRASP_STORAGE_S3_*.
+  s3:
+    prefix: grasp
 sandbox_backup:
-  local_dir: data/backups
   keep: 2
 sandbox:
+  ssh_key_path: /run/grasp-keys/sandbox
   default_runner: local
   runners:
     - id: local

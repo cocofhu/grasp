@@ -10,6 +10,7 @@ import (
 	"hash"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,21 +20,14 @@ import (
 // Objects publishes immutable attachment bytes before their metadata. The
 // installation's object namespace is selected by storage during construction.
 type Objects struct {
-	objects    objectstore.Store
-	cleanupDir string
+	objects objectstore.Store
+	journal objectstore.Bucket
 }
 
+const uploadTimeout = 30 * time.Minute
 const maxMetadataBytes = 1 << 20
 
 func New(objects objectstore.Store) *Objects { return &Objects{objects: objects} }
-
-func NewLocalFS(root string) (*Objects, error) {
-	local, err := objectstore.NewLocal(root, 0)
-	if err != nil {
-		return nil, err
-	}
-	return New(local), nil
-}
 
 func attachmentKey(id string) string { return id[:min(len(id), 2)] + "/" + id + "/" }
 
@@ -42,10 +36,15 @@ func (s *Objects) Put(ctx context.Context, r io.Reader, meta Meta) (Ref, error) 
 		return "", err
 	}
 	id := strings.ReplaceAll(uuid.NewString(), "-", "")
+	ctx, cancel := context.WithTimeout(ctx, uploadTimeout)
+	defer cancel()
+	if err := s.track(ctx, id); err != nil {
+		return "", err
+	}
 	key := attachmentKey(id)
 	object, err := s.objects.Put(ctx, key+"blob", r)
 	if err != nil {
-		return "", errors.Join(err, s.discardUpload(ctx, id))
+		return "", errors.Join(err, s.deleteUpload(context.WithoutCancel(ctx), id))
 	}
 	meta.Size, meta.SHA256 = object.Size, object.SHA256
 	if meta.MimeType == "" {
@@ -59,8 +58,9 @@ func (s *Objects) Put(ctx context.Context, r io.Reader, meta Meta) (Ref, error) 
 		_, err = s.objects.Put(ctx, key+"meta.json", bytes.NewReader(raw))
 	}
 	if err != nil {
-		return "", errors.Join(err, s.discardUpload(ctx, id))
+		return "", errors.Join(err, s.deleteUpload(context.WithoutCancel(ctx), id))
 	}
+	s.published(ctx, id)
 	return MakeRef(id), nil
 }
 

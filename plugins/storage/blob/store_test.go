@@ -1,4 +1,4 @@
-package blob
+package blob_test
 
 import (
 	"context"
@@ -7,17 +7,21 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 func TestStoreReadAfterFailedWritesAndDelete(t *testing.T) {
-	local, err := NewLocalFS(t.TempDir())
+	bucketlocal, err := databasetest.NewBucket(t.TempDir(), 0)
+	local := blob.New(bucketlocal)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, store := range map[string]Store{"memory": NewMemory(), "local": local} {
+	for name, store := range map[string]blob.Store{"memory": blob.NewMemory(), "local": local} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			ref, err := store.Put(ctx, strings.NewReader("original"), Meta{Name: "file"})
+			ref, err := store.Put(ctx, strings.NewReader("original"), blob.Meta{Name: "file"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -44,22 +48,22 @@ func TestStoreReadAfterFailedWritesAndDelete(t *testing.T) {
 	}
 }
 
-func checkRejectedOperations(t *testing.T, store Store, ref Ref) {
+func checkRejectedOperations(t *testing.T, store blob.Store, ref blob.Ref) {
 	t.Helper()
 	ctx := t.Context()
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if id, err := store.Put(canceled, strings.NewReader("new"), Meta{}); id != "" || !errors.Is(err, context.Canceled) {
+	if id, err := store.Put(canceled, strings.NewReader("new"), blob.Meta{}); id != "" || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled put: %q, %v", id, err)
 	}
 	partial := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))
-	if id, err := store.Put(ctx, partial, Meta{}); id != "" || !errors.Is(err, io.ErrUnexpectedEOF) {
+	if id, err := store.Put(ctx, partial, blob.Meta{}); id != "" || !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("partial put: %q, %v", id, err)
 	}
 	if r, _, err := store.Open(canceled, ref); r != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled open: %v, %v", r, err)
 	}
-	invalid := Ref("blob:../" + ref.ID())
+	invalid := blob.Ref("blob:../" + ref.ID())
 	if r, _, err := store.Open(ctx, invalid); r != nil || err == nil {
 		t.Fatal("opened a malformed reference")
 	}
@@ -69,8 +73,8 @@ func checkRejectedOperations(t *testing.T, store Store, ref Ref) {
 }
 
 func TestMemoryCanceledDeletePreservesSeekableContent(t *testing.T) {
-	store := NewMemory()
-	ref, err := store.Put(t.Context(), strings.NewReader("prefix-range"), Meta{})
+	store := blob.NewMemory()
+	ref, err := store.Put(t.Context(), strings.NewReader("prefix-range"), blob.Meta{})
 	if err != nil {
 		t.Fatal(err)
 	}

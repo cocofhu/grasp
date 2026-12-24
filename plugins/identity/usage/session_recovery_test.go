@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-func TestSessionRecorderRetriesInvalidJournalDirectory(t *testing.T) {
+func TestSessionRecorderRequiresJournalBucket(t *testing.T) {
 	dir := t.TempDir()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(dir, "ledger.db"))
 	if err != nil {
@@ -24,14 +24,14 @@ func TestSessionRecorderRetriesInvalidJournalDirectory(t *testing.T) {
 	if err := os.WriteFile(journal, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := module.Start(journal); err == nil {
-		t.Fatal("started without a writable journal directory")
+	if err := module.Start(nil); err == nil {
+		t.Fatal("started without a journal bucket")
 	}
 	module.Stop()
 	if err := os.Remove(journal); err != nil {
 		t.Fatal(err)
 	}
-	if err := module.Start(journal); err != nil {
+	if err := module.Start(databasetest.Bucket(journal)); err != nil {
 		t.Fatal(err)
 	}
 	module.Stop()
@@ -61,7 +61,7 @@ func writeSessionTurn(t *testing.T, dir string, entry api.Entry, previousID uint
 	}
 	defer func() { _ = database.Close(db) }()
 	module := tokenledger.New(db)
-	if err := module.Start(filepath.Join(dir, "journal")); err != nil {
+	if err := module.Start(databasetest.Bucket(filepath.Join(dir, "journal"))); err != nil {
 		t.Fatal(err)
 	}
 	defer module.Stop()

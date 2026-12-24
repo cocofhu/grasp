@@ -43,11 +43,17 @@ SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
 GRASP_LINK_TLS_PORT=18443
 GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
+
+提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `.localdata/secrets/`，供各控制器只读挂载。多个控制器使用同一组密钥。
 
 限制部署环境文件的读取权限。
 
@@ -126,12 +132,12 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 内容 | release Compose 默认位置 |
 |---|---|
 | Grasp SQLite | `.localdata/db/` |
-| 附件 blobs、Agent/工作区配置等应用数据 | `.localdata/app-data/` |
+| 应用文件 | S3 安装前缀。脚本启动的 MinIO 使用 `.localdata/object-store/` |
 | Runner 沙箱清单、连接状态 | `.localdata/gateway/` |
 | Runner 密钥、固定加密主密钥和部署参数 | 仓库外 `production.env` 及 override；`start.sh` 部署则还包括原 `.env` |
 | 沙箱内未提交文件 | 默认在沙箱容器可写层，**不在上述 `.localdata` 中** |
 
-备份前让活动任务结束并阻止新任务，在维护窗口暂停 Grasp 和 Runner 写入，再成套备份三个数据目录和部署配置。只复制正在写入的 SQLite 单文件不保证一致；也可使用经过验证的 SQLite 在线备份或存储快照流程。自定义附件目录一并备份。`GRASP_SECRETS_KEY` 丢失或改变会使已有加密凭据无法解密；本地非生产模式自动生成的 `secrets.key` 也要保留。
+备份前暂停新任务和写入，成套备份数据库、S3 安装前缀、SSH 私钥、主密钥和部署配置。SQLite 可使用在线备份或一致性快照。恢复时使用原有 `GRASP_SECRETS_KEY`。
 
 沙箱文件另行通过 Git、文件下载或已配置的备份导出。Docker 驱动的 Stop 保留容器文件层，Destroy/重装可能移除它；Grasp 的停止/回收流程可能调用 Destroy，不能将 UI 停止当成备份。删除 `.localdata` 也不会自动清理所有 gateway 创建的沙箱。
 

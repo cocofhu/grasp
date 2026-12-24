@@ -1,5 +1,9 @@
 """Shared HTTP probes for isolated Grasp test installations."""
+import atexit
 import base64
+import functools
+import logging
+import subprocess
 from http.cookiejar import CookieJar
 import json
 import os
@@ -20,22 +24,50 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def write_config(work, port, *, shared=None, database=None, master_key=None):
-    data = shared or work / "data"
+@functools.cache
+def test_bucket():
+    """Share a private, loopback S3 endpoint across processes in this drill."""
+    import boto3
+    from moto.server import ThreadedMotoServer
+
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0, verbose=False)
+    server.start()
+    atexit.register(server.stop)
+    host, port = server.get_host_and_port()
+    endpoint = f"http://{host}:{port}"
+    client = boto3.client("s3", endpoint_url=endpoint, region_name="us-east-1",
+                          aws_access_key_id="test", aws_secret_access_key="test")
+    client.create_bucket(Bucket="grasp-test")
+    return {"bucket": "grasp-test", "access_key_id": "test", "secret_access_key": "test",
+            "path_style": True, "endpoint": endpoint}
+
+
+def configure_storage(config, secrets_dir):
+    secrets_dir.mkdir(exist_ok=True)
+    ssh_key = secrets_dir / "sandbox-key"
+    if not ssh_key.exists():
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-f", str(ssh_key), "-N", ""], check=True)
+    config.setdefault("security", {}).setdefault("secrets_key", base64.b64encode(secrets.token_bytes(32)).decode())
+    config["sandbox"]["ssh_key_path"] = str(ssh_key)
+    config["storage"] = {"s3": test_bucket()}
+
+
+def write_config(work, port, *, secrets_dir=None, database=None, master_key=None):
+    data = work / "data"
     data.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
     config = work / "config.json"
-    config.write_text(json.dumps({
+    settings = {
         "server": {"port": port, "cluster": database is not None, "deployment_mode": "local-demo", "public_advertise": url},
         "database": database or {"driver": "sqlite", "path": str(data / "grasp.db")},
         "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
         "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "ssh_gateway": {"enabled": False},
-        "storage": {"blobs_root": str(data / "blobs")},
-        "engine": {"profiles_root": str(data / "profiles")},
-        "sandbox_backup": {"local_dir": str(data / "backup")},
-    }))
+    }
+    configure_storage(settings, secrets_dir or work)
+    config.write_text(json.dumps(settings))
     config.chmod(0o600)
     return config, url
 

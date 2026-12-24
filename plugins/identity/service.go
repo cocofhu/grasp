@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"gorm.io/gorm"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	tokenledger "github.com/cocofhu/grasp/plugins/identity/usage"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type Storage interface{ Database() *gorm.DB }
@@ -29,7 +29,7 @@ type Service struct {
 	Settings     *installation.SettingsService
 }
 
-func New(ctx context.Context, current func() *config.Config, blobsRoot string, storage Storage) (*Service, error) {
+func New(ctx context.Context, current func() *config.Config, usage objectstore.Bucket, storage Storage) (*Service, error) {
 	db := storage.Database()
 	events := audit.New(db)
 	auth := accounts.NewAuth(db, current, accounts.AuditChanges(func(ctx context.Context, actor, action, target string) error {
@@ -47,7 +47,7 @@ func New(ctx context.Context, current func() *config.Config, blobsRoot string, s
 		Audit: events, Usage: tokenledger.New(db), Installation: installation.New(db),
 		Settings: installation.NewSettingsService(db, nil, current),
 	}
-	if err := svc.Usage.Start(filepath.Join(blobsRoot, "token-ledger", id)); err != nil {
+	if err := svc.Usage.Start(usage); err != nil {
 		return svc, fmt.Errorf("open token ledger: %w", err)
 	}
 	return svc, nil

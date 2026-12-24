@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
@@ -116,7 +116,7 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv, err := sshgateway.New(sshgateway.Options{HostKeyPath: filepath.Join(t.TempDir(), "host")}, testSSHKeyAuthorizer{keys: keys}, f.sbx)
+	srv, err := sshgateway.New(sshgateway.Options{HostKeyPath: objecttest.SSHKey(t)}, testSSHKeyAuthorizer{keys: keys}, f.sbx)
 	if err != nil {
 		t.Fatal(err)
 	}

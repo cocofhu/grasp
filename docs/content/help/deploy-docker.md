@@ -48,11 +48,17 @@ SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
 GRASP_LINK_TLS_PORT=18443
 GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
+
+提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `.localdata/secrets/`，供各控制器只读挂载。多个控制器使用同一组密钥。
 
 - 三个镜像应来自同一正式发布版本，生产环境建议固定至镜像 digest。
 - `GRASP_TRUSTED_PROXIES` 填写实际转发至 Grasp 的反向代理 IP 或网段（示例对应回环转发代理）。若未正确配置，代理后的全部用户将共享同一登录限流配额，详见[登录限流](/help/security/#rate-limit)。
@@ -124,11 +130,11 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | 内容 | 位置 |
 | --- | --- |
 | Grasp 数据库（含账号） | `.localdata/db/` |
-| 附件与应用数据 | `.localdata/app-data/` |
+| 应用文件 | S3 安装前缀。脚本启动的 MinIO 使用 `.localdata/object-store/` |
 | 网关沙箱清单 | `.localdata/gateway/` |
 | 密钥与部署参数 | 仓库外的 `production.env` 与覆盖配置文件 |
 | 沙箱内未提交文件 | 沙箱容器可写层，**不包含**在 `.localdata` 中 |
 
-备份前请暂停新任务和写入，把三个数据目录与部署配置一同备份，记录当前镜像摘要。停止或回收沙箱可能销毁容器，请将重要改动推送到 Git 或单独下载。部署本版时请使用新的工作目录和空的 `.localdata`，避免覆盖旧部署。修改环境变量后需重建容器，单独运行 `restart` 不会加载新值。参见[存储与备份](/help/storage/)。
+备份前请暂停新任务和写入，把数据库、S3 对象、SSH 私钥与部署配置一同备份，记录当前镜像摘要。停止或回收沙箱可能销毁容器，请将重要改动推送到 Git 或单独下载。部署本版时请使用新的工作目录和空的 `.localdata`，避免覆盖旧部署。修改环境变量后需重建容器，单独运行 `restart` 不会加载新值。参见[存储与备份](/help/storage/)。
 
 完整操作说明见仓库中的 [Docker 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md)。

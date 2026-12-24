@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -61,10 +59,9 @@ func TestSubmissionStorageFailure(t *testing.T) {
 		}
 	}
 
-	// Fail both creation and inspection of preparation locks, leaving
-	// the database and all existing payloads available.
-	marker := filepath.Join(hn.payloadRoot, "preparations")
-	if err := os.WriteFile(marker, nil, 0600); err != nil {
+	// Simulate an unavailable reservation table while receipts and payloads
+	// remain accessible. Both checks must fail closed.
+	if err := hn.db.Exec("ALTER TABLE chat_reservations RENAME TO unavailable_reservations").Error; err != nil {
 		t.Fatal(err)
 	}
 	checkUnavailable(hn.do(http.MethodPost, base+"/turns", body))
@@ -80,7 +77,7 @@ func TestSubmissionStorageFailure(t *testing.T) {
 		}
 	}
 	checkState(conversationopsapi.ReceiptUnknown)
-	if err := os.Remove(marker); err != nil {
+	if err := hn.db.Exec("ALTER TABLE unavailable_reservations RENAME TO chat_reservations").Error; err != nil {
 		t.Fatal(err)
 	}
 	checkState(conversationopsapi.ReceiptAbsent)

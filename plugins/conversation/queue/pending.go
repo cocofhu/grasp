@@ -182,14 +182,18 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 	if !p.enabled() {
 		return nil
 	}
-	fields := []string{"id", "position", "started", "payload"}
+	ctx, snapshot, err := p.prepareEdit(key, turns)
+	if err != nil {
+		return err
+	}
+	fields := "id, position, started, activation_claim, activation_digest, payload AS payload_ref"
 	var epoch int64
 	var staged bool
 	options := &sql.TxOptions{}
 	if p.db.Name() == string(config.DatabaseDriverMySQL) {
 		options.Isolation = sql.LevelReadCommitted
 	}
-	err := p.db.Transaction(func(tx *gorm.DB) error {
+	err = p.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockQueueEdit(tx, key, guard); err != nil {
 			return err
 		}
@@ -203,6 +207,9 @@ func (p *PendingStore) save(key string, turns []PendingTurn, policy ClearPolicy,
 		}
 		if err := query.Find(&existing).Error; err != nil {
 			return err
+		}
+		if !restorePrepared(existing, snapshot) {
+			return snapshotConflict(existing, p.expected, turns)
 		}
 		if p.fenced && !samePending(existing, p.expected) {
 			return snapshotConflict(existing, p.expected, turns)
@@ -343,11 +350,7 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 		return nil, nil
 	}
 	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
-	if !withPayload {
-		db = db.Select("id, position, started, payload AS payload_ref")
-	} else {
-		db = db.Select("*, payload AS payload_ref")
-	}
+	db = db.Select("id, position, started, created_at, payload AS payload_ref")
 	var rows []turnqueueschema.ChatPendingTurn
 	if err := db.Where("session_id = ?", key).Order("position asc").Find(&rows).Error; err != nil {
 		return nil, err
@@ -359,6 +362,11 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 		}
 		turns[i] = pendingTurn(row)
 		turns[i].PayloadRef = row.PayloadRef
+	}
+	if withPayload && len(turns) > 0 {
+		if err := p.loadPayloads(ctx, turns); err != nil {
+			return nil, err
+		}
 	}
 	return turns, nil
 }

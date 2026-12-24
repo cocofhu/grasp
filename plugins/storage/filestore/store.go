@@ -124,19 +124,19 @@ func (s *Store) open(ctx context.Context, ref string) (io.ReadSeekCloser, string
 
 func (s *Store) Read(ctx context.Context, ref string) ([]byte, error) {
 	var data bytes.Buffer
-	if err := s.copyVerified(ctx, ref, &data); err != nil {
+	if err := s.CopyVerified(ctx, ref, &data); err != nil {
 		return nil, err
 	}
 	return data.Bytes(), nil
 }
 
 func (s *Store) Verify(ctx context.Context, ref string) error {
-	return s.copyVerified(ctx, ref, io.Discard)
+	return s.CopyVerified(ctx, ref, io.Discard)
 }
 
 // A damaged payload can still be valid JSON. Check the exact bytes read
 // from this handle before exposing them to a serializer or recovery worker.
-func (s *Store) copyVerified(ctx context.Context, ref string, dst io.Writer) error {
+func (s *Store) CopyVerified(ctx context.Context, ref string, dst io.Writer) error {
 	f, digest, err := s.open(ctx, ref)
 	if err != nil {
 		return err
@@ -150,23 +150,4 @@ func (s *Store) copyVerified(ctx context.Context, ref string, dst io.Writer) err
 		return errors.New("file checksum mismatch")
 	}
 	return nil
-}
-
-// ClaimStore tracks temporary upload preparations and forwarded bytes.
-type ClaimStore interface {
-	// Concurrent attempts share an in-flight marker until the last exits.
-	HoldPreparation(key string) (func(), error)
-	Preparing(key string) (bool, error)
-	// Each transfer is private to one forwarding attempt. Releasing it
-	// retires both the temporary bytes and the sender's proof of liveness.
-	StageTransfer(ctx context.Context, data []byte) (ref string, release func(), err error)
-	ReadTransfer(ctx context.Context, ref string) ([]byte, error)
-	TransferActive(ref string) (bool, error)
-	SweepTransfers() error
-}
-
-// Claims returns nil for providers without process-lifetime locking.
-func (s *Store) Claims() ClaimStore {
-	claims, _ := s.backend.(ClaimStore)
-	return claims
 }

@@ -215,22 +215,22 @@
       "id": "370",
       "zh-CN": {
         "title": "多副本高可用",
-        "summary": "多副本三基石：外部库、共享附件卷与SSH主密钥！",
+        "summary": "扩容需要网络数据库、S3 和同一组部署密钥。",
         "dialogue": [
           [["DeepSeek娘", "想搞高可用把`replicas`改成3，怎么三个Pod抢SQLite全炸了？！"]],
           [["Grok娘", "单机SQLite哪扛得住三副本同时狂写！共享状态没改就敢扩容？"]],
           [["DeepSeek娘", "错啦错啦！上多副本前哪三样共享状态必须先齐备？"]],
-          [["Kimi娘", "换外部库、共享`blobs_root`和`host_key_path`！"]]
+          [["Kimi娘", "共用网络数据库、S3 前缀和部署密钥！"]]
         ]
       },
       "en": {
         "title": "Multi-Replica High Availability",
-        "summary": "HA needs 3 shared pillars: external DB, shared blobs_root, and shared SSH host key!",
+        "summary": "Replicas share a network database, S3 storage and deployment keys.",
         "dialogue": [
           [["DeepSeek-chan", "I bumped replicas to 3 for HA—why did all three pods crash on SQLite?!"]],
           [["Grok-chan", "Single-file SQLite can't survive three writers at once! You scaled without shared state!"]],
           [["DeepSeek-chan", "My bad! Which three shared foundations have to be ready before scaling replicas?"]],
-          [["Kimi-chan", "Switch to an external DB, share blobs_root, and share host_key_path—then scale cleanly!"]]
+          [["Kimi-chan", "Use the same network database, S3 prefix and deployment keys on every replica!"]]
         ]
       }
     },

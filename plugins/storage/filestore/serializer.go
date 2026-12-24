@@ -3,6 +3,7 @@ package filestore
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"gorm.io/gorm/schema"
 
 	"github.com/cocofhu/grasp/plugins/storage/filestore/api"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 const jsonNull = "null"
@@ -105,11 +107,11 @@ func serializeMapUpdates(tx *gorm.DB) {
 	}
 }
 
-func Attach(db *gorm.DB, root string) error {
+func Attach(db *gorm.DB, bucket objectstore.Bucket) error {
 	if _, ok := db.Config.Plugins[pluginName]; ok {
 		return nil
 	}
-	s, err := New(root)
+	s, err := New(bucket)
 	if err != nil {
 		return err
 	}
@@ -267,6 +269,13 @@ func (p payloadSerializer) Value(ctx context.Context, field *schema.Field, dst r
 	s, err := fromContext(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if p.bytes {
+		if prepared, ok := ctx.Value(preparedKey{}).(*preparedBytes); ok && prepared.store == s && prepared.archive == api.ArchiveID(ctx) {
+			if ref, ok := prepared.refs[sha256.Sum256(data)]; ok {
+				return ref, nil
+			}
+		}
 	}
 	ref, _, err := s.Put(ctx, bytes.NewReader(data), encoding)
 	return ref, err

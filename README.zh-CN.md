@@ -111,7 +111,7 @@ cd grasp
 - 通过 digest 固定镜像版本，参见 [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke)。
 - 使用反向代理时保留原始 Host 请求头及非默认端口（nginx 设置见 [SECURITY.md](SECURITY.md)）。登录与预览抽屉的来源校验会使用它。
 - 工作区页面默认禁止被 iframe 嵌入。需要嵌入门户时，把门户来源写进 `GRASP_FRAME_ANCESTORS`，详见 [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md)。
-- 成套备份 SQLite（`./.localdata/db`）、附件（`./.localdata/app-data`）、gateway 状态（`./.localdata/gateway`）和原 `GRASP_SECRETS_KEY` / 部署配置。`start.sh` 部署的密钥在 `.env` 中。沙箱工作目录不在这些目录内，需单独备份。
+- 成套备份 SQLite、S3 安装前缀、网关数据和部署密钥。`./start.sh` 默认在 `.localdata/object-store` 保存 MinIO 数据，在 `.localdata/secrets` 准备只读挂载的密钥。
 
 </details>
 

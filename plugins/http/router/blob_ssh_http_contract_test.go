@@ -57,7 +57,8 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 	if _, err := keys.Add(t.Context(), "admin", "fixture", strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub)))); err != nil {
 		t.Fatal(err)
 	}
-	store, err := blob.NewLocalFS(t.TempDir())
+	bucketstore, err := databasetest.NewBucket(t.TempDir(), 0)
+	store := blob.New(bucketstore)
 	if err != nil {
 		t.Fatal(err)
 	}

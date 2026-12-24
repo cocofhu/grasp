@@ -11,7 +11,7 @@ Agent catalog manages Agent definitions, shared configuration, MCP presets, ZIP 
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
-None.
+- `CatalogHead`
 <!-- END GENERATED: owned tables -->
 
 ## Public API
@@ -33,7 +33,7 @@ None.
 
 ## In-process state
 
-- `internal/app` stores each Agent's `agent.json`, workspace directory, and sidecar Git repository. A lock on each Agent service serializes saving, deleting, renaming, ZIP operations, sidecar writes, and Conversation initialization. Shared configuration has its own directory and write lock. Reads keep their existing timing.
+- `internal/store` obtains the current revision from SQL and checks out a verified S3 snapshot. `internal/app` edits a private copy with the Agent configuration, workspace and Git history. The revision advances only if its previous value still matches after upload. Shared configuration has a separate revision. The process discards its temporary checkouts at shutdown.
 
 ## Tests
 

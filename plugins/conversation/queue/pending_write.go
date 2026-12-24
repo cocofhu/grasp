@@ -21,6 +21,7 @@ func syncPendingTurns(tx *gorm.DB, key string, before []turnqueueschema.ChatPend
 	var additions []turnqueueschema.ChatPendingTurn
 	for i, turn := range after {
 		row := turnqueueschema.ChatPendingTurn{ID: turn.ID, SessionID: key, Position: i, Started: turn.Started, Payload: turn.Payload}
+		row.ActivationClaim, row.ActivationDigest = activationClaim(turn)
 		if old, found := remaining[turn.ID]; found {
 			if err := updatePendingTurn(tx, old, &row); err != nil {
 				return err
@@ -60,6 +61,9 @@ func updatePendingTurn(tx *gorm.DB, before turnqueueschema.ChatPendingTurn, row 
 	}
 	if before.Started != row.Started {
 		fields = append(fields, "started")
+	}
+	if before.ActivationClaim != row.ActivationClaim || before.ActivationDigest != row.ActivationDigest {
+		fields = append(fields, "activation_claim", "activation_digest")
 	}
 	if !bytes.Equal(before.Payload, row.Payload) {
 		fields = append(fields, "payload")

@@ -23,7 +23,7 @@ const (
 )
 
 // RunContractTests runs the backend contract using a fresh location per case.
-func RunContractTests(t *testing.T, newProvider api.Provider) {
+func RunContractTests(t *testing.T, newProvider func(context.Context, string) (api.Backend, error)) {
 	t.Helper()
 	for _, test := range []struct {
 		name string

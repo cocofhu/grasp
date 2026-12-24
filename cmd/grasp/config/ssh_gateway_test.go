@@ -13,7 +13,7 @@ func TestSSHGatewayEnvAndDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := SSHGatewayConfig{
-		Listen: ":2222", PublicPort: 2222, HostKeyPath: "data/ssh-gateway/host_ed25519_key",
+		Listen: ":2222", PublicPort: 2222,
 		MaxConns: 200, MaxConnsPerSandbox: 10,
 	}
 	if c.SSHGateway != want {

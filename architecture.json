@@ -31,7 +31,7 @@
     "filestore": {
       "definition": "plugins/storage/filestore/api",
       "providers": [
-        "plugins/storage/filestore/local"
+        "plugins/storage/filestore/s3"
       ],
       "config": ""
     },

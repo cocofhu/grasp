@@ -8,7 +8,7 @@
     "filestore/api": "platform",
     "filestore/filestoretest": "testkit",
     "filestore/internal/readctx": "platform",
-    "filestore/local": "platform",
+    "filestore/s3": "platform",
     "objectstore": "platform",
     "sqlutil": "platform",
     "tenant": "platform",

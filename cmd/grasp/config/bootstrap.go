@@ -45,15 +45,13 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 		Storage:  &storage.Config{Database: cfg.Database, Storage: cfg.Storage, SandboxBackup: cfg.SandboxBackup},
 		Identity: func() *identity.Config { return current().identitySettings() },
 		Agent: agent.Config{
-			ProfilesRoot:        cfg.Engine.ProfilesRoot,
-			SharedAgentRoot:     cfg.Engine.SharedAgentRoot(),
 			OpenCodeCatalogURL:  cfg.Sandbox.OpenCodeCatalogURL,
 			GitHubOAuthClientID: func() string { return current().GitHubOAuthClientID() },
 			CodexAuthBaseURL:    cfg.CodexAuthBaseURL(),
 		},
 		ConcurrentTurns: cfg.Engine.MaxConcurrentTurns,
 		Sandbox: sandbox.Config{
-			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep, SecretsKeyFile: cfg.SecretsKeyFile(),
+			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep,
 			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },
 		},
 		Browser: cfg.Browser, CodexLogin: cfg.CodexLogin,

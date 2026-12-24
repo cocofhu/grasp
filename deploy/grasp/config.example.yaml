@@ -51,10 +51,14 @@ database:
   # SQLite 时不设 DSN。使用网络数据库时将 driver 设为 postgres 或 mysql，
   # 并通过 GRASP_DB_DSN 注入连接串。此时不使用 SQLite 路径。
 
+# 通过环境变量注入 GRASP_STORAGE_S3_BUCKET、GRASP_STORAGE_S3_ACCESS_KEY_ID 和 GRASP_STORAGE_S3_SECRET_ACCESS_KEY。
+storage:
+  s3:
+    prefix: grasp
+
 engine:
   # 首次启动时固定租户所有副本合计的并发回合数，0 表示不限制。
   max_concurrent_turns: 0
-  profiles_root: "data/profiles"
 
 sandbox:
   # 沙箱镜像只在 sandbox-gateway 配置（docker/kubernetes 的 image / profiles，
@@ -91,6 +95,8 @@ sandbox:
   sandbox_memory_mb: 0
   # Agent 配置根(config home)在宿主侧的落地基目录,打包后经 gateway
   # config.bundleUrl / SSH 注入沙箱。留空=系统临时目录(本地开发与 K8s 预览均可)。
+  # 沙箱 SSH 私钥由部署挂载，同一安装的控制器使用相同密钥。
+  ssh_key_path: /run/grasp-keys/sandbox
   work_dir: ""
 
 # VNC preview (sandbox-side Chromium + noVNC; Grasp only proxies WS).
@@ -117,8 +123,7 @@ auth:
 # 在 DB 里的密文。轮换时请停写并使用 grasp rotate-secrets。
 # 生成方式为 `head -c 32 /dev/urandom | base64`。生产建议经 K8s Secret
 # 注入环境变量 GRASP_SECRETS_KEY 覆盖本值,不要把真实密钥提交进 git。
-# 留空时:非 production 模式在 SQLite 库旁自动生成 secrets.key(随库一起备份);
-# production 模式必须显式配置,否则无法保存凭据。./start.sh 会生成并写入 .env。
+# 启动时必须注入主密钥。本地 ./start.sh 会生成并写入 .env。
 security:
   secrets_key: ""
 

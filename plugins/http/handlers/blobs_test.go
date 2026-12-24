@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -72,7 +73,8 @@ func TestGetBlobSniffsImageMIMEWithoutRewritingStore(t *testing.T) {
 }
 
 func TestAttachmentRanges(t *testing.T) {
-	local, err := blob.NewLocalFS(t.TempDir())
+	bucketlocal, err := databasetest.NewBucket(t.TempDir(), 0)
+	local := blob.New(bucketlocal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +143,8 @@ func checkAttachmentRanges(t *testing.T, store blob.Store) {
 
 func TestFullDownloadRejectsCorruptBlob(t *testing.T) {
 	root := t.TempDir()
-	store, err := blob.NewLocalFS(root)
+	bucketstore, err := databasetest.NewBucket(root, 0)
+	store := blob.New(bucketstore)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package blob
+package blob_test
 
 import (
 	"context"
@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -50,7 +52,7 @@ func TestS3BodyCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := New(bucket).Put(ctx, strings.NewReader("uploaded body"), Meta{})
+	ref, err := blob.New(bucket).Put(ctx, strings.NewReader("uploaded body"), blob.Meta{})
 	mu.Lock()
 	defer mu.Unlock()
 	t.Logf("ref=%q err=%v puts=%d remaining objects=%d", ref, err, nput, len(objects))
@@ -73,17 +75,17 @@ func (s unavailableCleanup) Delete(context.Context, string) error {
 }
 
 func TestLateUploadCleanupAfterRestart(t *testing.T) {
-	local, err := objectstore.NewLocal(t.TempDir(), 0)
+	local, err := databasetest.NewBucket(t.TempDir(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	dir := databasetest.Bucket(t.TempDir())
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	first := &failMetadata{Store: local, cancel: cancel}
-	before := New(first)
+	before := blob.New(first)
 	stop := before.StartCleanup(dir)
-	ref, err := before.Put(ctx, strings.NewReader("pending"), Meta{})
+	ref, err := before.Put(ctx, strings.NewReader("pending"), blob.Meta{})
 	stop()
 	if ref != "" || !errors.Is(err, context.Canceled) {
 		t.Fatalf("failed upload: %q %v", ref, err)
@@ -93,22 +95,22 @@ func TestLateUploadCleanupAfterRestart(t *testing.T) {
 	if _, err := local.Put(t.Context(), first.key, strings.NewReader("late")); err != nil {
 		t.Fatal(err)
 	}
-	after := New(local)
-	after.cleanupDir = dir
+	after := blob.New(local)
+
 	check := func(want int) {
 		t.Helper()
-		entries, err := os.ReadDir(dir)
+		entries, err := dir.List(t.Context(), "cleanup")
 		if err != nil || len(entries) != want {
 			t.Fatalf("markers: %d err=%v", len(entries), err)
 		}
 	}
 	now := time.Now()
-	after.retryCleanup(t.Context(), now)
+	blob.RetryForTest(after, dir, t.Context(), now)
 	check(1)
-	unavailable := &Objects{objects: unavailableCleanup{local}, cleanupDir: dir}
-	unavailable.retryCleanup(t.Context(), now.Add(2*cleanupDelay))
+	unavailable := blob.New(unavailableCleanup{local})
+	blob.RetryForTest(unavailable, dir, t.Context(), now.Add(time.Hour))
 	check(1)
-	after.retryCleanup(t.Context(), now.Add(3*cleanupDelay))
+	blob.RetryForTest(after, dir, t.Context(), now.Add(2*time.Hour))
 	check(0)
 	if r, err := local.Open(t.Context(), first.key); !errors.Is(err, os.ErrNotExist) {
 		if r != nil {

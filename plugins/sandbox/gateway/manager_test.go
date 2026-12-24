@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 )
 
 const testInstallationID = "fixture-installation"
@@ -164,7 +166,11 @@ func TestProjectCreateReturnsRejectedIDWithoutDeletingIt(t *testing.T) {
 
 func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 	gw, fg := newInlineGW(t)
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	key, err := LoadDataPlaneKey(objecttest.SSHKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(gw, ManagerOptions{SSHKey: key, InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 	sb, err := m.Create(context.Background(), Spec{
 		Name: "grasp-sb-abc",
 		Env:  map[string]string{"GIT_REPOS": "web|https://x/y.git", "K": "V", BridgePasswordEnv: testBridgePassword},

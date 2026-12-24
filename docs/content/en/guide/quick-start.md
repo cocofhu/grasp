@@ -53,7 +53,7 @@ Include the database, application data, gateway state, and encryption key in a s
 | Location | Content |
 | --- | --- |
 | `.localdata/db` | SQLite database and journal files. |
-| `.localdata/app-data` | Agent configuration and default attachment blobs. Back up your custom path if `GRASP_BLOBS_ROOT` is set. |
+| `.localdata/object-store` and `.localdata/secrets` | Local MinIO data and deployment keys. Back up the full installation prefix when using external S3. |
 | `.localdata/gateway` | Sandbox gateway state directory. |
 | Deployment config and original `GRASP_SECRETS_KEY` | Restore server configuration and decrypt stored credentials. |
 

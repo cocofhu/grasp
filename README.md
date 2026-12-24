@@ -111,7 +111,7 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 - Pin images by digest; see [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke).
 - Behind a reverse proxy, preserve the original `Host` header including a non-default port (nginx: `proxy_set_header Host $http_host`). Share links and the origin check for signed-in requests depend on it. See [SECURITY.md](SECURITY.md).
 - Workspace pages refuse iframe embedding. To embed them in a portal, list its origin in `GRASP_FRAME_ANCESTORS`; see [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md).
-- Back up SQLite (`./.localdata/db`), attachments (`./.localdata/app-data`), gateway state (`./.localdata/gateway`) and the original `GRASP_SECRETS_KEY` and deployment configuration together. For `start.sh` deployments the key is in `.env`. Sandbox workspaces are not in these directories and need separate backups.
+- Back up SQL, the entire S3 installation prefix, gateway data and deployment secrets together. The default local stack keeps MinIO data in `.localdata/object-store` and mounted keys in `.localdata/secrets`.
 
 </details>
 

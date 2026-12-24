@@ -160,7 +160,8 @@ func activationQueue(t *testing.T, outage func(int32) bool, rollback bool) (*Ses
 	writer.Statement.ConnPool = pool
 	var reads, calls atomic.Int32
 	if err := writer.Callback().Query().Before("gorm:query").Register("test:activation_disconnect", func(tx *gorm.DB) {
-		if tx.Statement.ConnPool == pool && outage != nil && outage(reads.Add(1)) {
+		// Only fail post-commit verification, not preflight reference reads.
+		if tx.Statement.ConnPool == pool && len(tx.Statement.Selects) == 0 && outage != nil && outage(reads.Add(1)) {
 			_ = tx.AddError(errors.New("verification read unavailable"))
 		}
 	}); err != nil {

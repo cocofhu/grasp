@@ -7,6 +7,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -20,7 +21,7 @@ func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = filestore.Attach(db, t.TempDir()); err != nil {
+	if err = filestore.Attach(db, databasetest.Bucket(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.AutoMigrate(&artifactschema.ArtifactDelivery{}, &conversationschema.ConversationMessage{}); err != nil {

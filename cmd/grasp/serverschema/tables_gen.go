@@ -3,22 +3,23 @@
 package serverschema
 
 import (
-	schema13 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
-	schema5 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
-	schema6 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
-	schema14 "github.com/cocofhu/grasp/plugins/artifact/schema"
-	schema11 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
-	schema10 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
-	schema9 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	schema14 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
+	schema5 "github.com/cocofhu/grasp/plugins/agent/catalog/schema"
+	schema6 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
+	schema7 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
+	schema15 "github.com/cocofhu/grasp/plugins/artifact/schema"
+	schema12 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	schema11 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	schema2 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	schema4 "github.com/cocofhu/grasp/plugins/identity/share/schema"
 	schema0 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
-	schema7 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
-	schema8 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
-	schema12 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
-	schema15 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
+	schema9 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
+	schema13 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	schema16 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 	"gorm.io/gorm"
 )
 
@@ -40,6 +41,7 @@ func Tables() []any {
 	tables = append(tables, schema13.Tables()...)
 	tables = append(tables, schema14.Tables()...)
 	tables = append(tables, schema15.Tables()...)
+	tables = append(tables, schema16.Tables()...)
 	return tables
 }
 func SeedInstallation(db *gorm.DB) error {

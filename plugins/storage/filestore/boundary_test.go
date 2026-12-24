@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
@@ -26,7 +27,7 @@ func TestHistoricalReferenceIsSeekableAcrossArchiveContexts(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(folder, digest), []byte(payload), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := filestore.New(root)
+	store, err := filestore.New(databasetest.Bucket(root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestHistoricalReferenceIsSeekableAcrossArchiveContexts(t *testing.T) {
 }
 
 func TestStoreBoundaryPreservesErrorsAndReportedSize(t *testing.T) {
-	store, err := filestore.New(t.TempDir())
+	store, err := filestore.New(databasetest.Bucket(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
 	}

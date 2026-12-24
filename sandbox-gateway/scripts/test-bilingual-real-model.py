@@ -25,7 +25,7 @@ import secrets
 import socket
 import subprocess
 
-from runner_fixture import remove_test_guests, runner_environment
+from runner_fixture import provision_storage, remove_test_guests, runner_environment
 import tempfile
 import time
 import urllib.error
@@ -125,13 +125,14 @@ class Run:
         self.launch([str(Path(self.args.gateway).resolve())], {**env, **runner, 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}, 'gateway')
         port = int(self.base.rsplit(':', 1)[1])
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
-                  'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')},
+                  'database': {'path': str(self.data/'grasp.db')},
                   'sandbox': {'runners': [{'id': self.pool, 'api_key': key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
-                  'sandbox_backup': {'local_dir': str(self.data/'sandbox-backups')}}
+                  }
+        provision_storage(config, self.data)
         cfg = self.data/'config.json'
         cfg.write_text(json.dumps(config))
         cfg.chmod(0o600)
-        senv = {**env, 'GRASP_BLOBS_ROOT': str(self.data/'blobs'), 'GIT_TERMINAL_PROMPT': '0'}
+        senv = {**env, 'GIT_TERMINAL_PROMPT': '0'}
         self.launch([str(Path(self.args.server).resolve()), str(cfg)], senv, 'server')
         self.wait(lambda: self.req('/api/health').get('ready'), 'server', 90)
         code = subprocess.check_output([str(Path(self.args.server).resolve()), 'setup-code', str(cfg)], cwd=ROOT, env=senv, text=True).strip()

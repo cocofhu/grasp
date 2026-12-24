@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +16,8 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 )
 
 // fakeSandbox is a minimal sandbox sshd: exec, shell, sftp and direct-tcpip.
@@ -355,7 +356,7 @@ func newHarness(t *testing.T, opts Options) *harness {
 	h := &harness{sandbox: upstream, sbx: &fakeSandboxes{upstream: upstream}, auth: &fakeAuth{}, userKey: newSigner(t)}
 	h.auth.add(h.userKey.PublicKey(), "alice")
 	if opts.HostKeyPath == "" {
-		opts.HostKeyPath = filepath.Join(t.TempDir(), "host_key")
+		opts.HostKeyPath = objecttest.SSHKey(t)
 	}
 	h.hostPath = opts.HostKeyPath
 	srv, err := New(opts, h.auth, h.sbx)

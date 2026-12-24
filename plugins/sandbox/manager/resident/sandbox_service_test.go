@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -26,7 +27,6 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
-	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 // dockerState wraps a fake sandbox-gateway so the service tests can drive
@@ -81,7 +81,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 
 func installRecoveryStorage(t *testing.T, s *SandboxService, fg *sandboxtest.FakeGateway) {
 	t.Helper()
-	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
+	store, err := databasetest.NewBucket(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,6 +41,7 @@ func NewContainerName() string {
 // terminal). It no longer talks to Docker directly — the gateway owns the
 // container/pod lifecycle and image.
 type Manager struct {
+	key            DataPlaneKey
 	executor       CommandExecutor
 	installationID string
 	gw             *GatewayClient
@@ -79,9 +80,7 @@ type ManagerOptions struct {
 	InstallationID string
 	WorkspaceDir   string
 	SSHUser        string
-	// SSHKeyFile is the persistent data-plane private key. Empty keeps an
-	// in-memory key (tests). The first non-empty path wins for the process.
-	SSHKeyFile string
+	SSHKey         DataPlaneKey
 	// DataPlanePassword looks up one sandbox's token by gateway id. The token
 	// is that sandbox's SSH password when its authorized key does not match.
 	DataPlanePassword func(sandboxID string) string
@@ -194,10 +193,8 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 	if createTimeout <= 0 {
 		createTimeout = 20 * time.Minute
 	}
-	if path := strings.TrimSpace(opts.SSHKeyFile); path != "" {
-		SetDataPlaneKeyFile(path)
-	}
 	return &Manager{
+		key:               opts.SSHKey,
 		executor:          opts.Executor,
 		installationID:    opts.InstallationID,
 		gw:                gw,
@@ -220,7 +217,7 @@ func (m *Manager) Runtime() *RuntimeBundle { return m.runtime }
 func (m *Manager) Gateway() *GatewayClient { return m.gw }
 
 func (m *Manager) creds(host string, port int) sshCreds {
-	signer, authKey, _ := sharedSSHKey()
+	signer, authKey := m.key.signer, m.key.authorized
 	user := m.SSHUser
 	if user == "" {
 		user = "root"
@@ -294,14 +291,12 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		env["SKIP_INNER_DOCKER"] = "0"
 	}
 	// Inject the shared public key so we can reach the sandbox over SSH.
-	if _, authKey, err := sharedSSHKey(); err == nil && authKey != "" {
+	if authKey := m.key.authorized; authKey != "" {
 		if existing := strings.TrimSpace(env["SSH_KEY"]); existing == "" {
 			env["SSH_KEY"] = authKey
 		} else {
 			env["SSH_KEY"] = existing + "\n" + authKey
 		}
-	} else if err != nil {
-		return nil, fmt.Errorf("prepare sandbox ssh key: %w", err)
 	}
 
 	labels := make(map[string]string, len(spec.Labels)+2)
@@ -683,16 +678,10 @@ func (s *Sandbox) creds() sshCreds {
 	if s.mgr != nil {
 		c = s.mgr.creds(s.SSHHost, s.SSHPort)
 	} else {
-		// Detached handle (e.g. a test-injected sandbox): fall back to the shared
-		// key and the default login user.
-		signer, authKey, _ := sharedSSHKey()
-		c = sshCreds{executor: s.Executor, host: s.SSHHost, port: s.SSHPort, signer: signer, authKey: authKey, user: "root", hostKeys: s.detachedHostKeys()}
+		c = sshCreds{executor: s.Executor, host: s.SSHHost, port: s.SSHPort, user: "root", hostKeys: s.detachedHostKeys()}
 	}
 	c.sandboxID = strings.TrimSpace(s.ID)
 	c.password = s.dataPlanePassword()
-	if c.authKey == "" {
-		_, c.authKey, _ = sharedSSHKey()
-	}
 	return c
 }
 

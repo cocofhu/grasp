@@ -28,7 +28,7 @@ func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]sandboxre
 	key := fmt.Sprintf("sandboxes/%d/%s.tar.gz", id, uuid.NewString())
 	// Write the cleanup key before creating the archive so that a failed
 	// database commit leaves the object tracked for cleanup.
-	point := sandboxrecord.RecoveryPoint{Store: a.Store().Kind(), Key: key, CreatedAt: time.Now(), Deleting: true}
+	point := sandboxrecord.RecoveryPoint{Key: key, CreatedAt: time.Now(), Deleting: true}
 	*points = append([]sandboxrecord.RecoveryPoint{point}, *points...)
 	if err := persist(*points); err != nil {
 		return err
@@ -53,7 +53,7 @@ func (a RecoveryArchives) Save(ctx context.Context, id uint, points *[]sandboxre
 }
 
 func (a RecoveryArchives) Verify(ctx context.Context, point sandboxrecord.RecoveryPoint) error {
-	if a.Store() == nil || point.Store != a.Store().Kind() {
+	if a.Store() == nil {
 		return errors.New("recovery point storage is unavailable")
 	}
 	rc, err := a.Store().Open(ctx, point.Key)
@@ -103,7 +103,7 @@ func (a RecoveryArchives) Prune(ctx context.Context, points *[]sandboxrecord.Rec
 			remaining = append(remaining, point)
 			continue
 		}
-		if a.Store() == nil || point.Store != a.Store().Kind() {
+		if a.Store() == nil {
 			remaining = append(remaining, point)
 			failures = append(failures, errors.New("recovery point store is not configured"))
 			continue

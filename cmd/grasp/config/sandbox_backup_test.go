@@ -11,12 +11,11 @@ func TestSandboxBackupEnvAndDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SandboxBackup.LocalDir != "data/sandbox-backups" || c.SandboxBackup.MaxBytes != 4<<30 || c.Storage.S3.Enabled() ||
+	if c.SandboxBackup.MaxBytes != 4<<30 || c.Storage.S3.Bucket != "" ||
 		c.SandboxBackup.Keep != 1 {
 		t.Fatalf("defaults = %+v", c.SandboxBackup)
 	}
 
-	t.Setenv("GRASP_SANDBOX_BACKUP_DIR", "/var/backups")
 	t.Setenv("GRASP_SANDBOX_BACKUP_MAX_BYTES", "1024")
 	t.Setenv("GRASP_STORAGE_S3_ENDPOINT", "https://s3.example.test")
 	t.Setenv("GRASP_STORAGE_S3_REGION", "us-east-1")
@@ -30,7 +29,7 @@ func TestSandboxBackupEnvAndDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := SandboxBackupConfig{LocalDir: "/var/backups", MaxBytes: 1024, Keep: 3}
+	want := SandboxBackupConfig{MaxBytes: 1024, Keep: 3}
 	bucket := S3Config{
 		Endpoint: "https://s3.example.test", Region: "us-east-1", Bucket: "grasp", Prefix: "prod",
 		AccessKeyID: "ak", SecretAccessKey: "sk", PathStyle: true,
@@ -52,7 +51,8 @@ func TestValidateSandboxBackup(t *testing.T) {
 		s3     S3Config
 		wantOK bool
 	}{
-		{"local", S3Config{}, true},
+		{"missing", S3Config{}, false},
+		{"blank", S3Config{Bucket: " "}, false},
 		{"aws", ok, true},
 		{"origin", s3With(ok, func(s *S3Config) { s.Endpoint = "http://minio:9000/" }), true},
 		{"endpoint-without-bucket", S3Config{Endpoint: "https://s3.test"}, false},

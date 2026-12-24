@@ -93,10 +93,12 @@ func initialize(ctx context.Context, cfg *config.Config) (string, error) {
 }
 
 func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop, error) {
+	if cfg.SecretsKey() == "" {
+		return services{}, nil, errors.New("security.secrets_key is required")
+	}
 	configureKeySource(cfg)
 	var in serviceInputs
 	in.Storage.Schema = serverschema.New()
-	in.Storage.FreshDirs = []string{cfg.Engine.ProfilesRoot, cfg.Engine.SharedAgentRoot()}
 	return openServices(ctx, cfg, in)
 }
 
@@ -261,9 +263,6 @@ func serverCause(ctx context.Context) error {
 func configureKeySource(cfg *config.Config) {
 	// The server must never start writing with a different key on config reload.
 	key := cfg.SecretsKey()
-	if key == "" {
-		key = secretsKeyFallback(cfg)
-	}
 	crypto.SetKeySource(func() string { return key })
 }
 
@@ -310,25 +309,6 @@ func loadServerConfig(args []string) (*config.Config, string, string) {
 		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
 	}
 	return config.GetConfig(), cfgPath, action
-}
-
-// secretsKeyFallback loads or creates the auto-generated secrets key when none
-// is configured; empty when a key is configured or the mode forbids a fallback.
-func secretsKeyFallback(cfg *config.Config) string {
-	if cfg == nil || cfg.SecretsKey() != "" {
-		return ""
-	}
-	path := cfg.SecretsKeyFile()
-	if path == "" {
-		return ""
-	}
-	key, err := crypto.LoadOrCreateKeyFile(path)
-	if err != nil {
-		log.Warn().Err(err).Str("path", path).Msg("secrets key file unavailable; credentials cannot be saved")
-		return ""
-	}
-	log.Warn().Str("path", path).Msg("no secrets key configured; using the generated key file (back it up with the database)")
-	return key
 }
 
 func waitSandboxGatewayReady(parent context.Context, cfg *config.Config, gw *gateway.GatewayClient) error {

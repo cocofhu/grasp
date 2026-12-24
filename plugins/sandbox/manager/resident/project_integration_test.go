@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -31,7 +32,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
-	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type integrationRepos map[string]*repositoryapi.Repository
@@ -83,7 +83,7 @@ func TestProjectIntegration(t *testing.T) {
 		r.Binding.ModelID = "gpt-5"
 		return r, nil
 	}}
-	store, err := objectstore.NewLocal(t.TempDir(), 100<<20)
+	store, err := databasetest.NewBucket(t.TempDir(), 100<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

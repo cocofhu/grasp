@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/app"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 // Module binds accounting to the database.
@@ -21,8 +22,8 @@ func New(db *gorm.DB) *Module {
 	return &Module{db: database.NewHandle(db)}
 }
 
-func (m *Module) Start(dir string) error {
-	recorder, err := app.Start(m.db.For(context.Background()), dir)
+func (m *Module) Start(bucket objectstore.Bucket) error {
+	recorder, err := app.Start(m.db.For(context.Background()), bucket)
 	if err != nil {
 		return err
 	}

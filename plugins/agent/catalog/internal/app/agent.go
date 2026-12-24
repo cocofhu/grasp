@@ -10,16 +10,16 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/store"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
-// AgentService manages user-defined Agents on the filesystem. Each Agent owns a
+// AgentService materializes versioned snapshots. Each Agent owns a
 // single working directory (a file tree) plus its MCP servers and env vars:
 //
 //	<root>/<agent>/workspace/<path...>   -- the agent's working dir (file tree)
@@ -27,7 +27,8 @@ import (
 //
 // Each chat loads its selected Agent's own configuration and files.
 type AgentService struct {
-	root string
+	root     string
+	versions *store.Versions
 
 	vcs                       *WorkspaceVcsService
 	validateCapabilities      func(string, *grants.AgentCapabilities) error
@@ -43,7 +44,7 @@ type Options struct {
 	ResolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
 }
 
-// New assembles the service and uses the existing filesystem and Git sidecar.
+// New operates on a private checkout, including its Git sidecars.
 func New(root string, options Options) *AgentService {
 	return &AgentService{
 		root: root, vcs: NewWorkspaceVcsService(root), shared: options.Shared,
@@ -53,7 +54,17 @@ func New(root string, options Options) *AgentService {
 }
 
 // Root returns the directory containing the saved Agent profiles.
-func (s *AgentService) Root() string { return s.root }
+func (s *AgentService) Root() string {
+	if s.versions != nil {
+		root, err := s.versions.View()
+		if err != nil {
+			reportRead(err)
+			return ""
+		}
+		return root
+	}
+	return s.root
+}
 
 // withDefaults returns the layout with empty fields filled by protocol defaults.
 func layoutWithDefaults(l AgentLayout) AgentLayout {
@@ -81,7 +92,12 @@ type agentConfig struct {
 
 // List returns all agents, sorted by name.
 func (s *AgentService) List() []Agent {
-	unlock, err := lockProfile(s.root, syscall.LOCK_SH)
+	s, viewErr := s.view()
+	if viewErr != nil {
+		reportRead(viewErr)
+		return nil
+	}
+	unlock, err := lockCheckout(s.root)
 	if err != nil {
 		return nil
 	}
@@ -109,7 +125,12 @@ func (s *AgentService) listUnlocked() []Agent {
 
 // Get returns one agent (working-dir files + mcp + env).
 func (s *AgentService) Get(name string) (Agent, bool) {
-	unlock, err := lockProfile(s.root, syscall.LOCK_SH)
+	s, viewErr := s.view()
+	if viewErr != nil {
+		reportRead(viewErr)
+		return Agent{}, false
+	}
+	unlock, err := lockCheckout(s.root)
 	if err != nil {
 		return Agent{}, false
 	}
@@ -253,6 +274,9 @@ func (s *AgentService) readConfig(name string) (agentConfig, bool) {
 // Create holds the catalog lock from name arbitration through publication
 // and returns the exact version that won the name.
 func (s *AgentService) Create(a Agent) (Agent, error) {
+	if s.versions != nil {
+		return editProfile(s, func(w *AgentService) (Agent, error) { return w.Create(a) })
+	}
 	unlock, err := s.lockCatalog()
 	if err != nil {
 		return Agent{}, err
@@ -274,6 +298,9 @@ func (s *AgentService) Create(a Agent) (Agent, error) {
 // Save writes an agent's working-dir tree + config, creating it if needed. The
 // workspace/ tree is fully rewritten so removed files disappear from disk.
 func (s *AgentService) Save(a Agent) error {
+	if s.versions != nil {
+		return s.versions.Edit(func(root string) error { w := s.at(root); return w.Save(a) })
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return lockErr
@@ -416,6 +443,9 @@ func (s *AgentService) prepareAgentBindings(a *Agent) error {
 
 // Delete removes an agent and all its files.
 func (s *AgentService) Delete(name string) error {
+	if s.versions != nil {
+		return s.versions.Edit(func(root string) error { w := s.at(root); return w.Delete(name) })
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return lockErr
@@ -439,6 +469,9 @@ func (s *AgentService) deleteUnlocked(name string) error {
 // so the change either fully succeeds or leaves the old agent untouched (no
 // half-copied intermediate state).
 func (s *AgentService) Rename(old, newName string) error {
+	if s.versions != nil {
+		return s.versions.Edit(func(root string) error { w := s.at(root); return w.Rename(old, newName) })
+	}
 	unlock, lockErr := s.lockCatalog()
 	if lockErr != nil {
 		return lockErr
@@ -470,6 +503,11 @@ func (s *AgentService) Rename(old, newName string) error {
 
 // Exists reports whether an agent directory is present.
 func (s *AgentService) Exists(name string) bool {
+	s, viewErr := s.view()
+	if viewErr != nil {
+		reportRead(viewErr)
+		return false
+	}
 	n := sanitize(name)
 	if n == "" {
 		return false
@@ -480,6 +518,11 @@ func (s *AgentService) Exists(name string) bool {
 
 // WorkDir returns the agent's on-disk workspace/ directory if it exists.
 func (s *AgentService) WorkDir(name string) string {
+	s, viewErr := s.view()
+	if viewErr != nil {
+		reportRead(viewErr)
+		return ""
+	}
 	d := filepath.Join(s.root, sanitize(name), profile.WorkDirName)
 	if fi, err := os.Stat(d); err == nil && fi.IsDir() {
 		return d
@@ -499,26 +542,4 @@ func cloneAgentIcon(icon *AgentIcon) *AgentIcon {
 	}
 	cp := *icon
 	return &cp
-}
-
-// The shared profile root never moves on rename. One catalog lock covers
-// multi-agent imports and both rename endpoints, with no lock ordering cycle.
-// A fresh descriptor per caller also serializes writers within this process.
-func (s *AgentService) lockCatalog() (func(), error) {
-	return lockProfile(s.root, syscall.LOCK_EX)
-}
-
-func lockProfile(root string, mode int) (func(), error) {
-	if err := os.MkdirAll(root, 0755); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(filepath.Join(root, ".catalog.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return nil, err
-	}
-	if err = syscall.Flock(int(f.Fd()), mode); err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	return func() { _ = f.Close() }, nil
 }

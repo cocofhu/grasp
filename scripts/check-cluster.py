@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 
+from backend_probe import test_bucket
+
 REQUIRED = {
     "TestTenantBoundaries": ("sqlite", "postgres", "mysql"),
     "TestTenantExecutionCapacity": ("sqlite", "postgres", "mysql"),
@@ -30,13 +32,13 @@ def main():
     if missing:
         sys.exit("Set dedicated test services for " + ", ".join(missing))
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
-    single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestVolumeOwnership"}
+    single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestNamespaceOwnership"}
     pending.update(single)
     cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis", "./plugins/agent-loop/execution/session",
             "./plugins/workspace-changes/internal/app",
             "./cmd/grasp", "./cmd/grasp/serverschema", "./plugins/identity", "./plugins/storage", "./plugins/storage/database",
            "-run", "^(" + "|".join([*REQUIRED, *sorted(single)]) + ")$"]
-    with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1"},
+    with subprocess.Popen(cmd, env={**os.environ, "GRASP_CLUSTER_TEST": "1", "GRASP_TEST_S3": test_bucket()["endpoint"]},
                           text=True, stdout=subprocess.PIPE) as runner:
         for line in runner.stdout:
             event = json.loads(line)

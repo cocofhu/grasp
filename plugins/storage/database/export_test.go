@@ -14,8 +14,8 @@ var (
 
 type BootstrapForTest = bootstrap
 
-func (s *Schema) InitializeSchemaForTest(db *gorm.DB, freshDirs []string) error {
-	return s.initializeSchema(db, freshDirs)
+func (s *Schema) InitializeSchemaForTest(db *gorm.DB) error {
+	return s.initializeSchema(db, false)
 }
 
 func (s *Schema) FreshSnapshotForTest(db *gorm.DB) (string, error) {

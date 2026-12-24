@@ -88,15 +88,23 @@ kubectl auth can-i delete pods -n grasp-sandboxes \
 
 创建 Secret（文件末尾的换行在导入前去掉，避免 API key 带换行）：
 
+先创建 S3 桶，在仓库外的 `$grasp_k8s_dir/s3.env` 中填写 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID` 和 `GRASP_STORAGE_S3_SECRET_ACCESS_KEY`，按需配置端点、区域和路径式寻址。限制文件访问权限，并允许 Grasp Pod 访问对象存储。备份数据库时保留同一安装的完整 S3 前缀及两把 SSH 私钥。示例中控制器的 PVC 仅保存 SQLite。
+
 ```bash
 for key_file in runner-secret secrets-key; do
   tr -d '\r\n' < "$grasp_k8s_dir/$key_file" > "$grasp_k8s_dir/$key_file.tmp"
   chmod 600 "$grasp_k8s_dir/$key_file.tmp"
   mv "$grasp_k8s_dir/$key_file.tmp" "$grasp_k8s_dir/$key_file"
 done
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/gateway"
+kubectl -n grasp-system create secret generic grasp-object-store \
+  --from-env-file="$grasp_k8s_dir/s3.env"
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=runner-secret="$grasp_k8s_dir/runner-secret" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
+  --from-file=sandbox="$grasp_k8s_dir/sandbox" \
+  --from-file=gateway="$grasp_k8s_dir/gateway"
 ```
 
 该命令用于首次创建，已存在会失败而不覆盖。后续凭据更新按本地 Secret 管理流程执行，保持 `secrets-key` 稳定，并重启相关 Deployment 以加载环境变量。Secret 的 base64 表示不等于加密，应使用集群既有的 Secret 访问控制与备份机制。
@@ -175,7 +183,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 数据 | 本示例持久化位置 |
 |---|---|
-| Grasp SQLite（含账号）、附件、Agent/工作区配置 | `grasp-system/grasp-data` PVC 的 `db` 与 `app-data` 子目录 |
+| Grasp SQLite 与业务文件 | `grasp-system/grasp-data` PVC 的 `db` 子目录及 S3 安装前缀 |
 | gateway 清单与连接元数据 | `grasp-system/sandbox-gateway-data` PVC |
 | 加密主密钥、Runner 密钥 | `grasp-system/grasp-secrets`；独立保存受保护的恢复副本 |
 | 每个沙箱的 workspace、工具缓存、DinD/BuildKit 和 `/tmp` | `grasp-sandboxes` 中 gateway 创建的沙箱 PVC；不包含整个容器文件系统 |

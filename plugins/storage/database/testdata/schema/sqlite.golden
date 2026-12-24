@@ -86,6 +86,14 @@ table "audit_events"
   index "idx_audit_events_session_id" ("session_id") unique=false
   index "sqlite_autoindex_audit_events_1" ("id", "tenant_id") unique=true
 
+table "catalog_heads"
+  column "name" type="TEXT" nullable=true default=none
+  column "payload" type="TEXT" nullable=false default=none
+  column "revision" type="INTEGER" nullable=false default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  primary key ("name", "tenant_id")
+  index "sqlite_autoindex_catalog_heads_1" ("name", "tenant_id") unique=true
+
 table "chat_capacities"
   column "max_concurrent_turns" type="INTEGER" nullable=false default=none
   column "tenant_id" type="TEXT" nullable=false default=none
@@ -106,6 +114,8 @@ table "chat_executions"
   index "sqlite_autoindex_chat_executions_1" ("session_id", "tenant_id") unique=true
 
 table "chat_pending_turns"
+  column "activation_claim" type="TEXT" nullable=false default=none
+  column "activation_digest" type="TEXT" nullable=false default=none
   column "created_at" type="datetime" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
   column "payload" type="TEXT" nullable=true default=none
@@ -145,6 +155,18 @@ table "chat_receipts"
   column "turn_id" type="TEXT" nullable=false default=none
   primary key ("session_id", "request_id", "tenant_id")
   index "sqlite_autoindex_chat_receipts_1" ("session_id", "request_id", "tenant_id") unique=true
+
+table "chat_reservations"
+  column "expires_at" type="INTEGER" nullable=false default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "payload_ref" type="TEXT" nullable=true default=none
+  column "request_key" type="TEXT" nullable=false default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  column "transfer" type="numeric" nullable=false default=none
+  primary key ("id", "tenant_id")
+  index "idx_chat_reservations_expires_at" ("expires_at") unique=false
+  index "idx_chat_reservations_request_key" ("request_key") unique=false
+  index "sqlite_autoindex_chat_reservations_1" ("id", "tenant_id") unique=true
 
 table "chat_stream_frames"
   column "body" type="BLOB" nullable=false default=none

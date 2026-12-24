@@ -82,10 +82,18 @@ kubectl auth can-i delete pods -n grasp-sandboxes \
 
 确认密钥文件不含末尾换行符后创建 Secret：
 
+先创建 S3 桶，在仓库外的 `$grasp_k8s_dir/s3.env` 中填写 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID` 和 `GRASP_STORAGE_S3_SECRET_ACCESS_KEY`，按需配置端点、区域和路径式寻址。限制文件访问权限，并允许 Grasp Pod 访问对象存储。备份数据库时保留同一安装的完整 S3 前缀及两把 SSH 私钥。示例中控制器的 PVC 仅保存 SQLite。
+
 ```bash
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/gateway"
+kubectl -n grasp-system create secret generic grasp-object-store \
+  --from-env-file="$grasp_k8s_dir/s3.env"
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=runner-secret="$grasp_k8s_dir/runner-secret" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
+  --from-file=sandbox="$grasp_k8s_dir/sandbox" \
+  --from-file=gateway="$grasp_k8s_dir/gateway"
 ```
 
 ## 3. 部署控制面与入口 {#deploy}

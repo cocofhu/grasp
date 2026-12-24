@@ -53,7 +53,7 @@ docker compose -f compose.release.yaml exec -T runner /usr/local/bin/sandbox-gat
 | 位置 | 保存的内容 |
 | --- | --- |
 | `.localdata/db` | SQLite 数据库及相关文件。 |
-| `.localdata/app-data` | Agent 配置与默认附件存储；如设置了 `GRASP_BLOBS_ROOT`，请一并备份该路径。 |
+| `.localdata/object-store`、`.localdata/secrets` | 本地 MinIO 数据与部署密钥。外接 S3 时备份整个安装前缀。
 | `.localdata/gateway` | 沙箱网关数据目录。 |
 | 部署配置与原 `GRASP_SECRETS_KEY` | 恢复服务配置并解密数据库中已保存的凭据。 |
 

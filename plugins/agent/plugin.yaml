@@ -57,13 +57,15 @@ web: true
 exports: [agent]
 imports: [code-hosting, identity]
 requires: [storage]
-schemas: [plugins/agent/credentials, plugins/agent/modelconfig]
+schemas: [plugins/agent/catalog, plugins/agent/credentials, plugins/agent/modelconfig]
 tables:
+  - catalog_heads
   - credential_keys
   - credentials
   - model_configurations
   - model_connections
 service: true
+ownsResources: true
 public: [catalog/httpapi, api/errcodes, credentials, credentials/api, credentials/api/device, credentials/api/modelaccess, credentials/httpapi, api/grants, catalog/api, catalog/api/profile, modelconfig/api, modelconfig/api/catalog, modelconfig/api/modelrouting, modelconfig/api/toolpolicy, modelconfig/httpapi, onboarding/api, opencodecatalog, api/tool, api/agenterr, catalog/api/clicatalog, credentials/api/codexoauth, credentials/api/crypto, credentials/api/envauth, settings]
 shared:
   - kernel/config

@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -49,8 +50,8 @@ func TestPostgresPromotion(t *testing.T) {
 	cfg.Database = config.DatabaseConfig{
 		Driver: config.DatabaseDriverPostgres, DSN: os.Getenv("GRASP_DRILL_DATABASE"), TenantID: point.Tenant,
 	}
-	cfg.Storage.BlobsRoot = filepath.Join(root, "shared")
-	cfg.SandboxBackup.LocalDir = filepath.Join(root, "backups")
+	cfg.Storage.S3 = databasetest.S3Config(os.Getenv("GRASP_TEST_S3"))
+
 	s, err := pluginStorage.New(t.Context(), config.NewBootstrap(t.Context(), cfg).Storage, pluginStorage.Options{Schema: serverschema.New()})
 	if err != nil {
 		t.Fatal(err)

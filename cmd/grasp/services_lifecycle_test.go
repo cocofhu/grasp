@@ -7,14 +7,17 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 )
 
 func TestCompiledServiceShutdownClosesDatabase(t *testing.T) {
 	root := t.TempDir()
 	cfg := &config.Config{}
 	cfg.Database.Path = filepath.Join(root, "installation.db")
-	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
-	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")
+	cfg.Storage.S3 = databasetest.S3Server(t)
+	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
+
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()
 	components, release, err := openServices(t.Context(), cfg, options)

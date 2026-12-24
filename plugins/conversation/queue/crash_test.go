@@ -31,7 +31,7 @@ func TestLeaseHolderProcess(t *testing.T) {
 		t.Skip("child of TestClusterOwnerKilled")
 	}
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriver(os.Getenv("GRASP_TEST_DRIVER")), DSN: os.Getenv("GRASP_TEST_DATABASE")}
-	db, err := databasetest.OpenWithFiles(cfg, os.Getenv("GRASP_TEST_VOLUME"))
+	db, err := databasetest.OpenWithFiles(cfg, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,12 +53,12 @@ func TestLeaseHolderProcess(t *testing.T) {
 	t.Fatal("child exited normally")
 }
 
-func killLeaseHolder(t *testing.T, cfg config.DatabaseConfig, root string) time.Time {
+func killLeaseHolder(t *testing.T, cfg config.DatabaseConfig) time.Time {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLeaseHolderProcess$")
-	cmd.Env = append(os.Environ(), "GRASP_TEST_HOLDER=1", "GRASP_TEST_VOLUME="+root, "GRASP_TEST_DRIVER="+string(cfg.Driver), "GRASP_TEST_DATABASE="+cfg.DSN)
+	cmd.Env = append(os.Environ(), "GRASP_TEST_HOLDER=1", "GRASP_TEST_DRIVER="+string(cfg.Driver), "GRASP_TEST_DATABASE="+cfg.DSN)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -107,13 +107,15 @@ func TestClusterOwnerKilled(t *testing.T) {
 func verifyKilledOwner(t *testing.T, cfg config.DatabaseConfig) {
 	t.Helper()
 
-	root := t.TempDir()
-	db, err := databasetest.OpenWithFiles(cfg, root)
+	if os.Getenv("GRASP_TEST_S3") == "" {
+		t.Fatal("controller replacement requires a test bucket")
+	}
+	db, err := databasetest.OpenWithFiles(cfg, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = database.Close(db) }()
-	start := killLeaseHolder(t, cfg, root)
+	start := killLeaseHolder(t, cfg)
 	peer := NewPendingStore(db).Fenced()
 	old, err := peer.ReadQueue(t.Context(), crashKey, true)
 	if err != nil || len(old) != 1 || claimOf(old[0].Payload) != "first" {

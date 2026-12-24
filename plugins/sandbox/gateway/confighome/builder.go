@@ -21,7 +21,7 @@ type ConfigHomeSpec struct {
 	// Agent WorkDirSrc then overlays same-relative paths.
 	BaseWorkDirSrc string
 	// WorkDirSrc, when set, is the agent's working directory on the host
-	// (<ProfilesRoot>/<agent>/workspace); its whole tree (rules/, skills/,
+	// in a temporary checkout. Its whole tree (rules/, skills/,
 	// AGENTS.md, scripts, …) is copied verbatim into the config home.
 	WorkDirSrc string
 	// MCP are the MCP servers (from the Agent config, with the reserved

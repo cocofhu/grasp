@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func TestRestoreValidatesBytesBeforeGuestPublish(t *testing.T) {
 	ctx := t.Context()
-	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
+	store, err := databasetest.NewBucket(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +30,7 @@ func TestRestoreValidatesBytesBeforeGuestPublish(t *testing.T) {
 	}
 	const latest = "latest notes"
 	obj := put(latest)
-	point := sandboxrecord.RecoveryPoint{Key: key, Store: store.Kind(), SHA256: obj.SHA256, Size: obj.Size}
+	point := sandboxrecord.RecoveryPoint{Key: key, SHA256: obj.SHA256, Size: obj.Size}
 	if err := a.Verify(ctx, point); err != nil {
 		t.Fatal(err)
 	}

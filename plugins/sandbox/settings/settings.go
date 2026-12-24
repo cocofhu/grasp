@@ -14,6 +14,8 @@ import (
 // SandboxConfig has no image setting: the gateway owns its default image and
 // environment profiles (GET /api/v1/capabilities).
 type SandboxConfig struct {
+	// SSHKeyPath is the read-only deployment key for sandbox data-plane access.
+	SSHKeyPath string `yaml:"ssh_key_path"`
 	// Runners are stable, named connections. DefaultRunner affects creates
 	// only; existing opaque sandbox IDs retain their original connection.
 	Runners       []RunnerConfig `yaml:"runners"`
@@ -142,6 +144,9 @@ func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error)
 	if v := env("GRASP_SANDBOX_WORK_DIR"); v != "" {
 		c.WorkDir = v
 	}
+	if v := env("GRASP_SANDBOX_SSH_KEY_PATH"); v != "" {
+		c.SSHKeyPath = v
+	}
 	if v := env("GRASP_SANDBOX_RUNTIME_BUNDLE"); v != "" {
 		c.RuntimeBundle = v
 	}
@@ -259,10 +264,9 @@ func (c *SandboxConfig) mergeEnvList(list string) {
 
 // Config contains startup settings and the live URL for new sandbox launches.
 type Config struct {
-	Sandbox        SandboxConfig
-	BackupKeep     int
-	SecretsKeyFile string
-	MCPAdvertise   Endpoint
+	Sandbox      SandboxConfig
+	BackupKeep   int
+	MCPAdvertise Endpoint
 }
 
 // Endpoint supplies the current sandbox-reachable control plane URL.

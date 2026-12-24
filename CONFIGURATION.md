@@ -87,7 +87,7 @@ SBGW_DB_DSN='postgresql://gateway:PASSWORD@db.example.com:5432/grasp_gateway?ssl
 
 YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支持 URI 或 `host=… dbname=…` 形式。Grasp 使用 PostgreSQL 时通过 `GRASP_SECRETS_KEY` 或 `security.secrets_key` 提供稳定的凭据加密密钥。
 
-首次启动时，两个服务各自在空库中创建当前表和索引。后续启动校验数据库结构与安装状态，发现不匹配时停止启动。备份时同时保存两份数据库、应用数据（含附件）和 `GRASP_SECRETS_KEY`。[文件存储与恢复](plugins/storage/FILE_STORAGE.md)
+首次安装使用空数据库和新的 S3 命名空间。请同步备份数据库、S3 和部署密钥。详见[文件存储与恢复](plugins/storage/FILE_STORAGE.md)。
 
 ## Grasp 平台配置
 
@@ -119,11 +119,11 @@ plugins:
 | `database.path` | `GRASP_DB` | `grasp.db` | SQLite 文件；容器部署通常覆盖为 `/data/grasp.db` |
 | `database.dsn` | `GRASP_DB_DSN` | 空 | MySQL 和 PostgreSQL 必填，SQLite 时留空 |
 | `auth.session_ttl` | `GRASP_AUTH_SESSION_TTL` | `168h` | 登录会话有效期 |
-| `security.secrets_key` | `GRASP_SECRETS_KEY` | 空 | 固定的凭据加密主密钥。非 production 的 SQLite 文件部署可自动生成在库旁，其他部署显式提供并随数据库备份 |
-| `engine.profiles_root` | `GRASP_PROFILES_ROOT` | `data/profiles` | Agent 配置目录，与 gateway 的环境 `profiles` 是不同概念 |
-| `storage.blobs_root` | `GRASP_BLOBS_ROOT` | `data/blobs` | 附件文件目录，与数据库一起备份 |
+| `security.secrets_key` | `GRASP_SECRETS_KEY` | 必填 | 稳定的凭据加密主密钥 |
+| `sandbox.ssh_key_path` | `GRASP_SANDBOX_SSH_KEY_PATH` | 必填 | 只读挂载的沙箱 SSH 私钥 |
+| `storage.s3.bucket` | `GRASP_STORAGE_S3_BUCKET` | 必填 | 所有持久化业务文件共用的 S3 兼容桶，访问密钥由部署侧注入 |
 | `storage.max_file_bytes` | `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | 单个文件导入上限 |
-| `sandbox_backup.local_dir` | `GRASP_SANDBOX_BACKUP_DIR` | `data/sandbox-backups` | 沙箱工作区备份目录；S3 配置见完整环境变量表 |
+| `storage.s3.prefix` | `GRASP_STORAGE_S3_PREFIX` | 空 | 与安装 ID 一起划分对象命名空间 |
 | `sandbox_backup.max_bytes` | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
 | `sandbox_backup.keep` | `GRASP_SANDBOX_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 

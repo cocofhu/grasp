@@ -61,8 +61,6 @@ func FuzzAgentImportZIP(f *testing.F) {
 				return filepath.SkipDir
 			case (path == root || path == agents || path == sibling) && entry.IsDir():
 				return nil
-			case path == filepath.Join(agents, ".catalog.lock") && entry.Type().IsRegular():
-				return checkCatalogLock(entry)
 			case path == marker && entry.Type().IsRegular():
 				return nil
 			default:
@@ -76,12 +74,4 @@ func FuzzAgentImportZIP(f *testing.F) {
 			t.Fatal("import changed a file outside the target agent directory")
 		}
 	})
-}
-
-func checkCatalogLock(entry fs.DirEntry) error {
-	info, err := entry.Info()
-	if err != nil || info.Size() != 0 {
-		return fmt.Errorf("import changed catalog lock")
-	}
-	return nil
 }

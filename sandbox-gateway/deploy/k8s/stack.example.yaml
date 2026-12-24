@@ -121,6 +121,7 @@ data:
     database:
       path: /data/grasp.db
     sandbox:
+      ssh_key_path: /run/grasp-keys/sandbox
       runners:
         - id: cluster
           api_key_env: GRASP_RUNNER_SECRET
@@ -132,7 +133,7 @@ data:
       enabled: false
       listen: ":2222"
       public_host: ssh.grasp.example.com
-      host_key_path: /data/ssh-gateway/host_ed25519_key  # on the PVC
+      host_key_path: /run/grasp-keys/gateway
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -171,6 +172,9 @@ spec:
       containers:
         - name: grasp
           image: ghcr.io/cocofhu/grasp:5.2.0
+          envFrom:
+            - secretRef:
+                name: grasp-object-store
           env:
             - name: CONFIG_PATH
               value: /etc/grasp/config.yaml
@@ -206,10 +210,17 @@ spec:
             - name: data
               mountPath: /data
               subPath: db
-            - name: data
-              mountPath: /app/data
-              subPath: app-data
+            - name: ssh-keys
+              mountPath: /run/grasp-keys
+              readOnly: true
       volumes:
+        - name: ssh-keys
+          secret:
+            secretName: grasp-secrets
+            defaultMode: 0400
+            items:
+              - {key: sandbox, path: sandbox}
+              - {key: gateway, path: gateway}
         - name: config
           configMap:
             name: grasp-config

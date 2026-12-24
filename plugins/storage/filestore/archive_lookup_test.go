@@ -10,11 +10,12 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestPutResolvesArchiveAfterSuccessfulCopy(t *testing.T) {
-	store, err := filestore.New(t.TempDir())
+	store, err := filestore.New(databasetest.Bucket(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
 	}

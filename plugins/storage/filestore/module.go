@@ -1,27 +1,15 @@
 package filestore
 
 import (
-	"context"
 	"errors"
 
-	"github.com/cocofhu/grasp/plugins/storage/filestore/api"
-	"github.com/cocofhu/grasp/plugins/storage/filestore/local"
+	"github.com/cocofhu/grasp/plugins/storage/filestore/s3"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
-func newRegistry() *api.Registry {
-	registry := &api.Registry{}
-	registry.Register(api.Local, local.New)
-	return registry
-}
-
-func New(root string) (*Store, error) {
-	open, ok := newRegistry().Lookup(api.Local)
-	if !ok {
-		return nil, errors.New("local file storage provider is not registered")
+func New(bucket objectstore.Bucket) (*Store, error) {
+	if bucket == nil {
+		return nil, errors.New("payload bucket is required")
 	}
-	backend, err := open(context.Background(), root)
-	if err != nil {
-		return nil, err
-	}
-	return &Store{backend: backend}, nil
+	return &Store{backend: s3.New(bucket)}, nil
 }

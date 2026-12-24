@@ -33,7 +33,7 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 		cfg.Path = filepath.Join(dir, "product.sqlite")
 	}
 	catalog := serverschema.New()
-	db, err := catalog.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
+	db, err := catalog.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func rejectOtherProduct(t *testing.T, cfg config.DatabaseConfig, dir string) {
 		_ = database.Close(other)
 		t.Fatal("accepted a different product with identical tables")
 	}
-	if other, err := otherProfile.OpenWithFiles(cfg, filepath.Join(dir, "payloads")); err == nil {
+	if other, err := otherProfile.Open(cfg); err == nil {
 		_ = database.Close(other)
 		t.Fatal("replaced a different product with identical tables")
 	}

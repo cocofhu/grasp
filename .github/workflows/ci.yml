@@ -351,6 +351,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install-deps chromium
+      - name: Install isolated S3 test server
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s3-test"
+          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
+          echo "$RUNNER_TEMP/s3-test/bin" >> "$GITHUB_PATH"
       - name: Build after physically removing unselected plugin sources and exercise the resulting release
         env:
           PROFILE: ${{ matrix.profile }}
@@ -430,6 +435,11 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e:minimal
+      - name: Install isolated S3 test server
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s3-test"
+          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
+          echo "$RUNNER_TEMP/s3-test/bin" >> "$GITHUB_PATH"
       - name: Remove Artifact from the source tree and verify both browser compositions
         run: |
           for profile in web-without-artifact web-without-artifact-with-reference; do

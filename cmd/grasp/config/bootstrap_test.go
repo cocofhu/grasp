@@ -23,7 +23,7 @@ func TestBootstrapSnapshots(t *testing.T) {
 	cfg := &Config{}
 	cfg.Server.MCPAdvertise = "http://boot/"
 	cfg.GitHub.OAuthClientID = "boot"
-	cfg.Storage.BlobsRoot = "files"
+	cfg.Storage.S3.Bucket = "files"
 	cfg.Engine.MaxConcurrentTurns = 19
 	cfg.SandboxBackup.Keep = 3
 	cfg.SSHGateway.AdminsOnly = true
@@ -40,7 +40,7 @@ func TestBootstrapSnapshots(t *testing.T) {
 	if boot.Agent.GitHubOAuthClientID() != "live" || boot.Sandbox.MCPAdvertise.URL() != "https://live" || boot.Identity().AdminsOnly || boot.Identity().Auth.SessionTTLDuration() != time.Hour {
 		t.Fatal("the dynamic providers did not follow reload")
 	}
-	if boot.Storage.Storage.BlobsRoot != "files" || boot.ConcurrentTurns != 19 || boot.Sandbox.BackupKeep != 3 || !slices.Equal(boot.TrustedProxies, []string{"127.0.0.1", "::1"}) {
+	if boot.Storage.Storage.S3.Bucket != "files" || boot.ConcurrentTurns != 19 || boot.Sandbox.BackupKeep != 3 || !slices.Equal(boot.TrustedProxies, []string{"127.0.0.1", "::1"}) {
 		t.Fatal("a live update replaced an immutable startup setting")
 	}
 	if proxy := NewBootstrap(t.Context(), live).TrustedProxies; proxy == nil || len(proxy) != 0 {

@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -86,7 +87,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	sbx := newSandboxService(t, db, ds)
-	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
+	store, err := databasetest.NewBucket(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

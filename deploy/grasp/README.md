@@ -174,7 +174,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200` 秒 | 等待沙箱创建就绪的时限，应不小于 gateway finalize 时限 |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | 下发给沙箱的运行时包，服务端镜像已内置；直接运行二进制时提供实际构建路径 |
 | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<PORT>` | 沙箱回连 MCP 和下载运行时/配置包的 API 基址。远程部署需设置沙箱内可达的地址 |
-| `GRASP_PROFILES_ROOT` | `data/profiles` | Agent profile 规则根(挂入 `{configRoot}/rules`) |
+| `GRASP_STORAGE_S3_BUCKET` | 必填 | 所有业务文件共享的 S3 兼容桶 |
 
 > 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由平台凭据页面管理。
 
@@ -201,7 +201,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 ```yaml
 server: { port, mcp_advertise }
 database: { driver, path, dsn }
-engine: { profiles_root }
+storage: { s3, max_file_bytes }
 sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 ```
 
@@ -209,7 +209,7 @@ sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 > 平台凭据 UI，不是平台级配置。
 
 环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB`、
-`GRASP_PROFILES_ROOT`、`GRASP_MCP_ADVERTISE`、
+`GRASP_STORAGE_S3_BUCKET`、`GRASP_MCP_ADVERTISE`、
 `GRASP_SANDBOX_RUNNERS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
 
 > **ACP 与 Git 鉴权只来自平台凭据**:各后端 API Key 与 Git Token / SSH 从平台凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。

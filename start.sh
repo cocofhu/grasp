@@ -157,10 +157,15 @@ ensure_compose_images_if_missing() {
   done
 }
 
+# shellcheck source=scripts/local-storage.sh
+source scripts/local-storage.sh
+enable_local_storage_profile
+
 up_release() {
+  prepare_local_storage "${GRASP_LOCALDATA_DIR:-.localdata}"
   local detach="${1:-}"
   bash scripts/runner-tls.sh "${GRASP_LOCALDATA_DIR:-.localdata}/link-tls"
-  mkdir -p .localdata/gateway .localdata/db .localdata/app-data
+  mkdir -p "${GRASP_LOCALDATA_DIR:-.localdata}"/{gateway,db}
   # On-demand: only Grasp + Gateway when missing. Sandbox runtimes are
   # pulled later by the gateway on first sandbox create (plan g1.1 / g1.2).
   echo "ensuring Grasp + Gateway images (sandbox runtimes on demand)..."
@@ -172,7 +177,7 @@ up_release() {
     print_release_endpoints
     echo "note: sandbox runtime pulls on first Agent use"
     echo "      warm it now: ./start.sh pull"
-    echo "data: .localdata/{gateway,db,app-data} (bind mounts)"
+    echo "data: .localdata/{gateway,db,object-store,secrets} (bind mounts)"
     echo "wipe: ./start.sh down && rm -rf .localdata"
     echo "logs: ./start.sh logs   stop: ./start.sh down"
   else
@@ -241,14 +246,11 @@ build_dev_runtime() {
 }
 
 up_dev() {
+  prepare_local_storage .devdata
   local detach="${1:-}"
   if [[ ! -f deploy/grasp/config.yaml ]]; then
-    local source=deploy/grasp/config.example.yaml
-    if [[ -f server/config.yaml ]]; then
-      source=server/config.yaml
-    fi
-    cp "$source" deploy/grasp/config.yaml
-    echo "created deploy/grasp/config.yaml from $source"
+    cp deploy/grasp/config.example.yaml deploy/grasp/config.yaml
+    echo "created deploy/grasp/config.yaml from deploy/grasp/config.example.yaml"
   fi
   mkdir -p .devdata/db .devdata/sandbox-home
   bash scripts/runner-tls.sh .devdata/link-tls

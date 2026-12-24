@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
@@ -26,7 +27,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 func TestRetryFirstUserInsertWithSameReceipt(t *testing.T) {
@@ -68,7 +68,7 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	agent := newRestoreChat(false)
 	s.SetChatterForTest(agent)
 	sb := s.sbx.(*conversationFixtureResident).SandboxService
-	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
+	store, err := databasetest.NewBucket(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,8 @@ func TestRejectOldSubmissionAfterRestart(t *testing.T) {
 	agent := newRestoreChat(false)
 	a.SetChatterForTest(agent)
 	root := t.TempDir()
-	files, err := blob.NewLocalFS(root)
+	bucketfiles, err := databasetest.NewBucket(root, 0)
+	files := blob.New(bucketfiles)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +261,7 @@ func TestRetryLostGuestSettlement(t *testing.T) {
 func TestRemotePendingBlocksIdleCleanup(t *testing.T) {
 	owner, row := readySource(t)
 	_, other := newSiblingController(t, owner)
-	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
+	store, err := databasetest.NewBucket(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +376,8 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	objects, err := blob.NewLocalFS(root)
+	bucketobjects, err := databasetest.NewBucket(root, 0)
+	objects := blob.New(bucketobjects)
 	if err != nil {
 		t.Fatal(err)
 	}

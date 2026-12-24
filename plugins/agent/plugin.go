@@ -33,11 +33,12 @@ type Outputs struct {
 	Catalog             *agentcatalog.Service `cap:"agent.catalog"`
 }
 
-func Register(_ registry.Env, in Inputs) (Outputs, error) {
+func Register(env registry.Env, in Inputs) (Outputs, error) {
 	s, err := New(in.Context, in.Config, in.Storage)
 	if err != nil {
 		return Outputs{}, err
 	}
+	env.OnStop(s.Catalog.Close)
 	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID)
 	s.Credentials.SetGitHubLoginLookup(github.LookupLogin)
 	return Outputs{

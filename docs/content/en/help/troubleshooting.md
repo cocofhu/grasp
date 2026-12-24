@@ -19,7 +19,7 @@ Open the sandbox info panel in the chat and record the first failing stage, exac
 | Sandbox capacity limit | Current usage, limit and sandboxes still terminating | Confirm all chats in the project are idle before stopping its sandbox, or raise the limit. [General settings](/en/help/settings/#sandbox-capacity) |
 | Preview unavailable | Listening process, `set_preview` registration, exposure policy | Verify the server from a sandbox terminal, then check the preview domain and Runtime connection. [Runner and previews](/en/help/gateway/#preview) |
 | Saved setting seems ineffective | Active value source, env lock state, runtime vs. startup scope | Verify configuration precedence and test with a fresh sandbox when required. [Deployment configuration](/en/help/configuration/#precedence) |
-| Attachments missing after restoring a backup | Database and attachment directory backup timestamps | Restore both from the same backup set and verify any custom `storage.blobs_root` path. [Storage and backups](/en/help/storage/#backup) |
+| Attachments missing after restore | Compare the SQL and S3 recovery points | Restore the matching object versions and check read access |
 
 ## A turn stalls or ends early {#timeouts}
 

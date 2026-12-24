@@ -56,14 +56,14 @@ Build Server, Runner and the bundle from the same revision. Update the image whe
 
 | Data | Location |
 | --- | --- |
-| Credential encryption master key | `security.secrets_key`. Changing it makes existing credentials undecryptable |
-| Attachments and artifact files | `storage.blobs_root` |
-| Workspace archives of stopped sandboxes | `sandbox_backup.local_dir` or the configured S3-compatible store |
-| Agent configuration | `engine.profiles_root` |
+| Deployment secrets | Injected master key and SSH private keys |
+| Messages, attachments, artifacts and workspace changes | S3 |
+| Sandbox restore points | S3 archives or E2B platform snapshots |
+| Agent profiles, shared settings and Git history | S3 snapshots with a current revision in SQL |
 | Sandbox records and creation specs | Runner’s own database, `gateway.db` in the Docker example |
 | Workspace files and uncommitted changes | Inside the sandbox; archived or snapshotted on stop |
 
-Back up the Grasp database, the encryption master key and `storage.blobs_root` together. For all settings, see [Deployment configuration](/en/help/configuration/).
+Back up the database, S3 objects and keys at the same recovery point. See [Storage and backups](/en/help/storage/).
 
 ## Security boundaries {#security}
 

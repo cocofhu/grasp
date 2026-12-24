@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
@@ -29,7 +30,7 @@ func TestOpenResidentsUsesInstallationSettings(t *testing.T) {
 	t.Cleanup(func() { gateway.HomeBaseDir = before })
 	root := t.TempDir()
 	cfg := config.Config{}
-	cfg.SecretsKeyFile = filepath.Join(root, "test.key")
+	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 	cfg.Sandbox.WorkDir = root
 	cfg.Sandbox.RuntimeBundle = filepath.Join(root, "missing.tgz")
 	cfg.Sandbox.MaxSandboxes = 23

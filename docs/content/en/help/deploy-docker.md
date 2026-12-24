@@ -48,11 +48,17 @@ SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
 GRASP_LINK_TLS_PORT=18443
 GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
+
+Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `.localdata/secrets/`. Every controller must use the same keys.
 
 - Pull all three images from the same verified release, and pin them by digest in production.
 - Set `GRASP_TRUSTED_PROXIES` to the reverse proxy IP addresses or CIDRs that connect to Grasp (the example fits a local loopback proxy). Without it, all proxied users share one login rate-limit bucket; see [Login rate limits](/en/help/security/#rate-limit).
@@ -124,11 +130,11 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Content | Location |
 | --- | --- |
 | Grasp database (including accounts) | `.localdata/db/` |
-| Attachments and app data | `.localdata/app-data/` |
+| Application files | S3 installation prefix, or `.localdata/object-store/` for the bundled MinIO service |
 | Gateway sandbox inventory | `.localdata/gateway/` |
 | Secrets and deploy config | `production.env` and the override outside the repository |
 | Uncommitted files in a sandbox | Sandbox container writable layer (**not** inside `.localdata`) |
 
-Pause new tasks and writes, then back up all three data directories with the deployment configuration and record the current image digests. Stopping or reclaiming a sandbox can remove its container. Push important changes to Git or download them separately. Deploy this release from a new working directory with an empty `.localdata` to preserve the previous installation. Recreate containers after changing environment variables because `restart` does not reload them. See [Storage and backups](/en/help/storage/).
+Pause new tasks and writes, then back up the databases, S3 objects, SSH keys and deployment configuration and record the current image digests. Stopping or reclaiming a sandbox can remove its container. Push important changes to Git or download them separately. Deploy this release from a new working directory with an empty `.localdata` to preserve the previous installation. Recreate containers after changing environment variables because `restart` does not reload them. See [Storage and backups](/en/help/storage/).
 
 See the repository's full [Docker deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md).

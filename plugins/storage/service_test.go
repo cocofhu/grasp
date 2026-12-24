@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -19,7 +20,8 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	root := t.TempDir()
 	cfg := &config.Config{}
 	cfg.Database.Path = filepath.Join(root, "data.db")
-	cfg.Storage.BlobsRoot = filepath.Join(root, "blobs")
+	bucket := databasetest.S3Server(t)
+	cfg.Storage.S3 = bucket
 	in := storage.Options{Schema: serverschema.New()}
 	service, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
@@ -43,20 +45,21 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 		t.Fatal("accepted missing blob provider")
 	}
 	cfg.Storage.S3 = config.S3Config{}
+	if failed, err := storage.New(t.Context(), cfg, in); err == nil || failed != nil {
+		t.Fatal("accepted missing S3")
+	}
+	cfg.Storage.S3 = bucket
 	reopened, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Storage.BlobsRoot = filepath.Join(root, "unexpected-mount")
+	cfg.Storage.S3.Prefix = "wrong"
 	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil || !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("unpinned restart with a missing volume: %v", err)
+		t.Fatalf("unpinned restart with a missing S3 namespace: %v", err)
 	}
 	cfg.Database.TenantID = database.TenantID(reopened.DB)
 	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil {
-		t.Fatal("joined with a missing volume")
-	}
-	if _, err := os.Stat(cfg.Storage.BlobsRoot); !os.IsNotExist(err) {
-		t.Fatalf("created a new volume for a joining member: %v", err)
+		t.Fatal("joined with a missing S3 namespace")
 	}
 	if err := reopened.Close(t.Context()); err != nil {
 		t.Fatal(err)

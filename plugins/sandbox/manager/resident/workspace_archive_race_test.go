@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
@@ -331,7 +332,7 @@ func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {
 	if err := os.WriteFile(draft, []byte("only copy"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	small, err := objectstore.NewLocal(t.TempDir(), 1)
+	small, err := databasetest.NewBucket(t.TempDir(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

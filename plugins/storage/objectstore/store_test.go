@@ -9,8 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -77,37 +75,6 @@ func exercise(t *testing.T, s Store) {
 	}
 }
 
-func TestLocalStore(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "backups")
-	s, err := NewLocal(root, 10000)
-	if err != nil || s.Kind() != KindLocal {
-		t.Fatalf("new: %v", err)
-	}
-	exercise(t, s)
-	entries, _ := os.ReadDir(root)
-	if len(entries) != 0 {
-		t.Fatalf("partial files or empty session dirs left: %v", entries)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := s.Put(ctx, "c.tar.gz", strings.NewReader("x")); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled put: %v", err)
-	}
-	if _, err := NewLocal(filepath.Join(root, "c.tar.gz", "x"), 0); err != nil {
-		t.Fatalf("nested dir: %v", err)
-	}
-}
-
-func TestLocalStoreRejectsUnwritableRoot(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(file, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewLocal(filepath.Join(file, "sub"), 0); err == nil {
-		t.Fatal("root under a file accepted")
-	}
-}
-
 // fakeS3 implements the path-style PUT/GET/DELETE subset single-part uploads use.
 type fakeS3 struct {
 	mu      sync.Mutex
@@ -156,7 +123,7 @@ func TestS3Store(t *testing.T) {
 		Endpoint: srv.URL, Bucket: "bkt", Prefix: "/grasp/", AccessKeyID: "ak", SecretAccessKey: "sk", PathStyle: true,
 	}
 	s, err := NewS3(cfg, 10000)
-	if err != nil || s.Kind() != KindS3 {
+	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
 	exercise(t, s)
@@ -190,7 +157,7 @@ func TestStorageErrorHidesDetails(t *testing.T) {
 		t.Fatal("nil error wrapped")
 	}
 	err := storageError("upload", errors.New("https://signed?X-Amz-Signature=secret"))
-	if strings.Contains(err.Error(), "secret") || err.Error() != "backup storage upload failed" {
+	if strings.Contains(err.Error(), "secret") || err.Error() != "object storage upload failed" {
 		t.Fatalf("error: %v", err)
 	}
 }

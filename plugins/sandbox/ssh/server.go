@@ -174,7 +174,7 @@ func New(opts Options, auth Authorizer, sbx Sandboxes) (*Server, error) {
 		return nil, errors.New("ssh gateway: authorizer and sandboxes are required")
 	}
 	opts.defaults()
-	hostKey, err := loadOrCreateHostKey(opts.HostKeyPath)
+	hostKey, err := readHostKey(opts.HostKeyPath)
 	if err != nil {
 		return nil, err
 	}
