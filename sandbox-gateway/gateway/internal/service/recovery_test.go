@@ -223,6 +223,49 @@ func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	}
 }
 
+func TestFileStopRequiresLatestTicketForCurrentWorkload(t *testing.T) {
+	svc, base, st := testService(t)
+	ctx := t.Context()
+	sb, err := svc.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	prepare := func() string {
+		t.Helper()
+		ticket, running, err := svc.PrepareFileStop(ctx, sb.ID)
+		if err != nil || !running || ticket == "" {
+			t.Fatalf("prepare running workload: running=%t err=%v", running, err)
+		}
+		return ticket
+	}
+	first, current := prepare(), prepare()
+	for _, ticket := range []string{"", first} {
+		if err := svc.ConfirmFileStop(ctx, sb.ID, 1, ticket); err == nil {
+			t.Fatal("accepted missing or superseded release ticket")
+		}
+	}
+	if err := New(base, st, svc.cfg).ConfirmFileStop(ctx, sb.ID, 1, current); err == nil {
+		t.Fatal("another gateway accepted a ticket issued before restart")
+	}
+	if status, err := base.Status(ctx, sb.ID); err != nil || status != driver.StatusRunning {
+		t.Fatalf("rejected ticket released workload: status=%s err=%v", status, err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, current); err == nil {
+		t.Fatal("accepted a replayed release ticket")
+	}
+	retry, running, err := svc.PrepareFileStop(ctx, sb.ID)
+	if err != nil || running || retry == "" {
+		t.Fatalf("prepare released workload: running=%t err=%v", running, err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, retry); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type snapshotServiceDriver struct {
 	*fake.Driver
 	pauseErr       error

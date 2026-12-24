@@ -270,14 +270,18 @@ class BilingualRegressionTests(unittest.TestCase):
         run.args.server, run.args.gateway, run.args.runtime_bundle, run.args.sandbox_image = 'server', 'gateway', 'bundle', 'image'
         run.base = 'http://127.0.0.1:1234'
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
+        databases = [SimpleNamespace(runner={'SBGW_DB_DSN': f'postgresql://db/runner_{n}'}) for n in range(2)]
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(bilingual, 'runner_environment', return_value={'GRASP_RUNNER_ID': 'ci-test'}), \
+                patch.object(bilingual, 'provision_postgres', side_effect=databases), \
                 patch.object(bilingual, 'provision_storage', autospec=True) as provision, \
                 patch.object(bilingual.subprocess, 'check_output', return_value='code'):
             run.data = Path(directory)
             run.start_platform()
             run.start_platform()
-            self.assertEqual(provision.call_count, 2)
+            self.assertEqual([call.args[2] for call in provision.call_args_list], databases)
+            runner_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
+            self.assertEqual(runner_dsns, [db.runner['SBGW_DB_DSN'] for db in databases])
         passwords = [call.args[1]['password'] for call in run.req.call_args_list]
         self.assertEqual(len(set(passwords)), 2)
 
