@@ -203,7 +203,6 @@ func (s *Service) space(ctx context.Context, project store.Project, id string) (
 }
 
 func spaceView(t store.TaskSpace) api.Space {
-	exposeSetupProgress(&t)
 	var sourceID string
 	if t.Kind == workspaceapi.WorkspaceIsolated {
 		sourceID = t.SourceSpaceID
@@ -225,7 +224,12 @@ func (s *Service) views(ctx context.Context, rows []store.Project) ([]api.Projec
 	if err != nil {
 		return nil, err
 	}
+	now, err := s.setupClock(ctx, spaces...)
+	if err != nil {
+		return nil, err
+	}
 	for _, sp := range spaces {
+		exposeSetupProgress(&sp, now)
 		project := &list[indexes[sp.ProjectID]]
 		project.Spaces = append(project.Spaces, spaceView(sp))
 	}

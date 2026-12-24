@@ -8,7 +8,21 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
+
+// SetupTime uses the same clock for every controller, including after lock waits.
+func (s *Store) SetupTime(ctx context.Context) (time.Time, error) {
+	return setupTime(s.dbFor(ctx))
+}
+
+func setupTime(tx *gorm.DB) (time.Time, error) {
+	var millis int64
+	if err := tx.Raw("SELECT " + sqlutil.ClockMillis(tx)).Scan(&millis).Error; err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(millis).UTC(), nil
+}
 
 // SaveSetupConfig fences simultaneous Git catalog changes on other replicas.
 func (s *Store) SaveSetupConfig(ctx context.Context, project *Project) error {
@@ -28,7 +42,7 @@ func (s *Store) SaveSetupConfig(ctx context.Context, project *Project) error {
 // UpdateSetup serializes per-repository transitions with checkout publication.
 // A live checkout owns the revision until its receipt is committed. It will
 // merge the latest setup states of previously ready members under this lock.
-func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, change func(*TaskSpace) error) error {
+func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, change func(*TaskSpace, time.Time) error) error {
 	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		current, err := lockTaskSpace(tx, projectID, spaceID)
 		if err != nil {
@@ -37,7 +51,11 @@ func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, chan
 		if current.RemovalID != "" {
 			return changed()
 		}
-		if err := change(&current); err != nil {
+		now, err := setupTime(tx)
+		if err != nil {
+			return err
+		}
+		if err := change(&current, now); err != nil {
 			return err
 		}
 		if current.CheckoutUntil <= time.Now().Unix() {
@@ -76,10 +94,26 @@ func pinSetup(tx *gorm.DB, space *TaskSpace, id string) error {
 			}
 			space.QueuedScripts[id] = script
 			repo.Setup.State = api.SetupQueued
+			repo.Setup.StartedAt = time.Time{}
 		} else if repo.Setup.Copied == 0 {
 			repo.Setup = nil
 		}
 		break
+	}
+	// Only newly queued or deliberately refreshed jobs have a zero timestamp.
+	var now time.Time
+	for _, r := range space.Repos {
+		if r.Setup == nil || r.Setup.State != api.SetupQueued || !r.Setup.StartedAt.IsZero() {
+			continue
+		}
+		if now.IsZero() {
+			var err error
+			now, err = setupTime(tx)
+			if err != nil {
+				return err
+			}
+		}
+		r.Setup.StartedAt = now
 	}
 	return nil
 }

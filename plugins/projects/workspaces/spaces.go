@@ -84,7 +84,7 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 			}
 			return s.prepare(ctx, project, source, &existing, nil)
 		}
-		return spaceView(existing), nil
+		return s.setupView(ctx, existing)
 	}
 	source, err := s.space(ctx, project, in.SourceSpaceID)
 	if err != nil {
@@ -198,7 +198,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		return api.Space{}, err
 	}
 	if t.Ready && len(in.Repos) == 0 && len(in.Exclude) == 0 && !slices.ContainsFunc(t.Repos, func(r api.Repo) bool { return !r.Ready }) {
-		return spaceView(t), nil
+		return s.setupView(ctx, t)
 	}
 	if t.Kind == workspaceapi.WorkspaceIsolated && (len(in.Repos) > 0 || len(in.Exclude) > 0) {
 		return api.Space{}, invalid("retry the complete snapshot")
@@ -228,7 +228,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		}
 		if len(in.Exclude) > 0 && len(retry) == 0 {
 			s.launchSetups(project, t)
-			return spaceView(t), nil
+			return s.setupView(ctx, t)
 		}
 	} else if len(t.Repos) > 0 {
 		if err := s.store.SaveProgress(ctx, &t); err != nil {
@@ -400,7 +400,10 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			markPending(t, retry, checkoutUnavailable)
 		}
 		t.Ready = complete(t)
-		return spaceView(*t), s.store.SaveProgress(ctx, t)
+		if err := s.store.SaveProgress(ctx, t); err != nil {
+			return api.Space{}, err
+		}
+		return s.setupView(ctx, *t)
 	}
 	defer release()
 	if t.ID == project.DefaultSpaceID && t.Revision != 0 {
@@ -453,7 +456,7 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 
 	}
 	s.launchSetups(project, *t)
-	return spaceView(*t), nil
+	return s.setupView(ctx, *t)
 }
 
 // The checkout reservation covers credential installation as well as Git.

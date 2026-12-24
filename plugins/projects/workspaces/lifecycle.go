@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"slices"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -103,7 +104,7 @@ func sameIDs(expected, actual []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(expected)), slices.Sorted(slices.Values(actual)))
 }
 
-func planRemoval(project store.Project, rows []store.TaskSpace, id string, in api.DeleteInput) (removalPlan, error) {
+func planRemoval(project store.Project, rows []store.TaskSpace, id string, in api.DeleteInput, now time.Time) (removalPlan, error) {
 	plan, err := removalSelection(project, rows, id, in.DeleteTask)
 	if err != nil {
 		return plan, err
@@ -111,7 +112,7 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 	for _, t := range plan.spaces {
 		space := worktree.Removal{SpaceID: t.ID, Trees: []worktree.Tree{}}
 		for _, member := range t.Repos {
-			if setupActive(member) {
+			if setupActive(member, now) {
 				return plan, conflict("workspace setup is still active")
 			}
 			if !member.Ready {
@@ -185,7 +186,11 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 	if err != nil {
 		return api.Project{}, err
 	}
-	plan, err := planRemoval(project, rows, spaceID, in)
+	now, err := s.setupClock(ctx, rows...)
+	if err != nil {
+		return api.Project{}, err
+	}
+	plan, err := planRemoval(project, rows, spaceID, in, now)
 	if err != nil {
 		return api.Project{}, err
 	}

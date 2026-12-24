@@ -73,9 +73,8 @@ const setupLease = 7 * time.Minute
 // Renew only jobs planned by the current checkout. A stale or running
 // command from a previous attempt keeps its own deadline.
 func refreshQueuedSetups(jobs []*api.Setup) {
-	now := time.Now().UTC()
 	for _, job := range jobs {
-		job.StartedAt = now
+		job.StartedAt = time.Time{}
 	}
 }
 
@@ -83,18 +82,38 @@ func setupPending(job *api.Setup) bool {
 	return job != nil && (job.State == api.SetupRunning || job.State == api.SetupQueued)
 }
 
-func setupActive(repo api.Repo) bool {
-	return setupPending(repo.Setup) && time.Since(repo.Setup.StartedAt) < setupLease
+func setupActive(repo api.Repo, now time.Time) bool {
+	return setupPending(repo.Setup) && now.Before(repo.Setup.StartedAt.Add(setupLease))
+}
+
+func (s *Service) setupClock(ctx context.Context, spaces ...store.TaskSpace) (time.Time, error) {
+	for _, sp := range spaces {
+		for _, r := range sp.Repos {
+			if setupPending(r.Setup) {
+				return s.store.SetupTime(ctx)
+			}
+		}
+	}
+	return time.Time{}, nil
+}
+
+func (s *Service) setupView(ctx context.Context, t store.TaskSpace) (api.Space, error) {
+	now, err := s.setupClock(ctx, t)
+	if err != nil {
+		return api.Space{}, err
+	}
+	exposeSetupProgress(&t, now)
+	return spaceView(t), nil
 }
 
 // After a controller restart an expired attempt may have run. Never silently
 // repeat commands with unknown outcomes. The owner can inspect and retry.
-func exposeSetupProgress(t *store.TaskSpace) {
+func exposeSetupProgress(t *store.TaskSpace, now time.Time) {
 	for i, r := range t.Repos {
 		if r.Setup != nil && r.Setup.State == api.SetupQueued && t.CheckoutUntil > time.Now().Unix() {
 			continue
 		}
-		if setupPending(r.Setup) && !setupActive(r) {
+		if setupPending(r.Setup) && !setupActive(r, now) {
 			failed := *r.Setup
 			failed.State = api.SetupFailed
 			failed.Log = "Setup was interrupted. Check the worktree before retrying."
@@ -117,7 +136,12 @@ func (s *Service) RetrySetup(ctx context.Context, user, projectID, spaceID strin
 	if t.ID == project.DefaultSpaceID || r == nil || !r.Ready {
 		return api.Space{}, invalid("expected a prepared child checkout")
 	}
-	if r.Setup == nil || r.Setup.State == api.SetupSucceeded || setupActive(*r) {
+	now, err := s.setupClock(ctx, t)
+	if err != nil {
+		return api.Space{}, err
+	}
+	if r.Setup == nil || r.Setup.State == api.SetupSucceeded || setupActive(*r, now) {
+		exposeSetupProgress(&t, now)
 		return spaceView(t), nil
 	}
 	sb, release, err := s.open(ctx, project)
@@ -130,7 +154,7 @@ func (s *Service) RetrySetup(ctx context.Context, user, projectID, spaceID strin
 		return api.Space{}, err
 	}
 	s.launchSetups(project, t)
-	return spaceView(t), nil
+	return s.setupView(ctx, t)
 }
 
 // Stop prevents new setup workers from joining the group, cancels their
@@ -149,7 +173,7 @@ func (s *Service) launchSetups(project store.Project, t store.TaskSpace) {
 		return
 	}
 	for _, r := range t.Repos {
-		if setupActive(r) && r.Setup.State == api.SetupQueued {
+		if r.Setup != nil && r.Setup.State == api.SetupQueued {
 			repository, started := r.RepositoryID, r.Setup.StartedAt
 			s.setupWG.Go(func() {
 				s.runSetup(project.Owner, project.ID, t.ID, repository, started)
@@ -160,15 +184,15 @@ func (s *Service) launchSetups(project store.Project, t store.TaskSpace) {
 
 // Match the exact attempt under a short row lock. A second controller
 // cannot execute an already claimed command or overwrite a later retry.
-func (s *Service) setupStep(projectID, spaceID, repository string, started time.Time, from api.WorktreeSetupState, change func(store.TaskSpace, *api.Repo)) error {
+func (s *Service) setupStep(projectID, spaceID, repository string, started time.Time, from api.WorktreeSetupState, change func(store.TaskSpace, *api.Repo, time.Time)) error {
 	ctx, cancel := context.WithTimeout(s.setupCtx, 30*time.Second)
 	defer cancel()
-	return s.store.UpdateSetup(ctx, projectID, spaceID, func(t *store.TaskSpace) error {
+	return s.store.UpdateSetup(ctx, projectID, spaceID, func(t *store.TaskSpace, now time.Time) error {
 		r := findRepo(*t, repository)
-		if r == nil || !r.Ready || r.Setup == nil || r.Setup.State != from || !r.Setup.StartedAt.Equal(started) {
+		if r == nil || !r.Ready || !setupActive(*r, now) || r.Setup.State != from || !r.Setup.StartedAt.Equal(started) {
 			return conflict("setup attempt changed")
 		}
-		change(*t, r)
+		change(*t, r, now)
 		return nil
 	})
 }
@@ -182,7 +206,7 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 	var treeErr error
 	var started time.Time
 	var script string
-	err = s.setupStep(projectID, spaceID, repository, queued, api.SetupQueued, func(t store.TaskSpace, r *api.Repo) {
+	err = s.setupStep(projectID, spaceID, repository, queued, api.SetupQueued, func(t store.TaskSpace, r *api.Repo, now time.Time) {
 		script = t.QueuedScripts[repository]
 		delete(t.QueuedScripts, repository)
 		if script == "" {
@@ -193,7 +217,7 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 		tree, treeErr = treeOf(project, t, *r)
 		// Other repositories can take minutes to check out. The command's
 		// lease and execution budget start only when the worker claims it.
-		started = time.Now().UTC()
+		started = now
 		r.Setup.StartedAt = started
 		r.Setup.State = api.SetupRunning
 	})
@@ -201,16 +225,19 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 	if err != nil || script == "" {
 		return
 	}
-	ctx, cancel := context.WithDeadline(s.setupCtx, started.Add(6*time.Minute))
+	ctx, cancel := context.WithTimeout(s.setupCtx, 6*time.Minute)
 	defer cancel()
 	var result worktree.SetupResult
-	if treeErr != nil {
-		err = treeErr
-	} else {
+	err = treeErr
+	if treeErr == nil {
 		var sb worktree.Checkout
 		var release func()
 		sb, release, err = s.open(ctx, project)
 		if err == nil {
+			if !s.canDispatchSetup(ctx, projectID, spaceID, repository, started) {
+				release()
+				return
+			}
 			result, err = sb.RunWorktreeSetup(ctx, tree, script)
 			release()
 			// A lost reply does not establish that Bash has exited. Keep
@@ -223,7 +250,7 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 	if s.setupCtx.Err() != nil {
 		return
 	}
-	if saveErr := s.setupStep(projectID, spaceID, repository, started, api.SetupRunning, func(_ store.TaskSpace, r *api.Repo) {
+	if saveErr := s.setupStep(projectID, spaceID, repository, started, api.SetupRunning, func(_ store.TaskSpace, r *api.Repo, _ time.Time) {
 		r.Setup.State = api.SetupSucceeded
 		r.Setup.Log = result.Log
 		if err != nil || result.Failed {
@@ -237,4 +264,19 @@ func (s *Service) runSetup(user, projectID, spaceID, repository string, queued t
 		// retried explicitly by the owner after the lease expires.
 		log.Warn().Str("space", spaceID).Str("repository", repository).Msg("could not persist worktree setup result")
 	}
+}
+
+// Acquiring a sandbox may outlive the attempt. Recheck ownership and expiry
+// directly before dispatch, without holding a database transaction over SSH.
+func (s *Service) canDispatchSetup(ctx context.Context, projectID, spaceID, repository string, started time.Time) bool {
+	t, err := s.store.Space(ctx, projectID, spaceID)
+	if err != nil || t.RemovalID != "" {
+		return false
+	}
+	r := findRepo(t, repository)
+	if r == nil || !r.Ready || r.Setup == nil || r.Setup.State != api.SetupRunning || !r.Setup.StartedAt.Equal(started) {
+		return false
+	}
+	now, err := s.store.SetupTime(ctx)
+	return err == nil && ctx.Err() == nil && setupActive(*r, now)
 }
