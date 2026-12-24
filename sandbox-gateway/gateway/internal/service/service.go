@@ -434,6 +434,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
 		return err
 	}
+	// Commit the expected replacement alongside its new Runtime binding.
+	spec.ReinstallID = uuid.NewString()
+	if err := saveSpec(sb, spec); err != nil {
+		return err
+	}
 	sb.SetEnv(spec.Env)
 	sb.Status, sb.Error = models.StatusCreating, ""
 	attempt := s.beginProvisioning(id)
@@ -457,6 +462,10 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			s.fail(life, id, fmt.Sprintf("reinstall: %v", err))
 			return
 		}
+		if err := s.confirmReplacement(life, current, spec); err != nil {
+			log.Warn().Err(err).Str("sandbox_id", id).Msg("commit replacement")
+			return
+		}
 		s.finalize(life, id)
 	})
 	return nil
@@ -468,7 +477,10 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	if err != nil {
 		return "", err
 	}
-	if s.store.C != nil && (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) {
+	if sb.Status == models.StatusError && pendingReinstall(sb) {
+		return driver.StatusError, nil
+	}
+	if (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) && (s.store.C != nil || pendingReinstall(sb)) {
 		return driver.StatusPending, nil
 	}
 	if sb.Status == models.StatusDeleting && sb.WorkloadReleased {
@@ -735,6 +747,11 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 			s.persist(ctx, sb, "reconcile: persist interrupted restore")
 		}
 		return
+	}
+	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
+		if pendingReinstall(sb) && !s.recoverReplacement(ctx, sb) {
+			return
+		}
 	}
 	var st driver.Status
 	if probe, ok := s.drv.(interface {

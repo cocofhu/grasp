@@ -50,6 +50,8 @@ connection per request. A lost response to a mutation does not trigger a
 blind replay. Allow access only from trusted Server pods. Use an encrypted
 cluster network or service mesh across trust boundaries. Configure HTTP
 readiness at `/readyz` and liveness at `/healthz` on the control port.
+Forward the JSON response from `/healthz` unchanged. Server reads its
+`driver` field to select the workspace backup and recovery method.
 
 Provision a dedicated empty PostgreSQL database per pool. Every replica
 of the pool needs identical values for these variables.
@@ -65,6 +67,9 @@ The first replica atomically stores an encrypted verification record bound to
 the installation. Each replica authenticates it on startup and during readiness
 checks, even before the first sandbox is created. Changing the key alone
 will prevent startup. Restore the original key with the database.
+First-time encryption is only available for empty installations. An
+attempt to enable it over an existing plaintext store leaves the store
+unchanged.
 
 E2B also requires these settings in outbound mode. Back up the key
 separately. The database holds encrypted provider credentials, pending
@@ -78,6 +83,11 @@ failure. A PostgreSQL advisory transaction prevents a second owner during
 Redis failover. Losing that connection cancels the affected operation.
 A periodic recovery pass skips busy guests and checks each interrupted
 creation once. Subsequent passes pick up work that is still pending.
+If a reinstall was interrupted, the gateway checks the replacement ID
+on the provider workload. A mismatch leaves the sandbox in an error
+state. Verify the workspace retention choice before retrying reinstall.
+E2B lease probes have a time budget based on the available lease and
+batch size. Cleanup runs separately from renewals.
 
 Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
 coordination locks, leaving at least eight slots for ordinary queries.

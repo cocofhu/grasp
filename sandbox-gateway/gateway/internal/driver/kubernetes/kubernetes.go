@@ -24,9 +24,10 @@ import (
 )
 
 const (
-	managedByLabel   = "grasp-gateway"
-	sandboxContainer = "sandbox"
-	defaultLogsTail  = 5000
+	reinstallAnnotation = "sandbox-gateway.io/reinstall"
+	managedByLabel      = "grasp-gateway"
+	sandboxContainer    = "sandbox"
+	defaultLogsTail     = 5000
 )
 
 // podLogReader reads a pod container log stream (overridable in unit tests).
@@ -450,12 +451,16 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 			},
 		},
 	}
+	if spec.ReinstallID != "" {
+		dep.Spec.Template.Annotations = map[string]string{reinstallAnnotation: spec.ReinstallID}
+	}
 	if d.opts.ImagePullSecret != "" {
 		dep.Spec.Template.Spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: d.opts.ImagePullSecret}}
 	}
 
 	_, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Create(ctx, dep, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
+	// Do not stamp a replacement generation onto an existing Deployment.
+	if apierrors.IsAlreadyExists(err) && spec.ReinstallID == "" {
 		_, err = d.cs.AppsV1().Deployments(d.opts.Namespace).Update(ctx, dep, metav1.UpdateOptions{})
 	}
 	return err
@@ -484,6 +489,20 @@ func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
 	dep.Spec.Replicas = &replicas
 	_, err = d.cs.AppsV1().Deployments(d.opts.Namespace).Update(ctx, dep, metav1.UpdateOptions{})
 	return err
+}
+
+func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
+	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if dep.DeletionTimestamp != nil {
+		return "", nil
+	}
+	return dep.Spec.Template.Annotations[reinstallAnnotation], nil
 }
 
 // Reinstall rebuilds the Deployment (and optionally the data PVC), keeping

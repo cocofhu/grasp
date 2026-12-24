@@ -100,6 +100,11 @@ func (d *Driver) Destroy(_ context.Context, id string) error {
 	return nil
 }
 
+func (d *Driver) ReinstallID(_ context.Context, id string) (string, error) {
+	spec, _ := d.SpecOf(id)
+	return spec.ReinstallID, nil
+}
+
 func (d *Driver) Reinstall(_ context.Context, spec driver.Spec, preserveData bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

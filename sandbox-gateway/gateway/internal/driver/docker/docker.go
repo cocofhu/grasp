@@ -101,6 +101,9 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		"--add-host", "host.docker.internal:host-gateway",
 		"--shm-size=" + d.shmSize,
 	}
+	if spec.ReinstallID != "" {
+		args = append(args, "--label", "sandbox-gateway.io/reinstall="+spec.ReinstallID)
+	}
 	if id := spec.Labels["grasp.gateway.id"]; id != "" {
 		args = append(args, "--label", "grasp.runner.id="+id)
 	}
@@ -269,6 +272,14 @@ func parseDockerCreatedAt(s string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
+	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", `{{index .Config.Labels "sandbox-gateway.io/reinstall"}}`, d.containerName(id))
+	if isNoSuchContainer(err) {
+		return "", nil
+	}
+	return strings.TrimSpace(out), err
 }
 
 func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {

@@ -179,10 +179,8 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 
 func controlHandler(lifetime context.Context, ready func(context.Context) error, router http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/healthz":
-			w.WriteHeader(http.StatusOK)
-		case "/readyz":
+		// /healthz also identifies the recovery driver to Grasp Server.
+		if r.URL.Path == "/readyz" {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
 			if lifetime.Err() != nil || ready(ctx) != nil {
@@ -190,9 +188,9 @@ func controlHandler(lifetime context.Context, ready func(context.Context) error,
 				return
 			}
 			w.WriteHeader(http.StatusOK)
-		default:
-			router.ServeHTTP(w, r)
+			return
 		}
+		router.ServeHTTP(w, r)
 	})
 }
 

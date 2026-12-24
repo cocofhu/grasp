@@ -290,3 +290,113 @@ func TestSharedRecoverySkipsProviderMaintenance(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestInterruptedReinstallCannotAdoptPreviousWorkload(t *testing.T) {
+	s, d := sharedService(t)
+	ctx := t.Context()
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	// Use a new owner so the initial worker has fully released its guard.
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	old, ok := d.SpecOf(sb.ID)
+	if !ok {
+		t.Fatal("missing original workload")
+	}
+	blocked := &blockingReinstallDriver{Driver: d, entered: make(chan struct{}), release: make(chan struct{})}
+	installing := New(blocked, s.store, s.cfg)
+	if err := installing.Reinstall(ctx, sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-blocked.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("reinstall did not start")
+	}
+	drain, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := installing.Drain(drain); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	peer := New(d, s.store, s.cfg)
+	peer.ReconcileOnStartup(ctx)
+	row, err := peer.Get(sb.ID)
+	if err != nil || row.Status != models.StatusError {
+		t.Fatal("previous workload accepted after interrupted reinstall", err)
+	}
+	if st, err := peer.Status(ctx, sb.ID); err != nil || st != driver.StatusError {
+		t.Fatal("old instance advertised as ready", st, err)
+	}
+	if err := peer.StartPrepared(ctx, sb.ID, driver.StartOptions{}); err == nil {
+		t.Fatal("started unconfirmed workload")
+	}
+	if err := peer.Reinstall(ctx, sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, peer, sb.ID)
+	cur, ok := d.SpecOf(sb.ID)
+	row, err = peer.Get(sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := SavedMetadata(row)
+	if err != nil || !ok || meta.RuntimeBinding != binding(cur.Env) || meta.RuntimeBinding == binding(old.Env) {
+		t.Fatal("runtime binding does not match replacement", err)
+	}
+}
+
+type lostReinstallReply struct {
+	*fake.Driver
+	replaced chan struct{}
+}
+
+func (d *lostReinstallReply) Reinstall(ctx context.Context, spec driver.Spec, keep bool) error {
+	if err := d.Driver.Reinstall(ctx, spec, keep); err != nil {
+		return err
+	}
+	close(d.replaced)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestTakeoverAfterReplacementBeforeReply(t *testing.T) {
+	s, d := sharedService(t)
+	ctx := t.Context()
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	interrupted := &lostReinstallReply{Driver: d, replaced: make(chan struct{})}
+	a := New(interrupted, s.store, s.cfg)
+	if err := a.Reinstall(ctx, sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-interrupted.replaced:
+	case <-time.After(3 * time.Second):
+		t.Fatal("replacement did not start")
+	}
+	drain, stop := context.WithCancel(ctx)
+	stop()
+	if err := a.Drain(drain); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	b := New(d, s.store, s.cfg)
+	b.ReconcileOnStartup(ctx)
+	cur, err := b.Get(sb.ID)
+	if err != nil || cur.Status != models.StatusRunning || pendingReinstall(cur) {
+		t.Fatal("matching replacement was not recovered", err)
+	}
+	actual, ok := d.SpecOf(sb.ID)
+	saved, err := SavedMetadata(cur)
+	if err != nil || !ok || saved.RuntimeBinding != binding(actual.Env) {
+		t.Fatal("recovered incorrect binding", err)
+	}
+}

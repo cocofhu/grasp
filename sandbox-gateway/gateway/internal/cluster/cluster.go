@@ -65,10 +65,8 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	c.providers = make(chan struct{}, 12)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	// Concurrent first starts may race. Only the first insert wins, and every
-	// replica must then authenticate that same installation-bound record.
 	if err = c.cache.Ping(ctx).Err(); err == nil {
-		_, err = c.DB.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", keyCheck, c.Encode(keyCheck, keyCheck), rand.Text())
+		err = c.initializeKey(ctx)
 	}
 	if err == nil {
 		err = c.Ready(ctx)
@@ -81,6 +79,39 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 }
 
 const keyCheck = "gateway/state-key/v1"
+
+// Serialize the empty-store check and the first key record with each other
+// and with sandbox writes. A rejected mode change must leave no marker.
+func (c *Cluster) initializeKey(ctx context.Context) error {
+	// An ordinary restart only needs the authenticated read in Ready.
+	var exists bool
+	if err := c.DB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1)", keyCheck).Scan(&exists); err != nil || exists {
+		return err
+	}
+	tx, err := c.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.ExecContext(ctx, "LOCK TABLE sandboxes, gateway_state IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return err
+	}
+	var initialized, occupied bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1),
+   EXISTS (SELECT 1 FROM sandboxes) OR EXISTS (SELECT 1 FROM gateway_state)`, keyCheck).Scan(&initialized, &occupied); err != nil {
+		return err
+	}
+	if initialized {
+		return nil
+	}
+	if occupied {
+		return errors.New("enabling shared gateway state requires an empty database")
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3)", keyCheck, c.Encode(keyCheck, keyCheck), rand.Text()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
 func (c *Cluster) Close() { _ = c.cache.Close() }
 func (c *Cluster) Ready(ctx context.Context) error {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/api"
+	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/dbtest"
 )
 
@@ -98,13 +101,20 @@ func TestControlProbesDuringDrain(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	var failure error
-	h := controlHandler(ctx, func(context.Context) error { return failure }, http.NotFoundHandler())
+	router := api.NewControlRouter(api.NewHandler(nil), &config.Config{Driver: "kubernetes", Kubernetes: &config.KubernetesConfig{}})
+	h := controlHandler(ctx, func(context.Context) error { return failure }, router)
 	check := func(path string, want int) {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != want {
 			t.Fatalf("GET %s: %d, want %d", path, rec.Code, want)
+		}
+		if path == "/healthz" {
+			var body struct{ Driver, Status string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Driver != "kubernetes" || body.Status != "ok" {
+				t.Fatalf("invalid health response during drain: %q", rec.Body.String())
+			}
 		}
 	}
 	check("/healthz", 200)
@@ -162,5 +172,23 @@ func TestControlShutdownFinishesInflightRequest(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDirectHealthPreservesDriverDiscovery(t *testing.T) {
+	for _, cfg := range []*config.Config{
+		{Driver: "kubernetes", Kubernetes: &config.KubernetesConfig{}},
+		{Driver: "e2b", E2B: &config.E2BConfig{}},
+	} {
+		router := api.NewControlRouter(api.NewHandler(nil), cfg)
+		direct := controlHandler(t.Context(), func(context.Context) error { return nil }, router)
+		for _, handler := range []http.Handler{router, direct} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+			var body struct{ Driver, Status string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 200 || body.Driver != cfg.Driver || body.Status != "ok" {
+				t.Errorf("%s: driver discovery failed: %d %q", cfg.Driver, rec.Code, rec.Body.String())
+			}
+		}
 	}
 }

@@ -215,3 +215,40 @@ func TestEmptyStoreRejectsDifferentStateKeys(t *testing.T) {
 		t.Fatal("unreadable key verification record reported ready")
 	}
 }
+
+func TestRefuseEncryptionOfNonemptyPlainStore(t *testing.T) {
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("dedicated Redis required")
+	}
+	cfg, _ := dbtest.Postgres(t)
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := database.InstallationID(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pg.Close() }()
+	s := store.New(db)
+	ctx := t.Context()
+	sb := &models.Sandbox{ID: "existing", EnvJSON: "{}", SpecJSON: "{}"}
+	if err := s.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := cluster.Open(pg, owner, url, base64.StdEncoding.EncodeToString(make([]byte, 32))); err == nil {
+		c.Close()
+		t.Error("enabled encryption over a nonempty plaintext store")
+	}
+	if err := cluster.CheckPlain(ctx, pg); err != nil {
+		t.Fatal("failed transition prevented a plaintext restart", err)
+	}
+	if v, err := s.Get(ctx, sb.ID); err != nil || v.SpecJSON != sb.SpecJSON {
+		t.Fatal("plaintext store changed", err)
+	}
+}

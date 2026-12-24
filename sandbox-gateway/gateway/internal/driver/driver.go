@@ -51,6 +51,8 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
+	// ReinstallID is an opaque, non-secret identifier for an unconfirmed replacement.
+	ReinstallID  string            `json:"reinstallId,omitempty"`
 	ID           string            // gateway-assigned id (also seeds the resource name)
 	Image        string            // container image ref
 	Env          map[string]string // environment injected into the container
@@ -59,6 +61,12 @@ type Spec struct {
 	Config       *ConfigInject     // optional rules/skills/mcp injection
 	Labels       map[string]string // caller-supplied labels/metadata
 	Resources    Resources         // CPU / memory / disk limits
+}
+
+// ReinstallObserver reads the generation of the actual workload after an
+// interrupted replacement. An old workload can still be running under the same ID.
+type ReinstallObserver interface {
+	ReinstallID(context.Context, string) (string, error)
 }
 
 // Handle is the driver's view of a live sandbox.

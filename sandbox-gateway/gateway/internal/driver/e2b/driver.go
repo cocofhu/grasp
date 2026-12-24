@@ -8,12 +8,12 @@ import (
 	"maps"
 	"math"
 	"net/http"
-	"sandbox-gateway/internal/cluster"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
 
 	"github.com/rs/zerolog/log"
@@ -22,6 +22,7 @@ import (
 const ownerLabel = "grasp.gateway.owner"
 const idLabel = "grasp.gateway.id"
 const driverLabel = "grasp.gateway.driver"
+const reinstallLabel = "grasp.gateway.reinstall"
 
 // TemplateProfile is an immutable, prepared E2B template. DiskGi is the
 // minimum initial available workspace capacity, not a dynamically sized PVC.
@@ -270,6 +271,10 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	metadata[ownerLabel] = d.opts.OwnerID
 	metadata[idLabel] = spec.ID
 	metadata[driverLabel] = "e2b"
+	delete(metadata, reinstallLabel)
+	if spec.ReinstallID != "" {
+		metadata[reinstallLabel] = spec.ReinstallID
+	}
 	e.record.UncertainUntil = time.Now().Add(d.opts.Lease + time.Minute)
 	if err = d.save(&e.record); err != nil {
 		return nil, err
@@ -823,31 +828,58 @@ func tailLines(content string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// sweepEntry also accepts snapshots that became stale while another entry was
-// being maintained. A retired generation must neither delete nor renew a new
-// provider guest that reused its gateway ID.
-func (d *Driver) sweepEntry(ctx context.Context, e *entry) {
+// A retired generation must not renew or clean up a newly created guest
+// that reuses the same gateway ID.
+func (d *Driver) renewEntry(ctx context.Context, e *entry, budget time.Duration) bool {
 	if !e.mu.TryLock() {
-		return
+		return false
 	}
 	defer e.mu.Unlock()
 	if !d.currentEntry(e) {
-		return
+		return false
 	}
-	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if e.record.Phase == "deleting" {
-		if err := d.cleanup(bounded, e); err != nil {
-			log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B deletion pending retry")
+	if e.record.Phase == "running" {
+		if left := time.Until(e.record.Provider.EndAt); left > 0 {
+			budget = min(budget, left/2)
 		}
-	} else if e.record.Phase == "running" {
+		bounded, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
 		d.renewLease(bounded, e)
 	}
-	if e.record.Phase != "deleting" {
-		if err := d.cleanupSnapshots(bounded, &e.record); err != nil {
-			log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B snapshot deletion pending retry")
+	return e.needsCleanup()
+}
+
+func (e *entry) needsCleanup() bool {
+	if e.record.Phase == "deleting" {
+		return true
+	}
+	for _, point := range e.record.RecoveryPoints {
+		if point.Deleting {
+			return true
 		}
 	}
+	return false
+}
+
+func (d *Driver) cleanupEntry(ctx context.Context, e *entry) error {
+	if !e.mu.TryLock() {
+		return nil
+	}
+	defer e.mu.Unlock()
+	if !d.currentEntry(e) {
+		return nil
+	}
+	limit := 30 * time.Second
+	if e.record.Phase == "running" {
+		// Snapshot pruning shares the provider lock with renewals for this guest.
+		limit = min(limit, d.opts.RenewInterval)
+	}
+	bounded, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if e.record.Phase == "deleting" {
+		return d.cleanup(bounded, e)
+	}
+	return d.cleanupSnapshots(bounded, &e.record)
 }
 
 func (d *Driver) renewLease(ctx context.Context, e *entry) {

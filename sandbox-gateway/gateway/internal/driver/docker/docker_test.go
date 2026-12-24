@@ -612,3 +612,24 @@ func inspectFormat(args []string) string {
 	}
 	return ""
 }
+
+func TestReinstallGenerationOnContainer(t *testing.T) {
+	mock := newMock()
+	d := New(Options{})
+	d.run = mock.run
+	spec := driver.Spec{ID: "abc", Image: "test", ReinstallID: "replacement"}
+	if err := d.Reinstall(t.Context(), spec, true); err != nil {
+		t.Fatal(err)
+	}
+	if args := mock.callsWith("run"); len(args) != 1 || !containsPair(args[0], "--label", "sandbox-gateway.io/reinstall=replacement") {
+		t.Fatal("missing replacement label")
+	}
+	mock.on("inspect", "replacement\n", nil)
+	if got, err := d.ReinstallID(t.Context(), spec.ID); err != nil || got != spec.ReinstallID {
+		t.Fatal(got, err)
+	}
+	mock.on("inspect", "", errors.New("No such container"))
+	if got, err := d.ReinstallID(t.Context(), spec.ID); err != nil || got != "" {
+		t.Fatal(got, err)
+	}
+}

@@ -164,3 +164,10 @@ func (d *Driver) sweep(ctx context.Context) {
 		d.sweepEntry(ctx, e)
 	}
 }
+
+// The private driver runs both parts of a maintenance pass synchronously.
+func (d *Driver) sweepEntry(ctx context.Context, e *entry) {
+	if d.renewEntry(ctx, e, d.opts.RenewInterval) {
+		_ = d.cleanupEntry(ctx, e)
+	}
+}

@@ -103,6 +103,40 @@ func (s *Shared) TryDestroy(ctx context.Context, id string) (attempted bool, err
 	})
 	return
 }
+
+// ReinstallID requires the journal and the live provider to identify the
+// same completed bootstrap. Never infer replacement from the gateway ID.
+func (s *Shared) ReinstallID(ctx context.Context, id string) (string, error) {
+	var generation string
+	checked := false
+	err := s.tryWith(ctx, id, func(ctx context.Context, d *Driver) error {
+		checked = true
+		e := d.entries[id]
+		if e == nil || e.record.IncompleteCreate || e.record.Phase == "deleting" {
+			return nil
+		}
+		expected := e.record.Provider.Metadata[reinstallLabel]
+		if expected == "" {
+			return nil
+		}
+		live, err := d.client.Get(ctx, e.record.Provider.ID)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d.owns(live, id) && live.Metadata[reinstallLabel] == expected {
+			generation = expected
+		}
+		return nil
+	})
+	if err == nil && !checked {
+		return "", errors.New("E2B replacement is busy")
+	}
+	return generation, err
+}
+
 func (s *Shared) Reinstall(ctx context.Context, v driver.Spec, keep bool) error {
 	return s.with(ctx, v.ID, func(ctx context.Context, d *Driver) error { return d.Reinstall(ctx, v, keep) })
 }
@@ -149,39 +183,89 @@ func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
 	return out, nil
 }
 
-// Try the provider lock before claiming the interval. Busy guests can be
-// retried on the next tick without waiting for another full renewal period.
-func (s *Shared) maintainGuest(ctx context.Context, id string) error {
+const renewalWorkers = 8
+
+// Leave at least half the available headroom for retries, even if every
+// worker in the first batches hits a provider timeout.
+func (s *Shared) renewalBudget(count int) time.Duration {
+	batches := max(1, (count+renewalWorkers-1)/renewalWorkers)
+	return min(30*time.Second, s.opts.RenewInterval, (s.opts.Lease-s.opts.RenewInterval)/2/time.Duration(batches))
+}
+
+// Try the provider lock before claiming the interval. Return cleanup work
+// only after releasing the guard so the cleanup pool can reacquire it.
+func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Duration) (bool, error) {
 	guard, err := s.opts.Cluster.TryLock(ctx, "provider/"+id)
 	if err != nil || guard == nil {
-		return err
+		return false, err
 	}
 	defer guard.Release()
 	if !s.opts.Cluster.Due(guard.Context, "renew/"+id, s.opts.RenewInterval*3/4) {
-		return nil
+		return false, nil
 	}
-	return s.loaded(guard, id, func(ctx context.Context, d *Driver) error {
-		if e := d.entries[id]; e != nil {
-			d.sweepEntry(ctx, e)
+	cleanup := false
+	err = s.loaded(guard, id, func(ctx context.Context, d *Driver) error {
+		e := d.entries[id]
+		if e == nil {
+			return nil
 		}
+		cleanup = d.renewEntry(ctx, e, budget)
 		return nil
+	})
+	return cleanup, err
+}
+
+func (s *Shared) cleanupGuest(ctx context.Context, id string) error {
+	return s.tryWith(ctx, id, func(ctx context.Context, d *Driver) error {
+		// Reload under a new guard. The queue can outlive a reinstall or a
+		// cancelled snapshot deletion, so an old entry must never be reused.
+		e := d.entries[id]
+		if e == nil || !e.needsCleanup() || !s.opts.Cluster.Due(ctx, "cleanup/"+id, s.opts.RenewInterval*3/4) {
+			return nil
+		}
+		return d.cleanupEntry(ctx, e)
 	})
 }
 
 func (s *Shared) maintain(ctx context.Context) {
-	// A slow provider request or cleanup must not block unrelated renewals.
-	work := make(chan string)
-	var workers sync.WaitGroup
-	for range 8 {
-		workers.Go(func() {
-			for id := range work {
-				if err := s.maintainGuest(ctx, id); err != nil && ctx.Err() == nil {
-					log.Warn().Err(err).Str("sandbox_id", id).Msg("maintain guest failed")
+	type renewal struct {
+		id     string
+		budget time.Duration
+	}
+	work := make(chan renewal)
+	cleanup := make(chan string, 2*renewalWorkers)
+	var renewers, cleaners sync.WaitGroup
+	for range 2 {
+		cleaners.Go(func() {
+			for id := range cleanup {
+				if ctx.Err() != nil {
+					return
+				}
+				if err := s.cleanupGuest(ctx, id); err != nil && ctx.Err() == nil {
+					log.Warn().Err(err).Str("sandbox_id", id).Msg("guest cleanup pending retry")
 				}
 			}
 		})
 	}
-	defer func() { close(work); workers.Wait() }()
+	for range renewalWorkers {
+		renewers.Go(func() {
+			for job := range work {
+				pending, err := s.maintainGuest(ctx, job.id, job.budget)
+				if err != nil && ctx.Err() == nil {
+					log.Warn().Err(err).Str("sandbox_id", job.id).Msg("maintain guest failed")
+				}
+				if pending {
+					// A full cleanup queue never blocks a lease. The durable journal
+					// will offer any unfinished cleanup again on the next pass.
+					select {
+					case cleanup <- job.id:
+					default:
+					}
+				}
+			}
+		})
+	}
+	defer func() { close(work); renewers.Wait(); close(cleanup); cleaners.Wait() }()
 	tick := time.NewTicker(s.opts.RenewInterval / 4)
 	defer tick.Stop()
 	for {
@@ -189,11 +273,12 @@ func (s *Shared) maintain(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("list gateway renewals failed")
 		}
+		budget := s.renewalBudget(len(ids))
 		for _, id := range ids {
 			select {
 			case <-ctx.Done():
 				return
-			case work <- id:
+			case work <- renewal{id: id, budget: budget}:
 			}
 		}
 		select {

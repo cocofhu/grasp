@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -54,6 +55,51 @@ func (s *SandboxService) ownsProvisioning(id string, attempt *provisioningAttemp
 
 func (s *SandboxService) finishProvisioning(id string, attempt *provisioningAttempt) {
 	s.provisioning.CompareAndDelete(id, attempt)
+}
+
+var errUnconfirmedReinstall = errors.New("replacement not confirmed, retry reinstall")
+
+// The intent lives in the private specification, never in caller labels.
+func pendingReinstall(sb *models.Sandbox) bool {
+	if sb.SpecJSON == "" {
+		return false
+	}
+	var intent struct {
+		ReinstallID string `json:"reinstallId"`
+	}
+	return json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.ReinstallID != ""
+}
+
+func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sandbox, spec driver.Spec) error {
+	spec.ReinstallID = ""
+	if err := saveSpec(sb, spec); err != nil {
+		return err
+	}
+	sb.Status = models.StatusCreating
+	return s.store.Save(ctx, sb)
+}
+
+func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sandbox) bool {
+	observer, ok := s.drv.(driver.ReinstallObserver)
+	spec, err := loadSpec(sb)
+	if ok && err == nil && spec.ReinstallID != "" {
+		generation, err := observer.ReinstallID(ctx, sb.ID)
+		if err != nil && s.store.C != nil && time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout {
+			return false
+		}
+		if err == nil && generation == spec.ReinstallID {
+			if err := s.confirmReplacement(ctx, sb, spec); err != nil {
+				log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("confirm recovered replacement")
+				return false
+			}
+			return true
+		}
+	}
+	// Keep the old workload and the intent for an explicit retry. Replaying
+	// an interrupted destructive reinstall could erase a retained workspace.
+	sb.Status, sb.Error = models.StatusError, errUnconfirmedReinstall.Error()
+	s.persist(ctx, sb, "reconcile interrupted reinstall")
+	return false
 }
 
 func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error {
@@ -113,6 +159,9 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	spec, err := s.specForStart(sb)
 	if err != nil {
 		return err
+	}
+	if spec.ReinstallID != "" {
+		return errUnconfirmedReinstall
 	}
 	if sb.WorkloadReleased {
 		if err := applyColdRestoreOptions(&spec, opts); err != nil {
@@ -300,8 +349,10 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if sb.Status == models.StatusStopped && sb.WorkloadReleased {
 		return nil
 	}
-	if _, err := loadSpec(sb); err != nil {
+	if spec, err := loadSpec(sb); err != nil {
 		return err
+	} else if spec.ReinstallID != "" {
+		return errUnconfirmedReinstall
 	}
 	sb.Status = models.StatusStopping
 	if err := s.store.Save(ctx, sb); err != nil {

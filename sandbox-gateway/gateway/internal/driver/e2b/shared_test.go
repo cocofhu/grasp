@@ -4,6 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -194,7 +198,7 @@ func TestMaintenanceSkipsBusyGuest(t *testing.T) {
 			unlock.Release()
 			unlock = nil
 			// A busy guest must not have consumed its renewal interval.
-			if err := s.maintainGuest(t.Context(), "a-busy"); err != nil {
+			if _, err := s.maintainGuest(t.Context(), "a-busy", s.renewalBudget(2)); err != nil {
 				t.Fatal(err)
 			}
 			p.mu.Lock()
@@ -243,5 +247,113 @@ func TestListSkipsBusyGuest(t *testing.T) {
 	}
 	if attempted, err := s.TryDestroy(ctx, "a-busy"); err != nil || !attempted {
 		t.Fatal("retry cleanup", attempted, err)
+	}
+}
+
+func TestSlowProviderQueueCannotStarveRenewals(t *testing.T) {
+	t.Run("slow probes", func(t *testing.T) { checkBusyProvider(t, false) })
+	t.Run("slow deletes", func(t *testing.T) { checkBusyProvider(t, true) })
+}
+
+func checkBusyProvider(t *testing.T, deleting bool) {
+	t.Helper()
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	for i := 1; i <= 9; i++ {
+		id := fmt.Sprintf("guest-%d", i)
+		if _, err := s.Create(t.Context(), lifecycleSpec(id)); err != nil {
+			t.Fatal(err)
+		}
+		if deleting && i <= 8 {
+			if err := s.with(t.Context(), id, func(_ context.Context, d *Driver) error {
+				r := &d.entries[id].record
+				r.Phase = "deleting"
+				return d.save(r)
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	renewed := make(chan struct{}, 1)
+	blocked := make(chan struct{}, 16)
+	want := 8
+	if deleting {
+		want = 2
+	}
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path != "/sandboxes/guest-9" {
+			select {
+			case blocked <- struct{}{}:
+			default:
+			}
+			<-r.Context().Done()
+			return
+		}
+		p.serve(w, r)
+		if r.URL.Path == "/sandboxes/guest-9/timeout" {
+			select {
+			case renewed <- struct{}{}:
+			default:
+			}
+		}
+	}))
+	defer slow.Close()
+	var err error
+	s.client.apiOrigin, err = url.Parse(slow.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); s.maintain(ctx) }()
+	defer func() { cancel(); <-done }()
+	deadline := time.After(4 * time.Second)
+	for range want {
+		select {
+		case <-blocked:
+		case <-deadline:
+			t.Fatal("provider requests did not saturate workers")
+		}
+	}
+	select {
+	case <-renewed:
+	case <-deadline:
+		t.Fatal("slow guests blocked independent renewal")
+	}
+}
+
+func TestRenewalBudgetLeavesTimeForAnotherPass(t *testing.T) {
+	s := &Shared{opts: Options{Lease: 30 * time.Second, RenewInterval: 10 * time.Second}}
+	if got := s.renewalBudget(80); got != time.Second {
+		t.Fatalf("budget for ten batches: %s", got)
+	}
+}
+
+func TestReinstallGenerationChecksLiveGuest(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	spec := lifecycleSpec("replace")
+	spec.Labels[reinstallLabel] = "caller-supplied"
+	if _, err := s.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ReinstallID(ctx, spec.ID); err != nil || got != "" {
+		t.Fatal(got, err)
+	}
+	spec.ReinstallID = "replacement"
+	if err := s.Reinstall(ctx, spec, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ReinstallID(ctx, spec.ID); err != nil || got != spec.ReinstallID {
+		t.Fatal(got, err)
+	}
+	p.mu.Lock()
+	for _, guest := range p.sandboxes {
+		guest.Metadata[reinstallLabel] = "previous"
+	}
+	p.mu.Unlock()
+	if got, err := s.ReinstallID(ctx, spec.ID); err != nil || got != "" {
+		t.Fatal("accepted wrong generation", got, err)
 	}
 }
