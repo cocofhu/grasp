@@ -25,7 +25,7 @@ func assertTurnStates(t *testing.T, w *httptest.ResponseRecorder, want map[strin
 
 func TestConversationTurnStates(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.agents, nil)
 	const id = "turn-states"
 	const url = "/api/conversations/" + id
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: id, UserID: "admin", Status: sessionstate.Running}, &conversationschema.Conversation{ID: "another", UserID: "someone", Status: sessionstate.Running},

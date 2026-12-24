@@ -192,7 +192,10 @@ func TestCreateAgentPreservesExplicitEmptyGrants(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create %s: %d %s", name, w.Code, w.Body)
 	}
-	agent, ok := hn.h.Agents.Get(name)
+	agent, ok, lookupErr := hn.h.Agents.Lookup(name)
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !ok || len(agent.MCP) != 0 || agent.Capabilities == nil || len(agent.Capabilities.Tools) > 0 {
 		t.Fatalf("unexpected grants for %s: %+v", name, agent)
 	}

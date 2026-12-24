@@ -19,7 +19,7 @@ import (
 func TestConversationReferenceEndpoints(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	hn := newHarness(t)
-	conversation := sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.h.Agents, nil)
+	conversation := sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.agents, nil)
 	hn.useReferences(t, conversation.References)
 	hn.h.Conversation = conversation
 	for _, row := range []conversationschema.Conversation{

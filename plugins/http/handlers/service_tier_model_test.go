@@ -18,7 +18,7 @@ import (
 
 func TestConversationTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.agents, nil)
 	configuration := modelconfigtest.Configuration{ID: "fast-codex", Name: "Fast model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"custom"}}}
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)

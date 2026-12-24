@@ -29,7 +29,7 @@ import (
 
 func TestConversationSteerEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.agents, nil)
 	if err := hn.db.Create(&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestInlineSteerAfterPeerDrain(t *testing.T) {
 	defer release()
 	owner := hn.conversationService()
 	sbx := resident.New(sandboxtest.ResidentStores(hn.db), hn.mgr, hn.agents, nil, resident.Options{}, ledgertest.Writer(hn.db))
-	peer := sessionapp.Open(sessiontest.Stores(hn.db, nil), sbx, hn.h.Agents, sessiontest.Backend{Chat: chat})
+	peer := sessionapp.Open(sessiontest.Stores(hn.db, nil), sbx, hn.agents, sessiontest.Backend{Chat: chat})
 	peer.SetProjects(hn.h.Projects, sbx)
 	hn.h.Conversation = peer
 

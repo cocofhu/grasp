@@ -164,7 +164,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Resident())
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.agents, nil)
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures, exports := 0, 0
@@ -231,7 +231,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Resident())
-	service := sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, nil)
+	service := sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.agents, nil)
 	hn.h.Conversation = service
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 	const path = "/api/conversations/changes-conversation/changes"

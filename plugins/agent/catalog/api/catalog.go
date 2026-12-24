@@ -12,7 +12,6 @@ type Getter interface {
 // Profiles is the Agent definition port used by the Studio API.
 type Profiles interface {
 	Lookup(name string) (Agent, bool, error)
-	Getter
 	List() ([]Agent, error)
 	Effective(Agent) Agent
 	Exists(name string) bool

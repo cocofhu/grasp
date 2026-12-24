@@ -96,7 +96,7 @@ func newPreviewFixture(db *gorm.DB, mgr preview.Runtime) *preview.Service {
 }
 
 func (hn *harness) agentPreview() *preview.Service {
-	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.h.Agents})
+	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.agents})
 }
 
 func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {

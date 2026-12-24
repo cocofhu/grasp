@@ -64,7 +64,10 @@ func TestBootstrapOnboardingAPI(t *testing.T) {
 		t.Fatalf("unexpected repository provisioning: %+v %v", repositories, err)
 	}
 	name := onboarding.DefaultAgentName
-	agent, ok := hn.h.Agents.Get(name)
+	agent, ok, lookupErr := hn.h.Agents.Lookup(name)
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !ok || agent.Env["GITHUB_TOKEN"] != "" || len(agent.CredentialBindings) != 0 {
 		t.Fatalf("unexpected Git authorization for Agent %s", name)
 	}

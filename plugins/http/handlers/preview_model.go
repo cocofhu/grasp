@@ -17,8 +17,8 @@ func (h *Handlers) previewModelAgent(name string) (agentapi.Agent, bool) {
 	if name == "" || h.Agents == nil {
 		return agentapi.Agent{}, false
 	}
-	agent, found := h.Agents.Get(name)
-	if !found {
+	agent, found, err := h.Agents.Lookup(name)
+	if err != nil || !found {
 		return agentapi.Agent{}, false
 	}
 	return h.Agents.Effective(agent), true
