@@ -272,10 +272,12 @@ class BilingualRegressionTests(unittest.TestCase):
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(bilingual, 'runner_environment', return_value={'GRASP_RUNNER_ID': 'ci-test'}), \
+                patch.object(bilingual, 'provision_storage', autospec=True) as provision, \
                 patch.object(bilingual.subprocess, 'check_output', return_value='code'):
             run.data = Path(directory)
             run.start_platform()
             run.start_platform()
+            self.assertEqual(provision.call_count, 2)
         passwords = [call.args[1]['password'] for call in run.req.call_args_list]
         self.assertEqual(len(set(passwords)), 2)
 
