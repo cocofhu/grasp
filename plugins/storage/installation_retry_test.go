@@ -1,7 +1,9 @@
 package storage_test
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -208,4 +210,87 @@ func TestConcurrentVolumeInstallation(t *testing.T) {
 		t.Fatal("openers did not agree on one installation")
 	}
 	verifyMarkers(t, id, []string{filepath.Join(cfg.Storage.BlobsRoot, ".grasp-tenant"), filepath.Join(cfg.SandboxBackup.LocalDir, ".grasp-tenant")})
+}
+
+// Simulate the first node losing its connection after publication. A second
+// opener takes the released lock and commits before the first sees its error.
+func TestInstallationRollbackChecksForTakeover(t *testing.T) {
+	cfg := installConfig(t, config.DatabaseDriverSQLite)
+	injected := errors.New("lost connection during bootstrap")
+	var adopted string
+	seed := func(db *gorm.DB) error {
+		if err := serverschema.SeedInstallation(db); err != nil {
+			return err
+		}
+		return db.Callback().Update().Before("gorm:update").Register("storage_test:takeover", func(tx *gorm.DB) {
+			if tx.Statement.Table != "grasp_bootstrap" {
+				return
+			}
+			if err := tx.Session(&gorm.Session{NewDB: true}).Exec("ROLLBACK").Error; err != nil {
+				t.Fatal(err)
+			}
+			peer, err := storage.New(t.Context(), cfg, storage.Options{Schema: serverschema.New()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			adopted = database.TenantID(peer.DB)
+			_ = peer.Close(t.Context())
+			_ = tx.AddError(injected)
+		})
+	}
+	opts := storage.Options{Schema: database.NewSchema(serverschema.ProductID, serverschema.Tables(), seed, serverschema.TenantID)}
+	svc, err := storage.New(t.Context(), cfg, opts)
+	if svc != nil {
+		_ = svc.Close(t.Context())
+	}
+	if adopted == "" || !errors.Is(err, injected) {
+		t.Fatalf("missing takeover: %v", err)
+	}
+	markers := []string{filepath.Join(cfg.Storage.BlobsRoot, ".grasp-tenant"), filepath.Join(cfg.SandboxBackup.LocalDir, ".grasp-tenant")}
+	verifyMarkers(t, adopted, markers)
+	assertInstallResumes(t, cfg, adopted, markers)
+}
+
+func TestInterruptedVolumeStaging(t *testing.T) {
+	cfg := installConfig(t, config.DatabaseDriverSQLite)
+	id, markers := failFinalUpdate(t, cfg)
+	// Freeze the on-disk convention independently of the writer. Simulate a
+	// crash during the first write and after linking the second volume.
+	stage := func(dir, owner, nonce string) string {
+		return filepath.Join(dir, fmt.Sprintf(".tenant-%s-%x", nonce, sha256.Sum256([]byte(owner+"/"+nonce))))
+	}
+	partial := stage(cfg.Storage.BlobsRoot, id, "first")
+	published := stage(cfg.SandboxBackup.LocalDir, id, "second")
+	for path, data := range map[string]string{
+		filepath.Join(cfg.Storage.BlobsRoot, ".tenant-orphan"): id,
+		stage(cfg.Storage.BlobsRoot, "another", "first"):       id,
+		partial: "!foreign",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if svc, err := storage.New(t.Context(), cfg, storage.Options{Schema: serverschema.New()}); err == nil {
+			_ = svc.Close(t.Context())
+			t.Fatalf("adopted unrelated file %s", path)
+		}
+		verifyMarkers(t, data, []string{path})
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(partial, []byte(id[:3]), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(published, []byte(id), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(published, markers[1]); err != nil {
+		t.Fatal(err)
+	}
+	assertInstallResumes(t, cfg, id, markers)
+	for _, path := range []string{partial, published} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("temporary file left at %s: %v", path, err)
+		}
+	}
 }

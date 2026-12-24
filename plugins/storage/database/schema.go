@@ -167,36 +167,41 @@ func (s *Schema) initializeWithVolumes(db *gorm.DB, freshDirs []string, volumes 
 	return markComplete(db, state)
 }
 
-func (s *Schema) finishInstallation(tx *gorm.DB, pending string, dirs []string, volumes Volumes) error {
+func (s *Schema) installationState(tx *gorm.DB, pending string) (*bootstrap, error) {
 	expected, err := s.expectedSchema(tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tables, state, err := s.inspectSchema(tx, expected)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if state == nil || len(tables) != len(s.tables)+1 {
-		return errors.New("incomplete Grasp database structure")
+		return nil, errors.New("incomplete Grasp database structure")
 	}
 	if _, err := s.installationID(tx, pending); err != nil {
-		return err
+		return nil, err
 	}
-	if !state.Complete {
-		if err := checkFreshDirectories(dirs, pending, volumes); err != nil {
-			return err
-		}
+	return state, nil
+}
+
+func (s *Schema) finishInstallation(tx *gorm.DB, pending string, dirs []string, volumes Volumes) (func() error, error) {
+	state, err := s.installationState(tx, pending)
+	if err != nil {
+		return nil, err
 	}
-	rollback, err := volumes.Bind(pending, state.Complete)
-	if err != nil || state.Complete {
-		return err
+	if state.Complete {
+		_, err := volumes.Bind(pending, true)
+		return nil, err
 	}
-	if err := markComplete(tx, state); err != nil {
-		return errors.Join(err, rollback())
+	if err := checkFreshDirectories(dirs, pending, volumes); err != nil {
+		return nil, err
 	}
-	// After this point a commit error is ambiguous. Keep the markers and
-	// recheck them against the persisted identity on the next startup.
-	return nil
+	rollback, err := volumes.Bind(pending, false)
+	if err != nil {
+		return rollback, err
+	}
+	return rollback, markComplete(tx, state)
 }
 
 func markComplete(tx *gorm.DB, state *bootstrap) error {
@@ -232,18 +237,21 @@ func checkFreshDirectories(paths []string, pending string, volumes Volumes) erro
 			continue
 		}
 		err := filepath.WalkDir(path, func(name string, d fs.DirEntry, err error) error {
+			if name == path && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
 			if err != nil {
 				return err
 			}
 			if !d.IsDir() {
-				if pending != "" && d.Type().IsRegular() && volumes.OwnsMarker(name, pending) {
-					return nil
+				if pending != "" && d.Type().IsRegular() {
+					return volumes.RecoverMarker(name, pending)
 				}
 				return fmt.Errorf("fresh installation requires an empty data directory at %q", path)
 			}
 			return nil
 		})
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
 			return err
 		}
 	}

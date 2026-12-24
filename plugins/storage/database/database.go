@@ -53,9 +53,10 @@ func (s *Schema) OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs
 }
 
 // Volumes owns marker publication and recovery while the schema lock is held.
-// Bind returns a compensating action for a failed update before commit.
+// Bind returns a compensating action for links it created, including on error.
+// The opener must recheck the installation under a new lock before invoking it.
 type Volumes interface {
-	OwnsMarker(path, id string) bool
+	RecoverMarker(path, id string) error
 	Bind(id string, existing bool) (rollback func() error, err error)
 }
 
@@ -388,10 +389,17 @@ func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, dirs []string
 	if err != nil || pending == "" {
 		return err
 	}
+	return s.publishVolumes(db, pending, dirs, volumes)
+}
+
+func (s *Schema) publishVolumes(db *gorm.DB, pending string, dirs []string, volumes Volumes) error {
+	var rollback func() error
 	finish := func(tx *gorm.DB) error {
-		return s.finishInstallation(tx, pending, dirs, volumes)
+		var err error
+		rollback, err = s.finishInstallation(tx, pending, dirs, volumes)
+		return err
 	}
-	return withSchemaLock(db, func(tx *gorm.DB) error {
+	err := withSchemaLock(db, func(tx *gorm.DB) error {
 		// The MySQL schema lock is connection scoped so DDL can commit.
 		// Only the final update needs a transaction around publication.
 		if tx.Name() == string(config.DatabaseDriverMySQL) {
@@ -399,4 +407,17 @@ func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, dirs []string
 		}
 		return finish(tx)
 	})
+	if err == nil || rollback == nil {
+		return err
+	}
+	// Disconnects release the schema lock. A peer may already have adopted
+	// our links, or the server may have committed despite a lost reply.
+	recheck := withSchemaLock(db, func(tx *gorm.DB) error {
+		state, err := s.installationState(tx, pending)
+		if err != nil || state.Complete {
+			return err
+		}
+		return rollback()
+	})
+	return errors.Join(err, recheck)
 }

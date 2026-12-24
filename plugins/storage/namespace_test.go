@@ -75,3 +75,26 @@ func TestMarkerRollbackPreservesReplacements(t *testing.T) {
 		t.Fatalf("replacement lost: %v", err)
 	}
 }
+
+func TestPartialBindingDefersCompensation(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	if _, err := (volumeSet{second}).Bind("foreign", false); err != nil {
+		t.Fatal(err)
+	}
+	undo, err := (volumeSet{first, second}).Bind("installed", false)
+	if !errors.Is(err, tenant.ErrMismatch) || undo == nil {
+		t.Fatalf("missing compensation for partial binding: %v", err)
+	}
+	if _, err := (volumeSet{first}).Bind("installed", true); err != nil {
+		t.Fatalf("removed link without rechecking the installation: %v", err)
+	}
+	if err := undo(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (volumeSet{first}).Bind("installed", true); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("link not compensated: %v", err)
+	}
+	if _, err := (volumeSet{second}).Bind("foreign", true); err != nil {
+		t.Fatal(err)
+	}
+}
