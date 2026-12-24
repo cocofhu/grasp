@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -42,14 +43,7 @@ func TestArtifactService(t *testing.T) {
 	if err != nil || len(bySession) != 2 {
 		t.Fatal("by session")
 	}
-	for _, a := range bySession {
-		if a.Content != "" {
-			t.Fatalf("BySession should omit Content, got %q for %s", a.Content, a.Name)
-		}
-		if a.Name == "" || a.SizeBytes == 0 {
-			t.Fatalf("BySession meta incomplete: %+v", a)
-		}
-	}
+	requireArtifactMetadata(t, "BySession", bySession)
 	all, total, pageErr := s.AllPage(t.Context(), attachments.Filter{UserID: "alice"}, 1, 10)
 	if pageErr != nil {
 		t.Fatal(pageErr)
@@ -57,14 +51,7 @@ func TestArtifactService(t *testing.T) {
 	if total != 2 || len(all) != 2 {
 		t.Fatal("all")
 	}
-	for _, a := range all {
-		if a.Content != "" {
-			t.Fatalf("All should omit Content, got %q for %s", a.Content, a.Name)
-		}
-		if a.Name == "" || a.SizeBytes == 0 {
-			t.Fatalf("All meta incomplete: %+v", a)
-		}
-	}
+	requireArtifactMetadata(t, "AllPage", all)
 	rec, ok := s.GetByID(id)
 	if !ok || rec.SessionID != "r1" {
 		t.Fatalf("getbyid: %+v %v", rec, ok)
@@ -74,6 +61,18 @@ func TestArtifactService(t *testing.T) {
 	}
 	if _, ok := s.GetByID("ghost"); ok {
 		t.Fatal("missing id")
+	}
+}
+
+func requireArtifactMetadata(t *testing.T, method string, rows []artifactschema.Artifact) {
+	t.Helper()
+	for _, a := range rows {
+		if a.Content != "" {
+			t.Fatalf("%s should omit Content, got %q for %s", method, a.Content, a.Name)
+		}
+		if a.Name == "" || a.SizeBytes == 0 {
+			t.Fatalf("%s meta incomplete: %+v", method, a)
+		}
 	}
 }
 
