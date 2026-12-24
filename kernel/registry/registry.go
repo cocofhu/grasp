@@ -5,11 +5,20 @@ package registry
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 )
 
 var ErrFrozen = errors.New("registration is closed")
+
+// IsNil checks a required binding during assembly, including a typed nil
+// stored in an interface. Zero values and empty collections remain valid.
+func IsNil(value any) bool {
+	v := reflect.ValueOf(value)
+	nilable := []reflect.Kind{reflect.Pointer, reflect.Func, reflect.Slice, reflect.Map, reflect.Chan, reflect.UnsafePointer}
+	return !v.IsValid() || (slices.Contains(nilable, v.Kind()) && v.IsNil())
+}
 
 type entry[V any] struct {
 	owner string

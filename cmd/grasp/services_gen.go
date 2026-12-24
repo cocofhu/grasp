@@ -53,10 +53,10 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.DB == nil {
 				return stop, fmt.Errorf("storage.Outputs.DB is nil")
 			}
-			if value.Blobs == nil {
+			if registry.IsNil(value.Blobs) {
 				return stop, fmt.Errorf("storage.Outputs.Blobs is nil")
 			}
-			if value.Backups == nil {
+			if registry.IsNil(value.Backups) {
 				return stop, fmt.Errorf("storage.Outputs.Backups is nil")
 			}
 			out.Storage = value
@@ -80,25 +80,25 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
-			if value.Settings == nil {
+			if registry.IsNil(value.Settings) {
 				return stop, fmt.Errorf("identity.Outputs.Settings is nil")
 			}
-			if value.Capacity == nil {
+			if registry.IsNil(value.Capacity) {
 				return stop, fmt.Errorf("identity.Outputs.Capacity is nil")
 			}
 			if value.BindSandbox == nil {
 				return stop, fmt.Errorf("identity.Outputs.BindSandbox is nil")
 			}
-			if value.Usage == nil {
+			if registry.IsNil(value.Usage) {
 				return stop, fmt.Errorf("identity.Outputs.Usage is nil")
 			}
-			if value.Installation == nil {
+			if registry.IsNil(value.Installation) {
 				return stop, fmt.Errorf("identity.Outputs.Installation is nil")
 			}
-			if value.Embedding == nil {
+			if registry.IsNil(value.Embedding) {
 				return stop, fmt.Errorf("identity.Outputs.Embedding is nil")
 			}
-			if value.Audit == nil {
+			if registry.IsNil(value.Audit) {
 				return stop, fmt.Errorf("identity.Outputs.Audit is nil")
 			}
 			if value.Service == nil {
@@ -118,7 +118,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
-			if value.Wakeups == nil {
+			if registry.IsNil(value.Wakeups) {
 				return stop, fmt.Errorf("redis.Outputs.Wakeups is nil")
 			}
 			out.Redis = value
@@ -133,22 +133,22 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
-			if value.GitHubDevice == nil {
+			if registry.IsNil(value.GitHubDevice) {
 				return stop, fmt.Errorf("agent.Outputs.GitHubDevice is nil")
 			}
-			if value.CodexDevice == nil {
+			if registry.IsNil(value.CodexDevice) {
 				return stop, fmt.Errorf("agent.Outputs.CodexDevice is nil")
 			}
-			if value.Shared == nil {
+			if registry.IsNil(value.Shared) {
 				return stop, fmt.Errorf("agent.Outputs.Shared is nil")
 			}
-			if value.ModelConnections == nil {
+			if registry.IsNil(value.ModelConnections) {
 				return stop, fmt.Errorf("agent.Outputs.ModelConnections is nil")
 			}
-			if value.ModelConfigurations == nil {
+			if registry.IsNil(value.ModelConfigurations) {
 				return stop, fmt.Errorf("agent.Outputs.ModelConfigurations is nil")
 			}
-			if value.Onboarding == nil {
+			if registry.IsNil(value.Onboarding) {
 				return stop, fmt.Errorf("agent.Outputs.Onboarding is nil")
 			}
 			if value.OpenCode == nil {
@@ -212,13 +212,13 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Queues == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Queues is nil")
 			}
-			if value.Records == nil {
+			if registry.IsNil(value.Records) {
 				return stop, fmt.Errorf("conversation.Outputs.Records is nil")
 			}
-			if value.ProjectSessions == nil {
+			if registry.IsNil(value.ProjectSessions) {
 				return stop, fmt.Errorf("conversation.Outputs.ProjectSessions is nil")
 			}
-			if value.FileDeliveryReplies == nil {
+			if registry.IsNil(value.FileDeliveryReplies) {
 				return stop, fmt.Errorf("conversation.Outputs.FileDeliveryReplies is nil")
 			}
 			if value.Notifications == nil {
@@ -227,7 +227,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.LockSession == nil {
 				return stop, fmt.Errorf("conversation.Outputs.LockSession is nil")
 			}
-			if value.Conversations == nil {
+			if registry.IsNil(value.Conversations) {
 				return stop, fmt.Errorf("conversation.Outputs.Conversations is nil")
 			}
 			out.Conversation = value

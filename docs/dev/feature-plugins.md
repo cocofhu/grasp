@@ -162,13 +162,14 @@ type Outputs struct {
 | `optional:"true"` | 限指针或接口。缺少提供者时传 `nil`，重复提供或同名类型不兼容仍会报错。 |
 | `group:"名称"` | 提供者在 `Outputs` 发布一个值。消费者用同名切片接收全部入选实现，元素可以是本地小接口。 |
 | `parts:"true"` | 每个功能入口至多声明一个这样的切片，收集产品选中的有序部件。 |
-| `Outputs` | 只发布列出的能力。注册失败会中止装配。指针、接口和函数输出会检查 `nil`。 |
+| `Outputs` | 只发布列出的能力。注册失败会中止装配。指针、接口和函数输出会检查 `nil`，包括接口中持有的空指针。 |
 
 **多个插件实现同一接口**　需要全部实现时，提供方和消费方都声明 `group`。组名由扩展点定义方维护，建议使用带插件名的名称。每个插件每组最多贡献一个值。组成员只参与集合装配，不能同时标记 `cap`、`plugin`、`optional` 或 `parts`。同名组中的每一项都必须能赋给消费者的元素类型。生成器会指出不兼容的字段和来源。配置入口 `Bootstrap` 不能声明组。
 
 - 生成时依次收集基础服务、节点插件和项目扩展，同一阶段按产品清单解析后的顺序收集。消费者的构造依赖包含全部提供者，循环依赖或需要晚期提供者会使生成失败。后者可以改用 `Bindings` 在 `Connect` 接收完整集合。
 - 每个消费字段获得独立切片，引用同一批已经注册的服务。没有入选提供者时切片为 `nil`，长度为零，可直接遍历。业务必须有实现时由消费者校验。移除提供者后重新生成并构建，无需在请求中发现插件。
 - 插件、部件、HTTP 路由和 MCP 工具的 `Inputs` 都可接收组。插件自身的可选部件仍用 `parts`。需要按键检索、拒绝重名并冻结映射时使用 [registry.Table](../../kernel/registry/registry.go)。不要再把已经注入的服务发布到全局表。
+- [独立项目测试](../../internal/plugintest/references.go)不会启动节点服务。涉及节点贡献时，可用 `AssembleWithNodeGroups` 向生成的 `NodeGroups` 填入消费方期望的测试实现。省略时该阶段贡献为空。基础服务、节点和项目贡献仍按原顺序组合，正式服务器始终使用真实节点输出。
 - 构造顺序、组合变化、切片隔离与失败用例见[集合装配测试](../../cmd/gen-plugins/groups_test.go)和[协议适配器测试](../../cmd/gen-plugins/adapters_test.go)。
 
 [生成器](../../cmd/gen-plugins/bindings.go) 从 [Storage](../../plugins/storage/plugin.go) 的 `DB`、`MaxFileBytes` 和 [Projects](../../plugins/projects/plugin.go) 的 `LockSpace`、`Members` 直接填充这四个字段。`Members` 只返回已就绪的仓库。

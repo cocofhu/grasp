@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 
+	"github.com/cocofhu/grasp/kernel/registry"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -81,9 +81,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 		{"Preview", r.Preview}, {"Browser", r.Browser}, {"Shutdown", r.Shutdown},
 		{"Maintenance", r.Maintenance}, {"SSHKeys", r.SSHKeys},
 	} {
-		// Check typed nil pointers as well as empty interfaces and functions.
-		v := reflect.ValueOf(port.value)
-		if !v.IsValid() || ((v.Kind() == reflect.Pointer || v.Kind() == reflect.Func) && v.IsNil()) {
+		if registry.IsNil(port.value) {
 			return fmt.Errorf("missing HTTP runtime dependency %s", port.name)
 		}
 	}

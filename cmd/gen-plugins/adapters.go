@@ -72,7 +72,27 @@ func (plan *featurePlan) addAdapters(p buildmanifest.Plugin, pkgs map[string]*pa
 	return nil
 }
 
+// Even a legacy Bind without Inputs imports its provider as tools<Name>.
+// Numeric segments can collapse distinct plugin names into the same alias.
+func (plan *featurePlan) checkToolAliases() error {
+	owners := map[string]string{}
+	for _, p := range plan.order {
+		if len(p.Tools) == 0 {
+			continue
+		}
+		alias := "tools" + serviceName(p.Name)
+		if previous, ok := owners[alias]; ok {
+			return fmt.Errorf("plugins %s and %s generate the same MCP import alias %s", previous, p.Name, alias)
+		}
+		owners[alias] = p.Name
+	}
+	return nil
+}
+
 func (plan *featurePlan) bindAdapters(b *bindings) error {
+	if err := plan.checkToolAliases(); err != nil {
+		return err
+	}
 	names := map[string]string{}
 	for _, p := range plan.order {
 		for _, e := range []*entry{plan.services[p.Name], plan.runtime[p.Name], plan.selected[p.Name]} {

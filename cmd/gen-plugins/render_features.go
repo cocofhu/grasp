@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/format"
+	"go/types"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -16,6 +17,7 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	if packageName != pluginTestPackage {
 		plan.renderRuntime(&body)
 	} else {
+		plan = plan.testAssembly(&body)
 		body.WriteString("type services struct {\n")
 		plan.serviceOutputs(&serviceImports, &body)
 		body.WriteString("}\n")
@@ -81,7 +83,18 @@ func (f field) value(empty string) string {
 	if len(f.items) == 0 {
 		return "nil"
 	}
-	return "append(" + empty + ", " + strings.Join(f.items, ", ") + ")"
+	return appendValues(empty, f.items)
+}
+
+func appendValues(initial string, items providers) string {
+	if len(items) == 0 {
+		return initial
+	}
+	values := make([]string, len(items))
+	for i, item := range items {
+		values[i] = item.expr
+	}
+	return "append(" + initial + ", " + strings.Join(values, ", ") + ")"
 }
 
 func (e *entry) arguments() string {
@@ -126,7 +139,11 @@ func (e *entry) renderChecks(src *strings.Builder, name, result, prefix string) 
 	checked := false
 	for _, out := range e.outputs {
 		if nullable(out.typ) {
-			fmt.Fprintf(src, "if %s.%s==nil{return %sfmt.Errorf(%q)}\n", result, out.name, prefix, name+".Outputs."+out.name+" is nil")
+			test := result + "." + out.name + "==nil"
+			if _, ok := out.typ.Underlying().(*types.Interface); ok {
+				test = "registry.IsNil(" + result + "." + out.name + ")"
+			}
+			fmt.Fprintf(src, "if %s{return %sfmt.Errorf(%q)}\n", test, prefix, name+".Outputs."+out.name+" is nil")
 			checked = true
 		}
 	}

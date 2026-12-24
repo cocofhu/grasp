@@ -146,3 +146,22 @@ func TestMissingToolTransport(t *testing.T) {
 		t.Fatalf("missing transport: %v", err)
 	}
 }
+
+func TestToolAliasCollisionWithoutInputs(t *testing.T) {
+	root := adapterFixture(t)
+	featureSource(t, root, "mcp", "", "")
+	plugins := []buildmanifest.Plugin{{Name: "mcp", Server: true}}
+	for _, name := range []string{"client2", "client-2"} {
+		featureSource(t, root, name, "", "")
+		p := selectedFeature(name)
+		p.Tools = []buildmanifest.Tool{{Name: strings.ReplaceAll(name, "-", "_"), Group: "conversation"}}
+		fixture(t, root, "plugins/"+name+"/tools/tools.go", `package tools
+import api "github.com/cocofhu/grasp/plugins/agent/api/tool"
+func Bind(h any) []api.Tool {return nil}`)
+		plugins = append(plugins, p)
+	}
+	_, err := planFeatures(root, plugins)
+	if err == nil || !strings.Contains(err.Error(), "client2 and client-2 generate the same MCP import alias toolsClient2") {
+		t.Fatalf("ambiguous tool imports: %v", err)
+	}
+}

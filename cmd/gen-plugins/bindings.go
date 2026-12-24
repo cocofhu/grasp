@@ -203,7 +203,7 @@ func (b *bindings) collect(id string, in *field, available, later providers) err
 		if b.deps != nil {
 			b.deps[id] = append(b.deps[id], src.owner)
 		}
-		in.items = append(in.items, src.expr)
+		in.items = append(in.items, src)
 	}
 	return nil
 }

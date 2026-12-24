@@ -37,3 +37,17 @@ func TestOrderedOwnershipAndFreeze(t *testing.T) {
 		t.Fatal("registration allowed after freeze")
 	}
 }
+
+func TestIsNil(t *testing.T) {
+	var hidden interface{ String() string } = (*strings.Builder)(nil)
+	for _, value := range []any{nil, hidden, (func())(nil), []byte(nil), map[string]int(nil), (chan int)(nil)} {
+		if !IsNil(value) {
+			t.Errorf("accepted nil %T", value)
+		}
+	}
+	for _, value := range []any{new(strings.Builder), func() {}, []byte{}, map[string]int{}, make(chan int), 0, false, "", struct{}{}} {
+		if IsNil(value) {
+			t.Errorf("rejected non-nil %T", value)
+		}
+	}
+}

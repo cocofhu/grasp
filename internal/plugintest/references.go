@@ -23,6 +23,7 @@ import (
 
 // capabilities are the core services behind the plugin feature outputs.
 type capabilities struct {
+	groups   NodeGroups
 	github   hostingapi.GitHubReferenceAccess
 	endpoint hostingapi.GitHubEndpoint
 	reads    conversationReads
@@ -52,7 +53,14 @@ type Assembly struct {
 
 func Assemble(t testing.TB, db *gorm.DB) Assembly {
 	t.Helper()
-	return assemble(t, db, capabilities{})
+	return AssembleWithNodeGroups(t, db, NodeGroups{})
+}
+
+// AssembleWithNodeGroups replaces contributions from node plugins that the
+// isolated project fixture does not start. Services and features keep their order.
+func AssembleWithNodeGroups(t testing.TB, db *gorm.DB, groups NodeGroups) Assembly {
+	t.Helper()
+	return assemble(t, db, capabilities{groups: groups})
 }
 
 func assemble(t testing.TB, db *gorm.DB, c capabilities) Assembly {
@@ -70,6 +78,7 @@ func assemble(t testing.TB, db *gorm.DB, c capabilities) Assembly {
 func (p runtimePlugins) bind(b Bindings) { *p.bindings = b }
 
 type runtimePlugins struct {
+	groups    NodeGroups
 	bindings  *Bindings
 	AgentLoop struct {
 		GitHub  hostingapi.GitHubReferenceAccess
@@ -89,7 +98,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	}
 	records := conversation.NewRecords(db)
 	var out services
-	runtime := runtimePlugins{bindings: new(Bindings)}
+	runtime := runtimePlugins{bindings: new(Bindings), groups: c.groups}
 	out.CodeHosting.GitHub.BaseURL = hostingapi.PublicGitHubAPI
 	if c.endpoint.BaseURL != "" {
 		out.CodeHosting.GitHub = c.endpoint

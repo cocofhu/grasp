@@ -15,7 +15,12 @@ func featureFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	fixture(t, root, "go.mod", "module github.com/cocofhu/grasp\n\ngo 1.26.0\n")
-	fixture(t, root, "kernel/registry/registry.go", `package registry
+	registry, err := os.ReadFile("../../kernel/registry/registry.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture(t, root, "kernel/registry/registry.go", string(registry))
+	fixture(t, root, "kernel/registry/fixture.go", `package registry
  type Env struct{}
  type Host struct{}
  func (*Host) Assemble(f func()error) error { return f() }

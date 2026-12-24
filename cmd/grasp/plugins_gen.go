@@ -42,7 +42,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if err != nil {
 			return err
 		}
-		if result.PreviewExpose.Selector == nil {
+		if registry.IsNil(result.PreviewExpose.Selector) {
 			return fmt.Errorf("preview-expose.Outputs.Selector is nil")
 		}
 		result.Mcp, err = registry.Register(host, "mcp", pluginMcp.Inputs{
@@ -114,7 +114,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.GitHub == nil {
 			return fmt.Errorf("agent-loop.Outputs.GitHub is nil")
 		}
-		if result.AgentLoop.History == nil {
+		if registry.IsNil(result.AgentLoop.History) {
 			return fmt.Errorf("agent-loop.Outputs.History is nil")
 		}
 		if result.AgentLoop.Project == nil {
@@ -202,10 +202,10 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err != nil {
 			return err
 		}
-		if feature_artifactOut.Service == nil {
+		if registry.IsNil(feature_artifactOut.Service) {
 			return fmt.Errorf("artifact.Outputs.Service is nil")
 		}
-		if feature_artifactOut.References == nil {
+		if registry.IsNil(feature_artifactOut.References) {
 			return fmt.Errorf("artifact.Outputs.References is nil")
 		}
 		if feature_artifactOut.Provider == nil {
@@ -239,7 +239,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err != nil {
 			return err
 		}
-		if feature_referenceOut.References == nil {
+		if registry.IsNil(feature_referenceOut.References) {
 			return fmt.Errorf("reference.Outputs.References is nil")
 		}
 		feature_workspace_changesIn := feature_workspace_changes.Inputs{

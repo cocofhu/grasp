@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -149,4 +150,92 @@ func TestGroupCycleAndNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAssembly(t, root, plan, "b.Outputs.Value is nil")
+}
+
+// Rendering the test harness first must not replace real node outputs in main.
+func TestGroupsAcrossBothAssemblyRoots(t *testing.T) {
+	root := featureFixture(t)
+	const group = " `group:\"listeners\"`"
+	featureSource(t, root, "base", "", "Value int"+group)
+	for name, value := range map[string]int{"node": 2, "extension": 3} {
+		fixture(t, root, "plugins/"+name+"/plugin.go", fmt.Sprintf(`package example
+ import "github.com/cocofhu/grasp/kernel/registry"
+ type Inputs struct{}
+ type Outputs struct{ Value int %s }
+ func Register(registry.Env,Inputs)(Outputs,error){return Outputs{%d},nil}
+`, group, value))
+	}
+	fixture(t, root, "plugins/client/plugin.go", fmt.Sprintf(`package client
+ import ("github.com/cocofhu/grasp/kernel/registry";"fmt";"slices")
+ type values []int
+ type Inputs struct{ List values %s }
+ type Outputs struct{}
+ func Register(_ registry.Env,in Inputs)(Outputs,error){
+  if !slices.Equal(in.List,values{1,2,3}){return Outputs{},fmt.Errorf("unexpected group %%v",in.List)}
+  in.List[1]=0
+  return Outputs{},nil
+ }
+`, group))
+	plan, err := planFeatures(root, []buildmanifest.Plugin{
+		{Name: "base", Server: true, Service: true}, {Name: "node", Server: true}, selectedFeature("client"), selectedFeature("extension"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ pkg, path, setup string }{
+		{pluginTestPackage, "internal/plugintest", `
+ type runtimePlugins struct{ groups NodeGroups }
+ func TestAssembly(t *testing.T){
+  var out services
+  out.Base.Value=1
+  var result runtimePlugins
+  result.groups.For_feature_client.List=[]int{2}
+  if err:=loadFeatures(&registry.Host{},config.Bootstrap{},out,result);err!=nil{t.Fatal(err)}
+  if result.groups.For_feature_client.List[0]!=2{t.Fatal("fixture mutated")}
+ }
+`},
+		{"main", "cmd/grasp", `
+ import base "github.com/cocofhu/grasp/plugins/base"
+ type services struct{Base base.Outputs}
+ func TestAssembly(t *testing.T){
+  host:=&registry.Host{}
+  var out services
+  out.Base.Value=1
+  result,err:=loadRuntime(host,config.Bootstrap{},out)
+  if err!=nil{t.Fatal(err)}
+  if err:=loadFeatures(host,config.Bootstrap{},out,result);err!=nil{t.Fatal(err)}
+ }
+`},
+	} {
+		code, err := renderGo(tc.pkg, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture(t, root, tc.path+"/plugins_gen.go", string(code))
+		fixture(t, root, tc.path+"/assembly_test.go", "package "+tc.pkg+`
+ import ("testing";"github.com/cocofhu/grasp/kernel/registry";"github.com/cocofhu/grasp/cmd/grasp/config")
+`+tc.setup)
+	}
+	cmd := exec.Command("go", "test", "./cmd/grasp", "./internal/plugintest")
+	cmd.Dir = root
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("assembly: %v\n%s", err, data)
+	}
+}
+
+func TestRejectTypedNilGroupMember(t *testing.T) {
+	root := featureFixture(t)
+	const group = " `group:\"listeners\"`"
+	fixture(t, root, "plugins/source/plugin.go", fmt.Sprintf(`package source
+ import "github.com/cocofhu/grasp/kernel/registry"
+ type Inputs struct{}
+ type Outputs struct{Value any %s}
+ func Register(registry.Env,Inputs)(Outputs,error){return Outputs{(*int)(nil)},nil}
+`, group))
+	featureSource(t, root, "consumer", "List []any"+group, "")
+	plan, err := planFeatures(root, []buildmanifest.Plugin{selectedFeature("consumer"), selectedFeature("source")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAssembly(t, root, plan, "source.Outputs.Value is nil")
 }

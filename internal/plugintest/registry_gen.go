@@ -22,6 +22,8 @@ import (
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
+type NodeGroups struct {
+}
 type services struct {
 	Storage      pluginStorage.Outputs
 	CodeHosting  pluginCodeHosting.Outputs
@@ -43,10 +45,10 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err != nil {
 			return err
 		}
-		if feature_artifactOut.Service == nil {
+		if registry.IsNil(feature_artifactOut.Service) {
 			return fmt.Errorf("artifact.Outputs.Service is nil")
 		}
-		if feature_artifactOut.References == nil {
+		if registry.IsNil(feature_artifactOut.References) {
 			return fmt.Errorf("artifact.Outputs.References is nil")
 		}
 		if feature_artifactOut.Provider == nil {
@@ -80,7 +82,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err != nil {
 			return err
 		}
-		if feature_referenceOut.References == nil {
+		if registry.IsNil(feature_referenceOut.References) {
 			return fmt.Errorf("reference.Outputs.References is nil")
 		}
 		feature_workspace_changesIn := feature_workspace_changes.Inputs{

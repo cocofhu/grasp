@@ -96,7 +96,7 @@ type field struct {
 	typ                               types.Type
 	optional, parts                   bool
 	group                             string
-	items                             []string
+	items                             providers
 	// Bound expressions refer to a prior result or an explicitly optional nil.
 	expr string
 }
