@@ -57,7 +57,7 @@ func (s *Service) publishBaseline(ctx context.Context, scope changesapi.Scope, r
 		if res.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		return tx.Delete(&store.WorkspaceChangeGarbage{ID: archiveID}).Error
+		return publishArchive(tx, archiveID)
 	})
 }
 

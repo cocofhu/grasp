@@ -285,7 +285,7 @@ func (s *Service) publishComparison(ctx context.Context, scope changesapi.Scope,
 				return err
 			}
 		}
-		if err := tx.Delete(&store.WorkspaceChangeGarbage{ID: item.ID}).Error; err != nil {
+		if err := publishArchive(tx, item.ID); err != nil {
 			return err
 		}
 		return s.prune(tx, scope)

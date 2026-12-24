@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,8 +12,39 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
+
+func archiveTime(db *gorm.DB) (time.Time, error) {
+	var millis int64
+	if err := db.Raw("SELECT " + sqlutil.ClockMillis(db)).Scan(&millis).Error; err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(millis).UTC(), nil
+}
+
+// SQL NULL permanently transfers an expired directory to cleanup. A crash
+// after claiming it leaves a retryable record, never a publishable archive.
+func publishArchive(tx *gorm.DB, id string) error {
+	result := tx.Where("ready_at IS NOT NULL").Delete(&store.WorkspaceChangeGarbage{ID: id})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errors.New("workspace archive is no longer staged")
+	}
+	return nil
+}
+
+func claimArchive(db *gorm.DB, entry store.WorkspaceChangeGarbage, cutoff time.Time) (bool, error) {
+	if entry.ReadyAt.IsZero() {
+		// A previous collector claimed this directory. Removal is idempotent.
+		return true, nil
+	}
+	res := db.Model(&entry).Where("ready_at <= ?", cutoff).UpdateColumn("ready_at", nil)
+	return res.RowsAffected == 1, res.Error
+}
 
 // A publisher has a bounded capture context. An uncommitted directory can
 // be reclaimed after that context even if the server crashed before aborting.
@@ -24,7 +56,11 @@ func (s *Service) stageArchive(ctx context.Context, id string) (context.Context,
 	if err != nil {
 		return nil, err
 	}
-	entry := store.WorkspaceChangeGarbage{ID: id, ReadyAt: time.Now().UTC().Add(5 * time.Minute)}
+	now, err := archiveTime(db.WithContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+	entry := store.WorkspaceChangeGarbage{ID: id, ReadyAt: now.Add(5 * time.Minute)}
 	if err := db.WithContext(ctx).Create(&entry).Error; err != nil {
 		return nil, err
 	}
@@ -40,16 +76,23 @@ func (s *Service) abandonArchive(ctx context.Context, id string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(database.WithTx(ctx, nil)), 2*time.Second)
 	defer cancel()
 	if err := s.db.For(ctx).WithContext(ctx).Model(&store.WorkspaceChangeGarbage{}).
-		Where("id = ?", id).UpdateColumn("ready_at", time.Now().UTC()).Error; err != nil {
+		Where("id = ?", id).UpdateColumn("ready_at", nil).Error; err != nil {
 		log.Warn().Err(err).Str("archive", id).Msg("schedule workspace archive cleanup")
 	}
 }
 
 func retireArchives(tx *gorm.DB, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	now, err := archiveTime(tx)
+	if err != nil {
+		return err
+	}
 	entries := make([]store.WorkspaceChangeGarbage, 0, len(ids))
 	for _, id := range ids {
 		if parsed, err := uuid.Parse(id); err == nil && parsed.String() == id {
-			entries = append(entries, store.WorkspaceChangeGarbage{ID: id, ReadyAt: time.Now().UTC()})
+			entries = append(entries, store.WorkspaceChangeGarbage{ID: id, ReadyAt: now})
 		}
 	}
 	if len(entries) == 0 {
@@ -80,20 +123,31 @@ func (s *Service) collectArchives(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cutoff, after := time.Now().UTC(), ""
+	cutoff, err := archiveTime(db.WithContext(ctx))
+	if err != nil {
+		return err
+	}
+	after := ""
 	const batchSize = 100
 	for ctx.Err() == nil {
 		var entries []store.WorkspaceChangeGarbage
-		if err := db.WithContext(ctx).Where("ready_at <= ? AND id > ?", cutoff, after).
+		if err := db.WithContext(ctx).Where("(ready_at IS NULL OR ready_at <= ?) AND id > ?", cutoff, after).
 			Order("id").Limit(batchSize).Find(&entries).Error; err != nil {
 			return err
 		}
 		for _, entry := range entries {
+			claimed, err := claimArchive(db.WithContext(ctx), entry, cutoff)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				continue
+			}
 			if err := files.RemoveWorkspaceArchive(ctx, entry.ID); err != nil {
 				log.Warn().Err(err).Str("archive", entry.ID).Msg("remove workspace archive")
 				continue
 			}
-			if err := db.WithContext(ctx).Delete(&entry).Error; err != nil {
+			if err := db.WithContext(ctx).Where("ready_at IS NULL").Delete(&entry).Error; err != nil {
 				return err
 			}
 		}
