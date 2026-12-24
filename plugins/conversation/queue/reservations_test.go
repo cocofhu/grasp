@@ -72,3 +72,34 @@ func TestSweepRetiresOnlyExpiredTransfers(t *testing.T) {
 		t.Fatalf("lost live transfer: %q %v", got, err)
 	}
 }
+
+func TestTransferLosingReservationBeforePublication(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	sender := NewPendingStore(db).Claims()
+	// Simulate a lease expiring between allocation and publication.
+	if err := db.Exec("CREATE TRIGGER expire_transfer AFTER INSERT ON chat_reservations BEGIN UPDATE chat_reservations SET expires_at=0 WHERE id=NEW.id; END").Error; err != nil {
+		t.Fatal(err)
+	}
+	id, release, err := sender.StageTransfer(t.Context(), []byte("transfer"))
+	if release != nil {
+		t.Cleanup(release)
+	}
+	if !errors.Is(err, ErrQueueReplaced) || id != "" || release != nil {
+		t.Fatalf("published an expired transfer: %q %v", id, err)
+	}
+	var count int64
+	if err := db.Model(&turnqueueschema.ChatReservation{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("reservations: %d %v", count, err)
+	}
+	if err := db.Exec("DROP TRIGGER expire_transfer").Error; err != nil {
+		t.Fatal(err)
+	}
+	id, release, err = sender.StageTransfer(t.Context(), []byte("transfer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if body, err := sender.ReadTransfer(t.Context(), id); err != nil || string(body) != "transfer" {
+		t.Fatalf("retry: %q %v", body, err)
+	}
+}

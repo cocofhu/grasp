@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestAbandonedClaimDiscovery(t *testing.T) {
@@ -135,6 +137,47 @@ func TestOwnershipRequiresMatchingActivation(t *testing.T) {
 		if owned, err := OwnsTurn(db, "chat", "turn", tc.claim); err != nil || owned != tc.want {
 			t.Fatalf("ownership for %s with %q: %v %v", tc.payload, tc.claim, owned, err)
 		}
+	}
+}
+
+// An edit must not overwrite a queue whose payload could not be verified.
+// A readable activation claim alone cannot establish ownership after the
+// stored reference changes.
+func TestUnreadableHeadPreservesQueueUntilRepair(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	store := NewPendingStore(db)
+	turns := []PendingTurn{{ID: "turn", Started: true, Payload: []byte(`{"ID":"turn","Claim":"owner"}`)}}
+	if err := store.Save("session", turns); err != nil {
+		t.Fatal(err)
+	}
+	original, err := store.ReadQueue(t.Context(), "session", false)
+	if err != nil || len(original) != 1 || original[0].PayloadRef == "" {
+		t.Fatalf("stored queue: %v %v", original, err)
+	}
+	setRef := func(ref string) {
+		t.Helper()
+		if err := db.Exec("UPDATE chat_pending_turns SET payload=? WHERE id=?", ref, "turn").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ref := range []string{"invalid", filestore.Prefix + filestore.Bytes + "/" + strings.Repeat("0", 64)} {
+		setRef(ref)
+		if ok, err := OwnsTurn(db, "session", "turn", "owner"); err != nil || ok {
+			t.Fatalf("mismatched ownership: %v %v", ok, err)
+		}
+		if err := store.Save("session", nil); err == nil {
+			t.Fatal("edit overwrote unreadable queue")
+		}
+		if got, err := store.ReadQueue(t.Context(), "session", false); err != nil || len(got) != 1 || got[0].PayloadRef != ref {
+			t.Fatalf("after failed edit: %v %v", got, err)
+		}
+	}
+	setRef(original[0].PayloadRef)
+	if got, err := store.ReadQueue(t.Context(), "session", true); err != nil || len(got) != 1 || string(got[0].Payload) != string(turns[0].Payload) {
+		t.Fatalf("repaired queue: %v %v", got, err)
+	}
+	if ok, err := OwnsTurn(db, "session", "turn", "owner"); err != nil || !ok {
+		t.Fatalf("restored ownership: %v %v", ok, err)
 	}
 }
 
