@@ -2,6 +2,7 @@ package conversationops
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 
@@ -159,6 +160,12 @@ func (r *Runtime[C]) remoteQueue(ctx context.Context, id string) ([]turnqueue.Pe
 		return items, nil, err
 	}
 	abandoned, err := r.pending.Abandoned(items[0].Payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		// The worker may have retired between reading the FIFO and checking
+		// its claim. Only accept an empty queue. The subsequent guarded clear
+		// still fences that empty snapshot against a new admission.
+		return nil, nil, r.checkRetiredCancel(id)
+	}
 	if err == nil && abandoned && turns[0].PendingResult != nil {
 		err = r.commitInterrupted(id, turns[0])
 	}
