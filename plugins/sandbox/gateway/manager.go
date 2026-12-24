@@ -809,7 +809,7 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password)
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout)
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}

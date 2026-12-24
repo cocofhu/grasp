@@ -1,11 +1,14 @@
 package installation
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -23,6 +26,8 @@ type SandboxTuner = api.SandboxTuner
 // resolves effective values (env > DB > config-file > default), persists UI
 // edits, and applies them to the sandbox service.
 type SettingsService struct {
+	mu        sync.Mutex
+	last      []api.SettingItem
 	store     store.Store
 	sbx       SandboxTuner
 	getConfig func() *config.Config
@@ -59,14 +64,37 @@ func knobs() []knob {
 
 // Effective returns every knob's current effective value with provenance.
 func (s *SettingsService) Effective() []api.SettingItem {
+	return s.refresh(context.Background())
+}
+
+// Serialize reads with publication so a slow poll cannot overwrite a newer
+// local update. Keep the last good limits during a transient database error.
+func (s *SettingsService) refresh(ctx context.Context) []api.SettingItem {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	cfg := s.getConfig()
-	out := make([]api.SettingItem, 0, len(knobs()))
-	for _, k := range knobs() {
-		val, src, locked := s.resolve(k, cfg)
+	all := knobs()
+	keys := make([]string, len(all))
+	for i, k := range all {
+		keys[i] = k.key
+	}
+	overrides, err := s.store.ReadSettings(ctx, keys)
+	if err != nil && s.last != nil {
+		return slices.Clone(s.last)
+	}
+	out := make([]api.SettingItem, 0, len(all))
+	for _, k := range all {
+		val, src, locked := resolve(k, cfg, overrides[k.key])
 		out = append(out, api.SettingItem{
 			Key: k.key, Value: val,
 			Min: k.min, Max: k.max, Source: src, Locked: locked,
 		})
+	}
+	if s.sbx != nil && err == nil {
+		s.sbx.ApplySandboxLimits(sandboxLimits(cfg, out))
+	}
+	if err == nil {
+		s.last = slices.Clone(out)
 	}
 	return out
 }
@@ -91,15 +119,20 @@ func (s *SettingsService) Brand() api.BrandSettings {
 	}
 }
 
+func settingInt(raw string) (int, bool) {
+	v, err := strconv.Atoi(strings.TrimSpace(raw))
+	return v, err == nil
+}
+
 // resolve applies the precedence env > DB > config(file/default) for one knob.
 // The config snapshot already folds env over file over default, so when a knob
 // is env-locked its config value is exactly the env value.
-func (s *SettingsService) resolve(k knob, cfg *config.Config) (value int, source api.SettingSource, locked bool) {
+func resolve(k knob, cfg *config.Config, override string) (value int, source api.SettingSource, locked bool) {
 	cfgVal := k.fromCfg(cfg)
 	if k.envVar != "" && os.Getenv(k.envVar) != "" {
 		return cfgVal, api.SettingSourceEnv, true
 	}
-	if v, ok := s.dbInt(k.key); ok {
+	if v, ok := settingInt(override); ok {
 		return v, api.SettingSourceDB, false
 	}
 	return cfgVal, api.SettingSourceConfig, false
@@ -138,7 +171,6 @@ func (s *SettingsService) UpdateWithBrand(patch map[string]int, brand api.BrandP
 	}); err != nil {
 		return nil, err
 	}
-	s.apply()
 	return s.Effective(), nil
 }
 
@@ -183,20 +215,36 @@ func validateBrandPatch(patch api.BrandPatch) error {
 // Bind attaches runtime components after startup and pushes the
 // effective values onto them.
 func (s *SettingsService) Bind(sbx SandboxTuner) {
+	s.mu.Lock()
 	s.sbx = sbx
+	s.mu.Unlock()
 	s.apply()
 }
 
-// apply computes the effective values and drives the runtime components.
-func (s *SettingsService) apply() {
-	if s.sbx == nil {
-		return
+func (s *SettingsService) apply() { s.Effective() }
+
+// WatchSandboxLimits also refreshes nodes that never serve settings requests.
+// The owner cancels the loop before closing the database.
+func (s *SettingsService) WatchSandboxLimits(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			poll, cancel := context.WithTimeout(ctx, interval)
+			s.refresh(poll)
+			cancel()
+		}
 	}
-	cfg := s.getConfig()
+}
+
+func sandboxLimits(cfg *config.Config, items []api.SettingItem) api.SandboxLimits {
 	limits := api.SandboxLimits{AgentIdleTimeout: time.Duration(cfg.ChatIdleTimeoutSeconds) * time.Second}
-	for _, k := range knobs() {
-		val, source, _ := s.resolve(k, cfg)
-		switch k.key {
+	for _, item := range items {
+		val, source := item.Value, item.Source
+		switch item.Key {
 		case api.KeySandboxIdleTTLMin:
 			limits.IdleTTL = time.Duration(val) * time.Minute
 		case api.KeyMaxSandboxes:
@@ -210,19 +258,7 @@ func (s *SettingsService) apply() {
 			}
 		}
 	}
-	s.sbx.ApplySandboxLimits(limits)
-}
-
-func (s *SettingsService) dbInt(key string) (int, bool) {
-	value, err := s.store.ReadSetting(key)
-	if err != nil {
-		return 0, false
-	}
-	v, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
-		return 0, false
-	}
-	return v, true
+	return limits
 }
 
 func (s *SettingsService) dbString(key string) string {

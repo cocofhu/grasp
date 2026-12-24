@@ -171,17 +171,21 @@ func TestSettingsServiceDBOverride(t *testing.T) {
 	if err := svc.setInt(api.KeyMaxSandboxes, 12); err != nil {
 		t.Fatal(err)
 	}
-	v, ok := svc.dbInt(api.KeyMaxSandboxes)
-	if !ok || v != 12 {
-		t.Fatalf("dbInt: %v %v", v, ok)
-	}
-	if v, ok := svc.dbInt("missing"); ok {
-		t.Fatalf("missing key: %v", v)
-	}
 	if err := svc.setInt("bad-num", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := svc.dbInt("bad-num"); !ok {
+	values, err := svc.store.ReadSettings(t.Context(), []string{api.KeyMaxSandboxes, "missing", "bad-num"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := settingInt(values[api.KeyMaxSandboxes])
+	if !ok || v != 12 {
+		t.Fatalf("dbInt: %v %v", v, ok)
+	}
+	if v, ok := settingInt(values["missing"]); ok {
+		t.Fatalf("missing key: %v", v)
+	}
+	if v, ok := settingInt(values["bad-num"]); !ok || v != 0 {
 		t.Fatal("expected stored int")
 	}
 }

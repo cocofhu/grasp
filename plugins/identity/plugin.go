@@ -2,7 +2,9 @@ package identity
 
 import (
 	"context"
+	"time"
 
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
@@ -41,6 +43,15 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
+	env.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
+		watch, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			s.Settings.WatchSandboxLimits(watch, 5*time.Second)
+		}()
+		return func(context.Context) error { cancel(); <-done; return nil }, nil
+	})
 	return Outputs{
 		Service: s, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
 		Auth: s.Auth.Ports, Settings: s.Settings, BindSandbox: s.Settings.Bind, Usage: s.Usage.Writer(),

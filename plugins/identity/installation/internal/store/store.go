@@ -47,6 +47,19 @@ func (s Store) ReadSetting(key string) (string, error) {
 	return row.Value, err
 }
 
+// ReadSettings reads a committed set of overrides in one statement.
+func (s Store) ReadSettings(ctx context.Context, keys []string) (map[string]string, error) {
+	var rows []installationschema.Setting
+	if err := s.db.For(ctx).WithContext(ctx).Find(&rows, map[string]any{"key": keys}).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		out[row.Key] = row.Value
+	}
+	return out, nil
+}
+
 func (s Store) SaveSetting(key, value string) error {
 	return s.db.For(context.Background()).Save(&installationschema.Setting{Key: key, Value: value, UpdatedAt: time.Now()}).Error
 }
