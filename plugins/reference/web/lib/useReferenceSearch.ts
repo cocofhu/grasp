@@ -2,21 +2,17 @@ import { onBeforeUnmount, reactive, type Ref } from 'vue'
 import { getFeatures } from '@/plugins/api/features'
 import { apiErrorText } from '@/plugins/api/transport/apiErrors'
 import type { ExtensionReferenceCandidate, ReferenceExtensionId, ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, ConversationReferenceCandidate } from '@/plugins/api/transport/apiTypes'
-import type { ReferenceSearchParams, ScopedReferenceSearch } from '@/plugins/api/reference'
-import { visibleReferenceSources, referenceSource, referenceSourceByTab, type ReferenceTab } from './referenceSources'
-import { parseGitHubReference } from './referenceTokens'
+import type { ReferenceScope, ReferenceSearchParams, ScopedReferenceSearch } from '@/plugins/api/reference'
+import { visibleReferenceSources, referenceSource, referenceSourceByTab, type ReferenceTab } from '@plugins/conversation/web/contracts/referenceSources'
+import { parseGitHubReference } from '@plugins/conversation/web/contracts/referenceTokens'
 
-export type { ScopedReferenceSearch } from '@/plugins/api/reference'
+export type { ReferenceScope, ScopedReferenceSearch } from '@/plugins/api/reference'
 
-export type { ReferenceTab } from './referenceSources'
+export type { ReferenceTab } from '@plugins/conversation/web/contracts/referenceSources'
 export type GitHubStateFilter = 'open' | 'all'
 
 type LaneName = ReferenceSearchLane
 type LaneParams = Omit<ReferenceSearchParams, 'lane' | 'page'>
-
-export type ReferenceScope =
-  | { sessionId: string }
-  | { agent: string; repositories: string[] }
 
 function scopeKey(scope: ReferenceScope) {
   if ('sessionId' in scope) return `s:${scope.sessionId}`
@@ -39,6 +35,8 @@ type LaneState<T> = {
   settled: boolean
   error: string
   errorCode: string
+  incomplete: boolean
+  waiting: boolean
   hint: string
   total?: number
   nextPage?: number
@@ -50,13 +48,13 @@ const DEBOUNCE: Partial<Record<LaneName, number>> = { discussion: 250, github: 2
 const GITHUB_EXACT = /^(?:https?:\/\/github\.com\/|[\w.-]+\/[\w.-]+#\d+$|#\d+$)/i
 
 function emptyLane<T>(): LaneState<T> {
-  return { items: [], loading: false, paging: false, skipped: false, settled: false, error: '', errorCode: '', hint: '', nextPage: undefined, counts: undefined, total: undefined }
+  return { items: [], loading: false, paging: false, skipped: false, settled: false, error: '', errorCode: '', incomplete: false, waiting: false, hint: '', nextPage: undefined, counts: undefined, total: undefined }
 }
 
 /**
  * Picker search with one lane per source: debounced, cancelled when the query
  * moves on, sequence-checked so a slow reply never overwrites a newer one,
- * and cached per query for five minutes. The previous results, hint or error
+ * and cached per query for five minutes after a complete success. The previous results, hint or error
  * stay on screen until the new reply lands, so typing does not flash.
  */
 export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: ScopedReferenceSearch) {
@@ -76,6 +74,10 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   const control = Object.fromEntries(names.map(name => [name, { seq: 0 }])) as Record<LaneName, Control>
   const cache = new Map<string, { at: number; data: ReferenceSearchResult<any> }>()
 
+  // A retry deadline is not a search result. Keep it across tab changes
+  // without reusing failed data as a successful first page.
+  const retryAt = new Map<string, number>()
+
   function apply<T>(lane: LaneState<T>, data: ReferenceSearchResult<T>, append = false) {
     lane.items = append ? [...lane.items, ...data.items] : data.items
     lane.total = data.total
@@ -84,6 +86,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     lane.hint = data.hint || ''
     lane.error = apiErrorText(data.error, '')
     lane.errorCode = data.error?.reason || ''
+    lane.incomplete = !!data.incomplete || (append && lane.incomplete)
     lane.settled = true
   }
 
@@ -94,7 +97,7 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     c.seq++
   }
 
-  function run(name: LaneName, params: LaneParams, page = 1) {
+  function run(name: LaneName, params: LaneParams, page = 1, force = false) {
     if (!active.has(name)) {
       skip(name)
       return
@@ -105,7 +108,8 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     cancel(name)
     const my = c.seq
     lane.skipped = false
-    const hit = page === 1 ? cache.get(key) : undefined
+    lane.waiting = false
+    const hit = page === 1 && !force ? cache.get(key) : undefined
     if (page === 1) {
       lane.paging = false
       if (hit) {
@@ -117,17 +121,27 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     } else {
       lane.paging = true
     }
-    const delay = page > 1 || ((name === 'github' || name === 'discussion') && GITHUB_EXACT.test(params.q)) ? 0 : (DEBOUNCE[name] ?? 120)
+    const debounce = force || page > 1 || ((name === 'github' || name === 'discussion') && GITHUB_EXACT.test(params.q)) ? 0 : (DEBOUNCE[name] ?? 120)
+    const delay = Math.max(debounce, (retryAt.get(key) ?? 0) - Date.now())
     c.timer = setTimeout(async () => {
+      retryAt.delete(key)
       const abort = new AbortController()
       c.abort = abort
       try {
         const data = await fetchLane(scope.value, { lane: name, ...params, page }, abort.signal, scopedSearch)
         if (my !== c.seq) return
-        if (page === 1) cache.set(key, { at: Date.now(), data })
+        if (data.error || data.incomplete) cache.delete(key)
+        else if (page === 1) cache.set(key, { at: Date.now(), data })
         apply(lane, data, page > 1)
+        const wait = data.error?.retryAfterMs ?? 0
+        if (wait > 0) {
+          retryAt.set(key, Date.now() + wait)
+          lane.waiting = true
+          c.timer = setTimeout(() => { lane.waiting = false; retryAt.delete(key) }, wait)
+        }
       } catch (e: any) {
         if (abort.signal.aborted || my !== c.seq) return
+        cache.delete(key)
         if (page === 1) {
           Object.assign(lane, emptyLane())
         }
@@ -181,6 +195,13 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     run(name, laneParams(name, q.trim(), tab, state), lane.nextPage)
   }
 
+  function retry(name: LaneName, q: string, tab: ReferenceTab, state: GitHubStateFilter) {
+    const lane = lanes[name]
+    if (lane.loading || lane.paging || lane.waiting) return
+    // A partial page cannot supply a reliable continuation offset.
+    run(name, laneParams(name, q.trim(), tab, state), 1, true)
+  }
+
   function reset() {
     for (const name of names) {
       cancel(name)
@@ -189,5 +210,5 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
   }
 
   onBeforeUnmount(reset)
-  return Object.assign(lanes, { search, loadMore, reset })
+  return Object.assign(lanes, { search, loadMore, retry, reset })
 }

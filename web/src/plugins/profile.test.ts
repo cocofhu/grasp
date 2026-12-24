@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { defineComponent, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { loadLocaleMessages } from './api/shared/loadLocaleMessages'
 import { expect, it, vi } from 'vitest'
-import { useReferenceSearch, type ScopedReferenceSearch } from '@plugins/conversation/web/contracts/useReferenceSearch'
+import type { ScopedReferenceSearch } from './api/reference'
 import { GRANTABLE_TOOLS } from '@plugins/agent/web/contracts/agentCapabilities'
 import { featurePlugins } from './registry.generated'
 
@@ -15,21 +14,22 @@ it('only requests lanes supplied by the selected reference parts', async () => {
     requests.push(params.lane)
     return { lane: params.lane, items: [] }
   }
-  const view = mount(defineComponent({
-    setup() {
-      const picker = useReferenceSearch(ref({ sessionId: 'profile' }), search)
-      picker.search('report', 'all', 'open')
-      return () => null
+  const feature = featurePlugins.reference
+  const view = feature && mount(feature.picker, {
+    props: { scope: { sessionId: 'profile' }, query: 'report', scopedSearch: search, taken: [], full: false },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+      stubs: { teleport: true },
     },
-  }))
+  })
   try {
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(500)
     const lanes = new Set(featurePlugins.reference?.sources.map(s => s.lane))
     expect(requests.sort()).toEqual([...lanes].sort())
     expect((GRANTABLE_TOOLS as readonly string[]).includes('read_reference')).toBe(!!featurePlugins.reference)
     expect(GRANTABLE_TOOLS).toContain('get_history')
   } finally {
-    view.unmount()
+    view?.unmount()
     vi.useRealTimers()
   }
 })

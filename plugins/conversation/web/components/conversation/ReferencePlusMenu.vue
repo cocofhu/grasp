@@ -2,7 +2,7 @@
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
-import type { ReferenceTab } from '../../contracts/useReferenceSearch'
+import type { ReferenceTab } from '../../contracts/referenceSources'
 import { visibleReferenceSources } from '../../contracts/referenceSources'
 import { EMBED_PAGE_PICK_KEY } from '../../contracts/embedChat'
 

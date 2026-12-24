@@ -55,6 +55,8 @@
         "loading": "Loading…",
         "countLoading": "Loading count",
         "countUnavailable": "Count unavailable",
+        "incomplete": "Some results may be missing.",
+        "retrySearch": "Retry search",
         "noMatch": "No matches",
         "full": "Up to {n} references per message",
         "githubSubtitle": "{repo} · {state} · {n} comments",

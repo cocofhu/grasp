@@ -1,6 +1,5 @@
-import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/plugins/api/reference'
+import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome, type ReferenceScope } from '@/plugins/api/reference'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
-import type { ReferenceScope } from './useReferenceSearch'
 import { referenceRevision } from '../api/referenceInput'
 import { referenceSource } from './referenceSources'
 

@@ -91,8 +91,9 @@ function artifactOption(item: ArtifactReferenceCandidate): Option {
   }
 }
 
-function laneNote(lane: { loading: boolean; settled: boolean; error: string; hint: string }, count: number) {
+function laneNote(lane: { loading: boolean; settled: boolean; error: string; incomplete: boolean; hint: string }, count: number) {
   if (lane.error) return lane.error
+  if (lane.incomplete) return t('pages.conversation.reference.incomplete')
   if (lane.hint && !count) return t(`pages.conversation.reference.hint.${lane.hint}`)
   if (lane.settled && !count) return t('pages.conversation.reference.noMatch')
   return ''
@@ -136,15 +137,21 @@ const sections = computed<Section[]>(() => {
     if (lane.skipped) return
     const title = tabLabel(key)
     const rows = tab.value === 'all' ? options.slice(0, ALL_LIMIT) : options.slice()
+    const failed = !!lane.error || lane.incomplete
+    const duplicate = tab.value === 'all' && key === 'pr' && out.some(section => section.key === 'issue' && section.error)
+    if (failed && !duplicate && !lane.loading && !lane.paging && !lane.waiting) {
+      rows.push({ type: 'action', key: `retry:${key}`, label: t('pages.conversation.reference.retrySearch'),
+        run: () => search.retry(name, props.query, tab.value, ghState.value) })
+    }
     if (tab.value === 'all' && (options.length > ALL_LIMIT || more)) {
       rows.push({ type: 'action', key: `more:${key}`, label: t('pages.conversation.reference.more', { kind: title }), run: () => setTab(key) })
-    } else if (tab.value !== 'all' && more) {
+    } else if (tab.value !== 'all' && more && !lane.error) {
       rows.push({ type: 'action', key: `load:${key}`, label: lane.paging ? t('pages.conversation.reference.loading') : t('pages.conversation.reference.loadMore'),
         run: () => search.loadMore(name, props.query, tab.value, ghState.value) })
     }
     const first = lane.loading && !lane.settled
-    if (tab.value === 'all' && !rows.length && !first && !lane.error && (!lane.hint || key === 'discussion')) return
-    out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: !!lane.error })
+    if (tab.value === 'all' && !rows.length && !first && !failed && (!lane.hint || key === 'discussion')) return
+    out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: failed })
   }
   const showGitHub = tab.value !== 'all' || search.github.errorCode !== 'not_found' || !search.discussion.items.length
   for (const source of visibleReferenceSources()) {
@@ -287,19 +294,19 @@ function tabCount(key: ReferenceTab): TabCount | null {
   if (key === 'conversation') {
     const lane = search.conversation
     if (lane.skipped) return na
-    if (lane.error) return lane.loading ? loading : na
+    if (lane.error || lane.incomplete) return lane.loading ? loading : na
     if (!lane.settled) return loading
     const taken = new Set(props.taken)
     return { state: 'value', text: countText(lane.items.filter((i) => !taken.has(i.target)).length, !!lane.nextPage) }
   }
   if (key !== 'issue' && key !== 'pr') {
     const lane = search[key]
-    if (!lane.error && typeof lane.total === 'number') return { state: 'value', text: countText(lane.total) }
+    if (!lane.error && !lane.incomplete && typeof lane.total === 'number') return { state: 'value', text: countText(lane.total) }
     return lane.loading ? loading : na
   }
   // GitHub counts are the same on every tab; loaded rows are never a stand-in.
   const gh = search.github
-  if (gh.error) return gh.loading ? loading : na
+  if (gh.error || gh.incomplete) return gh.loading ? loading : na
   const total = gh.counts?.[key]
   if (typeof total === 'number') return { state: 'value', text: countText(total) }
   return gh.loading ? loading : na
@@ -541,6 +548,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
                 <div
                   v-else-if="row.type === 'option' && row.option.type === 'action'"
                   class="ref-picker__opt ref-picker__opt--action"
+                  :data-ref-action="row.option.key"
                   role="option"
                   :aria-selected="row.index === sel"
                   :data-ref-index="row.index"

@@ -101,7 +101,6 @@
       "useNotificationsPageEntry.ts",
       "usePlatformStatusMetrics.ts",
       "useReferenceComposer.ts",
-      "useReferenceSearch.ts",
       "useSessionNotifications.ts"
     ],
     "plugins/conversation/web/lib/chat": [
@@ -175,7 +174,8 @@
     ],
     "plugins/reference/web/lib": [
       "reference-ui.ts",
-      "referenceDrop.ts"
+      "referenceDrop.ts",
+      "useReferenceSearch.ts"
     ],
     "plugins/sandbox/web/api": [
       "sandboxesClient.ts"

@@ -18,7 +18,7 @@ import {
   type ReferenceToken,
 } from './referenceTokens'
 import { hasReferenceSource, referenceFeatureEnabled } from './referenceSources'
-import type { ReferenceTab } from './useReferenceSearch'
+import type { ReferenceTab } from './referenceSources'
 
 /** What the composer needs from a mounted ReferencePickerHost. */
 type ReferencePickerHandle = {
