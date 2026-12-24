@@ -2,18 +2,24 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 )
 
 func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
@@ -37,7 +43,7 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/model-catalog", nil)
-	h.writePreviewModelCatalog(c, agent, true)
+	h.writePreviewModelCatalog(c, agent)
 
 	var body struct {
 		Configurations []modelrouting.Configuration  `json:"configurations"`
@@ -57,5 +63,42 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 		if configuration.Binding.ToolSettings.Site != want || configuration.Binding.CredentialID != "" {
 			t.Fatalf("%s: site %q credential %q", configuration.ID, configuration.Binding.ToolSettings.Site, configuration.Binding.CredentialID)
 		}
+	}
+}
+
+type previewCatalogSession struct {
+	ports.Conversation
+}
+
+func (previewCatalogSession) SessionRecord(string, string) (conversationapi.SessionRecord, error) {
+	return conversationapi.SessionRecord{AgentName: "writer"}, nil
+}
+
+type unavailableProfiles struct {
+	agentapi.Profiles
+	cause error
+}
+
+func (p unavailableProfiles) Lookup(string) (agentapi.Agent, bool, error) {
+	return agentapi.Agent{}, false, p.cause
+}
+
+func TestPreviewModelCatalogKeepsLookupCausePrivate(t *testing.T) {
+	cause := errors.New("internal snapshot read failed")
+	h := &Handlers{Conversation: previewCatalogSession{}, Agents: unavailableProfiles{cause: cause}}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/model-catalog", nil)
+	h.ConversationEmbedModelCatalog(c)
+
+	var body struct{ Code string }
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusServiceUnavailable || body.Code != string(agentcodes.ModelCatalogUnavailable) || strings.Contains(w.Body.String(), cause.Error()) {
+		t.Fatalf("unexpected public response: %d %s", w.Code, w.Body.String())
+	}
+	if len(c.Errors) != 1 || !errors.Is(c.Errors.Last().Err, cause) {
+		t.Fatalf("request diagnostic lost lookup cause: %v", c.Errors)
 	}
 }

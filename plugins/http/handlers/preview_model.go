@@ -13,25 +13,18 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
-func (h *Handlers) previewModelAgent(name string) (agentapi.Agent, bool) {
-	if name == "" || h.Agents == nil {
-		return agentapi.Agent{}, false
-	}
-	agent, found, err := h.Agents.Lookup(name)
-	if err != nil || !found {
-		return agentapi.Agent{}, false
-	}
-	return h.Agents.Effective(agent), true
+func writeModelCatalogUnavailable(c *gin.Context, cause error) {
+	writeError(c, apperr.Wrap(cause, http.StatusServiceUnavailable, agentcodes.ModelCatalogUnavailable, "model catalog unavailable", nil))
 }
 
-func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent, found bool) {
-	if !found || h.ModelConfigurations == nil || h.ModelConnections == nil {
-		writeError(c, errModelCatalogUnavailable)
+func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent) {
+	if h.ModelConfigurations == nil || h.ModelConnections == nil {
+		writeModelCatalogUnavailable(c, nil)
 		return
 	}
 	configs, err := h.ModelConfigurations.List()
 	if err != nil {
-		writeError(c, errModelCatalogUnavailable)
+		writeModelCatalogUnavailable(c, err)
 		return
 	}
 	allowed := make([]modelrouting.Configuration, 0)
@@ -91,8 +84,14 @@ func (h *Handlers) ConversationEmbedModelCatalog(c *gin.Context) {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return
 	}
-	agent, found := h.previewModelAgent(row.AgentName)
-	h.writePreviewModelCatalog(c, agent, found)
+	if row.AgentName == "" || h.Agents == nil {
+		writeModelCatalogUnavailable(c, nil)
+		return
+	}
+	agent, found, err := h.Agents.Lookup(row.AgentName)
+	if err != nil || !found {
+		writeModelCatalogUnavailable(c, err)
+		return
+	}
+	h.writePreviewModelCatalog(c, h.Agents.Effective(agent))
 }
-
-var errModelCatalogUnavailable = apperr.New(http.StatusServiceUnavailable, agentcodes.ModelCatalogUnavailable, "model catalog unavailable", nil)
