@@ -19,5 +19,6 @@
 
 - 用 `go test ./...` 检查路由、错误码、翻译、模块依赖与表结构。分别执行 `scripts/build-profile.py` 的 `minimal` 和 `web-without-artifact` 构建，检查物理裁剪后的注册表和依赖。
 - 在 `web/` 运行 `npm run lint`、`npm run build` 及插件、用量、产物预览和拖放测试。产品测试在中英文下分别断言已选择插件的专用文案存在且未选插件的文案缺席。
-- 运行 `go vet ./...`、golangci-lint 和 `scripts/cover-check-server.sh 90`，服务端核心覆盖率为 91.2%。268 个前端用例和 29 个 Chromium 用例通过，覆盖预检表单、问题布局、友好文件名、沙箱面板和未知模型的显示名。
+- 运行 `go vet ./...`、golangci-lint 和 `scripts/cover-check-server.sh 90`，服务端核心覆盖率为 91.2%。完整前端测试通过 3,307 项，跳过 3 项。29 个 Chromium 用例通过，覆盖预检表单、问题布局、友好文件名、沙箱面板和未知模型的显示名。
 - 在 `web-without-artifact-with-reference` 移除产物源码后运行 `TestCompiledReferenceEndpointsWithoutServices`，验证引用下载在服务缺席时仍返回 503。
+- 将 Web 和 Page Harness 的装配依赖登记在根 `architecture.json`，供 Go 和覆盖率脚本共同读取。两个新模块的注册代码覆盖率均为 100%，按仓库规则设定 99% 的覆盖率下限。

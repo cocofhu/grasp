@@ -1,7 +1,4 @@
 {
-  "assembly": [
-    "pageharness"
-  ],
   "modules": {
     "pageharness": {
       "dir": ".",

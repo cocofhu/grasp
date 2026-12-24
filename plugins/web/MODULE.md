@@ -34,4 +34,4 @@ The handler captures its frame policy at startup and reads files from the deploy
 
 ## Tests
 
-The [router tests](../http/router/static_assets_http_contract_test.go) exercise static assets and the application fallback.
+[Registration tests](plugin_test.go) check that the host receives the configured frame policy exactly once. Router tests exercise [static assets](../http/router/static_assets_http_contract_test.go) and [workspace framing](../http/router/router_more_test.go).

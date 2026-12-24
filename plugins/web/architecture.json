@@ -1,7 +1,4 @@
 {
-  "assembly": [
-    "web"
-  ],
   "modules": {
     "web": {
       "dir": ".",

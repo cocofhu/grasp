@@ -19,6 +19,7 @@
   "modelconfig": 94,
   "notification": 87,
   "onboarding": 72,
+  "pageharness": 99,
   "platform": 89,
   "preview": 86,
   "projects": 87,
@@ -34,5 +35,6 @@
   "testkit": 83,
   "tokenledger": 86,
   "tooling": 87,
-  "turnqueue": 96
+  "turnqueue": 96,
+  "web": 99
 }
