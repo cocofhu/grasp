@@ -3,11 +3,15 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestDistinctOwnersCanUseTheSameDirectoryName(t *testing.T) {
@@ -115,5 +119,40 @@ func TestRepositoryTablesRemainVisibleOutsideSelectedProduct(t *testing.T) {
 	fixture(t, root, "plugins/example/plugin.yaml", "name: example\nversion: 1.0.0\ndescription: Invalid ownership.\nserver: true\nschemas: [plugins/other]\n")
 	if err := run(root, "profiles/minimal.yaml", false); err == nil || !strings.Contains(err.Error(), "schema") {
 		t.Fatalf("unselected test provider claimed another plugin's tables: %v", err)
+	}
+}
+
+func TestRouteReorderReopensInstalledProduct(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "product.db")
+	open := func(routes []string) error {
+		t.Helper()
+		before := slices.Clone(routes)
+		id, err := productID([]buildmanifest.Plugin{{Name: "sample", Version: "1", Routes: routes}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(before, routes) {
+			t.Fatal("computing product ID mutated the route declaration")
+		}
+		schema := database.NewSchema(id, nil, func(*gorm.DB) error { return nil },
+			func(*gorm.DB) (string, error) { return "installed", nil })
+		db, err := schema.OpenSQLite(path)
+		if err != nil {
+			return err
+		}
+		return database.Close(db)
+	}
+	routes := []string{"POST /items", "GET /items/:id"}
+	if err := open(routes); err != nil {
+		t.Fatal(err)
+	}
+	slices.Reverse(routes)
+	if err := open(routes); err != nil {
+		t.Fatalf("reordered declarations changed identity: %v", err)
+	}
+	for _, changed := range [][]string{routes[:1], append(routes, "DELETE /items/:id")} {
+		if err := open(changed); err == nil || !strings.Contains(err.Error(), "installed plugin contract differs") {
+			t.Fatalf("route change %v: %v", changed, err)
+		}
 	}
 }

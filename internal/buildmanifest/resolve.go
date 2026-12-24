@@ -11,12 +11,13 @@ import (
 // All ownership checks run before emitting files. Independent plugins retain
 // profile order. Services are singletons, whereas extension points can be shared.
 type graph struct {
-	bindings                         map[string][]string
-	plugins                          map[string]Plugin
-	services, schemas, tools, routes map[string]string
-	visiting                         []string
-	emitted                          map[string]bool
-	order                            []Plugin
+	bindings                 map[string][]string
+	plugins                  map[string]Plugin
+	services, schemas, tools map[string]string
+	routes                   map[string]routeBranch
+	visiting                 []string
+	emitted                  map[string]bool
+	order                    []Plugin
 }
 
 func resolve(s Selection, plugins []Plugin) ([]Plugin, error) {
@@ -34,7 +35,7 @@ func order(s Selection, plugins []Plugin, bindings map[string][]string) ([]Plugi
 	if s.Checks != "" && s.Checks != strict {
 		return nil, fmt.Errorf("unknown build checks %q", s.Checks)
 	}
-	g := graph{bindings: bindings, schemas: map[string]string{}, plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: map[string]string{}, emitted: map[string]bool{}}
+	g := graph{bindings: bindings, schemas: map[string]string{}, plugins: map[string]Plugin{}, services: map[string]string{}, tools: map[string]string{}, routes: make(map[string]routeBranch), emitted: map[string]bool{}}
 	for _, p := range plugins {
 		if err := g.add(p, s); err != nil {
 			return nil, fmt.Errorf("plugin %s: %w", p.Name, err)
@@ -83,11 +84,7 @@ func (g *graph) add(p Plugin, s Selection) error {
 		}
 	}
 	for _, route := range p.Routes {
-		key, err := routeKey(route)
-		if err != nil {
-			return err
-		}
-		if err := claim(g.routes, "route", key, p.Name); err != nil {
+		if err := g.claimRoute(route, p.Name); err != nil {
 			return err
 		}
 	}
@@ -130,21 +127,67 @@ func claim(owners map[string]string, kind, key, name string) error {
 	return nil
 }
 
-func routeKey(route string) (string, error) {
+type routeBranch struct {
+	owner            string
+	child, parameter routeClaim
+}
+
+type routeClaim struct {
+	owner, route, segment string
+}
+
+// Each method has its own Gin tree. A parent can have several static children
+// and one consistently named parameter, or a single catch-all. Remember one
+// witness for each constraint so diagnostics identify both declarations.
+func (g *graph) claimRoute(route, owner string) error {
 	method, raw, _ := strings.Cut(route, " ")
-	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"}, method) || !strings.HasPrefix(raw, "/") || path.Clean(raw) != raw || strings.ContainsAny(raw, " ?#\r\n\t") {
-		return "", fmt.Errorf("invalid route %q", route)
+	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"}, method) || !strings.HasPrefix(raw, "/") || path.Clean(raw) != raw || strings.ContainsAny(raw, " ?#\\\r\n\t") {
+		return fmt.Errorf("invalid route %q", route)
 	}
-	segments := strings.Split(raw, "/")
+	prefix := method + " "
+	segments := strings.Split(raw[1:], "/")
 	for i, seg := range segments {
-		if strings.HasPrefix(seg, ":") || strings.HasPrefix(seg, "*") {
-			if len(seg) == 1 || (seg[0] == '*' && i != len(segments)-1) {
-				return "", fmt.Errorf("invalid wildcard in route %q", route)
-			}
-			segments[i] = seg[:1]
+		if err := g.claimChild(prefix, routeClaim{owner, route, seg}, i == len(segments)-1); err != nil {
+			return err
 		}
+		prefix += "/" + seg
 	}
-	return method + " " + strings.Join(segments, "/"), nil
+	leaf := g.routes[route]
+	if leaf.owner != "" {
+		return fmt.Errorf("duplicate route %q owned by %s and %s", route, leaf.owner, owner)
+	}
+	leaf.owner = owner
+	g.routes[route] = leaf
+	return nil
+}
+
+func (g *graph) claimChild(prefix string, current routeClaim, last bool) error {
+	conflict := func(old routeClaim) error {
+		return fmt.Errorf("duplicate route prefix for %q owned by %s conflicts with %q owned by %s", current.route, current.owner, old.route, old.owner)
+	}
+	seg := current.segment
+	branch := g.routes[prefix]
+	if branch.child.route != "" && (strings.HasPrefix(branch.child.segment, "*") || strings.HasPrefix(seg, "*")) {
+		return conflict(branch.child)
+	}
+	branch.child = current
+	g.routes[prefix] = branch
+	at := strings.IndexAny(seg, ":*")
+	if at < 0 {
+		return nil
+	}
+	if len(seg) == at+1 || strings.ContainsAny(seg[at+1:], ":*") || seg[at] == '*' && (at != 0 || !last) {
+		return fmt.Errorf("invalid wildcard in route %q", current.route)
+	}
+	// Gin permits a static prefix within a parameter segment, e.g. /v:version.
+	key := prefix + "/" + seg[:at+1]
+	node := g.routes[key]
+	if node.parameter.route != "" && node.parameter.segment != seg {
+		return conflict(node.parameter)
+	}
+	node.parameter = current
+	g.routes[key] = node
+	return nil
 }
 
 func (g *graph) visit(name string) error {

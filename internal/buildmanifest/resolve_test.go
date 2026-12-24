@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
 func TestGraphPreservesOrderAfterResolvingServices(t *testing.T) {
@@ -136,4 +138,48 @@ func profileToolCount(t *testing.T, plugins []Plugin) int {
 		}
 	}
 	return total
+}
+
+func TestRouteClaimsAgreeWithGin(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"GET /tree/:id/start", "GET /tree/:name/end"},
+		{"GET /tree/*rest", "GET /tree/index"},
+		{"GET /tree/*rest", "GET /tree/:name/end"},
+		{"GET /tree/:id/start", "GET /tree/:id/end"},
+		{"GET /tree/:id", "GET /tree/index"},
+		{"GET /tree", "GET /tree/*rest"},
+		{"GET /tree/*rest", "POST /tree/index"},
+		{"GET /tree/:id", "GET /other/:name"},
+		{"GET /tree/v:id/start", "GET /tree/v:name/end"},
+		{"GET /tree/v:id/start", "GET /tree/v:id/end"},
+	} {
+		for range 2 {
+			first, second := pair[0], pair[1]
+			_, err := resolve(Selection{}, []Plugin{
+				{Name: "first", Routes: []string{first}},
+				{Name: "second", Routes: []string{second}},
+			})
+			if rejected := ginRejects(pair); rejected != (err != nil) {
+				t.Errorf("%v: Gin rejected=%v, manifest=%v", pair, rejected, err)
+			}
+			if err != nil {
+				for _, want := range []string{"first", "second", first, second} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("missing %q in diagnostic: %v", want, err)
+					}
+				}
+			}
+			pair[0], pair[1] = pair[1], pair[0]
+		}
+	}
+}
+
+func ginRejects(routes [2]string) (rejected bool) {
+	engine := gin.New()
+	defer func() { rejected = recover() != nil }()
+	for _, route := range routes {
+		method, path, _ := strings.Cut(route, " ")
+		engine.Handle(method, path, func(*gin.Context) {})
+	}
+	return false
 }
