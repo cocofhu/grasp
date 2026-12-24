@@ -120,7 +120,7 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	conversation, _, _, _ := referenceFixture(t)
 	const link = "https://github.com/acme/web/discussions/42"
-	refs, err := prepareFixtureReferences(conversation, context.Background(), references.Scope("alice", "", nil), []chatref.ReferenceInput{
+	refs, err := prepareFixtureReferences(conversation, context.Background(), chatref.ReferenceScope{UserID: "alice"}, []chatref.ReferenceInput{
 		{Kind: string(chatref.ReferenceKindGitHubDiscussion), Target: link + "#discussioncomment-7"},
 	})
 	if err != nil || len(refs) != 1 || refs[0].Kind != chatref.ReferenceKindGitHubDiscussion ||

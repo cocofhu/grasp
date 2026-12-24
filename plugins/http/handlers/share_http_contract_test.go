@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"regexp"
 	"testing"
 	"time"
 
@@ -60,7 +61,7 @@ func shareContractExpiry(t *testing.T, body map[string]any, expiry time.Time, mi
 func normalizeShareContractEmbedTicket(t *testing.T, hn *harness, body map[string]any, sessionID string, start time.Time) string {
 	t.Helper()
 	ticket, _ := body["ticket"].(string)
-	if !share.ValidEmbedTicketShape(ticket) || body["sessionId"] != sessionID {
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(ticket) || body["sessionId"] != sessionID {
 		t.Fatal("ticket does not match the expected response scope")
 	}
 	claims, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
@@ -85,7 +86,7 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, sessionID stri
 	}
 	body := shareContractJSON(t, w, http.StatusOK)
 	token, _ := body["token"].(string)
-	if !share.IsEmbedSessionToken(token) || body["kind"] != string(shareapi.EmbedConversation) || body["sessionId"] != sessionID {
+	if !regexp.MustCompile(`^gse_[0-9a-f]{32}$`).MatchString(token) || body["kind"] != string(shareapi.EmbedConversation) || body["sessionId"] != sessionID {
 		t.Fatal("redeemed session does not match expected response scope")
 	}
 	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)

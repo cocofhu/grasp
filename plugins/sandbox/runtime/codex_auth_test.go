@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -34,7 +35,7 @@ func TestValidateCodexLoginFile(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ValidateCodexLoginFile(tc.in)
+			err := codexoauth.ValidateLoginFile(tc.in)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err=%v want %v", err, tc.wantErr)
 			}

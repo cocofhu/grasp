@@ -159,19 +159,6 @@ func writePublicServiceError(c *gin.Context, status int, err error) {
 	c.JSON(status, failure.Response(requestLanguage(c)))
 }
 
-func errorFrame(readerLanguage i18n.Tag, err error) map[string]any {
-	failure := knownAPIError(http.StatusBadRequest, err)
-	if failure == nil {
-		failure = fallbackError(http.StatusBadRequest, err)
-	}
-	r := failure.Response(readerLanguage)
-	frame := map[string]any{"code": r.Code, "id": r.ID, "kind": r.Kind, "message": r.Message}
-	if len(r.Params) > 0 {
-		frame["params"] = r.Params
-	}
-	return frame
-}
-
 // writeCodedError writes err as writeError does, with extra fields beside it.
 func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	if err.Status >= http.StatusInternalServerError && err.Unwrap() != nil {

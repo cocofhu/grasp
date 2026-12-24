@@ -20,11 +20,3 @@ func ServiceTierEnv(tier string) string {
 	}
 	return serviceTierStandardEnv
 }
-
-// ParseServiceTierEnv decodes ServiceTierEnv; unset and "default" are standard.
-func ParseServiceTierEnv(value string) string {
-	if value = strings.TrimSpace(value); value != serviceTierStandardEnv {
-		return value
-	}
-	return ""
-}

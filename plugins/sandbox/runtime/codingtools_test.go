@@ -24,7 +24,7 @@ func TestCodingToolRuntimeDefaultsAreStable(t *testing.T) {
 		{" trae ", "/root/.trae", "cursor-sdk", "GRASP_CURSOR_API_KEY", "CURSOR_API_KEY"},
 	}
 	for _, tt := range tests {
-		if root, label, spec := DefaultConfigRoot(tt.backend), AgentRuntimeLabel(tt.backend), authSpecFor(tt.backend); root != tt.configRoot || label != tt.label || spec.credKey != tt.workspaceKey || spec.cliKey != tt.cliKey {
+		if root, label, spec := clicatalog.DefaultConfigRoot(tt.backend), clicatalog.RuntimeLabel(tt.backend), authSpecFor(tt.backend); root != tt.configRoot || label != tt.label || spec.credKey != tt.workspaceKey || spec.cliKey != tt.cliKey {
 			t.Errorf("%q config root %q, runtime %q, auth %+v, want %q, %q, %q, %q", tt.backend, root, label, spec, tt.configRoot, tt.label, tt.workspaceKey, tt.cliKey)
 		}
 	}

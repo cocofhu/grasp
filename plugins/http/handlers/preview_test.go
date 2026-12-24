@@ -31,7 +31,7 @@ func TestPreviewModifyResponse_RewritesHTML(t *testing.T) {
 		`</body></html>`
 
 	resp := htmlResponse(body)
-	if err := previewModifyResponse(prefix)(resp); err != nil {
+	if err := rewritePreviewResponse(prefix, "")(resp); err != nil {
 		t.Fatalf("modify: %v", err)
 	}
 	out, _ := io.ReadAll(resp.Body)
@@ -78,7 +78,7 @@ func TestPreviewModifyResponse_RewritesLocation(t *testing.T) {
 
 	resp := &http.Response{StatusCode: http.StatusFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}
 	resp.Header.Set("Location", "/dashboard")
-	if err := previewModifyResponse(prefix)(resp); err != nil {
+	if err := rewritePreviewResponse(prefix, "")(resp); err != nil {
 		t.Fatalf("modify: %v", err)
 	}
 	if got := resp.Header.Get("Location"); got != prefix+"dashboard" {
@@ -87,7 +87,7 @@ func TestPreviewModifyResponse_RewritesLocation(t *testing.T) {
 
 	resp2 := &http.Response{StatusCode: http.StatusFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}
 	resp2.Header.Set("Location", "https://example.com/x")
-	if err := previewModifyResponse(prefix)(resp2); err != nil {
+	if err := rewritePreviewResponse(prefix, "")(resp2); err != nil {
 		t.Fatalf("modify: %v", err)
 	}
 	if got := resp2.Header.Get("Location"); got != "https://example.com/x" {
@@ -102,7 +102,7 @@ func TestPreviewModifyResponse_SkipsNonHTMLAndUpgrade(t *testing.T) {
 	js := `import "/assets/x.js"; fetch("/api")`
 	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(js))}
 	resp.Header.Set("Content-Type", "application/javascript")
-	if err := previewModifyResponse(prefix)(resp); err != nil {
+	if err := rewritePreviewResponse(prefix, "")(resp); err != nil {
 		t.Fatalf("modify: %v", err)
 	}
 	out, _ := io.ReadAll(resp.Body)
@@ -113,7 +113,7 @@ func TestPreviewModifyResponse_SkipsNonHTMLAndUpgrade(t *testing.T) {
 	// Protocol switch (WebSocket upgrade) must be a no-op.
 	up := &http.Response{StatusCode: http.StatusSwitchingProtocols, Header: http.Header{}}
 	up.Header.Set("Content-Type", "text/html")
-	if err := previewModifyResponse(prefix)(up); err != nil {
+	if err := rewritePreviewResponse(prefix, "")(up); err != nil {
 		t.Fatalf("modify upgrade: %v", err)
 	}
 }

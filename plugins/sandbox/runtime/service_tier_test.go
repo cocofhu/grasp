@@ -42,17 +42,13 @@ func TestConfiguredServiceTiersFollowTheModelRoute(t *testing.T) {
 	}
 }
 
-func TestServiceTierEnvRoundTrip(t *testing.T) {
-	for tier, env := range map[string]string{"": "default", "fast": "fast", " turbo ": "turbo"} {
+func TestServiceTierWireValues(t *testing.T) {
+	for tier, env := range map[string]string{"": "default", "  ": "default", "default": "default", "fast": "fast", " turbo ": "turbo"} {
 		if got := ServiceTierEnv(tier); got != env {
 			t.Errorf("ServiceTierEnv(%q) = %q, want %q", tier, got, env)
 		}
 	}
-	for env, tier := range map[string]string{"": "", "default": "", "fast": "fast"} {
-		if got := ParseServiceTierEnv(env); got != tier {
-			t.Errorf("ParseServiceTierEnv(%q) = %q, want %q", env, got, tier)
-		}
-	}
+
 }
 
 func TestModelBindingPassesOfficialResponseTiersToTheSandbox(t *testing.T) {

@@ -12,7 +12,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
@@ -100,7 +99,7 @@ func checkReferenceSearch(t *testing.T, db *gorm.DB) {
 	}
 	conversation := sessionapp.New(db, nil, nil, nil)
 	plugintest.UseReferences(t, db, conversation.References)
-	scope := references.Scope("alice", "", nil)
+	scope := chatref.ReferenceScope{UserID: "alice"}
 	results, err := conversation.References.SearchScopedReferences(t.Context(), scope,
 		chatref.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
 	if err != nil {

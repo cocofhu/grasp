@@ -10,8 +10,8 @@ import (
 )
 
 func TestKimiCodeAuthAndSite(t *testing.T) {
-	if DefaultConfigRoot(clicatalog.BackendKimiCode) != "/root/.kimi-code" {
-		t.Fatal(DefaultConfigRoot(clicatalog.BackendKimiCode))
+	if clicatalog.DefaultConfigRoot(clicatalog.BackendKimiCode) != "/root/.kimi-code" {
+		t.Fatal(clicatalog.DefaultConfigRoot(clicatalog.BackendKimiCode))
 	}
 	if AuthConfigFileExists(t.TempDir(), clicatalog.BackendKimiCode) {
 		t.Fatal("settings.json must not satisfy Kimi Code auth")

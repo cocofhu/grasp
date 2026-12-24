@@ -46,9 +46,6 @@ func CodexLoginRejected(detail error) error {
 	return i18n.NewError(sandboxmsg.RuntimeCodexLoginRejectedDetail, i18n.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
 }
 
-// ValidateCodexLoginFile validates a platform-managed Codex login.
-func ValidateCodexLoginFile(raw string) error { return codexoauth.ValidateLoginFile(raw) }
-
 // CodexLoginFileFromEnv returns the credential body when backend is Codex.
 // The caller must read it before mergeAuthEnv strips the key from the sandbox env.
 func CodexLoginFileFromEnv(backend clicatalog.Backend, env map[string]string) string {

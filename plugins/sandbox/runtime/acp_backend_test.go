@@ -40,33 +40,28 @@ func TestNormalizeBackend(t *testing.T) {
 }
 
 func TestDefaultConfigRootAndResolve(t *testing.T) {
-	if got := DefaultConfigRoot(clicatalog.BackendCodeBuddy); got != "/root/.codebuddy" {
+	if got := clicatalog.DefaultConfigRoot(clicatalog.BackendCodeBuddy); got != "/root/.codebuddy" {
 		t.Fatalf("codebuddy root=%q", got)
 	}
-	if got := DefaultConfigRoot(clicatalog.BackendTrae); got != "/root/.trae" {
+	if got := clicatalog.DefaultConfigRoot(clicatalog.BackendTrae); got != "/root/.trae" {
 		t.Fatalf("trae root=%q", got)
 	}
-	if got := DefaultConfigRoot(clicatalog.BackendClaudeCode); got != "/root/.claude" {
+	if got := clicatalog.DefaultConfigRoot(clicatalog.BackendClaudeCode); got != "/root/.claude" {
 		t.Fatalf("claude root=%q", got)
 	}
-	if got := DefaultConfigRoot(clicatalog.BackendOpenCode); got != "/root/.config/opencode" {
+	if got := clicatalog.DefaultConfigRoot(clicatalog.BackendOpenCode); got != "/root/.config/opencode" {
 		t.Fatalf("opencode root=%q", got)
 	}
-	if got := DefaultConfigRoot(clicatalog.BackendCodex); got != "/root/.codex" {
+	if got := clicatalog.DefaultConfigRoot(clicatalog.BackendCodex); got != "/root/.codex" {
 		t.Fatalf("codex root=%q", got)
 	}
-	if got := ResolveConfigRoot(clicatalog.BackendTrae, "  /custom  "); got != "/custom" {
-		t.Fatalf("explicit root=%q", got)
-	}
-	if got := ResolveConfigRoot(clicatalog.BackendTrae, ""); got != "/root/.trae" {
-		t.Fatalf("default root=%q", got)
-	}
+
 }
 
 func TestAgentRuntimeLabel(t *testing.T) {
 	cases := map[clicatalog.Backend]string{clicatalog.BackendCursor: "cursor-sdk", clicatalog.BackendClaudeCode: "claude-stream-json", clicatalog.BackendCodeBuddy: "codebuddy-stream-json", clicatalog.BackendTrae: "trae-acp", clicatalog.BackendOpenCode: "opencode-serve", clicatalog.BackendCodex: "codex-app-server", clicatalog.BackendDeepSeekHarness: "dsh-acp", clicatalog.BackendKimiCode: "kimi-code-acp"}
 	for b, want := range cases {
-		if got := AgentRuntimeLabel(b); got != want {
+		if got := clicatalog.RuntimeLabel(b); got != want {
 			t.Fatalf("label(%s)=%q want %q", b, got, want)
 		}
 	}

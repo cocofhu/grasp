@@ -8,11 +8,10 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/repositorytest"
 )
 
 func TestScopedReferencesSearchAndPrepare(t *testing.T) {
@@ -22,8 +21,12 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	if err := db.Create(&conversationschema.Conversation{ID: "bob1", UserID: "bob", Title: "bob 的", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
 	}
-	scope := references.Scope("alice", " agentA ", []reporef.SessionRepo{{RepoURL: "https://github.com/acme/web.git"}, {RepoURL: " "}})
-	if scope.AgentName != "agentA" || len(scope.Repos) != 1 {
+	var repo repositorytest.Row
+	if err := repositorytest.First(db.Where("name = ?", "web"), &repo); err != nil {
+		t.Fatal(err)
+	}
+	scope, err := conversation.References.LaunchReferenceScope("alice", " agentA ", []string{" " + repo.ID, " "})
+	if err != nil || scope.AgentName != "agentA" || len(scope.Repos) != 1 {
 		t.Fatalf("scope: %+v", scope)
 	}
 	res, err := conversation.References.SearchScopedReferences(ctx, scope, chatref.ReferenceSearchQuery{Lane: "conversation"})
@@ -38,7 +41,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to selected repo: %q", q)
 	}
-	res, _ = conversation.References.SearchScopedReferences(ctx, references.Scope("alice", "agentA", nil), chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, _ = conversation.References.SearchScopedReferences(ctx, chatref.ReferenceScope{UserID: "alice", AgentName: "agentA"}, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if res.Source != "none" || res.Hint == "" {
 		t.Fatalf("no repos: %+v", res)
 	}

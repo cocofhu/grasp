@@ -14,7 +14,7 @@ import (
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
-func TestNestedFailureDetailUsesReaderLanguageInHTTPAndWebSocket(t *testing.T) {
+func TestNestedFailureDetailUsesReaderLanguageInHTTPResponses(t *testing.T) {
 	cause := i18n.NewError(sandboxmsg.ErrorsSandboxNotRunning, i18n.Args{"Status": "stopped"})
 	failure := apperr.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxRecoveryFailed, i18n.Args{"Detail": cause})
 	wantMessage := i18n.Message(i18n.EN, failure)
@@ -33,11 +33,18 @@ func TestNestedFailureDetailUsesReaderLanguageInHTTPAndWebSocket(t *testing.T) {
 			body.Message != wantMessage || body.Params["detail"] != wantDetail {
 			t.Errorf("%s HTTP response: %d %s", l, w.Code, w.Body)
 		}
-		frame := errorFrame(l, failure)
-		params, _ := frame["params"].(map[string]any)
-		if frame["code"] != sandboxcodes.SandboxRecoveryFailed || frame["id"] != body.ID || frame["kind"] != body.Kind ||
-			frame["message"] != wantMessage || params["detail"] != wantDetail {
-			t.Errorf("%s WebSocket rejection: %v", l, frame)
+		w = httptest.NewRecorder()
+		coded, _ := gin.CreateTestContext(w)
+		coded.Request = c.Request
+		writeCodedError(coded, failure, gin.H{"retry": true})
+		var frame apperr.Response
+		if err := json.Unmarshal(w.Body.Bytes(), &frame); err != nil {
+			t.Fatal(err)
+		}
+
+		if w.Code != http.StatusServiceUnavailable || frame.Code != sandboxcodes.SandboxRecoveryFailed || frame.ID != body.ID || frame.Kind != body.Kind ||
+			frame.Message != wantMessage || frame.Params["detail"] != wantDetail {
+			t.Errorf("%s coded HTTP error: %v", l, frame)
 		}
 	}
 }

@@ -58,9 +58,6 @@ func CodeBuddySettingsForEnv(backend clicatalog.Backend, env map[string]string) 
 	}
 }
 
-// DefaultConfigRoot returns the protocol default config root for a backend.
-func DefaultConfigRoot(b clicatalog.Backend) string { return clicatalog.DefaultConfigRoot(b) }
-
 // NormalizeBackend returns the trimmed backend when it is a known product
 // backend, or "" when raw is empty or unknown. Use ParseBackend where a missing
 // backend must be reported.
@@ -76,14 +73,6 @@ func ParseBackend(raw string) (clicatalog.Backend, error) {
 		return b, nil
 	}
 	return clicatalog.BackendUnset, fmt.Errorf("unknown acpBackend %q", strings.TrimSpace(raw))
-}
-
-// ResolveConfigRoot applies backend default when layout configRoot is empty.
-func ResolveConfigRoot(backend clicatalog.Backend, layoutConfigRoot string) string {
-	if r := strings.TrimSpace(layoutConfigRoot); r != "" {
-		return r
-	}
-	return DefaultConfigRoot(backend)
 }
 
 // authSpec maps the installation credential key of a backend onto the env var its
@@ -391,9 +380,4 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
-}
-
-// AgentRuntimeLabel is the capabilities.agent.runtime string for logging.
-func AgentRuntimeLabel(b clicatalog.Backend) string {
-	return clicatalog.RuntimeLabel(b)
 }

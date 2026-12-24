@@ -226,7 +226,7 @@ func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *
 	proxy.ServeHTTP(c.Writer, c.Request)
 }
 
-// previewModifyResponse re-anchors upstream responses under the preview sub-path
+// rewritePreviewResponse re-anchors upstream responses under the preview sub-path
 // so the sandboxed app needs no base/path awareness:
 //   - 3xx Location headers pointing at a root-absolute path get the prefix
 //     prepended (this is what kills the redirect loop when the app redirects "/").
@@ -236,12 +236,7 @@ func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *
 // JS/CSS bodies are intentionally left untouched to avoid corrupting bundles;
 // once the entry HTML points at the right asset URLs, Vite/webpack chunks load
 // relative to their own module URL and resolve correctly.
-func previewModifyResponse(prefix string) func(*http.Response) error {
-	return rewritePreviewResponse(prefix, "")
-}
-
-// rewritePreviewResponse is previewModifyResponse plus headHTML placed at the
-// start of every HTML document, ahead of the app's own scripts.
+// Optional headHTML precedes the app scripts in HTML documents.
 func rewritePreviewResponse(prefix, headHTML string) func(*http.Response) error {
 	return func(resp *http.Response) error {
 		// Never touch a protocol switch (WebSocket/HMR upgrade).

@@ -19,12 +19,6 @@ const (
 	EmbedSessionTTL = embed.SessionTTL
 )
 
-// IsEmbedSessionToken reports whether token has the drawer bearer shape.
-func IsEmbedSessionToken(token string) bool { return embed.IsSessionToken(token) }
-
-// ValidEmbedTicketShape reports whether ticket has the one-shot ticket shape.
-func ValidEmbedTicketShape(ticket string) bool { return embed.ValidTicketShape(ticket) }
-
 type embedding struct {
 	store *embed.Store
 }
