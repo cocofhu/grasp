@@ -84,7 +84,10 @@ func TestCodeBuddySiteCatalogs(t *testing.T) {
 		"ioa":      "claude-sonnet-5 claude-sonnet-5-1m claude-sonnet-5.5 claude-sonnet-4.6 claude-opus-5.5 claude-opus-5 claude-opus-4.8-1m claude-opus-4.7-1m claude-opus-4.6-1m claude-haiku-5.5 gpt-6.2-sol gpt-6.2-astra gpt-6.1-sol gpt-6-sol gpt-6-astra gpt-6-luna gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gemini-4-argon gemini-3.1-pro gemini-3.5-flash hy4std hy4flash deepseek-v4.1-flash deepseek-v4-pro-ioa glm-5.4 glm-5.3-ioa glm-5.3-flash-ioa glm-5.3-flashx glm-5.2-ioa glm-5.2-internal-ioa kimi-k3.1-pro kimi-k3.1-pro-highspeed kimi-k3-ioa kimi-k2.8-preview minimax-m3.1-flash minimax-m3-ioa minimax-m2.7-ioa mimo-v2.6-pro",
 	}
 	for site, ids := range want {
-		list := ModelsForSite(" CodeBuddy ", site)
+		list, ok := SiteModels(" CodeBuddy ", site)
+		if !ok {
+			t.Fatalf("missing site %s", site)
+		}
 		got := make([]string, 0, len(list))
 		recommended := false
 		for _, m := range list {
@@ -98,14 +101,9 @@ func TestCodeBuddySiteCatalogs(t *testing.T) {
 			t.Fatalf("%s:\n got %s\nwant %s (recommended=%v)", site, strings.Join(got, " "), ids, recommended)
 		}
 	}
-	if !reflect.DeepEqual(ModelsForSite("codebuddy", ""), Models("codebuddy")) || !reflect.DeepEqual(ModelsForSite("codebuddy", "staging"), Models("codebuddy")) {
-		t.Fatal("an empty or unknown site must use the default list")
-	}
-	if !reflect.DeepEqual(Models("codebuddy"), ModelsForSite("codebuddy", "public")) {
+	public, ok := SiteModels("codebuddy", "public")
+	if !ok || !reflect.DeepEqual(Models("codebuddy"), public) {
 		t.Fatal("the default CodeBuddy list is the public site")
-	}
-	if !reflect.DeepEqual(ModelsForSite("trae", "cn"), Models("trae")) {
-		t.Fatal("tools without site lists use their backend list")
 	}
 	if _, ok := SiteModels("trae", "cn"); ok {
 		t.Fatal("trae has no per-site list")
@@ -113,9 +111,9 @@ func TestCodeBuddySiteCatalogs(t *testing.T) {
 	if _, ok := SiteModels("codebuddy", "staging"); ok {
 		t.Fatal("an unknown CodeBuddy site has no own list")
 	}
-	a := ModelsForSite("codebuddy", "ioa")
+	a, _ := SiteModels("codebuddy", "ioa")
 	a[0].ID = "mutated"
-	if ModelsForSite("codebuddy", "ioa")[0].ID == "mutated" {
+	if again, _ := SiteModels("codebuddy", "ioa"); again[0].ID == "mutated" {
 		t.Fatal("caller mutation leaked into the site catalog")
 	}
 }

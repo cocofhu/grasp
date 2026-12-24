@@ -60,15 +60,6 @@ func SiteModels(backend, site string) ([]Model, bool) {
 	return out, true
 }
 
-// ModelsForSite answers the shortlist for a backend on one vendor site. An
-// empty or unknown site gets the backend's default list.
-func ModelsForSite(backend, site string) []Model {
-	if list, ok := SiteModels(backend, site); ok {
-		return list
-	}
-	return Models(backend)
-}
-
 // Models answers the shortlist for a backend. Unknown backends, and OpenCode,
 // whose models come from the models.dev catalog, get an empty list.
 func Models(backend string) []Model {

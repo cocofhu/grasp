@@ -6,9 +6,7 @@ set -e
 export -n GRASP_RUNTIME_KEY
 mkdir -p /run/sshd /run/grasp-runtime
 
-# 统一通用沙箱启动脚本。整合两份来源：
-#   - 运行环境（DinD + SSH + code-server）来自 ~/sandbox
-#   - 多托管商 git 凭据路由 + 多仓库 PULL（GIT_REPOS）+ 多后端 backend（ACP 桥接）来自 code-flow
+# 沙箱启动时配置运行环境和 Git 仓库，然后启动 SSH、code-server 和 ACP 桥接服务。
 #
 # Git 凭据（须在 clone 前完成）:
 #   已配置的 GITHUB_TOKEN / GITLAB_TOKEN 都会注入 ~/.git-credentials 并登录 gh / glab，
@@ -520,41 +518,43 @@ git config --global user.name "${GIT_USER_NAME}"
 echo "Git user configured: ${GIT_USER_NAME} <${GIT_USER_EMAIL}>"
 
 # --- 克隆代码仓库 -----------------------------------------------------------
-if [ -n "$GIT_REPOS" ]; then
-    # 多仓平级布局：每个仓库（即使只有一个）clone 到 $WORKSPACE_DIR/<name>/，
-    # 并写 /root/.sandbox/repos.json 记录已克隆仓库清单（name+path，供业务方/工具发现）。
-    mkdir -p "$WORKSPACE_DIR" /root/.sandbox
-    _manifest=""
-    IFS=',' read -ra _entries <<< "$GIT_REPOS"
-    for _entry in "${_entries[@]}"; do
-        [ -n "$_entry" ] || continue
-        IFS='|' read -r _name _url _branch <<< "$_entry"
-        [ -n "$_url" ] || continue
-        [ -n "$_name" ] || _name=$(repo_name_from_url "$_url")
-        [ -n "$_name" ] || continue
-        # 防御：仓名用作平级子目录名,拒绝路径分隔符与 . / .. 以防逃逸 WORKSPACE_DIR
-        case "$_name" in
-            */*|*\\*|.|..) echo "startup.sh: 跳过不安全的仓名: ${_name}" >&2; continue ;;
-        esac
-        _dest="$WORKSPACE_DIR/$_name"
-        if ! prepare_repo_checkout "$_dest" "$_url" "$_branch"; then
-            echo "startup.sh: clone ${_name} 失败，fail-fast" >&2
-            exit 1
-        fi
-        if git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
-            apply_repo_author "$_name" "$_dest"
-            _entry_json="{\"name\":\"$_name\",\"path\":\"$_dest\"}"
-            if [ -n "$_manifest" ]; then _manifest="$_manifest,$_entry_json"; else _manifest="$_entry_json"; fi
-        fi
-    done
-    mkdir -p /root/.sandbox
-    printf '[%s]' "$_manifest" > /root/.sandbox/repos.json
-    echo "Recorded repo manifest: $(cat /root/.sandbox/repos.json)"
-    unset _entries _entry _manifest _name _url _branch _dest _entry_json
-else
-    mkdir -p "$WORKSPACE_DIR"
-    echo "Using workspace directory: ${WORKSPACE_DIR}"
-fi
+configure_repositories() {
+    local manifest_dir="$1" _entries _entry _manifest _name _url _branch _dest _entry_json
+    if [ -n "$GIT_REPOS" ]; then
+        # 多仓平级布局：每个仓库（即使只有一个）clone 到 $WORKSPACE_DIR/<name>/，
+        # 并写 "$manifest_dir/repos.json" 记录已克隆仓库清单（name+path，供业务方/工具发现）。
+        mkdir -p "$WORKSPACE_DIR" "$manifest_dir"
+        _manifest=""
+        IFS=',' read -ra _entries <<< "$GIT_REPOS"
+        for _entry in "${_entries[@]}"; do
+            [ -n "$_entry" ] || continue
+            IFS='|' read -r _name _url _branch <<< "$_entry"
+            [ -n "$_url" ] || continue
+            [ -n "$_name" ] || _name=$(repo_name_from_url "$_url")
+            [ -n "$_name" ] || continue
+            # 防御：仓名用作平级子目录名,拒绝路径分隔符与 . / .. 以防逃逸 WORKSPACE_DIR
+            case "$_name" in
+                */*|*\\*|.|..) echo "startup.sh: 跳过不安全的仓名: ${_name}" >&2; continue ;;
+            esac
+            _dest="$WORKSPACE_DIR/$_name"
+            if ! prepare_repo_checkout "$_dest" "$_url" "$_branch"; then
+                echo "startup.sh: clone ${_name} 失败，fail-fast" >&2
+                exit 1
+            fi
+            if git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
+                apply_repo_author "$_name" "$_dest"
+                _entry_json="{\"name\":\"$_name\",\"path\":\"$_dest\"}"
+                if [ -n "$_manifest" ]; then _manifest="$_manifest,$_entry_json"; else _manifest="$_entry_json"; fi
+            fi
+        done
+        printf '[%s]' "$_manifest" > "$manifest_dir/repos.json"
+        echo "Recorded repo manifest: $(cat "$manifest_dir/repos.json")"
+    else
+        mkdir -p "$WORKSPACE_DIR"
+        echo "Using workspace directory: ${WORKSPACE_DIR}"
+    fi
+}
+configure_repositories /root/.sandbox
 
 # 配置 code-server：密码登录（默认 ROOT_PASSWORD）
 mkdir -p /root/.config/code-server

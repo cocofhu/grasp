@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -89,19 +90,25 @@ func TestListCliBackendModelsForSite(t *testing.T) {
 	hn := newHarness(t)
 	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
-	for path, first := range map[string]string{
-		"/api/acp-backends/codebuddy/models?site=ioa":     "claude-sonnet-5",
-		"/api/acp-backends/codebuddy/models?site=staging": "deepseek-v4.1-flash",
-		"/api/acp-backends/kimi_code/models?site=cn":      clicatalog.Models("kimi_code")[0].ID,
+	ioa, ok := clicatalog.SiteModels("codebuddy", "ioa")
+	if !ok || len(ioa) == 0 || ioa[0].ID != "claude-sonnet-5" {
+		t.Fatal("missing site models")
+	}
+	for path, want := range map[string][]clicatalog.Model{
+		"/api/acp-backends/codebuddy/models?site=ioa":     ioa,
+		"/api/acp-backends/codebuddy/models?site=":        clicatalog.Models("codebuddy"),
+		"/api/acp-backends/codebuddy/models?site=staging": clicatalog.Models("codebuddy"),
+		"/api/acp-backends/trae/models?site=cn":           clicatalog.Models("trae"),
+		"/api/acp-backends/kimi_code/models?site=cn":      clicatalog.Models("kimi_code"),
 	} {
 		w := hn.do(http.MethodGet, path, nil)
 		var got struct {
-			Models []struct{ ID string } `json:"models"`
+			Models []clicatalog.Model `json:"models"`
 		}
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		if w.Code != http.StatusOK || len(got.Models) == 0 || got.Models[0].ID != first {
+		if w.Code != http.StatusOK || len(got.Models) == 0 || !reflect.DeepEqual(got.Models, want) {
 			t.Fatalf("%s: %s", path, w.Body.String())
 		}
 	}

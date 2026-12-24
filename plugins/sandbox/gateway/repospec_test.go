@@ -1,6 +1,10 @@
 package gateway
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -49,31 +53,50 @@ func TestEncodeRepos(t *testing.T) {
 	}
 }
 
-func TestDecodeRepos(t *testing.T) {
-	got := DecodeRepos("web|https://h/w.git|dev,api|https://h/a.git")
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2 (%+v)", len(got), got)
+// Exercise the consumer shipped to the sandbox with real local repositories.
+func TestStartupConsumesRepositoryEnvironment(t *testing.T) {
+	script, err := os.ReadFile("../../../sandbox-gateway/sandbox/scripts/startup.sh")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got[0] != (RepoSpec{Name: "web", URL: "https://h/w.git", Branch: "dev"}) {
-		t.Errorf("entry0 = %+v", got[0])
+	var functions strings.Builder
+	for _, name := range []string{"repo_name_from_url", "prepare_repo_checkout", "apply_repo_author", "configure_repositories"} {
+		_, body, ok := strings.Cut(string(script), "\n"+name+"() {")
+		if !ok {
+			t.Fatalf("missing %s", name)
+		}
+		body, _, ok = strings.Cut(body, "\n}")
+		if !ok {
+			t.Fatalf("incomplete %s", name)
+		}
+		functions.WriteString(name + "() {" + body + "\n}\n")
 	}
-	if got[1] != (RepoSpec{Name: "api", URL: "https://h/a.git"}) {
-		t.Errorf("entry1 = %+v", got[1])
-	}
-
-	// Blank name derives from URL; unsafe / duplicate names dropped.
-	got2 := DecodeRepos("|https://h/org/demo.git|main,../etc|https://h/x.git,demo|https://h/org/demo.git|main")
-	if len(got2) != 1 || got2[0].Name != "demo" || got2[0].Branch != "main" {
-		t.Errorf("derive/dedupe/unsafe = %+v", got2)
-	}
-
-	if DecodeRepos("") != nil || DecodeRepos("   ") != nil || DecodeRepos("not-a-wire") != nil {
-		t.Errorf("blank/invalid wire should be nil")
-	}
-
-	// Round-trip with EncodeRepos.
-	wire := "demo|https://github.com/heroku/nodejs-getting-started.git|main"
-	if enc := EncodeRepos(DecodeRepos(wire)); enc != wire {
-		t.Errorf("round-trip = %q, want %q", enc, wire)
+	root := t.TempDir()
+	repo := filepath.Join(root, "demo.git")
+	env := map[string]string{}
+	ApplyRepoEnv(env, []RepoSpec{
+		{Name: "web", URL: repo, Branch: "dev", AuthorName: " Bot ", AuthorEmail: "bot@example.com"},
+		{Name: "api", URL: repo},
+	})
+	cmd := exec.CommandContext(t.Context(), "bash", "-eu", "-c", functions.String()+`
+git init -q -b main "$REPO"
+git -C "$REPO" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m init
+git -C "$REPO" branch dev
+configure_repositories "$HOME/manifest"
+test "$(git -C "$WORKSPACE_DIR/web" branch --show-current)" = dev
+test "$(git -C "$WORKSPACE_DIR/api" branch --show-current)" = main
+test "$(git -C "$WORKSPACE_DIR/web" config --local user.name)" = Bot
+test "$(git -C "$WORKSPACE_DIR/web" config --local user.email)" = bot@example.com
+! git -C "$WORKSPACE_DIR/api" config --local user.name
+GIT_REPOS="|$REPO|main,invalid"
+configure_repositories "$HOME/manifest"
+test "$(git -C "$WORKSPACE_DIR/demo" branch --show-current)" = main
+GIT_REPOS=""
+configure_repositories "$HOME/manifest"
+`)
+	cmd.Dir = root
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "REPO=" + repo, "WORKSPACE_DIR=" + filepath.Join(root, "work"), "GIT_REPOS=" + env["GIT_REPOS"], EnvRepoAuthors + "=" + env[EnvRepoAuthors]}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("startup: %v\n%s", err, out)
 	}
 }

@@ -68,8 +68,9 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	if env["GIT_REPOS"] != "web|https://github.com/team/web.git,api|https://github.com/team/api.git" {
 		t.Fatalf("GIT_REPOS = %q", env["GIT_REPOS"])
 	}
-	if authors := gateway.DecodeRepoAuthors(env[gateway.EnvRepoAuthors]); len(authors) != 1 || authors["web"] != [2]string{"Bot", "bot@example.com"} {
-		t.Fatalf("authors = %+v", authors)
+	var authors []struct{ Name, UserName, UserEmail string }
+	if err := json.Unmarshal([]byte(env[gateway.EnvRepoAuthors]), &authors); err != nil || len(authors) != 1 || authors[0].Name != "web" || authors[0].UserName != "Bot" || authors[0].UserEmail != "bot@example.com" {
+		t.Fatalf("authors = %+v, err=%v", authors, err)
 	}
 	part := strings.Split(strings.Split(env["SANDBOX_INJECT"], ",")[0], "|")[0]
 	token := strings.TrimPrefix(env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ")
